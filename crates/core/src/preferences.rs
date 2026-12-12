@@ -63,7 +63,8 @@ pub struct Preferences {
     pub sound: SoundLevel,
     /// Interface language: "en", later "fr", "de".
     pub language: String,
-    /// Opening book for the engine: a file of `books/engine/` on the card, or none.
+    /// Opening book for the engines other than Maia (which plays its own openings): a file of
+    /// `books/engine/` on the card, or none.
     pub book: Option<String>,
 }
 

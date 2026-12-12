@@ -410,7 +410,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_or(1, |d| d.as_nanos() as u64);
     let (engine, opponent_elo) = make_engine(engine.as_deref(), prefs.elo, seed)?;
     let maia = opponent_elo.is_some();
-    let engine = with_book(engine, book.as_deref(), &prefs, &files, seed);
+    // Maia plays its own openings, as a human of its level would; the book is for the others.
+    let engine = if maia {
+        engine
+    } else {
+        with_book(engine, book.as_deref(), &prefs, &files, seed)
+    };
     let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
     let session = Session::new(Settings {
         time_control: prefs.time_control,

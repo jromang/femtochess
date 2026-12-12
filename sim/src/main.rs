@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_audio::{Cue, Level};
+use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel};
 use femtochess_core::reader::{self, BoardEvent};
@@ -121,6 +122,11 @@ impl App {
             Color::Black => (engine, you),
         };
         let control = self.session.settings().time_control;
+        let opening = self
+            .ui
+            .openings()
+            .of_game(finished.game.positions())
+            .cloned();
         let tags = pgn::Tags {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
@@ -134,6 +140,8 @@ impl App {
                 control.base.as_secs(),
                 control.increment.as_secs()
             )),
+            eco: opening.as_ref().map(|o| o.eco.clone()),
+            opening: opening.map(|o| o.name),
         };
         let text = pgn::write(&finished.game, &tags, finished.end);
         match self.files.write(&path, text.as_bytes()) {
@@ -513,7 +521,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         time_control: prefs.time_control,
         ..Settings::default()
     });
-    let ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
+    let openings = match files.read(openings::PATH) {
+        Ok(bytes) => {
+            let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));
+            problems.iter().take(3).for_each(|p| eprintln!("{p}"));
+            eprintln!("opening names: {}", openings.len());
+            openings
+        }
+        Err(_) => Openings::default(),
+    };
+    let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
+    ui.set_openings(openings);
     let app = Rc::new(RefCell::new(App {
         session,
         ui,

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use femtochess_nn as nn;
+use femtochess_nn::{self as nn, Packed};
 use std::io::{Read, Seek, SeekFrom};
 
 use crate::encode::{PLANES, POLICY, SQUARES};
@@ -144,26 +144,24 @@ impl Norm {
 /// The attention-bias generator of one block.
 #[derive(Debug)]
 struct Gab {
-    per_square: Option<(Vec<f32>, Vec<f32>)>,
-    sm2_w: Vec<f32>,
-    sm2_b: Vec<f32>,
+    per_square: Option<Packed>,
+    sm2: Packed,
     ln1_w: Vec<f32>,
     ln1_b: Vec<f32>,
-    sm3_w: Vec<f32>,
-    sm3_b: Vec<f32>,
+    sm3: Packed,
     ln2_w: Vec<f32>,
     ln2_b: Vec<f32>,
 }
 
 #[derive(Debug)]
 struct Block {
-    in_proj: Vec<f32>,
-    out_proj: Vec<f32>,
+    q: Packed,
+    k: Packed,
+    v: Packed,
+    out_proj: Packed,
     gab: Gab,
-    lin1_w: Vec<f32>,
-    lin1_b: Vec<f32>,
-    lin2_w: Vec<f32>,
-    lin2_b: Vec<f32>,
+    lin1: Packed,
+    lin2: Packed,
     norm1: Norm,
     norm2: Norm,
 }
@@ -173,20 +171,19 @@ pub struct Model {
     cfg: Config,
     elo_low: Vec<f32>,
     elo_high: Vec<f32>,
-    token_w: Vec<f32>,
-    token_b: Vec<f32>,
-    gab_shared: Vec<f32>,
+    token: Packed,
+    /// The attention-bias matrix shared by all blocks, as a layer from the generated values
+    /// to the 64 × 64 square pairs.
+    gab_shared: Packed,
     blocks: Vec<Block>,
     final_w: Vec<f32>,
     final_b: Vec<f32>,
     last_w: Vec<f32>,
     last_b: Vec<f32>,
-    value_hid_w: Vec<f32>,
-    value_hid_b: Vec<f32>,
-    value_w: Vec<f32>,
-    value_b: Vec<f32>,
-    sq_from: Vec<f32>,
-    sq_to: Vec<f32>,
+    value_hid: Packed,
+    value: Packed,
+    sq_from: Packed,
+    sq_to: Packed,
     promo: Vec<f32>,
 }
 
@@ -248,6 +245,23 @@ impl<R: Read + Seek> Reader<'_, R> {
             .iter()
             .map(|b| f32::from_le_bytes(*b))
             .collect())
+    }
+
+    /// A layer `prefix.weight` of `out × inputs`, with `prefix.bias` if `bias`, packed.
+    fn layer(
+        &mut self,
+        prefix: &str,
+        out: usize,
+        inputs: usize,
+        bias: bool,
+    ) -> Result<Packed, LoadError> {
+        let w = self.get(&format!("{prefix}.weight"), &[out, inputs])?;
+        let b = if bias {
+            Some(self.get(&format!("{prefix}.bias"), &[out])?)
+        } else {
+            None
+        };
+        Ok(Packed::new(&w, out, b))
     }
 
     fn norm(&mut self, prefix: &str, dim: usize, rms: bool) -> Result<Norm, LoadError> {
@@ -313,31 +327,28 @@ impl Model {
                 0 => (d, None),
                 ps => (
                     SQUARES * ps,
-                    Some((
-                        r.get(&format!("{a}.sm1.weight"), &[ps, d])?,
-                        r.get(&format!("{a}.sm1.bias"), &[ps])?,
-                    )),
+                    Some(r.layer(&format!("{a}.sm1"), ps, d, true)?),
                 ),
             };
             let generated = cfg.heads * cfg.gab_gen;
+            let in_proj = r.get(&format!("{a}.mha.in_proj_weight"), &[3 * d, d])?;
+            let [q, k, v] = [0, 1, 2].map(|i| Packed::new(&in_proj[i * d * d..][..d * d], d, None));
             blocks.push(Block {
-                in_proj: r.get(&format!("{a}.mha.in_proj_weight"), &[3 * d, d])?,
-                out_proj: r.get(&format!("{a}.mha.out_proj.weight"), &[d, d])?,
+                q,
+                k,
+                v,
+                out_proj: r.layer(&format!("{a}.mha.out_proj"), d, d, false)?,
                 gab: Gab {
                     per_square,
-                    sm2_w: r.get(&format!("{a}.sm2.weight"), &[cfg.gab_inter, sm2_in])?,
-                    sm2_b: r.get(&format!("{a}.sm2.bias"), &[cfg.gab_inter])?,
+                    sm2: r.layer(&format!("{a}.sm2"), cfg.gab_inter, sm2_in, true)?,
                     ln1_w: r.get(&format!("{a}.ln1.weight"), &[cfg.gab_inter])?,
                     ln1_b: r.get(&format!("{a}.ln1.bias"), &[cfg.gab_inter])?,
-                    sm3_w: r.get(&format!("{a}.sm3.weight"), &[generated, cfg.gab_inter])?,
-                    sm3_b: r.get(&format!("{a}.sm3.bias"), &[generated])?,
+                    sm3: r.layer(&format!("{a}.sm3"), generated, cfg.gab_inter, true)?,
                     ln2_w: r.get(&format!("{a}.ln2.weight"), &[generated])?,
                     ln2_b: r.get(&format!("{a}.ln2.bias"), &[generated])?,
                 },
-                lin1_w: r.get(&format!("{p}.linear1.weight"), &[cfg.mlp, d])?,
-                lin1_b: r.get(&format!("{p}.linear1.bias"), &[cfg.mlp])?,
-                lin2_w: r.get(&format!("{p}.linear2.weight"), &[d, cfg.mlp])?,
-                lin2_b: r.get(&format!("{p}.linear2.bias"), &[d])?,
+                lin1: r.layer(&format!("{p}.linear1"), cfg.mlp, d, true)?,
+                lin2: r.layer(&format!("{p}.linear2"), d, cfg.mlp, true)?,
                 norm1: r.norm(&format!("{p}.norm1"), d, cfg.rms_norm)?,
                 norm2: r.norm(&format!("{p}.norm2"), d, cfg.rms_norm)?,
             });
@@ -346,20 +357,21 @@ impl Model {
         Ok(Model {
             elo_low: r.get("elo_embedding_low.weight", &[1, e])?,
             elo_high: r.get("elo_embedding_high.weight", &[1, e])?,
-            token_w: r.get("token_projection.weight", &[d, cfg.input_dim()])?,
-            token_b: r.get("token_projection.bias", &[d])?,
-            gab_shared: r.get("gab_shared_weight", &[SQUARES * SQUARES, cfg.gab_gen])?,
+            token: r.layer("token_projection", d, cfg.input_dim(), true)?,
+            gab_shared: Packed::new(
+                &r.get("gab_shared_weight", &[SQUARES * SQUARES, cfg.gab_gen])?,
+                SQUARES * SQUARES,
+                None,
+            ),
             blocks,
             final_w: r.get("transformer.norm.weight", &[d])?,
             final_b: r.get("transformer.norm.bias", &[d])?,
             last_w: r.get("last_ln.weight", &[d])?,
             last_b: r.get("last_ln.bias", &[d])?,
-            value_hid_w: r.get("fc_value_hid.weight", &[h, d])?,
-            value_hid_b: r.get("fc_value_hid.bias", &[h])?,
-            value_w: r.get("fc_value.weight", &[3, h])?,
-            value_b: r.get("fc_value.bias", &[3])?,
-            sq_from: r.get("proj_sq_from.weight", &[h, d])?,
-            sq_to: r.get("proj_sq_to.weight", &[h, d])?,
+            value_hid: r.layer("fc_value_hid", h, d, true)?,
+            value: r.layer("fc_value", 3, h, true)?,
+            sq_from: r.layer("proj_sq_from", h, d, false)?,
+            sq_to: r.layer("proj_sq_to", h, d, false)?,
             promo: r.get("promo_bias_proj.weight", &[4, h])?,
             cfg,
         })
@@ -369,63 +381,56 @@ impl Model {
         &self.cfg
     }
 
-    /// Bytes taken by the weights.
+    /// Bytes taken by the weights (packed layers padded to whole panels).
     pub fn weight_bytes(&self) -> usize {
+        let floats = |v: &[&Vec<f32>]| v.iter().map(|v| v.len()).sum::<usize>() * 4;
+        let norm = |n: &Norm| (n.weight.len() + n.bias.as_ref().map_or(0, Vec::len)) * 4;
         let blocks: usize = self
             .blocks
             .iter()
             .map(|b| {
                 let g = &b.gab;
-                let norms = [&b.norm1, &b.norm2]
-                    .iter()
-                    .map(|n| n.weight.len() + n.bias.as_ref().map_or(0, Vec::len))
-                    .sum::<usize>();
-                let per_square = g.per_square.as_ref().map_or(0, |(w, b)| w.len() + b.len());
                 [
-                    &b.in_proj,
+                    &b.q,
+                    &b.k,
+                    &b.v,
                     &b.out_proj,
-                    &b.lin1_w,
-                    &b.lin1_b,
-                    &b.lin2_w,
-                    &b.lin2_b,
-                    &g.sm2_w,
-                    &g.sm2_b,
-                    &g.ln1_w,
-                    &g.ln1_b,
-                    &g.sm3_w,
-                    &g.sm3_b,
-                    &g.ln2_w,
-                    &g.ln2_b,
+                    &b.lin1,
+                    &b.lin2,
+                    &g.sm2,
+                    &g.sm3,
                 ]
                 .iter()
-                .map(|v| v.len())
+                .map(|l| l.bytes())
                 .sum::<usize>()
-                    + norms
-                    + per_square
+                    + g.per_square.as_ref().map_or(0, Packed::bytes)
+                    + floats(&[&g.ln1_w, &g.ln1_b, &g.ln2_w, &g.ln2_b])
+                    + norm(&b.norm1)
+                    + norm(&b.norm2)
             })
             .sum();
-        let top: usize = [
-            &self.elo_low,
-            &self.elo_high,
-            &self.token_w,
-            &self.token_b,
+        let layers: usize = [
+            &self.token,
             &self.gab_shared,
-            &self.final_w,
-            &self.final_b,
-            &self.last_w,
-            &self.last_b,
-            &self.value_hid_w,
-            &self.value_hid_b,
-            &self.value_w,
-            &self.value_b,
+            &self.value_hid,
+            &self.value,
             &self.sq_from,
             &self.sq_to,
-            &self.promo,
         ]
         .iter()
-        .map(|v| v.len())
+        .map(|l| l.bytes())
         .sum();
-        (blocks + top) * std::mem::size_of::<f32>()
+        blocks
+            + layers
+            + floats(&[
+                &self.elo_low,
+                &self.elo_high,
+                &self.final_w,
+                &self.final_b,
+                &self.last_w,
+                &self.last_b,
+                &self.promo,
+            ])
     }
 
     /// Scratch memory for [`Model::forward`], allocated once.
@@ -470,7 +475,7 @@ impl Model {
     /// left in `ws.policy` and `ws.value`.
     pub fn forward(&self, tokens: &[f32], self_elo: f32, oppo_elo: f32, ws: &mut Workspace) {
         let c = &self.cfg;
-        let (d, width, e) = (c.dim, PLANES * c.history, c.dim_emb);
+        let (width, e) = (PLANES * c.history, c.dim_emb);
         let input_dim = c.input_dim();
         debug_assert_eq!(tokens.len(), SQUARES * width);
 
@@ -485,13 +490,13 @@ impl Model {
             row[width..width + e].copy_from_slice(&ws.self_emb);
             row[width + e..].copy_from_slice(&ws.oppo_emb);
         }
-        nn::linear(&ws.input, &self.token_w, Some(&self.token_b), d, &mut ws.x);
+        self.token.apply(&ws.input, &mut ws.x);
 
         for block in &self.blocks {
             self.attention_bias(&block.gab, ws);
-            nn::linear(&ws.x, &block.in_proj[..d * d], None, d, &mut ws.q);
-            nn::linear(&ws.x, &block.in_proj[d * d..2 * d * d], None, d, &mut ws.k);
-            nn::linear(&ws.x, &block.in_proj[2 * d * d..], None, d, &mut ws.v);
+            block.q.apply(&ws.x, &mut ws.q);
+            block.k.apply(&ws.x, &mut ws.k);
+            block.v.apply(&ws.x, &mut ws.v);
             nn::attention(
                 &ws.q,
                 &ws.k,
@@ -502,13 +507,13 @@ impl Model {
                 &mut ws.scores,
                 &mut ws.attn,
             );
-            nn::linear(&ws.attn, &block.out_proj, None, d, &mut ws.tmp);
+            block.out_proj.apply(&ws.attn, &mut ws.tmp);
             nn::add_assign(&mut ws.x, &ws.tmp);
             block.norm1.apply(&mut ws.x);
 
-            nn::linear(&ws.x, &block.lin1_w, Some(&block.lin1_b), c.mlp, &mut ws.ff);
+            block.lin1.apply(&ws.x, &mut ws.ff);
             nn::gelu(&mut ws.ff);
-            nn::linear(&ws.ff, &block.lin2_w, Some(&block.lin2_b), d, &mut ws.tmp);
+            block.lin2.apply(&ws.ff, &mut ws.tmp);
             nn::add_assign(&mut ws.x, &ws.tmp);
             block.norm2.apply(&mut ws.x);
         }
@@ -518,75 +523,37 @@ impl Model {
 
         nn::mean_rows(&ws.x, &mut ws.pooled);
         nn::layer_norm(&mut ws.pooled, &self.last_w, &self.last_b, LN_EPS);
-        nn::linear(
-            &ws.pooled,
-            &self.value_hid_w,
-            Some(&self.value_hid_b),
-            c.head_dim,
-            &mut ws.value_hid,
-        );
+        self.value_hid.apply(&ws.pooled, &mut ws.value_hid);
         nn::relu(&mut ws.value_hid);
-        nn::linear(
-            &ws.value_hid,
-            &self.value_w,
-            Some(&self.value_b),
-            3,
-            &mut ws.value,
-        );
+        self.value.apply(&ws.value_hid, &mut ws.value);
     }
 
     /// The geometric attention bias of a block, from the block's input `ws.x`, into `ws.bias`.
     fn attention_bias(&self, gab: &Gab, ws: &mut Workspace) {
-        let c = &self.cfg;
         match &gab.per_square {
             None => {
                 nn::mean_rows(&ws.x, &mut ws.mean);
-                nn::linear(
-                    &ws.mean,
-                    &gab.sm2_w,
-                    Some(&gab.sm2_b),
-                    c.gab_inter,
-                    &mut ws.gab_inter,
-                );
+                gab.sm2.apply(&ws.mean, &mut ws.gab_inter);
             }
-            Some((w, b)) => {
-                nn::linear(&ws.x, w, Some(b), c.gab_per_square, &mut ws.per_square);
-                nn::linear(
-                    &ws.per_square,
-                    &gab.sm2_w,
-                    Some(&gab.sm2_b),
-                    c.gab_inter,
-                    &mut ws.gab_inter,
-                );
+            Some(sm1) => {
+                sm1.apply(&ws.x, &mut ws.per_square);
+                gab.sm2.apply(&ws.per_square, &mut ws.gab_inter);
             }
         }
         nn::gelu(&mut ws.gab_inter);
         nn::layer_norm(&mut ws.gab_inter, &gab.ln1_w, &gab.ln1_b, LN_EPS);
-        nn::linear(
-            &ws.gab_inter,
-            &gab.sm3_w,
-            Some(&gab.sm3_b),
-            c.heads * c.gab_gen,
-            &mut ws.gab_gen,
-        );
+        gab.sm3.apply(&ws.gab_inter, &mut ws.gab_gen);
         nn::gelu(&mut ws.gab_gen);
         nn::layer_norm(&mut ws.gab_gen, &gab.ln2_w, &gab.ln2_b, LN_EPS);
-        for (generated, bias) in ws
-            .gab_gen
-            .chunks_exact(c.gab_gen)
-            .zip(ws.bias.as_chunks_mut::<{ SQUARES * SQUARES }>().0)
-        {
-            for (b, shared) in bias.iter_mut().zip(self.gab_shared.chunks_exact(c.gab_gen)) {
-                *b = nn::dot(generated, shared);
-            }
-        }
+        // One row of generated values per head, to 64 × 64 biases per head.
+        self.gab_shared.apply(&ws.gab_gen, &mut ws.bias);
     }
 
     /// Source–destination scores for every pair, then the promotions.
     fn policy_head(&self, ws: &mut Workspace) {
         let h = self.cfg.head_dim;
-        nn::linear(&ws.x, &self.sq_from, None, h, &mut ws.from);
-        nn::linear(&ws.x, &self.sq_to, None, h, &mut ws.to);
+        self.sq_from.apply(&ws.x, &mut ws.from);
+        self.sq_to.apply(&ws.x, &mut ws.to);
         let scale = 1.0 / (h as f32).sqrt();
         for (i, from) in ws.from.chunks_exact(h).enumerate() {
             for (j, to) in ws.to.chunks_exact(h).enumerate() {

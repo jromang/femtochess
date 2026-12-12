@@ -29,6 +29,9 @@ The New game button opens the choices (opponent, Elo, colour, time control); the
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
 its default).
 
+The engine can play its openings from a Polyglot book: `book = "name.bin"` in the settings (a
+file of `books/engine/` on the card), or `--book FILE.bin`.
+
 Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`

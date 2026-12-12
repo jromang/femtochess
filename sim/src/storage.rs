@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use femtochess_platform::Files;
+use femtochess_platform::{Files, ReadSeek};
 
 /// Files under a root folder that stands for the SD card.
 #[derive(Debug)]
@@ -52,5 +52,10 @@ impl Files for FolderFiles {
 
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
         std::fs::read(self.resolve(path)?)
+    }
+
+    fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>> {
+        let file = std::fs::File::open(self.resolve(path)?)?;
+        Ok(Box::new(std::io::BufReader::new(file)))
     }
 }

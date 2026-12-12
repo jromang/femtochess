@@ -24,10 +24,11 @@ use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_engines::Engine;
+use femtochess_engines::polyglot::{Book, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{AudioOut, DateTime, Files};
+use femtochess_platform::{AudioOut, DateTime, Files, ReadSeek};
 use femtochess_ui_model::{self as ui_model, Command, Ui, View};
 use slint::ComponentHandle;
 
@@ -215,10 +216,13 @@ struct Args {
     /// Forces the Elo at start-up, over the preferences.
     elo: Option<u32>,
     sounds: Option<Level>,
+    /// An opening book file, over the preferences.
+    book: Option<std::path::PathBuf>,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all]";
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--book FILE.bin]";
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
@@ -227,6 +231,7 @@ fn parse_args() -> Result<Args, String> {
         engine: None,
         elo: None,
         sounds: None,
+        book: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -237,6 +242,7 @@ fn parse_args() -> Result<Args, String> {
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
+            "--book" => parsed.book = Some(value()?.into()),
             "--sounds" => {
                 parsed.sounds = Some(match value()?.as_str() {
                     "off" => Level::Off,
@@ -249,6 +255,38 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     Ok(parsed)
+}
+
+/// The engine with its opening book, if one is chosen (`--book`, else the preferences).
+fn with_book(
+    engine: Box<dyn Engine>,
+    file: Option<&std::path::Path>,
+    prefs: &Preferences,
+    files: &storage::FolderFiles,
+    seed: u64,
+) -> Box<dyn Engine> {
+    let source: Option<Box<dyn ReadSeek>> = match (file, &prefs.book) {
+        (Some(path), _) => std::fs::File::open(path)
+            .map(|f| Box::new(std::io::BufReader::new(f)) as Box<dyn ReadSeek>)
+            .map_err(|e| eprintln!("book {}: {e}", path.display()))
+            .ok(),
+        (None, Some(name)) => files
+            .open(&format!("books/engine/{name}"))
+            .map_err(|e| eprintln!("book {name}: {e}"))
+            .ok(),
+        (None, None) => None,
+    };
+    match source.map(Book::new) {
+        Some(Ok(book)) => {
+            eprintln!("opening book: {} entries", book.len());
+            Box::new(WithBook::new(engine, book, seed))
+        }
+        Some(Err(e)) => {
+            eprintln!("opening book: {e}");
+            engine
+        }
+        None => engine,
+    }
 }
 
 fn sound_level(level: SoundLevel) -> Level {
@@ -308,6 +346,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine,
         elo,
         sounds,
+        book,
     } = parse_args()?;
     let files = storage::FolderFiles::new(sd);
     let mut prefs = match files.read(preferences::PATH) {
@@ -371,6 +410,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_or(1, |d| d.as_nanos() as u64);
     let (engine, opponent_elo) = make_engine(engine.as_deref(), prefs.elo, seed)?;
     let maia = opponent_elo.is_some();
+    let engine = with_book(engine, book.as_deref(), &prefs, &files, seed);
     let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
     let session = Session::new(Settings {
         time_control: prefs.time_control,

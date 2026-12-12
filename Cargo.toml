@@ -21,6 +21,7 @@ femtochess-ui-model = { path = "crates/ui-model" }
 shakmaty = "0.30"
 serialport = { version = "4.10", default-features = false }
 cpal = "0.18"
+toml = "1"
 slint = "1.19"
 slint-build = "1.19"
 libm = "0.2"

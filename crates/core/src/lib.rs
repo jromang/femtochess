@@ -5,6 +5,7 @@
 //! - [`game`]: the moves and positions of a game.
 //! - [`clock`]: a chess clock driven by explicit timestamps.
 //! - [`pgn`]: games as PGN text.
+//! - [`preferences`]: the player's choices, in `config/settings.toml`.
 //! - [`session`]: a game against an engine on the physical board.
 //! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`].
 
@@ -13,6 +14,7 @@ pub mod clock;
 pub mod game;
 pub mod movedetect;
 pub mod pgn;
+pub mod preferences;
 pub mod reader;
 pub mod session;
 

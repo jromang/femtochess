@@ -15,7 +15,7 @@ export component DeviceWindow inherits Window {
     default-font-family: Theme.sans;
 
     // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
-    // 4 new game, 5 position setup.
+    // 4 new game, 5 position setup, 6 phone app.
     in property <int> screen;
     in property <string> link-status;
 
@@ -64,6 +64,13 @@ export component DeviceWindow inherits Window {
     in property <string> su-start;
     in property <string> su-message;
     in property <bool> su-error;
+
+    in property <string> ph-title;
+    in property <string> ph-status;
+    in property <string> ph-asks;
+    in property <string> ph-from;
+    in property <string> ph-to;
+    in property <string> ph-hint;
 
     in property <[SquareData]> board;
     in property <bool> has-arrow;
@@ -725,6 +732,84 @@ export component DeviceWindow inherits Window {
                 clicked => {
                     root.start-setup();
                 }
+            }
+        }
+    }
+
+    if root.screen == 6: VerticalLayout {
+        Rectangle {
+            height: 64px;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Text {
+                    text: root.ph-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.ph-status;
+                    font-size: 24px;
+                    color: Theme.blue;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        HorizontalLayout {
+            height: 320px;
+            padding: 16px;
+            spacing: 16px;
+            Board {
+                size: 288px;
+                squares: root.board;
+                has-arrow: root.has-arrow;
+                arrow: root.arrow;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: root.ph-asks;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.ph-from;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.amber;
+                }
+                Text {
+                    text: root.ph-to;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.amber;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            Text {
+                text: root.ph-hint;
+                font-size: 24px;
+                color: Theme.muted;
+                wrap: word-wrap;
+                vertical-alignment: center;
             }
         }
     }

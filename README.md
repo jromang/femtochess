@@ -35,6 +35,11 @@ copy into `books/engine/` of the card; another one with `book = "name.bin"` in t
 `--book FILE.bin`.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
 
+`--ble` makes the simulator a Pegasus board over Bluetooth LE (Linux, BlueZ): a phone app
+(DGT Chess for Lichess, Chess.com on Android, White Pawn…) then plays with the e-board, and the
+moves the app shows with the board's lights are drawn on the screen. `--ble-name NAME` changes the
+advertised name.
+
 Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`

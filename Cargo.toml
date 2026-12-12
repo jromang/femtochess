@@ -22,6 +22,9 @@ shakmaty = "0.30"
 serialport = { version = "4.10", default-features = false }
 cpal = "0.18"
 toml = "1"
+bluer = { version = "0.17", features = ["bluetoothd"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+futures = "0.3"
 slint = "1.19"
 slint-build = "1.19"
 libm = "0.2"

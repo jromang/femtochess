@@ -178,7 +178,7 @@ impl Message {
 }
 
 /// Builds a frame: id, size in two 7-bit halves (header included), data.
-fn frame(id: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(id: u8, data: &[u8]) -> Vec<u8> {
     let size = data.len() + HEADER;
     let mut out = Vec::with_capacity(size);
     out.push(id | MESSAGE_BIT);

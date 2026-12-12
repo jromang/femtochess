@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bluer.workspace = true
 cpal.workspace = true
 femtochess-audio.workspace = true
 femtochess-core.workspace = true
@@ -16,8 +17,10 @@ femtochess-engines.workspace = true
 femtochess-maia3.workspace = true
 femtochess-platform.workspace = true
 femtochess-ui-model.workspace = true
+futures.workspace = true
 serialport.workspace = true
 slint.workspace = true
+tokio.workspace = true
 
 [[bin]]
 name = "femtochess-sim"

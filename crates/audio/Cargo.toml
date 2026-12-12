@@ -1,0 +1,13 @@
+[package]
+name = "femtochess-audio"
+description = "Sounds of the game: which cue for which event, and the cues, synthesised"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+femtochess-core.workspace = true
+
+[lints]
+workspace = true

@@ -83,6 +83,16 @@ pub trait Files: Send {
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
 }
 
+/// The loudspeaker: 16-bit mono samples, played after those already queued, without
+/// blocking the caller.
+pub trait AudioOut {
+    /// The rate the samples must have, in Hz.
+    fn sample_rate(&self) -> u32;
+
+    /// Queues samples.
+    fn play(&mut self, samples: &[i16]);
+}
+
 /// A calendar date and time (UTC), from the board's RTC or the PC's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {

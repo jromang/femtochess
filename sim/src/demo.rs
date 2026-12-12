@@ -93,6 +93,21 @@ impl Demo {
             // Started as Black: the board, still in the old game, must be set up again.
             6 if waited > Duration::from_millis(500) => {
                 self.save(device, "07-after-start");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_open_setup());
+                true
+            }
+            // The position left on the board, set up as a new game.
+            7 if device.get_screen() == 5 && waited > Duration::from_millis(300) => {
+                self.save(device, "08-setup");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_start_setup());
+                true
+            }
+            8 if waited > Duration::from_millis(500) => {
+                self.save(device, "09-from-setup");
                 self.step = usize::MAX;
                 return false;
             }

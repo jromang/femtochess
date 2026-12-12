@@ -14,7 +14,8 @@ export component DeviceWindow inherits Window {
     background: Theme.ground;
     default-font-family: Theme.sans;
 
-    // 0 set up, 1 game, 2 engine move to play, 3 board to fix, 4 new game.
+    // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
+    // 4 new game, 5 position setup.
     in property <int> screen;
     in property <string> link-status;
 
@@ -53,6 +54,17 @@ export component DeviceWindow inherits Window {
     in property <string> ng-time;
     in property <string> ng-start;
 
+    in property <string> su-title;
+    in property <string> su-turn-label;
+    in property <[ChoiceData]> su-turns;
+    in property <string> su-castling-label;
+    in property <[ChoiceData]> su-castle-white;
+    in property <[ChoiceData]> su-castle-black;
+    in property <string> su-flip;
+    in property <string> su-start;
+    in property <string> su-message;
+    in property <bool> su-error;
+
     in property <[SquareData]> board;
     in property <bool> has-arrow;
     in property <string> arrow;
@@ -67,6 +79,12 @@ export component DeviceWindow inherits Window {
     callback pick-color(int);
     callback next-time();
     callback start();
+    callback open-setup();
+    callback close-setup();
+    callback setup-turn(int);
+    callback toggle-castling(int);
+    callback flip-board();
+    callback start-setup();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -92,6 +110,14 @@ export component DeviceWindow inherits Window {
             color: Theme.coral;
             horizontal-alignment: center;
             wrap: word-wrap;
+        }
+        FlatButton {
+            height: 80px;
+            border-radius: 12px;
+            text: @tr("Set up a position");
+            clicked => {
+                root.open-setup();
+            }
         }
     }
 
@@ -197,6 +223,12 @@ export component DeviceWindow inherits Window {
                 text: @tr("New game");
                 clicked => {
                     root.open-new-game();
+                }
+            }
+            FlatButton {
+                text: @tr("Set up");
+                clicked => {
+                    root.open-setup();
                 }
             }
         }
@@ -546,6 +578,152 @@ export component DeviceWindow inherits Window {
                 font-weight: 700;
                 clicked => {
                     root.start();
+                }
+            }
+        }
+    }
+
+    if root.screen == 5: VerticalLayout {
+        Rectangle {
+            height: 64px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 64px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-setup();
+                        }
+                    }
+                }
+                Text {
+                    text: root.su-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            spacing: 16px;
+            VerticalLayout {
+                width: 216px;
+                spacing: 8px;
+                Board {
+                    size: 216px;
+                    squares: root.board;
+                }
+                Text {
+                    text: root.su-message;
+                    font-size: 24px;
+                    color: root.su-error ? Theme.coral : Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                spacing: 8px;
+                alignment: LayoutAlignment.start;
+                Text {
+                    text: root.su-turn-label;
+                    font-size: 24px;
+                    color: Theme.muted;
+                }
+                HorizontalLayout {
+                    height: 56px;
+                    spacing: 8px;
+                    for choice[i] in root.su-turns: SegmentButton {
+                        text: choice.label;
+                        selected: choice.selected;
+                        clicked => {
+                            root.setup-turn(i);
+                        }
+                    }
+                }
+                Text {
+                    text: root.su-castling-label;
+                    font-size: 24px;
+                    color: Theme.muted;
+                }
+                HorizontalLayout {
+                    height: 52px;
+                    spacing: 8px;
+                    Text {
+                        width: 24px;
+                        text: "♔";
+                        font-family: Theme.pieces;
+                        font-size: 24px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    for choice[i] in root.su-castle-white: SegmentButton {
+                        text: choice.label;
+                        selected: choice.selected;
+                        clicked => {
+                            root.toggle-castling(i);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    height: 52px;
+                    spacing: 8px;
+                    Text {
+                        width: 24px;
+                        text: "♚";
+                        font-family: Theme.pieces;
+                        font-size: 24px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    for choice[i] in root.su-castle-black: SegmentButton {
+                        text: choice.label;
+                        selected: choice.selected;
+                        clicked => {
+                            root.toggle-castling(i + 2);
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            spacing: 16px;
+            FlatButton {
+                border-radius: 12px;
+                text: root.su-flip;
+                clicked => {
+                    root.flip-board();
+                }
+            }
+            FlatButton {
+                border-radius: 12px;
+                base: Theme.blue;
+                ink: Theme.ground;
+                font-size: 32px;
+                font-weight: 700;
+                text: root.su-start;
+                clicked => {
+                    root.start-setup();
                 }
             }
         }

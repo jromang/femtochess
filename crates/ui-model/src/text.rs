@@ -21,6 +21,11 @@ pub const TO_MOVE_LABEL: &str = "To move";
 pub const CASTLING: &str = "Castling";
 pub const FLIP: &str = "Flip board";
 pub const SETUP_HINT: &str = "Place the pieces on the board.";
+pub const PHONE_APP: &str = "Phone app";
+pub const CONNECTED: &str = "Connected";
+pub const APP_ASKS: &str = "The app asks";
+pub const PHONE_HINT: &str = "Play on the board: the app follows.";
+pub const PHONE_LIGHTS: &str = "The board's lights, drawn here.";
 
 /// What is wrong with a position, for the setup screen.
 pub fn position_error(kinds: femtochess_core::shakmaty::PositionErrorKinds) -> String {

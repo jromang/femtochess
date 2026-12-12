@@ -101,6 +101,26 @@ pub trait AudioOut {
     fn play(&mut self, samples: &[i16]);
 }
 
+/// What happens on a Bluetooth LE peripheral.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BleEvent {
+    /// A central subscribed to the notifications: an app is connected.
+    Connected,
+    Disconnected,
+    /// The central wrote to the receive characteristic.
+    Received(Vec<u8>),
+}
+
+/// A Bluetooth LE peripheral offering one UART-like service (a characteristic the central
+/// writes, one the peripheral notifies), advertised under a name: the Pegasus emulation.
+pub trait BleUart {
+    /// The next event, if any; never blocks.
+    fn poll(&mut self) -> Option<BleEvent>;
+
+    /// Sends one message to the connected central, in as many notifications as the link needs.
+    fn notify(&mut self, data: &[u8]);
+}
+
 /// A calendar date and time (UTC), from the board's RTC or the PC's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {

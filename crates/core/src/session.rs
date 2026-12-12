@@ -314,8 +314,8 @@ impl Session {
         self.flush(effects)
     }
 
-    /// Whether a position is being set up.
-    pub fn setting_up(&self) -> bool {
+    /// Whether the game is suspended.
+    pub fn suspended(&self) -> bool {
         self.setting_up
     }
 
@@ -326,9 +326,9 @@ impl Session {
             .map(|codes| board::board_from_codes(codes, orientation))
     }
 
-    /// Suspends the game to set up a position: the search stops, the clocks stop, the board is
-    /// read without being interpreted.
-    pub fn begin_setup(&mut self, now: Duration) -> Vec<Effect> {
+    /// Suspends the game (to set up a position, or while a phone app uses the board): the search
+    /// stops, the clocks stop, the board is read without being interpreted.
+    pub fn suspend(&mut self, now: Duration) -> Vec<Effect> {
         let effects = self.cancel_search();
         self.clock.stop(now);
         self.mismatch = None;
@@ -338,8 +338,8 @@ impl Session {
         self.flush(effects)
     }
 
-    /// Leaves the setup without starting: the game goes on where it was.
-    pub fn end_setup(&mut self, now: Duration) -> Vec<Effect> {
+    /// Ends a suspension without a new game: the game goes on where it was.
+    pub fn resume(&mut self, now: Duration) -> Vec<Effect> {
         if !self.setting_up {
             return Vec::new();
         }
@@ -926,7 +926,7 @@ mod tests {
         let mut s = Session::new(Settings::default());
         s.on_board(&codes(&Board::new()), T(0));
         exchange(&mut s, "e2e4", "e7e5", 10);
-        assert!(work(s.begin_setup(T(20))).is_empty());
+        assert!(work(s.suspend(T(20))).is_empty());
         assert_eq!(s.clock().running(), None);
 
         // While setting up, nothing is a move or an error, not even the start position.
@@ -965,10 +965,10 @@ mod tests {
         s.on_board(&codes(&Board::new()), T(0));
         let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(10)));
         assert!(matches!(
-            work(s.begin_setup(T(20))).as_slice(),
+            work(s.suspend(T(20))).as_slice(),
             [Effect::CancelSearch]
         ));
-        let effects = s.end_setup(T(30));
+        let effects = s.resume(T(30));
         assert!(
             search_id(&effects) > id,
             "a new search replaces the cancelled one"

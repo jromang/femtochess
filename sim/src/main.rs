@@ -3,6 +3,7 @@
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] [--engine NAME] [--elo N]`
 
+mod ble;
 mod demo;
 mod eboard;
 mod links;
@@ -22,13 +23,14 @@ use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, Sou
 use femtochess_core::reader::{self, BoardEvent};
 use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
-use femtochess_eboard_proto::BoardEmulator;
+use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
+use femtochess_eboard_proto::{BoardEmulator, PieceCode};
 use femtochess_engines::Engine;
 use femtochess_engines::polyglot::{Book, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{AudioOut, DateTime, Files, ReadSeek};
+use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
 use femtochess_ui_model::{self as ui_model, Command, Ui, View};
 use slint::ComponentHandle;
 
@@ -59,6 +61,10 @@ struct App {
     /// The level forced by `--sounds`, over the preferences.
     level_override: Option<Level>,
     ui: Ui,
+    /// The Pegasus emulation, when `--ble` is given.
+    phone: Option<(ble::BluezUart, PegasusBoard)>,
+    /// The last pieces seen, for the app when it connects.
+    last_codes: Option<[PieceCode; 64]>,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
     started: Instant,
@@ -168,6 +174,12 @@ impl App {
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Pieces(codes) => {
+                    self.last_codes = Some(codes);
+                    if self.ui.phone_mode()
+                        && let Some((_, board)) = self.phone.as_mut()
+                    {
+                        board.set_pieces(&codes);
+                    }
                     let effects = self.session.on_board(&codes, self.now());
                     self.run(effects);
                 }
@@ -185,8 +197,61 @@ impl App {
                 self.run(effects);
             }
         }
+        self.serve_phone();
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+    }
+
+    /// The Pegasus emulation: the app's connection, its commands, and what to send it.
+    fn serve_phone(&mut self) {
+        let Some((mut uart, mut board)) = self.phone.take() else {
+            return;
+        };
+        while let Some(event) = uart.poll() {
+            let now = self.now();
+            match event {
+                BleEvent::Connected => {
+                    eprintln!("phone app connected");
+                    if let Some(codes) = &self.last_codes {
+                        board.set_pieces(codes);
+                    }
+                    let effects = self.ui.phone_connected(&mut self.session, now);
+                    self.run(effects);
+                }
+                BleEvent::Disconnected => {
+                    eprintln!("phone app disconnected");
+                    let effects = self.ui.phone_disconnected(&mut self.session, now);
+                    self.run(effects);
+                }
+                BleEvent::Received(data) => {
+                    for event in board.receive(&data) {
+                        match event {
+                            pegasus::Event::Unlocked => eprintln!("phone app unlocked the board"),
+                            pegasus::Event::Leds(leds) => {
+                                let orientation = self.session.orientation();
+                                let squares =
+                                    leds.fields.iter().map(|&f| orientation.square(f)).collect();
+                                self.ui.phone_lights(squares);
+                                self.play(Cue::EngineMove);
+                            }
+                            pegasus::Event::LedsOff => self.ui.phone_lights(Vec::new()),
+                        }
+                    }
+                }
+            }
+        }
+        for message in board.take_notifications() {
+            uart.notify(&message);
+        }
+        self.phone = Some((uart, board));
+    }
+
+    fn play(&mut self, cue: Cue) {
+        if self.level != Level::Off
+            && let (Some(speaker), Some(samples)) = (self.speaker.as_mut(), self.sounds.get(&cue))
+        {
+            speaker.play(samples);
+        }
     }
 
     /// Redraws the device window when the view changed.
@@ -218,11 +283,14 @@ struct Args {
     sounds: Option<Level>,
     /// An opening book file, over the preferences.
     book: Option<std::path::PathBuf>,
+    /// The name to advertise as a Pegasus board, when the emulation is on.
+    ble: Option<String>,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
-[--book FILE.bin]";
+[--book FILE.bin] \
+[--ble] [--ble-name NAME]";
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
@@ -232,6 +300,7 @@ fn parse_args() -> Result<Args, String> {
         elo: None,
         sounds: None,
         book: None,
+        ble: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -243,6 +312,8 @@ fn parse_args() -> Result<Args, String> {
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
             "--book" => parsed.book = Some(value()?.into()),
+            "--ble" => parsed.ble = Some(pegasus::DEFAULT_NAME.to_string()),
+            "--ble-name" => parsed.ble = Some(value()?),
             "--sounds" => {
                 parsed.sounds = Some(match value()?.as_str() {
                     "off" => Level::Off,
@@ -347,7 +418,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         elo,
         sounds,
         book,
+        ble,
     } = parse_args()?;
+    let phone = match ble {
+        Some(name) => {
+            let uuids = ble::UartUuids {
+                service: pegasus::SERVICE_UUID.parse()?,
+                rx: pegasus::RX_UUID.parse()?,
+                tx: pegasus::TX_UUID.parse()?,
+            };
+            match ble::BluezUart::start(&name, uuids) {
+                Ok(uart) => {
+                    eprintln!("advertising as {name}: connect a phone app to use the board");
+                    Some((uart, PegasusBoard::new(*b"10001", *b"1000000001")))
+                }
+                Err(e) => {
+                    eprintln!("no Bluetooth: {e}");
+                    None
+                }
+            }
+        }
+        None => None,
+    };
     let files = storage::FolderFiles::new(sd);
     let mut prefs = match files.read(preferences::PATH) {
         Ok(bytes) => {
@@ -425,6 +517,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Rc::new(RefCell::new(App {
         session,
         ui,
+        phone,
+        last_codes: None,
         maia,
         level_override,
         opponent: engine.name().to_string(),

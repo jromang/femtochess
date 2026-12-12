@@ -5,7 +5,7 @@ use std::rc::Rc;
 use femtochess_ui_model::{BoardView, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{ChoiceData, DeviceWindow, FixLine, SquareData};
+use crate::{ChoiceData, DeviceWindow, FixLine, SquareData, TileData};
 
 pub fn show(d: &DeviceWindow, view: &View) {
     match view {
@@ -77,6 +77,40 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_headline(g.headline.as_str().into());
             d.set_detail(g.detail.as_str().into());
             d.set_game_over(g.game_over);
+            d.set_opp_detail(g.opponent.detail.as_str().into());
+            let labels: Vec<SharedString> =
+                g.actions.iter().map(|a| a.label.as_str().into()).collect();
+            d.set_actions(ModelRc::from(Rc::new(VecModel::from(labels))));
+        }
+        View::Lobby(v) => {
+            d.set_screen(8);
+            d.set_lb_title(v.title.as_str().into());
+            d.set_lb_user(v.user.as_str().into());
+            let (top, bottom) = v.times.split_at(v.times.len().min(3));
+            d.set_lb_times_top(tiles(top));
+            d.set_lb_times_bottom(tiles(bottom));
+            d.set_lb_ai(tile(&v.ai));
+            d.set_lb_modes(choices(&v.modes));
+            d.set_lb_note(v.note.as_str().into());
+            d.set_lb_problem(v.problem);
+        }
+        View::Ai(v) => {
+            d.set_screen(9);
+            d.set_ai_title(v.title.as_str().into());
+            let (top, bottom) = v.levels.split_at(v.levels.len().min(4));
+            d.set_ai_levels_top(choices(top));
+            d.set_ai_levels_bottom(choices(bottom));
+            d.set_ai_colors(choices(&v.colors));
+            d.set_ai_clock_label(v.clock_label.as_str().into());
+            d.set_ai_time(v.time.as_str().into());
+            d.set_ai_start(v.start.as_str().into());
+        }
+        View::Seeking(v) => {
+            d.set_screen(10);
+            d.set_sk_title(v.title.as_str().into());
+            d.set_sk_headline(v.headline.as_str().into());
+            d.set_sk_detail(v.detail.as_str().into());
+            d.set_sk_cancel(v.cancel.as_deref().unwrap_or("").into());
         }
         View::EngineMove(e) => {
             d.set_screen(2);
@@ -85,6 +119,7 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_em_san(e.san.as_str().into());
             d.set_em_from_to(e.from_to.as_str().into());
             d.set_em_spoken(e.spoken.as_str().into());
+            d.set_em_undo(e.undo.as_deref().unwrap_or("").into());
             set_board(d, &e.board);
         }
         View::FixBoard(f) => {
@@ -104,6 +139,18 @@ pub fn show(d: &DeviceWindow, view: &View) {
             set_board(d, &f.board);
         }
     }
+}
+
+fn tile(t: &femtochess_ui_model::Tile) -> TileData {
+    TileData {
+        label: t.label.as_str().into(),
+        sub: t.sub.as_str().into(),
+    }
+}
+
+fn tiles(list: &[femtochess_ui_model::Tile]) -> ModelRc<TileData> {
+    let data: Vec<TileData> = list.iter().map(tile).collect();
+    ModelRc::from(Rc::new(VecModel::from(data)))
 }
 
 fn choices(list: &[femtochess_ui_model::Choice]) -> ModelRc<ChoiceData> {

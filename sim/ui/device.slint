@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -64,6 +64,32 @@ export component DeviceWindow inherits Window {
     in property <string> lc-address;
     in property <string> lc-action;
 
+    in property <string> opp-detail;
+    in property <string> em-undo;
+    in property <[string]> actions;
+
+    in property <string> lb-title;
+    in property <string> lb-user;
+    in property <[TileData]> lb-times-top;
+    in property <[TileData]> lb-times-bottom;
+    in property <TileData> lb-ai;
+    in property <[ChoiceData]> lb-modes;
+    in property <string> lb-note;
+    in property <bool> lb-problem;
+
+    in property <string> ai-title;
+    in property <[ChoiceData]> ai-levels-top;
+    in property <[ChoiceData]> ai-levels-bottom;
+    in property <[ChoiceData]> ai-colors;
+    in property <string> ai-clock-label;
+    in property <string> ai-time;
+    in property <string> ai-start;
+
+    in property <string> sk-title;
+    in property <string> sk-headline;
+    in property <string> sk-detail;
+    in property <string> sk-cancel;
+
     in property <string> su-title;
     in property <string> su-turn-label;
     in property <[ChoiceData]> su-turns;
@@ -105,6 +131,16 @@ export component DeviceWindow inherits Window {
     callback open-lichess();
     callback close-lichess();
     callback lichess-action();
+    callback game-action(int);
+    callback open-lichess-account();
+    callback seek(int);
+    callback cancel-seek();
+    callback toggle-rated();
+    callback open-ai();
+    callback ai-level(int);
+    callback ai-color(int);
+    callback next-ai-time();
+    callback start-ai();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -147,12 +183,21 @@ export component DeviceWindow inherits Window {
             HorizontalLayout {
                 padding-left: 20px;
                 padding-right: 20px;
+                spacing: 12px;
                 Text {
                     text: root.opp-name;
                     font-size: 32px;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.opp-detail;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
                 }
                 Text {
                     text: root.opp-clock;
@@ -234,22 +279,10 @@ export component DeviceWindow inherits Window {
         HorizontalLayout {
             height: 88px;
             spacing: 1px;
-            FlatButton {
-                text: @tr("Undo");
+            for action[i] in root.actions: FlatButton {
+                text: action;
                 clicked => {
-                    root.undo();
-                }
-            }
-            FlatButton {
-                text: @tr("New game");
-                clicked => {
-                    root.open-new-game();
-                }
-            }
-            FlatButton {
-                text: @tr("Set up");
-                clicked => {
-                    root.open-setup();
+                    root.game-action(i);
                 }
             }
         }
@@ -319,13 +352,13 @@ export component DeviceWindow inherits Window {
                 }
             }
         }
-        HorizontalLayout {
+        if root.em-undo != "": HorizontalLayout {
             height: 96px;
             padding-left: 16px;
             padding-right: 16px;
             padding-bottom: 16px;
             FlatButton {
-                text: @tr("Undo my move");
+                text: root.em-undo;
                 clicked => {
                     root.undo();
                 }
@@ -937,6 +970,296 @@ export component DeviceWindow inherits Window {
             text: root.lc-action;
             clicked => {
                 root.lichess-action();
+            }
+        }
+    }
+
+    if root.screen == 8: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-lichess();
+                        }
+                    }
+                }
+                Text {
+                    text: root.lb-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    min-width: 120px;
+                    background: user-touch.pressed ? Theme.surface-pressed : transparent;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 16px;
+                        Text {
+                            text: root.lb-user + " ›";
+                            font-size: 24px;
+                            color: Theme.blue;
+                            vertical-alignment: center;
+                        }
+                    }
+                    user-touch := TouchArea {
+                        clicked => {
+                            root.open-lichess-account();
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 100px;
+                spacing: 8px;
+                for tile[i] in root.lb-times-top: Tile {
+                    label: tile.label;
+                    sub: tile.sub;
+                    clicked => {
+                        root.seek(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 100px;
+                spacing: 8px;
+                for tile[i] in root.lb-times-bottom: Tile {
+                    label: tile.label;
+                    sub: tile.sub;
+                    clicked => {
+                        root.seek(i + 3);
+                    }
+                }
+                Tile {
+                    label: root.lb-ai.label;
+                    sub: root.lb-ai.sub;
+                    mono: false;
+                    clicked => {
+                        root.open-ai();
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for choice in root.lb-modes: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        if (!choice.selected) {
+                            root.toggle-rated();
+                        }
+                    }
+                }
+            }
+            Text {
+                text: root.lb-note;
+                font-size: 24px;
+                color: root.lb-problem ? Theme.coral : Theme.muted;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                vertical-stretch: 1;
+            }
+        }
+    }
+
+    if root.screen == 9: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-lichess();
+                        }
+                    }
+                }
+                Text {
+                    text: root.ai-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for choice[i] in root.ai-levels-top: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        root.ai-level(i + 1);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for choice[i] in root.ai-levels-bottom: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        root.ai-level(i + 5);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for choice[i] in root.ai-colors: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        root.ai-color(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 88px;
+                spacing: 8px;
+                Tile {
+                    width: 160px;
+                    label: root.ai-time;
+                    sub: root.ai-clock-label;
+                    clicked => {
+                        root.next-ai-time();
+                    }
+                }
+                Rectangle {
+                    border-radius: 12px;
+                    background: start-touch.pressed ? #4F9ACB : Theme.blue;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.ai-start;
+                        font-size: 32px;
+                        font-weight: 700;
+                        color: Theme.ground;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    start-touch := TouchArea {
+                        clicked => {
+                            root.start-ai();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.screen == 10: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.cancel-seek();
+                        }
+                    }
+                }
+                Text {
+                    text: root.sk-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            alignment: center;
+            vertical-stretch: 1;
+            Text {
+                text: root.sk-headline;
+                font-size: 32px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.sk-detail;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        if root.sk-cancel != "": FlatButton {
+            height: 88px;
+            text: root.sk-cancel;
+            clicked => {
+                root.cancel-seek();
             }
         }
     }

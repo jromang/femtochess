@@ -8,7 +8,11 @@ publish.workspace = true
 
 [dependencies]
 femtochess-core.workspace = true
+femtochess-lichess.workspace = true
 qrcodegen.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

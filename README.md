@@ -20,3 +20,17 @@ cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens s
 
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black).
+
+### Maia-3 weights
+
+The human-like engine needs Maia-3 weights, which are not in the repository. Convert them once
+(Python tooling managed by [uv](https://docs.astral.sh/uv/)):
+
+```sh
+cd tools/maia3
+uv run python convert.py --model maia3-5m --out ~/.cache/femtochess/maia3-5m.safetensors
+```
+
+The simulator and the golden tests look for them in `~/.cache/femtochess` (or
+`$FEMTOCHESS_MAIA3_DIR`); without them the simulator plays a provisional engine.
+`cargo run -p femtochess-sim -- --engine maia3-5m --elo 1100` chooses the engine and its level.

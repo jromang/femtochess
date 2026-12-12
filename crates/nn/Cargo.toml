@@ -1,0 +1,13 @@
+[package]
+name = "femtochess-nn"
+description = "Neural network layers in plain f32, the same code on the PC and on the board"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libm.workspace = true
+
+[lints]
+workspace = true

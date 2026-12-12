@@ -65,6 +65,7 @@ export component DeviceWindow inherits Window {
     in property <string> lc-action;
 
     in property <string> opp-detail;
+    in property <string> em-undo;
     in property <[string]> actions;
 
     in property <string> lb-title;
@@ -351,13 +352,13 @@ export component DeviceWindow inherits Window {
                 }
             }
         }
-        HorizontalLayout {
+        if root.em-undo != "": HorizontalLayout {
             height: 96px;
             padding-left: 16px;
             padding-right: 16px;
             padding-bottom: 16px;
             FlatButton {
-                text: @tr("Undo my move");
+                text: root.em-undo;
                 clicked => {
                     root.undo();
                 }

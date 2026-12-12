@@ -6,6 +6,7 @@
 mod ble;
 mod demo;
 mod eboard;
+mod lichess_demo;
 mod links;
 mod net;
 mod render;
@@ -313,6 +314,8 @@ enum Mode {
     Emulated,
     Serial(String),
     Snapshots(std::path::PathBuf),
+    /// A short casual game against the Lichess AI on the emulated board.
+    LichessDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -330,7 +333,7 @@ struct Args {
     ble: Option<String>,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] \
 [--ble] [--ble-name NAME]";
@@ -351,6 +354,7 @@ fn parse_args() -> Result<Args, String> {
         match flag.as_str() {
             "--port" => parsed.mode = Mode::Serial(value()?),
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
+            "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -497,7 +501,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let level_override = sounds.or(match mode {
-        Mode::Snapshots(_) => Some(Level::Off),
+        Mode::Snapshots(_) | Mode::LichessDemo(_) => Some(Level::Off),
         _ => None,
     });
     let level = level_override.unwrap_or(sound_level(prefs.sound));
@@ -520,12 +524,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (board_tx, board_events) = mpsc::channel();
     let mut demo = None;
+    let mut lichess_demo = None;
     let eboard_window = match &mode {
         Mode::Serial(path) => {
             reader::spawn(Box::new(links::SerialLink::open(path)?), board_tx)?;
             None
         }
-        Mode::Emulated | Mode::Snapshots(_) => {
+        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             reader::spawn(
                 Box::new(links::EmulatedLink::new(emulator.clone())),
@@ -534,6 +539,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Mode::Snapshots(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
                 demo = Some(demo::Demo::new(dir.clone(), emulator.clone()));
+            }
+            if let Mode::LichessDemo(dir) = &mode {
+                std::fs::create_dir_all(dir)?;
+                lichess_demo = Some(lichess_demo::LichessDemo::new(
+                    dir.clone(),
+                    emulator.clone(),
+                ));
             }
             Some(eboard::open(emulator)?)
         }
@@ -720,6 +732,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 demo.as_mut(),
                 eboard_weak.as_ref().and_then(|w| w.upgrade()),
             ) && !demo.advance(&app.session, app.now(), &device, &eboard)
+            {
+                let _ = slint::quit_event_loop();
+            }
+            if let Some(script) = lichess_demo.as_mut()
+                && !script.advance(&app.session, app.now(), &device)
             {
                 let _ = slint::quit_event_loop();
             }

@@ -36,16 +36,15 @@ pub(crate) struct OnlineGame {
     pub black: String,
     pub white_rating: Option<u32>,
     pub black_rating: Option<u32>,
+    /// The opponent on the screens (shorter than in the PGN for the AI).
+    pub opponent: String,
     pub opponent_offers_draw: bool,
     pub opponent_gone: bool,
 }
 
 impl OnlineGame {
     pub fn opponent(&self) -> &str {
-        match self.human {
-            Color::White => &self.black,
-            Color::Black => &self.white,
-        }
+        &self.opponent
     }
 
     pub fn rating(&self, color: Color) -> Option<u32> {
@@ -276,8 +275,17 @@ impl Ui {
                 base: ms(c.initial),
                 increment: ms(c.increment),
             });
+        let them = match human {
+            Color::White => &full.black,
+            Color::Black => &full.white,
+        };
+        let opponent = match them.ai_level {
+            Some(level) => text::ai_short(level),
+            None => player_name(them),
+        };
         self.online = Some(OnlineGame {
             id: full.id.clone(),
+            opponent,
             human,
             rated: full.rated,
             control,
@@ -560,14 +568,17 @@ mod tests {
         let View::Game(g) = view(&s, &ui, "Maia", t(100)) else {
             panic!("game")
         };
-        assert_eq!(g.opponent.name, "Lichess AI level 2");
+        assert_eq!(g.opponent.name, "AI level 2");
         assert_eq!(g.you.detail, "1700");
         let labels: Vec<&str> = g.actions.iter().map(|a| a.label.as_str()).collect();
         assert_eq!(labels, ["Offer draw", "Resign", "Abort"]);
 
         // The AI's move, played on the board; ours goes to the server.
         ui.on_lichess(&mut s, game(state("e2e4", "started", "")), t(200));
-        assert!(matches!(view(&s, &ui, "Maia", t(200)), View::EngineMove(_)));
+        let View::EngineMove(e) = view(&s, &ui, "Maia", t(200)) else {
+            panic!("the opponent's move")
+        };
+        assert_eq!(e.undo, None, "no takeback online");
         let mut board = Board::new();
         for (from, to) in [(Square::E2, Square::E4), (Square::C7, Square::C5)] {
             let piece = board.remove_piece_at(from).expect("pawn");

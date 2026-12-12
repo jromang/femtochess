@@ -54,11 +54,17 @@ pub const CONFIRM_RESIGN: &str = "Resign?";
 pub const CONFIRM_RESIGN_HINT: &str = "Tap again to resign";
 pub const ABORT: &str = "Abort";
 pub const UNDO: &str = "Undo";
+pub const UNDO_MY_MOVE: &str = "Undo my move";
 pub const SET_UP: &str = "Set up";
 
 /// "Lichess AI level 3".
 pub fn ai_name(level: u8) -> String {
     format!("Lichess AI level {level}")
+}
+
+/// The AI on the game screens, where room is short: "AI level 3".
+pub fn ai_short(level: u8) -> String {
+    format!("AI level {level}")
 }
 
 /// "Level 3".

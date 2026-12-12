@@ -25,6 +25,11 @@ Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
 when the simulator closes.
 
+Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
+(the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
+`--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
+plays each sound in turn.
+
 ### Maia-3 weights
 
 The human-like engine needs Maia-3 weights, which are not in the repository. Convert them once

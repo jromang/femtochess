@@ -121,6 +121,53 @@ pub trait BleUart {
     fn notify(&mut self, data: &[u8]);
 }
 
+/// An HTTP method.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+    Delete,
+}
+
+/// An HTTP(S) request. Header values may hold secrets (a bearer token): an implementation
+/// never logs them.
+#[derive(Clone, Copy, Debug)]
+pub struct HttpRequest<'a> {
+    pub method: Method,
+    pub url: &'a str,
+    pub headers: &'a [(&'a str, &'a str)],
+    pub body: &'a [u8],
+}
+
+/// A response whose body is read as it arrives: some answers are endless streams (a game's
+/// moves), which end when the body is dropped.
+pub struct HttpResponse {
+    pub status: u16,
+    pub body: Box<dyn std::io::Read + Send>,
+}
+
+impl fmt::Debug for HttpResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpResponse")
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An HTTPS client: `esp_http_client` on a board, a Rust client on the PC. Any status is a
+/// response; only a failure to talk to the server is an error.
+pub trait Http: Send + Sync {
+    fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse>;
+}
+
+/// Small secrets (the Lichess token, Wi-Fi passwords): the encrypted NVS on a board, a private
+/// file on the PC. Never on the SD card, never in logs.
+pub trait Secrets: Send {
+    fn get(&self, key: &str) -> Option<String>;
+    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()>;
+    fn remove(&mut self, key: &str) -> std::io::Result<()>;
+}
+
 /// A calendar date and time (UTC), from the board's RTC or the PC's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {

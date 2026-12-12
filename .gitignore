@@ -1,0 +1,25 @@
+# Instructions for Claude Code, kept out of the repository
+CLAUDE.md
+.claude/
+
+# Rust
+/target/
+**/target/
+
+# ESP-IDF build (sdkconfig.defaults and dependencies.lock are tracked)
+.embuild/
+/firmware/build/
+/firmware/managed_components/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+
+# Signing keys and secrets: never in the repository
+*.pem
+*.key
+.env
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

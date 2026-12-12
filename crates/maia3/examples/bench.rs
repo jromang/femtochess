@@ -10,7 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("usage: bench FILE.safetensors [N]")?;
     let n: u32 = args.next().map_or(Ok(50), |s| s.parse())?;
-    let model = Model::from_safetensors(&std::fs::read(&path)?)?;
+    let model = Model::read_from(&mut std::io::BufReader::new(std::fs::File::open(&path)?))?;
     let mut ws = model.workspace();
     let mut tokens = vec![0.0; SQUARES * PLANES * model.config().history];
     encode(&[Chess::default()], model.config().history, &mut tokens);

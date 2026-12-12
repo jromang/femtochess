@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use femtochess_nn as nn;
-use safetensors::{Dtype, SafeTensors};
+use std::io::{Read, Seek, SeekFrom};
 
 use crate::encode::{PLANES, POLICY, SQUARES};
 
@@ -12,6 +12,8 @@ use crate::encode::{PLANES, POLICY, SQUARES};
 const LN_EPS: f32 = 1e-5;
 /// Epsilon of PyTorch's `RMSNorm(eps=None)` in float32.
 const RMS_EPS: f32 = f32::EPSILON;
+/// Largest safetensors header accepted.
+const MAX_HEADER: u64 = 1 << 20;
 /// Elo is interpolated between two embeddings over this range.
 const ELO_RANGE: f32 = 5000.0;
 
@@ -85,6 +87,7 @@ impl Config {
 /// Why weights could not be loaded.
 #[derive(Debug)]
 pub enum LoadError {
+    Io(std::io::Error),
     Format(String),
     Missing(String),
     Shape {
@@ -97,6 +100,7 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LoadError::Io(e) => write!(f, "Maia-3 weights: {e}"),
             LoadError::Format(why) => write!(f, "Maia-3 weights: {why}"),
             LoadError::Missing(name) => write!(f, "Maia-3 weights: tensor `{name}` missing"),
             LoadError::Shape {
@@ -114,6 +118,12 @@ impl fmt::Display for LoadError {
 }
 
 impl std::error::Error for LoadError {}
+
+impl From<std::io::Error> for LoadError {
+    fn from(e: std::io::Error) -> LoadError {
+        LoadError::Io(e)
+    }
+}
 
 /// A block's normalisation: RMSNorm (weight) or LayerNorm (weight, bias).
 #[derive(Debug)]
@@ -180,28 +190,59 @@ pub struct Model {
     promo: Vec<f32>,
 }
 
-struct Reader<'a> {
-    tensors: SafeTensors<'a>,
+/// Reads tensors one by one from a safetensors stream, so that loading never holds more than
+/// the weights plus one tensor's bytes (the board has 32 MB of PSRAM).
+struct Reader<'r, R> {
+    source: &'r mut R,
+    header: serde_json::Map<String, serde_json::Value>,
+    data_start: u64,
+    bytes: Vec<u8>,
 }
 
-impl Reader<'_> {
-    fn get(&self, name: &str, shape: &[usize]) -> Result<Vec<f32>, LoadError> {
-        let view = self
-            .tensors
-            .tensor(name)
-            .map_err(|_| LoadError::Missing(name.to_string()))?;
-        if view.dtype() != Dtype::F32 {
+impl<R: Read + Seek> Reader<'_, R> {
+    fn get(&mut self, name: &str, shape: &[usize]) -> Result<Vec<f32>, LoadError> {
+        let info = self
+            .header
+            .get(name)
+            .ok_or_else(|| LoadError::Missing(name.to_string()))?;
+        if info["dtype"] != "F32" {
             return Err(LoadError::Format(format!("`{name}` is not float32")));
         }
-        if view.shape() != shape {
+        let found: Vec<usize> = info["shape"]
+            .as_array()
+            .map(|dims| {
+                dims.iter()
+                    .filter_map(|d| d.as_u64().map(|d| d as usize))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if found != shape {
             return Err(LoadError::Shape {
                 name: name.into(),
                 expected: shape.into(),
-                found: view.shape().into(),
+                found,
             });
         }
-        Ok(view
-            .data()
+        let offsets = info["data_offsets"].as_array();
+        let (Some(begin), Some(end)) = (
+            offsets
+                .and_then(|o| o.first())
+                .and_then(serde_json::Value::as_u64),
+            offsets
+                .and_then(|o| o.get(1))
+                .and_then(serde_json::Value::as_u64),
+        ) else {
+            return Err(LoadError::Format(format!("`{name}` has no offsets")));
+        };
+        let len = usize::try_from(end.saturating_sub(begin)).unwrap_or(usize::MAX);
+        if len != shape.iter().product::<usize>() * 4 {
+            return Err(LoadError::Format(format!("`{name}` has a wrong size")));
+        }
+        self.source.seek(SeekFrom::Start(self.data_start + begin))?;
+        self.bytes.resize(len, 0);
+        self.source.read_exact(&mut self.bytes)?;
+        Ok(self
+            .bytes
             .as_chunks::<4>()
             .0
             .iter()
@@ -209,7 +250,7 @@ impl Reader<'_> {
             .collect())
     }
 
-    fn norm(&self, prefix: &str, dim: usize, rms: bool) -> Result<Norm, LoadError> {
+    fn norm(&mut self, prefix: &str, dim: usize, rms: bool) -> Result<Norm, LoadError> {
         Ok(Norm {
             weight: self.get(&format!("{prefix}.weight"), &[dim])?,
             bias: if rms {
@@ -232,13 +273,36 @@ impl fmt::Debug for Model {
 impl Model {
     /// Loads weights written by `tools/maia3/convert.py`.
     pub fn from_safetensors(bytes: &[u8]) -> Result<Model, LoadError> {
-        let (_, metadata) =
-            SafeTensors::read_metadata(bytes).map_err(|e| LoadError::Format(e.to_string()))?;
-        let meta = metadata.metadata().clone().unwrap_or_default();
+        Model::read_from(&mut std::io::Cursor::new(bytes))
+    }
+
+    /// Loads weights from a file or any seekable stream, one tensor at a time: the peak memory
+    /// is the weights plus the largest tensor, not twice the file.
+    pub fn read_from<R: Read + Seek>(source: &mut R) -> Result<Model, LoadError> {
+        let mut len = [0u8; 8];
+        source.read_exact(&mut len)?;
+        let header_len = u64::from_le_bytes(len);
+        if header_len > MAX_HEADER {
+            return Err(LoadError::Format("header too large".into()));
+        }
+        let mut header = vec![0u8; header_len as usize];
+        source.read_exact(&mut header)?;
+        let mut header: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&header).map_err(|e| LoadError::Format(e.to_string()))?;
+        let meta: HashMap<String, String> = header
+            .remove("__metadata__")
+            .and_then(|m| m.as_object().cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_string())))
+            .collect();
         let cfg = Config::from_metadata(&meta)?;
-        let tensors =
-            SafeTensors::deserialize(bytes).map_err(|e| LoadError::Format(e.to_string()))?;
-        let r = Reader { tensors };
+        let mut r = Reader {
+            source,
+            header,
+            data_start: 8 + header_len,
+            bytes: Vec::new(),
+        };
         let (d, h, e) = (cfg.dim, cfg.head_dim, cfg.dim_emb);
 
         let mut blocks = Vec::with_capacity(cfg.blocks);
@@ -303,6 +367,65 @@ impl Model {
 
     pub fn config(&self) -> &Config {
         &self.cfg
+    }
+
+    /// Bytes taken by the weights.
+    pub fn weight_bytes(&self) -> usize {
+        let blocks: usize = self
+            .blocks
+            .iter()
+            .map(|b| {
+                let g = &b.gab;
+                let norms = [&b.norm1, &b.norm2]
+                    .iter()
+                    .map(|n| n.weight.len() + n.bias.as_ref().map_or(0, Vec::len))
+                    .sum::<usize>();
+                let per_square = g.per_square.as_ref().map_or(0, |(w, b)| w.len() + b.len());
+                [
+                    &b.in_proj,
+                    &b.out_proj,
+                    &b.lin1_w,
+                    &b.lin1_b,
+                    &b.lin2_w,
+                    &b.lin2_b,
+                    &g.sm2_w,
+                    &g.sm2_b,
+                    &g.ln1_w,
+                    &g.ln1_b,
+                    &g.sm3_w,
+                    &g.sm3_b,
+                    &g.ln2_w,
+                    &g.ln2_b,
+                ]
+                .iter()
+                .map(|v| v.len())
+                .sum::<usize>()
+                    + norms
+                    + per_square
+            })
+            .sum();
+        let top: usize = [
+            &self.elo_low,
+            &self.elo_high,
+            &self.token_w,
+            &self.token_b,
+            &self.gab_shared,
+            &self.final_w,
+            &self.final_b,
+            &self.last_w,
+            &self.last_b,
+            &self.value_hid_w,
+            &self.value_hid_b,
+            &self.value_w,
+            &self.value_b,
+            &self.sq_from,
+            &self.sq_to,
+            &self.promo,
+        ]
+        .iter()
+        .map(|v| v.len())
+        .sum();
+        (blocks + top) * std::mem::size_of::<f32>()
     }
 
     /// Scratch memory for [`Model::forward`], allocated once.
@@ -515,6 +638,37 @@ pub struct Workspace {
     pub policy: Vec<f32>,
     /// Loss, draw and win logits for the side to move, after [`Model::forward`].
     pub value: [f32; 3],
+}
+
+impl Workspace {
+    /// Bytes taken by the scratch buffers.
+    pub fn bytes(&self) -> usize {
+        let vecs = [
+            &self.self_emb,
+            &self.oppo_emb,
+            &self.input,
+            &self.x,
+            &self.q,
+            &self.k,
+            &self.v,
+            &self.attn,
+            &self.tmp,
+            &self.ff,
+            &self.scores,
+            &self.mean,
+            &self.per_square,
+            &self.gab_inter,
+            &self.gab_gen,
+            &self.bias,
+            &self.from,
+            &self.to,
+            &self.pooled,
+            &self.value_hid,
+            &self.policy,
+        ];
+        (vecs.iter().map(|v| v.len()).sum::<usize>() + self.value.len())
+            * std::mem::size_of::<f32>()
+    }
 }
 
 impl fmt::Debug for Workspace {

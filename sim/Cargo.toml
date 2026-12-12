@@ -25,6 +25,10 @@ path = "src/main.rs"
 name = "femtochess-probe"
 path = "src/bin/probe.rs"
 
+[[bin]]
+name = "femtochess-memory"
+path = "src/bin/memory.rs"
+
 [build-dependencies]
 slint-build.workspace = true
 

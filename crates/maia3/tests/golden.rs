@@ -154,8 +154,10 @@ fn golden(name: &str, min_positions: usize) {
     let Some(path) = weights(name) else {
         return;
     };
-    let model =
-        Model::from_safetensors(&std::fs::read(path).expect("weights")).expect("valid weights");
+    let model = Model::read_from(&mut std::io::BufReader::new(
+        std::fs::File::open(path).expect("weights"),
+    ))
+    .expect("valid weights");
     let records = records(name);
     assert!(
         records.len() >= min_positions,

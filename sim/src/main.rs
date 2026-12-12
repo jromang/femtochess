@@ -232,8 +232,9 @@ fn make_engine(
             default
         }
     };
-    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut maia = Maia3::new(Model::from_safetensors(&bytes)?, seed);
+    let file = std::fs::File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let model = Model::read_from(&mut std::io::BufReader::new(file))?;
+    let mut maia = Maia3::new(model, seed);
     maia.set_elo(elo);
     maia.set_opponent_elo(elo);
     Ok((Box::new(maia), Some(elo)))

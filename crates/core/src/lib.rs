@@ -1,0 +1,17 @@
+//! FemtoChess game logic, independent of any hardware: testable on the PC.
+//!
+//! - [`board`]: the chessboard's fields as chess squares, in either orientation.
+//! - [`movedetect`]: what a snapshot of the pieces means for the game (move, takeback, error).
+//! - [`game`]: the moves and positions of a game.
+//! - [`clock`]: a chess clock driven by explicit timestamps.
+//! - [`session`]: a game against an engine on the physical board.
+//! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`].
+
+pub mod board;
+pub mod clock;
+pub mod game;
+pub mod movedetect;
+pub mod reader;
+pub mod session;
+
+pub use shakmaty;

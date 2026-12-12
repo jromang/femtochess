@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use shakmaty::{Chess, Move};
 
+pub mod polyglot;
 pub mod provisional;
 pub mod worker;
 
@@ -71,4 +72,22 @@ pub trait Engine: Send {
     /// Searches `position`; `history` holds the game's positions, oldest first, the current one
     /// last (human-like engines need it). Returns `None` when there is no legal move.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
+}
+
+impl<E: Engine + ?Sized> Engine for Box<E> {
+    fn name(&self) -> &str {
+        (**self).name()
+    }
+
+    fn set_option(&mut self, name: &str, value: &str) {
+        (**self).set_option(name, value);
+    }
+
+    fn new_game(&mut self) {
+        (**self).new_game();
+    }
+
+    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
+        (**self).go(position, history, limits)
+    }
 }

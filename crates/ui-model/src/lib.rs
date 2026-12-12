@@ -96,6 +96,8 @@ pub struct Ui {
     prefs: Preferences,
     draft: Option<Preferences>,
     setup: Option<SetupDraft>,
+    /// A phone app uses the board: the squares it asks to light.
+    phone: Option<Vec<Square>>,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -107,6 +109,7 @@ impl Ui {
             prefs,
             draft: None,
             setup: None,
+            phone: None,
             available,
             rng: seed | 1,
         }
@@ -114,6 +117,34 @@ impl Ui {
 
     pub fn preferences(&self) -> &Preferences {
         &self.prefs
+    }
+
+    /// A phone app connected: the local game is suspended while the app uses the board.
+    pub fn phone_connected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+        self.draft = None;
+        self.setup = None;
+        self.phone = Some(Vec::new());
+        session.suspend(now)
+    }
+
+    /// The app left: the local game goes on.
+    pub fn phone_disconnected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+        match self.phone.take() {
+            Some(_) => session.resume(now),
+            None => Vec::new(),
+        }
+    }
+
+    /// The squares the app asks to light (from, then to, for a move); none to clear them.
+    pub fn phone_lights(&mut self, squares: Vec<Square>) {
+        if let Some(lights) = self.phone.as_mut() {
+            *lights = squares;
+        }
+    }
+
+    /// Whether a phone app uses the board.
+    pub fn phone_mode(&self) -> bool {
+        self.phone.is_some()
     }
 
     /// Applies a command to the screens and the session.
@@ -142,11 +173,11 @@ impl Ui {
                     castling: [None; 4],
                     error: None,
                 });
-                applied.effects = session.begin_setup(now);
+                applied.effects = session.suspend(now);
             }
             (Command::CloseSetup, _) => {
                 self.setup = None;
-                applied.effects = session.end_setup(now);
+                applied.effects = session.resume(now);
             }
             (Command::SetupTurn(turn), _) => {
                 if let Some(setup) = self.setup.as_mut() {
@@ -245,6 +276,7 @@ fn clamp_elo(elo: u32) -> u32 {
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
     SetUp(SetUpView),
+    PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
     Game(GameView),
@@ -273,6 +305,19 @@ pub struct NewGameView {
     pub clock_label: String,
     pub time_control: String,
     pub start: String,
+}
+
+/// A phone app uses the board: what it asks to show, since the board has no lights.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhoneView {
+    pub title: String,
+    pub status: String,
+    pub board: BoardView,
+    /// "The app asks", when squares are lit.
+    pub asks: String,
+    pub from: String,
+    pub to: String,
+    pub hint: String,
 }
 
 /// The position setup screen.
@@ -393,6 +438,9 @@ pub enum Mark {
 
 /// The view for the session's state at `now`; `opponent` is the engine's name.
 pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
+    if let Some(lights) = &ui.phone {
+        return View::PhoneApp(phone_view(session, lights));
+    }
     if let Some(draft) = &ui.draft {
         return View::NewGame(new_game_view(draft, &ui.available));
     }
@@ -411,6 +459,39 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     match session.phase() {
         Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(session, m, opponent)),
         _ => View::Game(game_view(session, opponent, now)),
+    }
+}
+
+fn phone_view(session: &Session, lights: &[Square]) -> PhoneView {
+    let board = session
+        .board_seen(session.orientation())
+        .unwrap_or_else(Board::empty);
+    let facing = match session.orientation() {
+        Orientation::WhiteBottom => Color::White,
+        Orientation::BlackBottom => Color::Black,
+    };
+    let marks: Vec<(Square, Mark)> = lights.iter().map(|&s| (s, Mark::Target)).collect();
+    let arrow = match lights {
+        [from, to, ..] => Some((*from, *to)),
+        _ => None,
+    };
+    PhoneView {
+        title: text::PHONE_APP.to_string(),
+        status: text::CONNECTED.to_string(),
+        board: board_view(&board, facing, &marks, &[], arrow),
+        asks: if lights.is_empty() {
+            String::new()
+        } else {
+            text::APP_ASKS.to_string()
+        },
+        from: lights.first().map(Square::to_string).unwrap_or_default(),
+        to: lights.get(1).map(|s| format!("→ {s}")).unwrap_or_default(),
+        hint: if lights.is_empty() {
+            text::PHONE_HINT
+        } else {
+            text::PHONE_LIGHTS
+        }
+        .to_string(),
     }
 }
 
@@ -891,5 +972,27 @@ mod tests {
             .to_string(),
             "4k3/8/8/8/8/8/8/4K2R b K - 0 1"
         );
+    }
+
+    #[test]
+    fn a_phone_app_suspends_the_game_and_its_lights_are_shown() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 5);
+        let t = Duration::from_millis;
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            t(0),
+        );
+        ui.phone_connected(&mut s, t(10));
+        assert!(s.suspended());
+        ui.phone_lights(vec![Square::E7, Square::E5]);
+        let View::PhoneApp(v) = view(&s, &ui, "Maia", t(20)) else {
+            panic!("phone view")
+        };
+        assert_eq!((v.from.as_str(), v.to.as_str()), ("e7", "→ e5"));
+        assert!(v.board.arrow.is_some());
+        ui.phone_disconnected(&mut s, t(30));
+        assert!(!s.suspended());
+        assert!(matches!(view(&s, &ui, "Maia", t(40)), View::Game(_)));
     }
 }

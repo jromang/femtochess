@@ -12,6 +12,7 @@ pub mod codec;
 pub mod emulator;
 mod field;
 pub mod host;
+pub mod pegasus;
 
 pub use codec::{Command, Decoder, Message};
 pub use emulator::BoardEmulator;

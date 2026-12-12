@@ -26,6 +26,16 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_time(n.time_control.as_str().into());
             d.set_ng_start(n.start.as_str().into());
         }
+        View::PhoneApp(v) => {
+            d.set_screen(6);
+            d.set_ph_title(v.title.as_str().into());
+            d.set_ph_status(v.status.as_str().into());
+            d.set_ph_asks(v.asks.as_str().into());
+            d.set_ph_from(v.from.as_str().into());
+            d.set_ph_to(v.to.as_str().into());
+            d.set_ph_hint(v.hint.as_str().into());
+            set_board(d, &v.board);
+        }
         View::Setup(v) => {
             d.set_screen(5);
             d.set_su_title(v.title.as_str().into());

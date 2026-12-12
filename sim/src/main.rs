@@ -7,6 +7,7 @@ mod demo;
 mod eboard;
 mod links;
 mod render;
+mod speaker;
 mod storage;
 
 use std::cell::RefCell;
@@ -15,6 +16,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use femtochess_audio::{Cue, Level};
 use femtochess_core::pgn;
 use femtochess_core::reader::{self, BoardEvent};
 use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
@@ -24,7 +26,7 @@ use femtochess_engines::Engine;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{DateTime, Files};
+use femtochess_platform::{AudioOut, DateTime, Files};
 use femtochess_ui_model::{self as ui_model, Command, View};
 use slint::ComponentHandle;
 
@@ -48,6 +50,10 @@ struct App {
     files: storage::FolderFiles,
     /// The file of each game already saved, by the session's game id.
     saved: std::collections::HashMap<u64, String>,
+    speaker: Option<speaker::Speaker>,
+    /// Each cue rendered once, at the speaker's rate.
+    sounds: std::collections::HashMap<Cue, Vec<i16>>,
+    level: Level,
     started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
@@ -70,6 +76,15 @@ impl App {
                 } => self.engine.search(id, position, history),
                 Effect::CancelSearch => self.engine.cancel(),
                 Effect::GameFinished(finished) => self.save(&finished),
+                Effect::Announce(announcement) => {
+                    if let (Some(cue), Some(speaker)) = (
+                        femtochess_audio::cue_for(&announcement, self.level),
+                        self.speaker.as_mut(),
+                    ) && let Some(samples) = self.sounds.get(&cue)
+                    {
+                        speaker.play(samples);
+                    }
+                }
             }
         }
     }
@@ -171,10 +186,11 @@ struct Args {
     /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`) or a weights file.
     engine: Option<String>,
     elo: u32,
+    sounds: Option<Level>,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR]";
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all]";
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
@@ -182,6 +198,7 @@ fn parse_args() -> Result<Args, String> {
         sd: storage::FolderFiles::default_root(),
         engine: None,
         elo: 1500,
+        sounds: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -192,6 +209,14 @@ fn parse_args() -> Result<Args, String> {
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = value()?.parse().map_err(|_| USAGE.to_string())?,
             "--sd" => parsed.sd = value()?.into(),
+            "--sounds" => {
+                parsed.sounds = Some(match value()?.as_str() {
+                    "off" => Level::Off,
+                    "essential" => Level::Essential,
+                    "all" => Level::All,
+                    _ => return Err(USAGE.to_string()),
+                })
+            }
             _ => return Err(USAGE.to_string()),
         }
     }
@@ -246,7 +271,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         sd,
         engine,
         elo,
+        sounds,
     } = parse_args()?;
+    // The scripted demo is silent unless asked; a missing sound card is not an error.
+    let level = sounds.unwrap_or(match mode {
+        Mode::Snapshots(_) => Level::Off,
+        _ => Level::Essential,
+    });
+    let speaker = match level {
+        Level::Off => None,
+        _ => speaker::Speaker::open()
+            .map_err(|e| eprintln!("no sound: {e}"))
+            .ok(),
+    };
+    let sounds_rendered = speaker
+        .as_ref()
+        .map(|s| {
+            Cue::ALL
+                .into_iter()
+                .map(|cue| (cue, femtochess_audio::synth::render(cue, s.sample_rate())))
+                .collect()
+        })
+        .unwrap_or_default();
     let device = DeviceWindow::new()?;
 
     let (board_tx, board_events) = mpsc::channel();
@@ -282,6 +328,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         opponent_elo,
         files: storage::FolderFiles::new(sd),
         saved: std::collections::HashMap::new(),
+        speaker,
+        sounds: sounds_rendered,
+        level,
         engine,
         started: Instant::now(),
         board_events,

@@ -10,6 +10,7 @@ repository = "https://github.com/jromang/femtochess"
 publish = false
 
 [workspace.dependencies]
+femtochess-audio = { path = "crates/audio" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 femtochess-engines = { path = "crates/engines" }
@@ -19,6 +20,7 @@ femtochess-platform = { path = "crates/platform" }
 femtochess-ui-model = { path = "crates/ui-model" }
 shakmaty = "0.30"
 serialport = { version = "4.10", default-features = false }
+cpal = "0.18"
 slint = "1.19"
 slint-build = "1.19"
 libm = "0.2"

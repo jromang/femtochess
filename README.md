@@ -25,6 +25,10 @@ Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
 when the simulator closes.
 
+The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
+`config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
+its default).
+
 Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`

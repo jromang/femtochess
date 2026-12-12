@@ -13,6 +13,20 @@ pub struct TimeControl {
 }
 
 impl TimeControl {
+    /// Reads "15+10" (minutes + increment in seconds).
+    pub fn parse(text: &str) -> Option<TimeControl> {
+        let (minutes, increment) = text.trim().split_once('+')?;
+        Some(TimeControl::fischer(
+            minutes.trim().parse().ok()?,
+            increment.trim().parse().ok()?,
+        ))
+    }
+
+    /// "15+10".
+    pub fn label(&self) -> String {
+        format!("{}+{}", self.base.as_secs() / 60, self.increment.as_secs())
+    }
+
     /// `minutes` + `increment_seconds`, as written on a time control ("15+10").
     pub const fn fischer(minutes: u64, increment_seconds: u64) -> TimeControl {
         TimeControl {

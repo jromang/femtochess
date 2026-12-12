@@ -7,6 +7,15 @@ use femtochess_core::shakmaty::{CastlingSide, Chess, Color, Move, Position, Role
 pub const YOU: &str = "You";
 pub const TO_MOVE: &str = "to move";
 pub const NEW_GAME: &str = "New game";
+pub const HUMAN_LIKE: &str = "Human-like";
+pub const STRONG: &str = "Strong";
+pub const VINTAGE: &str = "Vintage";
+pub const ELO: &str = "Elo";
+pub const WHITE: &str = "White";
+pub const BLACK: &str = "Black";
+pub const RANDOM: &str = "Random";
+pub const CLOCK: &str = "Clock";
+pub const START: &str = "Start";
 pub const YOU_PLAY_WHITE: &str = "You play White";
 pub const YOU_PLAY_BLACK: &str = "You play Black";
 pub const CLOCKS_PAUSED: &str = "Clocks paused";

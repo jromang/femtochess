@@ -5,7 +5,7 @@ use std::rc::Rc;
 use femtochess_ui_model::{BoardView, Mark, View};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{DeviceWindow, FixLine, SquareData};
+use crate::{ChoiceData, DeviceWindow, FixLine, SquareData};
 
 pub fn show(d: &DeviceWindow, view: &View) {
     match view {
@@ -13,6 +13,18 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_screen(0);
             d.set_setup_title(v.title.as_str().into());
             d.set_setup_hint(v.hint.as_str().into());
+        }
+        View::NewGame(n) => {
+            d.set_screen(4);
+            d.set_ng_title(n.title.as_str().into());
+            d.set_ng_opponents(choices(&n.opponents));
+            d.set_ng_elo(n.elo.as_str().into());
+            d.set_ng_elo_unit(n.elo_unit.as_str().into());
+            d.set_ng_elo_fraction(n.elo_fraction);
+            d.set_ng_colors(choices(&n.colors));
+            d.set_ng_clock_label(n.clock_label.as_str().into());
+            d.set_ng_time(n.time_control.as_str().into());
+            d.set_ng_start(n.start.as_str().into());
         }
         View::Game(g) => {
             d.set_screen(1);
@@ -54,6 +66,18 @@ pub fn show(d: &DeviceWindow, view: &View) {
             set_board(d, &f.board);
         }
     }
+}
+
+fn choices(list: &[femtochess_ui_model::Choice]) -> ModelRc<ChoiceData> {
+    let data: Vec<ChoiceData> = list
+        .iter()
+        .map(|c| ChoiceData {
+            label: c.label.as_str().into(),
+            selected: c.selected,
+            enabled: c.enabled,
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(data)))
 }
 
 fn set_board(d: &DeviceWindow, board: &BoardView) {

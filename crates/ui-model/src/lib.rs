@@ -6,6 +6,9 @@
 use std::time::Duration;
 
 use femtochess_core::movedetect::Correction;
+use femtochess_core::preferences::{
+    ColorChoice, ELO_MAX, ELO_MIN, Opponent, Preferences, TIME_CONTROLS,
+};
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -16,25 +19,136 @@ pub mod text;
 /// What the player asks for from the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    NewGame { human: Color },
     Undo,
+    /// Opens the New game screen with the last choices.
+    OpenNewGame,
+    /// Leaves the New game screen without starting.
+    CloseNewGame,
+    Opponent(Opponent),
+    Weaker,
+    Stronger,
+    /// An Elo picked on the slider (rounded to 50).
+    SetElo(u32),
+    Color(ColorChoice),
+    NextTimeControl,
+    /// Starts the game set on the New game screen.
+    Start,
 }
 
-/// Applies a command to the session.
-pub fn apply(session: &mut Session, command: Command, now: Duration) -> Vec<Effect> {
-    match command {
-        Command::NewGame { human } => session.new_game(human, now),
-        Command::Undo => session.undo(now),
+/// What a command changed, beyond the session's effects.
+#[derive(Debug, Default)]
+pub struct Applied {
+    pub effects: Vec<Effect>,
+    /// The preferences changed: save them and apply them (engine level, sounds).
+    pub preferences_changed: bool,
+}
+
+/// The screens' own state: the player's preferences and the New game screen while it is open.
+#[derive(Clone, Debug)]
+pub struct Ui {
+    prefs: Preferences,
+    draft: Option<Preferences>,
+    available: Vec<Opponent>,
+    rng: u64,
+}
+
+impl Ui {
+    /// `available`: the opponents this board can offer now.
+    pub fn new(prefs: Preferences, available: Vec<Opponent>, seed: u64) -> Ui {
+        Ui {
+            prefs,
+            draft: None,
+            available,
+            rng: seed | 1,
+        }
     }
+
+    pub fn preferences(&self) -> &Preferences {
+        &self.prefs
+    }
+
+    /// Applies a command to the screens and the session.
+    pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
+        let mut applied = Applied::default();
+        match (command, self.draft.as_mut()) {
+            (Command::Undo, _) => applied.effects = session.undo(now),
+            (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
+            (Command::CloseNewGame, _) => self.draft = None,
+            (Command::Opponent(o), Some(d)) if self.available.contains(&o) => d.opponent = o,
+            (Command::Weaker, Some(d)) => d.elo = clamp_elo(d.elo.saturating_sub(100)),
+            (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
+            (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
+            (Command::Color(c), Some(d)) => d.color = c,
+            (Command::NextTimeControl, Some(d)) => {
+                let next = TIME_CONTROLS
+                    .iter()
+                    .position(|&tc| tc == d.time_control)
+                    .map_or(0, |i| (i + 1) % TIME_CONTROLS.len());
+                d.time_control = TIME_CONTROLS[next];
+            }
+            (Command::Start, Some(_)) => {
+                if let Some(draft) = self.draft.take() {
+                    let human = match draft.color {
+                        ColorChoice::White => Color::White,
+                        ColorChoice::Black => Color::Black,
+                        ColorChoice::Random => {
+                            self.rng ^= self.rng << 13;
+                            self.rng ^= self.rng >> 7;
+                            self.rng ^= self.rng << 17;
+                            if self.rng & 1 == 0 {
+                                Color::White
+                            } else {
+                                Color::Black
+                            }
+                        }
+                    };
+                    session.set_time_control(draft.time_control);
+                    applied.preferences_changed = draft != self.prefs;
+                    self.prefs = draft;
+                    applied.effects = session.new_game(human, now);
+                }
+            }
+            _ => {}
+        }
+        applied
+    }
+}
+
+fn clamp_elo(elo: u32) -> u32 {
+    elo.clamp(ELO_MIN, ELO_MAX)
 }
 
 /// The screen to show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
     SetUp(SetUpView),
+    NewGame(NewGameView),
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
+}
+
+/// One option of a choice (a segmented control).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub label: String,
+    pub selected: bool,
+    pub enabled: bool,
+}
+
+/// The New game screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewGameView {
+    pub title: String,
+    pub opponents: Vec<Choice>,
+    pub elo: String,
+    pub elo_unit: String,
+    /// Position of the Elo on the slider, 0 to 1.
+    pub elo_fraction: f32,
+    pub colors: Vec<Choice>,
+    pub clock_label: String,
+    pub time_control: String,
+    pub start: String,
 }
 
 /// Waiting for the starting position.
@@ -135,7 +249,10 @@ pub enum Mark {
 }
 
 /// The view for the session's state at `now`; `opponent` is the engine's name.
-pub fn view(session: &Session, opponent: &str, now: Duration) -> View {
+pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
+    if let Some(draft) = &ui.draft {
+        return View::NewGame(new_game_view(draft, &ui.available));
+    }
     if session.phase() == Phase::WaitingForStart {
         return View::SetUp(SetUpView {
             title: text::SET_UP_TITLE.into(),
@@ -148,6 +265,44 @@ pub fn view(session: &Session, opponent: &str, now: Duration) -> View {
     match session.phase() {
         Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(session, m, opponent)),
         _ => View::Game(game_view(session, opponent, now)),
+    }
+}
+
+fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
+    let opponents = [
+        (Opponent::HumanLike, text::HUMAN_LIKE),
+        (Opponent::Strong, text::STRONG),
+        (Opponent::Vintage, text::VINTAGE),
+    ];
+    let colors = [
+        (ColorChoice::White, text::WHITE),
+        (ColorChoice::Random, text::RANDOM),
+        (ColorChoice::Black, text::BLACK),
+    ];
+    NewGameView {
+        title: text::NEW_GAME.to_string(),
+        opponents: opponents
+            .iter()
+            .map(|&(o, label)| Choice {
+                label: label.to_string(),
+                selected: draft.opponent == o,
+                enabled: available.contains(&o),
+            })
+            .collect(),
+        elo: draft.elo.to_string(),
+        elo_unit: text::ELO.to_string(),
+        elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
+        colors: colors
+            .iter()
+            .map(|&(c, label)| Choice {
+                label: label.to_string(),
+                selected: draft.color == c,
+                enabled: true,
+            })
+            .collect(),
+        clock_label: text::CLOCK.to_string(),
+        time_control: draft.time_control.label(),
+        start: text::START.to_string(),
     }
 }
 
@@ -410,14 +565,15 @@ mod tests {
     #[test]
     fn screens_follow_the_session() {
         let mut s = Session::new(Settings::default());
+        let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let t = Duration::from_millis;
-        assert!(matches!(view(&s, "Maia", t(0)), View::SetUp(_)));
+        assert!(matches!(view(&s, &ui, "Maia", t(0)), View::SetUp(_)));
 
         s.on_board(
             &codes_from_board(&Board::new(), Orientation::WhiteBottom),
             t(0),
         );
-        let View::Game(g) = view(&s, "Maia", t(10)) else {
+        let View::Game(g) = view(&s, &ui, "Maia", t(10)) else {
             panic!("game view")
         };
         assert_eq!(
@@ -439,7 +595,7 @@ mod tests {
             .expect("legal");
         s.on_engine_move(*id, reply, t(6000));
 
-        let View::EngineMove(e) = view(&s, "Maia", t(6000)) else {
+        let View::EngineMove(e) = view(&s, &ui, "Maia", t(6000)) else {
             panic!("engine move view")
         };
         assert_eq!(
@@ -452,5 +608,50 @@ mod tests {
             (g8.mark, g8.piece.map(|p| p.solid)),
             (Mark::Target, Some('♞'))
         );
+    }
+
+    #[test]
+    fn the_new_game_screen_keeps_its_choices() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 7);
+        let t = Duration::from_millis;
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            t(0),
+        );
+
+        ui.apply(&mut s, Command::OpenNewGame, t(10));
+        for c in [
+            Command::Weaker,
+            Command::Weaker,
+            Command::Weaker,
+            Command::Weaker,
+        ] {
+            ui.apply(&mut s, c, t(20));
+        }
+        ui.apply(&mut s, Command::Opponent(Opponent::Strong), t(30));
+        ui.apply(&mut s, Command::Color(ColorChoice::Black), t(40));
+        ui.apply(&mut s, Command::NextTimeControl, t(50));
+        let View::NewGame(v) = view(&s, &ui, "Maia", t(60)) else {
+            panic!("new game view")
+        };
+        assert_eq!((v.elo.as_str(), v.time_control.as_str()), ("1100", "30+0"));
+        assert!(
+            v.opponents[0].selected && !v.opponents[1].enabled,
+            "strong is not available"
+        );
+        assert!(v.colors[2].selected);
+
+        let applied = ui.apply(&mut s, Command::Start, t(70));
+        assert!(applied.preferences_changed);
+        assert_eq!(s.human(), Color::Black);
+        assert_eq!(s.settings().time_control.label(), "30+0");
+        assert_eq!(ui.preferences().elo, 1100);
+        assert!(!matches!(view(&s, &ui, "Maia", t(80)), View::NewGame(_)));
+
+        ui.apply(&mut s, Command::OpenNewGame, t(90));
+        ui.apply(&mut s, Command::SetElo(2580), t(91));
+        ui.apply(&mut s, Command::CloseNewGame, t(92));
+        assert_eq!(ui.preferences().elo, 1100, "closing keeps the old choices");
     }
 }

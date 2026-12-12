@@ -1,0 +1,222 @@
+//! The player's choices, kept in `config/settings.toml` on the SD card.
+//!
+//! The file is read leniently: a wrong or missing value keeps its default and is reported, the
+//! other values still apply, so that a hand edit never loses every setting.
+
+use crate::clock::TimeControl;
+
+/// Where the file lives on the card.
+pub const PATH: &str = "config/settings.toml";
+pub const ELO_MIN: u32 = 600;
+pub const ELO_MAX: u32 = 2600;
+
+/// Time controls offered on the New game screen.
+pub const TIME_CONTROLS: [TimeControl; 7] = [
+    TimeControl::fischer(3, 2),
+    TimeControl::fischer(5, 3),
+    TimeControl::fischer(10, 5),
+    TimeControl::fischer(15, 10),
+    TimeControl::fischer(30, 0),
+    TimeControl::fischer(30, 20),
+    TimeControl::fischer(60, 30),
+];
+
+/// Who to play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Opponent {
+    /// Maia: plays like a human of the chosen Elo.
+    #[default]
+    HumanLike,
+    /// A strong engine (Gaia, later).
+    Strong,
+    /// A historical program (later).
+    Vintage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ColorChoice {
+    #[default]
+    White,
+    Black,
+    Random,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SoundLevel {
+    Off,
+    #[default]
+    Essential,
+    All,
+}
+
+/// The player's choices.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preferences {
+    pub opponent: Opponent,
+    pub elo: u32,
+    pub color: ColorChoice,
+    pub time_control: TimeControl,
+    pub sound: SoundLevel,
+    /// Interface language: "en", later "fr", "de".
+    pub language: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Preferences {
+        Preferences {
+            opponent: Opponent::HumanLike,
+            elo: 1500,
+            color: ColorChoice::White,
+            time_control: TimeControl::fischer(15, 10),
+            sound: SoundLevel::Essential,
+            language: "en".to_string(),
+        }
+    }
+}
+
+fn opponent_name(o: Opponent) -> &'static str {
+    match o {
+        Opponent::HumanLike => "human-like",
+        Opponent::Strong => "strong",
+        Opponent::Vintage => "vintage",
+    }
+}
+
+fn color_name(c: ColorChoice) -> &'static str {
+    match c {
+        ColorChoice::White => "white",
+        ColorChoice::Black => "black",
+        ColorChoice::Random => "random",
+    }
+}
+
+fn sound_name(s: SoundLevel) -> &'static str {
+    match s {
+        SoundLevel::Off => "off",
+        SoundLevel::Essential => "essential",
+        SoundLevel::All => "all",
+    }
+}
+
+impl Preferences {
+    /// Reads the file's text. Returns the preferences and the problems found, if any.
+    pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
+        let mut prefs = Preferences::default();
+        let mut problems = Vec::new();
+        let table: toml::Table = match text.parse() {
+            Ok(table) => table,
+            Err(e) => return (prefs, vec![format!("{PATH}: {e}")]),
+        };
+        let value = |section: &str, key: &str| table.get(section).and_then(|s| s.get(key)).cloned();
+        let mut wrong = |section: &str, key: &str, v: &toml::Value| {
+            problems.push(format!(
+                "{PATH}: [{section}] {key} = {v} is not valid, default kept"
+            ));
+        };
+
+        if let Some(v) = value("game", "opponent") {
+            match v.as_str() {
+                Some("human-like") => prefs.opponent = Opponent::HumanLike,
+                Some("strong") => prefs.opponent = Opponent::Strong,
+                Some("vintage") => prefs.opponent = Opponent::Vintage,
+                _ => wrong("game", "opponent", &v),
+            }
+        }
+        if let Some(v) = value("game", "elo") {
+            match v.as_integer().and_then(|e| u32::try_from(e).ok()) {
+                Some(elo) if (ELO_MIN..=ELO_MAX).contains(&elo) => prefs.elo = elo,
+                _ => wrong("game", "elo", &v),
+            }
+        }
+        if let Some(v) = value("game", "color") {
+            match v.as_str() {
+                Some("white") => prefs.color = ColorChoice::White,
+                Some("black") => prefs.color = ColorChoice::Black,
+                Some("random") => prefs.color = ColorChoice::Random,
+                _ => wrong("game", "color", &v),
+            }
+        }
+        if let Some(v) = value("game", "time") {
+            match v.as_str().and_then(TimeControl::parse) {
+                Some(tc) if !tc.base.is_zero() => prefs.time_control = tc,
+                _ => wrong("game", "time", &v),
+            }
+        }
+        if let Some(v) = value("sound", "level") {
+            match v.as_str() {
+                Some("off") => prefs.sound = SoundLevel::Off,
+                Some("essential") => prefs.sound = SoundLevel::Essential,
+                Some("all") => prefs.sound = SoundLevel::All,
+                _ => wrong("sound", "level", &v),
+            }
+        }
+        if let Some(v) = value("ui", "language") {
+            match v.as_str() {
+                Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
+                _ => wrong("ui", "language", &v),
+            }
+        }
+        (prefs, problems)
+    }
+
+    /// The file's text, with a comment for each value.
+    pub fn to_toml(&self) -> String {
+        format!(
+            "# FemtoChess settings. A wrong value falls back to its default.\n\
+             \n\
+             [game]\n\
+             opponent = \"{}\"  # human-like | strong | vintage\n\
+             elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
+             color = \"{}\"  # white | black | random\n\
+             time = \"{}\"  # minutes + increment in seconds\n\
+             \n\
+             [sound]\n\
+             level = \"{}\"  # off | essential | all\n\
+             \n\
+             [ui]\n\
+             language = \"{}\"\n",
+            opponent_name(self.opponent),
+            self.elo,
+            color_name(self.color),
+            self.time_control.label(),
+            sound_name(self.sound),
+            self.language,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips() {
+        let prefs = Preferences {
+            opponent: Opponent::HumanLike,
+            elo: 1100,
+            color: ColorChoice::Random,
+            time_control: TimeControl::fischer(30, 20),
+            sound: SoundLevel::All,
+            language: "fr".into(),
+        };
+        let (read, problems) = Preferences::from_toml(&prefs.to_toml());
+        assert_eq!(read, prefs);
+        assert!(problems.is_empty());
+    }
+
+    #[test]
+    fn a_wrong_value_keeps_only_its_default() {
+        let text =
+            "[game]\nelo = 9000\ncolor = \"black\"\ntime = \"fast\"\n[sound]\nlevel = \"loud\"\n";
+        let (prefs, problems) = Preferences::from_toml(text);
+        assert_eq!(prefs.elo, 1500);
+        assert_eq!(prefs.color, ColorChoice::Black);
+        assert_eq!(prefs.time_control, TimeControl::fischer(15, 10));
+        assert_eq!(prefs.sound, SoundLevel::Essential);
+        assert_eq!(problems.len(), 3);
+
+        let (prefs, problems) = Preferences::from_toml("not toml [");
+        assert_eq!(prefs, Preferences::default());
+        assert_eq!(problems.len(), 1);
+    }
+}

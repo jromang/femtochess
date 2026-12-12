@@ -1251,6 +1251,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "shakmaty",
+ "toml",
 ]
 
 [[package]]

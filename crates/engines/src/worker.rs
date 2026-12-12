@@ -25,6 +25,10 @@ enum Request {
         limits: Limits,
     },
     NewGame,
+    SetOption {
+        name: String,
+        value: String,
+    },
 }
 
 /// An engine running on its own thread.
@@ -83,6 +87,14 @@ impl EngineWorker {
         }
     }
 
+    /// Sets an engine option (applied between searches).
+    pub fn set_option(&mut self, name: &str, value: &str) {
+        let _ = self.requests.send(Request::SetOption {
+            name: name.to_string(),
+            value: value.to_string(),
+        });
+    }
+
     /// Tells the engine a new game starts.
     pub fn new_game(&mut self) {
         self.cancel();
@@ -105,6 +117,7 @@ fn serve(
     while let Ok(request) = inbox.recv() {
         match request {
             Request::NewGame => engine.new_game(),
+            Request::SetOption { name, value } => engine.set_option(&name, &value),
             Request::Search {
                 id,
                 position,

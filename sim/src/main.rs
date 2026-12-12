@@ -411,6 +411,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_stronger(on(Command::Stronger));
     device.on_next_time(on(Command::NextTimeControl));
     device.on_start(on(Command::Start));
+    device.on_open_setup(on(Command::OpenSetup));
+    device.on_close_setup(on(Command::CloseSetup));
+    device.on_flip_board(on(Command::FlipBoard));
+    device.on_start_setup(on(Command::StartFromSetup));
+    {
+        let app = app.clone();
+        device.on_setup_turn(move |i| {
+            let turn = if i == 0 { Color::White } else { Color::Black };
+            app.borrow_mut().command(Command::SetupTurn(turn));
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_toggle_castling(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::ToggleCastling(i));
+            }
+        });
+    }
     {
         let app = app.clone();
         device.on_pick_opponent(move |i| {

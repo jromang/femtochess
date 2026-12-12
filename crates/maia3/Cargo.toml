@@ -11,12 +11,11 @@ license = "AGPL-3.0-or-later"
 [dependencies]
 femtochess-engines.workspace = true
 femtochess-nn.workspace = true
-safetensors.workspace = true
+serde_json.workspace = true
 shakmaty.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

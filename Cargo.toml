@@ -22,7 +22,6 @@ serialport = { version = "4.10", default-features = false }
 slint = "1.19"
 slint-build = "1.19"
 libm = "0.2"
-safetensors = "0.8"
 flate2 = "1"
 serde_json = "1"
 

@@ -21,6 +21,10 @@ pub struct Tags {
     pub black_elo: Option<u32>,
     /// PGN form: "900+10" (seconds + increment).
     pub time_control: Option<String>,
+    /// "C70".
+    pub eco: Option<String>,
+    /// "Ruy Lopez: Morphy Defense".
+    pub opening: Option<String>,
 }
 
 /// The PGN result of a game: "1-0", "0-1", "1/2-1/2", or "*" while it is unfinished.
@@ -57,6 +61,12 @@ pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
     }
     if let Some(tc) = &tags.time_control {
         tag("TimeControl", tc);
+    }
+    if let Some(eco) = &tags.eco {
+        tag("ECO", eco);
+    }
+    if let Some(opening) = &tags.opening {
+        tag("Opening", opening);
     }
     if let Some(GameEnd::Timeout { .. }) = end {
         tag("Termination", "time forfeit");
@@ -132,6 +142,8 @@ mod tests {
             black: "Maia 1500".into(),
             black_elo: Some(1500),
             time_control: Some("900+10".into()),
+            eco: Some("A00".into()),
+            opening: Some("Amar Opening".into()),
             ..Tags::default()
         };
         let pgn = write(&game, &tags, game.end());
@@ -139,7 +151,8 @@ mod tests {
             pgn,
             "[Event \"Casual game\"]\n[Site \"FemtoChess\"]\n[Date \"2026.12.12\"]\n[Round \"-\"]\n\
              [White \"Player\"]\n[Black \"Maia 1500\"]\n[Result \"0-1\"]\n[BlackElo \"1500\"]\n\
-             [TimeControl \"900+10\"]\n\n1. f3 e5 2. g4 Qh4# 0-1\n"
+             [TimeControl \"900+10\"]\n[ECO \"A00\"]\n[Opening \"Amar Opening\"]\n\n\
+             1. f3 e5 2. g4 Qh4# 0-1\n"
         );
     }
 

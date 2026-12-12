@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::movedetect::Correction;
+use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
     ColorChoice, ELO_MAX, ELO_MIN, Opponent, Preferences, TIME_CONTROLS,
 };
@@ -98,6 +99,7 @@ pub struct Ui {
     setup: Option<SetupDraft>,
     /// A phone app uses the board: the squares it asks to light.
     phone: Option<Vec<Square>>,
+    openings: Openings,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -110,6 +112,7 @@ impl Ui {
             draft: None,
             setup: None,
             phone: None,
+            openings: Openings::default(),
             available,
             rng: seed | 1,
         }
@@ -117,6 +120,21 @@ impl Ui {
 
     pub fn preferences(&self) -> &Preferences {
         &self.prefs
+    }
+
+    /// The opening names to show (empty: none).
+    pub fn set_openings(&mut self, openings: Openings) {
+        self.openings = openings;
+    }
+
+    /// The opening names.
+    pub fn openings(&self) -> &Openings {
+        &self.openings
+    }
+
+    /// The name of the game's opening, if it has one.
+    pub fn opening(&self, session: &Session) -> Option<&Opening> {
+        self.openings.of_game(session.game().positions())
     }
 
     /// A phone app connected: the local game is suspended while the app uses the board.
@@ -364,7 +382,7 @@ pub struct GameView {
     pub caption: String,
     /// The last move, large, in figurine notation.
     pub headline: String,
-    /// Below the move: news, thinking, result.
+    /// Below the move: news, thinking, result, else the opening's name.
     pub detail: String,
     pub game_over: bool,
 }
@@ -458,7 +476,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     match session.phase() {
         Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(session, m, opponent)),
-        _ => View::Game(game_view(session, opponent, now)),
+        _ => View::Game(game_view(session, ui, opponent, now)),
     }
 }
 
@@ -572,7 +590,7 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
     }
 }
 
-fn game_view(session: &Session, opponent: &str, now: Duration) -> GameView {
+fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameView {
     let human = session.human();
     let clock = session.clock();
     let game = session.game();
@@ -599,7 +617,10 @@ fn game_view(session: &Session, opponent: &str, now: Duration) -> GameView {
         _ => match session.note(now) {
             Some(note) => text::note(note),
             None if session.phase() == Phase::EngineThinking => text::thinking(opponent),
-            None => String::new(),
+            None => ui
+                .opening(session)
+                .map(|o| o.name.clone())
+                .unwrap_or_default(),
         },
     };
     GameView {
@@ -994,5 +1015,39 @@ mod tests {
         ui.phone_disconnected(&mut s, t(30));
         assert!(!s.suspended());
         assert!(matches!(view(&s, &ui, "Maia", t(40)), View::Game(_)));
+    }
+
+    #[test]
+    fn the_game_screen_names_the_opening() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 9);
+        let (openings, _) = Openings::from_tsv("C20\tKing's Pawn Game\t1. e4 e5\n");
+        ui.set_openings(openings);
+        let t = Duration::from_millis;
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            t(0),
+        );
+        let mut board = Board::new();
+        let pawn = board.remove_piece_at(Square::E2).expect("pawn");
+        board.set_piece_at(Square::E4, pawn);
+        let effects = s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(10));
+        let Some(Effect::Search { id, position, .. }) = effects.first() else {
+            panic!("search")
+        };
+        let reply = "e7e5"
+            .parse::<UciMove>()
+            .expect("uci")
+            .to_move(position)
+            .expect("legal");
+        s.on_engine_move(*id, reply, t(20));
+        let pawn = board.remove_piece_at(Square::E7).expect("pawn");
+        board.set_piece_at(Square::E5, pawn);
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(9000));
+        let View::Game(g) = view(&s, &ui, "Maia", t(9000)) else {
+            panic!("game view")
+        };
+        assert_eq!(g.detail, "King's Pawn Game");
+        assert_eq!(ui.opening(&s).map(|o| o.eco.as_str()), Some("C20"));
     }
 }

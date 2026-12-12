@@ -1,13 +1,18 @@
-//! A game against an engine, played on the physical board.
+//! A game against an engine or a remote opponent, played on the physical board.
 //!
 //! The session is a state machine fed with board snapshots, engine replies, commands and clock
 //! ticks, each with a timestamp; it answers with [`Effect`]s for the caller (start or cancel a
 //! search). It never blocks and never reads the time itself, so every path can be tested.
+//!
+//! Against a remote opponent (an online game, [`Session::start_remote`]), the opponent's moves,
+//! the clocks and the end come from the server; the player's moves go out as
+//! [`Effect::SendMove`], and no search is ever asked for.
 
 use std::time::Duration;
 
 use femtochess_eboard_proto::{Field, PieceCode};
 use shakmaty::san::SanPlus;
+use shakmaty::uci::UciMove;
 use shakmaty::{Board, Chess, Color, Move, Position};
 
 use crate::board::{self, Orientation};
@@ -46,9 +51,9 @@ pub enum Phase {
     WaitingForStart,
     /// The human's turn.
     HumanToMove,
-    /// The engine searches.
+    /// The engine searches (online: the opponent thinks).
     EngineThinking,
-    /// The engine chose this move; it counts once it stands on the board.
+    /// The engine (online: the opponent) chose this move; it counts once it stands on the board.
     EngineMoveToPlay(Move),
     /// The game is over.
     Over(GameEnd),
@@ -74,6 +79,8 @@ pub enum Effect {
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
+    /// An online game: send the player's move to the server.
+    SendMove(Move),
     /// A game ended, or was left for a new one: save it. A game resumed by a takeback and
     /// finished again comes back with the same id.
     GameFinished(FinishedGame),
@@ -117,6 +124,8 @@ pub struct FinishedGame {
     pub human: Color,
     /// How it ended; `None` for a game left unfinished.
     pub end: Option<GameEnd>,
+    /// Played online, against a remote opponent.
+    pub online: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +159,8 @@ pub struct Session {
     note: Option<(Note, Duration)>,
     /// Announcements made during the current call, returned with its effects.
     announced: Vec<Announcement>,
+    /// The opponent plays over the network.
+    remote: bool,
 }
 
 impl Session {
@@ -172,7 +183,13 @@ impl Session {
             sync: false,
             note: None,
             announced: Vec::new(),
+            remote: false,
         }
+    }
+
+    /// Whether the opponent plays over the network.
+    pub fn remote(&self) -> bool {
+        self.remote
     }
 
     pub fn settings(&self) -> &Settings {
@@ -237,7 +254,8 @@ impl Session {
             self.actual = Some(board::board_from_codes(codes, self.orientation));
             return Vec::new();
         }
-        if let Some(orientation) = board::start_orientation(codes) {
+        let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
+        if let Some(orientation) = board::start_orientation(codes).filter(|_| !remote_game) {
             let fresh = self.phase != Phase::WaitingForStart
                 && !matches!(self.phase, Phase::Over(_))
                 && self.game.ply_count() == 0
@@ -290,11 +308,14 @@ impl Session {
             && now.saturating_sub(m.since) >= self.settings.mismatch_delay
         {
             m.shown = true;
-            self.paused = self.clock.running();
-            self.clock.stop(now);
+            // Online, the server's clocks do not stop.
+            if !self.remote {
+                self.paused = self.clock.running();
+                self.clock.stop(now);
+            }
             self.announce(Announcement::BoardWrong);
         }
-        if let Some(loser) = self.clock.flagged(now) {
+        if let Some(loser) = self.clock.flagged(now).filter(|_| !self.remote) {
             let mut effects = self.cancel_search();
             self.clock.stop(now);
             let end = GameEnd::Timeout { loser };
@@ -379,8 +400,149 @@ impl Session {
         self.flush(effects)
     }
 
-    /// Takes back to the human's previous turn; the board must then be set back.
+    /// Starts an online game from `start` and the moves already played (a game resumed): the
+    /// human plays `human`. The board is read in the orientation closest to the position, and
+    /// must match it before moves count.
+    pub fn start_remote(
+        &mut self,
+        start: Chess,
+        moves: &[UciMove],
+        human: Color,
+        control: TimeControl,
+        now: Duration,
+    ) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
+        if unfinished && self.game.ply_count() > 0 {
+            effects.push(self.finished(None));
+        }
+        self.setting_up = false;
+        self.remote = true;
+        self.game_id += 1;
+        self.game = Game::from_position(start);
+        for uci in moves {
+            match uci.to_move(self.game.current()) {
+                Ok(m) => {
+                    self.game.play(m);
+                }
+                Err(_) => break,
+            }
+        }
+        self.human = human;
+        self.clock = ChessClock::new(control);
+        self.mismatch = None;
+        self.paused = None;
+        self.orientation = self.closest_orientation(human);
+        self.actual = self.board_seen(self.orientation);
+        self.sync = true;
+        self.set_note(Note::NewGame, now);
+        self.announce(Announcement::NewGame);
+        effects.extend(self.continue_play(now));
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// The orientation in which the board seen is closest to the game's position; the human's
+    /// side facing them when it is a tie, or nothing was seen.
+    fn closest_orientation(&self, human: Color) -> Orientation {
+        let facing = match human {
+            Color::White => Orientation::WhiteBottom,
+            Color::Black => Orientation::BlackBottom,
+        };
+        let turned = match facing {
+            Orientation::WhiteBottom => Orientation::BlackBottom,
+            Orientation::BlackBottom => Orientation::WhiteBottom,
+        };
+        let expected = self.game.current().board();
+        let errors = |o| {
+            self.board_seen(o).map_or(usize::MAX, |seen| {
+                movedetect::corrections(expected, &seen).len()
+            })
+        };
+        if errors(turned) < errors(facing) {
+            turned
+        } else {
+            facing
+        }
+    }
+
+    /// An online game: the server's moves since the start. The opponent's new move is to be
+    /// played on the board; the player's move not yet acknowledged is waited for; any other
+    /// history (a takeback, a refused move) replaces the game's, and the board must follow.
+    pub fn on_remote_moves(&mut self, moves: &[UciMove], now: Duration) -> Vec<Effect> {
+        if !self.remote || matches!(self.phase, Phase::Over(_)) {
+            return Vec::new();
+        }
+        let mut position = self.game.positions()[0].clone();
+        let mut server = Vec::with_capacity(moves.len());
+        for uci in moves {
+            let Ok(m) = uci.to_move(&position) else {
+                return Vec::new();
+            };
+            position.play_unchecked(m);
+            server.push(m);
+        }
+        let local = self.game.moves();
+        // The player's last move, sent but not yet in the server's history.
+        let in_flight = local.len() == server.len() + 1
+            && local.starts_with(&server)
+            && self.game.positions()[server.len()].turn() == self.human;
+        let effects = if server == local || in_flight {
+            Vec::new()
+        } else if server.len() == local.len() + 1 && server.starts_with(local) {
+            let m = server[local.len()];
+            match self.phase {
+                Phase::EngineThinking => self.opponent_moved(m, now),
+                _ => Vec::new(),
+            }
+        } else {
+            let start = self.game.positions()[0].clone();
+            self.game = Game::from_position(start);
+            for m in server {
+                self.game.play(m);
+            }
+            self.mismatch = None;
+            self.sync = true;
+            let mut effects = self.continue_play(now);
+            effects.extend(self.recheck(now));
+            effects
+        };
+        self.flush(effects)
+    }
+
+    fn opponent_moved(&mut self, m: Move, now: Duration) -> Vec<Effect> {
+        // The player's time runs from the opponent's move, as on the server.
+        self.clock.start(self.human, now);
+        self.phase = Phase::EngineMoveToPlay(m);
+        let chosen = self.describe(m, true);
+        self.announce(Announcement::EngineMove(chosen));
+        self.recheck(now)
+    }
+
+    /// An online game: the server's clocks.
+    pub fn on_remote_clock(&mut self, white: Duration, black: Duration, now: Duration) {
+        if self.remote {
+            self.clock.set(white, black, now);
+        }
+    }
+
+    /// An online game: the server ended it.
+    pub fn on_remote_end(&mut self, end: GameEnd, now: Duration) -> Vec<Effect> {
+        if !self.remote || matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart) {
+            return Vec::new();
+        }
+        self.clock.stop(now);
+        self.phase = Phase::Over(end);
+        self.announce(Announcement::GameOver(end));
+        let effects = vec![self.finished(Some(end))];
+        self.flush(effects)
+    }
+
+    /// Takes back to the human's previous turn; the board must then be set back. Not online.
     pub fn undo(&mut self, now: Duration) -> Vec<Effect> {
+        if self.remote {
+            return Vec::new();
+        }
         let plies = match self.phase {
             Phase::WaitingForStart => return Vec::new(),
             Phase::EngineThinking | Phase::EngineMoveToPlay(_) => 1,
@@ -400,6 +562,7 @@ impl Session {
 
     fn start_from(&mut self, start: Chess, human: Color, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        self.remote = false;
         let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
         if unfinished && self.game.ply_count() > 0 {
             effects.push(self.finished(None));
@@ -460,7 +623,18 @@ impl Session {
                         let played = self.describe(m, false);
                         self.announce(Announcement::Moved(played));
                         self.game.play(m);
-                        self.after_move(now)
+                        let mut effects = if self.remote {
+                            vec![Effect::SendMove(m)]
+                        } else {
+                            Vec::new()
+                        };
+                        effects.extend(self.after_move(now));
+                        effects
+                    }
+                    Detection::Takeback(_) if self.remote => {
+                        let fixes = movedetect::corrections(self.game.current().board(), actual);
+                        self.track_mismatch(fixes, now);
+                        Vec::new()
                     }
                     Detection::Takeback(plies) => {
                         self.clear_mismatch(now);
@@ -478,7 +652,7 @@ impl Session {
                 }
             }
             Phase::Over(_) => match movedetect::detect(self.game.positions(), actual) {
-                Detection::Takeback(plies) => self.take_back(plies, now),
+                Detection::Takeback(plies) if !self.remote => self.take_back(plies, now),
                 _ => Vec::new(),
             },
         }
@@ -499,7 +673,7 @@ impl Session {
                 self.clear_mismatch(now);
                 Vec::new()
             }
-            Detection::Move(other) if self.settings.accept_other_engine_move => {
+            Detection::Move(other) if self.settings.accept_other_engine_move && !self.remote => {
                 self.clear_mismatch(now);
                 let played = self.describe(other, true);
                 self.announce(Announcement::Moved(played));
@@ -507,11 +681,11 @@ impl Session {
                 self.set_note(Note::OtherMoveAccepted, now);
                 self.after_move(now)
             }
-            Detection::Takeback(plies) => {
+            Detection::Takeback(plies) if !self.remote => {
                 self.clear_mismatch(now);
                 self.take_back(plies, now)
             }
-            Detection::Move(_) | Detection::Mismatch(_) => {
+            Detection::Takeback(_) | Detection::Move(_) | Detection::Mismatch(_) => {
                 self.track_mismatch(movedetect::corrections(&target, actual), now);
                 Vec::new()
             }
@@ -551,6 +725,10 @@ impl Session {
         if turn == self.human {
             self.phase = Phase::HumanToMove;
             Vec::new()
+        } else if self.remote {
+            // The opponent's move comes from the server.
+            self.phase = Phase::EngineThinking;
+            Vec::new()
         } else {
             self.phase = Phase::EngineThinking;
             self.search_id += 1;
@@ -588,6 +766,7 @@ impl Session {
             game: self.game.clone(),
             human: self.human,
             end,
+            online: self.remote,
         })
     }
 
@@ -1011,5 +1190,115 @@ mod tests {
 
         // Starting again after a finished game saves nothing more.
         assert!(finished(&s.on_board(&codes(&Board::new()), T(70))).is_empty());
+    }
+
+    fn ucis(moves: &str) -> Vec<UciMove> {
+        moves
+            .split_whitespace()
+            .map(|m| m.parse().expect("uci"))
+            .collect()
+    }
+
+    #[test]
+    fn plays_an_online_game_as_black() {
+        let mut s = Session::new(Settings::default());
+        // The board stands in the start position, White facing the player.
+        s.on_board(&codes(&Board::new()), T(0));
+        let control = TimeControl::fischer(10, 5);
+        let effects = s.start_remote(Chess::default(), &[], Color::Black, control, T(100));
+        assert!(work(effects).is_empty(), "no search online");
+        assert!(s.remote());
+        assert_eq!(
+            (s.phase(), s.human()),
+            (Phase::EngineThinking, Color::Black)
+        );
+        // White facing the player reads the start position best: that orientation is kept.
+        assert_eq!(s.orientation(), Orientation::WhiteBottom);
+
+        // The start position on the board does not start a local game.
+        assert!(work(s.on_board(&codes(&Board::new()), T(200))).is_empty());
+        assert!(s.remote());
+
+        // White's move from the server, to be played on the board.
+        assert!(work(s.on_remote_moves(&ucis("e2e4"), T(300))).is_empty());
+        let e4 = mv(s.game().current(), "e2e4");
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(e4));
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        // Another move does not count for it.
+        assert!(work(s.on_board(&codes(&board_after(&s, "d2d4")), T(400))).is_empty());
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(e4));
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(500));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+
+        // The player's move goes to the server; its echo changes nothing.
+        let effects = work(s.on_board(&codes(&board_after(&s, "c7c5")), T(1000)));
+        let c5 = s.game().moves()[1];
+        assert!(matches!(effects[..], [Effect::SendMove(m)] if m == c5));
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        assert!(work(s.on_remote_moves(&ucis("e2e4"), T(1100))).is_empty());
+        assert!(work(s.on_remote_moves(&ucis("e2e4 c7c5"), T(1200))).is_empty());
+        assert_eq!(s.game().ply_count(), 2);
+
+        // The server's clocks, never a flag of our own.
+        s.on_remote_clock(Duration::from_secs(590), Duration::from_secs(3), T(1200));
+        assert_eq!(
+            s.clock().remaining(Color::Black, T(1200)),
+            Duration::from_secs(3)
+        );
+        assert!(work(s.on_tick(T(60_000))).is_empty());
+        assert!(!matches!(s.phase(), Phase::Over(_)));
+
+        // A takeback on the board is not allowed online.
+        assert!(work(s.on_board(&codes(&Board::new()), T(61_000))).is_empty());
+        assert_eq!(s.game().ply_count(), 2);
+
+        // The server ends it.
+        let end = GameEnd::Resignation {
+            loser: Color::White,
+        };
+        let effects = work(s.on_remote_end(end, T(62_000)));
+        assert!(matches!(&effects[..], [Effect::GameFinished(f)] if f.end == Some(end)));
+        assert_eq!(s.phase(), Phase::Over(end));
+        assert!(work(s.on_remote_end(GameEnd::Draw, T(63_000))).is_empty());
+
+        // Afterwards the start position starts a local game.
+        let effects = s.on_board(&codes(&Board::new()), T(64_000));
+        assert!(!s.remote());
+        assert!(work(effects).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+    }
+
+    #[test]
+    fn an_online_game_follows_the_server_history() {
+        let mut s = Session::new(Settings::default());
+        let mut board = Board::new();
+        s.on_board(&codes(&board), T(0));
+        // A game resumed after two moves: the board must show them before moves count.
+        let control = TimeControl::fischer(15, 10);
+        s.start_remote(
+            Chess::default(),
+            &ucis("e2e4 e7e5"),
+            Color::White,
+            control,
+            T(10),
+        );
+        assert_eq!(s.game().ply_count(), 2);
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(
+            s.corrections().is_some(),
+            "the board shows the start position"
+        );
+        for (from, to) in [(Square::E2, Square::E4), (Square::E7, Square::E5)] {
+            let piece = board.remove_piece_at(from).expect("pawn");
+            board.set_piece_at(to, piece);
+        }
+        s.on_board(&codes(&board), T(20));
+        assert!(s.corrections().is_none());
+
+        // The server took a move back: its history wins, and the board must follow.
+        s.on_remote_moves(&ucis("e2e4"), T(30));
+        assert_eq!(s.game().ply_count(), 1);
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        assert!(s.corrections().is_some());
     }
 }

@@ -37,6 +37,56 @@ pub const SIGN_OUT: &str = "Sign out";
 pub const TRY_AGAIN: &str = "Try again";
 pub const CANNOT_SIGN_IN: &str = "Could not sign in";
 pub const READY_ONLINE: &str = "This board can play on Lichess.";
+pub const LICHESS_AI: &str = "Lichess AI";
+pub const CASUAL: &str = "Casual";
+pub const RATED: &str = "Rated";
+pub const NO_ENGINE_HELP: &str = "No engine help while you play online.";
+pub const LOOKING: &str = "Looking for an opponent";
+pub const STARTING: &str = "Starting the game";
+pub const CANCEL: &str = "Cancel";
+pub const ANONYMOUS: &str = "Anonymous";
+pub const OFFER_DRAW: &str = "Offer draw";
+pub const ACCEPT_DRAW: &str = "Accept draw";
+pub const DRAW_OFFERED: &str = "Your opponent offers a draw";
+pub const OPPONENT_GONE: &str = "Your opponent left the game";
+pub const RESIGN: &str = "Resign";
+pub const CONFIRM_RESIGN: &str = "Resign?";
+pub const CONFIRM_RESIGN_HINT: &str = "Tap again to resign";
+pub const ABORT: &str = "Abort";
+pub const UNDO: &str = "Undo";
+pub const SET_UP: &str = "Set up";
+
+/// "Lichess AI level 3".
+pub fn ai_name(level: u8) -> String {
+    format!("Lichess AI level {level}")
+}
+
+/// "Level 3".
+pub fn level(level: u8) -> String {
+    format!("Level {level}")
+}
+
+/// Lichess's name for a clock's speed, from its estimated length (base + 40 increments).
+pub fn speed(tc: femtochess_core::clock::TimeControl) -> &'static str {
+    match tc.base.as_secs() + 40 * tc.increment.as_secs() {
+        0..29 => "UltraBullet",
+        29..179 => "Bullet",
+        179..479 => "Blitz",
+        479..1499 => "Rapid",
+        _ => "Classical",
+    }
+}
+
+/// "Casual · Rapid 10+5".
+pub fn online_caption(rated: bool, tc: femtochess_core::clock::TimeControl) -> String {
+    let mode = if rated { RATED } else { CASUAL };
+    format!("{mode} · {} {}", speed(tc), tc.label())
+}
+
+/// "Your clock: 8:05".
+pub fn your_clock(clock: &str) -> String {
+    format!("Your clock: {clock}")
+}
 
 /// Why signing in to Lichess failed.
 pub fn failure(why: &crate::Failure) -> String {
@@ -44,7 +94,7 @@ pub fn failure(why: &crate::Failure) -> String {
         crate::Failure::Denied => "Access was refused on Lichess.".to_string(),
         crate::Failure::NoNetwork => "The board is not on a network.".to_string(),
         crate::Failure::Unreachable => "Lichess cannot be reached.".to_string(),
-        crate::Failure::Other(detail) => detail.clone(),
+        crate::Failure::Refused(detail) => format!("Lichess: {detail}"),
     }
 }
 
@@ -118,6 +168,10 @@ pub fn game_end(end: GameEnd, human: Color) -> String {
         GameEnd::Stalemate => "Stalemate",
         GameEnd::InsufficientMaterial => "Insufficient material",
         GameEnd::Timeout { .. } => "Time",
+        GameEnd::Resignation { .. } => "Resignation",
+        GameEnd::Draw => return "Draw".to_string(),
+        GameEnd::Abandoned { .. } => "Abandoned",
+        GameEnd::Aborted => return "Game aborted".to_string(),
     };
     format!("{reason} · {outcome}")
 }

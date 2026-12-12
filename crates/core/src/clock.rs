@@ -94,6 +94,15 @@ impl ChessClock {
         }
     }
 
+    /// Sets both clocks (an online game: the server's times); a running clock goes on from
+    /// `now`.
+    pub fn set(&mut self, white: Duration, black: Duration, now: Duration) {
+        self.remaining = ByColor { white, black };
+        if let Some((color, _)) = self.running {
+            self.running = Some((color, now));
+        }
+    }
+
     /// The side whose time ran out, if any.
     pub fn flagged(&self, now: Duration) -> Option<Color> {
         self.running()

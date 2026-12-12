@@ -114,18 +114,34 @@ impl Demo {
                 });
                 true
             }
-            // Lichess: the sign-in's QR code (or the account, if signed in on this PC).
-            9 if device.get_screen() == 7
+            // Lichess: the sign-in's QR code, or the lobby if signed in on this PC.
+            9 if (device.get_screen() == 7
                 && (device.get_lc_has_qr() || !device.get_lc_action().is_empty())
-                && waited > Duration::from_millis(300) =>
+                || device.get_screen() == 8)
+                && waited > Duration::from_millis(500) =>
             {
                 self.save(device, "10-lichess");
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_close_lichess());
+                let lobby = device.get_screen() == 8;
+                let _ = device.as_weak().upgrade_in_event_loop(move |d| {
+                    if lobby {
+                        d.invoke_open_ai();
+                    } else {
+                        d.invoke_close_lichess();
+                    }
+                });
                 true
             }
             10 if waited > Duration::from_millis(300) => {
+                if device.get_screen() == 9 {
+                    self.save(device, "11-lichess-ai");
+                    let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                        d.invoke_close_lichess();
+                        d.invoke_close_lichess();
+                    });
+                }
+                true
+            }
+            11 if waited > Duration::from_millis(300) => {
                 self.step = usize::MAX;
                 return false;
             }

@@ -7,6 +7,7 @@ mod demo;
 mod eboard;
 mod links;
 mod render;
+mod storage;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,14 +15,16 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use femtochess_core::pgn;
 use femtochess_core::reader::{self, BoardEvent};
-use femtochess_core::session::{Effect, Session, Settings};
+use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_engines::Engine;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_maia3::{Maia3, Model};
+use femtochess_platform::{DateTime, Files};
 use femtochess_ui_model::{self as ui_model, Command, View};
 use slint::ComponentHandle;
 
@@ -41,6 +44,10 @@ struct App {
     session: Session,
     engine: EngineWorker,
     opponent: String,
+    opponent_elo: Option<u32>,
+    files: storage::FolderFiles,
+    /// The file of each game already saved, by the session's game id.
+    saved: std::collections::HashMap<u64, String>,
     started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
@@ -62,7 +69,48 @@ impl App {
                     history,
                 } => self.engine.search(id, position, history),
                 Effect::CancelSearch => self.engine.cancel(),
+                Effect::GameFinished(finished) => self.save(&finished),
             }
+        }
+    }
+
+    /// Writes a game to `games/` on the card; a resumed game overwrites its own file.
+    fn save(&mut self, finished: &FinishedGame) {
+        let now = DateTime::from_unix(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+        );
+        let path = self
+            .saved
+            .entry(finished.id)
+            .or_insert_with(|| format!("games/{}.pgn", now.stamp()))
+            .clone();
+        let you = ("Player".to_string(), None);
+        let engine = (self.opponent.clone(), self.opponent_elo);
+        let ((white, white_elo), (black, black_elo)) = match finished.human {
+            Color::White => (you, engine),
+            Color::Black => (engine, you),
+        };
+        let control = self.session.settings().time_control;
+        let tags = pgn::Tags {
+            event: "FemtoChess game".into(),
+            site: "FemtoChess".into(),
+            date: now.pgn_date(),
+            white,
+            black,
+            white_elo,
+            black_elo,
+            time_control: Some(format!(
+                "{}+{}",
+                control.base.as_secs(),
+                control.increment.as_secs()
+            )),
+        };
+        let text = pgn::write(&finished.game, &tags, finished.end);
+        match self.files.write(&path, text.as_bytes()) {
+            Ok(()) => eprintln!("saved {path}"),
+            Err(e) => eprintln!("could not save {path}: {e}"),
         }
     }
 
@@ -118,17 +166,20 @@ enum Mode {
 
 struct Args {
     mode: Mode,
+    /// The folder standing for the SD card.
+    sd: std::path::PathBuf,
     /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`) or a weights file.
     engine: Option<String>,
     elo: u32,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500]";
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR]";
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
         mode: Mode::Emulated,
+        sd: storage::FolderFiles::default_root(),
         engine: None,
         elo: 1500,
     };
@@ -140,6 +191,7 @@ fn parse_args() -> Result<Args, String> {
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = value()?.parse().map_err(|_| USAGE.to_string())?,
+            "--sd" => parsed.sd = value()?.into(),
             _ => return Err(USAGE.to_string()),
         }
     }
@@ -156,14 +208,16 @@ fn maia_dir() -> std::path::PathBuf {
         .unwrap_or_default()
 }
 
+type Error = Box<dyn std::error::Error>;
+
 /// The engine asked for; by default Maia-3 5M when its weights are there, else the provisional one.
 fn make_engine(
     choice: Option<&str>,
     elo: u32,
     seed: u64,
-) -> Result<Box<dyn Engine>, Box<dyn std::error::Error>> {
+) -> Result<(Box<dyn Engine>, Option<u32>), Error> {
     let path = match choice {
-        Some("provisional") => return Ok(Box::new(Provisional::new(seed))),
+        Some("provisional") => return Ok((Box::new(Provisional::new(seed)), None)),
         Some(file) if file.ends_with(".safetensors") => std::path::PathBuf::from(file),
         Some(name) => maia_dir().join(format!("{name}.safetensors")),
         None => {
@@ -173,7 +227,7 @@ fn make_engine(
                     "{} not found: playing the provisional engine (see tools/maia3)",
                     default.display()
                 );
-                return Ok(Box::new(Provisional::new(seed)));
+                return Ok((Box::new(Provisional::new(seed)), None));
             }
             default
         }
@@ -182,11 +236,16 @@ fn make_engine(
     let mut maia = Maia3::new(Model::from_safetensors(&bytes)?, seed);
     maia.set_elo(elo);
     maia.set_opponent_elo(elo);
-    Ok(Box::new(maia))
+    Ok((Box::new(maia), Some(elo)))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let Args { mode, engine, elo } = parse_args()?;
+    let Args {
+        mode,
+        sd,
+        engine,
+        elo,
+    } = parse_args()?;
     let device = DeviceWindow::new()?;
 
     let (board_tx, board_events) = mpsc::channel();
@@ -214,14 +273,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    let engine = EngineWorker::spawn(
-        make_engine(engine.as_deref(), elo, seed)?,
-        reply_tx,
-        MIN_THINKING,
-    )?;
+    let (engine, opponent_elo) = make_engine(engine.as_deref(), elo, seed)?;
+    let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
     let app = Rc::new(RefCell::new(App {
         session: Session::new(Settings::default()),
         opponent: engine.name().to_string(),
+        opponent_elo,
+        files: storage::FolderFiles::new(sd),
+        saved: std::collections::HashMap::new(),
         engine,
         started: Instant::now(),
         board_events,
@@ -272,5 +331,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         w.show()?;
     }
     slint::run_event_loop()?;
+    let mut app = app.borrow_mut();
+    if let Some(game) = app.session.game_in_progress() {
+        app.save(&game);
+    }
     Ok(())
 }

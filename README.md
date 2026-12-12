@@ -21,6 +21,10 @@ cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens s
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black).
 
+Every game is saved as PGN in `games/` of the folder that stands for the SD card
+(`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
+when the simulator closes.
+
 ### Maia-3 weights
 
 The human-like engine needs Maia-3 weights, which are not in the repository. Convert them once

@@ -73,6 +73,21 @@ pub enum Effect {
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
+    /// A game ended, or was left for a new one: save it. A game resumed by a takeback and
+    /// finished again comes back with the same id.
+    GameFinished(FinishedGame),
+}
+
+/// A game to save.
+#[derive(Clone, Debug)]
+pub struct FinishedGame {
+    /// The session's number for the game, the same while it is resumed.
+    pub id: u64,
+    pub game: Game,
+    /// The side the human played.
+    pub human: Color,
+    /// How it ended; `None` for a game left unfinished.
+    pub end: Option<GameEnd>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +107,7 @@ pub struct Session {
     orientation: Orientation,
     clock: ChessClock,
     search_id: u64,
+    game_id: u64,
     actual: Option<Board>,
     mismatch: Option<Mismatch>,
     /// The clock stopped while the corrections are shown.
@@ -112,6 +128,7 @@ impl Session {
             orientation: Orientation::WhiteBottom,
             clock,
             search_id: 0,
+            game_id: 0,
             actual: None,
             mismatch: None,
             paused: None,
@@ -211,9 +228,11 @@ impl Session {
             self.clock.stop(now);
         }
         if let Some(loser) = self.clock.flagged(now) {
-            let effects = self.cancel_search();
+            let mut effects = self.cancel_search();
             self.clock.stop(now);
-            self.phase = Phase::Over(GameEnd::Timeout { loser });
+            let end = GameEnd::Timeout { loser };
+            self.phase = Phase::Over(end);
+            effects.push(self.finished(Some(end)));
             return effects;
         }
         Vec::new()
@@ -244,6 +263,11 @@ impl Session {
 
     fn start_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
+        if unfinished && self.game.ply_count() > 0 {
+            effects.push(self.finished(None));
+        }
+        self.game_id += 1;
         self.game = Game::new();
         self.human = human;
         self.clock = ChessClock::new(self.settings.time_control);
@@ -367,7 +391,7 @@ impl Session {
         if let Some(end) = self.game.end() {
             self.clock.stop(now);
             self.phase = Phase::Over(end);
-            return Vec::new();
+            return vec![self.finished(Some(end))];
         }
         self.continue_play(now)
     }
@@ -397,6 +421,25 @@ impl Session {
         self.set_note(Note::TakenBack(taken), now);
         effects.extend(self.continue_play(now));
         effects
+    }
+
+    /// The game in progress, to save when the program stops (`None` without a move, or when
+    /// the game is over and already reported).
+    pub fn game_in_progress(&self) -> Option<FinishedGame> {
+        let in_progress = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
+        match self.finished(None) {
+            Effect::GameFinished(game) if in_progress && self.game.ply_count() > 0 => Some(game),
+            _ => None,
+        }
+    }
+
+    fn finished(&self, end: Option<GameEnd>) -> Effect {
+        Effect::GameFinished(FinishedGame {
+            id: self.game_id,
+            game: self.game.clone(),
+            human: self.human,
+            end,
+        })
     }
 
     fn cancel_search(&mut self) -> Vec<Effect> {
@@ -604,12 +647,69 @@ mod tests {
         };
         let mut s = Session::new(settings);
         s.on_board(&codes(&Board::new()), T(0));
-        s.on_tick(T(61_000));
+        let effects = s.on_tick(T(61_000));
         assert_eq!(
             s.phase(),
             Phase::Over(GameEnd::Timeout {
                 loser: Color::White
             })
         );
+        assert_eq!(finished(&effects).len(), 1);
+    }
+
+    fn finished(effects: &[Effect]) -> Vec<&FinishedGame> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::GameFinished(f) => Some(f),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The human plays `human_move`; the engine answers `reply`, which is then set on the board.
+    fn exchange(s: &mut Session, human_move: &str, reply: &str, t: u64) -> Vec<Effect> {
+        let effects = s.on_board(&codes(&board_after(s, human_move)), T(t));
+        let id = search_id(&effects);
+        let m = mv(s.game().current(), reply);
+        s.on_engine_move(id, m, T(t + 1));
+        s.on_board(&codes(&s.expected_board()), T(t + 2))
+    }
+
+    #[test]
+    fn games_are_saved_when_they_end_or_are_left() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        assert!(
+            finished(&s.new_game(Color::White, T(10))).is_empty(),
+            "no move, nothing to save"
+        );
+        s.on_board(&codes(&Board::new()), T(20));
+        exchange(&mut s, "d2d4", "d7d5", 30);
+        assert!(s.game_in_progress().is_some_and(|g| g.end.is_none()));
+
+        // Left for a new game: saved unfinished.
+        let effects = s.on_board(&codes(&Board::new()), T(40));
+        let left = finished(&effects);
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].game.ply_count(), left[0].end), (2, None));
+        let first_id = left[0].id;
+
+        // Fool's mate: saved once, with its result, under a new id.
+        exchange(&mut s, "f2f3", "e7e5", 50);
+        let effects = exchange(&mut s, "g2g4", "d8h4", 60);
+        let lost = finished(&effects);
+        assert_eq!(lost.len(), 1);
+        assert_eq!(
+            lost[0].end,
+            Some(GameEnd::Checkmate {
+                winner: Color::Black
+            })
+        );
+        assert_ne!(lost[0].id, first_id);
+        assert!(s.game_in_progress().is_none(), "already reported");
+
+        // Starting again after a finished game saves nothing more.
+        assert!(finished(&s.on_board(&codes(&Board::new()), T(70))).is_empty());
     }
 }

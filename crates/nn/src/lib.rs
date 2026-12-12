@@ -94,13 +94,32 @@ impl<const NR: usize> PackedWith<NR> {
     pub fn new(weights: &[f32], out: usize, bias: Option<Vec<f32>>) -> PackedWith<NR> {
         let inputs = weights.len() / out;
         debug_assert_eq!(weights.len(), out * inputs);
+        PackedWith::pack(out, inputs, bias, |i| weights[i])
+    }
+
+    /// Packs a weight matrix stored as little-endian `f32` bytes (a weights file's layout),
+    /// with no copy of it in between: loading needs only the file's bytes for one tensor.
+    pub fn from_le_bytes(bytes: &[u8], out: usize, bias: Option<Vec<f32>>) -> PackedWith<NR> {
+        let floats = bytes.as_chunks::<4>().0;
+        let inputs = floats.len() / out;
+        debug_assert_eq!(floats.len(), out * inputs);
+        PackedWith::pack(out, inputs, bias, |i| f32::from_le_bytes(floats[i]))
+    }
+
+    /// `weight(o * inputs + k)` is the weight from input `k` to output `o`.
+    fn pack(
+        out: usize,
+        inputs: usize,
+        bias: Option<Vec<f32>>,
+        weight: impl Fn(usize) -> f32,
+    ) -> PackedWith<NR> {
         let n_panels = out.div_ceil(Self::NR);
         let mut panels = vec![0.0; n_panels * inputs * Self::NR];
-        for (o, row) in weights.chunks_exact(inputs).enumerate() {
+        for o in 0..out {
             let (p, c) = (o / Self::NR, o % Self::NR);
             let panel = &mut panels[p * inputs * Self::NR..][..inputs * Self::NR];
-            for (k, &w) in row.iter().enumerate() {
-                panel[k * Self::NR + c] = w;
+            for k in 0..inputs {
+                panel[k * Self::NR + c] = weight(o * inputs + k);
             }
         }
         PackedWith {
@@ -122,6 +141,12 @@ impl<const NR: usize> PackedWith<NR> {
     /// Bytes taken (panels padded to a whole number of outputs, and the bias).
     pub fn bytes(&self) -> usize {
         (self.panels.len() + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
+    }
+
+    /// Bytes the same layer takes in panels of `panel` outputs (another target's).
+    pub fn bytes_with_panel(&self, panel: usize) -> usize {
+        let padded = self.out.div_ceil(panel) * panel;
+        (padded * self.inputs + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
     }
 
     /// `y = x · wᵀ + b`, for `x` of `rows × inputs` and `y` of `rows × out`.
@@ -354,6 +379,12 @@ mod tests {
             let mut plain = vec![0.0; rows * out];
             let mut packed = vec![0.0; rows * out];
             linear(&x, &w, Some(&b), out, &mut plain);
+            let bytes: Vec<u8> = w.iter().flat_map(|v| v.to_le_bytes()).collect();
+            let from_bytes = PackedWith::<6>::from_le_bytes(&bytes, out, None);
+            assert_eq!(
+                from_bytes.panels,
+                PackedWith::<6>::new(&w, out, None).panels
+            );
             // Both panel widths: the board's (6) and the PC's (8).
             for packed_layer in [
                 |w: &[f32], out, b, x: &[f32], y: &mut [f32]| {

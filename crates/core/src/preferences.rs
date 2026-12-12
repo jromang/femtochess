@@ -10,6 +10,10 @@ pub const PATH: &str = "config/settings.toml";
 pub const ELO_MIN: u32 = 600;
 pub const ELO_MAX: u32 = 2600;
 
+/// The opening book used by default, as in PicoChess: `h-varied.bin` from PicoChess's books
+/// (release v4.2.0, `books.tar.gz`), every reasonable move with the same weight.
+pub const DEFAULT_BOOK: &str = "h-varied.bin";
+
 /// Time controls offered on the New game screen.
 pub const TIME_CONTROLS: [TimeControl; 7] = [
     TimeControl::fischer(3, 2),
@@ -72,7 +76,7 @@ impl Default for Preferences {
             time_control: TimeControl::fischer(15, 10),
             sound: SoundLevel::Essential,
             language: "en".to_string(),
-            book: None,
+            book: Some(DEFAULT_BOOK.to_string()),
         }
     }
 }

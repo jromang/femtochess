@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use femtochess_core::board::Orientation;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::preferences::{
     ColorChoice, ELO_MAX, ELO_MIN, Opponent, Preferences, TIME_CONTROLS,
@@ -12,7 +13,10 @@ use femtochess_core::preferences::{
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{Board, Color, File, Move, Piece, Position, Rank, Role, Square};
+use femtochess_core::shakmaty::{
+    Bitboard, Board, CastlingMode, Chess, Color, File, FromSetup, Move, Piece, Position,
+    PositionError, Rank, Role, Setup, Square,
+};
 
 pub mod text;
 
@@ -33,6 +37,49 @@ pub enum Command {
     NextTimeControl,
     /// Starts the game set on the New game screen.
     Start,
+    /// Opens the position setup screen (the game is suspended).
+    OpenSetup,
+    /// Leaves the setup screen: the game goes on.
+    CloseSetup,
+    SetupTurn(Color),
+    /// Castling right: 0 White O-O, 1 White O-O-O, 2 Black O-O, 3 Black O-O-O.
+    ToggleCastling(usize),
+    /// Turns the board round: the other side faces the player.
+    FlipBoard,
+    /// Starts a game from the position on the board.
+    StartFromSetup,
+}
+
+/// The setup screen's choices.
+#[derive(Clone, Debug)]
+struct SetupDraft {
+    orientation: Orientation,
+    turn: Color,
+    /// Castling rights the player set; `None` follows where king and rooks stand.
+    castling: [Option<bool>; 4],
+    error: Option<String>,
+}
+
+/// King square and rook square of each castling right, in [`Command::ToggleCastling`] order.
+const CASTLING: [(Square, Square); 4] = [
+    (Square::E1, Square::H1),
+    (Square::E1, Square::A1),
+    (Square::E8, Square::H8),
+    (Square::E8, Square::A8),
+];
+
+impl SetupDraft {
+    /// The castling rights in effect on `board`.
+    fn castling(&self, board: &Board) -> [bool; 4] {
+        let mut rights = [false; 4];
+        for (i, &(king, rook)) in CASTLING.iter().enumerate() {
+            let color = if i < 2 { Color::White } else { Color::Black };
+            let plausible = board.piece_at(king) == Some(color.king())
+                && board.piece_at(rook) == Some(color.rook());
+            rights[i] = self.castling[i].unwrap_or(plausible);
+        }
+        rights
+    }
 }
 
 /// What a command changed, beyond the session's effects.
@@ -48,6 +95,7 @@ pub struct Applied {
 pub struct Ui {
     prefs: Preferences,
     draft: Option<Preferences>,
+    setup: Option<SetupDraft>,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -58,6 +106,7 @@ impl Ui {
         Ui {
             prefs,
             draft: None,
+            setup: None,
             available,
             rng: seed | 1,
         }
@@ -85,6 +134,80 @@ impl Ui {
                     .position(|&tc| tc == d.time_control)
                     .map_or(0, |i| (i + 1) % TIME_CONTROLS.len());
                 d.time_control = TIME_CONTROLS[next];
+            }
+            (Command::OpenSetup, _) => {
+                self.setup = Some(SetupDraft {
+                    orientation: session.orientation(),
+                    turn: Color::White,
+                    castling: [None; 4],
+                    error: None,
+                });
+                applied.effects = session.begin_setup(now);
+            }
+            (Command::CloseSetup, _) => {
+                self.setup = None;
+                applied.effects = session.end_setup(now);
+            }
+            (Command::SetupTurn(turn), _) => {
+                if let Some(setup) = self.setup.as_mut() {
+                    setup.turn = turn;
+                    setup.error = None;
+                }
+            }
+            (Command::ToggleCastling(i), _) => {
+                let board = self
+                    .setup
+                    .as_ref()
+                    .and_then(|s| session.board_seen(s.orientation));
+                if let (Some(setup), Some(board)) = (self.setup.as_mut(), board)
+                    && i < 4
+                {
+                    let current = setup.castling(&board)[i];
+                    setup.castling[i] = Some(!current);
+                    setup.error = None;
+                }
+            }
+            (Command::FlipBoard, _) => {
+                if let Some(setup) = self.setup.as_mut() {
+                    setup.orientation = match setup.orientation {
+                        Orientation::WhiteBottom => Orientation::BlackBottom,
+                        Orientation::BlackBottom => Orientation::WhiteBottom,
+                    };
+                    setup.castling = [None; 4];
+                    setup.error = None;
+                }
+            }
+            (Command::StartFromSetup, _) => {
+                let Some(setup) = self.setup.as_mut() else {
+                    return applied;
+                };
+                let board = session
+                    .board_seen(setup.orientation)
+                    .unwrap_or_else(Board::empty);
+                let mut rooks = Bitboard::EMPTY;
+                for (on, &(_, rook)) in setup.castling(&board).iter().zip(&CASTLING) {
+                    if *on {
+                        rooks.add(rook);
+                    }
+                }
+                let position = Chess::from_setup(
+                    Setup {
+                        board,
+                        turn: setup.turn,
+                        castling_rights: rooks,
+                        ..Setup::empty()
+                    },
+                    CastlingMode::Standard,
+                )
+                .or_else(PositionError::ignore_invalid_castling_rights);
+                match position {
+                    Ok(position) => {
+                        let orientation = setup.orientation;
+                        self.setup = None;
+                        applied.effects = session.new_game_from(position, orientation, now);
+                    }
+                    Err(e) => setup.error = Some(text::position_error(e.kinds())),
+                }
             }
             (Command::Start, Some(_)) => {
                 if let Some(draft) = self.draft.take() {
@@ -123,6 +246,7 @@ fn clamp_elo(elo: u32) -> u32 {
 pub enum View {
     SetUp(SetUpView),
     NewGame(NewGameView),
+    Setup(SetupView),
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
@@ -149,6 +273,25 @@ pub struct NewGameView {
     pub clock_label: String,
     pub time_control: String,
     pub start: String,
+}
+
+/// The position setup screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetupView {
+    pub title: String,
+    /// The board as read, from the side facing the player.
+    pub board: BoardView,
+    pub turn_label: String,
+    /// White to move, Black to move.
+    pub turns: Vec<Choice>,
+    pub castling_label: String,
+    /// White O-O, White O-O-O, Black O-O, Black O-O-O (labels without the colour).
+    pub castling: Vec<Choice>,
+    pub flip: String,
+    pub start: String,
+    /// What is wrong with the position, after a Start that failed; else a hint.
+    pub message: String,
+    pub error: bool,
 }
 
 /// Waiting for the starting position.
@@ -253,6 +396,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(draft) = &ui.draft {
         return View::NewGame(new_game_view(draft, &ui.available));
     }
+    if let Some(setup) = &ui.setup {
+        return View::Setup(setup_view(session, setup));
+    }
     if session.phase() == Phase::WaitingForStart {
         return View::SetUp(SetUpView {
             title: text::SET_UP_TITLE.into(),
@@ -265,6 +411,45 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     match session.phase() {
         Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(session, m, opponent)),
         _ => View::Game(game_view(session, opponent, now)),
+    }
+}
+
+fn setup_view(session: &Session, setup: &SetupDraft) -> SetupView {
+    let board = session
+        .board_seen(setup.orientation)
+        .unwrap_or_else(Board::empty);
+    let facing = match setup.orientation {
+        Orientation::WhiteBottom => Color::White,
+        Orientation::BlackBottom => Color::Black,
+    };
+    let rights = setup.castling(&board);
+    let choice = |label: &str, selected: bool| Choice {
+        label: label.to_string(),
+        selected,
+        enabled: true,
+    };
+    SetupView {
+        title: text::SET_UP_POSITION.to_string(),
+        turn_label: text::TO_MOVE_LABEL.to_string(),
+        turns: vec![
+            choice(text::WHITE, setup.turn == Color::White),
+            choice(text::BLACK, setup.turn == Color::Black),
+        ],
+        castling_label: text::CASTLING.to_string(),
+        castling: vec![
+            choice("O-O", rights[0]),
+            choice("O-O-O", rights[1]),
+            choice("O-O", rights[2]),
+            choice("O-O-O", rights[3]),
+        ],
+        flip: text::FLIP.to_string(),
+        start: text::START.to_string(),
+        message: setup
+            .error
+            .clone()
+            .unwrap_or_else(|| text::SETUP_HINT.to_string()),
+        error: setup.error.is_some(),
+        board: board_view(&board, facing, &[], &[], None),
     }
 }
 
@@ -653,5 +838,58 @@ mod tests {
         ui.apply(&mut s, Command::SetElo(2580), t(91));
         ui.apply(&mut s, Command::CloseNewGame, t(92));
         assert_eq!(ui.preferences().elo, 1100, "closing keeps the old choices");
+    }
+
+    #[test]
+    fn a_position_is_set_up_and_checked() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 3);
+        let t = Duration::from_millis;
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            t(0),
+        );
+        ui.apply(&mut s, Command::OpenSetup, t(10));
+
+        // Kings only: castling is not offered, and a lone pawn on the back rank is refused.
+        let mut board = Board::empty();
+        board.set_piece_at(Square::E1, Color::White.king());
+        board.set_piece_at(Square::E8, Color::Black.king());
+        board.set_piece_at(Square::A8, Color::White.pawn());
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(20));
+        let View::Setup(v) = view(&s, &ui, "Maia", t(30)) else {
+            panic!("setup view")
+        };
+        assert!(v.castling.iter().all(|c| !c.selected));
+        ui.apply(&mut s, Command::StartFromSetup, t(40));
+        let View::Setup(v) = view(&s, &ui, "Maia", t(50)) else {
+            panic!("still the setup view")
+        };
+        assert!(v.error);
+        assert_eq!(v.message, "A pawn is on the first or last rank");
+
+        // Fixed, Black to move, and a castling right asked without its rook: dropped.
+        board.discard_piece_at(Square::A8);
+        board.set_piece_at(Square::H1, Color::White.rook());
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(60));
+        ui.apply(&mut s, Command::SetupTurn(Color::Black), t(70));
+        ui.apply(&mut s, Command::ToggleCastling(3), t(80));
+        let applied = ui.apply(&mut s, Command::StartFromSetup, t(90));
+        assert!(
+            applied
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::Search { .. }))
+        );
+        let start = &s.game().positions()[0];
+        assert_eq!(start.turn(), Color::Black);
+        assert_eq!(
+            femtochess_core::shakmaty::fen::Fen::from_position(
+                start,
+                femtochess_core::shakmaty::EnPassantMode::Legal
+            )
+            .to_string(),
+            "4k3/8/8/8/8/8/8/4K2R b K - 0 1"
+        );
     }
 }

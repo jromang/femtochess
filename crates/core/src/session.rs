@@ -138,6 +138,10 @@ pub struct Session {
     search_id: u64,
     game_id: u64,
     actual: Option<Board>,
+    /// The last snapshot as the board sent it.
+    codes: Option<[PieceCode; Field::COUNT]>,
+    /// A position is being set up: the board is read, not interpreted.
+    setting_up: bool,
     mismatch: Option<Mismatch>,
     /// The clock stopped while the corrections are shown.
     paused: Option<Color>,
@@ -161,6 +165,8 @@ impl Session {
             search_id: 0,
             game_id: 0,
             actual: None,
+            codes: None,
+            setting_up: false,
             mismatch: None,
             paused: None,
             sync: false,
@@ -226,10 +232,16 @@ impl Session {
     }
 
     fn board_changed(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
+        self.codes = Some(*codes);
+        if self.setting_up {
+            self.actual = Some(board::board_from_codes(codes, self.orientation));
+            return Vec::new();
+        }
         if let Some(orientation) = board::start_orientation(codes) {
             let fresh = self.phase != Phase::WaitingForStart
                 && !matches!(self.phase, Phase::Over(_))
                 && self.game.ply_count() == 0
+                && self.game.positions()[0].board() == &Board::new()
                 && orientation == self.orientation;
             if !fresh {
                 self.orientation = orientation;
@@ -302,6 +314,71 @@ impl Session {
         self.flush(effects)
     }
 
+    /// Whether a position is being set up.
+    pub fn setting_up(&self) -> bool {
+        self.setting_up
+    }
+
+    /// The pieces last seen, read with `orientation`.
+    pub fn board_seen(&self, orientation: Orientation) -> Option<Board> {
+        self.codes
+            .as_ref()
+            .map(|codes| board::board_from_codes(codes, orientation))
+    }
+
+    /// Suspends the game to set up a position: the search stops, the clocks stop, the board is
+    /// read without being interpreted.
+    pub fn begin_setup(&mut self, now: Duration) -> Vec<Effect> {
+        let effects = self.cancel_search();
+        self.clock.stop(now);
+        self.mismatch = None;
+        self.paused = None;
+        self.sync = false;
+        self.setting_up = true;
+        self.flush(effects)
+    }
+
+    /// Leaves the setup without starting: the game goes on where it was.
+    pub fn end_setup(&mut self, now: Duration) -> Vec<Effect> {
+        if !self.setting_up {
+            return Vec::new();
+        }
+        self.setting_up = false;
+        if let Some(codes) = self.codes {
+            self.actual = Some(board::board_from_codes(&codes, self.orientation));
+        }
+        let mut effects = match self.phase {
+            Phase::EngineThinking => self.continue_play(now),
+            Phase::HumanToMove => {
+                self.clock.start(self.human, now);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        };
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// Starts a game from `start`, set up on the board seen with `orientation`; the player plays
+    /// the side facing them.
+    pub fn new_game_from(
+        &mut self,
+        start: Chess,
+        orientation: Orientation,
+        now: Duration,
+    ) -> Vec<Effect> {
+        self.setting_up = false;
+        self.orientation = orientation;
+        self.actual = self.board_seen(orientation);
+        let human = match orientation {
+            Orientation::WhiteBottom => Color::White,
+            Orientation::BlackBottom => Color::Black,
+        };
+        let mut effects = self.start_from(start, human, now);
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
     /// Takes back to the human's previous turn; the board must then be set back.
     pub fn undo(&mut self, now: Duration) -> Vec<Effect> {
         let plies = match self.phase {
@@ -318,13 +395,17 @@ impl Session {
     }
 
     fn start_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        self.start_from(Chess::default(), human, now)
+    }
+
+    fn start_from(&mut self, start: Chess, human: Color, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
         let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
         if unfinished && self.game.ply_count() > 0 {
             effects.push(self.finished(None));
         }
         self.game_id += 1;
-        self.game = Game::new();
+        self.game = Game::from_position(start);
         self.human = human;
         self.clock = ChessClock::new(self.settings.time_control);
         self.mismatch = None;
@@ -838,6 +919,61 @@ mod tests {
             announced(&effects),
             ["moved Qh4#", "GameOver(Checkmate { winner: Black })"]
         );
+    }
+
+    #[test]
+    fn a_position_set_up_on_the_board_starts_a_game() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        exchange(&mut s, "e2e4", "e7e5", 10);
+        assert!(work(s.begin_setup(T(20))).is_empty());
+        assert_eq!(s.clock().running(), None);
+
+        // While setting up, nothing is a move or an error, not even the start position.
+        let endgame: Chess = "8/8/4k3/8/8/4K3/4P3/8 b - - 0 1"
+            .parse::<shakmaty::fen::Fen>()
+            .expect("fen")
+            .into_position(shakmaty::CastlingMode::Standard)
+            .expect("legal");
+        assert!(work(s.on_board(&codes(&Board::new()), T(30))).is_empty());
+        assert!(work(s.on_board(&codes(endgame.board()), T(40))).is_empty());
+        s.on_tick(T(9000));
+        assert!(s.corrections().is_none());
+
+        // Black to move and the player has White: the engine starts at once.
+        let effects = s.new_game_from(endgame.clone(), Orientation::WhiteBottom, T(9100));
+        search_id(&effects);
+        assert!(
+            finished(&effects).len() == 1,
+            "the game in progress is saved"
+        );
+        assert_eq!(s.game().ply_count(), 0);
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        assert!(
+            s.corrections().is_none(),
+            "the board already shows the position"
+        );
+
+        // Setting up the start position afterwards starts a normal game.
+        s.on_board(&codes(&Board::new()), T(9200));
+        assert_eq!(s.game().positions()[0].board(), &Board::new());
+    }
+
+    #[test]
+    fn leaving_the_setup_resumes_the_game() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(10)));
+        assert!(matches!(
+            work(s.begin_setup(T(20))).as_slice(),
+            [Effect::CancelSearch]
+        ));
+        let effects = s.end_setup(T(30));
+        assert!(
+            search_id(&effects) > id,
+            "a new search replaces the cancelled one"
+        );
+        assert_eq!(s.phase(), Phase::EngineThinking);
     }
 
     #[test]

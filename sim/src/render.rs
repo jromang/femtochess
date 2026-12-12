@@ -26,6 +26,20 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_time(n.time_control.as_str().into());
             d.set_ng_start(n.start.as_str().into());
         }
+        View::Setup(v) => {
+            d.set_screen(5);
+            d.set_su_title(v.title.as_str().into());
+            d.set_su_turn_label(v.turn_label.as_str().into());
+            d.set_su_turns(choices(&v.turns));
+            d.set_su_castling_label(v.castling_label.as_str().into());
+            d.set_su_castle_white(choices(&v.castling[..2]));
+            d.set_su_castle_black(choices(&v.castling[2..]));
+            d.set_su_flip(v.flip.as_str().into());
+            d.set_su_start(v.start.as_str().into());
+            d.set_su_message(v.message.as_str().into());
+            d.set_su_error(v.error);
+            set_board(d, &v.board);
+        }
         View::Game(g) => {
             d.set_screen(1);
             d.set_opp_name(g.opponent.name.as_str().into());

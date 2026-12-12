@@ -1510,6 +1510,7 @@ dependencies = [
  "femtochess-engines",
  "femtochess-lichess",
  "femtochess-maia3",
+ "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui-model",
  "futures",

@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -14,7 +14,7 @@ export component DeviceWindow inherits Window {
     background: Theme.ground;
     default-font-family: Theme.sans;
 
-    // 0 set up, 1 game, 2 engine move to play, 3 board to fix.
+    // 0 set up, 1 game, 2 engine move to play, 3 board to fix, 4 new game.
     in property <int> screen;
     in property <string> link-status;
 
@@ -43,13 +43,30 @@ export component DeviceWindow inherits Window {
     in property <string> fix-status;
     in property <[FixLine]> fixes;
 
+    in property <string> ng-title;
+    in property <[ChoiceData]> ng-opponents;
+    in property <string> ng-elo;
+    in property <string> ng-elo-unit;
+    in property <float> ng-elo-fraction;
+    in property <[ChoiceData]> ng-colors;
+    in property <string> ng-clock-label;
+    in property <string> ng-time;
+    in property <string> ng-start;
+
     in property <[SquareData]> board;
     in property <bool> has-arrow;
     in property <string> arrow;
 
     callback undo();
-    callback new-game();
-    callback new-game-black();
+    callback open-new-game();
+    callback close-new-game();
+    callback pick-opponent(int);
+    callback weaker();
+    callback stronger();
+    callback set-elo-fraction(float);
+    callback pick-color(int);
+    callback next-time();
+    callback start();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -179,13 +196,7 @@ export component DeviceWindow inherits Window {
             FlatButton {
                 text: @tr("New game");
                 clicked => {
-                    root.new-game();
-                }
-            }
-            FlatButton {
-                text: @tr("Play Black");
-                clicked => {
-                    root.new-game-black();
+                    root.open-new-game();
                 }
             }
         }
@@ -337,6 +348,205 @@ export component DeviceWindow inherits Window {
                 color: Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.screen == 4: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-new-game();
+                        }
+                    }
+                }
+                Text {
+                    text: root.ng-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: 80px;
+                spacing: 8px;
+                for choice[i] in root.ng-opponents: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    enabled: choice.enabled;
+                    clicked => {
+                        root.pick-opponent(i);
+                    }
+                }
+            }
+            VerticalLayout {
+                height: 116px;
+                spacing: 12px;
+                HorizontalLayout {
+                    height: 80px;
+                    spacing: 12px;
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "−";
+                        font-size: 48px;
+                        clicked => {
+                            root.weaker();
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Text {
+                            text: root.ng-elo;
+                            font-family: Theme.mono;
+                            font-size: 64px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.ng-elo-unit;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "+";
+                        font-size: 48px;
+                        clicked => {
+                            root.stronger();
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 24px;
+                    Rectangle {
+                        y: 9px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: #2B3339;
+                    }
+                    Rectangle {
+                        x: 0;
+                        y: 9px;
+                        width: parent.width * root.ng-elo-fraction;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.blue;
+                    }
+                    Rectangle {
+                        x: parent.width * root.ng-elo-fraction - 12px;
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: Theme.text;
+                    }
+                    slider := TouchArea {
+                        clicked => {
+                            root.set-elo-fraction(self.mouse-x / self.width);
+                        }
+                        moved => {
+                            if self.pressed {
+                                root.set-elo-fraction(self.mouse-x / self.width);
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 80px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    for choice[i] in root.ng-colors: Rectangle {
+                        width: 80px;
+                        border-radius: 12px;
+                        border-width: 2px;
+                        border-color: choice.selected ? Theme.blue : transparent;
+                        background: choice.selected ? #1A2E3B : Theme.surface;
+                        Rectangle {
+                            width: 36px;
+                            height: 36px;
+                            border-radius: 18px;
+                            border-width: i == 0 ? 0px : 2px;
+                            border-color: Theme.muted;
+                            background: i == 0 ? Theme.white-piece : (i == 2 ? Theme.black-piece : @linear-gradient(90deg, Theme.white-piece 50%, Theme.black-piece 50%));
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.pick-color(i);
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    border-radius: 12px;
+                    background: time-touch.pressed ? Theme.surface-pressed : Theme.surface;
+                    VerticalLayout {
+                        padding-left: 16px;
+                        alignment: center;
+                        Text {
+                            text: root.ng-clock-label;
+                            font-size: 24px;
+                            color: Theme.muted;
+                        }
+                        Text {
+                            text: root.ng-time;
+                            font-family: Theme.mono;
+                            font-size: 32px;
+                            font-weight: 700;
+                            color: Theme.text;
+                        }
+                    }
+                    time-touch := TouchArea {
+                        clicked => {
+                            root.next-time();
+                        }
+                    }
+                }
+            }
+            FlatButton {
+                height: 80px;
+                border-radius: 12px;
+                base: Theme.blue;
+                ink: Theme.ground;
+                text: root.ng-start;
+                font-size: 32px;
+                font-weight: 700;
+                clicked => {
+                    root.start();
+                }
             }
         }
     }

@@ -173,6 +173,11 @@ impl Session {
         &self.settings
     }
 
+    /// The time control of the next game.
+    pub fn set_time_control(&mut self, control: TimeControl) {
+        self.settings.time_control = control;
+    }
+
     pub fn phase(&self) -> Phase {
         self.phase
     }

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_audio::{Cue, Level};
 use femtochess_core::pgn;
+use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel};
 use femtochess_core::reader::{self, BoardEvent};
 use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
@@ -27,7 +28,7 @@ use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, DateTime, Files};
-use femtochess_ui_model::{self as ui_model, Command, View};
+use femtochess_ui_model::{self as ui_model, Command, Ui, View};
 use slint::ComponentHandle;
 
 mod ui {
@@ -54,6 +55,11 @@ struct App {
     /// Each cue rendered once, at the speaker's rate.
     sounds: std::collections::HashMap<Cue, Vec<i16>>,
     level: Level,
+    /// The level forced by `--sounds`, over the preferences.
+    level_override: Option<Level>,
+    ui: Ui,
+    /// The engine is Maia, whose Elo follows the preferences.
+    maia: bool,
     started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
@@ -131,8 +137,29 @@ impl App {
 
     fn command(&mut self, command: Command) {
         let now = self.now();
-        let effects = ui_model::apply(&mut self.session, command, now);
-        self.run(effects);
+        let applied = self.ui.apply(&mut self.session, command, now);
+        self.run(applied.effects);
+        if applied.preferences_changed {
+            self.apply_preferences();
+            let text = self.ui.preferences().to_toml();
+            match self.files.write(preferences::PATH, text.as_bytes()) {
+                Ok(()) => eprintln!("saved {}", preferences::PATH),
+                Err(e) => eprintln!("could not save {}: {e}", preferences::PATH),
+            }
+        }
+    }
+
+    /// Engine level and sounds from the preferences.
+    fn apply_preferences(&mut self) {
+        let prefs = self.ui.preferences().clone();
+        self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
+        if self.maia {
+            let elo = prefs.elo.to_string();
+            self.engine.set_option("Elo", &elo);
+            self.engine.set_option("OppoElo", &elo);
+            self.opponent = format!("Maia {}", prefs.elo);
+            self.opponent_elo = Some(prefs.elo);
+        }
     }
 
     /// Feeds everything that arrived since the last tick, then lets time pass.
@@ -163,7 +190,7 @@ impl App {
 
     /// Redraws the device window when the view changed.
     fn draw(&mut self, device: &DeviceWindow) {
-        let view = ui_model::view(&self.session, &self.opponent, self.now());
+        let view = ui_model::view(&self.session, &self.ui, &self.opponent, self.now());
         if self.shown.as_ref() != Some(&view) {
             render::show(device, &view);
             self.shown = Some(view);
@@ -185,7 +212,8 @@ struct Args {
     sd: std::path::PathBuf,
     /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`) or a weights file.
     engine: Option<String>,
-    elo: u32,
+    /// Forces the Elo at start-up, over the preferences.
+    elo: Option<u32>,
     sounds: Option<Level>,
 }
 
@@ -197,7 +225,7 @@ fn parse_args() -> Result<Args, String> {
         mode: Mode::Emulated,
         sd: storage::FolderFiles::default_root(),
         engine: None,
-        elo: 1500,
+        elo: None,
         sounds: None,
     };
     let mut args = std::env::args().skip(1);
@@ -207,7 +235,7 @@ fn parse_args() -> Result<Args, String> {
             "--port" => parsed.mode = Mode::Serial(value()?),
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--engine" => parsed.engine = Some(value()?),
-            "--elo" => parsed.elo = value()?.parse().map_err(|_| USAGE.to_string())?,
+            "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
             "--sounds" => {
                 parsed.sounds = Some(match value()?.as_str() {
@@ -221,6 +249,14 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     Ok(parsed)
+}
+
+fn sound_level(level: SoundLevel) -> Level {
+    match level {
+        SoundLevel::Off => Level::Off,
+        SoundLevel::Essential => Level::Essential,
+        SoundLevel::All => Level::All,
+    }
 }
 
 /// Where converted Maia-3 weights are looked for (see tools/maia3).
@@ -273,11 +309,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         elo,
         sounds,
     } = parse_args()?;
+    let files = storage::FolderFiles::new(sd);
+    let mut prefs = match files.read(preferences::PATH) {
+        Ok(bytes) => {
+            let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
+            problems.iter().for_each(|p| eprintln!("{p}"));
+            prefs
+        }
+        Err(_) => Preferences::default(),
+    };
+    if let Some(elo) = elo {
+        prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
+    }
     // The scripted demo is silent unless asked; a missing sound card is not an error.
-    let level = sounds.unwrap_or(match mode {
-        Mode::Snapshots(_) => Level::Off,
-        _ => Level::Essential,
+    let level_override = sounds.or(match mode {
+        Mode::Snapshots(_) => Some(Level::Off),
+        _ => None,
     });
+    let level = level_override.unwrap_or(sound_level(prefs.sound));
     let speaker = match level {
         Level::Off => None,
         _ => speaker::Speaker::open()
@@ -320,13 +369,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    let (engine, opponent_elo) = make_engine(engine.as_deref(), elo, seed)?;
+    let (engine, opponent_elo) = make_engine(engine.as_deref(), prefs.elo, seed)?;
+    let maia = opponent_elo.is_some();
     let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
+    let session = Session::new(Settings {
+        time_control: prefs.time_control,
+        ..Settings::default()
+    });
+    let ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
     let app = Rc::new(RefCell::new(App {
-        session: Session::new(Settings::default()),
+        session,
+        ui,
+        maia,
+        level_override,
         opponent: engine.name().to_string(),
         opponent_elo,
-        files: storage::FolderFiles::new(sd),
+        files,
         saved: std::collections::HashMap::new(),
         speaker,
         sounds: sounds_rendered,
@@ -347,12 +405,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || app.borrow_mut().command(command)
     };
     device.on_undo(on(Command::Undo));
-    device.on_new_game(on(Command::NewGame {
-        human: Color::White,
-    }));
-    device.on_new_game_black(on(Command::NewGame {
-        human: Color::Black,
-    }));
+    device.on_open_new_game(on(Command::OpenNewGame));
+    device.on_close_new_game(on(Command::CloseNewGame));
+    device.on_weaker(on(Command::Weaker));
+    device.on_stronger(on(Command::Stronger));
+    device.on_next_time(on(Command::NextTimeControl));
+    device.on_start(on(Command::Start));
+    {
+        let app = app.clone();
+        device.on_pick_opponent(move |i| {
+            let opponent = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
+            if let Some(&o) = usize::try_from(i).ok().and_then(|i| opponent.get(i)) {
+                app.borrow_mut().command(Command::Opponent(o));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_pick_color(move |i| {
+            let colors = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
+            if let Some(&c) = usize::try_from(i).ok().and_then(|i| colors.get(i)) {
+                app.borrow_mut().command(Command::Color(c));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_set_elo_fraction(move |fraction| {
+            let span = (preferences::ELO_MAX - preferences::ELO_MIN) as f32;
+            let elo = preferences::ELO_MIN as f32 + fraction.clamp(0.0, 1.0) * span;
+            app.borrow_mut().command(Command::SetElo(elo as u32));
+        });
+    }
 
     let timer = slint::Timer::default();
     {

@@ -16,6 +16,34 @@ pub const BLACK: &str = "Black";
 pub const RANDOM: &str = "Random";
 pub const CLOCK: &str = "Clock";
 pub const START: &str = "Start";
+pub const SET_UP_POSITION: &str = "Set up a position";
+pub const TO_MOVE_LABEL: &str = "To move";
+pub const CASTLING: &str = "Castling";
+pub const FLIP: &str = "Flip board";
+pub const SETUP_HINT: &str = "Place the pieces on the board.";
+
+/// What is wrong with a position, for the setup screen.
+pub fn position_error(kinds: femtochess_core::shakmaty::PositionErrorKinds) -> String {
+    use femtochess_core::shakmaty::PositionErrorKinds as K;
+    let text = if kinds.contains(K::EMPTY_BOARD) {
+        "The board is empty"
+    } else if kinds.contains(K::MISSING_KING) {
+        "A king is missing"
+    } else if kinds.contains(K::TOO_MANY_KINGS) {
+        "Too many kings"
+    } else if kinds.contains(K::PAWNS_ON_BACKRANK) {
+        "A pawn is on the first or last rank"
+    } else if kinds.contains(K::OPPOSITE_CHECK) {
+        "The side not to move is in check"
+    } else if kinds.contains(K::IMPOSSIBLE_CHECK) {
+        "This check cannot happen"
+    } else if kinds.contains(K::TOO_MUCH_MATERIAL) {
+        "Too many pieces"
+    } else {
+        "This position is not legal"
+    };
+    text.to_string()
+}
 pub const YOU_PLAY_WHITE: &str = "You play White";
 pub const YOU_PLAY_BLACK: &str = "You play Black";
 pub const CLOCKS_PAUSED: &str = "Clocks paused";

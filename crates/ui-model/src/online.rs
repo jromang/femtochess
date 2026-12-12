@@ -10,7 +10,9 @@ use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move};
-use femtochess_lichess::board::{GameFull, GameMessage, GameState, Player};
+use femtochess_lichess::board::{
+    Challenge, ChallengeClock, GameFull, GameMessage, GameState, Player,
+};
 use femtochess_lichess::service::{Account, Event, Request};
 
 use crate::{Applied, Choice, Ui, text};
@@ -40,6 +42,8 @@ pub(crate) struct OnlineGame {
     pub opponent: String,
     pub opponent_offers_draw: bool,
     pub opponent_gone: bool,
+    /// When the win can be claimed (the opponent left).
+    pub claim_at: Option<Duration>,
 }
 
 impl OnlineGame {
@@ -102,6 +106,35 @@ pub struct AiView {
     pub clock_label: String,
     pub time: String,
     pub start: String,
+}
+
+/// A challenge from another player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChallengeView {
+    pub title: String,
+    pub name: String,
+    pub rating: String,
+    /// "Casual · Rapid 10+5".
+    pub detail: String,
+    /// "You play Black".
+    pub color: String,
+    pub accept: String,
+    pub decline: String,
+}
+
+/// A challenge's clock: "10+5".
+pub(crate) fn challenge_clock(challenge: &Challenge) -> String {
+    match challenge.time_control {
+        ChallengeClock::Clock { limit, increment } => clock_of(limit, increment).label(),
+        ChallengeClock::Other => String::new(),
+    }
+}
+
+fn clock_of(limit: u64, increment: u64) -> TimeControl {
+    TimeControl {
+        base: Duration::from_secs(limit),
+        increment: Duration::from_secs(increment),
+    }
 }
 
 /// Waiting for a game.
@@ -217,6 +250,13 @@ impl Ui {
                 self.lichess = account;
             }
             Event::Seeking(on) => self.seeking = on,
+            Event::Connection(up) => self.connection_lost = !up,
+            Event::Challenge(challenge) => {
+                if !self.challenges.iter().any(|c| c.id == challenge.id) {
+                    self.challenges.push(challenge);
+                }
+            }
+            Event::ChallengeGone(id) => self.challenges.retain(|c| c.id != id),
             Event::Problem(failure) => {
                 self.problem = Some(failure);
                 self.starting = false;
@@ -230,9 +270,15 @@ impl Ui {
                 {
                     applied.effects = self.game_state(session, &state, now);
                 }
-                GameMessage::OpponentGone { gone, .. } => {
+                GameMessage::OpponentGone {
+                    gone,
+                    claim_win_in_seconds,
+                } => {
                     if let Some(game) = self.online.as_mut().filter(|g| g.id == id) {
                         game.opponent_gone = gone;
+                        game.claim_at = claim_win_in_seconds
+                            .filter(|_| gone)
+                            .map(|s| now + Duration::from_secs(u64::from(s)));
                     }
                 }
                 _ => {}
@@ -247,6 +293,11 @@ impl Ui {
     }
 
     fn game_full(&mut self, session: &mut Session, full: GameFull, now: Duration) -> Vec<Effect> {
+        // Sent again after a reconnection: the same game goes on.
+        if session.remote() && self.online.as_ref().is_some_and(|g| g.id == full.id) {
+            self.connection_lost = false;
+            return self.game_state(session, &full.state, now);
+        }
         let user = match &self.lichess {
             Account::SignedIn { user } => user.as_str(),
             _ => "",
@@ -295,7 +346,9 @@ impl Ui {
             black_rating: full.black.rating,
             opponent_offers_draw: false,
             opponent_gone: false,
+            claim_at: None,
         });
+        self.connection_lost = false;
         self.lichess_screen = None;
         self.draft = None;
         self.setup = None;
@@ -409,6 +462,39 @@ impl Ui {
             },
             detail: self.seek_label.clone(),
             cancel: (!self.starting).then(|| text::CANCEL.to_string()),
+        }
+    }
+
+    pub(crate) fn challenge_view(&self) -> ChallengeView {
+        let challenge = &self.challenges[0];
+        let rated = if challenge.rated {
+            text::RATED
+        } else {
+            text::CASUAL
+        };
+        let detail = match challenge.time_control {
+            ChallengeClock::Clock { limit, increment } => {
+                let tc = clock_of(limit, increment);
+                format!("{rated} · {} {}", text::speed(tc), tc.label())
+            }
+            ChallengeClock::Other => rated.to_string(),
+        };
+        ChallengeView {
+            title: text::CHALLENGE.to_string(),
+            name: challenge.challenger.name.clone(),
+            rating: challenge
+                .challenger
+                .rating
+                .map(|r| r.to_string())
+                .unwrap_or_default(),
+            detail,
+            color: match challenge.color.as_str() {
+                "white" => text::YOU_PLAY_BLACK.to_string(),
+                "black" => text::YOU_PLAY_WHITE.to_string(),
+                _ => text::RANDOM_COLOURS.to_string(),
+            },
+            accept: text::ACCEPT.to_string(),
+            decline: text::DECLINE.to_string(),
         }
     }
 
@@ -637,5 +723,117 @@ mod tests {
         assert!(g.game_over);
         let commands: Vec<Command> = g.actions.iter().map(|a| a.command).collect();
         assert_eq!(commands, [Command::OpenLichess, Command::OpenNewGame]);
+    }
+
+    const CHALLENGE: &str = r#"{"id":"c1","challenger":{"id":"friend","name":"Friend","rating":1600},"destUser":{"id":"jromang","name":"jromang"},"variant":{"key":"standard"},"rated":false,"speed":"rapid","timeControl":{"type":"clock","limit":600,"increment":5},"color":"white"}"#;
+
+    fn signed_in_lobby() -> (Session, Ui) {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            Duration::ZERO,
+        );
+        ui.on_lichess(
+            &mut s,
+            Event::Account(Account::SignedIn {
+                user: "jromang".into(),
+            }),
+            Duration::ZERO,
+        );
+        ui.apply(&mut s, Command::OpenLichess, Duration::ZERO);
+        (s, ui)
+    }
+
+    #[test]
+    fn answers_a_friends_challenge() {
+        let (mut s, mut ui) = signed_in_lobby();
+        let t = Duration::from_millis;
+        let challenge: Challenge = serde_json::from_str(CHALLENGE).expect("challenge");
+        ui.on_lichess(&mut s, Event::Challenge(challenge.clone()), t(10));
+        let View::Challenge(c) = view(&s, &ui, "Maia", t(10)) else {
+            panic!("challenge")
+        };
+        assert_eq!(
+            (
+                c.name.as_str(),
+                c.rating.as_str(),
+                c.detail.as_str(),
+                c.color.as_str()
+            ),
+            ("Friend", "1600", "Casual · Rapid 10+5", "You play Black")
+        );
+        // Declined: back to the lobby.
+        assert_eq!(
+            ui.apply(&mut s, Command::DeclineChallenge, t(20)).online,
+            [Request::DeclineChallenge("c1".into())]
+        );
+        assert!(matches!(view(&s, &ui, "Maia", t(20)), View::Lobby(_)));
+        // Another one, accepted: the game is awaited.
+        ui.on_lichess(&mut s, Event::Challenge(challenge), t(30));
+        assert_eq!(
+            ui.apply(&mut s, Command::AcceptChallenge, t(40)).online,
+            [Request::AcceptChallenge("c1".into())]
+        );
+        let View::Seeking(w) = view(&s, &ui, "Maia", t(40)) else {
+            panic!("waiting")
+        };
+        assert_eq!(w.detail, "Friend · 10+5");
+        // A cancelled challenge disappears.
+        ui.on_lichess(&mut s, Event::ChallengeGone("c1".into()), t(50));
+        assert!(ui.challenges.is_empty());
+    }
+
+    #[test]
+    fn survives_the_network_and_claims_a_win() {
+        let (mut s, mut ui) = signed_in_lobby();
+        let t = Duration::from_millis;
+        let full: GameMessage = serde_json::from_str(FULL).expect("gameFull");
+        ui.on_lichess(&mut s, game(full.clone()), t(0));
+        ui.on_lichess(&mut s, game(state("e2e4", "started", "")), t(100));
+        let mut board = Board::new();
+        let pawn = board.remove_piece_at(Square::E2).expect("pawn");
+        board.set_piece_at(Square::E4, pawn);
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(200));
+        assert_eq!(s.game().ply_count(), 1);
+
+        // The connection drops and comes back: the full game sent again changes nothing.
+        ui.on_lichess(&mut s, Event::Connection(false), t(300));
+        let View::Game(g) = view(&s, &ui, "Maia", t(300)) else {
+            panic!("game")
+        };
+        assert_eq!(g.detail, "Connection lost, reconnecting…");
+        let GameMessage::GameFull(mut again) = full else {
+            panic!()
+        };
+        again.state.moves = "e2e4".into();
+        let applied = ui.on_lichess(&mut s, game(GameMessage::GameFull(again)), t(400));
+        assert!(
+            applied
+                .effects
+                .iter()
+                .all(|e| !matches!(e, Effect::GameFinished(_)))
+        );
+        assert_eq!(s.game().ply_count(), 1, "the same game goes on");
+        assert!(!ui.connection_lost);
+
+        // The opponent leaves; the win can be claimed after the delay.
+        let gone = GameMessage::OpponentGone {
+            gone: true,
+            claim_win_in_seconds: Some(30),
+        };
+        ui.on_lichess(&mut s, game(gone), t(1000));
+        let View::Game(g) = view(&s, &ui, "Maia", t(2000)) else {
+            panic!("game")
+        };
+        assert!(g.actions.iter().all(|a| a.command != Command::ClaimVictory));
+        let View::Game(g) = view(&s, &ui, "Maia", t(31_000)) else {
+            panic!("game")
+        };
+        assert_eq!(g.actions[0].command, Command::ClaimVictory);
+        assert_eq!(
+            ui.apply(&mut s, Command::ClaimVictory, t(31_000)).online,
+            [Request::ClaimVictory("g1".into())]
+        );
     }
 }

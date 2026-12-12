@@ -90,6 +90,14 @@ export component DeviceWindow inherits Window {
     in property <string> sk-detail;
     in property <string> sk-cancel;
 
+    in property <string> ch-title;
+    in property <string> ch-name;
+    in property <string> ch-rating;
+    in property <string> ch-detail;
+    in property <string> ch-color;
+    in property <string> ch-accept;
+    in property <string> ch-decline;
+
     in property <string> su-title;
     in property <string> su-turn-label;
     in property <[ChoiceData]> su-turns;
@@ -141,6 +149,8 @@ export component DeviceWindow inherits Window {
     callback ai-color(int);
     callback next-ai-time();
     callback start-ai();
+    callback accept-challenge();
+    callback decline-challenge();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -1260,6 +1270,125 @@ export component DeviceWindow inherits Window {
             text: root.sk-cancel;
             clicked => {
                 root.cancel-seek();
+            }
+        }
+    }
+
+    if root.screen == 11: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-lichess();
+                        }
+                    }
+                }
+                Text {
+                    text: root.ch-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            alignment: center;
+            vertical-stretch: 1;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 12px;
+                Text {
+                    text: root.ch-name;
+                    font-size: 40px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.ch-rating;
+                    font-size: 28px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.ch-detail;
+                font-size: 28px;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.ch-color;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            height: 104px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            spacing: 8px;
+            Rectangle {
+                border-radius: 12px;
+                background: decline-touch.pressed ? Theme.surface-pressed : Theme.surface;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.ch-decline;
+                    font-size: 28px;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                decline-touch := TouchArea {
+                    clicked => {
+                        root.decline-challenge();
+                    }
+                }
+            }
+            Rectangle {
+                border-radius: 12px;
+                background: accept-touch.pressed ? #4F9ACB : Theme.blue;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.ch-accept;
+                    font-size: 28px;
+                    font-weight: 700;
+                    color: Theme.ground;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                accept-touch := TouchArea {
+                    clicked => {
+                        root.accept-challenge();
+                    }
+                }
             }
         }
     }

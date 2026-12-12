@@ -72,3 +72,79 @@ pub struct Capabilities {
     pub engine_memory: usize,
     pub cores: u8,
 }
+
+/// Files on the SD card (a folder on the PC). Paths are relative to the card's root and use
+/// `/` (`games/2026-12-12-1830.pgn`).
+pub trait Files: Send {
+    /// Writes a whole file, creating its folders.
+    fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
+
+    /// Reads a whole file.
+    fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
+}
+
+/// A calendar date and time (UTC), from the board's RTC or the PC's clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DateTime {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+impl DateTime {
+    /// The date and time `seconds` after 1970-01-01 00:00 UTC.
+    pub fn from_unix(seconds: u64) -> DateTime {
+        // Days to civil date: Howard Hinnant's algorithm (proleptic Gregorian calendar).
+        let days = (seconds / 86_400) as i64;
+        let rem = seconds % 86_400;
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
+        let year = (yoe + era * 400 + i64::from(month <= 2)) as i32;
+        DateTime {
+            year,
+            month,
+            day,
+            hour: (rem / 3600) as u8,
+            minute: (rem / 60 % 60) as u8,
+            second: (rem % 60) as u8,
+        }
+    }
+
+    /// "2026.12.12", as in PGN.
+    pub fn pgn_date(&self) -> String {
+        format!("{:04}.{:02}.{:02}", self.year, self.month, self.day)
+    }
+
+    /// "2026-12-12-183005", for file names.
+    pub fn stamp(&self) -> String {
+        format!(
+            "{:04}-{:02}-{:02}-{:02}{:02}{:02}",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_time_to_calendar() {
+        let epoch = DateTime::from_unix(0);
+        assert_eq!((epoch.year, epoch.month, epoch.day), (1970, 1, 1));
+        // 2000-02-29 12:34:56 (a leap day).
+        let leap = DateTime::from_unix(951_827_696);
+        assert_eq!(leap.stamp(), "2000-02-29-123456");
+        // 2026-12-12 00:00:00.
+        assert_eq!(DateTime::from_unix(1_797_033_600).pgn_date(), "2026.12.12");
+    }
+}

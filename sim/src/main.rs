@@ -633,6 +633,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_ai(on(Command::OpenAi));
     device.on_next_ai_time(on(Command::NextAiTime));
     device.on_start_ai(on(Command::StartAi));
+    device.on_accept_challenge(on(Command::AcceptChallenge));
+    device.on_decline_challenge(on(Command::DeclineChallenge));
     {
         let app = app.clone();
         device.on_seek(move |i| {

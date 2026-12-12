@@ -6,19 +6,40 @@ use shakmaty::{Chess, Color, Move, Position};
 /// How a game ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GameEnd {
-    Checkmate { winner: Color },
+    Checkmate {
+        winner: Color,
+    },
     Stalemate,
     InsufficientMaterial,
-    Timeout { loser: Color },
+    Timeout {
+        loser: Color,
+    },
+    /// An online game: a side resigned.
+    Resignation {
+        loser: Color,
+    },
+    /// An online game: drawn by agreement or by a claim (repetition, fifty moves).
+    Draw,
+    /// An online game: cancelled before it really started; no result.
+    Aborted,
+    /// An online game: a side left, and the other claimed the win.
+    Abandoned {
+        loser: Color,
+    },
 }
 
 impl GameEnd {
-    /// The winner, or `None` for a draw.
+    /// The winner, or `None` for a draw (or an aborted game).
     pub fn winner(self) -> Option<Color> {
         match self {
             GameEnd::Checkmate { winner } => Some(winner),
-            GameEnd::Timeout { loser } => Some(!loser),
-            GameEnd::Stalemate | GameEnd::InsufficientMaterial => None,
+            GameEnd::Timeout { loser }
+            | GameEnd::Resignation { loser }
+            | GameEnd::Abandoned { loser } => Some(!loser),
+            GameEnd::Stalemate
+            | GameEnd::InsufficientMaterial
+            | GameEnd::Draw
+            | GameEnd::Aborted => None,
         }
     }
 }

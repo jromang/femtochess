@@ -29,7 +29,7 @@ pub struct Tags {
 
 /// The PGN result of a game: "1-0", "0-1", "1/2-1/2", or "*" while it is unfinished.
 pub fn result(end: Option<GameEnd>) -> &'static str {
-    match end.map(GameEnd::winner) {
+    match end.filter(|&e| e != GameEnd::Aborted).map(GameEnd::winner) {
         None => "*",
         Some(Some(Color::White)) => "1-0",
         Some(Some(Color::Black)) => "0-1",
@@ -68,8 +68,10 @@ pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
     if let Some(opening) = &tags.opening {
         tag("Opening", opening);
     }
-    if let Some(GameEnd::Timeout { .. }) = end {
-        tag("Termination", "time forfeit");
+    match end {
+        Some(GameEnd::Timeout { .. }) => tag("Termination", "time forfeit"),
+        Some(GameEnd::Abandoned { .. }) => tag("Termination", "abandoned"),
+        _ => {}
     }
     let start = Fen::from_position(&game.positions()[0], EnPassantMode::Legal).to_string();
     if start != Fen::from_position(&Chess::default(), EnPassantMode::Legal).to_string() {

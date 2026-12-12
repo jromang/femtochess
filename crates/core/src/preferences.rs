@@ -66,7 +66,23 @@ pub struct Preferences {
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
     pub book: Option<String>,
+    /// Lichess games count for the ratings (casual by default).
+    pub online_rated: bool,
+    /// The Lichess AI's level, 1 to 8.
+    pub ai_level: u8,
 }
+
+/// The quick pairings offered on Lichess: rapid and classical, which the Board API allows.
+pub const ONLINE_TIMES: [TimeControl; 5] = [
+    TimeControl::fischer(10, 0),
+    TimeControl::fischer(10, 5),
+    TimeControl::fischer(15, 10),
+    TimeControl::fischer(30, 0),
+    TimeControl::fischer(30, 20),
+];
+
+/// The Lichess AI's levels.
+pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
 
 impl Default for Preferences {
     fn default() -> Preferences {
@@ -78,6 +94,8 @@ impl Default for Preferences {
             sound: SoundLevel::Essential,
             language: "en".to_string(),
             book: Some(DEFAULT_BOOK.to_string()),
+            online_rated: false,
+            ai_level: 3,
         }
     }
 }
@@ -167,6 +185,18 @@ impl Preferences {
                 _ => wrong("sound", "level", &v),
             }
         }
+        if let Some(v) = value("online", "rated") {
+            match v.as_bool() {
+                Some(rated) => prefs.online_rated = rated,
+                None => wrong("online", "rated", &v),
+            }
+        }
+        if let Some(v) = value("online", "ai_level") {
+            match v.as_integer().and_then(|l| u8::try_from(l).ok()) {
+                Some(level) if AI_LEVELS.contains(&level) => prefs.ai_level = level,
+                _ => wrong("online", "ai_level", &v),
+            }
+        }
         if let Some(v) = value("ui", "language") {
             match v.as_str() {
                 Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
@@ -191,6 +221,10 @@ impl Preferences {
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
              \n\
+             [online]\n\
+             rated = {}  # Lichess games count for the ratings\n\
+             ai_level = {}  # the Lichess AI, 1 to 8\n\
+             \n\
              [ui]\n\
              language = \"{}\"\n",
             opponent_name(self.opponent),
@@ -199,6 +233,8 @@ impl Preferences {
             self.time_control.label(),
             self.book.as_deref().unwrap_or("none"),
             sound_name(self.sound),
+            self.online_rated,
+            self.ai_level,
             self.language,
         )
     }
@@ -218,6 +254,8 @@ mod tests {
             sound: SoundLevel::All,
             language: "fr".into(),
             book: Some("performance.bin".into()),
+            online_rated: true,
+            ai_level: 6,
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

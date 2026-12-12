@@ -1,0 +1,15 @@
+[package]
+name = "femtochess-core"
+description = "Game logic: move detection from board snapshots, game, clock and play session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+femtochess-eboard-proto.workspace = true
+femtochess-platform.workspace = true
+shakmaty.workspace = true
+
+[lints]
+workspace = true

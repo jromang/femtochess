@@ -1,0 +1,111 @@
+//! `--snapshots DIR`: plays a short scripted game on the emulated board and saves each screen
+//! as a PPM image, then quits. For checking the screens without clicking, and for the docs.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use femtochess_core::board::codes_from_board;
+use femtochess_core::session::{Phase, Session};
+use femtochess_core::shakmaty::Square;
+use femtochess_eboard_proto::{BoardEmulator, PieceCode};
+use slint::ComponentHandle;
+
+use crate::links::lock;
+use crate::{DeviceWindow, EboardWindow};
+
+#[derive(Debug)]
+pub struct Demo {
+    dir: PathBuf,
+    board: Arc<Mutex<BoardEmulator>>,
+    step: usize,
+    since: Duration,
+}
+
+impl Demo {
+    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> Demo {
+        Demo {
+            dir,
+            board,
+            step: 0,
+            since: Duration::ZERO,
+        }
+    }
+
+    /// Advances the script; returns `false` once it is over.
+    pub fn advance(
+        &mut self,
+        session: &Session,
+        now: Duration,
+        device: &DeviceWindow,
+        eboard: &EboardWindow,
+    ) -> bool {
+        let waited = now.saturating_sub(self.since);
+        let next = match self.step {
+            // The starting position is on the board: a new game.
+            0 if waited > Duration::from_millis(1500) => {
+                self.save(eboard, "00-eboard");
+                self.save(device, "01-new-game");
+                self.move_piece(Square::E2, Square::E4, session);
+                true
+            }
+            // The engine has answered: its move is to be played.
+            1 if matches!(session.phase(), Phase::EngineMoveToPlay(_))
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "02-engine-move");
+                let codes = codes_from_board(&session.expected_board(), session.orientation());
+                lock(&self.board).set_all(&codes);
+                true
+            }
+            // The engine's move stands on the board; now a knight is knocked over.
+            2 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
+                self.save(device, "03-your-move");
+                self.move_piece(Square::G1, Square::D5, session);
+                true
+            }
+            // The corrections show after the delay.
+            3 if session.corrections().is_some() && waited > Duration::from_millis(300) => {
+                self.save(device, "04-fix-the-board");
+                self.step = usize::MAX;
+                return false;
+            }
+            usize::MAX => return false,
+            _ => false,
+        };
+        if next {
+            self.step += 1;
+            self.since = now;
+        }
+        true
+    }
+
+    fn move_piece(&self, from: Square, to: Square, session: &Session) {
+        let orientation = session.orientation();
+        let mut board = lock(&self.board);
+        let (from, to) = (orientation.field(from), orientation.field(to));
+        let piece = board.get(from);
+        board.set(from, PieceCode::Empty);
+        board.set(to, piece);
+    }
+
+    fn save(&self, window: &impl ComponentHandle, name: &str) {
+        let path = self.dir.join(format!("{name}.ppm"));
+        let result = window
+            .window()
+            .take_snapshot()
+            .map_err(|e| e.to_string())
+            .and_then(|pixels| {
+                let mut ppm =
+                    format!("P6\n{} {}\n255\n", pixels.width(), pixels.height()).into_bytes();
+                for p in pixels.as_slice() {
+                    ppm.extend([p.r, p.g, p.b]);
+                }
+                std::fs::write(&path, ppm).map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(()) => println!("saved {}", path.display()),
+            Err(e) => eprintln!("could not save {}: {e}", path.display()),
+        }
+    }
+}

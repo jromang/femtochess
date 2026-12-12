@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+cpal.workspace = true
+femtochess-audio.workspace = true
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
 femtochess-engines.workspace = true
@@ -28,6 +30,10 @@ path = "src/bin/probe.rs"
 [[bin]]
 name = "femtochess-memory"
 path = "src/bin/memory.rs"
+
+[[bin]]
+name = "femtochess-sounds"
+path = "src/bin/sounds.rs"
 
 [build-dependencies]
 slint-build.workspace = true

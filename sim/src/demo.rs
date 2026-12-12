@@ -165,22 +165,26 @@ impl Demo {
     }
 
     fn save(&self, window: &impl ComponentHandle, name: &str) {
-        let path = self.dir.join(format!("{name}.ppm"));
-        let result = window
-            .window()
-            .take_snapshot()
-            .map_err(|e| e.to_string())
-            .and_then(|pixels| {
-                let mut ppm =
-                    format!("P6\n{} {}\n255\n", pixels.width(), pixels.height()).into_bytes();
-                for p in pixels.as_slice() {
-                    ppm.extend([p.r, p.g, p.b]);
-                }
-                std::fs::write(&path, ppm).map_err(|e| e.to_string())
-            });
-        match result {
-            Ok(()) => println!("saved {}", path.display()),
-            Err(e) => eprintln!("could not save {}: {e}", path.display()),
-        }
+        snapshot(window, &self.dir, name);
+    }
+}
+
+/// Saves a window as `DIR/NAME.ppm`.
+pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str) {
+    let path = dir.join(format!("{name}.ppm"));
+    let result = window
+        .window()
+        .take_snapshot()
+        .map_err(|e| e.to_string())
+        .and_then(|pixels| {
+            let mut ppm = format!("P6\n{} {}\n255\n", pixels.width(), pixels.height()).into_bytes();
+            for p in pixels.as_slice() {
+                ppm.extend([p.r, p.g, p.b]);
+            }
+            std::fs::write(&path, ppm).map_err(|e| e.to_string())
+        });
+    match result {
+        Ok(()) => println!("saved {}", path.display()),
+        Err(e) => eprintln!("could not save {}: {e}", path.display()),
     }
 }

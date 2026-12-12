@@ -119,6 +119,7 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_em_san(e.san.as_str().into());
             d.set_em_from_to(e.from_to.as_str().into());
             d.set_em_spoken(e.spoken.as_str().into());
+            d.set_em_undo(e.undo.as_deref().unwrap_or("").into());
             set_board(d, &e.board);
         }
         View::FixBoard(f) => {

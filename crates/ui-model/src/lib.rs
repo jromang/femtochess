@@ -647,6 +647,8 @@ pub struct EngineMoveView {
     pub from_to: String,
     pub spoken: String,
     pub board: BoardView,
+    /// Take back the player's move; not online.
+    pub undo: Option<String>,
 }
 
 /// The board does not match the game.
@@ -1048,6 +1050,7 @@ fn engine_move_view(
         ),
         spoken: text::spoken(current, m),
         board: board_view(current.board(), session.human(), &marks, &[], arrow),
+        undo: (!online).then(|| text::UNDO_MY_MOVE.to_string()),
     }
 }
 

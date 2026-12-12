@@ -36,6 +36,145 @@ pub fn linear(x: &[f32], w: &[f32], b: Option<&[f32]>, out: usize, y: &mut [f32]
     }
 }
 
+/// Fused multiply-add where the target has it (`fmadd.s` on the board's RISC-V cores); a plain
+/// multiply and add elsewhere, since a software `fma` would be slower than both.
+#[inline(always)]
+fn fma(a: f32, b: f32, c: f32) -> f32 {
+    #[cfg(any(target_feature = "fma", target_arch = "riscv32"))]
+    {
+        a.mul_add(b, c)
+    }
+    #[cfg(not(any(target_feature = "fma", target_arch = "riscv32")))]
+    {
+        a * b + c
+    }
+}
+
+/// Outputs per panel: 6 on the board (4 × 6 accumulators fit its 32 scalar float registers),
+/// 8 elsewhere (a SIMD register's worth on the PC).
+#[cfg(target_arch = "riscv32")]
+pub const PANEL: usize = 6;
+#[cfg(not(target_arch = "riscv32"))]
+pub const PANEL: usize = 8;
+
+/// A fully connected layer packed for this target.
+pub type Packed = PackedWith<PANEL>;
+
+/// A fully connected layer with its weights packed for a blocked matrix product.
+///
+/// The board's cores have no floating-point SIMD and one multiply-add per cycle at best, with
+/// a latency of several cycles: the product must keep many independent accumulators in
+/// registers and read each weight once for all the rows. The weights are stored in panels of
+/// `NR` outputs, input-major, and a 4 × `NR` micro-kernel runs over all the rows for each
+/// panel.
+#[derive(Clone)]
+pub struct PackedWith<const NR: usize> {
+    out: usize,
+    inputs: usize,
+    panels: Vec<f32>,
+    bias: Option<Vec<f32>>,
+}
+
+impl<const NR: usize> std::fmt::Debug for PackedWith<NR> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Packed")
+            .field("out", &self.out)
+            .field("inputs", &self.inputs)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<const NR: usize> PackedWith<NR> {
+    /// Outputs per panel.
+    pub const NR: usize = NR;
+    /// Rows per micro-kernel call.
+    pub const MR: usize = 4;
+
+    /// Packs a weight matrix of `out × inputs` (PyTorch's layout), with an optional bias.
+    pub fn new(weights: &[f32], out: usize, bias: Option<Vec<f32>>) -> PackedWith<NR> {
+        let inputs = weights.len() / out;
+        debug_assert_eq!(weights.len(), out * inputs);
+        let n_panels = out.div_ceil(Self::NR);
+        let mut panels = vec![0.0; n_panels * inputs * Self::NR];
+        for (o, row) in weights.chunks_exact(inputs).enumerate() {
+            let (p, c) = (o / Self::NR, o % Self::NR);
+            let panel = &mut panels[p * inputs * Self::NR..][..inputs * Self::NR];
+            for (k, &w) in row.iter().enumerate() {
+                panel[k * Self::NR + c] = w;
+            }
+        }
+        PackedWith {
+            out,
+            inputs,
+            panels,
+            bias,
+        }
+    }
+
+    pub fn out(&self) -> usize {
+        self.out
+    }
+
+    pub fn inputs(&self) -> usize {
+        self.inputs
+    }
+
+    /// Bytes taken (panels padded to a whole number of outputs, and the bias).
+    pub fn bytes(&self) -> usize {
+        (self.panels.len() + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
+    }
+
+    /// `y = x · wᵀ + b`, for `x` of `rows × inputs` and `y` of `rows × out`.
+    pub fn apply(&self, x: &[f32], y: &mut [f32]) {
+        let rows = x.len() / self.inputs;
+        debug_assert_eq!(y.len(), rows * self.out);
+        for (p, panel) in self.panels.chunks_exact(self.inputs * Self::NR).enumerate() {
+            let first = p * Self::NR;
+            let width = Self::NR.min(self.out - first);
+            let mut row = 0;
+            while row < rows {
+                match rows - row {
+                    1 => self.block::<1>(x, panel, row, first, width, y),
+                    2 => self.block::<2>(x, panel, row, first, width, y),
+                    3 => self.block::<3>(x, panel, row, first, width, y),
+                    _ => self.block::<4>(x, panel, row, first, width, y),
+                }
+                row += Self::MR.min(rows - row);
+            }
+        }
+    }
+
+    /// `R` rows by one panel: `R × NR` accumulators, one pass over the inputs.
+    #[inline(always)]
+    fn block<const R: usize>(
+        &self,
+        x: &[f32],
+        panel: &[f32],
+        row: usize,
+        first: usize,
+        width: usize,
+        y: &mut [f32],
+    ) {
+        let k = self.inputs;
+        let rows: [&[f32]; R] = std::array::from_fn(|r| &x[(row + r) * k..][..k]);
+        let mut acc = [[0.0f32; NR]; R];
+        for (i, w) in panel.as_chunks::<NR>().0.iter().enumerate() {
+            for r in 0..R {
+                let xv = rows[r][i];
+                for c in 0..Self::NR {
+                    acc[r][c] = fma(xv, w[c], acc[r][c]);
+                }
+            }
+        }
+        for (r, sums) in acc.iter().enumerate() {
+            let out = &mut y[(row + r) * self.out + first..][..width];
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = sums[c] + self.bias.as_ref().map_or(0.0, |b| b[first + c]);
+            }
+        }
+    }
+}
+
 /// RMS normalisation of each row of `x`, in place. `eps` as in PyTorch (`RMSNorm(eps=None)`
 /// uses `f32::EPSILON`).
 pub fn rms_norm(x: &mut [f32], weight: &[f32], eps: f32) {
@@ -196,5 +335,42 @@ mod tests {
         attention(&q, &k, &v, &bias, 1, 2, &mut scores, &mut out);
         assert!(close(&out[..2], &[3.0, 4.0]));
         assert!(close(&out[2..], &[2.0, 3.0]));
+    }
+
+    #[test]
+    fn the_packed_product_matches_the_plain_one() {
+        // Sizes with remainders on both the rows (not a multiple of 4) and the outputs (of 6).
+        for (rows, inputs, out) in [(64, 352, 256), (1, 64, 512), (7, 33, 13), (3, 5, 1)] {
+            let mut seed = 0x1234_5678u32;
+            let mut random = || {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as f32 / u32::MAX as f32 - 0.5
+            };
+            let x: Vec<f32> = (0..rows * inputs).map(|_| random()).collect();
+            let w: Vec<f32> = (0..out * inputs).map(|_| random()).collect();
+            let b: Vec<f32> = (0..out).map(|_| random()).collect();
+            let mut plain = vec![0.0; rows * out];
+            let mut packed = vec![0.0; rows * out];
+            linear(&x, &w, Some(&b), out, &mut plain);
+            // Both panel widths: the board's (6) and the PC's (8).
+            for packed_layer in [
+                |w: &[f32], out, b, x: &[f32], y: &mut [f32]| {
+                    PackedWith::<6>::new(w, out, b).apply(x, y)
+                },
+                |w: &[f32], out, b, x: &[f32], y: &mut [f32]| {
+                    PackedWith::<8>::new(w, out, b).apply(x, y)
+                },
+            ] {
+                packed_layer(&w, out, Some(b.clone()), &x, &mut packed);
+                let worst = plain
+                    .iter()
+                    .zip(&packed)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0, f32::max);
+                assert!(worst < 1e-4, "{rows}×{inputs}→{out}: {worst}");
+            }
+        }
     }
 }

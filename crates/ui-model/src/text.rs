@@ -26,6 +26,33 @@ pub const CONNECTED: &str = "Connected";
 pub const APP_ASKS: &str = "The app asks";
 pub const PHONE_HINT: &str = "Play on the board: the app follows.";
 pub const PHONE_LIGHTS: &str = "The board's lights, drawn here.";
+pub const LICHESS: &str = "Lichess";
+pub const SIGNED_IN: &str = "Signed in";
+pub const SCAN: &str = "Scan with your phone";
+pub const SCAN_HINT: &str = "Then tap Authorize on Lichess. Same Wi-Fi as the board.";
+pub const CHECKING: &str = "Connecting to Lichess…";
+pub const NOT_SIGNED_IN: &str = "Not signed in";
+pub const SIGN_IN: &str = "Sign in";
+pub const SIGN_OUT: &str = "Sign out";
+pub const TRY_AGAIN: &str = "Try again";
+pub const CANNOT_SIGN_IN: &str = "Could not sign in";
+pub const READY_ONLINE: &str = "This board can play on Lichess.";
+
+/// Why signing in to Lichess failed.
+pub fn failure(why: &crate::Failure) -> String {
+    match why {
+        crate::Failure::Denied => "Access was refused on Lichess.".to_string(),
+        crate::Failure::NoNetwork => "The board is not on a network.".to_string(),
+        crate::Failure::Unreachable => "Lichess cannot be reached.".to_string(),
+        crate::Failure::Other(detail) => detail.clone(),
+    }
+}
+
+/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645".
+pub fn or_open(address: &str) -> String {
+    let short = address.trim_start_matches("http://").trim_end_matches('/');
+    format!("On a computer: {short}")
+}
 
 /// What is wrong with a position, for the setup screen.
 pub fn position_error(kinds: femtochess_core::shakmaty::PositionErrorKinds) -> String {

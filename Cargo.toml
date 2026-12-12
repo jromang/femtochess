@@ -14,6 +14,7 @@ femtochess-audio = { path = "crates/audio" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 femtochess-engines = { path = "crates/engines" }
+femtochess-lichess = { path = "crates/lichess" }
 femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
 femtochess-platform = { path = "crates/platform" }
@@ -30,6 +31,11 @@ slint-build = "1.19"
 libm = "0.2"
 flate2 = "1"
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+getrandom = "0.4"
+qrcodegen = "1.8"
+ureq = "3.6"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

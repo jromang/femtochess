@@ -108,6 +108,24 @@ impl Demo {
             }
             8 if waited > Duration::from_millis(500) => {
                 self.save(device, "09-from-setup");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_open_new_game();
+                    d.invoke_open_lichess();
+                });
+                true
+            }
+            // Lichess: the sign-in's QR code (or the account, if signed in on this PC).
+            9 if device.get_screen() == 7
+                && (device.get_lc_has_qr() || !device.get_lc_action().is_empty())
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "10-lichess");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_close_lichess());
+                true
+            }
+            10 if waited > Duration::from_millis(300) => {
                 self.step = usize::MAX;
                 return false;
             }

@@ -73,6 +73,21 @@ impl Openings {
         self.list.is_empty()
     }
 
+    /// Heap bytes the list takes on a target whose pointers are `pointer` bytes wide (8 on the
+    /// PC, 4 on the board): names, entries and the position index.
+    pub fn heap_bytes(&self, pointer: usize) -> usize {
+        let text: usize = self
+            .list
+            .iter()
+            .map(|o| o.eco.capacity() + o.name.capacity())
+            .sum();
+        // Two strings of three words each per entry.
+        let entries = self.list.capacity() * 6 * pointer;
+        // The index: buckets of (key, entry number) plus a control byte each.
+        let buckets = (self.by_position.capacity() * 8 / 7).next_power_of_two();
+        text + entries + buckets * (8 + pointer + 1)
+    }
+
     /// The opening of this position, if it has a name.
     pub fn of_position(&self, position: &Chess) -> Option<&Opening> {
         self.by_position.get(&key(position)).map(|&i| &self.list[i])

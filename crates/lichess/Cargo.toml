@@ -1,0 +1,17 @@
+[package]
+name = "femtochess-lichess"
+description = "Lichess: signing in from a phone without a keyboard, and the Board API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+femtochess-platform.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

@@ -198,6 +198,18 @@ struct Reader<'r, R> {
 
 impl<R: Read + Seek> Reader<'_, R> {
     fn get(&mut self, name: &str, shape: &[usize]) -> Result<Vec<f32>, LoadError> {
+        self.read(name, shape)?;
+        Ok(self
+            .bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect())
+    }
+
+    /// Reads a tensor's bytes into `self.bytes`, after checking its type and shape.
+    fn read(&mut self, name: &str, shape: &[usize]) -> Result<(), LoadError> {
         let info = self
             .header
             .get(name)
@@ -238,13 +250,7 @@ impl<R: Read + Seek> Reader<'_, R> {
         self.source.seek(SeekFrom::Start(self.data_start + begin))?;
         self.bytes.resize(len, 0);
         self.source.read_exact(&mut self.bytes)?;
-        Ok(self
-            .bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect())
+        Ok(())
     }
 
     /// A layer `prefix.weight` of `out × inputs`, with `prefix.bias` if `bias`, packed.
@@ -255,13 +261,13 @@ impl<R: Read + Seek> Reader<'_, R> {
         inputs: usize,
         bias: bool,
     ) -> Result<Packed, LoadError> {
-        let w = self.get(&format!("{prefix}.weight"), &[out, inputs])?;
         let b = if bias {
             Some(self.get(&format!("{prefix}.bias"), &[out])?)
         } else {
             None
         };
-        Ok(Packed::new(&w, out, b))
+        self.read(&format!("{prefix}.weight"), &[out, inputs])?;
+        Ok(Packed::from_le_bytes(&self.bytes, out, b))
     }
 
     fn norm(&mut self, prefix: &str, dim: usize, rms: bool) -> Result<Norm, LoadError> {
@@ -331,8 +337,9 @@ impl Model {
                 ),
             };
             let generated = cfg.heads * cfg.gab_gen;
-            let in_proj = r.get(&format!("{a}.mha.in_proj_weight"), &[3 * d, d])?;
-            let [q, k, v] = [0, 1, 2].map(|i| Packed::new(&in_proj[i * d * d..][..d * d], d, None));
+            r.read(&format!("{a}.mha.in_proj_weight"), &[3 * d, d])?;
+            let [q, k, v] = [0, 1, 2]
+                .map(|i| Packed::from_le_bytes(&r.bytes[i * d * d * 4..][..d * d * 4], d, None));
             blocks.push(Block {
                 q,
                 k,
@@ -358,11 +365,10 @@ impl Model {
             elo_low: r.get("elo_embedding_low.weight", &[1, e])?,
             elo_high: r.get("elo_embedding_high.weight", &[1, e])?,
             token: r.layer("token_projection", d, cfg.input_dim(), true)?,
-            gab_shared: Packed::new(
-                &r.get("gab_shared_weight", &[SQUARES * SQUARES, cfg.gab_gen])?,
-                SQUARES * SQUARES,
-                None,
-            ),
+            gab_shared: {
+                r.read("gab_shared_weight", &[SQUARES * SQUARES, cfg.gab_gen])?;
+                Packed::from_le_bytes(&r.bytes, SQUARES * SQUARES, None)
+            },
             blocks,
             final_w: r.get("transformer.norm.weight", &[d])?,
             final_b: r.get("transformer.norm.bias", &[d])?,
@@ -383,6 +389,16 @@ impl Model {
 
     /// Bytes taken by the weights (packed layers padded to whole panels).
     pub fn weight_bytes(&self) -> usize {
+        self.weight_bytes_by(Packed::bytes)
+    }
+
+    /// Bytes the weights would take in panels of `panel` outputs: the board's are 6 wide
+    /// ([`femtochess_nn::PANEL`] on its target).
+    pub fn weight_bytes_with_panel(&self, panel: usize) -> usize {
+        self.weight_bytes_by(|l| l.bytes_with_panel(panel))
+    }
+
+    fn weight_bytes_by(&self, layer: impl Fn(&Packed) -> usize) -> usize {
         let floats = |v: &[&Vec<f32>]| v.iter().map(|v| v.len()).sum::<usize>() * 4;
         let norm = |n: &Norm| (n.weight.len() + n.bias.as_ref().map_or(0, Vec::len)) * 4;
         let blocks: usize = self
@@ -401,9 +417,9 @@ impl Model {
                     &g.sm3,
                 ]
                 .iter()
-                .map(|l| l.bytes())
+                .map(|l| layer(l))
                 .sum::<usize>()
-                    + g.per_square.as_ref().map_or(0, Packed::bytes)
+                    + g.per_square.as_ref().map_or(0, &layer)
                     + floats(&[&g.ln1_w, &g.ln1_b, &g.ln2_w, &g.ln2_b])
                     + norm(&b.norm1)
                     + norm(&b.norm2)
@@ -418,7 +434,7 @@ impl Model {
             &self.sq_to,
         ]
         .iter()
-        .map(|l| l.bytes())
+        .map(|l| layer(l))
         .sum();
         blocks
             + layers

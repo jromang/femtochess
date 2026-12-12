@@ -1,0 +1,615 @@
+//! A game against an engine, played on the physical board.
+//!
+//! The session is a state machine fed with board snapshots, engine replies, commands and clock
+//! ticks, each with a timestamp; it answers with [`Effect`]s for the caller (start or cancel a
+//! search). It never blocks and never reads the time itself, so every path can be tested.
+
+use std::time::Duration;
+
+use femtochess_eboard_proto::{Field, PieceCode};
+use shakmaty::{Board, Chess, Color, Move, Position};
+
+use crate::board::{self, Orientation};
+use crate::clock::{ChessClock, TimeControl};
+use crate::game::{Game, GameEnd};
+use crate::movedetect::{self, Correction, Detection};
+
+/// How long a [`Note`] stays on screen.
+pub const NOTE_DURATION: Duration = Duration::from_secs(3);
+
+/// Session settings.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub time_control: TimeControl,
+    /// How long a wrong board must last before the corrections are shown and the clock stops
+    /// (pieces in the hand during a move are not an error).
+    pub mismatch_delay: Duration,
+    /// Accept another legal move played for the engine instead of the one it chose.
+    pub accept_other_engine_move: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            time_control: TimeControl::fischer(15, 10),
+            mismatch_delay: Duration::from_secs(2),
+            accept_other_engine_move: true,
+        }
+    }
+}
+
+/// What the session waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// No game yet: set up the starting position.
+    WaitingForStart,
+    /// The human's turn.
+    HumanToMove,
+    /// The engine searches.
+    EngineThinking,
+    /// The engine chose this move; it counts once it stands on the board.
+    EngineMoveToPlay(Move),
+    /// The game is over.
+    Over(GameEnd),
+}
+
+/// Short-lived news, for the screen and the voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Note {
+    NewGame,
+    TakenBack(usize),
+    OtherMoveAccepted,
+    BoardFixed,
+}
+
+/// Work for the caller.
+#[derive(Clone, Debug)]
+pub enum Effect {
+    /// Start a search; reply with [`Session::on_engine_move`] and the same id.
+    Search {
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+    },
+    /// Cancel the current search; its reply will be ignored.
+    CancelSearch,
+}
+
+#[derive(Clone, Debug)]
+struct Mismatch {
+    since: Duration,
+    corrections: Vec<Correction>,
+    shown: bool,
+}
+
+/// A game against an engine on the physical board.
+#[derive(Clone, Debug)]
+pub struct Session {
+    settings: Settings,
+    game: Game,
+    human: Color,
+    phase: Phase,
+    orientation: Orientation,
+    clock: ChessClock,
+    search_id: u64,
+    actual: Option<Board>,
+    mismatch: Option<Mismatch>,
+    /// The clock stopped while the corrections are shown.
+    paused: Option<Color>,
+    /// After a command changed the game, the board must match it before moves count again.
+    sync: bool,
+    note: Option<(Note, Duration)>,
+}
+
+impl Session {
+    pub fn new(settings: Settings) -> Session {
+        let clock = ChessClock::new(settings.time_control);
+        Session {
+            settings,
+            game: Game::new(),
+            human: Color::White,
+            phase: Phase::WaitingForStart,
+            orientation: Orientation::WhiteBottom,
+            clock,
+            search_id: 0,
+            actual: None,
+            mismatch: None,
+            paused: None,
+            sync: false,
+            note: None,
+        }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+
+    /// The side the human plays.
+    pub fn human(&self) -> Color {
+        self.human
+    }
+
+    pub fn orientation(&self) -> Orientation {
+        self.orientation
+    }
+
+    pub fn clock(&self) -> &ChessClock {
+        &self.clock
+    }
+
+    /// The pieces last seen on the board.
+    pub fn actual_board(&self) -> Option<&Board> {
+        self.actual.as_ref()
+    }
+
+    /// The changes to make on the board, once it has been wrong long enough to say so.
+    pub fn corrections(&self) -> Option<&[Correction]> {
+        self.mismatch
+            .as_ref()
+            .filter(|m| m.shown)
+            .map(|m| m.corrections.as_slice())
+    }
+
+    /// The latest note, while it is fresh.
+    pub fn note(&self, now: Duration) -> Option<Note> {
+        self.note
+            .filter(|&(_, at)| now.saturating_sub(at) < NOTE_DURATION)
+            .map(|(note, _)| note)
+    }
+
+    /// A new snapshot of the pieces.
+    pub fn on_board(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
+        if let Some(orientation) = board::start_orientation(codes) {
+            let fresh = self.phase != Phase::WaitingForStart
+                && !matches!(self.phase, Phase::Over(_))
+                && self.game.ply_count() == 0
+                && orientation == self.orientation;
+            if !fresh {
+                self.orientation = orientation;
+                self.actual = Some(Board::new());
+                let human = match orientation {
+                    Orientation::WhiteBottom => Color::White,
+                    Orientation::BlackBottom => Color::Black,
+                };
+                return self.start_game(human, now);
+            }
+        }
+        let actual = board::board_from_codes(codes, self.orientation);
+        self.actual = Some(actual.clone());
+        self.on_actual(&actual, now)
+    }
+
+    /// The engine's reply to the search `id`.
+    pub fn on_engine_move(&mut self, id: u64, m: Move, now: Duration) -> Vec<Effect> {
+        if self.phase != Phase::EngineThinking
+            || id != self.search_id
+            || !self.game.current().is_legal(m)
+        {
+            return Vec::new();
+        }
+        self.clock.complete_move(now);
+        self.phase = Phase::EngineMoveToPlay(m);
+        self.recheck(now)
+    }
+
+    /// Time passes: shows corrections after the delay, and ends the game on time.
+    pub fn on_tick(&mut self, now: Duration) -> Vec<Effect> {
+        if let Some(m) = &mut self.mismatch
+            && !m.shown
+            && now.saturating_sub(m.since) >= self.settings.mismatch_delay
+        {
+            m.shown = true;
+            self.paused = self.clock.running();
+            self.clock.stop(now);
+        }
+        if let Some(loser) = self.clock.flagged(now) {
+            let effects = self.cancel_search();
+            self.clock.stop(now);
+            self.phase = Phase::Over(GameEnd::Timeout { loser });
+            return effects;
+        }
+        Vec::new()
+    }
+
+    /// Starts a new game from the starting position (the board must then show it).
+    pub fn new_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        let mut effects = self.start_game(human, now);
+        self.sync = true;
+        effects.extend(self.recheck(now));
+        effects
+    }
+
+    /// Takes back to the human's previous turn; the board must then be set back.
+    pub fn undo(&mut self, now: Duration) -> Vec<Effect> {
+        let plies = match self.phase {
+            Phase::WaitingForStart => return Vec::new(),
+            Phase::EngineThinking | Phase::EngineMoveToPlay(_) => 1,
+            Phase::HumanToMove => 2,
+            Phase::Over(_) if self.game.current().turn() == self.human => 2,
+            Phase::Over(_) => 1,
+        };
+        let mut effects = self.take_back(plies, now);
+        self.sync = true;
+        effects.extend(self.recheck(now));
+        effects
+    }
+
+    fn start_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        self.game = Game::new();
+        self.human = human;
+        self.clock = ChessClock::new(self.settings.time_control);
+        self.mismatch = None;
+        self.paused = None;
+        self.sync = false;
+        self.set_note(Note::NewGame, now);
+        effects.extend(self.continue_play(now));
+        effects
+    }
+
+    /// Re-reads the last snapshot after the game changed without the board moving.
+    fn recheck(&mut self, now: Duration) -> Vec<Effect> {
+        match self.actual.clone() {
+            Some(actual) => self.on_actual(&actual, now),
+            None => Vec::new(),
+        }
+    }
+
+    fn on_actual(&mut self, actual: &Board, now: Duration) -> Vec<Effect> {
+        if self.phase == Phase::WaitingForStart {
+            return Vec::new();
+        }
+        if self.sync {
+            let expected = self.expected_board();
+            if &expected == actual {
+                self.sync = false;
+                self.clear_mismatch(now);
+            } else {
+                self.track_mismatch(movedetect::corrections(&expected, actual), now);
+                if let Some(m) = &mut self.mismatch {
+                    m.shown = true;
+                }
+                return Vec::new();
+            }
+        }
+        match self.phase {
+            Phase::WaitingForStart => Vec::new(),
+            Phase::EngineMoveToPlay(m) => self.on_engine_move_board(m, actual, now),
+            Phase::HumanToMove | Phase::EngineThinking => {
+                match movedetect::detect(self.game.positions(), actual) {
+                    Detection::Unchanged | Detection::InProgress => {
+                        self.clear_mismatch(now);
+                        Vec::new()
+                    }
+                    Detection::Move(m) if self.phase == Phase::HumanToMove => {
+                        self.clear_mismatch(now);
+                        self.note = None;
+                        self.game.play(m);
+                        self.after_move(now)
+                    }
+                    Detection::Takeback(plies) => {
+                        self.clear_mismatch(now);
+                        self.take_back(plies, now)
+                    }
+                    Detection::Move(_) => {
+                        let fixes = movedetect::corrections(self.game.current().board(), actual);
+                        self.track_mismatch(fixes, now);
+                        Vec::new()
+                    }
+                    Detection::Mismatch(fixes) => {
+                        self.track_mismatch(fixes, now);
+                        Vec::new()
+                    }
+                }
+            }
+            Phase::Over(_) => match movedetect::detect(self.game.positions(), actual) {
+                Detection::Takeback(plies) => self.take_back(plies, now),
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    fn on_engine_move_board(&mut self, m: Move, actual: &Board, now: Duration) -> Vec<Effect> {
+        let target = self.expected_board();
+        if &target == actual {
+            self.clear_mismatch(now);
+            self.note = None;
+            self.game.play(m);
+            return self.after_move(now);
+        }
+        match movedetect::detect(self.game.positions(), actual) {
+            Detection::Unchanged | Detection::InProgress => {
+                self.clear_mismatch(now);
+                Vec::new()
+            }
+            Detection::Move(other) if self.settings.accept_other_engine_move => {
+                self.clear_mismatch(now);
+                self.game.play(other);
+                self.set_note(Note::OtherMoveAccepted, now);
+                self.after_move(now)
+            }
+            Detection::Takeback(plies) => {
+                self.clear_mismatch(now);
+                self.take_back(plies, now)
+            }
+            Detection::Move(_) | Detection::Mismatch(_) => {
+                self.track_mismatch(movedetect::corrections(&target, actual), now);
+                Vec::new()
+            }
+        }
+    }
+
+    /// The board the player should have in front of them.
+    pub fn expected_board(&self) -> Board {
+        match self.phase {
+            Phase::EngineMoveToPlay(m) => {
+                let mut target = self.game.current().clone();
+                target.play_unchecked(m);
+                target.board().clone()
+            }
+            _ => self.game.current().board().clone(),
+        }
+    }
+
+    fn after_move(&mut self, now: Duration) -> Vec<Effect> {
+        let mover = !self.game.current().turn();
+        if self.clock.running() == Some(mover) {
+            self.clock.complete_move(now);
+        }
+        if let Some(end) = self.game.end() {
+            self.clock.stop(now);
+            self.phase = Phase::Over(end);
+            return Vec::new();
+        }
+        self.continue_play(now)
+    }
+
+    /// Hands the move to the side to move and starts its clock.
+    fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
+        let turn = self.game.current().turn();
+        self.clock.start(turn, now);
+        if turn == self.human {
+            self.phase = Phase::HumanToMove;
+            Vec::new()
+        } else {
+            self.phase = Phase::EngineThinking;
+            self.search_id += 1;
+            vec![Effect::Search {
+                id: self.search_id,
+                position: self.game.current().clone(),
+                history: self.game.positions().to_vec(),
+            }]
+        }
+    }
+
+    fn take_back(&mut self, plies: usize, now: Duration) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        self.clock.stop(now);
+        let taken = self.game.undo(plies);
+        self.set_note(Note::TakenBack(taken), now);
+        effects.extend(self.continue_play(now));
+        effects
+    }
+
+    fn cancel_search(&mut self) -> Vec<Effect> {
+        if self.phase == Phase::EngineThinking {
+            self.search_id += 1;
+            vec![Effect::CancelSearch]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn track_mismatch(&mut self, corrections: Vec<Correction>, now: Duration) {
+        match &mut self.mismatch {
+            Some(m) => m.corrections = corrections,
+            None => {
+                self.mismatch = Some(Mismatch {
+                    since: now,
+                    corrections,
+                    shown: false,
+                })
+            }
+        }
+    }
+
+    fn clear_mismatch(&mut self, now: Duration) {
+        if let Some(m) = self.mismatch.take()
+            && m.shown
+        {
+            if let Some(color) = self.paused.take() {
+                self.clock.start(color, now);
+            }
+            self.set_note(Note::BoardFixed, now);
+        }
+    }
+
+    fn set_note(&mut self, note: Note, now: Duration) {
+        self.note = Some((note, now));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::codes_from_board;
+    use shakmaty::Square;
+    use shakmaty::uci::UciMove;
+
+    const T: fn(u64) -> Duration = Duration::from_millis;
+
+    fn mv(pos: &Chess, uci: &str) -> Move {
+        uci.parse::<UciMove>()
+            .expect("uci")
+            .to_move(pos)
+            .expect("legal")
+    }
+
+    fn codes(board: &Board) -> [PieceCode; 64] {
+        codes_from_board(board, Orientation::WhiteBottom)
+    }
+
+    fn board_after(session: &Session, uci: &str) -> Board {
+        let pos = session.game().current().clone();
+        let m = mv(&pos, uci);
+        pos.play(m).expect("legal").board().clone()
+    }
+
+    fn search_id(effects: &[Effect]) -> u64 {
+        match effects {
+            [Effect::Search { id, .. }] => *id,
+            other => panic!("expected one search, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn plays_a_game_against_the_engine() {
+        let mut s = Session::new(Settings::default());
+        assert_eq!(s.phase(), Phase::WaitingForStart);
+        assert!(s.on_board(&codes(&Board::new()), T(0)).is_empty());
+        assert_eq!((s.phase(), s.human()), (Phase::HumanToMove, Color::White));
+        assert_eq!(s.note(T(10)), Some(Note::NewGame));
+
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        assert_eq!(s.clock().running(), Some(Color::Black));
+
+        let reply = mv(s.game().current(), "e7e5");
+        assert!(s.on_engine_move(id, reply, T(2000)).is_empty());
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(reply));
+        assert_eq!(
+            s.clock().running(),
+            None,
+            "clocks wait while the engine's move is played"
+        );
+
+        let target = s.expected_board();
+        assert!(s.on_board(&codes(&target), T(3000)).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.game().ply_count(), 2);
+        assert_eq!(s.clock().running(), Some(Color::White));
+    }
+
+    #[test]
+    fn reversed_start_means_playing_black() {
+        let mut s = Session::new(Settings::default());
+        let reversed = codes_from_board(&Board::new(), Orientation::BlackBottom);
+        let effects = s.on_board(&reversed, T(0));
+        assert_eq!(
+            (s.human(), s.orientation()),
+            (Color::Black, Orientation::BlackBottom)
+        );
+        search_id(&effects);
+    }
+
+    #[test]
+    fn stale_or_illegal_engine_replies_are_ignored() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "d2d4")), T(10)));
+        let reply = mv(s.game().current(), "d7d5");
+        s.on_engine_move(id + 7, reply, T(20));
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        let illegal = mv(&Chess::default(), "e2e4");
+        s.on_engine_move(id, illegal, T(20));
+        assert_eq!(s.phase(), Phase::EngineThinking);
+    }
+
+    #[test]
+    fn another_move_for_the_engine_is_accepted() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(10)));
+        s.on_engine_move(id, mv(s.game().current(), "e7e5"), T(20));
+        s.on_board(&codes(&board_after(&s, "c7c5")), T(30));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(
+            s.game().last_san().map(|m| m.to_string()).as_deref(),
+            Some("c5")
+        );
+        assert_eq!(s.note(T(40)), Some(Note::OtherMoveAccepted));
+    }
+
+    #[test]
+    fn a_wrong_board_is_reported_after_the_delay_and_stops_the_clock() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let mut wrong = Board::new();
+        let knight = wrong.remove_piece_at(Square::G1).expect("knight");
+        wrong.set_piece_at(Square::D5, knight);
+        s.on_board(&codes(&wrong), T(1000));
+        s.on_tick(T(2000));
+        assert!(s.corrections().is_none(), "not before the delay");
+        s.on_tick(T(3100));
+        assert_eq!(s.corrections().map(<[Correction]>::len), Some(2));
+        assert_eq!(s.clock().running(), None);
+
+        s.on_board(&codes(&Board::new()), T(4000));
+        assert!(s.corrections().is_none());
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(s.note(T(4001)), Some(Note::BoardFixed));
+    }
+
+    #[test]
+    fn setting_back_an_earlier_position_takes_back() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let after_e4 = board_after(&s, "e2e4");
+        let id = search_id(&s.on_board(&codes(&after_e4), T(10)));
+        s.on_engine_move(id, mv(s.game().current(), "e7e5"), T(20));
+        let after_e5 = s.expected_board();
+        s.on_board(&codes(&after_e5), T(30));
+        let after_nf3 = board_after(&s, "g1f3");
+        s.on_board(&codes(&after_nf3), T(40));
+        assert_eq!(s.game().ply_count(), 3);
+
+        // Back to the position after 1.e4 e5: the human is to move again.
+        let effects = s.on_board(&codes(&after_e5), T(50));
+        assert!(matches!(effects.as_slice(), [Effect::CancelSearch]));
+        assert_eq!((s.phase(), s.game().ply_count()), (Phase::HumanToMove, 2));
+        assert_eq!(s.note(T(60)), Some(Note::TakenBack(1)));
+    }
+
+    #[test]
+    fn the_undo_command_waits_for_the_board() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let after_e4 = board_after(&s, "e2e4");
+        s.on_board(&codes(&after_e4), T(10));
+        let effects = s.undo(T(20));
+        assert!(matches!(effects.as_slice(), [Effect::CancelSearch]));
+        assert_eq!(s.game().ply_count(), 0);
+        assert!(s.corrections().is_some(), "the board still shows e4");
+        // The board shows e4 again: that is not a move until the board has been set back.
+        s.on_board(&codes(&after_e4), T(30));
+        assert_eq!(s.game().ply_count(), 0);
+        s.on_board(&codes(&Board::new()), T(40));
+        assert!(s.corrections().is_none());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+    }
+
+    #[test]
+    fn the_flag_ends_the_game() {
+        let settings = Settings {
+            time_control: TimeControl::fischer(1, 0),
+            ..Settings::default()
+        };
+        let mut s = Session::new(settings);
+        s.on_board(&codes(&Board::new()), T(0));
+        s.on_tick(T(61_000));
+        assert_eq!(
+            s.phase(),
+            Phase::Over(GameEnd::Timeout {
+                loser: Color::White
+            })
+        );
+    }
+}

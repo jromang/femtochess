@@ -6,3 +6,17 @@ Plug it into the board and play against a human-like engine or a strong one, use
 Bluetooth LE, or play online over Wi-Fi without a phone.
 
 Status: early development, nothing usable yet.
+
+## Development
+
+Everything except the hardware drivers builds and runs on a PC.
+
+```sh
+cargo test --workspace                              # the logic
+cargo run -p femtochess-sim                         # the device's screen and an emulated e-board
+cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real e-board on a serial port
+cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
+```
+
+In the emulated e-board's window, click a piece to lift it and a square to put it down; the
+start position starts a new game (turned round: you play Black).

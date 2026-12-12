@@ -1,0 +1,145 @@
+//! Runs an engine on its own thread (on the board: the second core).
+
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use shakmaty::Chess;
+
+use crate::{Engine, Limits, SearchResult, StopFlag};
+
+/// A finished search.
+#[derive(Clone, Debug)]
+pub struct Reply {
+    /// The id given to [`EngineWorker::search`].
+    pub id: u64,
+    /// `None` when there was no legal move or the search was cancelled before any result.
+    pub result: Option<SearchResult>,
+}
+
+enum Request {
+    Search {
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: Limits,
+    },
+    NewGame,
+}
+
+/// An engine running on its own thread.
+#[derive(Debug)]
+pub struct EngineWorker {
+    requests: Sender<Request>,
+    current: Option<StopFlag>,
+    name: String,
+    _thread: JoinHandle<()>,
+}
+
+impl EngineWorker {
+    /// Starts the thread. Replies go to `replies`; none comes back sooner than `min_time`
+    /// after the request, so that an instant engine still looks like it thinks.
+    pub fn spawn(
+        mut engine: Box<dyn Engine>,
+        replies: Sender<Reply>,
+        min_time: Duration,
+    ) -> std::io::Result<EngineWorker> {
+        let name = engine.name().to_string();
+        let (requests, inbox) = mpsc::channel();
+        let thread = thread::Builder::new()
+            .name("engine".into())
+            .spawn(move || serve(engine.as_mut(), &inbox, &replies, min_time))?;
+        Ok(EngineWorker {
+            requests,
+            current: None,
+            name,
+            _thread: thread,
+        })
+    }
+
+    /// The engine's name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Starts a search, cancelling the previous one.
+    pub fn search(&mut self, id: u64, position: Chess, history: Vec<Chess>) {
+        self.cancel();
+        let limits = Limits::default();
+        self.current = Some(limits.stop.clone());
+        // A send error means the thread is gone; there is nobody left to reply.
+        let _ = self.requests.send(Request::Search {
+            id,
+            position,
+            history,
+            limits,
+        });
+    }
+
+    /// Cancels the current search.
+    pub fn cancel(&mut self) {
+        if let Some(stop) = self.current.take() {
+            stop.stop();
+        }
+    }
+
+    /// Tells the engine a new game starts.
+    pub fn new_game(&mut self) {
+        self.cancel();
+        let _ = self.requests.send(Request::NewGame);
+    }
+}
+
+impl Drop for EngineWorker {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+fn serve(
+    engine: &mut dyn Engine,
+    inbox: &Receiver<Request>,
+    replies: &Sender<Reply>,
+    min_time: Duration,
+) {
+    while let Ok(request) = inbox.recv() {
+        match request {
+            Request::NewGame => engine.new_game(),
+            Request::Search {
+                id,
+                position,
+                history,
+                limits,
+            } => {
+                let started = Instant::now();
+                let result = engine.go(&position, &history, &limits);
+                while started.elapsed() < min_time && !limits.stop.is_stopped() {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                if limits.stop.is_stopped() {
+                    continue;
+                }
+                if replies.send(Reply { id, result }).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::provisional::Provisional;
+
+    #[test]
+    fn replies_with_the_request_id() {
+        let (tx, rx) = mpsc::channel();
+        let mut worker =
+            EngineWorker::spawn(Box::new(Provisional::new(3)), tx, Duration::ZERO).expect("thread");
+        worker.search(42, Chess::default(), vec![Chess::default()]);
+        let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
+        assert_eq!(reply.id, 42);
+        assert!(reply.result.is_some());
+    }
+}

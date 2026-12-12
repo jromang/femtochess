@@ -1,0 +1,119 @@
+//! Draws a `View` on the device window. Presentation only: no game logic here.
+
+use std::rc::Rc;
+
+use femtochess_ui_model::{BoardView, Mark, View};
+use slint::{ModelRc, SharedString, VecModel};
+
+use crate::{DeviceWindow, FixLine, SquareData};
+
+pub fn show(d: &DeviceWindow, view: &View) {
+    match view {
+        View::SetUp(v) => {
+            d.set_screen(0);
+            d.set_setup_title(v.title.as_str().into());
+            d.set_setup_hint(v.hint.as_str().into());
+        }
+        View::Game(g) => {
+            d.set_screen(1);
+            d.set_opp_name(g.opponent.name.as_str().into());
+            d.set_opp_clock(g.opponent.clock.as_str().into());
+            d.set_opp_running(g.opponent.running);
+            d.set_you_name(g.you.name.as_str().into());
+            d.set_you_detail(g.you.detail.as_str().into());
+            d.set_you_clock(g.you.clock.as_str().into());
+            d.set_you_running(g.you.running);
+            d.set_caption(g.caption.as_str().into());
+            d.set_headline(g.headline.as_str().into());
+            d.set_detail(g.detail.as_str().into());
+            d.set_game_over(g.game_over);
+        }
+        View::EngineMove(e) => {
+            d.set_screen(2);
+            d.set_em_title(e.title.as_str().into());
+            d.set_em_status(e.status.as_str().into());
+            d.set_em_san(e.san.as_str().into());
+            d.set_em_from_to(e.from_to.as_str().into());
+            d.set_em_spoken(e.spoken.as_str().into());
+            set_board(d, &e.board);
+        }
+        View::FixBoard(f) => {
+            d.set_screen(3);
+            d.set_fix_title(f.title.as_str().into());
+            d.set_fix_status(f.status.as_str().into());
+            let lines: Vec<FixLine> = f
+                .corrections
+                .iter()
+                .take(3)
+                .map(|c| FixLine {
+                    verb: c.verb.as_str().into(),
+                    target: c.target.as_str().into(),
+                })
+                .collect();
+            d.set_fixes(ModelRc::from(Rc::new(VecModel::from(lines))));
+            set_board(d, &f.board);
+        }
+    }
+}
+
+fn set_board(d: &DeviceWindow, board: &BoardView) {
+    let squares: Vec<SquareData> = board
+        .squares
+        .iter()
+        .map(|s| SquareData {
+            col: i32::from(s.col),
+            row: i32::from(s.row),
+            dark: s.dark,
+            solid: s
+                .piece
+                .map(|p| SharedString::from(p.solid.to_string()))
+                .unwrap_or_default(),
+            outline: s
+                .piece
+                .and_then(|p| p.outline)
+                .map(|c| SharedString::from(c.to_string()))
+                .unwrap_or_default(),
+            white: s.piece.is_some_and(|p| p.white),
+            ghost: s.piece.is_some_and(|p| p.ghost),
+            mark: match s.mark {
+                Mark::None => 0,
+                Mark::Last => 1,
+                Mark::Target => 2,
+                Mark::Wrong => 3,
+            },
+        })
+        .collect();
+    d.set_board(ModelRc::from(Rc::new(VecModel::from(squares))));
+    d.set_has_arrow(board.arrow.is_some());
+    d.set_arrow(board.arrow.map(arrow_path).unwrap_or_default().into());
+}
+
+/// A filled arrow from one square centre to another, as SVG path commands in square units.
+fn arrow_path(((x1, y1), (x2, y2)): ((f32, f32), (f32, f32))) -> String {
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let len = dx.hypot(dy).max(f32::EPSILON);
+    let (ux, uy) = (dx / len, dy / len);
+    let (nx, ny) = (-uy, ux);
+    let (shaft, head_half, head_len) = (0.12, 0.30, 0.42);
+    let (sx, sy) = (x1 + ux * 0.2, y1 + uy * 0.2);
+    let (ex, ey) = (x2 - ux * 0.12, y2 - uy * 0.12);
+    let (bx, by) = (ex - ux * head_len, ey - uy * head_len);
+    let points = [
+        (sx + nx * shaft, sy + ny * shaft),
+        (bx + nx * shaft, by + ny * shaft),
+        (bx + nx * head_half, by + ny * head_half),
+        (ex, ey),
+        (bx - nx * head_half, by - ny * head_half),
+        (bx - nx * shaft, by - ny * shaft),
+        (sx - nx * shaft, sy - ny * shaft),
+    ];
+    let mut path = String::new();
+    for (i, (x, y)) in points.iter().enumerate() {
+        path.push_str(&format!(
+            "{} {x:.3} {y:.3} ",
+            if i == 0 { "M" } else { "L" }
+        ));
+    }
+    path.push('Z');
+    path
+}

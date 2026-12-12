@@ -40,6 +40,10 @@ copy into `books/engine/` of the card; another one with `book = "name.bin"` in t
 moves the app shows with the board's lights are drawn on the screen. `--ble-name NAME` changes the
 advertised name.
 
+The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
+lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
+card as `books/openings.tsv`.
+
 Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`

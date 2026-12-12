@@ -59,6 +59,8 @@ pub struct Preferences {
     pub sound: SoundLevel,
     /// Interface language: "en", later "fr", "de".
     pub language: String,
+    /// Opening book for the engine: a file of `books/engine/` on the card, or none.
+    pub book: Option<String>,
 }
 
 impl Default for Preferences {
@@ -70,6 +72,7 @@ impl Default for Preferences {
             time_control: TimeControl::fischer(15, 10),
             sound: SoundLevel::Essential,
             language: "en".to_string(),
+            book: None,
         }
     }
 }
@@ -142,6 +145,15 @@ impl Preferences {
                 _ => wrong("game", "time", &v),
             }
         }
+        if let Some(v) = value("game", "book") {
+            match v.as_str() {
+                Some("none") | Some("") => prefs.book = None,
+                Some(name) if !name.contains('/') && !name.contains("..") => {
+                    prefs.book = Some(name.to_string())
+                }
+                _ => wrong("game", "book", &v),
+            }
+        }
         if let Some(v) = value("sound", "level") {
             match v.as_str() {
                 Some("off") => prefs.sound = SoundLevel::Off,
@@ -169,6 +181,7 @@ impl Preferences {
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # minutes + increment in seconds\n\
+             book = \"{}\"  # a file of books/engine/, or none\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
@@ -179,6 +192,7 @@ impl Preferences {
             self.elo,
             color_name(self.color),
             self.time_control.label(),
+            self.book.as_deref().unwrap_or("none"),
             sound_name(self.sound),
             self.language,
         )
@@ -198,6 +212,7 @@ mod tests {
             time_control: TimeControl::fischer(30, 20),
             sound: SoundLevel::All,
             language: "fr".into(),
+            book: Some("performance.bin".into()),
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

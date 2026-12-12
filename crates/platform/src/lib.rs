@@ -73,6 +73,11 @@ pub struct Capabilities {
     pub cores: u8,
 }
 
+/// A file read in parts (opening books, network weights).
+pub trait ReadSeek: std::io::Read + std::io::Seek + Send {}
+
+impl<T: std::io::Read + std::io::Seek + Send> ReadSeek for T {}
+
 /// Files on the SD card (a folder on the PC). Paths are relative to the card's root and use
 /// `/` (`games/2026-12-12-1830.pgn`).
 pub trait Files: Send {
@@ -81,6 +86,9 @@ pub trait Files: Send {
 
     /// Reads a whole file.
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
+
+    /// Opens a file to read it in parts, without loading it.
+    fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>>;
 }
 
 /// The loudspeaker: 16-bit mono samples, played after those already queued, without

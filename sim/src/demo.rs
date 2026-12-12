@@ -67,6 +67,32 @@ impl Demo {
             // The corrections show after the delay.
             3 if session.corrections().is_some() && waited > Duration::from_millis(300) => {
                 self.save(device, "04-fix-the-board");
+                // Callbacks run after this tick, once the app is no longer borrowed.
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_open_new_game());
+                true
+            }
+            // The New game screen with the last choices, then with new ones.
+            4 if device.get_screen() == 4 && waited > Duration::from_millis(300) => {
+                self.save(device, "05-new-game");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    for _ in 0..4 {
+                        d.invoke_weaker();
+                    }
+                    d.invoke_pick_color(2);
+                    d.invoke_next_time();
+                });
+                true
+            }
+            5 if waited > Duration::from_millis(300) => {
+                self.save(device, "06-new-game-choices");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| d.invoke_start());
+                true
+            }
+            // Started as Black: the board, still in the old game, must be set up again.
+            6 if waited > Duration::from_millis(500) => {
+                self.save(device, "07-after-start");
                 self.step = usize::MAX;
                 return false;
             }

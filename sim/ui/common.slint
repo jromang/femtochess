@@ -36,9 +36,46 @@ export struct SquareData {
     mark: int,
 }
 
+// One option of a segmented choice.
+export struct ChoiceData {
+    label: string,
+    selected: bool,
+    enabled: bool,
+}
+
+export component SegmentButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: root.selected ? Theme.blue : transparent;
+    background: root.selected ? #1A2E3B : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: 24px;
+        font-weight: root.selected ? 600 : 400;
+        color: root.enabled ? Theme.text : Theme.dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 export component FlatButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
+    in property <length> font-size: 24px;
+    in property <int> font-weight: 400;
     in property <color> base: Theme.surface;
     in property <color> ink: Theme.text;
     callback clicked();
@@ -49,7 +86,8 @@ export component FlatButton inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-family: Theme.sans;
-        font-size: 24px;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
         color: root.enabled ? root.ink : Theme.dim;
         horizontal-alignment: center;
         vertical-alignment: center;

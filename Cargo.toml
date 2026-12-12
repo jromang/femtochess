@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "sim"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+repository = "https://github.com/jromang/femtochess"
+publish = false
+
+[workspace.dependencies]
+femtochess-core = { path = "crates/core" }
+femtochess-eboard-proto = { path = "crates/eboard-proto" }
+femtochess-engines = { path = "crates/engines" }
+femtochess-platform = { path = "crates/platform" }
+femtochess-ui-model = { path = "crates/ui-model" }
+shakmaty = "0.30"
+serialport = { version = "4.10", default-features = false }
+slint = "1.19"
+slint-build = "1.19"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"

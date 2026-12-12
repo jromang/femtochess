@@ -1,0 +1,343 @@
+// The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
+
+import { Theme, SquareData, FlatButton, Board } from "common.slint";
+
+export struct FixLine {
+    verb: string,
+    target: string,
+}
+
+export component DeviceWindow inherits Window {
+    title: @tr("FemtoChess");
+    width: 480px;
+    height: 480px;
+    background: Theme.ground;
+    default-font-family: Theme.sans;
+
+    // 0 set up, 1 game, 2 engine move to play, 3 board to fix.
+    in property <int> screen;
+    in property <string> link-status;
+
+    in property <string> setup-title;
+    in property <string> setup-hint;
+
+    in property <string> opp-name;
+    in property <string> opp-clock;
+    in property <bool> opp-running;
+    in property <string> you-name;
+    in property <string> you-detail;
+    in property <string> you-clock;
+    in property <bool> you-running;
+    in property <string> caption;
+    in property <string> headline;
+    in property <string> detail;
+    in property <bool> game-over;
+
+    in property <string> em-title;
+    in property <string> em-status;
+    in property <string> em-san;
+    in property <string> em-from-to;
+    in property <string> em-spoken;
+
+    in property <string> fix-title;
+    in property <string> fix-status;
+    in property <[FixLine]> fixes;
+
+    in property <[SquareData]> board;
+    in property <bool> has-arrow;
+    in property <string> arrow;
+
+    callback undo();
+    callback new-game();
+    callback new-game-black();
+
+    if root.screen == 0: VerticalLayout {
+        padding: 32px;
+        spacing: 16px;
+        alignment: center;
+        Text {
+            text: root.setup-title;
+            font-size: 32px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.setup-hint;
+            font-size: 24px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.link-status;
+            font-size: 24px;
+            color: Theme.coral;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.screen == 1: VerticalLayout {
+        Rectangle {
+            height: 80px;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                Text {
+                    text: root.opp-name;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.opp-clock;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    color: root.opp-running ? Theme.text : Theme.muted;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            height: 215px;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: root.caption;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.headline;
+                font-family: Theme.mono;
+                font-size: 112px;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.detail;
+                font-size: 24px;
+                color: root.game-over ? Theme.amber : Theme.muted;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 97px;
+            background: root.you-running ? #131A1F : transparent;
+            Rectangle {
+                x: 0;
+                width: 6px;
+                background: root.you-running ? Theme.blue : transparent;
+            }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: root.you-name;
+                        font-size: 32px;
+                        font-weight: 600;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: root.you-detail;
+                        font-size: 24px;
+                        color: Theme.blue;
+                    }
+                }
+                Text {
+                    text: root.you-clock;
+                    font-family: Theme.mono;
+                    font-size: 64px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 88px;
+            spacing: 1px;
+            FlatButton {
+                text: @tr("Undo");
+                clicked => {
+                    root.undo();
+                }
+            }
+            FlatButton {
+                text: @tr("New game");
+                clicked => {
+                    root.new-game();
+                }
+            }
+            FlatButton {
+                text: @tr("Play Black");
+                clicked => {
+                    root.new-game-black();
+                }
+            }
+        }
+    }
+
+    if root.screen == 2: VerticalLayout {
+        Rectangle {
+            height: 64px;
+            background: #2A2214;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Text {
+                    text: root.em-title;
+                    overflow: elide;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: Theme.amber;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.em-status;
+                    font-size: 24px;
+                    color: #D9D5CC;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.amber;
+            }
+        }
+        HorizontalLayout {
+            height: 320px;
+            padding: 16px;
+            spacing: 16px;
+            Board {
+                size: 288px;
+                squares: root.board;
+                has-arrow: root.has-arrow;
+                arrow: root.arrow;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Text {
+                    text: root.em-san;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.amber;
+                }
+                Text {
+                    text: root.em-from-to;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.em-spoken;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            FlatButton {
+                text: @tr("Undo my move");
+                clicked => {
+                    root.undo();
+                }
+            }
+        }
+    }
+
+    if root.screen == 3: VerticalLayout {
+        Rectangle {
+            height: 64px;
+            background: #2E1A16;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Text {
+                    text: root.fix-title;
+                    overflow: elide;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: Theme.coral;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.fix-status;
+                    font-size: 24px;
+                    color: #D9D5CC;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.coral;
+            }
+        }
+        HorizontalLayout {
+            height: 320px;
+            padding: 16px;
+            spacing: 16px;
+            Board {
+                size: 288px;
+                squares: root.board;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 16px;
+                for line in root.fixes: VerticalLayout {
+                    Text {
+                        text: line.verb;
+                        font-size: 24px;
+                        color: Theme.muted;
+                    }
+                    Text {
+                        text: line.target;
+                        font-family: Theme.mono;
+                        font-size: 48px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            Text {
+                text: @tr("Or set up an earlier position of the game to take moves back.");
+                font-size: 24px;
+                color: Theme.muted;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

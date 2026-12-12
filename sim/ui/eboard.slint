@@ -1,0 +1,84 @@
+// An emulated e-board: click a piece to lift it, click a square to put it down.
+
+import { Theme, SquareData, FlatButton, Board } from "common.slint";
+
+export component EboardWindow inherits Window {
+    title: @tr("Emulated e-board");
+    width: 544px;
+    height: 652px;
+    background: #2A2420;
+    default-font-family: Theme.sans;
+
+    // In the board's own numbering: index 0 = a8, 63 = h1.
+    in property <[SquareData]> squares;
+    // The square whose piece is in the hand, or -1.
+    in property <int> lifted: -1;
+    in property <string> hand;
+
+    callback square-clicked(int);
+    callback start-position();
+    callback reversed-start();
+    callback clear-board();
+    callback drop-held();
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Rectangle {
+            width: 512px;
+            height: 512px;
+            Board {
+                size: 512px;
+                squares: root.squares;
+            }
+            for sq[i] in root.squares: TouchArea {
+                x: sq.col * 64px;
+                y: sq.row * 64px;
+                width: 64px;
+                height: 64px;
+                clicked => {
+                    root.square-clicked(i);
+                }
+                Rectangle {
+                    border-width: i == root.lifted ? 4px : 0px;
+                    border-color: Theme.blue;
+                }
+            }
+        }
+        Text {
+            text: root.hand;
+            font-size: 18px;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            height: 48px;
+            spacing: 8px;
+            FlatButton {
+                text: @tr("Start");
+                clicked => {
+                    root.start-position();
+                }
+            }
+            FlatButton {
+                text: @tr("Turned round");
+                clicked => {
+                    root.reversed-start();
+                }
+            }
+            FlatButton {
+                text: @tr("Clear");
+                clicked => {
+                    root.clear-board();
+                }
+            }
+            FlatButton {
+                text: @tr("Put aside");
+                enabled: root.lifted >= 0;
+                clicked => {
+                    root.drop-held();
+                }
+            }
+        }
+    }
+}

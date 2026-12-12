@@ -1,0 +1,10 @@
+[package]
+name = "femtochess-eboard-proto"
+description = "The USB protocol of electronic chessboards: host side, board side and message codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

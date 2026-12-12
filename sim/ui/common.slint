@@ -1,0 +1,120 @@
+// Shared look: colours, fonts, the flat button and the board.
+
+export global Theme {
+    out property <color> ground: #0D1012;
+    out property <color> surface: #1F252A;
+    out property <color> surface-pressed: #2A323A;
+    out property <color> line: #20262B;
+    out property <color> text: #EEE9DF;
+    out property <color> muted: #A9AEA6;
+    out property <color> dim: #5E655E;
+    out property <color> amber: #F2B544;
+    out property <color> blue: #67B7EA;
+    out property <color> coral: #FF8A75;
+    out property <color> light-square: #D5CDBC;
+    out property <color> dark-square: #7A8B98;
+    out property <color> light-last: #E6C47C;
+    out property <color> dark-last: #B3995B;
+    out property <color> white-piece: #FAF6EC;
+    out property <color> black-piece: #15171A;
+    out property <string> sans: "Noto Sans";
+    // Has the chess figurines, for notation.
+    out property <string> mono: "DejaVu Sans Mono";
+    // Figures drawn on the boards (on the device: bitmaps at the square size).
+    out property <string> pieces: "Noto Sans Symbols 2";
+}
+
+// One square of a board. `mark`: 0 none, 1 last move, 2 move to play, 3 square to fix.
+export struct SquareData {
+    col: int,
+    row: int,
+    dark: bool,
+    solid: string,
+    outline: string,
+    white: bool,
+    ghost: bool,
+    mark: int,
+}
+
+export component FlatButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <color> base: Theme.surface;
+    in property <color> ink: Theme.text;
+    callback clicked();
+    background: touch.pressed ? Theme.surface-pressed : root.base;
+    border-radius: 0px;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: 24px;
+        color: root.enabled ? root.ink : Theme.dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Board inherits Rectangle {
+    in property <[SquareData]> squares;
+    in property <length> size: 288px;
+    in property <bool> has-arrow;
+    // SVG path commands in square units (0 to 8 from the top-left corner).
+    in property <string> arrow;
+    in property <color> arrow-color: Theme.amber;
+    width: root.size;
+    height: root.size;
+    for sq in root.squares: Rectangle {
+        x: sq.col * root.size / 8;
+        y: sq.row * root.size / 8;
+        width: root.size / 8;
+        height: root.size / 8;
+        background: sq.mark == 1 ? (sq.dark ? Theme.dark-last : Theme.light-last) : (sq.dark ? Theme.dark-square : Theme.light-square);
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: sq.solid;
+            font-family: Theme.pieces;
+            font-size: root.size / 8 * 0.82;
+            color: sq.white ? Theme.white-piece : Theme.black-piece;
+            opacity: sq.ghost ? 0.42 : 1.0;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: sq.outline;
+            font-family: Theme.pieces;
+            font-size: root.size / 8 * 0.82;
+            color: Theme.black-piece;
+            opacity: sq.ghost ? 0.42 : 1.0;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-width: sq.mark >= 2 ? 3px : 0px;
+            border-color: sq.mark == 3 ? Theme.coral : Theme.amber;
+        }
+    }
+    if root.has-arrow: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 8;
+        viewbox-height: 8;
+        commands: root.arrow;
+        fill: root.arrow-color;
+        opacity: 0.9;
+    }
+}

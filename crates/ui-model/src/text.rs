@@ -1,0 +1,95 @@
+//! The English texts of the screens, in one place until the translation files exist.
+
+use femtochess_core::game::GameEnd;
+use femtochess_core::session::Note;
+use femtochess_core::shakmaty::{CastlingSide, Chess, Color, Move, Position, Role};
+
+pub const YOU: &str = "You";
+pub const TO_MOVE: &str = "to move";
+pub const NEW_GAME: &str = "New game";
+pub const YOU_PLAY_WHITE: &str = "You play White";
+pub const YOU_PLAY_BLACK: &str = "You play Black";
+pub const CLOCKS_PAUSED: &str = "Clocks paused";
+pub const FIX_THE_BOARD: &str = "Fix the board";
+pub const PUT: &str = "Put";
+pub const CLEAR: &str = "Clear";
+pub const SET_UP_TITLE: &str = "Set up the pieces";
+pub const SET_UP_HINT: &str = "Start position: you play White.\nTurned round: you play Black.";
+
+pub fn played(who: &str, move_number: u32) -> String {
+    format!("{who} played · move {move_number}")
+}
+
+pub fn plays(who: &str) -> String {
+    format!("{who} plays")
+}
+
+pub fn thinking(who: &str) -> String {
+    format!("{who} is thinking…")
+}
+
+pub fn note(note: Note) -> String {
+    match note {
+        Note::NewGame => NEW_GAME.to_string(),
+        Note::TakenBack(1) => "One move taken back".to_string(),
+        Note::TakenBack(n) => format!("{n} moves taken back"),
+        Note::OtherMoveAccepted => "Your move for the engine was kept".to_string(),
+        Note::BoardFixed => "Board OK".to_string(),
+    }
+}
+
+pub fn game_end(end: GameEnd, human: Color) -> String {
+    let outcome = match end.winner() {
+        None => "draw",
+        Some(winner) if winner == human => "you win",
+        Some(_) => "you lose",
+    };
+    let reason = match end {
+        GameEnd::Checkmate { .. } => "Checkmate",
+        GameEnd::Stalemate => "Stalemate",
+        GameEnd::InsufficientMaterial => "Insufficient material",
+        GameEnd::Timeout { .. } => "Time",
+    };
+    format!("{reason} · {outcome}")
+}
+
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Pawn => "Pawn",
+        Role::Knight => "Knight",
+        Role::Bishop => "Bishop",
+        Role::Rook => "Rook",
+        Role::Queen => "Queen",
+        Role::King => "King",
+    }
+}
+
+/// The move as said aloud: "Knight f6", "d takes e5", "Castles kingside", ", check".
+pub fn spoken(before: &Chess, m: Move) -> String {
+    let mut text = match m {
+        Move::Castle { .. } => match m.castling_side() {
+            Some(CastlingSide::KingSide) => "Castles kingside".to_string(),
+            _ => "Castles queenside".to_string(),
+        },
+        _ => {
+            let to = m.to();
+            match (m.role(), m.is_capture(), m.from()) {
+                (Role::Pawn, true, Some(from)) => format!("{} takes {to}", from.file()),
+                (Role::Pawn, false, _) => to.to_string(),
+                (role, true, _) => format!("{} takes {to}", role_name(role)),
+                (role, false, _) => format!("{} {to}", role_name(role)),
+            }
+        }
+    };
+    if let Some(role) = m.promotion() {
+        text.push_str(&format!(", promotes to {}", role_name(role).to_lowercase()));
+    }
+    let mut after = before.clone();
+    after.play_unchecked(m);
+    if after.is_checkmate() {
+        text.push_str(", checkmate");
+    } else if after.is_check() {
+        text.push_str(", check");
+    }
+    text
+}

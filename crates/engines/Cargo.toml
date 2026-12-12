@@ -1,0 +1,13 @@
+[package]
+name = "femtochess-engines"
+description = "The engine interface, the engines, and the thread that runs them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shakmaty.workspace = true
+
+[lints]
+workspace = true

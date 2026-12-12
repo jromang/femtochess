@@ -29,6 +29,12 @@ The New game button opens the choices (opponent, Elo, colour, time control); the
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
 its default).
 
+Maia plays its own openings. The other engines play theirs from a Polyglot book: by default
+`h-varied.bin`, PicoChess's default book (in `books.tar.gz` of PicoChess's v4.2.0 release), to
+copy into `books/engine/` of the card; another one with `book = "name.bin"` in the settings, or
+`--book FILE.bin`.
+`cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
+
 Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`

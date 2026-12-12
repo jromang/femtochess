@@ -2,10 +2,14 @@
 //!
 //! - [`signin`]: signing in from a phone through a QR code (OAuth 2 with PKCE), so that the
 //!   board needs no keyboard.
+//! - [`board`]: the Board API, for games played on the physical board.
+//! - [`service`]: all of it on background threads, for the screen.
 //!
 //! Requests go through the board's [`Http`] client. The token is a secret: it is never logged,
 //! and `Debug` output leaves it out.
 
+pub mod board;
+pub mod service;
 pub mod signin;
 
 use std::fmt;

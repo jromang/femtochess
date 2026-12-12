@@ -9,7 +9,7 @@ use femtochess_core::board::Orientation;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
-    ColorChoice, ELO_MAX, ELO_MIN, Opponent, Preferences, TIME_CONTROLS,
+    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, TIME_CONTROLS,
 };
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
@@ -18,6 +18,7 @@ use femtochess_core::shakmaty::{
     Bitboard, Board, CastlingMode, Chess, Color, File, FromSetup, Move, Piece, Position,
     PositionError, Rank, Role, Setup, Square,
 };
+use femtochess_lichess::board::{AiChallenge, Seek};
 
 pub mod text;
 
@@ -49,52 +50,39 @@ pub enum Command {
     FlipBoard,
     /// Starts a game from the position on the board.
     StartFromSetup,
-    /// Opens the Lichess screen; signed out, it starts a sign-in at once.
+    /// Opens Lichess: the lobby, or (signed out) a sign-in at once.
     OpenLichess,
+    /// Back from a Lichess screen.
     CloseLichess,
-    /// The Lichess screen's button: sign out, or sign in again.
+    /// The account's screen, from the lobby.
+    OpenLichessAccount,
+    /// The account screen's button: sign out, or sign in again.
     LichessAction,
+    /// A quick pairing of the lobby, by its number.
+    Seek(usize),
+    CancelSeek,
+    /// Casual or rated games.
+    ToggleRated,
+    OpenAi,
+    AiLevel(u8),
+    AiColor(ColorChoice),
+    NextAiTime,
+    StartAi,
+    /// An online game: offer or accept a draw.
+    OfferDraw,
+    /// An online game: the first tap asks to confirm, the second resigns.
+    Resign,
+    /// An online game, before both sides moved.
+    Abort,
 }
 
-/// Where the board stands with Lichess, as the network side reports it.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub enum LichessStatus {
-    /// Checking a saved sign-in.
-    #[default]
-    Checking,
-    SignedOut,
-    /// A sign-in is open: what the QR code holds and the page's address.
-    Waiting {
-        qr_text: String,
-        address: String,
-    },
-    SignedIn {
-        user: String,
-    },
-    /// The last attempt failed.
-    Failed(Failure),
-}
+pub use femtochess_lichess::service::{
+    Account, Event as LichessEvent, Failure, Request as OnlineRequest,
+};
+pub use online::{AiView, LobbyView, OnlineTags, SeekingView, Tile};
 
-/// Why signing in failed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Failure {
-    /// The player refused on Lichess's page.
-    Denied,
-    /// The board is on no network.
-    NoNetwork,
-    /// Lichess could not be reached.
-    Unreachable,
-    /// Anything else, as the network side tells it.
-    Other(String),
-}
-
-/// What the screens ask of the network side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnlineRequest {
-    SignIn,
-    CancelSignIn,
-    SignOut,
-}
+mod online;
+use online::{LichessScreen, OnlineGame};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -147,8 +135,22 @@ pub struct Ui {
     /// A phone app uses the board: the squares it asks to light.
     phone: Option<Vec<Square>>,
     openings: Openings,
-    lichess: LichessStatus,
-    lichess_open: bool,
+    lichess: Account,
+    lichess_screen: Option<LichessScreen>,
+    /// A seek is open.
+    seeking: bool,
+    /// A game against the AI was asked for.
+    starting: bool,
+    /// What is sought: "15+10 · Casual".
+    seek_label: String,
+    /// The last thing that went wrong with Lichess.
+    problem: Option<Failure>,
+    /// The game followed on Lichess.
+    online: Option<OnlineGame>,
+    /// Resign was tapped once.
+    confirm_resign: bool,
+    /// The AI game's clock, among the quick pairings' ones.
+    ai_time: usize,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -162,8 +164,15 @@ impl Ui {
             setup: None,
             phone: None,
             openings: Openings::default(),
-            lichess: LichessStatus::default(),
-            lichess_open: false,
+            lichess: Account::default(),
+            lichess_screen: None,
+            seeking: false,
+            starting: false,
+            seek_label: String::new(),
+            problem: None,
+            online: None,
+            confirm_resign: false,
+            ai_time: 2,
             available,
             rng: seed | 1,
         }
@@ -188,12 +197,7 @@ impl Ui {
         self.openings.of_game(session.game().positions())
     }
 
-    /// What the network side says about Lichess.
-    pub fn set_lichess(&mut self, status: LichessStatus) {
-        self.lichess = status;
-    }
-
-    pub fn lichess(&self) -> &LichessStatus {
+    pub fn lichess(&self) -> &Account {
         &self.lichess
     }
 
@@ -228,6 +232,7 @@ impl Ui {
     /// Applies a command to the screens and the session.
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
         let mut applied = Applied::default();
+        let confirming_resign = std::mem::take(&mut self.confirm_resign);
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
             (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
@@ -287,27 +292,129 @@ impl Ui {
                 }
             }
             (Command::OpenLichess, _) => {
-                self.lichess_open = true;
-                if matches!(
-                    self.lichess,
-                    LichessStatus::SignedOut | LichessStatus::Failed(_)
-                ) {
-                    applied.online.push(OnlineRequest::SignIn);
+                self.problem = None;
+                match self.lichess {
+                    Account::SignedIn { .. } => {
+                        self.lichess_screen = Some(LichessScreen::Lobby);
+                        applied.online.push(OnlineRequest::Listen(true));
+                    }
+                    Account::SignedOut | Account::Failed(_) => {
+                        self.lichess_screen = Some(LichessScreen::Account);
+                        applied.online.push(OnlineRequest::SignIn);
+                    }
+                    Account::Checking | Account::Waiting { .. } => {
+                        self.lichess_screen = Some(LichessScreen::Account);
+                    }
                 }
             }
-            (Command::CloseLichess, _) => {
-                self.lichess_open = false;
-                if let LichessStatus::Waiting { .. } = self.lichess {
-                    applied.online.push(OnlineRequest::CancelSignIn);
+            (Command::CloseLichess, _) => match self.lichess_screen {
+                Some(LichessScreen::Ai) => self.lichess_screen = Some(LichessScreen::Lobby),
+                Some(_) => {
+                    if self.seeking {
+                        applied.online.push(OnlineRequest::CancelSeek);
+                        self.seeking = false;
+                    }
+                    if let Account::Waiting { .. } = self.lichess {
+                        applied.online.push(OnlineRequest::CancelSignIn);
+                    }
+                    if self.online_in_progress(session).is_none() {
+                        applied.online.push(OnlineRequest::Listen(false));
+                    }
+                    self.lichess_screen = None;
                 }
+                None => {}
+            },
+            (Command::OpenLichessAccount, _) => {
+                self.lichess_screen = Some(LichessScreen::Account);
             }
             (Command::LichessAction, _) => match self.lichess {
-                LichessStatus::SignedIn { .. } => applied.online.push(OnlineRequest::SignOut),
-                LichessStatus::SignedOut | LichessStatus::Failed(_) => {
+                Account::SignedIn { .. } => applied.online.push(OnlineRequest::SignOut),
+                Account::SignedOut | Account::Failed(_) => {
                     applied.online.push(OnlineRequest::SignIn)
                 }
-                LichessStatus::Checking | LichessStatus::Waiting { .. } => {}
+                Account::Checking | Account::Waiting { .. } => {}
             },
+            (Command::Seek(i), _) => {
+                if let Some(&tc) = ONLINE_TIMES.get(i)
+                    && self.signed_in()
+                    && !self.seeking
+                    && !self.starting
+                    && self.online_in_progress(session).is_none()
+                {
+                    let rated = self.prefs.online_rated;
+                    applied.online.push(OnlineRequest::Seek(Seek {
+                        minutes: (tc.base.as_secs() / 60) as u32,
+                        increment: tc.increment.as_secs() as u32,
+                        rated,
+                    }));
+                    self.seeking = true;
+                    self.problem = None;
+                    self.seek_label = text::online_caption(rated, tc);
+                }
+            }
+            (Command::CancelSeek, _) => {
+                if self.seeking {
+                    applied.online.push(OnlineRequest::CancelSeek);
+                }
+                self.seeking = false;
+            }
+            (Command::ToggleRated, _) => {
+                self.prefs.online_rated = !self.prefs.online_rated;
+                applied.preferences_changed = true;
+            }
+            (Command::OpenAi, _) => self.lichess_screen = Some(LichessScreen::Ai),
+            (Command::AiLevel(level), _) if AI_LEVELS.contains(&level) => {
+                self.prefs.ai_level = level;
+                applied.preferences_changed = true;
+            }
+            (Command::AiColor(color), _) => {
+                self.prefs.color = color;
+                applied.preferences_changed = true;
+            }
+            (Command::NextAiTime, _) => self.ai_time = (self.ai_time + 1) % ONLINE_TIMES.len(),
+            (Command::StartAi, _) => {
+                if self.signed_in() && !self.starting && self.online_in_progress(session).is_none()
+                {
+                    let tc = self.ai_time();
+                    applied.online.push(OnlineRequest::ChallengeAi(AiChallenge {
+                        level: self.prefs.ai_level,
+                        minutes: (tc.base.as_secs() / 60) as u32,
+                        increment: tc.increment.as_secs() as u32,
+                        color: match self.prefs.color {
+                            ColorChoice::White => "white",
+                            ColorChoice::Black => "black",
+                            ColorChoice::Random => "random",
+                        },
+                    }));
+                    self.starting = true;
+                    self.problem = None;
+                    self.seek_label =
+                        format!("{} · {}", text::ai_name(self.prefs.ai_level), tc.label());
+                    self.lichess_screen = Some(LichessScreen::Lobby);
+                }
+            }
+            (Command::OfferDraw, _) => {
+                if let Some(game) = self.online_in_progress(session) {
+                    applied.online.push(OnlineRequest::Draw {
+                        game: game.id.clone(),
+                        accept: true,
+                    });
+                }
+            }
+            (Command::Resign, _) => {
+                if let Some(game) = self.online_in_progress(session) {
+                    if confirming_resign {
+                        applied.online.push(OnlineRequest::Resign(game.id.clone()));
+                    } else {
+                        self.confirm_resign = true;
+                    }
+                }
+            }
+            (Command::Abort, _) => {
+                if let Some(game) = self.online_in_progress(session) {
+                    applied.online.push(OnlineRequest::Abort(game.id.clone()));
+                }
+            }
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -377,6 +484,9 @@ fn clamp_elo(elo: u32) -> u32 {
 pub enum View {
     SetUp(SetUpView),
     Lichess(LichessView),
+    Lobby(LobbyView),
+    Ai(AiView),
+    Seeking(SeekingView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
@@ -508,6 +618,24 @@ pub struct GameView {
     /// Below the move: news, thinking, result, else the opening's name.
     pub detail: String,
     pub game_over: bool,
+    /// The buttons.
+    pub actions: Vec<Action>,
+}
+
+/// A button and what it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Action {
+    pub label: String,
+    pub command: Command,
+}
+
+impl Action {
+    fn new(label: &str, command: Command) -> Action {
+        Action {
+            label: label.to_string(),
+            command,
+        }
+    }
 }
 
 /// The engine's move, to be played on the board.
@@ -582,8 +710,14 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(lights) = &ui.phone {
         return View::PhoneApp(phone_view(session, lights));
     }
-    if ui.lichess_open {
-        return View::Lichess(lichess_view(&ui.lichess));
+    match ui.lichess_screen {
+        Some(LichessScreen::Account) => return View::Lichess(lichess_view(&ui.lichess)),
+        Some(LichessScreen::Lobby) if ui.seeking || ui.starting => {
+            return View::Seeking(ui.seeking_view());
+        }
+        Some(LichessScreen::Lobby) => return View::Lobby(ui.lobby_view()),
+        Some(LichessScreen::Ai) => return View::Ai(ui.ai_view()),
+        None => {}
     }
     if let Some(draft) = &ui.draft {
         return View::NewGame(new_game_view(draft, &ui.available));
@@ -600,8 +734,16 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(corrections) = session.corrections() {
         return View::FixBoard(fix_view(session, corrections));
     }
+    let online = ui.online_game(session);
+    let opponent = online.map_or(opponent, |g| g.opponent());
     match session.phase() {
-        Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(session, m, opponent)),
+        Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(
+            session,
+            m,
+            opponent,
+            online.is_some(),
+            now,
+        )),
         _ => View::Game(game_view(session, ui, opponent, now)),
     }
 }
@@ -717,7 +859,7 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
     }
 }
 
-fn lichess_view(status: &LichessStatus) -> LichessView {
+fn lichess_view(status: &Account) -> LichessView {
     let mut view = LichessView {
         title: text::LICHESS.to_string(),
         status: String::new(),
@@ -728,24 +870,24 @@ fn lichess_view(status: &LichessStatus) -> LichessView {
         action: None,
     };
     match status {
-        LichessStatus::Checking => view.headline = text::CHECKING.to_string(),
-        LichessStatus::SignedOut => {
+        Account::Checking => view.headline = text::CHECKING.to_string(),
+        Account::SignedOut => {
             view.headline = text::NOT_SIGNED_IN.to_string();
             view.action = Some(text::SIGN_IN.to_string());
         }
-        LichessStatus::Waiting { qr_text, address } => {
+        Account::Waiting { qr_text, address } => {
             view.qr = Qr::new(qr_text);
             view.headline = text::SCAN.to_string();
             view.text = text::SCAN_HINT.to_string();
             view.address = text::or_open(address);
         }
-        LichessStatus::SignedIn { user } => {
+        Account::SignedIn { user } => {
             view.status = text::SIGNED_IN.to_string();
             view.headline = user.clone();
             view.text = text::READY_ONLINE.to_string();
             view.action = Some(text::SIGN_OUT.to_string());
         }
-        LichessStatus::Failed(why) => {
+        Account::Failed(why) => {
             view.headline = text::CANNOT_SIGN_IN.to_string();
             view.text = text::failure(why);
             view.action = Some(text::TRY_AGAIN.to_string());
@@ -776,8 +918,24 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             (colour.to_string(), pawn.to_string())
         }
     };
-    let detail = match session.phase() {
-        Phase::Over(end) => text::game_end(end, human),
+    let online = ui.online_game(session);
+    let over = matches!(session.phase(), Phase::Over(_));
+    let news = online.and_then(|g| {
+        if let Some(problem) = ui.problem.as_ref().filter(|_| !over) {
+            Some(text::failure(problem))
+        } else if g.opponent_offers_draw && !over {
+            Some(text::DRAW_OFFERED.to_string())
+        } else if g.opponent_gone && !over {
+            Some(text::OPPONENT_GONE.to_string())
+        } else if ui.confirm_resign {
+            Some(text::CONFIRM_RESIGN_HINT.to_string())
+        } else {
+            None
+        }
+    });
+    let detail = match (session.phase(), news) {
+        (Phase::Over(end), _) => text::game_end(end, human),
+        (_, Some(news)) => news,
         _ => match session.note(now) {
             Some(note) => text::note(note),
             None if session.phase() == Phase::EngineThinking => text::thinking(opponent),
@@ -787,31 +945,81 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
                 .unwrap_or_default(),
         },
     };
+    let rating = |color: Color| {
+        online
+            .and_then(|g| g.rating(color))
+            .map(|r| r.to_string())
+            .unwrap_or_default()
+    };
+    let to_move = session.phase() == Phase::HumanToMove;
+    let you_detail = match (rating(human), to_move) {
+        (r, true) if r.is_empty() => text::TO_MOVE.to_string(),
+        (r, true) => format!("{r} · {}", text::TO_MOVE),
+        (r, false) => r,
+    };
+    let actions = match online {
+        Some(game) if !over => {
+            let mut actions = vec![
+                Action::new(
+                    if game.opponent_offers_draw {
+                        text::ACCEPT_DRAW
+                    } else {
+                        text::OFFER_DRAW
+                    },
+                    Command::OfferDraw,
+                ),
+                Action::new(
+                    if ui.confirm_resign {
+                        text::CONFIRM_RESIGN
+                    } else {
+                        text::RESIGN
+                    },
+                    Command::Resign,
+                ),
+            ];
+            if session.game().ply_count() < 2 {
+                actions.push(Action::new(text::ABORT, Command::Abort));
+            }
+            actions
+        }
+        Some(_) => vec![
+            Action::new(text::LICHESS, Command::OpenLichess),
+            Action::new(text::NEW_GAME, Command::OpenNewGame),
+        ],
+        None => vec![
+            Action::new(text::UNDO, Command::Undo),
+            Action::new(text::NEW_GAME, Command::OpenNewGame),
+            Action::new(text::SET_UP, Command::OpenSetup),
+        ],
+    };
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
-            detail: String::new(),
+            detail: rating(!human),
             clock: format_clock(clock.remaining(!human, now)),
             running: clock.running() == Some(!human),
         },
         you: PlayerLine {
             name: text::YOU.to_string(),
-            detail: if session.phase() == Phase::HumanToMove {
-                text::TO_MOVE.to_string()
-            } else {
-                String::new()
-            },
+            detail: you_detail,
             clock: format_clock(clock.remaining(human, now)),
             running: clock.running() == Some(human),
         },
         caption,
         headline,
         detail,
-        game_over: matches!(session.phase(), Phase::Over(_)),
+        game_over: over,
+        actions,
     }
 }
 
-fn engine_move_view(session: &Session, m: Move, opponent: &str) -> EngineMoveView {
+fn engine_move_view(
+    session: &Session,
+    m: Move,
+    opponent: &str,
+    online: bool,
+    now: Duration,
+) -> EngineMoveView {
     let current = session.game().current();
     let mover = current.turn();
     let uci = UciMove::from_standard(m).to_string();
@@ -824,7 +1032,14 @@ fn engine_move_view(session: &Session, m: Move, opponent: &str) -> EngineMoveVie
     let arrow = from.zip(to);
     EngineMoveView {
         title: text::plays(opponent),
-        status: text::CLOCKS_PAUSED.to_string(),
+        // Online, the player's clock runs from the opponent's move.
+        status: if online {
+            text::your_clock(&format_clock(
+                session.clock().remaining(session.human(), now),
+            ))
+        } else {
+            text::CLOCKS_PAUSED.to_string()
+        },
         san: figurine(&SanPlus::from_move(current.clone(), m).to_string(), mover),
         from_to: format!(
             "{} → {}",
@@ -1220,7 +1435,10 @@ mod tests {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 9);
         let t = Duration::ZERO;
-        ui.set_lichess(LichessStatus::SignedOut);
+        let account = |ui: &mut Ui, s: &mut Session, a: Account| {
+            ui.on_lichess(s, LichessEvent::Account(a), t).online
+        };
+        account(&mut ui, &mut s, Account::SignedOut);
         ui.apply(&mut s, Command::OpenNewGame, t);
         let View::NewGame(n) = view(&s, &ui, "Maia", t) else {
             panic!("new game")
@@ -1230,10 +1448,14 @@ mod tests {
         // Signed out, the screen starts a sign-in at once.
         let applied = ui.apply(&mut s, Command::OpenLichess, t);
         assert_eq!(applied.online, [OnlineRequest::SignIn]);
-        ui.set_lichess(LichessStatus::Waiting {
-            qr_text: "HTTP://192.168.1.20:8645/".into(),
-            address: "http://192.168.1.20:8645/".into(),
-        });
+        account(
+            &mut ui,
+            &mut s,
+            Account::Waiting {
+                qr_text: "HTTP://192.168.1.20:8645/".into(),
+                address: "http://192.168.1.20:8645/".into(),
+            },
+        );
         let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
             panic!("lichess")
         };
@@ -1253,14 +1475,26 @@ mod tests {
 
         // Leaving while waiting cancels; back on the New game screen.
         let applied = ui.apply(&mut s, Command::CloseLichess, t);
-        assert_eq!(applied.online, [OnlineRequest::CancelSignIn]);
+        assert_eq!(
+            applied.online,
+            [OnlineRequest::CancelSignIn, OnlineRequest::Listen(false)]
+        );
         assert!(matches!(view(&s, &ui, "Maia", t), View::NewGame(_)));
 
-        // Signed in: no new sign-in; the button signs out.
-        ui.set_lichess(LichessStatus::SignedIn {
-            user: "Tester".into(),
-        });
-        assert!(ui.apply(&mut s, Command::OpenLichess, t).online.is_empty());
+        // Signed in on that screen: on to the lobby.
+        ui.apply(&mut s, Command::OpenLichess, t);
+        let online = account(
+            &mut ui,
+            &mut s,
+            Account::SignedIn {
+                user: "Tester".into(),
+            },
+        );
+        assert_eq!(online, [OnlineRequest::Listen(true)]);
+        assert!(matches!(view(&s, &ui, "Maia", t), View::Lobby(_)));
+
+        // The account, from the lobby: the button signs out.
+        ui.apply(&mut s, Command::OpenLichessAccount, t);
         let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
             panic!("lichess")
         };
@@ -1272,6 +1506,9 @@ mod tests {
             ui.apply(&mut s, Command::LichessAction, t).online,
             [OnlineRequest::SignOut]
         );
-        assert!(ui.apply(&mut s, Command::CloseLichess, t).online.is_empty());
+        assert_eq!(
+            ui.apply(&mut s, Command::CloseLichess, t).online,
+            [OnlineRequest::Listen(false)]
+        );
     }
 }

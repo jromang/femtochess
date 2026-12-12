@@ -8,7 +8,6 @@ mod demo;
 mod eboard;
 mod links;
 mod net;
-mod online;
 mod render;
 mod secrets;
 mod speaker;
@@ -21,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_audio::{Cue, Level};
+use femtochess_core::game::GameEnd;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel};
@@ -33,6 +33,7 @@ use femtochess_engines::Engine;
 use femtochess_engines::polyglot::{Book, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
 use femtochess_ui_model::{self as ui_model, Command, Ui, View};
@@ -76,8 +77,8 @@ struct App {
     replies: Receiver<Reply>,
     link_status: String,
     shown: Option<View>,
-    /// Lichess: signing in, and later the games.
-    online: online::Online,
+    /// Lichess: the account and the games, off the screen's thread.
+    lichess: Service,
 }
 
 impl App {
@@ -94,6 +95,13 @@ impl App {
                     history,
                 } => self.engine.search(id, position, history),
                 Effect::CancelSearch => self.engine.cancel(),
+                Effect::SendMove(m) => {
+                    if let Some(request) = self.ui.send_move(m) {
+                        self.lichess.send(request);
+                    }
+                }
+                // An aborted online game has nothing worth keeping.
+                Effect::GameFinished(finished) if finished.end == Some(GameEnd::Aborted) => {}
                 Effect::GameFinished(finished) => self.save(&finished),
                 Effect::Announce(announcement) => {
                     if let (Some(cue), Some(speaker)) = (
@@ -132,7 +140,7 @@ impl App {
             .openings()
             .of_game(finished.game.positions())
             .cloned();
-        let tags = pgn::Tags {
+        let mut tags = pgn::Tags {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
             date: now.pgn_date(),
@@ -148,6 +156,17 @@ impl App {
             eco: opening.as_ref().map(|o| o.eco.clone()),
             opening: opening.map(|o| o.name),
         };
+        if finished.online
+            && let Some(online) = self.ui.online_tags(&self.session)
+        {
+            tags.event = online.event;
+            tags.site = online.site;
+            tags.white = online.white;
+            tags.black = online.black;
+            tags.white_elo = online.white_elo;
+            tags.black_elo = online.black_elo;
+            tags.time_control = Some(online.time_control);
+        }
         let text = pgn::write(&finished.game, &tags, finished.end);
         match self.files.write(&path, text.as_bytes()) {
             Ok(()) => eprintln!("saved {path}"),
@@ -160,7 +179,7 @@ impl App {
         let applied = self.ui.apply(&mut self.session, command, now);
         self.run(applied.effects);
         for request in applied.online {
-            self.online.send(request);
+            self.lichess.send(request);
         }
         if applied.preferences_changed {
             self.apply_preferences();
@@ -214,8 +233,13 @@ impl App {
             }
         }
         self.serve_phone();
-        while let Some(status) = self.online.poll() {
-            self.ui.set_lichess(status);
+        while let Some(event) = self.lichess.poll() {
+            let now = self.now();
+            let applied = self.ui.on_lichess(&mut self.session, event, now);
+            self.run(applied.effects);
+            for request in applied.online {
+                self.lichess.send(request);
+            }
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
@@ -566,7 +590,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => String::new(),
         },
         shown: None,
-        online: online::Online::start(
+        lichess: Service::start(
             Arc::new(net::UreqHttp::new()),
             Box::new(secrets::FileSecrets::new()),
             femtochess_lichess::signin::PORT,
@@ -591,6 +615,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_lichess(on(Command::OpenLichess));
     device.on_close_lichess(on(Command::CloseLichess));
     device.on_lichess_action(on(Command::LichessAction));
+    device.on_open_lichess_account(on(Command::OpenLichessAccount));
+    device.on_cancel_seek(on(Command::CancelSeek));
+    device.on_toggle_rated(on(Command::ToggleRated));
+    device.on_open_ai(on(Command::OpenAi));
+    device.on_next_ai_time(on(Command::NextAiTime));
+    device.on_start_ai(on(Command::StartAi));
+    {
+        let app = app.clone();
+        device.on_seek(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::Seek(i));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_ai_level(move |level| {
+            if let Ok(level) = u8::try_from(level) {
+                app.borrow_mut().command(Command::AiLevel(level));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_ai_color(move |i| {
+            let colors = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
+            if let Some(&c) = usize::try_from(i).ok().and_then(|i| colors.get(i)) {
+                app.borrow_mut().command(Command::AiColor(c));
+            }
+        });
+    }
+    {
+        // The game screen's buttons do what its view says.
+        let app = app.clone();
+        device.on_game_action(move |i| {
+            let command = match &app.borrow().shown {
+                Some(View::Game(g)) => usize::try_from(i)
+                    .ok()
+                    .and_then(|i| g.actions.get(i))
+                    .map(|a| a.command),
+                _ => None,
+            };
+            if let Some(command) = command {
+                app.borrow_mut().command(command);
+            }
+        });
+    }
     {
         let app = app.clone();
         device.on_setup_turn(move |i| {

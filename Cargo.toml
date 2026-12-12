@@ -13,12 +13,18 @@ publish = false
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 femtochess-engines = { path = "crates/engines" }
+femtochess-maia3 = { path = "crates/maia3" }
+femtochess-nn = { path = "crates/nn" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-ui-model = { path = "crates/ui-model" }
 shakmaty = "0.30"
 serialport = { version = "4.10", default-features = false }
 slint = "1.19"
 slint-build = "1.19"
+libm = "0.2"
+safetensors = "0.8"
+flate2 = "1"
+serde_json = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -26,3 +32,10 @@ missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"
+
+# The network kernels stay fast in debug builds, so that golden tests run in seconds.
+[profile.dev.package.femtochess-nn]
+opt-level = 3
+
+[profile.dev.package.femtochess-maia3]
+opt-level = 3

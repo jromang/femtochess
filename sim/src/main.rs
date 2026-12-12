@@ -1,7 +1,7 @@
 //! FemtoChess on the desktop: the device's screen in a window, played on an emulated e-board
 //! (a second window) or on a real one plugged into a serial port.
 //!
-//! Usage: `femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR]`
+//! Usage: `femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] [--engine NAME] [--elo N]`
 
 mod demo;
 mod eboard;
@@ -18,8 +18,10 @@ use femtochess_core::reader::{self, BoardEvent};
 use femtochess_core::session::{Effect, Session, Settings};
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::BoardEmulator;
+use femtochess_engines::Engine;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_maia3::{Maia3, Model};
 use femtochess_ui_model::{self as ui_model, Command, View};
 use slint::ComponentHandle;
 
@@ -114,20 +116,77 @@ enum Mode {
     Snapshots(std::path::PathBuf),
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR]";
+struct Args {
+    mode: Mode,
+    /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`) or a weights file.
+    engine: Option<String>,
+    elo: u32,
+}
 
-fn parse_args() -> Result<Mode, String> {
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500]";
+
+fn parse_args() -> Result<Args, String> {
+    let mut parsed = Args {
+        mode: Mode::Emulated,
+        engine: None,
+        elo: 1500,
+    };
     let mut args = std::env::args().skip(1);
-    match (args.next().as_deref(), args.next()) {
-        (None, _) => Ok(Mode::Emulated),
-        (Some("--port"), Some(path)) => Ok(Mode::Serial(path)),
-        (Some("--snapshots"), Some(dir)) => Ok(Mode::Snapshots(dir.into())),
-        _ => Err(USAGE.to_string()),
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or_else(|| USAGE.to_string());
+        match flag.as_str() {
+            "--port" => parsed.mode = Mode::Serial(value()?),
+            "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
+            "--engine" => parsed.engine = Some(value()?),
+            "--elo" => parsed.elo = value()?.parse().map_err(|_| USAGE.to_string())?,
+            _ => return Err(USAGE.to_string()),
+        }
     }
+    Ok(parsed)
+}
+
+/// Where converted Maia-3 weights are looked for (see tools/maia3).
+fn maia_dir() -> std::path::PathBuf {
+    std::env::var_os("FEMTOCHESS_MAIA3_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache/femtochess"))
+        })
+        .unwrap_or_default()
+}
+
+/// The engine asked for; by default Maia-3 5M when its weights are there, else the provisional one.
+fn make_engine(
+    choice: Option<&str>,
+    elo: u32,
+    seed: u64,
+) -> Result<Box<dyn Engine>, Box<dyn std::error::Error>> {
+    let path = match choice {
+        Some("provisional") => return Ok(Box::new(Provisional::new(seed))),
+        Some(file) if file.ends_with(".safetensors") => std::path::PathBuf::from(file),
+        Some(name) => maia_dir().join(format!("{name}.safetensors")),
+        None => {
+            let default = maia_dir().join("maia3-5m.safetensors");
+            if !default.exists() {
+                eprintln!(
+                    "{} not found: playing the provisional engine (see tools/maia3)",
+                    default.display()
+                );
+                return Ok(Box::new(Provisional::new(seed)));
+            }
+            default
+        }
+    };
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut maia = Maia3::new(Model::from_safetensors(&bytes)?, seed);
+    maia.set_elo(elo);
+    maia.set_opponent_elo(elo);
+    Ok(Box::new(maia))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mode = parse_args()?;
+    let Args { mode, engine, elo } = parse_args()?;
     let device = DeviceWindow::new()?;
 
     let (board_tx, board_events) = mpsc::channel();
@@ -155,7 +214,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    let engine = EngineWorker::spawn(Box::new(Provisional::new(seed)), reply_tx, MIN_THINKING)?;
+    let engine = EngineWorker::spawn(
+        make_engine(engine.as_deref(), elo, seed)?,
+        reply_tx,
+        MIN_THINKING,
+    )?;
     let app = Rc::new(RefCell::new(App {
         session: Session::new(Settings::default()),
         opponent: engine.name().to_string(),

@@ -7,7 +7,10 @@ mod ble;
 mod demo;
 mod eboard;
 mod links;
+mod net;
+mod online;
 mod render;
+mod secrets;
 mod speaker;
 mod storage;
 
@@ -73,6 +76,8 @@ struct App {
     replies: Receiver<Reply>,
     link_status: String,
     shown: Option<View>,
+    /// Lichess: signing in, and later the games.
+    online: online::Online,
 }
 
 impl App {
@@ -154,6 +159,9 @@ impl App {
         let now = self.now();
         let applied = self.ui.apply(&mut self.session, command, now);
         self.run(applied.effects);
+        for request in applied.online {
+            self.online.send(request);
+        }
         if applied.preferences_changed {
             self.apply_preferences();
             let text = self.ui.preferences().to_toml();
@@ -206,6 +214,9 @@ impl App {
             }
         }
         self.serve_phone();
+        while let Some(status) = self.online.poll() {
+            self.ui.set_lichess(status);
+        }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
     }
@@ -555,6 +566,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => String::new(),
         },
         shown: None,
+        online: online::Online::start(
+            Arc::new(net::UreqHttp::new()),
+            Box::new(secrets::FileSecrets::new()),
+            femtochess_lichess::signin::PORT,
+        ),
     }));
 
     let on = |command: Command| {
@@ -572,6 +588,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_close_setup(on(Command::CloseSetup));
     device.on_flip_board(on(Command::FlipBoard));
     device.on_start_setup(on(Command::StartFromSetup));
+    device.on_open_lichess(on(Command::OpenLichess));
+    device.on_close_lichess(on(Command::CloseLichess));
+    device.on_lichess_action(on(Command::LichessAction));
     {
         let app = app.clone();
         device.on_setup_turn(move |i| {

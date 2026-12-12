@@ -49,6 +49,51 @@ pub enum Command {
     FlipBoard,
     /// Starts a game from the position on the board.
     StartFromSetup,
+    /// Opens the Lichess screen; signed out, it starts a sign-in at once.
+    OpenLichess,
+    CloseLichess,
+    /// The Lichess screen's button: sign out, or sign in again.
+    LichessAction,
+}
+
+/// Where the board stands with Lichess, as the network side reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum LichessStatus {
+    /// Checking a saved sign-in.
+    #[default]
+    Checking,
+    SignedOut,
+    /// A sign-in is open: what the QR code holds and the page's address.
+    Waiting {
+        qr_text: String,
+        address: String,
+    },
+    SignedIn {
+        user: String,
+    },
+    /// The last attempt failed.
+    Failed(Failure),
+}
+
+/// Why signing in failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The player refused on Lichess's page.
+    Denied,
+    /// The board is on no network.
+    NoNetwork,
+    /// Lichess could not be reached.
+    Unreachable,
+    /// Anything else, as the network side tells it.
+    Other(String),
+}
+
+/// What the screens ask of the network side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnlineRequest {
+    SignIn,
+    CancelSignIn,
+    SignOut,
 }
 
 /// The setup screen's choices.
@@ -89,6 +134,8 @@ pub struct Applied {
     pub effects: Vec<Effect>,
     /// The preferences changed: save them and apply them (engine level, sounds).
     pub preferences_changed: bool,
+    /// For the network side.
+    pub online: Vec<OnlineRequest>,
 }
 
 /// The screens' own state: the player's preferences and the New game screen while it is open.
@@ -100,6 +147,8 @@ pub struct Ui {
     /// A phone app uses the board: the squares it asks to light.
     phone: Option<Vec<Square>>,
     openings: Openings,
+    lichess: LichessStatus,
+    lichess_open: bool,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -113,6 +162,8 @@ impl Ui {
             setup: None,
             phone: None,
             openings: Openings::default(),
+            lichess: LichessStatus::default(),
+            lichess_open: false,
             available,
             rng: seed | 1,
         }
@@ -135,6 +186,15 @@ impl Ui {
     /// The name of the game's opening, if it has one.
     pub fn opening(&self, session: &Session) -> Option<&Opening> {
         self.openings.of_game(session.game().positions())
+    }
+
+    /// What the network side says about Lichess.
+    pub fn set_lichess(&mut self, status: LichessStatus) {
+        self.lichess = status;
+    }
+
+    pub fn lichess(&self) -> &LichessStatus {
+        &self.lichess
     }
 
     /// A phone app connected: the local game is suspended while the app uses the board.
@@ -226,6 +286,28 @@ impl Ui {
                     setup.error = None;
                 }
             }
+            (Command::OpenLichess, _) => {
+                self.lichess_open = true;
+                if matches!(
+                    self.lichess,
+                    LichessStatus::SignedOut | LichessStatus::Failed(_)
+                ) {
+                    applied.online.push(OnlineRequest::SignIn);
+                }
+            }
+            (Command::CloseLichess, _) => {
+                self.lichess_open = false;
+                if let LichessStatus::Waiting { .. } = self.lichess {
+                    applied.online.push(OnlineRequest::CancelSignIn);
+                }
+            }
+            (Command::LichessAction, _) => match self.lichess {
+                LichessStatus::SignedIn { .. } => applied.online.push(OnlineRequest::SignOut),
+                LichessStatus::SignedOut | LichessStatus::Failed(_) => {
+                    applied.online.push(OnlineRequest::SignIn)
+                }
+                LichessStatus::Checking | LichessStatus::Waiting { .. } => {}
+            },
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -294,6 +376,7 @@ fn clamp_elo(elo: u32) -> u32 {
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
     SetUp(SetUpView),
+    Lichess(LichessView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
@@ -323,6 +406,46 @@ pub struct NewGameView {
     pub clock_label: String,
     pub time_control: String,
     pub start: String,
+    /// The way to the Lichess screen.
+    pub online: String,
+}
+
+/// A QR code: `size` × `size` modules, row by row, without the quiet zone around it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Qr {
+    pub size: usize,
+    pub dark: Vec<bool>,
+}
+
+impl Qr {
+    /// The code for `text`, with medium error correction; `None` if the text is too long.
+    pub fn new(text: &str) -> Option<Qr> {
+        let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
+        let size = code.size();
+        let dark = (0..size)
+            .flat_map(|y| (0..size).map(move |x| (x, y)))
+            .map(|(x, y)| code.get_module(x, y))
+            .collect();
+        Some(Qr {
+            size: usize::try_from(size).ok()?,
+            dark,
+        })
+    }
+}
+
+/// The Lichess screen: signing in by QR code, then the account.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LichessView {
+    pub title: String,
+    /// At the top right: "Signed in", or nothing.
+    pub status: String,
+    pub qr: Option<Qr>,
+    pub headline: String,
+    pub text: String,
+    /// The sign-in page's address, for a computer.
+    pub address: String,
+    /// The button: "Sign out", "Try again"; none while waiting.
+    pub action: Option<String>,
 }
 
 /// A phone app uses the board: what it asks to show, since the board has no lights.
@@ -459,6 +582,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(lights) = &ui.phone {
         return View::PhoneApp(phone_view(session, lights));
     }
+    if ui.lichess_open {
+        return View::Lichess(lichess_view(&ui.lichess));
+    }
     if let Some(draft) = &ui.draft {
         return View::NewGame(new_game_view(draft, &ui.available));
     }
@@ -587,7 +713,45 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
         clock_label: text::CLOCK.to_string(),
         time_control: draft.time_control.label(),
         start: text::START.to_string(),
+        online: text::LICHESS.to_string(),
     }
+}
+
+fn lichess_view(status: &LichessStatus) -> LichessView {
+    let mut view = LichessView {
+        title: text::LICHESS.to_string(),
+        status: String::new(),
+        qr: None,
+        headline: String::new(),
+        text: String::new(),
+        address: String::new(),
+        action: None,
+    };
+    match status {
+        LichessStatus::Checking => view.headline = text::CHECKING.to_string(),
+        LichessStatus::SignedOut => {
+            view.headline = text::NOT_SIGNED_IN.to_string();
+            view.action = Some(text::SIGN_IN.to_string());
+        }
+        LichessStatus::Waiting { qr_text, address } => {
+            view.qr = Qr::new(qr_text);
+            view.headline = text::SCAN.to_string();
+            view.text = text::SCAN_HINT.to_string();
+            view.address = text::or_open(address);
+        }
+        LichessStatus::SignedIn { user } => {
+            view.status = text::SIGNED_IN.to_string();
+            view.headline = user.clone();
+            view.text = text::READY_ONLINE.to_string();
+            view.action = Some(text::SIGN_OUT.to_string());
+        }
+        LichessStatus::Failed(why) => {
+            view.headline = text::CANNOT_SIGN_IN.to_string();
+            view.text = text::failure(why);
+            view.action = Some(text::TRY_AGAIN.to_string());
+        }
+    }
+    view
 }
 
 fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameView {
@@ -1049,5 +1213,65 @@ mod tests {
         };
         assert_eq!(g.detail, "King's Pawn Game");
         assert_eq!(ui.opening(&s).map(|o| o.eco.as_str()), Some("C20"));
+    }
+
+    #[test]
+    fn signs_in_to_lichess_from_the_new_game_screen() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 9);
+        let t = Duration::ZERO;
+        ui.set_lichess(LichessStatus::SignedOut);
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        let View::NewGame(n) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(n.online, "Lichess");
+
+        // Signed out, the screen starts a sign-in at once.
+        let applied = ui.apply(&mut s, Command::OpenLichess, t);
+        assert_eq!(applied.online, [OnlineRequest::SignIn]);
+        ui.set_lichess(LichessStatus::Waiting {
+            qr_text: "HTTP://192.168.1.20:8645/".into(),
+            address: "http://192.168.1.20:8645/".into(),
+        });
+        let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
+            panic!("lichess")
+        };
+        let qr = l.qr.expect("a QR code");
+        assert_eq!(
+            qr.size, 25,
+            "a version 2 code: big modules on a small screen"
+        );
+        assert_eq!(qr.dark.len(), 25 * 25);
+        assert_eq!(l.address, "On a computer: 192.168.1.20:8645");
+        assert_eq!(l.action, None);
+        assert!(
+            ui.apply(&mut s, Command::LichessAction, t)
+                .online
+                .is_empty()
+        );
+
+        // Leaving while waiting cancels; back on the New game screen.
+        let applied = ui.apply(&mut s, Command::CloseLichess, t);
+        assert_eq!(applied.online, [OnlineRequest::CancelSignIn]);
+        assert!(matches!(view(&s, &ui, "Maia", t), View::NewGame(_)));
+
+        // Signed in: no new sign-in; the button signs out.
+        ui.set_lichess(LichessStatus::SignedIn {
+            user: "Tester".into(),
+        });
+        assert!(ui.apply(&mut s, Command::OpenLichess, t).online.is_empty());
+        let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
+            panic!("lichess")
+        };
+        assert_eq!(
+            (l.status.as_str(), l.headline.as_str()),
+            ("Signed in", "Tester")
+        );
+        assert_eq!(
+            ui.apply(&mut s, Command::LichessAction, t).online,
+            [OnlineRequest::SignOut]
+        );
+        assert!(ui.apply(&mut s, Command::CloseLichess, t).online.is_empty());
     }
 }

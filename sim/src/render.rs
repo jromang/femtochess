@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use femtochess_ui_model::{BoardView, Mark, View};
+use femtochess_ui_model::{BoardView, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{ChoiceData, DeviceWindow, FixLine, SquareData};
@@ -14,8 +14,22 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_setup_title(v.title.as_str().into());
             d.set_setup_hint(v.hint.as_str().into());
         }
+        View::Lichess(v) => {
+            d.set_screen(7);
+            d.set_lc_title(v.title.as_str().into());
+            d.set_lc_status(v.status.as_str().into());
+            d.set_lc_headline(v.headline.as_str().into());
+            d.set_lc_text(v.text.as_str().into());
+            d.set_lc_address(v.address.as_str().into());
+            d.set_lc_action(v.action.as_deref().unwrap_or("").into());
+            d.set_lc_has_qr(v.qr.is_some());
+            if let Some(qr) = &v.qr {
+                d.set_lc_qr(qr_image(qr, 208));
+            }
+        }
         View::NewGame(n) => {
             d.set_screen(4);
+            d.set_ng_online(n.online.as_str().into());
             d.set_ng_title(n.title.as_str().into());
             d.set_ng_opponents(choices(&n.opponents));
             d.set_ng_elo(n.elo.as_str().into());
@@ -164,4 +178,22 @@ fn arrow_path(((x1, y1), (x2, y2)): ((f32, f32), (f32, f32))) -> String {
     }
     path.push('Z');
     path
+}
+
+/// A QR code as black modules on white, with the quiet zone around it, at the largest whole
+/// number of pixels per module that fits `target` pixels.
+fn qr_image(qr: &Qr, target: usize) -> slint::Image {
+    const QUIET: usize = 4;
+    let modules = qr.size + 2 * QUIET;
+    let scale = (target / modules).max(1);
+    let side = modules * scale;
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(side as u32, side as u32);
+    for (i, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i % side / scale, i / side / scale);
+        let inside = (QUIET..QUIET + qr.size).contains(&x) && (QUIET..QUIET + qr.size).contains(&y);
+        let dark = inside && qr.dark[(y - QUIET) * qr.size + (x - QUIET)];
+        let v = if dark { 0 } else { 255 };
+        *pixel = slint::Rgb8Pixel { r: v, g: v, b: v };
+    }
+    slint::Image::from_rgb8(buffer)
 }

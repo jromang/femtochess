@@ -53,6 +53,16 @@ export component DeviceWindow inherits Window {
     in property <string> ng-clock-label;
     in property <string> ng-time;
     in property <string> ng-start;
+    in property <string> ng-online;
+
+    in property <string> lc-title;
+    in property <string> lc-status;
+    in property <image> lc-qr;
+    in property <bool> lc-has-qr;
+    in property <string> lc-headline;
+    in property <string> lc-text;
+    in property <string> lc-address;
+    in property <string> lc-action;
 
     in property <string> su-title;
     in property <string> su-turn-label;
@@ -92,6 +102,9 @@ export component DeviceWindow inherits Window {
     callback toggle-castling(int);
     callback flip-board();
     callback start-setup();
+    callback open-lichess();
+    callback close-lichess();
+    callback lichess-action();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -420,6 +433,25 @@ export component DeviceWindow inherits Window {
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: 144px;
+                    background: online-touch.pressed ? Theme.surface-pressed : transparent;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.ng-online + " ›";
+                        font-size: 24px;
+                        color: Theme.blue;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    online-touch := TouchArea {
+                        clicked => {
+                            root.open-lichess();
+                        }
+                    }
                 }
             }
             Rectangle {
@@ -811,6 +843,100 @@ export component DeviceWindow inherits Window {
                 color: Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.screen == 7: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                padding-right: 16px;
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-lichess();
+                        }
+                    }
+                }
+                Text {
+                    text: root.lc-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.lc-status;
+                    font-size: 24px;
+                    color: Theme.blue;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+            alignment: center;
+            vertical-stretch: 1;
+            if root.lc-has-qr: HorizontalLayout {
+                alignment: center;
+                Image {
+                    width: root.lc-qr.width * 1px;
+                    height: root.lc-qr.height * 1px;
+                    source: root.lc-qr;
+                    image-rendering: pixelated;
+                }
+            }
+            Text {
+                text: root.lc-headline;
+                font-size: 32px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.lc-text != "": Text {
+                text: root.lc-text;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.lc-address != "": Text {
+                text: root.lc-address;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        if root.lc-action != "": FlatButton {
+            height: 88px;
+            text: root.lc-action;
+            clicked => {
+                root.lichess-action();
             }
         }
     }

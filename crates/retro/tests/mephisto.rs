@@ -1,0 +1,95 @@
+//! The Mephisto machines with the user's ROMs: `$FEMTOCHESS_ROMS`, else the simulator's card
+//! (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so and pass.
+
+use femtochess_retro::mephisto::{Level, Mephisto, Model};
+use femtochess_retro::rom;
+use shakmaty::uci::UciMove;
+use shakmaty::{Chess, Move, Position};
+
+fn rom_of(model: Model) -> Option<Vec<u8>> {
+    let dir = std::env::var_os("FEMTOCHESS_ROMS")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| {
+                std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
+            })
+        })?;
+    let (set, _, crc) = model.rom();
+    let zip = std::fs::read(dir.join(format!("{set}.zip"))).ok()?;
+    rom::from_zip(&zip, crc)
+}
+
+fn uci(m: Move) -> String {
+    UciMove::from_standard(m).to_string()
+}
+
+/// The player's move: the first legal one in UCI order, shifted by the ply.
+fn player_move(position: &Chess, ply: usize) -> Move {
+    let mut moves: Vec<Move> = position.legal_moves().into_iter().collect();
+    moves.sort_by_key(|m| uci(*m));
+    moves[(ply * 5) % moves.len()]
+}
+
+const NEVER: fn() -> bool = || false;
+
+/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
+fn game(machine: &mut Mephisto, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let mut moves = Vec::new();
+    for ply in 0..plies {
+        if position.is_game_over() {
+            break;
+        }
+        let machine_to_move = (position.turn() == shakmaty::Color::White) == machine_white;
+        let m = if machine_to_move {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .expect("the machine's move");
+            assert!(position.is_legal(m), "{}", uci(m));
+            m
+        } else {
+            player_move(&position, ply)
+        };
+        moves.push(uci(m));
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    (history, moves)
+}
+
+#[test]
+fn the_machines_play_games() {
+    for model in [Model::Rebel5, Model::Mm4, Model::Mm5] {
+        let Some(rom) = rom_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Mephisto::new(model, &rom, Level::Normal(0));
+        let (_, moves) = game(&mut machine, false, 12);
+        eprintln!("{model:?} as Black: {}", moves.join(" "));
+        let mut machine = Mephisto::new(model, &rom, Level::Normal(0));
+        let (_, moves) = game(&mut machine, true, 6);
+        eprintln!("{model:?} as White: {}", moves.join(" "));
+    }
+}
+
+#[test]
+fn a_takeback_goes_back_to_the_machine_as_it_was() {
+    let Some(rom) = rom_of(Model::Mm5) else {
+        eprintln!("no ROM for MM V: skipped");
+        return;
+    };
+    let mut machine = Mephisto::new(Model::Mm5, &rom, Level::Normal(0));
+    let (history, _) = game(&mut machine, false, 10);
+    // Back four plies, then another move of the player's.
+    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+    let mut position = back.last().expect("a position").clone();
+    let other = position.legal_moves().into_iter().next_back().expect("a move");
+    position.play_unchecked(other);
+    back.push(position.clone());
+    let m = machine
+        .find(&position, &back, &NEVER)
+        .expect("a move after the takeback");
+    assert!(position.is_legal(m));
+}

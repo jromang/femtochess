@@ -84,7 +84,8 @@ plays each sound in turn.
 ### Vintage opponents
 
 The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its
-name goes to the next one. `--engine turochamp` or `--engine microchess` starts with it.
+name goes to the next one available. `--engine turochamp`, `microchess`, `rebel5`, `mm4` or
+`mm5` starts with it.
 
 - **Turochamp 1948**, the program Alan Turing and David Champernowne wrote on paper: a port of
   PyTuroChamp's reconstruction (public domain) that plays the same moves.
@@ -97,6 +98,16 @@ name goes to the next one. `--engine turochamp` or `--engine microchess` starts 
   makes the same moves. `cargo run --release -p femtochess-retro --example microchess_speed`
   measures it: here about 0.1 s a move at its strongest level, which took about 100 s on the
   1 MHz KIM-1.
+- **Rebel 5.0 1986, MM IV 1987, MM V 1990**, Ed Schröder's programs for Hegener + Glaser's
+  Mephisto modular board, from **your own ROMs**: MAME's sets `rebel5.zip`, `mm4.zip`, `mm5.zip`
+  in `engines/retro/` on the card (each program is found by its CRC-32). An R65C02 at
+  4.9152 MHz with its 600 Hz tick, the sensor board, LEDs, keys and LCD follow MAME's drivers
+  (BSD-3-Clause); moves are played on the emulated sensors and read from its LEDs, as Sandro
+  Ronco's `mame-chessengine` does. A snapshot of the machine at each ply takes back moves.
+  `cargo run --release -p femtochess-retro --example mephisto_probe -- mm5 ROM.bin` shows it at
+  work: here about 38 times the real machine's speed. With the ROMs, `cargo test -p
+  femtochess-retro --test mephisto` plays games against them (`$FEMTOCHESS_ROMS` points
+  elsewhere). FemtoChess is not affiliated with the owners of the Mephisto name.
 
 ### Maia-3 weights
 

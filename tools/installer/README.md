@@ -1,0 +1,42 @@
+# Web installer
+
+One page, two steps, nothing to install: Chrome or Edge on a computer.
+
+1. **Firmware.** [ESP Web Tools](https://esphome.github.io/esp-web-tools/) (esptool-js over
+   WebSerial) writes one image from address 0 through the CoreP4X's USB-C debug port: ESP-IDF's
+   bootloader, the partition table at 0x9000 and the application in its first slot. The P4 boots
+   from its own flash, not from the card, so this is done once; later updates come from the card
+   or over Wi-Fi.
+2. **SD card.** The page downloads each file from its own source at a pinned version, checks its
+   SHA-256 against `sd-pack.json`, and writes it to the folder the user picks (the File System
+   Access API), keeping files that are already right. Other browsers get the same files as a ZIP
+   to unpack at the card's root.
+
+| On the card | From |
+|---|---|
+| `engines/maia3/maia3-5m.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3) (CSSLab's Maia-3 5M, converted by `tools/maia3/convert.py`) |
+| `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
+| `voices/{en,fr,de}-{m,f}.{opus,json}` | [rookstudio](https://github.com/jromang/rookstudio)'s `gui/assets/voices/` |
+
+About 24 MB in all. No opening book yet: PicoChess's books come in an archive that a web page
+cannot fetch (no CORS).
+
+## Use it
+
+```sh
+tools/installer/build-firmware.sh                  # builds boards/corep4x, writes firmware/
+python3 -m http.server 8642 -d tools/installer     # then http://localhost:8642
+```
+
+WebSerial needs a secure page: `localhost`, or HTTPS once the page is hosted. Without
+`firmware/` (it is not in git), the page offers only the card.
+
+## Change the pack
+
+Pin the new version's URL in `sd-pack.json` with its size and SHA-256 (`sha256sum`), then check
+every small file against its source:
+
+```sh
+node --test tools/installer/test.mjs                       # the page's functions
+FEMTOCHESS_ONLINE=1 node --test tools/installer/test.mjs   # and the pack's small files
+```

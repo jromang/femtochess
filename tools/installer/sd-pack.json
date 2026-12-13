@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "comment": "What the web installer puts on FemtoChess's SD card: each file from its own source, at a pinned version, checked by SHA-256.",
+  "items": [
+    {
+      "id": "maia3-5m",
+      "title": "Maia-3 5M",
+      "detail": "the human-like opponent, 600 to 2600 Elo (CSSLab, converted for FemtoChess)",
+      "default": true,
+      "files": [
+        {
+          "path": "engines/maia3/maia3-5m.safetensors",
+          "url": "https://huggingface.co/jromanghf/femtochess-maia3/resolve/e89344ea547793ada447e20a59d7772c1b51bdc6/maia3-5m.safetensors",
+          "size": 20936112,
+          "sha256": "44cd528d65e7ebe1a0c460d8410af08c4c1ffc5de917186f4eeff9f730e1e005"
+        }
+      ]
+    },
+    {
+      "id": "openings",
+      "title": "Opening names",
+      "detail": "3,865 openings with their ECO codes (lichess-org/chess-openings)",
+      "default": true,
+      "files": [
+        {
+          "path": "books/openings.tsv",
+          "join": "tsv",
+          "parts": [
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/a.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/b.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/c.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/d.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/e.tsv"
+          ],
+          "size": 395025,
+          "sha256": "ea20307b7d5edba152ca69f2f9c8f92cb2260169d53e3596ea6fadbeca916b18"
+        }
+      ]
+    },
+    {
+      "id": "voice-en",
+      "title": "Voice: English",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/en-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.opus",
+          "size": 497533,
+          "sha256": "b2bc9868cb9e756200e93be4914036b59aadf09a4e0321a5ac2e0814f45ab80c"
+        },
+        {
+          "path": "voices/en-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.json",
+          "size": 5771,
+          "sha256": "039b8b92edb4b78a2ce5a588c4fe63805de9ef50b3eaea20f27f9887d61c0c67"
+        },
+        {
+          "path": "voices/en-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.opus",
+          "size": 420001,
+          "sha256": "00c6a5476d179cd263136a8dcb4e0eceaa7b7c33752743bcb57db02a4f72734c"
+        },
+        {
+          "path": "voices/en-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.json",
+          "size": 5735,
+          "sha256": "60c6f0745852692e9ef44153387e68348da6bf7c0c171274fab5a0a48e393c8c"
+        }
+      ]
+    },
+    {
+      "id": "voice-fr",
+      "title": "Voice: Français",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/fr-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.opus",
+          "size": 432257,
+          "sha256": "4481060c4ebad6c66e7a151f611750a6dbfd3e979d5d135dd9ba1349bce8a80e"
+        },
+        {
+          "path": "voices/fr-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.json",
+          "size": 5721,
+          "sha256": "8d9b048a70a4742dea26fd1684aff4937212b36f30f8084f0d4d7739b2094c7c"
+        },
+        {
+          "path": "voices/fr-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.opus",
+          "size": 429575,
+          "sha256": "d9ea5f9fb7d8a58427b9027882d32527279da77bcb2e77c1488d5d6b63b29b86"
+        },
+        {
+          "path": "voices/fr-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.json",
+          "size": 5729,
+          "sha256": "b19da12fcceefaa1b15664aa2817c9f42eb272f24d5893c886ea3910274852bf"
+        }
+      ]
+    },
+    {
+      "id": "voice-de",
+      "title": "Voice: Deutsch",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/de-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.opus",
+          "size": 435450,
+          "sha256": "dbfa62de2e9fcea468a8ff494ee83b0e794ad91e4ae86f9215b6ba7a446fd89b"
+        },
+        {
+          "path": "voices/de-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.json",
+          "size": 5738,
+          "sha256": "a36661f1c65ccd80557e2bc97bc22f22defc9c4aa23b2e8f44566fe38501ecef"
+        },
+        {
+          "path": "voices/de-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.opus",
+          "size": 420969,
+          "sha256": "62bab0f606db63527b85957c32fb81c1c7deb70528b1a1045deb5d3a649ff764"
+        },
+        {
+          "path": "voices/de-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.json",
+          "size": 5749,
+          "sha256": "d6dd5269e7afb16c83de0dcff08e1ef6ba61e82e976aab425a39063233ee1299"
+        }
+      ]
+    }
+  ]
+}

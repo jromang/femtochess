@@ -7,6 +7,12 @@ Bluetooth LE, or play online over Wi-Fi without a phone.
 
 Status: early development, nothing usable yet.
 
+## Install
+
+`tools/installer/` is a web page (Chrome or Edge) that flashes the firmware to an M5Stack CoreP4X
+over USB and prepares its SD card: Maia-3's weights, the voices, the opening names. See its
+README.
+
 ## Development
 
 Everything except the hardware drivers builds and runs on a PC.
@@ -57,14 +63,16 @@ plays each sound in turn.
 
 ### Maia-3 weights
 
-The human-like engine needs Maia-3 weights, which are not in the repository. Convert them once
-(Python tooling managed by [uv](https://docs.astral.sh/uv/)):
+The human-like engine needs Maia-3 weights, converted to safetensors. The web installer
+(`tools/installer/`) puts them on the card (`engines/maia3/`) with the voices and the opening
+names, from [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3). To
+convert them yourself (Python tooling managed by [uv](https://docs.astral.sh/uv/)):
 
 ```sh
 cd tools/maia3
 uv run python convert.py --model maia3-5m --out ~/.cache/femtochess/maia3-5m.safetensors
 ```
 
-The simulator and the golden tests look for them in `~/.cache/femtochess` (or
-`$FEMTOCHESS_MAIA3_DIR`); without them the simulator plays a provisional engine.
+The simulator looks for them on its card, then in `~/.cache/femtochess` (or
+`$FEMTOCHESS_MAIA3_DIR`, where the golden tests look); without them it plays a provisional engine.
 `cargo run -p femtochess-sim -- --engine maia3-5m --elo 1100` chooses the engine and its level.

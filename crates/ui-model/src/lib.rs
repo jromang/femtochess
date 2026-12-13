@@ -6,6 +6,8 @@
 use std::time::Duration;
 
 use femtochess_core::board::Orientation;
+use femtochess_core::books::Books;
+use femtochess_core::commands::BoardCommand;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::CADENCES;
@@ -13,7 +15,7 @@ use femtochess_core::preferences::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
     Speak,
 };
-use femtochess_core::session::{Effect, Phase, Session};
+use femtochess_core::session::{Effect, NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{
@@ -98,6 +100,11 @@ pub enum Command {
     SetVoiceLanguage(VoiceLanguage),
     SetVoiceGender(VoiceGender),
     SetSpeak(Speak),
+    /// The opening book screen, on the chosen book's page.
+    OpenBooks,
+    BooksPage(usize),
+    /// A book of the page shown.
+    PickBook(usize),
     /// Says a sample move with the voice chosen.
     TryVoice,
 }
@@ -112,6 +119,9 @@ use online::{LichessScreen, OnlineGame};
 
 mod cadence;
 pub use cadence::{ClockTile, ClockView};
+
+mod books;
+pub use books::BooksView;
 
 mod settings;
 use settings::SettingsScreen;
@@ -197,6 +207,10 @@ pub struct Ui {
     clock_mode: Option<usize>,
     /// The voices on the card ("fr-m"…).
     voices: Vec<String>,
+    /// The engines' opening books on the card.
+    books: Books,
+    /// Short news of the screens' own (a book chosen on the board), and since when.
+    notice: Option<(String, Duration)>,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -224,9 +238,46 @@ impl Ui {
             settings: None,
             clock_mode: None,
             voices: Vec::new(),
+            books: Books::default(),
+            notice: None,
             available,
             rng: seed | 1,
         }
+    }
+
+    /// The opening books on the card, as `books.ini` lists them.
+    pub fn set_books(&mut self, books: Books) {
+        self.books = books;
+    }
+
+    pub fn books(&self) -> &Books {
+        &self.books
+    }
+
+    /// The latest notice, while it is fresh.
+    pub fn notice(&self, now: Duration) -> Option<&str> {
+        self.notice
+            .as_ref()
+            .filter(|(_, at)| now.saturating_sub(*at) < NOTE_DURATION)
+            .map(|(text, _)| text.as_str())
+    }
+
+    /// A setting asked on the board ([`Effect::Command`]).
+    pub fn on_board_command(&mut self, command: BoardCommand, now: Duration) -> Applied {
+        let mut applied = Applied::default();
+        match command {
+            BoardCommand::Book(index) => {
+                let Some(book) = self.books.get(index) else {
+                    return applied;
+                };
+                applied.preferences_changed =
+                    self.prefs.book.as_deref() != Some(book.file.as_str());
+                self.prefs.book = Some(book.file.clone());
+                let maia = self.prefs.opponent == Opponent::HumanLike;
+                self.notice = Some((text::book_chosen(&book.name, maia), now));
+            }
+        }
+        applied
     }
 
     pub fn preferences(&self) -> &Preferences {
@@ -511,8 +562,29 @@ impl Ui {
             (Command::OpenSettings, _) => self.settings = Some(SettingsScreen::List),
             (Command::CloseSettings, _) => {
                 self.settings = match self.settings {
-                    Some(SettingsScreen::Sound) => Some(SettingsScreen::List),
+                    Some(SettingsScreen::Sound | SettingsScreen::Books(_)) => {
+                        Some(SettingsScreen::List)
+                    }
                     _ => None,
+                }
+            }
+            (Command::OpenBooks, _) if !self.books.is_empty() => {
+                self.settings = Some(SettingsScreen::Books(books::page_of(
+                    &self.books,
+                    &self.prefs,
+                )));
+            }
+            (Command::BooksPage(page), _) if page < books::pages(&self.books) => {
+                self.settings = Some(SettingsScreen::Books(page));
+            }
+            (Command::PickBook(i), _) => {
+                if let Some(SettingsScreen::Books(page)) = self.settings
+                    && let Some(book) = self.books.get(page * books::PER_PAGE + i)
+                {
+                    applied.preferences_changed =
+                        self.prefs.book.as_deref() != Some(book.file.as_str());
+                    self.prefs.book = Some(book.file.clone());
+                    self.settings = Some(SettingsScreen::List);
                 }
             }
             (Command::OpenSoundSettings, _) => self.settings = Some(SettingsScreen::Sound),
@@ -618,6 +690,7 @@ pub enum View {
     Challenge(ChallengeView),
     Settings(SettingsView),
     Sound(SoundView),
+    Books(BooksView),
     Clock(ClockView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
@@ -858,7 +931,10 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     match ui.settings {
         Some(SettingsScreen::List) => {
-            return View::Settings(settings::list_view(&ui.prefs, &ui.lichess));
+            return View::Settings(settings::list_view(&ui.prefs, &ui.lichess, &ui.books));
+        }
+        Some(SettingsScreen::Books(page)) => {
+            return View::Books(books::books_view(&ui.books, &ui.prefs, page));
         }
         Some(SettingsScreen::Sound) => {
             return View::Sound(settings::sound_view(&ui.prefs, &ui.voices));
@@ -877,7 +953,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if session.phase() == Phase::WaitingForStart {
         return View::SetUp(SetUpView {
             title: text::SET_UP_TITLE.into(),
-            hint: text::SET_UP_HINT.into(),
+            hint: ui.notice(now).unwrap_or(text::SET_UP_HINT).into(),
         });
     }
     if let Some(corrections) = session.corrections() {
@@ -1090,10 +1166,11 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     let detail = match (session.phase(), news) {
         (Phase::Over(end), _) => text::game_end(end, human),
         (_, Some(news)) => news,
-        _ => match session.note(now) {
-            Some(note) => text::note(note),
-            None if session.phase() == Phase::EngineThinking => text::thinking(opponent),
-            None => ui
+        _ => match (ui.notice(now), session.note(now)) {
+            (Some(notice), _) => notice.to_string(),
+            (None, Some(note)) => text::note(note),
+            (None, None) if session.phase() == Phase::EngineThinking => text::thinking(opponent),
+            (None, None) => ui
                 .opening(session)
                 .map(|o| o.name.clone())
                 .unwrap_or_default(),

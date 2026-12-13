@@ -22,6 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
+use femtochess_core::books::{self, Books};
 use femtochess_core::game::GameEnd;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
@@ -33,7 +34,7 @@ use femtochess_core::session::{
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
-use femtochess_engines::polyglot::{Book, WithBook};
+use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_engines::{Engine, Limits};
@@ -41,7 +42,7 @@ use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
 use femtochess_ui_model::{
-    self as ui_model, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
+    self as ui_model, Applied, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
 };
 use slint::ComponentHandle;
 
@@ -84,6 +85,8 @@ struct App {
     last_codes: Option<[PieceCode; 64]>,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
+    /// The engine's opening book (none for Maia, which plays its own openings).
+    book: Option<EngineBook>,
     started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
@@ -110,6 +113,16 @@ impl App {
                     .engine
                     .search(id, position, history, engine_limits(limits)),
                 Effect::CancelSearch => self.engine.cancel(),
+                Effect::Command(command) => {
+                    let applied = self.ui.on_board_command(command, self.now());
+                    if applied.preferences_changed
+                        && let Some(book) = self.book.as_mut()
+                    {
+                        // The book chosen on the board wins over --book from now on.
+                        book.fixed = false;
+                    }
+                    self.applied(applied);
+                }
                 Effect::SendMove(m) => {
                     if let Some(request) = self.ui.send_move(m) {
                         self.lichess.send(request);
@@ -134,6 +147,10 @@ impl App {
 
     /// Writes a game to `games/` on the card; a resumed game overwrites its own file.
     fn save(&mut self, finished: &FinishedGame) {
+        // The scripted demos leave the card as they found it.
+        if self.scripted {
+            return;
+        }
         let now = DateTime::from_unix(
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -189,25 +206,38 @@ impl App {
     fn command(&mut self, command: Command) {
         let now = self.now();
         let applied = self.ui.apply(&mut self.session, command, now);
-        self.run(applied.effects);
-        if applied.preferences_changed
-            && matches!(
-                command,
-                Command::SetVoiceLanguage(_) | Command::SetVoiceGender(_)
-            )
-        {
-            // The voice chosen on the screen wins over --voice from now on.
-            self.voice_override = None;
+        if applied.preferences_changed {
+            // A voice or a book chosen on the screen wins over --voice or --book from now on.
+            match command {
+                Command::SetVoiceLanguage(_) | Command::SetVoiceGender(_) => {
+                    self.voice_override = None;
+                }
+                Command::PickBook(_) => {
+                    if let Some(book) = self.book.as_mut() {
+                        book.fixed = false;
+                    }
+                }
+                _ => {}
+            }
         }
+        self.applied(applied);
+    }
+
+    /// What a command or a board command changed.
+    fn applied(&mut self, applied: Applied) {
+        self.run(applied.effects);
         for request in applied.online {
             self.lichess.send(request);
         }
         if applied.preferences_changed {
             self.apply_preferences();
-            let text = self.ui.preferences().to_toml();
-            match self.files.write(preferences::PATH, text.as_bytes()) {
-                Ok(()) => eprintln!("saved {}", preferences::PATH),
-                Err(e) => eprintln!("could not save {}: {e}", preferences::PATH),
+            // The scripted demos leave the card as they found it.
+            if !self.scripted {
+                let text = self.ui.preferences().to_toml();
+                match self.files.write(preferences::PATH, text.as_bytes()) {
+                    Ok(()) => eprintln!("saved {}", preferences::PATH),
+                    Err(e) => eprintln!("could not save {}: {e}", preferences::PATH),
+                }
             }
         }
         if applied.try_voice {
@@ -231,6 +261,18 @@ impl App {
                     None
                 }
             });
+        }
+        if let Some(book) = self.book.as_mut()
+            && !book.fixed
+            && book.loaded != prefs.book
+        {
+            let opened = prefs.book.as_deref().and_then(|name| {
+                open_book(self.files.open(&format!("{}/{name}", books::DIR)), name)
+            });
+            if let Ok(mut slot) = book.slot.lock() {
+                *slot = opened;
+            }
+            book.loaded = prefs.book.clone();
         }
         if self.maia {
             // The scripted demos must not wait for a human's time.
@@ -456,36 +498,52 @@ fn parse_args() -> Result<Args, String> {
     Ok(parsed)
 }
 
-/// The engine with its opening book, if one is chosen (`--book`, else the preferences).
+/// The book the engine plays from, which the player can change between moves.
+struct EngineBook {
+    slot: SharedBook<Box<dyn ReadSeek>>,
+    /// The file of `books/engine/` in the slot (none for `--book`, or no book).
+    loaded: Option<String>,
+    /// `--book` holds the slot until a book is chosen on the screen or on the board.
+    fixed: bool,
+}
+
+/// A book from its file, if it can be read.
+fn open_book(
+    source: std::io::Result<Box<dyn ReadSeek>>,
+    name: &str,
+) -> Option<Book<Box<dyn ReadSeek>>> {
+    match source.and_then(Book::new) {
+        Ok(book) => {
+            eprintln!("opening book {name}: {} entries", book.len());
+            Some(book)
+        }
+        Err(e) => {
+            eprintln!("opening book {name}: {e}");
+            None
+        }
+    }
+}
+
+/// The engine with its opening book: `--book FILE`, else the preferences' (applied later).
 fn with_book(
     engine: Box<dyn Engine>,
     file: Option<&std::path::Path>,
-    prefs: &Preferences,
-    files: &storage::FolderFiles,
     seed: u64,
-) -> Box<dyn Engine> {
-    let source: Option<Box<dyn ReadSeek>> = match (file, &prefs.book) {
-        (Some(path), _) => std::fs::File::open(path)
-            .map(|f| Box::new(std::io::BufReader::new(f)) as Box<dyn ReadSeek>)
-            .map_err(|e| eprintln!("book {}: {e}", path.display()))
-            .ok(),
-        (None, Some(name)) => files
-            .open(&format!("books/engine/{name}"))
-            .map_err(|e| eprintln!("book {name}: {e}"))
-            .ok(),
-        (None, None) => None,
+) -> (Box<dyn Engine>, EngineBook) {
+    let fixed = file.and_then(|path| {
+        open_book(
+            std::fs::File::open(path)
+                .map(|f| Box::new(std::io::BufReader::new(f)) as Box<dyn ReadSeek>),
+            &path.display().to_string(),
+        )
+    });
+    let book = EngineBook {
+        fixed: fixed.is_some(),
+        slot: Arc::new(Mutex::new(fixed)),
+        loaded: None,
     };
-    match source.map(Book::new) {
-        Some(Ok(book)) => {
-            eprintln!("opening book: {} entries", book.len());
-            Box::new(WithBook::new(engine, book, seed))
-        }
-        Some(Err(e)) => {
-            eprintln!("opening book: {e}");
-            engine
-        }
-        None => engine,
-    }
+    let engine = Box::new(WithBook::shared(engine, book.slot.clone(), seed));
+    (engine, book)
 }
 
 /// The session's limits for the engine.
@@ -675,10 +733,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (engine, opponent_elo) = make_engine(engine.as_deref(), &sd, prefs.elo, seed)?;
     let maia = opponent_elo.is_some();
     // Maia plays its own openings, as a human of its level would; the book is for the others.
-    let engine = if maia {
-        engine
+    let (engine, engine_book) = if maia {
+        (engine, None)
     } else {
-        with_book(engine, book.as_deref(), &prefs, &files, seed)
+        let (engine, book) = with_book(engine, book.as_deref(), seed);
+        (engine, Some(book))
     };
     let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
     let session = Session::new(Settings {
@@ -696,6 +755,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
     ui.set_openings(openings);
+    let books = files
+        .read(books::INI)
+        .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
+        .unwrap_or_default();
+    eprintln!("opening books: {}", books.len());
+    ui.set_books(books);
     // The voices on the card, for the settings.
     let voices: Vec<String> = VOICE_LANGUAGES
         .iter()
@@ -712,6 +777,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         phone,
         last_codes: None,
         maia,
+        book: engine_book,
         level_override,
         scripted: matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_)),
         voice: None,
@@ -787,6 +853,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_settings(on(Command::OpenSettings));
     device.on_close_settings(on(Command::CloseSettings));
     device.on_try_voice(on(Command::TryVoice));
+    {
+        let app = app.clone();
+        device.on_books_page(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::BooksPage(i));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_pick_book(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::PickBook(i));
+            }
+        });
+    }
     {
         // A settings row does what its view says.
         let app = app.clone();

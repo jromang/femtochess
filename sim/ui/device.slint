@@ -117,6 +117,11 @@ export component DeviceWindow inherits Window {
     in property <[ClockRowData]> ck-rows;
     in property <int> ck-columns;
 
+    in property <string> bk-title;
+    in property <[ChoiceData]> bk-pages;
+    in property <[ClockRowData]> bk-rows;
+    in property <int> bk-columns;
+
     in property <string> su-title;
     in property <string> su-turn-label;
     in property <[ChoiceData]> su-turns;
@@ -181,6 +186,8 @@ export component DeviceWindow inherits Window {
     callback set-voice-gender(int);
     callback set-speak(int);
     callback try-voice();
+    callback books-page(int);
+    callback pick-book(int);
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -1685,6 +1692,80 @@ export component DeviceWindow inherits Window {
                     selected: tile.selected;
                     clicked => {
                         root.pick-clock(r * root.ck-columns + c);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+
+    if root.screen == 15: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-settings();
+                        }
+                    }
+                }
+                Text {
+                    text: root.bk-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 64px;
+                spacing: 6px;
+                for page[i] in root.bk-pages: SegmentButton {
+                    text: page.label;
+                    selected: page.selected;
+                    clicked => {
+                        root.books-page(i);
+                    }
+                }
+            }
+            for row[r] in root.bk-rows: HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for tile[c] in row.tiles: Tile {
+                    // Equal columns, whatever the names' lengths.
+                    width: (parent.width - (root.bk-columns - 1) * 8px) / root.bk-columns;
+                    label-size: 28px;
+                    label: tile.label;
+                    sub: tile.sub;
+                    selected: tile.selected;
+                    clicked => {
+                        root.pick-book(r * root.bk-columns + c);
                     }
                 }
             }

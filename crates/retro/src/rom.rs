@@ -8,7 +8,8 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-/// A program FemtoChess knows: its MAME set, the file's name in it, and its hashes.
+/// A ROM file FemtoChess knows: its MAME set, the file's name in it, and its hashes. A set may
+/// have several files, listed in the order the machine reads them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnownRom {
     pub set: &'static str,
@@ -39,8 +40,8 @@ const fn nibble(c: u8) -> u8 {
     }
 }
 
-/// The programs FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 3] = [
+/// The ROM files FemtoChess knows (`tools/installer/roms.json`).
+pub const KNOWN: [KnownRom; 5] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -65,7 +66,38 @@ pub const KNOWN: [KnownRom; 3] = [
         crc32: 0x89c3_d9d2,
         sha256: hex32("0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34"),
     },
+    KnownRom {
+        set: "supercon",
+        name: "Super Constellation 1984",
+        file: "novag_8443",
+        size: 32768,
+        crc32: 0xb853_cf6e,
+        sha256: hex32("ca54965fa7d27f845338b3698ff1fab3e6f979c5fb9d166bc0f793f808cf082a"),
+    },
+    KnownRom {
+        set: "supercon",
+        name: "Super Constellation 1984",
+        file: "novag_8442",
+        size: 32768,
+        crc32: 0xc8f8_2331,
+        sha256: hex32("e46df430cd05ddafaed88d27ff4ea661c09c47fd7fe37a9975aedb60bb7413fd"),
+    },
 ];
+
+/// The files of a set, in the order the machine reads them.
+pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
+    KNOWN.iter().filter(move |k| k.set == set)
+}
+
+/// A machine's ROM from its MAME set (a zip): its files found by their CRC-32, one after the
+/// other; `None` if one is missing.
+pub fn load_set(zip: &[u8], set: &str) -> Option<Vec<u8>> {
+    let mut rom = Vec::new();
+    for file in set_files(set) {
+        rom.extend(from_zip(zip, file.crc32)?);
+    }
+    (!rom.is_empty()).then_some(rom)
+}
 
 /// A file in a zip archive, from its central directory.
 struct Entry<'a> {
@@ -183,7 +215,7 @@ const DEPTH: usize = 4;
 /// The largest zip unpacked from another to be searched.
 const LARGEST_INNER: usize = 64 << 20;
 
-/// The programs of `known` found in `file`: the file itself, or a file of a zip, of a zip in a
+/// The files of `known` found in `file`: the file itself, or a file of a zip, of a zip in a
 /// zip…, each checked by its SHA-256; one copy each.
 pub fn scan<'k>(file: &[u8], known: &'k [KnownRom]) -> Vec<(&'k KnownRom, Vec<u8>)> {
     let mut found = Vec::new();
@@ -204,7 +236,7 @@ fn matches<'k>(bytes: &[u8], known: &'k [KnownRom]) -> Option<&'k KnownRom> {
 /// How deep a folder's folders are searched.
 const FOLDERS: usize = 16;
 
-/// The programs of `known` found in the files of `dir` and its folders (a download, an
+/// The files of `known` found in the files of `dir` and its folders (a download, an
 /// emulator's ROMs): ROM-sized files and zips, each searched as [`scan`] does; one copy each.
 /// Files that cannot be read are passed over.
 pub fn scan_dir<'k>(
@@ -247,9 +279,9 @@ pub fn scan_dir<'k>(
     Ok(found)
 }
 
-/// Keeps the first copy of each program.
+/// Keeps the first copy of each file.
 fn keep<'k>(found: &mut Vec<(&'k KnownRom, Vec<u8>)>, rom: &'k KnownRom, bytes: Vec<u8>) {
-    if !found.iter().any(|(k, _)| k.set == rom.set) {
+    if !found.iter().any(|(k, _)| k == &rom) {
         found.push((rom, bytes));
     }
 }
@@ -285,40 +317,61 @@ fn look<'k>(
     }
 }
 
-/// A MAME set of one file, stored: what goes on the card as `engines/retro/<set>.zip`.
-pub fn set_zip(rom: &KnownRom, bytes: &[u8]) -> Vec<u8> {
-    let name = rom.file.as_bytes();
-    let crc = crc32(bytes);
-    let size = bytes.len() as u32;
-    // The fields shared by the local header and the directory's entry.
-    let mut shared = Vec::new();
-    shared.extend(20u16.to_le_bytes()); // version needed
-    shared.extend(0u16.to_le_bytes()); // flags
-    shared.extend(0u16.to_le_bytes()); // stored
-    shared.extend([0; 4]); // time and date
-    shared.extend(crc.to_le_bytes());
-    shared.extend(size.to_le_bytes());
-    shared.extend(size.to_le_bytes());
-    shared.extend((name.len() as u16).to_le_bytes());
-    shared.extend(0u16.to_le_bytes()); // extra
+/// The sets whose files were all found, each as MAME's set to put on the card as
+/// `engines/retro/<set>.zip`: (set, zip).
+pub fn complete_sets(found: &[(&KnownRom, Vec<u8>)]) -> Vec<(&'static str, Vec<u8>)> {
+    let mut sets: Vec<&'static str> = KNOWN.iter().map(|k| k.set).collect();
+    sets.dedup();
+    sets.into_iter()
+        .filter_map(|set| {
+            let files: Option<Vec<(&KnownRom, &[u8])>> = set_files(set)
+                .map(|k| {
+                    found
+                        .iter()
+                        .find(|(f, _)| *f == k)
+                        .map(|(_, bytes)| (k, bytes.as_slice()))
+                })
+                .collect();
+            Some((set, set_zip(&files?)))
+        })
+        .collect()
+}
+
+/// A MAME set: its files, stored.
+pub fn set_zip(files: &[(&KnownRom, &[u8])]) -> Vec<u8> {
     let mut zip = Vec::new();
-    zip.extend(0x0403_4b50u32.to_le_bytes());
-    zip.extend(&shared);
-    zip.extend(name);
-    zip.extend(bytes);
-    let directory = zip.len() as u32;
     let mut central = Vec::new();
-    central.extend(0x0201_4b50u32.to_le_bytes());
-    central.extend(20u16.to_le_bytes()); // made by
-    central.extend(&shared);
-    central.extend([0; 10]); // comment, disk, attributes
-    central.extend(0u32.to_le_bytes()); // the local header's offset
-    central.extend(name);
+    for &(rom, bytes) in files {
+        let name = rom.file.as_bytes();
+        let size = bytes.len() as u32;
+        // The fields shared by the local header and the directory's entry.
+        let mut shared = Vec::new();
+        shared.extend(20u16.to_le_bytes()); // version needed
+        shared.extend(0u16.to_le_bytes()); // flags
+        shared.extend(0u16.to_le_bytes()); // stored
+        shared.extend([0; 4]); // time and date
+        shared.extend(crc32(bytes).to_le_bytes());
+        shared.extend(size.to_le_bytes());
+        shared.extend(size.to_le_bytes());
+        shared.extend((name.len() as u16).to_le_bytes());
+        shared.extend(0u16.to_le_bytes()); // extra
+        central.extend(0x0201_4b50u32.to_le_bytes());
+        central.extend(20u16.to_le_bytes()); // made by
+        central.extend(&shared);
+        central.extend([0; 10]); // comment, disk, attributes
+        central.extend((zip.len() as u32).to_le_bytes()); // the local header's offset
+        central.extend(name);
+        zip.extend(0x0403_4b50u32.to_le_bytes());
+        zip.extend(&shared);
+        zip.extend(name);
+        zip.extend(bytes);
+    }
+    let directory = zip.len() as u32;
     zip.extend(&central);
     zip.extend(0x0605_4b50u32.to_le_bytes());
     zip.extend([0; 4]);
-    zip.extend(1u16.to_le_bytes());
-    zip.extend(1u16.to_le_bytes());
+    zip.extend((files.len() as u16).to_le_bytes());
+    zip.extend((files.len() as u16).to_le_bytes());
     zip.extend((central.len() as u32).to_le_bytes());
     zip.extend(directory.to_le_bytes());
     zip.extend(0u16.to_le_bytes());
@@ -441,9 +494,37 @@ mod tests {
     #[test]
     fn writes_a_set_the_machines_read() {
         let (rom, known) = fake();
-        let zip = set_zip(&known, &rom);
+        let other: Vec<u8> = rom.iter().map(|b| b ^ 0x55).collect();
+        let second = KnownRom {
+            file: "fake2.bin",
+            crc32: crc32(&other),
+            sha256: Sha256::digest(&other).into(),
+            ..known
+        };
+        let zip = set_zip(&[(&known, &rom), (&second, &other)]);
         assert_eq!(from_zip(&zip, known.crc32), Some(rom.clone()));
-        assert_eq!(scan(&zip, &[known]).len(), 1);
+        assert_eq!(from_zip(&zip, second.crc32), Some(other.clone()));
+        assert_eq!(scan(&zip, &[known, second]).len(), 2);
+    }
+
+    #[test]
+    fn a_set_goes_on_the_card_only_whole() {
+        let low = vec![0x11; 32768];
+        let rows: Vec<&KnownRom> = set_files("supercon").collect();
+        assert_eq!(rows.len(), 2);
+        let found = vec![(rows[0], low.clone())];
+        assert!(complete_sets(&found).is_empty(), "half a set");
+        let high = vec![0x22; 32768];
+        let found = vec![(rows[1], high.clone()), (rows[0], low.clone())];
+        let sets = complete_sets(&found);
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].0, "supercon");
+        // Both files, in the machine's order whatever the order found.
+        let zip = &sets[0].1;
+        assert_eq!(from_zip(zip, crc32(&low)), Some(low));
+        assert_eq!(from_zip(zip, crc32(&high)), Some(high));
+        let names: Vec<&[u8]> = entries(zip).iter().map(|e| e.name).collect();
+        assert_eq!(names, [&b"novag_8443"[..], b"novag_8442"]);
     }
 
     #[test]

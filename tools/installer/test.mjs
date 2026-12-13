@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { crc32, fetchFile, joinTsv, romFile, scanFiles, scanRoms, sha256Hex, zip } from "./installer.js";
+import { crc32, fetchFile, joinTsv, romSets, scanFiles, scanRoms, sha256Hex, zip } from "./installer.js";
 import { deflateRawSync } from "node:zlib";
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -113,7 +113,7 @@ test("finds known ROMs in zips within zips, by their SHA-256", async () => {
   const found = await scanRoms(new Blob([outer]), known);
   assert.equal(found.length, 1);
   assert.deepEqual(found[0].bytes, rom);
-  const file = romFile(found[0]);
+  const [file] = romSets(found, known);
   assert.equal(file.path, "engines/retro/fake.zip");
   assert.equal((await scanRoms(file.bytes, known)).length, 1, "the card's set holds it");
   // Same size and CRC but another SHA-256 in the table: refused.
@@ -123,7 +123,10 @@ test("finds known ROMs in zips within zips, by their SHA-256", async () => {
 
 test("the ROM table lists the machines", () => {
   const table = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
-  assert.deepEqual(table.roms.map((r) => r.set), ["rebel5", "mm4", "mm5"]);
+  assert.deepEqual(
+    [...new Set(table.roms.map((r) => r.set))],
+    ["rebel5", "mm4", "mm5", "supercon"],
+  );
   for (const rom of table.roms) {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);
     assert.match(rom.crc32, /^[0-9a-f]{8}$/);
@@ -151,5 +154,26 @@ test("finds known ROMs in a folder's files, skipping the others", async () => {
   assert.deepEqual(steps.at(-1), [3, 3], "the zips and the ROM-sized file, not the others");
   // One file chosen: searched whatever its name.
   assert.equal((await scanFiles([new File([set], "download")], known)).length, 1);
+});
+
+test("a set of two files goes on the card whole, in the machine's order", async () => {
+  const low = new Uint8Array(32768).fill(0x11);
+  const high = new Uint8Array(32768).fill(0x22);
+  const row = async (file, bytes) => ({
+    set: "two", name: "Two 1984", file, size: bytes.length,
+    crc32: crc32(bytes).toString(16).padStart(8, "0"), sha256: await sha256Hex(bytes),
+  });
+  const known = [await row("low", low), await row("high", high)];
+  const half = await scanFiles([new File([zip([{ path: "low", bytes: low }])], "half.zip")], known);
+  assert.equal(half.length, 1);
+  assert.deepEqual(romSets(half, known), [], "half a set");
+  const both = await scanFiles([
+    new File([zip([{ path: "high", bytes: high }])], "b.zip"),
+    new File([zip([{ path: "low", bytes: low }])], "a.zip"),
+  ], known);
+  const [set] = romSets(both, known);
+  assert.equal(set.path, "engines/retro/two.zip");
+  const again = await scanRoms(set.bytes, known);
+  assert.deepEqual(again.map((f) => f.rom.file), ["low", "high"]);
 });
 

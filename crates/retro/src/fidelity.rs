@@ -1,0 +1,529 @@
+//! Fidelity's The Par Excellence (1986), Dan and Kathe Spracklen's program, on a 65C02. The
+//! hardware follows MAME's driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap,
+//! thanks to Berger and yoyo_chessboard):
+//!
+//! - a Rockwell R65C02 at 5 MHz, 8 KB of RAM, the program's 32 KB ROM at `$8000`;
+//! - an IRQ 600 times a second from a 555 timer, held 15.25 µs;
+//! - a 74259 latch written a bit at a time (`$4000`–`$4007`): its low four bits drive a 7442
+//!   decoder whose outputs 0 to 7 select a file of the board and a column of LEDs, 8 the keys;
+//!   bits 4 and 5, low, light the row of rank LEDs and the row of file LEDs;
+//! - a pressure-sensory board: a pressed square reads as pressed for a moment; the program
+//!   reads the selected file a rank at a time, a low bit 7 for a pressed square;
+//! - eight keys read the same way.
+//!
+//! The ROM is the user's own (`engines/retro/fexcelp.zip` on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use mos6502::cpu::CPU;
+use mos6502::instruction::Mos65C02;
+use mos6502::memory::Bus;
+use shakmaty::{File, Rank, Square};
+
+pub use crate::follow::Halt;
+
+/// The CPU: a Rockwell R65C02.
+type R65C02 = Mos65C02<true, false>;
+
+/// The CPU clock: 5 MHz.
+pub const CLOCK: u64 = 5_000_000;
+/// Cycles between two IRQs: 600 a second.
+const TICK: u64 = CLOCK / 600;
+/// Cycles the IRQ line is held: 15.25 µs.
+const PULSE: u64 = 76;
+/// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
+const PRESSED: u64 = CLOCK / 10;
+
+/// The keys, as MAME's `IN.0` port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Clear,
+    /// Move, Pawn.
+    Move,
+    /// Hint, Knight.
+    Hint,
+    /// Take Back, Bishop.
+    TakeBack,
+    /// Level, Rook.
+    Level,
+    /// Options, Queen.
+    Options,
+    /// Verify, King.
+    Verify,
+    NewGame,
+}
+
+impl Key {
+    fn bit(self) -> u8 {
+        match self {
+            Key::Clear => 0x01,
+            Key::Move => 0x02,
+            Key::Hint => 0x04,
+            Key::TakeBack => 0x08,
+            Key::Level => 0x10,
+            Key::Options => 0x20,
+            Key::Verify => 0x40,
+            Key::NewGame => 0x80,
+        }
+    }
+}
+
+/// Everything the CPU sees: memory and the I/O.
+#[derive(Clone)]
+struct Io {
+    ram: [u8; 0x2000],
+    rom: Arc<[u8]>,
+    /// The 74259 latch.
+    select: u8,
+    /// Keys held down.
+    keys: u8,
+    /// The square pressed now.
+    pressed: Option<Square>,
+    irq: bool,
+    /// The CPU's cycle count at the instruction running.
+    now: u64,
+    /// When the LEDs' on-times were last brought up to date.
+    since: u64,
+    /// Cycles each LED was on since the last look: row × 8 + column.
+    on: [u64; 16],
+}
+
+impl Io {
+    /// The 7442's output: 0 to 7 a file and an LED column, 8 the keys.
+    fn line(&self) -> u8 {
+        self.select & 0x0f
+    }
+
+    /// The latch read a bit at a time: bit 7 low for a pressed square of the selected file at
+    /// rank `offset`, or a held key; bit 6 high (no speech board).
+    fn read(&self, offset: u8) -> u8 {
+        let line = self.line();
+        // Latch bit 7 low with line 0 reads the battery: normal.
+        let d7 = if line == 0 && self.select & 0x80 == 0 {
+            0
+        } else {
+            0x80
+        };
+        let data = match line {
+            0..=7 => self.pressed.map_or(0, |square| {
+                if u32::from(square.file()) == u32::from(line) {
+                    1 << u32::from(square.rank())
+                } else {
+                    0
+                }
+            }),
+            8 => self.keys,
+            _ => 0,
+        };
+        let bit7 = if (data >> offset) & 1 != 0 { 0 } else { d7 };
+        bit7 | 0x40 | 0x3f
+    }
+
+    /// Adds the time since the last change to the LEDs that were on.
+    fn settle(&mut self) {
+        let elapsed = self.now.saturating_sub(self.since);
+        self.since = self.now;
+        let column = usize::from(self.line());
+        if elapsed == 0 || column > 7 {
+            return;
+        }
+        for row in 0..2 {
+            if self.select & (0x10 << row) == 0 {
+                self.on[row * 8 + column] += elapsed;
+            }
+        }
+    }
+}
+
+impl Bus for Io {
+    fn get_byte(&mut self, address: u16) -> u8 {
+        match address {
+            0x0000..=0x3fff => self.ram[usize::from(address & 0x1fff)],
+            0x4000..=0x7fff => self.read((address & 7) as u8),
+            _ => self
+                .rom
+                .get(usize::from(address - 0x8000))
+                .copied()
+                .unwrap_or(0xff),
+        }
+    }
+
+    fn set_byte(&mut self, address: u16, value: u8) {
+        match address {
+            0x0000..=0x3fff => self.ram[usize::from(address & 0x1fff)] = value,
+            0x4000..=0x7fff => {
+                self.settle();
+                let bit = 1 << (address & 7);
+                if value & 1 != 0 {
+                    self.select |= bit;
+                } else {
+                    self.select &= !bit;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn nmi_pending(&mut self) -> bool {
+        false
+    }
+
+    fn irq_pending(&mut self) -> bool {
+        self.irq
+    }
+}
+
+/// The LEDs over a look: the share of the time each was on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leds {
+    duty: [f32; 16],
+}
+
+/// An LED on for this share of a look is lit: a steady LED is on an eighth of the time (eight
+/// columns share it); one that flashes (the d-file's, for White to move) is on less, and is not
+/// read, as in Ronco's interface.
+const LIT: f32 = 0.08;
+
+impl Leds {
+    /// The share of the look the LED of `row` (0 the ranks, 1 the files) and `column` was on.
+    pub fn duty(&self, row: usize, column: usize) -> f32 {
+        self.duty[row * 8 + column]
+    }
+
+    fn lit(&self, row: usize, column: usize) -> bool {
+        self.duty(row, column) > LIT
+    }
+
+    /// The rank LEDs lit, as a byte: bit 0 for the first rank.
+    pub fn rank_bits(&self) -> u8 {
+        (0..8)
+            .filter(|&c| self.lit(0, c))
+            .fold(0, |bits, c| bits | 1 << c)
+    }
+
+    /// The square shown: one rank and one file lit.
+    pub fn square(&self) -> Option<Square> {
+        let ranks: Vec<usize> = (0..8).filter(|&c| self.lit(0, c)).collect();
+        let files: Vec<usize> = (0..8).filter(|&c| self.lit(1, c)).collect();
+        match (ranks.as_slice(), files.as_slice()) {
+            ([rank], [file]) => Some(Square::from_coords(
+                File::new(*file as u32),
+                Rank::new(*rank as u32),
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// A Par Excellence, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    cpu: CPU<Io, R65C02>,
+    next_tick: u64,
+    irq_until: u64,
+    pressed_until: u64,
+    /// When the LEDs were last looked at.
+    looked: u64,
+}
+
+impl std::fmt::Debug for Machine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Machine")
+            .field("seconds", &self.seconds())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Machine {
+    /// The machine switched on, from its program's 32 KB ROM.
+    pub fn new(rom: &[u8]) -> Machine {
+        let io = Io {
+            ram: [0; 0x2000],
+            rom: Arc::from(rom),
+            select: 0,
+            keys: 0,
+            pressed: None,
+            irq: false,
+            now: 0,
+            since: 0,
+            on: [0; 16],
+        };
+        let mut cpu = CPU::new(io, R65C02::default());
+        cpu.reset();
+        Machine {
+            cpu,
+            next_tick: TICK,
+            irq_until: 0,
+            pressed_until: 0,
+            looked: 0,
+        }
+    }
+
+    /// The machine's time since it was switched on.
+    pub fn seconds(&self) -> f64 {
+        self.cpu.cycles as f64 / CLOCK as f64
+    }
+
+    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
+    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.cpu.cycles + (seconds * CLOCK as f64) as u64;
+        let mut count = 0u32;
+        while self.cpu.cycles < end {
+            let now = self.cpu.cycles;
+            if now >= self.next_tick {
+                self.irq_until = self.next_tick + PULSE;
+                self.next_tick += TICK;
+            }
+            let io = &mut self.cpu.memory;
+            io.now = now;
+            io.irq = now < self.irq_until;
+            if io.pressed.is_some() && now >= self.pressed_until {
+                io.pressed = None;
+            }
+            if !self.cpu.single_step() {
+                return Err(Halt::Crashed);
+            }
+            count = count.wrapping_add(1);
+            if count.is_multiple_of(50_000) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.cpu.memory.keys |= key.bit();
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.cpu.memory.keys &= !key.bit();
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses a piece down on `square`, then waits for the rest of `seconds`.
+    pub fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.cpu.memory.pressed = Some(square);
+        self.pressed_until = self.cpu.cycles + PRESSED;
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look.
+    pub fn leds(&mut self) -> Leds {
+        let io = &mut self.cpu.memory;
+        io.now = self.cpu.cycles;
+        io.settle();
+        let span = (self.cpu.cycles - self.looked).max(1) as f32;
+        self.looked = self.cpu.cycles;
+        let on = std::mem::take(&mut io.on);
+        Leds {
+            duty: on.map(|t| t as f32 / span),
+        }
+    }
+}
+
+// ---- The machine as an engine ----
+
+use femtochess_engines::{Engine, Limits, SearchResult};
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Follower, Hands};
+use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+
+/// The level the machine starts at.
+const FIRST_LEVEL: u8 = 6;
+/// The rank LEDs of levels 1 to 12, shown after Level.
+const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
+
+impl Machine {
+    /// Sets the level: Level shows the current one on the rank LEDs; Level again until it is
+    /// `level`, then Clear (Ronco's interface).
+    fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if level == FIRST_LEVEL {
+            return Ok(());
+        }
+        let shown = |m: &mut Machine| -> Result<Option<u8>, Halt> {
+            m.leds();
+            m.run(LOOK, stop)?;
+            let bits = m.leds().rank_bits();
+            Ok(LEVEL_LEDS
+                .iter()
+                .position(|&b| b == bits)
+                .map(|i| i as u8 + 1))
+        };
+        self.press(Key::Level, 0.5, stop)?;
+        for _ in 0..12 {
+            if shown(self)? == Some(level) {
+                break;
+            }
+            self.press(Key::Level, 0.5, stop)?;
+        }
+        self.press(Key::Clear, 0.5, stop)
+    }
+}
+
+impl PressureBoard for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Level,
+            Role::Bishop => Key::TakeBack,
+            Role::Knight => Key::Hint,
+            _ => Key::Options,
+        };
+        self.press(key, FINGER, stop)
+    }
+
+    /// The machine does not show its promotion: a queen (as in Ronco's interface).
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.leds().square(), None)
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        pressure::play(self, position, m, stop)
+    }
+
+    /// Move: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Move, FINGER, stop)
+    }
+
+    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+        pressure::answer(self, position, stop)
+    }
+}
+
+/// The machine switched on and set to `level`.
+fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
+    let mut m = fresh.clone();
+    m.run(1.0, stop)?;
+    m.set_level(level, stop)?;
+    Ok(m)
+}
+
+/// A Par Excellence playing the side to move, kept in step with the game.
+#[derive(Clone, Debug)]
+pub struct ParExcellence {
+    fresh: Machine,
+    level: u8,
+    follower: Follower<Machine>,
+}
+
+impl ParExcellence {
+    pub const NAME: &str = "Par Excellence 1986";
+
+    /// The machine from its program's 32 KB ROM, at `level` (1 to 12; 6, the one it starts
+    /// at, plays 5 s a move).
+    pub fn new(rom: &[u8], level: u8) -> ParExcellence {
+        ParExcellence {
+            fresh: Machine::new(rom),
+            level: level.clamp(1, 12),
+            follower: Follower::default(),
+        }
+    }
+
+    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
+    /// the game or was stopped.
+    pub fn find(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        let (fresh, level) = (&self.fresh, self.level);
+        self.follower
+            .find(|| switched_on(fresh, level, stop), position, history, stop)
+    }
+}
+
+impl Engine for ParExcellence {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+
+    fn set_option(&mut self, name: &str, value: &str) {
+        if !name.eq_ignore_ascii_case("level") {
+            return;
+        }
+        if let Ok(level) = value.trim().parse::<u8>()
+            && (1..=12).contains(&level)
+            && level != self.level
+        {
+            self.level = level;
+            self.follower.clear();
+        }
+    }
+
+    fn new_game(&mut self) {
+        self.follower.clear();
+    }
+
+    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
+        let stop = || limits.stop.is_stopped();
+        let best = self.find(position, history, &stop)?;
+        Some(SearchResult {
+            best,
+            ponder: None,
+            score: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The user's ROM: `$FEMTOCHESS_ROMS/fexcelp.zip`, else the simulator's card.
+    fn rom() -> Option<Vec<u8>> {
+        let dir = std::env::var_os("FEMTOCHESS_ROMS")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| {
+                    std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
+                })
+            })?;
+        crate::rom::load_set(&std::fs::read(dir.join("fexcelp.zip")).ok()?, "fexcelp")
+    }
+
+    #[test]
+    fn sets_its_level() {
+        let Some(rom) = rom() else {
+            eprintln!("no ROM for the Par Excellence: skipped");
+            return;
+        };
+        let never = || false;
+        for level in [1, 8, 11] {
+            let mut m = switched_on(&Machine::new(&rom), level, &never).expect("runs");
+            m.press(Key::Level, 0.5, &never).expect("runs");
+            m.leds();
+            m.run(LOOK, &never).expect("runs");
+            assert_eq!(
+                m.leds().rank_bits(),
+                LEVEL_LEDS[usize::from(level - 1)],
+                "level {level}"
+            );
+        }
+    }
+}

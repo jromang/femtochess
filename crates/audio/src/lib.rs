@@ -4,11 +4,12 @@
 //! - [`synth::render`]: the sounds themselves, synthesised in code (16-bit mono at any rate):
 //!   no sample files to ship and no licence to check. Render each cue once at start-up.
 //!
-//! Spoken announcements (phase 3) will build on the same announcements.
+//! - [`voice`]: the moves said aloud, from the clips of a voice on the card.
 
 use femtochess_core::session::Announcement;
 
 pub mod synth;
+pub mod voice;
 
 /// A short sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +98,7 @@ mod tests {
             .expect("legal");
         Announcement::Moved(PlayedMove {
             m,
+            before: pos.clone(),
             san: SanPlus::from_move(pos, m),
             by_engine: false,
             capture,

@@ -84,7 +84,8 @@ plays each sound in turn.
 ### Vintage opponents
 
 The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its
-name goes to the next one available, and − and + choose its level, shown with its pace on the
+name goes to the next one (a machine whose ROM is not on the card is greyed, saying how to add
+it), and − and + choose its level, shown with its pace on the
 original machine ("Level 3 · 20 s a move"; the Mephisto machines' levels follow Randy's
 catalogue for PicoChess). `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` starts
 with it.

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/femtochess-white.svg">
+    <img src="docs/logo/femtochess.svg" width="128" height="128" alt="FemtoChess: a chessboard on a chip">
+  </picture>
+</p>
+
 # FemtoChess
 
 A small standalone chess computer for USB electronic chessboards, running on an ESP32-P4 microcontroller.

@@ -17,7 +17,10 @@ pub fn vintage_level(n: u8, pace: femtochess_core::preferences::Pace) -> String 
         Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
         Pace::Move(s) => format!("{} min a move", s / 60),
         Pace::Game(m) => format!("{m} min a game"),
-        Pace::Moves(moves, hours) => format!("{moves} moves in {hours} h"),
+        Pace::Moves(moves, minutes) if minutes % 60 == 0 => {
+            format!("{moves} moves in {} h", minutes / 60)
+        }
+        Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
     };
     format!("Level {n} · {pace}")
 }
@@ -41,6 +44,10 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
         "mm5" => (
             "MM V 1990",
             "Ed Schröder's program for the Mephisto modular board, from your ROM",
+        ),
+        "supercon" => (
+            "Super Constellation 1984",
+            "David Kittinger's tactical program for Novag's pressure board, from your ROM",
         ),
         _ => (
             "Turochamp 1948",

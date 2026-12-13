@@ -1708,6 +1708,12 @@ mod tests {
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
             panic!("new game")
         };
+        assert_eq!(v.program, "‹ Super Constellation 1984 ›");
+        assert!(v.program_missing);
+        ui.apply(&mut s, Command::NextVintage, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
         assert_eq!(v.program, "‹ Turochamp 1948 ›", "round again");
     }
 

@@ -90,6 +90,7 @@
   #rom-link { flex: 1; min-width: 12em; font: inherit; padding: 12px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--ground); color: var(--text); }
   #roms-found { list-style: none; padding: 0; margin: 12px 0 0; color: var(--green); }
+  #roms-found .missing { color: var(--coral); }
   #rom-log.done { color: var(--green); }
   #rom-log.error { color: var(--coral); }
   footer { color: var(--muted); font-size: 14px; }
@@ -134,7 +135,8 @@
     <ul id="items"></ul>
     <h3>Your vintage machines (optional)</h3>
     <p class="muted">Rebel 5.0, MM IV and MM V, Ed Schröder's programs for the Mephisto modular
-      board, need their ROM, which FemtoChess cannot give you. Choose a file or a folder you have
+      board, and David Kittinger's Super Constellation need their ROMs, which FemtoChess cannot
+      give you. Choose a file or a folder you have
       (a download, an emulator's ROMs), or paste a link to a file: a MAME set, a collection of
       sets, even zips within zips. FemtoChess keeps only the programs it knows, checked by their
       SHA-256, and puts them on the card with the rest.</p>
@@ -163,7 +165,7 @@
       <a href="https://github.com/jromang/rookstudio">rookstudio</a>, made with Qwen3-TTS. Opening
       names from <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, opening books from
       <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>. FemtoChess is not affiliated with the
-      owners of the Mephisto name. Flashing by
+      owners of the Mephisto and Novag names. Flashing by
       <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.</p>
   </footer>
 </main>

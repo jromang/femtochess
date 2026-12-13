@@ -1,10 +1,12 @@
 //! The moves said aloud: which clips of a voice say a move or a game's end, and the voice's
 //! sound read clip by clip from the card.
 //!
-//! A voice (a "pack") is one 16-bit mono WAV file holding every clip end to end, and a JSON
-//! index of each clip's start and end in milliseconds: `voices/<lang>-<voice>.wav` and `.json`
-//! on the card (`en-m`: English, a man's voice). They come from rookstudio's voices
-//! (`tools/voices/import.sh`), and the rules of what is said are rookstudio's:
+//! A voice (a "pack") is rookstudio's: one Ogg Opus stream (mono, 24 kbit/s) holding every clip
+//! end to end, 120 ms apart, and a JSON index of each clip's start and end in milliseconds:
+//! `voices/<lang>-<voice>.opus` and `.json` on the card (`en-m`: English, a man's voice), about
+//! 430 KB each. A sentence decodes only its clips, from the Ogg page before each (with 80 ms of
+//! pre-roll), with `opus-pure` (pure Rust): no voice is ever decoded whole. The rules of what is
+//! said are rookstudio's too:
 //!
 //! - a piece: `piece.N`, its file and/or rank when the SAN needs them to tell it from another,
 //!   `takes` for a capture, its square;
@@ -28,7 +30,7 @@ pub const DIR: &str = "voices";
 
 /// The files of a voice named like `en-m`: its sound and its index.
 pub fn paths(name: &str) -> (String, String) {
-    (format!("{DIR}/{name}.wav"), format!("{DIR}/{name}.json"))
+    (format!("{DIR}/{name}.opus"), format!("{DIR}/{name}.json"))
 }
 
 fn square(sq: Square) -> String {
@@ -193,71 +195,119 @@ fn invalid(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
-/// A voice: its index, and its sound read clip by clip.
-#[derive(Debug)]
+/// Decoded before a clip, so that the decoder has settled when the clip starts (RFC 7845
+/// §4.6 asks for 80 ms; the clips are 120 ms apart, in silence).
+const PREROLL_48K: u64 = PREROLL_MS * 48;
+const PREROLL_MS: u64 = 80;
+
+/// The rates an Opus decoder gives directly.
+const OPUS_RATES: [u32; 5] = [8_000, 12_000, 16_000, 24_000, 48_000];
+
+/// An Ogg page of audio: where it is, and the position (48 kHz samples, pre-skip included)
+/// of its first packet.
+#[derive(Clone, Copy, Debug)]
+struct Page {
+    offset: u64,
+    starts_at: u64,
+    /// Its first packet began on the page before.
+    continued: bool,
+}
+
+/// A voice: its index, and its sound (an Ogg Opus stream), decoded clip by clip.
 pub struct Pack<R> {
     source: R,
     index: Index,
-    rate: u32,
-    data_start: u64,
-    /// Samples in the sound.
-    samples: u64,
+    pre_skip: u64,
+    pages: Vec<Page>,
+    decoder: Option<(u32, opus_pure::OpusDecoder)>,
+}
+
+impl<R> std::fmt::Debug for Pack<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pack")
+            .field("language", &self.index.language)
+            .field("voice", &self.index.voice)
+            .field("pages", &self.pages.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// An Ogg page's header: its type flags, granule position, and segment table.
+fn read_page_header<R: Read>(source: &mut R) -> io::Result<Option<(u8, i64, Vec<u8>)>> {
+    let mut header = [0u8; 27];
+    match source.read_exact(&mut header) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    if &header[..4] != b"OggS" {
+        return Err(invalid("the voice's sound is not an Ogg stream"));
+    }
+    let mut granule = [0u8; 8];
+    granule.copy_from_slice(&header[6..14]);
+    let mut segments = vec![0u8; usize::from(header[26])];
+    source.read_exact(&mut segments)?;
+    Ok(Some((header[5], i64::from_le_bytes(granule), segments)))
 }
 
 impl<R: Read + Seek> Pack<R> {
-    /// Opens a voice from its sound (a 16-bit mono PCM WAV file) and its index's text.
+    /// Opens a voice from its sound (Ogg Opus, mono) and its index's text: reads the Opus
+    /// header and the pages' positions (a few kilobytes), not the sound.
     pub fn open(mut source: R, index: &str) -> io::Result<Pack<R>> {
         let index: Index =
             serde_json::from_str(index).map_err(|e| invalid(&format!("the voice's index: {e}")))?;
         if index.version != 1 {
             return Err(invalid("the voice's index is not of version 1"));
         }
-        let mut riff = [0u8; 12];
-        source.read_exact(&mut riff)?;
-        if &riff[..4] != b"RIFF" || &riff[8..] != b"WAVE" {
-            return Err(invalid("the voice's sound is not a WAV file"));
-        }
-        let mut rate = None;
+        source.seek(SeekFrom::Start(0))?;
+        let mut pages = Vec::new();
+        let (mut pre_skip, mut header_pages, mut last_granule) = (None, 0, 0u64);
         loop {
-            let mut header = [0u8; 8];
-            source.read_exact(&mut header)?;
-            let size = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
-            match &header[..4] {
-                b"fmt " => {
-                    let mut fmt = vec![0u8; size as usize];
-                    source.read_exact(&mut fmt)?;
-                    let word = |i: usize| u16::from_le_bytes([fmt[i], fmt[i + 1]]);
-                    if fmt.len() < 16 || word(0) != 1 || word(2) != 1 || word(14) != 16 {
-                        return Err(invalid("the voice's sound is not 16-bit mono PCM"));
-                    }
-                    rate = Some(u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]));
+            let offset = source.stream_position()?;
+            let Some((flags, granule, segments)) = read_page_header(&mut source)? else {
+                break;
+            };
+            let body: u64 = segments.iter().map(|&s| u64::from(s)).sum();
+            if pre_skip.is_none() {
+                // The first page holds OpusHead.
+                let mut head = vec![0u8; body as usize];
+                source.read_exact(&mut head)?;
+                if head.len() < 19 || &head[..8] != b"OpusHead" || head[9] != 1 {
+                    return Err(invalid("the voice's sound is not mono Opus"));
                 }
-                b"data" => {
-                    let rate = rate.ok_or_else(|| invalid("the voice's sound has no format"))?;
-                    let data_start = source.stream_position()?;
-                    return Ok(Pack {
-                        source,
-                        index,
-                        rate,
-                        data_start,
-                        samples: u64::from(size) / 2,
-                    });
-                }
-                // Other chunks (LIST…), padded to an even size.
-                _ => {
-                    source.seek(SeekFrom::Current(i64::from(size + (size & 1))))?;
+                pre_skip = Some(u64::from(u16::from_le_bytes([head[10], head[11]])));
+                header_pages = 1;
+                continue;
+            }
+            source.seek(SeekFrom::Current(body as i64))?;
+            // OpusTags fills the pages up to the first with a granule position.
+            if pages.is_empty() && granule <= 0 && header_pages > 0 {
+                header_pages += 1;
+                if granule == 0 {
+                    continue;
                 }
             }
+            pages.push(Page {
+                offset,
+                starts_at: last_granule,
+                continued: flags & 1 != 0,
+            });
+            if granule > 0 {
+                last_granule = granule as u64;
+            }
         }
+        let pre_skip = pre_skip.ok_or_else(|| invalid("the voice's sound is empty"))?;
+        Ok(Pack {
+            source,
+            index,
+            pre_skip,
+            pages,
+            decoder: None,
+        })
     }
 
     pub fn index(&self) -> &Index {
         &self.index
-    }
-
-    /// The sound's own rate.
-    pub fn rate(&self) -> u32 {
-        self.rate
     }
 
     /// The sentence of `ids`, at `rate`; `None` if the voice lacks one of the clips.
@@ -267,24 +317,86 @@ impl<R: Read + Seek> Pack<R> {
             let Some(&(start, end)) = self.index.clips.get(id) else {
                 return Ok(None);
             };
-            let at = |ms: u32| (u64::from(ms) * u64::from(self.rate) / 1000).min(self.samples);
-            let (first, last) = (at(start), at(end));
-            if last <= first {
+            if end <= start {
                 return Ok(None);
             }
-            let mut bytes = vec![0u8; ((last - first) * 2) as usize];
-            self.source
-                .seek(SeekFrom::Start(self.data_start + first * 2))?;
-            self.source.read_exact(&mut bytes)?;
-            out.extend(
-                bytes
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|b| i16::from_le_bytes(*b)),
-            );
+            out.extend(self.clip(start, end, rate)?);
         }
-        Ok(Some(resample(&out, self.rate, rate)))
+        Ok(Some(out))
+    }
+
+    /// The sound from `start_ms` to `end_ms`, at `rate`.
+    fn clip(&mut self, start_ms: u32, end_ms: u32, rate: u32) -> io::Result<Vec<i16>> {
+        // The decoder's own rate: the speaker's when Opus gives it, else 48 kHz, resampled.
+        let decode_rate = if OPUS_RATES.contains(&rate) {
+            rate
+        } else {
+            48_000
+        };
+        let opus = |e: opus_pure::Error| invalid(&format!("the voice's sound: {e}"));
+        if self.decoder.as_ref().is_none_or(|(r, _)| *r != decode_rate) {
+            let decoder = opus_pure::OpusDecoder::new(decode_rate as i32, 1).map_err(opus)?;
+            self.decoder = Some((decode_rate, decoder));
+        }
+        let Some((_, decoder)) = self.decoder.as_mut() else {
+            return Ok(Vec::new());
+        };
+        decoder.reset_state().map_err(opus)?;
+
+        // Positions in 48 kHz samples, as the granule positions count them.
+        let start = u64::from(start_ms) * 48 + self.pre_skip;
+        let end = u64::from(end_ms) * 48 + self.pre_skip;
+        let from = start.saturating_sub(PREROLL_48K);
+        let Some(first) = self
+            .pages
+            .iter()
+            .rposition(|p| p.starts_at <= from && !p.continued)
+        else {
+            return Ok(Vec::new());
+        };
+        let per_sample = 48_000 / u64::from(decode_rate);
+        let mut position = self.pages[first].starts_at;
+        let mut out = Vec::new();
+        let mut pcm = vec![0i16; 5760];
+        let mut packet = Vec::new();
+        self.source
+            .seek(SeekFrom::Start(self.pages[first].offset))?;
+        'pages: while position < end {
+            let Some((_, _, segments)) = read_page_header(&mut self.source)? else {
+                break;
+            };
+            for &size in &segments {
+                let at = packet.len();
+                packet.resize(at + usize::from(size), 0);
+                self.source.read_exact(&mut packet[at..])?;
+                if size == 255 {
+                    continue;
+                }
+                // Before the pre-roll, a packet is only counted, not decoded.
+                let length = opus_pure::packet::samples_48k(&packet).map_err(opus)? as u64;
+                if position + length <= from {
+                    position += length;
+                    packet.clear();
+                    continue;
+                }
+                let n = decoder.decode_s16(&packet, 5760, &mut pcm).map_err(opus)?;
+                packet.clear();
+                for &sample in &pcm[..n] {
+                    if position >= start && position < end {
+                        out.push(sample);
+                    }
+                    position += per_sample;
+                }
+                if position >= end {
+                    break 'pages;
+                }
+            }
+        }
+        Ok(if decode_rate == rate {
+            out
+        } else {
+            resample(&out, decode_rate, rate)
+        })
     }
 }
 
@@ -396,49 +508,91 @@ mod tests {
         }
     }
 
-    /// A WAV file of `samples` at `rate`, with a chunk to skip before the data.
-    fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
-        let mut out = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-        out.extend(16u32.to_le_bytes());
-        out.extend(1u16.to_le_bytes());
-        out.extend(1u16.to_le_bytes());
-        out.extend(rate.to_le_bytes());
-        out.extend((rate * 2).to_le_bytes());
-        out.extend(2u16.to_le_bytes());
-        out.extend(16u16.to_le_bytes());
-        out.extend(b"LIST");
-        out.extend(3u32.to_le_bytes());
-        out.extend(b"abc\0");
-        out.extend(b"data");
-        out.extend(((samples.len() * 2) as u32).to_le_bytes());
-        for s in samples {
-            out.extend(s.to_le_bytes());
+    /// An Ogg Opus voice of three tones, 120 ms of silence apart, on small pages, and its
+    /// index; the whole stream decoded at 24 kHz as the reference.
+    fn tones() -> (Vec<u8>, String, Vec<i16>) {
+        use opus_pure::{Application, OggOpusReader, OggOpusWriter, OpusEncoder, OpusHead, Trim};
+        let rate = 24_000usize;
+        let mut pcm = Vec::new();
+        let mut clips = Vec::new();
+        for (i, (hz, ms)) in [(440.0f32, 300usize), (880.0, 400), (660.0, 250)]
+            .iter()
+            .enumerate()
+        {
+            let start = pcm.len() * 1000 / rate;
+            pcm.extend(
+                (0..rate * ms / 1000).map(|n| {
+                    0.4 * (2.0 * std::f32::consts::PI * hz * n as f32 / rate as f32).sin()
+                }),
+            );
+            clips.push(format!(
+                r#""clip{i}":[{start},{}]"#,
+                pcm.len() * 1000 / rate
+            ));
+            pcm.extend(std::iter::repeat_n(0.0, rate * 120 / 1000));
         }
-        out
+        let frame = rate / 50;
+        pcm.resize(pcm.len().div_ceil(frame) * frame, 0.0);
+        let mut encoder = OpusEncoder::new(rate as i32, 1, Application::Audio).expect("encoder");
+        encoder.bitrate_bps = 24_000;
+        let head = OpusHead::for_encoder(&encoder, rate as u32);
+        let mut writer = OggOpusWriter::new(Vec::new(), head).expect("writer");
+        writer.set_page_target(300);
+        let mut packet = vec![0u8; opus_pure::MAX_PACKET_BYTES];
+        for block in pcm.chunks_exact(frame) {
+            let n = encoder.encode(block, frame, &mut packet).expect("encode");
+            writer.write_packet(&packet[..n]).expect("write");
+        }
+        let file = writer.finish().expect("finish");
+        let index = format!(
+            r#"{{"version":1,"language":"xx","voice":"m","checked":false,"gap_ms":120,"clips":{{{}}}}}"#,
+            clips.join(",")
+        );
+        let mut reader = OggOpusReader::new(Cursor::new(&file)).expect("reader");
+        let mut decoder = reader.head().decoder(rate as i32).expect("decoder");
+        let mut trim = Trim::new(reader.head(), rate as i32, 1).expect("trim");
+        let mut whole = Vec::new();
+        let mut buf = vec![0i16; 5760];
+        while let Some(p) = reader.read_packet().expect("packet") {
+            let n = decoder.decode_s16(&p.data, 5760, &mut buf).expect("decode");
+            whole.extend_from_slice(trim.keep(&p, &buf[..n]));
+        }
+        (file, index, whole)
     }
 
     #[test]
-    fn reads_a_sentence_from_the_sound() {
-        // 1000 Hz: a millisecond is a sample.
-        let samples: Vec<i16> = (0..100).collect();
-        let index = r#"{"version":1,"language":"en","voice":"m","checked":true,"gap_ms":120,
-            "clips":{"piece.N":[10,13],"sq.f3.end":[50,52]}}"#;
-        let mut pack = Pack::open(Cursor::new(wav(&samples, 1000)), index).expect("pack");
-        assert_eq!(pack.rate(), 1000);
-        let ids = ["piece.N".to_string(), "sq.f3.end".to_string()];
+    fn decodes_clips_as_the_whole_stream_does() {
+        let (file, index, whole) = tones();
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
+        assert!(pack.pages.len() > 5, "{} pages", pack.pages.len());
+        for i in 0..3 {
+            let id = format!("clip{i}");
+            let (start, end) = pack.index().clips[&id];
+            let clip = pack
+                .sentence(std::slice::from_ref(&id), 24_000)
+                .expect("read")
+                .expect("said");
+            let expected = &whole[start as usize * 24..end as usize * 24];
+            assert_eq!(clip.len(), expected.len(), "{id}");
+            let (mut signal, mut noise) = (0f64, 0f64);
+            for (a, b) in expected.iter().zip(&clip) {
+                signal += f64::from(*a).powi(2);
+                noise += (f64::from(*a) - f64::from(*b)).powi(2);
+            }
+            let snr = 10.0 * (signal / noise.max(1.0)).log10();
+            assert!(snr > 40.0, "{id}: {snr:.1} dB");
+        }
+        // At 48 kHz, decoded directly; at 44.1 kHz, resampled.
+        let ids = ["clip1".to_string()];
+        let at_48 = pack.sentence(&ids, 48_000).expect("read").expect("said");
+        assert_eq!(at_48.len(), 400 * 48);
+        let at_44 = pack.sentence(&ids, 44_100).expect("read").expect("said");
+        assert!((at_44.len() as i64 - 400 * 441 / 10).abs() <= 2);
         assert_eq!(
-            pack.sentence(&ids, 1000).expect("read"),
-            Some(vec![10, 11, 12, 50, 51])
-        );
-        assert_eq!(
-            pack.sentence(&ids, 2000).expect("read").map(|s| s.len()),
-            Some(10)
-        );
-        assert_eq!(
-            pack.sentence(&["check".to_string()], 1000).expect("read"),
+            pack.sentence(&["check".to_string()], 24_000).expect("read"),
             None
         );
-        assert!(Pack::open(Cursor::new(b"RIFF....AVI ".to_vec()), index).is_err());
+        assert!(Pack::open(Cursor::new(b"RIFF....WAVE".to_vec()), &index).is_err());
     }
 
     #[test]

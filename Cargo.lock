@@ -1442,6 +1442,7 @@ name = "femtochess-audio"
 version = "0.1.0"
 dependencies = [
  "femtochess-core",
+ "opus-pure",
  "serde",
  "serde_json",
 ]
@@ -3668,6 +3669,12 @@ dependencies = [
  "critical-section",
  "portable-atomic",
 ]
+
+[[package]]
+name = "opus-pure"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
 
 [[package]]
 name = "orbclient"

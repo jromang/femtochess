@@ -35,6 +35,7 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 getrandom = "0.4"
 qrcodegen = "1.8"
+opus-pure = "0.2.6"
 ureq = "3.6"
 
 [workspace.lints.rust]
@@ -49,4 +50,8 @@ unwrap_used = "warn"
 opt-level = 3
 
 [profile.dev.package.femtochess-maia3]
+opt-level = 3
+
+# The voices are decoded clip by clip: fast enough in tests only when optimised.
+[profile.dev.package.opus-pure]
 opt-level = 3

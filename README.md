@@ -44,7 +44,13 @@ The game screen and the PGN name the opening (ECO code and name), from the CC0 l
 lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
 card as `books/openings.tsv`.
 
-Sounds are synthesised in code (`crates/audio`). By default only what needs attention is heard
+Sounds are synthesised in code (`crates/audio`).
+
+The moves are said aloud by the voices of [rookstudio](https://github.com/jromang/fastchess-gui)
+(made with Qwen3-TTS, Apache-2.0): `tools/voices/import.sh ~/repos/rookstudio ~/.local/share/femtochess/sd`
+copies them to the card as they are (`voices/en-m.opus` and its index, about 430 KB a voice), and
+each sentence decodes only its clips (pure-Rust `opus-pure`); `--voice fr-m` picks one, and
+`cargo run -p femtochess-sim --bin femtochess-sounds -- --say fr-m` lets you hear it. By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.

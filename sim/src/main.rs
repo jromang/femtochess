@@ -20,13 +20,14 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::game::GameEnd;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
-use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel};
+use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel, Speak};
 use femtochess_core::reader::{self, BoardEvent};
-use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
+use femtochess_core::session::{Announcement, Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
@@ -66,6 +67,10 @@ struct App {
     level: Level,
     /// The level forced by `--sounds`, over the preferences.
     level_override: Option<Level>,
+    /// The voice that says the moves, and its name.
+    voice: Option<(String, voice::Pack<Box<dyn ReadSeek>>)>,
+    /// `--voice`, over the preferences.
+    voice_override: Option<Option<String>>,
     ui: Ui,
     /// The Pegasus emulation, when `--ble` is given.
     phone: Option<(ble::BluezUart, PegasusBoard)>,
@@ -112,6 +117,7 @@ impl App {
                     {
                         speaker.play(samples);
                     }
+                    self.say(&announcement);
                 }
             }
         }
@@ -196,6 +202,19 @@ impl App {
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
         self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
+        let wanted = self.voice_override.clone().unwrap_or(prefs.voice.clone());
+        if wanted.as_deref() != self.voice.as_ref().map(|(name, _)| name.as_str()) {
+            self.voice = wanted.and_then(|name| match open_voice(&self.files, &name) {
+                Ok(pack) => {
+                    eprintln!("voice: {name}");
+                    Some((name, pack))
+                }
+                Err(e) => {
+                    eprintln!("no voice {name}: {e}");
+                    None
+                }
+            });
+        }
         if self.maia {
             let elo = prefs.elo.to_string();
             self.engine.set_option("Elo", &elo);
@@ -290,6 +309,30 @@ impl App {
         self.phone = Some((uart, board));
     }
 
+    /// Says a move or the end, after its cue.
+    fn say(&mut self, announcement: &Announcement) {
+        if self.level == Level::Off {
+            return;
+        }
+        let ids = match announcement {
+            Announcement::EngineMove(played) => voice::move_clips(&played.before, played.m),
+            Announcement::Moved(played)
+                if !played.by_engine && self.ui.preferences().speak == Speak::Both =>
+            {
+                voice::move_clips(&played.before, played.m)
+            }
+            Announcement::GameOver(end) => voice::end_clips(*end),
+            _ => return,
+        };
+        if let (Some((_, pack)), Some(speaker)) = (self.voice.as_mut(), self.speaker.as_mut()) {
+            match pack.sentence(&ids, speaker.sample_rate()) {
+                Ok(Some(samples)) => speaker.play(&samples),
+                Ok(None) => eprintln!("the voice lacks a clip of {ids:?}"),
+                Err(e) => eprintln!("the voice: {e}"),
+            }
+        }
+    }
+
     fn play(&mut self, cue: Cue) {
         if self.level != Level::Off
             && let (Some(speaker), Some(samples)) = (self.speaker.as_mut(), self.sounds.get(&cue))
@@ -327,6 +370,8 @@ struct Args {
     /// Forces the Elo at start-up, over the preferences.
     elo: Option<u32>,
     sounds: Option<Level>,
+    /// `--voice NAME|off`, over the preferences.
+    voice: Option<Option<String>>,
     /// An opening book file, over the preferences.
     book: Option<std::path::PathBuf>,
     /// The name to advertise as a Pegasus board, when the emulation is on.
@@ -335,7 +380,7 @@ struct Args {
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
-[--book FILE.bin] \
+[--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
 fn parse_args() -> Result<Args, String> {
@@ -345,6 +390,7 @@ fn parse_args() -> Result<Args, String> {
         engine: None,
         elo: None,
         sounds: None,
+        voice: None,
         book: None,
         ble: None,
     };
@@ -361,6 +407,12 @@ fn parse_args() -> Result<Args, String> {
             "--book" => parsed.book = Some(value()?.into()),
             "--ble" => parsed.ble = Some(pegasus::DEFAULT_NAME.to_string()),
             "--ble-name" => parsed.ble = Some(value()?),
+            "--voice" => {
+                parsed.voice = Some(match value()?.as_str() {
+                    "off" => None,
+                    name => Some(name.to_string()),
+                })
+            }
             "--sounds" => {
                 parsed.sounds = Some(match value()?.as_str() {
                     "off" => Level::Off,
@@ -405,6 +457,16 @@ fn with_book(
         }
         None => engine,
     }
+}
+
+/// A voice of the card's `voices/`.
+fn open_voice(
+    files: &storage::FolderFiles,
+    name: &str,
+) -> std::io::Result<voice::Pack<Box<dyn ReadSeek>>> {
+    let (wav, json) = voice::paths(name);
+    let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
+    voice::Pack::open(files.open(&wav)?, &index)
 }
 
 fn sound_level(level: SoundLevel) -> Level {
@@ -464,6 +526,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine,
         elo,
         sounds,
+        voice,
         book,
         ble,
     } = parse_args()?;
@@ -586,6 +649,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         last_codes: None,
         maia,
         level_override,
+        voice: None,
+        voice_override: voice,
         opponent: engine.name().to_string(),
         opponent_elo,
         files,
@@ -608,6 +673,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             femtochess_lichess::signin::PORT,
         ),
     }));
+    // Opens the voice of the preferences (or of --voice).
+    app.borrow_mut().apply_preferences();
 
     let on = |command: Command| {
         let app = app.clone();

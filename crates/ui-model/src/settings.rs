@@ -188,6 +188,16 @@ pub(crate) fn list_view(prefs: &Preferences, account: &Account) -> SettingsView 
                 command: Command::OpenSoundSettings,
             },
             SettingsRow {
+                label: text::MAIAS_TIME.to_string(),
+                value: if prefs.human_time {
+                    text::HUMAN_TIME
+                } else {
+                    text::INSTANT
+                }
+                .to_string(),
+                command: Command::ToggleHumanTime,
+            },
+            SettingsRow {
                 label: text::LICHESS.to_string(),
                 value: lichess,
                 command: Command::OpenLichessAccount,
@@ -268,7 +278,8 @@ mod tests {
             panic!("settings")
         };
         assert_eq!(list.rows[0].value, "Essential · English, a man's voice");
-        assert_eq!(list.rows[1].value, "Connecting to Lichess…");
+        assert_eq!(list.rows[1].value, "As a human would, from the clock");
+        assert_eq!(list.rows[2].value, "Connecting to Lichess…");
 
         ui.apply(&mut s, Command::OpenSoundSettings, t);
         let View::Sound(page) = view(&s, &ui, "Maia", t) else {

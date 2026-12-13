@@ -3,7 +3,9 @@
 //! The file is read leniently: a wrong or missing value keeps its default and is reported, the
 //! other values still apply, so that a hand edit never loses every setting.
 
-use crate::clock::TimeControl;
+use std::time::Duration;
+
+use crate::clock::{Cadence, TimeControl};
 
 /// Where the file lives on the card.
 pub const PATH: &str = "config/settings.toml";
@@ -14,15 +16,73 @@ pub const ELO_MAX: u32 = 2600;
 /// (release v4.2.0, `books.tar.gz`), every reasonable move with the same weight.
 pub const DEFAULT_BOOK: &str = "h-varied.bin";
 
-/// Time controls offered on the New game screen.
-pub const TIME_CONTROLS: [TimeControl; 7] = [
-    TimeControl::fischer(3, 2),
-    TimeControl::fischer(5, 3),
-    TimeControl::fischer(10, 5),
-    TimeControl::fischer(15, 10),
-    TimeControl::fischer(30, 0),
-    TimeControl::fischer(30, 20),
-    TimeControl::fischer(60, 30),
+const fn game(minutes: u64, increment: u64) -> Cadence {
+    Cadence::Game(TimeControl::fischer(minutes, increment))
+}
+
+/// The time controls offered, by mode, as PicoChess's menu offers them (`dgt/menu.py`).
+pub const CADENCES: [&[Cadence]; 5] = [
+    // A game: sudden death, then Fischer.
+    &[
+        game(1, 0),
+        game(3, 0),
+        game(5, 0),
+        game(10, 0),
+        game(15, 0),
+        game(30, 0),
+        game(60, 0),
+        game(90, 0),
+        game(1, 1),
+        game(3, 2),
+        game(5, 3),
+        game(10, 5),
+        game(15, 10),
+        game(30, 15),
+        game(60, 20),
+        game(90, 30),
+    ],
+    // Moves in a time, then more time.
+    &[
+        Cadence::tournament(10, 10, 5, 0),
+        Cadence::tournament(20, 15, 15, 0),
+        Cadence::tournament(30, 40, 15, 0),
+        Cadence::tournament(40, 120, 90, 0),
+        Cadence::tournament(40, 60, 30, 15),
+        Cadence::tournament(40, 60, 30, 30),
+        Cadence::tournament(40, 90, 30, 30),
+        Cadence::tournament(40, 90, 60, 15),
+        Cadence::tournament(40, 90, 60, 30),
+    ],
+    &[
+        Cadence::MoveTime(Duration::from_secs(1)),
+        Cadence::MoveTime(Duration::from_secs(3)),
+        Cadence::MoveTime(Duration::from_secs(5)),
+        Cadence::MoveTime(Duration::from_secs(10)),
+        Cadence::MoveTime(Duration::from_secs(15)),
+        Cadence::MoveTime(Duration::from_secs(30)),
+        Cadence::MoveTime(Duration::from_secs(60)),
+        Cadence::MoveTime(Duration::from_secs(90)),
+    ],
+    &[
+        Cadence::Depth(1),
+        Cadence::Depth(2),
+        Cadence::Depth(3),
+        Cadence::Depth(4),
+        Cadence::Depth(10),
+        Cadence::Depth(15),
+        Cadence::Depth(20),
+        Cadence::Depth(25),
+    ],
+    &[
+        Cadence::Nodes(1),
+        Cadence::Nodes(5),
+        Cadence::Nodes(10),
+        Cadence::Nodes(25),
+        Cadence::Nodes(50),
+        Cadence::Nodes(100),
+        Cadence::Nodes(250),
+        Cadence::Nodes(500),
+    ],
 ];
 
 /// Who to play.
@@ -69,7 +129,8 @@ pub struct Preferences {
     pub opponent: Opponent,
     pub elo: u32,
     pub color: ColorChoice,
-    pub time_control: TimeControl,
+    /// The time control of games against the engine.
+    pub cadence: Cadence,
     pub sound: SoundLevel,
     /// The voice that says the moves: a voice on the card ("en-m": English, a man's), or none.
     pub voice: Option<String>,
@@ -79,6 +140,8 @@ pub struct Preferences {
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
     pub book: Option<String>,
+    /// Maia takes a human's time over its moves, from the clock (else it answers at once).
+    pub human_time: bool,
     /// Lichess games count for the ratings (casual by default).
     pub online_rated: bool,
     /// The Lichess AI's level, 1 to 8.
@@ -103,12 +166,13 @@ impl Default for Preferences {
             opponent: Opponent::HumanLike,
             elo: 1500,
             color: ColorChoice::White,
-            time_control: TimeControl::fischer(15, 10),
+            cadence: game(15, 10),
             sound: SoundLevel::Essential,
             voice: Some("en-m".to_string()),
             speak: Speak::Opponent,
             language: "en".to_string(),
             book: Some(DEFAULT_BOOK.to_string()),
+            human_time: true,
             online_rated: false,
             ai_level: 3,
         }
@@ -178,9 +242,15 @@ impl Preferences {
             }
         }
         if let Some(v) = value("game", "time") {
-            match v.as_str().and_then(TimeControl::parse) {
-                Some(tc) if !tc.base.is_zero() => prefs.time_control = tc,
+            match v.as_str().and_then(Cadence::parse) {
+                Some(cadence) => prefs.cadence = cadence,
                 _ => wrong("game", "time", &v),
+            }
+        }
+        if let Some(v) = value("game", "human_time") {
+            match v.as_bool() {
+                Some(on) => prefs.human_time = on,
+                None => wrong("game", "human_time", &v),
             }
         }
         if let Some(v) = value("game", "book") {
@@ -246,8 +316,9 @@ impl Preferences {
              opponent = \"{}\"  # human-like | strong | vintage\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\
-             time = \"{}\"  # minutes + increment in seconds\n\
+             time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
              book = \"{}\"  # a file of books/engine/, or none\n\
+             human_time = {}  # Maia takes a human's time over its moves\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
@@ -263,8 +334,9 @@ impl Preferences {
             opponent_name(self.opponent),
             self.elo,
             color_name(self.color),
-            self.time_control.label(),
+            self.cadence.text(),
             self.book.as_deref().unwrap_or("none"),
+            self.human_time,
             sound_name(self.sound),
             self.voice.as_deref().unwrap_or("off"),
             match self.speak {
@@ -288,12 +360,13 @@ mod tests {
             opponent: Opponent::HumanLike,
             elo: 1100,
             color: ColorChoice::Random,
-            time_control: TimeControl::fischer(30, 20),
+            cadence: Cadence::tournament(40, 90, 30, 30),
             sound: SoundLevel::All,
             voice: Some("fr-f".into()),
             speak: Speak::Both,
             language: "fr".into(),
             book: Some("performance.bin".into()),
+            human_time: false,
             online_rated: true,
             ai_level: 6,
         };
@@ -309,7 +382,7 @@ mod tests {
         let (prefs, problems) = Preferences::from_toml(text);
         assert_eq!(prefs.elo, 1500);
         assert_eq!(prefs.color, ColorChoice::Black);
-        assert_eq!(prefs.time_control, TimeControl::fischer(15, 10));
+        assert_eq!(prefs.cadence, game(15, 10));
         assert_eq!(prefs.sound, SoundLevel::Essential);
         assert_eq!(problems.len(), 3);
 

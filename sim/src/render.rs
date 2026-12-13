@@ -5,7 +5,9 @@ use std::rc::Rc;
 use femtochess_ui_model::{BoardView, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{ChoiceData, DeviceWindow, FixLine, RowData, SquareData, TileData};
+use crate::{
+    ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, RowData, SquareData, TileData,
+};
 
 pub fn show(d: &DeviceWindow, view: &View) {
     match view {
@@ -104,6 +106,30 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ai_clock_label(v.clock_label.as_str().into());
             d.set_ai_time(v.time.as_str().into());
             d.set_ai_start(v.start.as_str().into());
+        }
+        View::Clock(v) => {
+            d.set_screen(14);
+            d.set_ck_title(v.title.as_str().into());
+            d.set_ck_modes(choices(&v.modes));
+            d.set_ck_columns(v.columns as i32);
+            let rows: Vec<ClockRowData> = v
+                .tiles
+                .chunks(v.columns.max(1))
+                .map(|row| {
+                    let tiles: Vec<ClockTileData> = row
+                        .iter()
+                        .map(|t| ClockTileData {
+                            label: t.label.as_str().into(),
+                            sub: t.sub.as_str().into(),
+                            selected: t.selected,
+                        })
+                        .collect();
+                    ClockRowData {
+                        tiles: ModelRc::from(Rc::new(VecModel::from(tiles))),
+                    }
+                })
+                .collect();
+            d.set_ck_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
         }
         View::Settings(v) => {
             d.set_screen(12);

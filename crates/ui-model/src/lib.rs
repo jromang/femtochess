@@ -8,9 +8,10 @@ use std::time::Duration;
 use femtochess_core::board::Orientation;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
+use femtochess_core::preferences::CADENCES;
 use femtochess_core::preferences::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
-    Speak, TIME_CONTROLS,
+    Speak,
 };
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
@@ -37,7 +38,15 @@ pub enum Command {
     /// An Elo picked on the slider (rounded to 50).
     SetElo(u32),
     Color(ColorChoice),
-    NextTimeControl,
+    /// The clock screen, from the New game screen.
+    OpenClock,
+    CloseClock,
+    /// A mode of the clock screen: game, tournament, per move, depth, nodes.
+    ClockMode(usize),
+    /// A value of the clock screen's mode.
+    PickClock(usize),
+    /// Maia takes a human's time, or answers at once.
+    ToggleHumanTime,
     /// Starts the game set on the New game screen.
     Start,
     /// Opens the position setup screen (the game is suspended).
@@ -100,6 +109,9 @@ pub use online::{AiView, ChallengeView, LobbyView, OnlineTags, SeekingView, Tile
 
 mod online;
 use online::{LichessScreen, OnlineGame};
+
+mod cadence;
+pub use cadence::{ClockTile, ClockView};
 
 mod settings;
 use settings::SettingsScreen;
@@ -181,6 +193,8 @@ pub struct Ui {
     /// The game's connection dropped; reconnecting.
     connection_lost: bool,
     settings: Option<SettingsScreen>,
+    /// The clock screen is open, on this mode.
+    clock_mode: Option<usize>,
     /// The voices on the card ("fr-m"…).
     voices: Vec<String>,
     available: Vec<Opponent>,
@@ -208,6 +222,7 @@ impl Ui {
             challenges: Vec::new(),
             connection_lost: false,
             settings: None,
+            clock_mode: None,
             voices: Vec::new(),
             available,
             rng: seed | 1,
@@ -277,18 +292,33 @@ impl Ui {
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
             (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
-            (Command::CloseNewGame, _) => self.draft = None,
+            (Command::CloseNewGame, _) => {
+                self.draft = None;
+                self.clock_mode = None;
+            }
             (Command::Opponent(o), Some(d)) if self.available.contains(&o) => d.opponent = o,
             (Command::Weaker, Some(d)) => d.elo = clamp_elo(d.elo.saturating_sub(100)),
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
-            (Command::NextTimeControl, Some(d)) => {
-                let next = TIME_CONTROLS
-                    .iter()
-                    .position(|&tc| tc == d.time_control)
-                    .map_or(0, |i| (i + 1) % TIME_CONTROLS.len());
-                d.time_control = TIME_CONTROLS[next];
+            (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
+            (Command::CloseClock, _) => self.clock_mode = None,
+            (Command::ClockMode(mode), Some(_)) if mode < CADENCES.len() => {
+                self.clock_mode = Some(mode);
+            }
+            (Command::PickClock(i), Some(d)) => {
+                if let Some(&cadence) = self
+                    .clock_mode
+                    .and_then(|mode| CADENCES.get(mode))
+                    .and_then(|values| values.get(i))
+                {
+                    d.cadence = cadence;
+                    self.clock_mode = None;
+                }
+            }
+            (Command::ToggleHumanTime, _) => {
+                self.prefs.human_time = !self.prefs.human_time;
+                applied.preferences_changed = true;
             }
             (Command::OpenSetup, _) => {
                 self.setup = Some(SetupDraft {
@@ -561,7 +591,7 @@ impl Ui {
                             }
                         }
                     };
-                    session.set_time_control(draft.time_control);
+                    session.set_cadence(draft.cadence);
                     applied.preferences_changed = draft != self.prefs;
                     self.prefs = draft;
                     applied.effects = session.new_game(human, now);
@@ -588,6 +618,7 @@ pub enum View {
     Challenge(ChallengeView),
     Settings(SettingsView),
     Sound(SoundView),
+    Clock(ClockView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
@@ -834,6 +865,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         }
         None => {}
     }
+    if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
+        return View::Clock(cadence::clock_view(mode, draft.cadence));
+    }
     if let Some(draft) = &ui.draft {
         return View::NewGame(new_game_view(draft, &ui.available));
     }
@@ -967,8 +1001,8 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
                 enabled: true,
             })
             .collect(),
-        clock_label: text::CLOCK.to_string(),
-        time_control: draft.time_control.label(),
+        clock_label: cadence::summary(draft.cadence).0,
+        time_control: cadence::summary(draft.cadence).1,
         start: text::START.to_string(),
         online: text::LICHESS.to_string(),
     }
@@ -1116,17 +1150,25 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             Action::new(text::SET_UP, Command::OpenSetup),
         ],
     };
+    // Depth and nodes have no clocks.
+    let shown = |color: Color| {
+        if clock.timed() {
+            format_clock(clock.remaining(color, now))
+        } else {
+            String::new()
+        }
+    };
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
             detail: rating(!human),
-            clock: format_clock(clock.remaining(!human, now)),
+            clock: shown(!human),
             running: clock.running() == Some(!human),
         },
         you: PlayerLine {
             name: text::YOU.to_string(),
             detail: you_detail,
-            clock: format_clock(clock.remaining(human, now)),
+            clock: shown(human),
             running: clock.running() == Some(human),
         },
         caption,
@@ -1422,11 +1464,26 @@ mod tests {
         }
         ui.apply(&mut s, Command::Opponent(Opponent::Strong), t(30));
         ui.apply(&mut s, Command::Color(ColorChoice::Black), t(40));
-        ui.apply(&mut s, Command::NextTimeControl, t(50));
+        // The clock screen: a tournament.
+        ui.apply(&mut s, Command::OpenClock, t(50));
+        ui.apply(&mut s, Command::ClockMode(1), t(51));
+        let View::Clock(c) = view(&s, &ui, "Maia", t(51)) else {
+            panic!("clock view")
+        };
+        assert_eq!((c.tiles.len(), c.columns), (9, 3));
+        assert_eq!(
+            (c.tiles[6].label.as_str(), c.tiles[6].sub.as_str()),
+            ("40/90'", "+30' · +30s")
+        );
+        ui.apply(&mut s, Command::PickClock(6), t(52));
         let View::NewGame(v) = view(&s, &ui, "Maia", t(60)) else {
             panic!("new game view")
         };
-        assert_eq!((v.elo.as_str(), v.time_control.as_str()), ("1100", "30+0"));
+        assert_eq!(
+            (v.elo.as_str(), v.time_control.as_str()),
+            ("1100", "40/90+30")
+        );
+        assert_eq!(v.clock_label, "Tourn. +30 s");
         assert!(
             v.opponents[0].selected && !v.opponents[1].enabled,
             "strong is not available"
@@ -1436,7 +1493,7 @@ mod tests {
         let applied = ui.apply(&mut s, Command::Start, t(70));
         assert!(applied.preferences_changed);
         assert_eq!(s.human(), Color::Black);
-        assert_eq!(s.settings().time_control.label(), "30+0");
+        assert_eq!(s.settings().cadence.text(), "40/90/30+30");
         assert_eq!(ui.preferences().elo, 1100);
         assert!(!matches!(view(&s, &ui, "Maia", t(80)), View::NewGame(_)));
 

@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -112,6 +112,11 @@ export component DeviceWindow inherits Window {
     in property <[ChoiceData]> sv-speak;
     in property <string> sv-try;
 
+    in property <string> ck-title;
+    in property <[ChoiceData]> ck-modes;
+    in property <[ClockRowData]> ck-rows;
+    in property <int> ck-columns;
+
     in property <string> su-title;
     in property <string> su-turn-label;
     in property <[ChoiceData]> su-turns;
@@ -142,7 +147,10 @@ export component DeviceWindow inherits Window {
     callback stronger();
     callback set-elo-fraction(float);
     callback pick-color(int);
-    callback next-time();
+    callback open-clock();
+    callback close-clock();
+    callback clock-mode(int);
+    callback pick-clock(int);
     callback start();
     callback open-setup();
     callback close-setup();
@@ -687,7 +695,7 @@ export component DeviceWindow inherits Window {
                     }
                     time-touch := TouchArea {
                         clicked => {
-                            root.next-time();
+                            root.open-clock();
                         }
                     }
                 }
@@ -1605,6 +1613,78 @@ export component DeviceWindow inherits Window {
                     choices: root.sv-speak;
                     picked(i) => {
                         root.set-speak(i);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+
+    if root.screen == 14: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-clock();
+                        }
+                    }
+                }
+                Text {
+                    text: root.ck-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 64px;
+                spacing: 6px;
+                for mode[i] in root.ck-modes: SegmentButton {
+                    text: mode.label;
+                    selected: mode.selected;
+                    clicked => {
+                        root.clock-mode(i);
+                    }
+                }
+            }
+            for row[r] in root.ck-rows: HorizontalLayout {
+                height: 72px;
+                spacing: 8px;
+                for tile[c] in row.tiles: Tile {
+                    label-size: 28px;
+                    label: tile.label;
+                    sub: tile.sub;
+                    selected: tile.selected;
+                    clicked => {
+                        root.pick-clock(r * root.ck-columns + c);
                     }
                 }
             }

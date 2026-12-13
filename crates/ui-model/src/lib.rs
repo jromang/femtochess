@@ -393,12 +393,14 @@ impl Ui {
                 let count = vintage_levels(&d.vintage).len() as u8;
                 d.vintage_level = (d.vintage_level + 1).min(count.max(1));
             }
+            // Gaia plays at full strength: nothing to change.
+            (Command::Weaker | Command::Stronger, Some(d)) if d.opponent == Opponent::Strong => {}
             (Command::Weaker, Some(d)) => d.elo = clamp_elo(d.elo.saturating_sub(100)),
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
             // Every program, those without their ROM too.
-            (Command::NextVintage, Some(d)) => {
+            (Command::NextVintage, Some(d)) if d.opponent == Opponent::Vintage => {
                 let at = VINTAGE.iter().position(|v| *v == d.vintage);
                 d.vintage = VINTAGE[at.map_or(0, |i| (i + 1) % VINTAGE.len())].to_string();
                 d.vintage_level = default_vintage_level(&d.vintage);
@@ -1152,12 +1154,16 @@ fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String
         elo: draft.elo.to_string(),
         elo_unit: text::ELO.to_string(),
         elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
-        program: if draft.opponent == Opponent::Vintage {
+        program: if draft.opponent == Opponent::Strong {
+            text::GAIA.0.to_string()
+        } else if draft.opponent == Opponent::Vintage {
             format!("‹ {} ›", text::vintage(&draft.vintage).0)
         } else {
             String::new()
         },
-        program_detail: if missing {
+        program_detail: if draft.opponent == Opponent::Strong {
+            text::GAIA.1.to_string()
+        } else if missing {
             text::ROM_MISSING.to_string()
         } else if draft.opponent == Opponent::Vintage {
             text::vintage(&draft.vintage).1.to_string()
@@ -1727,6 +1733,33 @@ mod tests {
             panic!("new game")
         };
         assert_eq!(v.program, "‹ Turochamp 1948 ›", "round again");
+    }
+
+    #[test]
+    fn the_strong_opponent_is_gaia_at_full_strength() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(
+            Preferences::default(),
+            vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage],
+            1,
+        );
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        ui.apply(&mut s, Command::Opponent(Opponent::Strong), t);
+        let before = ui.draft.clone();
+        // Nothing to change: no level, no Elo, no other program.
+        for c in [Command::Weaker, Command::Stronger, Command::NextVintage] {
+            ui.apply(&mut s, c, t);
+        }
+        assert_eq!(ui.draft, before);
+        let View::NewGame(v) = view(&s, &ui, "Gaia", t) else {
+            panic!("new game")
+        };
+        assert!(v.opponents[1].selected && v.opponents[1].enabled);
+        assert_eq!(v.program, "Gaia");
+        assert_eq!(v.program_detail, text::GAIA.1);
+        assert_eq!(v.program_level, "");
+        assert!(v.can_start);
     }
 
     #[test]

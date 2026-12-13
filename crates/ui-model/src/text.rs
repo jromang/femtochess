@@ -9,6 +9,11 @@ pub const TO_MOVE: &str = "to move";
 pub const NEW_GAME: &str = "New game";
 pub const HUMAN_LIKE: &str = "Human-like";
 pub const STRONG: &str = "Strong";
+/// The strong opponent, in place of the Elo: its name and what it is.
+pub const GAIA: (&str, &str) = (
+    "Gaia",
+    "Jean-François Romang and David Rabel's engine, at full strength",
+);
 pub const VINTAGE: &str = "Vintage";
 /// A vintage program's level: "Level 3 · 20 s a move".
 pub fn vintage_level(n: u8, pace: femtochess_core::preferences::Pace) -> String {

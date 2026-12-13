@@ -1,0 +1,19 @@
+[package]
+name = "femtochess-gaia"
+description = "Gaia, the strong opponent"
+version.workspace = true
+edition.workspace = true
+# gaiachess's own minimum.
+rust-version = "1.98"
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-engines.workspace = true
+shakmaty.workspace = true
+# Gaia, by Jean-François Romang and David Rabel (GPL-3.0-or-later): the engine alone, no
+# interface, tablebases or network access.
+gaiachess = { git = "https://github.com/jromang/gaiachess", rev = "a0dcf9470d8fa73d3df70a3cea71e01f35cba52a", default-features = false, features = ["nnue"] }
+
+[lints]
+workspace = true

@@ -18,6 +18,7 @@ femtochess-audio = { path = "crates/audio" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 femtochess-engines = { path = "crates/engines" }
+femtochess-gaia = { path = "crates/gaia" }
 femtochess-lichess = { path = "crates/lichess" }
 femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }

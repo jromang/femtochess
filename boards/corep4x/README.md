@@ -59,6 +59,11 @@ starts the first one at the table's own address (0x9000), over the table.
 ## What it does today
 
 No driver of the board yet (issues #46–#52 need the board): it runs the logic as the device
-will (a game's session and screens, the e-board protocol, Maia-3, a voice, the opening names, a
-book, Lichess's sign-in) so that the image's size is the real one, and times the network's
-blocked matrix product. Files are looked for under `/sdcard`, where the card will be mounted.
+will (a game's session and screens, the e-board protocol, Maia-3, Gaia, a voice, the opening
+names, a book, Lichess's sign-in) so that the image's size is the real one, and times the
+network's blocked matrix product. Files are looked for under `/sdcard`, where the card will be
+mounted.
+
+The application image weighs 3.24 MB, 51 % of a slot: 1.90 MB without Gaia, plus 1.34 MB for
+Gaia built at `opt-level = 3` (only 40 KB more than at `"s"`), of which 1.05 MB of precomputed
+tables (the rooks' magic attack table alone is 800 KB). The drivers and Slint are still to come.

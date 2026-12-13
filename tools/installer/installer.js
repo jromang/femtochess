@@ -200,7 +200,11 @@ async function unpackEntry(r, entry) {
     bytes = packed;
   } else if (entry.method === 8) {
     const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    try {
+      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch {
+      return null; // damaged
+    }
   } else {
     return null;
   }
@@ -240,6 +244,30 @@ export async function scanRoms(source, known, depth = 4) {
     }
   };
   await look(source, depth);
+  return [...found.values()];
+}
+
+/** The ROMs of `known` found in files: those of a folder (a download, an emulator's ROMs), of
+ * which only ROM-sized files and zips are searched, or the one file chosen or downloaded; each
+ * as scanRoms does, one copy each. `onProgress(done, total)` follows the search. */
+export async function scanFiles(files, known, onProgress = () => {}) {
+  const worth =
+    files.length === 1
+      ? files
+      : files.filter((f) => known.some((k) => k.size === f.size) || /\.zip$/i.test(f.name ?? ""));
+  const found = new Map();
+  for (const [i, file] of worth.entries()) {
+    if (found.size === known.length) break;
+    onProgress(i, worth.length);
+    let items = [];
+    try {
+      items = await scanRoms(file, known);
+    } catch {
+      // An unreadable file: the others may hold them.
+    }
+    for (const item of items) if (!found.has(item.rom.set)) found.set(item.rom.set, item);
+  }
+  onProgress(worth.length, worth.length);
   return [...found.values()];
 }
 
@@ -400,11 +428,13 @@ export async function start() {
   // The user's ROMs: from a file, or a link when its site lets a page download it.
   const romLog = document.getElementById("rom-log");
   const romList = document.getElementById("roms-found");
-  const lookFor = async (source) => {
+  const lookFor = async (files) => {
     romLog.textContent = "Looking…";
     romLog.className = "";
     try {
-      const found = await scanRoms(source, known);
+      const found = await scanFiles(files, known, (done, total) => {
+        if (total > 1) romLog.textContent = `Looking… ${done} of ${total} files`;
+      });
       for (const item of found) romFiles.set(item.rom.set, romFile(item));
       romList.replaceChildren(
         ...[...romFiles.keys()].map((set) => {
@@ -414,17 +444,19 @@ export async function start() {
       );
       romLog.textContent = found.length
         ? `Found ${found.length}: ${found.map((f) => f.rom.name).join(", ")}. They go on the card with the rest.`
-        : "No ROM FemtoChess knows in this file.";
+        : "No ROM FemtoChess knows there.";
       romLog.className = found.length ? "done" : "error";
     } catch (error) {
       romLog.textContent = `Could not read it: ${error.message}`;
       romLog.className = "error";
     }
   };
-  document.getElementById("rom-file").addEventListener("change", (event) => {
-    const file = event.target.files?.[0];
-    if (file) lookFor(file);
-  });
+  for (const id of ["rom-file", "rom-folder"]) {
+    document.getElementById(id).addEventListener("change", (event) => {
+      const files = [...(event.target.files ?? [])];
+      if (files.length) lookFor(files);
+    });
+  }
   document.getElementById("rom-fetch").addEventListener("click", async () => {
     const link = document.getElementById("rom-link").value.trim();
     if (!link) return;
@@ -444,7 +476,7 @@ export async function start() {
       romLog.className = "error";
       return;
     }
-    await lookFor(await response.blob());
+    await lookFor([await response.blob()]);
   });
 
   // The firmware: offered once it is built (tools/installer/build-firmware.sh).

@@ -1,12 +1,12 @@
-//! Installs the vintage machines' ROMs on the card from whatever the user gives: a file or a
-//! link, a MAME set, a collection of sets, zips within zips. Only the programs FemtoChess knows
+//! Installs the vintage machines' ROMs on the card from whatever the user gives: a file, a folder
+//! (a download, an emulator's ROMs) or a link; a MAME set, a collection of sets, zips within zips. Only the programs FemtoChess knows
 //! are kept, each checked by its SHA-256 (`tools/installer/roms.json`), and written as MAME's set
 //! in `engines/retro/` (`rebel5.zip`…), where the machines read them. Nothing else is copied.
 //!
-//!     cargo run -p femtochess-sim --bin femtochess-roms -- FILE|URL [--sd DIR]
+//!     cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use femtochess_retro::rom::{self, KNOWN};
 
@@ -53,9 +53,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => source = Some(arg),
         }
     }
-    let source = source.ok_or("usage: femtochess-roms FILE|URL [--sd DIR]")?;
-    let file = fetch(&source)?;
-    let found = rom::scan(&file, &KNOWN);
+    let source = source.ok_or("usage: femtochess-roms FILE|FOLDER|URL [--sd DIR]")?;
+    let found = if Path::new(&source).is_dir() {
+        rom::scan_dir(Path::new(&source), &KNOWN)?
+    } else {
+        rom::scan(&fetch(&source)?, &KNOWN)
+    };
     let retro = card.join("engines/retro");
     std::fs::create_dir_all(&retro)?;
     for known in &KNOWN {
@@ -69,7 +72,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::fs::write(&path, rom::set_zip(known, bytes))?;
                 println!("{}: installed ({})", known.name, path.display());
             }
-            None => println!("{}: not in this file", known.name),
+            None => println!("{}: not found", known.name),
         }
     }
     Ok(())

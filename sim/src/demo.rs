@@ -242,20 +242,25 @@ impl Demo {
     }
 }
 
-/// Saves a window as `DIR/NAME.ppm`.
+/// Saves a window as `DIR/NAME.ppm`: as the board draws it (RGB565, scale 1) when headless.
 pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str) {
     let path = dir.join(format!("{name}.ppm"));
-    let result = window
-        .window()
-        .take_snapshot()
-        .map_err(|e| e.to_string())
-        .and_then(|pixels| {
-            let mut ppm = format!("P6\n{} {}\n255\n", pixels.width(), pixels.height()).into_bytes();
-            for p in pixels.as_slice() {
-                ppm.extend([p.r, p.g, p.b]);
-            }
-            std::fs::write(&path, ppm).map_err(|e| e.to_string())
-        });
+    let pixels = match crate::headless::render(window.window()) {
+        Some(pixels) => Ok(pixels),
+        None => window
+            .window()
+            .take_snapshot()
+            .map(|p| {
+                let rgb = p.as_slice().iter().map(|p| [p.r, p.g, p.b]).collect();
+                (p.width(), p.height(), rgb)
+            })
+            .map_err(|e| e.to_string()),
+    };
+    let result = pixels.and_then(|(width, height, rgb)| {
+        let mut ppm = format!("P6\n{width} {height}\n255\n").into_bytes();
+        ppm.extend(rgb.iter().flatten());
+        std::fs::write(&path, ppm).map_err(|e| e.to_string())
+    });
     match result {
         Ok(()) => println!("saved {}", path.display()),
         Err(e) => eprintln!("could not save {}: {e}", path.display()),

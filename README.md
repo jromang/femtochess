@@ -34,6 +34,11 @@ cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens s
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black).
 
+The simulator draws with Slint's software renderer, as the board does, and with the fonts the
+board bundles (`sim/ui/fonts/`, made by `uv run tools/fonts/subset.py`). The scripted runs
+(`--snapshots`, `--lichess-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer
+like the board's: their snapshots are the board's pixels. They leave the card as they found it.
+
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
 when the simulator closes.

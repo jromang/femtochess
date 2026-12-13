@@ -1508,6 +1508,7 @@ dependencies = [
  "femtochess-engines",
  "flate2",
  "mos6502",
+ "rc-m68k",
  "serde_json",
  "sha2",
  "shakmaty",
@@ -4160,6 +4161,15 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "rc-m68k"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3465c6852814059c69055489f961947e33e18b145ff676e392032becb5161d6c"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

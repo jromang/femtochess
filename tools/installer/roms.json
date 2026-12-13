@@ -57,6 +57,60 @@
       "sha256": "a3ae8d0577e7650ac79b0cdabc17242dac7bd8ea0adea209c38c134fcf790005"
     },
     {
+      "set": "amsterd",
+      "name": "Amsterdam 1985",
+      "file": "amsterda-u.bin",
+      "size": 32768,
+      "crc32": "0a75514e",
+      "sha1": "27daf78b0aba4d7a293b96b3c1fa92f6ee9bcb59",
+      "sha256": "1a87327acaee900f331bf566f90cc384fd7834137c108a3981b7b94c17f394f0"
+    },
+    {
+      "set": "amsterd",
+      "name": "Amsterdam 1985",
+      "file": "amsterda-l.bin",
+      "size": 32768,
+      "crc32": "6e17d8fa",
+      "sha1": "e0f9e57aaa445f6ff7cbe868658ed7bcfa7e31fb",
+      "sha256": "6213cccaab1965e7a97a0cbe978adbb95ae086d132692c2483db312bad9d8e89"
+    },
+    {
+      "set": "dallas16",
+      "name": "Dallas 1986",
+      "file": "dallas-u.bin",
+      "size": 32768,
+      "crc32": "70b741f7",
+      "sha1": "23d55ed0fea127b727d725c367ee1932ff5af39f",
+      "sha256": "02e764eff68ae90b4f727e02161ff3f2b3dd01f4575095056794fe0792bc13a4"
+    },
+    {
+      "set": "dallas16",
+      "name": "Dallas 1986",
+      "file": "dallas-l.bin",
+      "size": 32768,
+      "crc32": "69300ad3",
+      "sha1": "57ec1b955b1ddfe722011ff5da68a0cd71af9251",
+      "sha256": "47beff3d0186900bdb32196b3dccab497212a1759a371b78f15f72e26e727b35"
+    },
+    {
+      "set": "roma16",
+      "name": "Roma 1987",
+      "file": "roma16-u.bin",
+      "size": 32768,
+      "crc32": "111d030f",
+      "sha1": "e027f7e7018d28ab794e7730392506056809db6b",
+      "sha256": "f00c2472c962999bda4a0da8a2a1a5d76809d2a5d95698d651acf1b0dce71e71"
+    },
+    {
+      "set": "roma16",
+      "name": "Roma 1987",
+      "file": "roma16-l.bin",
+      "size": 32768,
+      "crc32": "736e1c8d",
+      "sha1": "3a71f9185406ab5237c912ec8563b88b01ad50e8",
+      "sha256": "7c7f757dc0bc7e06e254713648416f6e662b80ac5210495698506489f99cc6fa"
+    },
+    {
       "set": "hg550",
       "name": "HG 550 opening library 1990",
       "file": "hg_550",

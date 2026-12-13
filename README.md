@@ -133,6 +133,16 @@ with it.
   presses (`retro::pressure`). Its levels are Randy's catalogue, the machine's 6 to 11: 5 s a move
   to 40 moves in 2 h. `cargo test -p femtochess-retro --test fexcelp` plays games with the ROM.
 
+- **Amsterdam 1985, Dallas 1986, Roma 1987**, Richard Lang's world microcomputer champions, on
+  the Mephisto modular board with a 68000 at 12 MHz, from **your own ROMs**: MAME's sets
+  `amsterd.zip`, `dallas16.zip`, `roma16.zip`. MAME's driver (`hegenerglaser/amsterdam.cpp`,
+  BSD-3-Clause) on the `rc-m68k` 68000 core (GPL-3.0-or-later): the two ROMs interleaved, the 50 Hz
+  interrupt at level 5, the sensor board and the LCD of the 6502 machines (`retro::sensors`
+  plays them all). The machine's move is read on its display (`C2C4`), as Ronco's interface
+  does; levels are typed after LEV as it does (`8 00:05:00`). Randy's catalogue gives 10 levels,
+  5 s a move to 40 moves in 2 h. About 48 times the real machine's speed here. `cargo test -p
+  femtochess-retro --test lang` plays games with the ROMs and types every level.
+
 FemtoChess is not affiliated with the owners of the Mephisto, Novag and Fidelity names.
 
 ### Maia-3 weights

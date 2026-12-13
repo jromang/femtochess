@@ -162,6 +162,7 @@ export component DeviceWindow inherits Window {
     callback weaker();
     callback stronger();
     callback set-elo-fraction(float);
+    callback next-vintage();
     callback pick-color(int);
     callback open-clock();
     callback close-clock();
@@ -589,23 +590,31 @@ export component DeviceWindow inherits Window {
                     }
                 }
             }
-            if root.ng-program != "": VerticalLayout {
+            if root.ng-program != "": Rectangle {
                 height: 116px;
-                alignment: center;
-                spacing: 6px;
-                Text {
-                    text: root.ng-program;
-                    font-size: 36px;
-                    font-weight: 700;
-                    color: Theme.text;
-                    horizontal-alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Text {
+                        text: root.ng-program;
+                        font-size: 36px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.ng-program-detail;
+                        font-size: 20px;
+                        color: Theme.muted;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
                 }
-                Text {
-                    text: root.ng-program-detail;
-                    font-size: 20px;
-                    color: Theme.muted;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
+                // Another historical program.
+                TouchArea {
+                    clicked => {
+                        root.next-vintage();
+                    }
                 }
             }
             if root.ng-program == "": VerticalLayout {

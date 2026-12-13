@@ -89,8 +89,9 @@ struct App {
     last_codes: Option<[PieceCode; 64]>,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
-    /// The kind of opponent the engine plays; another one is built when the preferences change.
-    kind: Opponent,
+    /// The kind of opponent the engine plays, and the vintage program; another engine is built
+    /// when the preferences change.
+    kind: (Opponent, String),
     /// What builds the engines: `--engine`, the card, `--book`, a seed; and where they answer.
     engines: Engines,
     reply_tx: mpsc::Sender<Reply>,
@@ -263,14 +264,18 @@ impl App {
     /// Engine, level and sounds from the preferences.
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
-        if prefs.opponent != self.kind {
-            match self.engines.build(prefs.opponent, prefs.elo) {
+        let wanted = (prefs.opponent, prefs.vintage.clone());
+        if wanted != self.kind {
+            match self
+                .engines
+                .build(prefs.opponent, &prefs.vintage, prefs.elo)
+            {
                 Ok(built) => {
                     self.opponent = built.engine.name().to_string();
                     self.opponent_elo = built.elo;
                     self.maia = built.elo.is_some();
                     self.book = built.book;
-                    self.kind = prefs.opponent;
+                    self.kind = wanted;
                     match EngineWorker::spawn(built.engine, self.reply_tx.clone(), MIN_THINKING) {
                         Ok(worker) => self.engine = worker,
                         Err(e) => eprintln!("engine: {e}"),
@@ -340,12 +345,13 @@ impl App {
             }
         }
         while let Ok(reply) = self.replies.try_recv() {
-            if let Some(result) = reply.result {
-                let effects = self
-                    .session
-                    .on_engine_move(reply.id, result.best, self.now());
-                self.run(effects);
-            }
+            let now = self.now();
+            let effects = match reply.result {
+                Some(result) => self.session.on_engine_move(reply.id, result.best, now),
+                // No move in a position that has some: the engine gives up.
+                None => self.session.on_engine_gave_up(reply.id, now),
+            };
+            self.run(effects);
         }
         self.serve_phone();
         while let Some(state) = self.wifi.poll() {
@@ -485,7 +491,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -551,12 +557,17 @@ struct Built {
 }
 
 impl Engines {
-    /// The vintage opponent is Turochamp, as it was (no book); the human-like one Maia (its own
+    /// The vintage opponent is one of the historical programs, as they were (their own book, or
+    /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.
-    fn build(&self, opponent: Opponent, elo: u32) -> Result<Built, Error> {
+    fn build(&self, opponent: Opponent, vintage: &str, elo: u32) -> Result<Built, Error> {
         if opponent == Opponent::Vintage {
+            let engine: Box<dyn Engine> = match vintage {
+                "microchess" => Box::new(femtochess_retro::microchess::MicroChess::default()),
+                _ => Box::new(femtochess_retro::turochamp::Turochamp::default()),
+            };
             return Ok(Built {
-                engine: Box::new(femtochess_retro::turochamp::Turochamp::default()),
+                engine,
                 elo: None,
                 book: None,
             });
@@ -828,9 +839,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    // `--engine turochamp` chooses the vintage opponent for this run.
+    // `--engine turochamp` or `microchess` chooses that vintage opponent for this run.
     let (choice, kind) = match engine.as_deref() {
-        Some("turochamp") => (None, Opponent::Vintage),
+        Some(name @ ("turochamp" | "microchess")) => {
+            prefs.vintage = name.to_string();
+            (None, Opponent::Vintage)
+        }
         _ => (engine, prefs.opponent),
     };
     if kind == Opponent::Vintage {
@@ -849,6 +863,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             kind
         },
+        &prefs.vintage,
         prefs.elo,
     )?;
     let opponent_elo = built.elo;
@@ -871,7 +886,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if prefs.opponent == Opponent::Strong {
         prefs.opponent = Opponent::HumanLike;
     }
-    let kind = prefs.opponent;
+    let kind = (prefs.opponent, prefs.vintage.clone());
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], seed);
     ui.set_openings(openings);
     let books = files
@@ -947,6 +962,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_new_game(on(Command::OpenNewGame));
     device.on_close_new_game(on(Command::CloseNewGame));
     device.on_weaker(on(Command::Weaker));
+    device.on_next_vintage(on(Command::NextVintage));
     device.on_stronger(on(Command::Stronger));
     device.on_open_clock(on(Command::OpenClock));
     device.on_close_clock(on(Command::CloseClock));

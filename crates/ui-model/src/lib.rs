@@ -10,11 +10,11 @@ use femtochess_core::books::Books;
 use femtochess_core::commands::BoardCommand;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
-use femtochess_core::preferences::CADENCES;
 use femtochess_core::preferences::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
     Speak,
 };
+use femtochess_core::preferences::{CADENCES, VINTAGE};
 use femtochess_core::session::{Effect, NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -39,6 +39,8 @@ pub enum Command {
     Stronger,
     /// An Elo picked on the slider (rounded to 50).
     SetElo(u32),
+    /// The vintage opponent's next program.
+    NextVintage,
     Color(ColorChoice),
     /// The clock screen, from the New game screen.
     OpenClock,
@@ -377,6 +379,10 @@ impl Ui {
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
+            (Command::NextVintage, Some(d)) => {
+                let at = VINTAGE.iter().position(|&v| v == d.vintage).unwrap_or(0);
+                d.vintage = VINTAGE[(at + 1) % VINTAGE.len()].to_string();
+            }
             (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
             (Command::CloseClock, _) => self.clock_mode = None,
             (Command::ClockMode(mode), Some(_)) if mode < CADENCES.len() => {
@@ -1118,12 +1124,12 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
         elo_unit: text::ELO.to_string(),
         elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
         program: if draft.opponent == Opponent::Vintage {
-            text::TUROCHAMP.to_string()
+            format!("‹ {} ›", text::vintage(&draft.vintage).0)
         } else {
             String::new()
         },
         program_detail: if draft.opponent == Opponent::Vintage {
-            text::TUROCHAMP_DETAIL.to_string()
+            text::vintage(&draft.vintage).1.to_string()
         } else {
             String::new()
         },
@@ -1597,10 +1603,16 @@ mod tests {
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
             panic!("new game")
         };
-        assert_eq!(v.program, "Turochamp 1948");
+        assert_eq!(v.program, "‹ Turochamp 1948 ›");
+        ui.apply(&mut s, Command::NextVintage, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "‹ MicroChess 1976 ›");
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().opponent, Opponent::Vintage);
+        assert_eq!(ui.preferences().vintage, "microchess");
     }
 
     #[test]

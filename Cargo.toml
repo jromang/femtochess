@@ -61,3 +61,10 @@ opt-level = 3
 # The voices are decoded clip by clip: fast enough in tests only when optimised.
 [profile.dev.package.opus-pure]
 opt-level = 3
+
+# The emulated 6502 runs millions of instructions a move.
+[profile.dev.package.mos6502]
+opt-level = 3
+
+[profile.dev.package.femtochess-retro]
+opt-level = 3

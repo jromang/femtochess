@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use femtochess_ui_model::{BoardView, Mark, Qr, View};
+use femtochess_ui_model::{BoardView, ClockTile, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
@@ -112,24 +112,14 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ck_title(v.title.as_str().into());
             d.set_ck_modes(choices(&v.modes));
             d.set_ck_columns(v.columns as i32);
-            let rows: Vec<ClockRowData> = v
-                .tiles
-                .chunks(v.columns.max(1))
-                .map(|row| {
-                    let tiles: Vec<ClockTileData> = row
-                        .iter()
-                        .map(|t| ClockTileData {
-                            label: t.label.as_str().into(),
-                            sub: t.sub.as_str().into(),
-                            selected: t.selected,
-                        })
-                        .collect();
-                    ClockRowData {
-                        tiles: ModelRc::from(Rc::new(VecModel::from(tiles))),
-                    }
-                })
-                .collect();
-            d.set_ck_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+            d.set_ck_rows(tile_rows(&v.tiles, v.columns));
+        }
+        View::Books(v) => {
+            d.set_screen(15);
+            d.set_bk_title(v.title.as_str().into());
+            d.set_bk_pages(choices(&v.pages));
+            d.set_bk_columns(v.columns as i32);
+            d.set_bk_rows(tile_rows(&v.tiles, v.columns));
         }
         View::Settings(v) => {
             d.set_screen(12);
@@ -305,4 +295,25 @@ fn qr_image(qr: &Qr, target: usize) -> slint::Image {
         *pixel = slint::Rgb8Pixel { r: v, g: v, b: v };
     }
     slint::Image::from_rgb8(buffer)
+}
+
+/// Tiles in rows of `columns`.
+fn tile_rows(tiles: &[ClockTile], columns: usize) -> ModelRc<ClockRowData> {
+    let rows: Vec<ClockRowData> = tiles
+        .chunks(columns.max(1))
+        .map(|row| {
+            let tiles: Vec<ClockTileData> = row
+                .iter()
+                .map(|t| ClockTileData {
+                    label: t.label.as_str().into(),
+                    sub: t.sub.as_str().into(),
+                    selected: t.selected,
+                })
+                .collect();
+            ClockRowData {
+                tiles: ModelRc::from(Rc::new(VecModel::from(tiles))),
+            }
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(rows)))
 }

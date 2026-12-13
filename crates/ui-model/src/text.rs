@@ -25,6 +25,10 @@ pub const CLOCK_MODES: [&str; 5] = ["Game", "Tourn.", "Move", "Depth", "Nodes"];
 pub const MAIAS_TIME: &str = "Maia's thinking time";
 pub const HUMAN_TIME: &str = "As a human would, from the clock";
 pub const INSTANT: &str = "At once";
+pub const OPENING_BOOK: &str = "Opening book";
+pub const NO_BOOK: &str = "No book";
+pub const NOT_FOR_MAIA: &str = "not used by Maia";
+pub const NO_BOOKS_ON_CARD: &str = "None on the card";
 pub const START: &str = "Start";
 pub const SET_UP_POSITION: &str = "Set up a position";
 pub const TO_MOVE_LABEL: &str = "To move";
@@ -54,6 +58,15 @@ pub const TRY: &str = "Try";
 pub const NO_VOICE: &str = "no voice";
 
 /// "English, a woman's voice".
+/// A book chosen on the board.
+pub fn book_chosen(name: &str, maia: bool) -> String {
+    if maia {
+        format!("Book: {name} ({NOT_FOR_MAIA})")
+    } else {
+        format!("Book: {name}")
+    }
+}
+
 pub fn voice_summary(language: &str, woman: bool) -> String {
     let who = if woman { "a woman's" } else { "a man's" };
     format!("{language}, {who} voice")

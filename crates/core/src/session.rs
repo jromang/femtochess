@@ -17,6 +17,7 @@ use shakmaty::{Board, Chess, Color, Move, Position};
 
 use crate::board::{self, Orientation};
 use crate::clock::{Cadence, ChessClock, TimeControl};
+use crate::commands::{self, BoardCommand};
 use crate::game::{Game, GameEnd};
 use crate::movedetect::{self, Correction, Detection};
 
@@ -81,6 +82,8 @@ pub enum Effect {
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
+    /// The board asks for a setting (an extra piece on the starting position).
+    Command(BoardCommand),
     /// An online game: send the player's move to the server.
     SendMove(Move),
     /// A game ended, or was left for a new one: save it. A game resumed by a takeback and
@@ -103,6 +106,8 @@ pub enum Announcement {
     BoardFixed,
     TakenBack(usize),
     GameOver(GameEnd),
+    /// The board asked for a setting.
+    Command(BoardCommand),
 }
 
 /// What the engine may spend on a move: none of these for an engine that does not search.
@@ -184,6 +189,8 @@ pub struct Session {
     announced: Vec<Announcement>,
     /// The opponent plays over the network.
     remote: bool,
+    /// The setting the board shows, already passed on.
+    command: Option<BoardCommand>,
 }
 
 impl Session {
@@ -207,6 +214,7 @@ impl Session {
             note: None,
             announced: Vec::new(),
             remote: false,
+            command: None,
         }
     }
 
@@ -278,6 +286,20 @@ impl Session {
             return Vec::new();
         }
         let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
+        // A setting asked on the board: passed on once, and the board is not a move meanwhile.
+        let seen = board::board_from_codes(codes, self.orientation);
+        match commands::recognize(&seen).filter(|_| !remote_game) {
+            Some(command) => {
+                self.actual = Some(seen);
+                if self.command == Some(command) {
+                    return Vec::new();
+                }
+                self.command = Some(command);
+                self.announce(Announcement::Command(command));
+                return vec![Effect::Command(command)];
+            }
+            None => self.command = None,
+        }
         if let Some(orientation) = board::start_orientation(codes).filter(|_| !remote_game) {
             let fresh = self.phase != Phase::WaitingForStart
                 && !matches!(self.phase, Phase::Over(_))
@@ -294,9 +316,8 @@ impl Session {
                 return self.start_game(human, now);
             }
         }
-        let actual = board::board_from_codes(codes, self.orientation);
-        self.actual = Some(actual.clone());
-        self.on_actual(&actual, now)
+        self.actual = Some(seen.clone());
+        self.on_actual(&seen, now)
     }
 
     /// The engine's reply to the search `id`.
@@ -961,6 +982,52 @@ mod tests {
         assert_eq!(s.phase(), Phase::HumanToMove);
         assert_eq!(s.game().ply_count(), 2);
         assert_eq!(s.clock().running(), Some(Color::White));
+    }
+
+    #[test]
+    fn an_extra_queen_on_the_starting_position_asks_for_a_book() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let mut with_queen = Board::new();
+        with_queen.set_piece_at(
+            Square::B4,
+            shakmaty::Piece {
+                color: Color::Black,
+                role: shakmaty::Role::Queen,
+            },
+        );
+        let effects = s.on_board(&codes(&with_queen), T(1000));
+        assert!(matches!(
+            effects.as_slice(),
+            [
+                Effect::Command(BoardCommand::Book(9)),
+                Effect::Announce(Announcement::Command(BoardCommand::Book(9)))
+            ]
+        ));
+        // Once: the same board again asks for nothing, and it is not a wrong board.
+        assert!(s.on_board(&codes(&with_queen), T(1100)).is_empty());
+        assert!(s.on_tick(T(9000)).is_empty());
+        assert_eq!(s.corrections(), None);
+        // The queen goes: the same game goes on, which a new queen can change again.
+        assert!(s.on_board(&codes(&Board::new()), T(9500)).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        let effects = s.on_board(&codes(&with_queen), T(9600));
+        assert!(matches!(effects.first(), Some(Effect::Command(_))));
+
+        // Playing Black: the squares are the same, seen from White.
+        let mut s = Session::new(Settings::default());
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::BlackBottom),
+            T(0),
+        );
+        let effects = s.on_board(
+            &codes_from_board(&with_queen, Orientation::BlackBottom),
+            T(1000),
+        );
+        assert!(matches!(
+            effects.first(),
+            Some(Effect::Command(BoardCommand::Book(9)))
+        ));
     }
 
     #[test]

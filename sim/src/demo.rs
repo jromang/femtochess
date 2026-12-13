@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use femtochess_core::board::codes_from_board;
+use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::session::{Phase, Session};
-use femtochess_core::shakmaty::Square;
+use femtochess_core::shakmaty::{Board, Square};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
 use slint::ComponentHandle;
 
@@ -171,14 +171,50 @@ impl Demo {
             }
             13 if device.get_screen() == 13 && waited > Duration::from_millis(300) => {
                 self.save(device, "13-sound-and-voice");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                self.step = 130;
+                self.since = now;
+                return true;
+            }
+            // Back on the list (its rows are known once shown): the opening books.
+            130 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(2));
+                self.step = 14;
+                self.since = now;
+                return true;
+            }
+            // The books' page, when the card has books.
+            14 if waited > Duration::from_millis(500) => {
+                if device.get_screen() == 15 {
+                    self.save(device, "14-opening-book");
+                }
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_close_settings();
                     d.invoke_close_settings();
                     d.invoke_close_new_game();
                 });
+                // The starting position: a new game.
+                let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+                lock(&self.board).set_all(&codes);
                 true
             }
-            14 if waited > Duration::from_millis(300) => {
+            // An extra black queen on a4 picks the fourth rank's first book.
+            15 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
+                lock(&self.board).set(
+                    Orientation::WhiteBottom.field(Square::A4),
+                    PieceCode::BlackQueen,
+                );
+                true
+            }
+            16 if waited > Duration::from_millis(500) => {
+                self.save(device, "15-book-from-the-board");
+                true
+            }
+            17 if waited > Duration::from_millis(300) => {
                 self.step = usize::MAX;
                 return false;
             }

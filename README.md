@@ -111,6 +111,8 @@ with it.
   4.9152 MHz with its 600 Hz tick, the sensor board, LEDs, keys and LCD follow MAME's drivers
   (BSD-3-Clause); moves are played on the emulated sensors and read from its LEDs, as Sandro
   Ronco's `mame-chessengine` does. A snapshot of the machine at each ply takes back moves.
+  MM V also plays from its HG 550 opening library module when `hg550.zip` is on the card (16 KB
+  at `$4000`, as MAME maps the slot).
   `cargo run --release -p femtochess-retro --example mephisto_probe -- mm5 ROM.bin` shows it at
   work: here about 38 times the real machine's speed. With the ROMs, `cargo test -p
   femtochess-retro --test mephisto` plays games against them (`$FEMTOCHESS_ROMS` points

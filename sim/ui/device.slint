@@ -1565,14 +1565,23 @@ export component DeviceWindow inherits Window {
                 if root.sv-try != "": Rectangle {
                     width: 120px;
                     background: try-touch.pressed ? Theme.surface-pressed : transparent;
-                    Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: root.sv-try + " ▸";
-                        font-size: 24px;
-                        color: Theme.blue;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Text {
+                            text: root.sv-try;
+                            font-size: 24px;
+                            color: Theme.blue;
+                            vertical-alignment: center;
+                        }
+                        // The play sign is in the symbols' font: the text's has none.
+                        Text {
+                            text: "▶";
+                            font-family: Theme.pieces;
+                            font-size: 16px;
+                            color: Theme.blue;
+                            vertical-alignment: center;
+                        }
                     }
                     try-touch := TouchArea {
                         clicked => {

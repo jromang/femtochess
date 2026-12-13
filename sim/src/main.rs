@@ -320,9 +320,8 @@ impl App {
             let human_time = prefs.human_time && !self.scripted;
             self.engine
                 .set_option("HumanTime", if human_time { "true" } else { "false" });
-            let elo = prefs.elo.to_string();
-            self.engine.set_option("Elo", &elo);
-            self.engine.set_option("OppoElo", &elo);
+            // Both players at that level, as the reference's `Elo` option.
+            self.engine.set_option("Elo", &prefs.elo.to_string());
             self.opponent = format!("Maia {}", prefs.elo);
             self.opponent_elo = Some(prefs.elo);
         }

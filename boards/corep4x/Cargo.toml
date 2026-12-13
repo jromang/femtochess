@@ -1,0 +1,54 @@
+[package]
+name = "femtochess-corep4x"
+description = "FemtoChess's firmware for the M5Stack CoreP4X (ESP32-P4) with the Stamp-AddOn C6"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+license = "AGPL-3.0-or-later"
+
+# Its own workspace: built for the ESP32-P4 with ESP-IDF, while the main workspace builds for the
+# host. The logic crates are shared by path.
+[workspace]
+
+[[bin]]
+name = "femtochess"
+path = "src/main.rs"
+harness = false
+
+[dependencies]
+log = "0.4"
+esp-idf-svc = "0.54.2"
+femtochess-audio = { path = "../../crates/audio" }
+femtochess-core = { path = "../../crates/core" }
+femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
+femtochess-engines = { path = "../../crates/engines" }
+femtochess-lichess = { path = "../../crates/lichess" }
+femtochess-maia3 = { path = "../../crates/maia3" }
+femtochess-nn = { path = "../../crates/nn" }
+femtochess-platform = { path = "../../crates/platform" }
+femtochess-ui-model = { path = "../../crates/ui-model" }
+
+[build-dependencies]
+embuild = "0.33.7"
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+debug = false
+
+# The network's kernels are worth their speed over their size.
+[profile.release.package.femtochess-nn]
+opt-level = 3
+
+[profile.dev]
+debug = true
+opt-level = "z"
+
+[package.metadata.esp-idf-sys]
+# Wi-Fi through the C6 module (ESP-Hosted over SDIO), with the standard esp_wifi API.
+extra_components = [
+  { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
+  { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
+]

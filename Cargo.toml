@@ -22,6 +22,7 @@ femtochess-lichess = { path = "crates/lichess" }
 femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
 femtochess-platform = { path = "crates/platform" }
+femtochess-retro = { path = "crates/retro" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"

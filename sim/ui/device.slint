@@ -49,6 +49,8 @@ export component DeviceWindow inherits Window {
     in property <string> ng-elo;
     in property <string> ng-elo-unit;
     in property <float> ng-elo-fraction;
+    in property <string> ng-program;
+    in property <string> ng-program-detail;
     in property <[ChoiceData]> ng-colors;
     in property <string> ng-clock-label;
     in property <string> ng-time;
@@ -587,7 +589,26 @@ export component DeviceWindow inherits Window {
                     }
                 }
             }
-            VerticalLayout {
+            if root.ng-program != "": VerticalLayout {
+                height: 116px;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: root.ng-program;
+                    font-size: 36px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.ng-program-detail;
+                    font-size: 20px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            if root.ng-program == "": VerticalLayout {
                 height: 116px;
                 spacing: 12px;
                 HorizontalLayout {

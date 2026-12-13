@@ -1,9 +1,11 @@
 # FemtoChess on the CoreP4X's 16 MB flash: two application slots for updates from the SD card
-# or over Wi-Fi, with rollback (CLAUDE.md §6). Offsets are computed by ESP-IDF.
-# Name,    Type, SubType,  Offset, Size
-nvs,       data, nvs,      ,       0x6000
-otadata,   data, ota,      ,       0x2000
-phy_init,  data, phy,      ,       0x1000
-nvs_keys,  data, nvs_keys, ,       0x1000
-ota_0,     app,  ota_0,    ,       6M
-ota_1,     app,  ota_1,    ,       6M
+# or over Wi-Fi, with rollback (CLAUDE.md §6). The table itself sits at 0x9000 (one 4 KB
+# sector), so the first partition starts at 0xA000; offsets are explicit, since espflash would
+# otherwise start at the table's own address.
+# Name,    Type, SubType,  Offset,   Size
+nvs,       data, nvs,      0xA000,   0x6000
+otadata,   data, ota,      0x10000,  0x2000
+phy_init,  data, phy,      0x12000,  0x1000
+nvs_keys,  data, nvs_keys, 0x13000,  0x1000
+ota_0,     app,  ota_0,    0x20000,  6M
+ota_1,     app,  ota_1,    0x620000, 6M

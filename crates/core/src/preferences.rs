@@ -160,8 +160,9 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 ];
 
 /// The historical programs of the vintage opponent, by name in the settings: Turing and
-/// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976).
-pub const VINTAGE: [&str; 2] = ["turochamp", "microchess"];
+/// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976), then the machines whose
+/// ROMs the user puts on the card (Ed Schröder's Rebel 5.0, MM IV, MM V, by their MAME set).
+pub const VINTAGE: [&str; 5] = ["turochamp", "microchess", "rebel5", "mm4", "mm5"];
 
 /// The Lichess AI's levels.
 pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
@@ -327,7 +328,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess: the vintage opponent's program\n\
+             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 (with its ROM)\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\

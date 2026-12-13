@@ -9,7 +9,8 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { crc32, fetchFile, joinTsv, sha256Hex, zip } from "./installer.js";
+import { crc32, fetchFile, joinTsv, romFile, scanRoms, sha256Hex, zip } from "./installer.js";
+import { deflateRawSync } from "node:zlib";
 
 const bytes = (text) => new TextEncoder().encode(text);
 
@@ -60,3 +61,72 @@ test("the pack's small files are as pinned", { skip: !process.env.FEMTOCHESS_ONL
     }
   }
 });
+
+/** A zip whose files are deflated, as most archives are. */
+function deflatedZip(files) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const { path, bytes } of files) {
+    const name = encoder.encode(path);
+    const packed = deflateRawSync(bytes);
+    const header = new DataView(new ArrayBuffer(26));
+    header.setUint16(0, 20, true);
+    header.setUint16(4, 8, true);
+    header.setUint32(10, crc32(bytes), true);
+    header.setUint32(14, packed.length, true);
+    header.setUint32(18, bytes.length, true);
+    header.setUint16(22, name.length, true);
+    const local = new Uint8Array(30);
+    new DataView(local.buffer).setUint32(0, 0x04034b50, true);
+    local.set(new Uint8Array(header.buffer), 4);
+    const entry = new Uint8Array(46);
+    const view = new DataView(entry.buffer);
+    view.setUint32(0, 0x02014b50, true);
+    view.setUint16(4, 20, true);
+    entry.set(new Uint8Array(header.buffer), 6);
+    view.setUint32(42, offset, true);
+    parts.push(local, name, packed);
+    central.push(entry, name);
+    offset += local.length + name.length + packed.length;
+  }
+  const size = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  return new Uint8Array(Buffer.concat([...parts, ...central, new Uint8Array(end.buffer)]));
+}
+
+test("finds known ROMs in zips within zips, by their SHA-256", async () => {
+  const rom = new Uint8Array(32768).map((_, i) => (i * 13) % 251);
+  const known = [
+    { set: "fake", name: "Fake 1999", file: "fake.bin", size: rom.length,
+      crc32: crc32(rom).toString(16).padStart(8, "0"), sha256: await sha256Hex(rom) },
+  ];
+  const set = deflatedZip([{ path: "renamed.rom", bytes: rom }, { path: "x.bin", bytes: new Uint8Array(32768) }]);
+  const collection = zip([{ path: "emu/roms/fake.zip", bytes: set }]);
+  const outer = deflatedZip([{ path: "pack/collection.zip", bytes: collection }]);
+  const found = await scanRoms(new Blob([outer]), known);
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].bytes, rom);
+  const file = romFile(found[0]);
+  assert.equal(file.path, "engines/retro/fake.zip");
+  assert.equal((await scanRoms(file.bytes, known)).length, 1, "the card's set holds it");
+  // Same size and CRC but another SHA-256 in the table: refused.
+  const liar = [{ ...known[0], sha256: "0".repeat(64) }];
+  assert.equal((await scanRoms(new Blob([outer]), liar)).length, 0);
+});
+
+test("the ROM table lists the machines", () => {
+  const table = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  assert.deepEqual(table.roms.map((r) => r.set), ["rebel5", "mm4", "mm5"]);
+  for (const rom of table.roms) {
+    assert.match(rom.sha256, /^[0-9a-f]{64}$/);
+    assert.match(rom.crc32, /^[0-9a-f]{8}$/);
+  }
+});
+

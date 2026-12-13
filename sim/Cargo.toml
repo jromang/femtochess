@@ -46,6 +46,10 @@ path = "src/bin/memory.rs"
 name = "femtochess-sounds"
 path = "src/bin/sounds.rs"
 
+[[bin]]
+name = "femtochess-roms"
+path = "src/bin/roms.rs"
+
 [build-dependencies]
 slint-build.workspace = true
 

@@ -10,6 +10,8 @@ edition = "2024"
 rust-version = "1.97"
 repository = "https://github.com/jromang/femtochess"
 publish = false
+# FemtoChess is GPL-3.0-or-later, like PicoChess. The Maia-3 port is AGPL-3.0 (see README).
+license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 femtochess-audio = { path = "crates/audio" }

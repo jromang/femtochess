@@ -6,6 +6,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# It includes the Maia-3 port (crates/maia3), under the AGPL.
+license = "AGPL-3.0-or-later"
 
 [dependencies]
 bluer.workspace = true

@@ -27,6 +27,32 @@ pub const APP_ASKS: &str = "The app asks";
 pub const PHONE_HINT: &str = "Play on the board: the app follows.";
 pub const PHONE_LIGHTS: &str = "The board's lights, drawn here.";
 pub const LICHESS: &str = "Lichess";
+pub const SETTINGS: &str = "Settings";
+pub const SOUND_AND_VOICE: &str = "Sound and voice";
+pub const SOUNDS: &str = "Sounds";
+pub const VOICE: &str = "Voice";
+pub const SPEAKER: &str = "Speaker";
+pub const MOVES_SAID: &str = "Moves said";
+pub const OFF: &str = "Off";
+pub const ESSENTIAL: &str = "Essential";
+pub const ALL: &str = "All";
+pub const MAN: &str = "Man";
+pub const WOMAN: &str = "Woman";
+pub const OPPONENTS: &str = "Opponent";
+pub const BOTH_SIDES: &str = "Both";
+pub const TRY: &str = "Try";
+pub const NO_VOICE: &str = "no voice";
+
+/// "English, a woman's voice".
+pub fn voice_summary(language: &str, woman: bool) -> String {
+    let who = if woman { "a woman's" } else { "a man's" };
+    format!("{language}, {who} voice")
+}
+
+/// "Signed in as jromang".
+pub fn signed_in_as(user: &str) -> String {
+    format!("Signed in as {user}")
+}
 pub const SIGNED_IN: &str = "Signed in";
 pub const SCAN: &str = "Scan with your phone";
 pub const SCAN_HINT: &str = "Then tap Authorize on Lichess. Same Wi-Fi as the board.";

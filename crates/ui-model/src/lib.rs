@@ -224,6 +224,8 @@ pub struct Ui {
     voices: Vec<String>,
     /// The engines' opening books on the card.
     books: Books,
+    /// The historical programs offered (names of [`VINTAGE`]).
+    vintages: Vec<String>,
     /// Short news of the screens' own (a book chosen on the board), and since when.
     notice: Option<(String, Duration)>,
     /// Where the board stands with Wi-Fi.
@@ -256,6 +258,7 @@ impl Ui {
             clock_mode: None,
             voices: Vec::new(),
             books: Books::default(),
+            vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
             notice: None,
             wifi: WifiState::default(),
             available,
@@ -326,6 +329,12 @@ impl Ui {
         self.voices = voices;
     }
 
+    /// The historical programs this board can play: Turochamp and MicroChess, and the machines
+    /// whose ROMs are on the card.
+    pub fn set_vintages(&mut self, vintages: Vec<String>) {
+        self.vintages = vintages;
+    }
+
     /// The name of the game's opening, if it has one.
     pub fn opening(&self, session: &Session) -> Option<&Opening> {
         self.openings.of_game(session.game().positions())
@@ -379,9 +388,9 @@ impl Ui {
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
-            (Command::NextVintage, Some(d)) => {
-                let at = VINTAGE.iter().position(|&v| v == d.vintage).unwrap_or(0);
-                d.vintage = VINTAGE[(at + 1) % VINTAGE.len()].to_string();
+            (Command::NextVintage, Some(d)) if !self.vintages.is_empty() => {
+                let at = self.vintages.iter().position(|v| *v == d.vintage);
+                d.vintage = self.vintages[at.map_or(0, |i| (i + 1) % self.vintages.len())].clone();
             }
             (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
             (Command::CloseClock, _) => self.clock_mode = None,

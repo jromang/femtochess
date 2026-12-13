@@ -18,6 +18,18 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "MicroChess 1976",
             "Peter Jennings's KIM-1 program, the first sold for a home computer",
         ),
+        "rebel5" => (
+            "Rebel 5.0 1986",
+            "Ed Schröder's program for the Mephisto modular board, from your ROM",
+        ),
+        "mm4" => (
+            "MM IV 1987",
+            "Ed Schröder's program for the Mephisto modular board, from your ROM",
+        ),
+        "mm5" => (
+            "MM V 1990",
+            "Ed Schröder's program for the Mephisto modular board, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

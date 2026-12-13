@@ -1,0 +1,60 @@
+//! Switches a Mephisto on from a ROM file and shows what it does: the LCD, the LEDs, a move.
+//!
+//!     cargo run --release -p femtochess-retro --example mephisto_probe -- rebel5 ROM.bin
+
+use femtochess_retro::mephisto::{Key, Machine, Model};
+use shakmaty::Square;
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let model = match args.next().as_deref() {
+        Some("mm4") => Model::Mm4,
+        Some("mm5") => Model::Mm5,
+        _ => Model::Rebel5,
+    };
+    let rom = std::fs::read(args.next().expect("a ROM file")).expect("the ROM");
+    let never = || false;
+    let mut m = Machine::new(model, &rom);
+    for second in 0..3 {
+        m.run(1.0, &never).expect("runs");
+        println!(
+            "{second} s: display '{}' {:02x?}, lit {:?}",
+            m.display_text(),
+            m.display(),
+            m.take_lit().into_iter().collect::<Vec<_>>()
+        );
+    }
+    // The player's e2-e4: lift, put.
+    m.set_square(Square::E2, false, 0.6, &never).expect("runs");
+    println!(
+        "lifted e2: display '{}', lit {:?}",
+        m.display_text(),
+        m.take_lit().into_iter().collect::<Vec<_>>()
+    );
+    m.set_square(Square::E4, true, 0.6, &never).expect("runs");
+    println!("put e4: display '{}'", m.display_text());
+    for second in 0..30 {
+        m.take_lit();
+        m.run(0.5, &never).expect("runs");
+        let lit: Vec<_> = m.take_lit().into_iter().collect();
+        println!(
+            "{:.1} s: display '{}', lit {:?}",
+            second as f64 * 0.5,
+            m.display_text(),
+            lit
+        );
+        if lit.len() == 2 {
+            break;
+        }
+    }
+    // The emulation's speed: the machine's seconds per second here.
+    let start = std::time::Instant::now();
+    let before = m.seconds();
+    m.run(20.0, &never).expect("runs");
+    let speed = (m.seconds() - before) / start.elapsed().as_secs_f64();
+    println!(
+        "speed: {speed:.0} times the real machine ({:.1} M 65C02 cycles a second)",
+        speed * 4.9152
+    );
+    let _ = Key::Ent;
+}

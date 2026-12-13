@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 femtochess-engines.workspace = true
+flate2.workspace = true
 mos6502 = "0.10.1"
 shakmaty.workspace = true
 

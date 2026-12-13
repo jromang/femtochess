@@ -6,6 +6,7 @@
 mod ble;
 mod demo;
 mod eboard;
+mod headless;
 mod lichess_demo;
 mod links;
 mod net;
@@ -695,7 +696,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .collect()
         })
         .unwrap_or_default();
+    // The board's renderer: headless at scale 1 into RGB565 for the scripted runs, whose snapshots
+    // are then the board's pixels; in windows on the desktop otherwise.
+    let scripted = matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_));
+    if scripted {
+        headless::Headless::install()?;
+    } else if let Err(e) = slint::BackendSelector::new()
+        .renderer_name("software".into())
+        .select()
+    {
+        eprintln!("software renderer: {e}; drawing with the default one");
+    }
     let device = DeviceWindow::new()?;
+    if scripted {
+        headless::set_size(device.window(), 480, 480);
+    }
 
     let (board_tx, board_events) = mpsc::channel();
     let mut demo = None;
@@ -722,7 +737,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     emulator.clone(),
                 ));
             }
-            Some(eboard::open(emulator)?)
+            let window = eboard::open(emulator)?;
+            if scripted {
+                headless::set_size(window.window(), 544, 652);
+            }
+            Some(window)
         }
     };
 
@@ -779,7 +798,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         maia,
         book: engine_book,
         level_override,
-        scripted: matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_)),
+        scripted,
         voice: None,
         voice_override: voice,
         opponent: engine.name().to_string(),

@@ -43,6 +43,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
+use femtochess_retro::fidelity::ParExcellence;
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_retro::novag::SuperConstellation;
 use femtochess_ui_model::{
@@ -495,7 +496,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -581,6 +582,9 @@ impl Engines {
                     Some(rom) if name == "supercon" => {
                         (Box::new(SuperConstellation::new(&rom, 1)), vintage)
                     }
+                    Some(rom) if name == "fexcelp" => {
+                        (Box::new(ParExcellence::new(&rom, 6)), vintage)
+                    }
                     Some(rom) => {
                         let model = MEPHISTO
                             .into_iter()
@@ -640,7 +644,7 @@ impl Engines {
 const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
 
 /// The programs on ROMs, by their MAME set's name.
-const ROM_PROGRAMS: [&str; 4] = ["rebel5", "mm4", "mm5", "supercon"];
+const ROM_PROGRAMS: [&str; 5] = ["rebel5", "mm4", "mm5", "supercon", "fexcelp"];
 
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.
@@ -940,7 +944,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage opponent
     // for this run.
     let (choice, kind) = match engine.as_deref() {
-        Some(name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon")) => {
+        Some(
+            name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon" | "fexcelp"),
+        ) => {
             if prefs.vintage != name {
                 prefs.vintage_level = preferences::default_vintage_level(name);
             }

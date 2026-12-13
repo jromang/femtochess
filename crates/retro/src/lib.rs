@@ -10,5 +10,6 @@ pub mod follow;
 pub mod mephisto;
 pub mod microchess;
 pub mod novag;
+mod pressure;
 pub mod rom;
 pub mod turochamp;

@@ -335,7 +335,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn look(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Leds {
         let io = &mut self.cpu.memory;
         io.now = self.cpu.cycles;
         io.settle();
@@ -351,52 +351,15 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{CastlingSide, Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Follower, Hands, move_from_to, target};
+use crate::follow::{Follower, Hands};
+use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
-/// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
-/// of the machine's time), as Sandro Ronco's `mame-chessengine` interface does it (BSD-3-Clause).
-const FINGER: f64 = 1.0;
-const PAUSE: f64 = 0.5;
-/// How often the LEDs are looked at while the machine thinks.
-const LOOK: f64 = 0.25;
-/// A square shown for this many looks is the machine's.
-const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 /// The level after New Game.
 const FIRST_LEVEL: u8 = 2;
 
 impl Machine {
-    /// Lets the machine run until its LEDs show the same square, one `wanted` accepts, for a
-    /// few looks; with the LEDs of the last look.
-    fn shown(
-        &mut self,
-        wanted: impl Fn(Square) -> bool,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<(Square, Leds)> {
-        let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        self.look();
-        while self.seconds() - start < LONGEST {
-            self.run(LOOK, stop).ok()?;
-            let leds = self.look();
-            let square = leds.square().filter(|&s| wanted(s));
-            if square.is_some() && square == last {
-                steady += 1;
-            } else {
-                steady = 0;
-            }
-            last = square;
-            if steady >= STEADY {
-                return square.map(|s| (s, leds));
-            }
-        }
-        None
-    }
-
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.
     fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if level == FIRST_LEVEL {
@@ -404,32 +367,13 @@ impl Machine {
         }
         for _ in 0..9 {
             self.press(Key::SetLevel, 0.5, stop)?;
-            self.look();
+            self.leds();
             self.run(LOOK, stop)?;
-            if self.look().ranks().len() == usize::from(level) {
+            if self.leds().ranks().len() == usize::from(level) {
                 break;
             }
         }
         self.press(Key::Go, FINGER, stop)
-    }
-
-    /// The rest of a move once its piece is put down: the rook of a castling, the pawn taken en
-    /// passant.
-    fn finish(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        match m {
-            Move::Castle { king, rook } => {
-                let side = CastlingSide::from_queen_side(rook < king);
-                self.press_square(rook, FINGER, stop)?;
-                self.run(PAUSE, stop)?;
-                let to = Square::from_coords(side.rook_to_file(), position.turn().backrank());
-                self.press_square(to, FINGER, stop)
-            }
-            Move::EnPassant { from, to } => {
-                self.press_square(Square::from_coords(to.file(), from.rank()), FINGER, stop)?;
-                self.run(PAUSE, stop)
-            }
-            _ => Ok(()),
-        }
     }
 }
 
@@ -447,64 +391,51 @@ fn promotion_shown(leds: &Leds) -> Option<Role> {
     .map(|(_, role)| role)
 }
 
-impl Hands for Machine {
-    /// Presses the piece's square, then the one it goes to; then the rook's squares of a
-    /// castling, the square of a pawn taken en passant, a promotion's piece key.
-    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(from) = m.from() else {
-            return Ok(());
+impl PressureBoard for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
         };
-        self.press_square(from, FINGER, stop)?;
-        self.run(PAUSE, stop)?;
-        self.press_square(target(position, m), FINGER, stop)?;
-        self.finish(position, m, stop)?;
-        if let Some(role) = m.promotion() {
-            let key = match role {
-                Role::Rook => Key::Rook,
-                Role::Bishop => Key::Bishop,
-                Role::Knight => Key::Knight,
-                _ => Key::Queen,
-            };
-            self.run(PAUSE + FINGER, stop)?;
-            self.press(key, FINGER, stop)?;
-        }
-        Ok(())
+        self.press(key, FINGER, stop)
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        let leds = self.leds();
+        (leds.square(), promotion_shown(&leds))
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        pressure::play(self, position, m, stop)
     }
 
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(Key::Go, FINGER, stop)
     }
 
-    /// The machine shows the square of the piece it moves; once pressed, the square it goes to.
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let ours = position.us();
-        let (from, _) = self.shown(|s| ours.contains(s), stop)?;
-        self.press_square(from, FINGER, stop).ok()?;
-        self.run(PAUSE, stop).ok()?;
-        let moves: Vec<Move> = position
-            .legal_moves()
-            .into_iter()
-            .filter(|m| m.from() == Some(from))
-            .collect();
-        let goes_to = |s: Square| moves.iter().any(|&m| target(position, m) == s);
-        let (to, mut leds) = self.shown(|s| s != from && goes_to(s), stop)?;
-        // A promotion's piece, on LEDs that flash: a few more looks if need be.
-        let promotes = moves
-            .iter()
-            .any(|&m| m.is_promotion() && target(position, m) == to);
-        let mut promotion = promotion_shown(&leds);
-        for _ in 0..5 {
-            if !promotes || promotion.is_some() {
-                break;
-            }
-            self.run(LOOK, stop).ok()?;
-            leds = self.look();
-            promotion = promotion_shown(&leds);
-        }
-        let m = move_from_to(position, from, to, promotion)?;
-        self.press_square(to, FINGER, stop).ok()?;
-        self.finish(position, m, stop).ok()?;
-        Some(m)
+        pressure::answer(self, position, stop)
     }
 }
 

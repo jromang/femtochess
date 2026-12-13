@@ -1442,6 +1442,8 @@ name = "femtochess-audio"
 version = "0.1.0"
 dependencies = [
  "femtochess-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

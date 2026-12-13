@@ -10,6 +10,9 @@ pub const NEW_GAME: &str = "New game";
 pub const HUMAN_LIKE: &str = "Human-like";
 pub const STRONG: &str = "Strong";
 pub const VINTAGE: &str = "Vintage";
+/// The vintage program the New game screen offers, and what it is.
+pub const TUROCHAMP: &str = "Turochamp 1948";
+pub const TUROCHAMP_DETAIL: &str = "Turing and Champernowne's paper machine: for beginners";
 pub const ELO: &str = "Elo";
 pub const WHITE: &str = "White";
 pub const BLACK: &str = "Black";

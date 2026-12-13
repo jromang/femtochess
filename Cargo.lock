@@ -1502,6 +1502,14 @@ name = "femtochess-platform"
 version = "0.1.0"
 
 [[package]]
+name = "femtochess-retro"
+version = "0.1.0"
+dependencies = [
+ "femtochess-engines",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-sim"
 version = "0.1.0"
 dependencies = [
@@ -1515,6 +1523,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-nn",
  "femtochess-platform",
+ "femtochess-retro",
  "femtochess-ui-model",
  "femtochess-wifi",
  "futures",

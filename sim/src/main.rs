@@ -522,14 +522,22 @@ fn sound_level(level: SoundLevel) -> Level {
     }
 }
 
-/// Where converted Maia-3 weights are looked for (see tools/maia3).
-fn maia_dir() -> std::path::PathBuf {
+/// Converted Maia-3 weights named `name`: on the card, where the installer puts them
+/// (`engines/maia3/`, as on the boards), else where tools/maia3 writes them
+/// (`$FEMTOCHESS_MAIA3_DIR`, by default `~/.cache/femtochess`).
+fn maia_weights(sd: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let file = format!("{name}.safetensors");
+    let on_card = sd.join("engines/maia3").join(&file);
+    if on_card.exists() {
+        return on_card;
+    }
     std::env::var_os("FEMTOCHESS_MAIA3_DIR")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache/femtochess"))
         })
         .unwrap_or_default()
+        .join(file)
 }
 
 type Error = Box<dyn std::error::Error>;
@@ -537,18 +545,19 @@ type Error = Box<dyn std::error::Error>;
 /// The engine asked for; by default Maia-3 5M when its weights are there, else the provisional one.
 fn make_engine(
     choice: Option<&str>,
+    sd: &std::path::Path,
     elo: u32,
     seed: u64,
 ) -> Result<(Box<dyn Engine>, Option<u32>), Error> {
     let path = match choice {
         Some("provisional") => return Ok((Box::new(Provisional::new(seed)), None)),
         Some(file) if file.ends_with(".safetensors") => std::path::PathBuf::from(file),
-        Some(name) => maia_dir().join(format!("{name}.safetensors")),
+        Some(name) => maia_weights(sd, name),
         None => {
-            let default = maia_dir().join("maia3-5m.safetensors");
+            let default = maia_weights(sd, "maia3-5m");
             if !default.exists() {
                 eprintln!(
-                    "{} not found: playing the provisional engine (see tools/maia3)",
+                    "{} not found: playing the provisional engine (see tools/installer or tools/maia3)",
                     default.display()
                 );
                 return Ok((Box::new(Provisional::new(seed)), None));
@@ -595,7 +604,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => None,
     };
-    let files = storage::FolderFiles::new(sd);
+    let files = storage::FolderFiles::new(sd.clone());
     let mut prefs = match files.read(preferences::PATH) {
         Ok(bytes) => {
             let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
@@ -663,7 +672,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    let (engine, opponent_elo) = make_engine(engine.as_deref(), prefs.elo, seed)?;
+    let (engine, opponent_elo) = make_engine(engine.as_deref(), &sd, prefs.elo, seed)?;
     let maia = opponent_elo.is_some();
     // Maia plays its own openings, as a human of its level would; the book is for the others.
     let engine = if maia {

@@ -1,0 +1,16 @@
+[package]
+name = "femtochess-wifi"
+description = "Wi-Fi without a keyboard: the board's own network, a QR code, and a page on the phone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+femtochess-platform.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

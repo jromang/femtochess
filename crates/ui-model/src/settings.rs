@@ -13,6 +13,7 @@ pub(crate) enum SettingsScreen {
     Sound,
     /// The opening books, on this page.
     Books(usize),
+    Wifi,
 }
 
 /// The voices' languages, in the order of the screen; the voices' names start with their code.
@@ -169,7 +170,12 @@ fn choice(label: &str, selected: bool, enabled: bool) -> Choice {
     }
 }
 
-pub(crate) fn list_view(prefs: &Preferences, account: &Account, books: &Books) -> SettingsView {
+pub(crate) fn list_view(
+    prefs: &Preferences,
+    account: &Account,
+    books: &Books,
+    wifi: &femtochess_wifi::service::State,
+) -> SettingsView {
     let (language, gender) = current(prefs);
     let voice = match language {
         VoiceLanguage::Language(i) => {
@@ -208,6 +214,11 @@ pub(crate) fn list_view(prefs: &Preferences, account: &Account, books: &Books) -
                     crate::books::summary(books, prefs)
                 },
                 command: Command::OpenBooks,
+            },
+            SettingsRow {
+                label: text::WIFI.to_string(),
+                value: crate::wifi::summary(wifi),
+                command: Command::OpenWifi,
             },
             SettingsRow {
                 label: text::LICHESS.to_string(),
@@ -292,7 +303,8 @@ mod tests {
         assert_eq!(list.rows[0].value, "Essential · English, a man's voice");
         assert_eq!(list.rows[1].value, "As a human would, from the clock");
         assert_eq!(list.rows[2].value, "None on the card");
-        assert_eq!(list.rows[3].value, "Connecting to Lichess…");
+        assert_eq!(list.rows[3].value, "Looking for your network…");
+        assert_eq!(list.rows[4].value, "Connecting to Lichess…");
 
         ui.apply(&mut s, Command::OpenSoundSettings, t);
         let View::Sound(page) = view(&s, &ui, "Maia", t) else {

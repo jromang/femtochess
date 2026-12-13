@@ -117,6 +117,15 @@ export component DeviceWindow inherits Window {
     in property <[ClockRowData]> ck-rows;
     in property <int> ck-columns;
 
+    in property <string> wf-title;
+    in property <image> wf-qr;
+    in property <bool> wf-has-qr;
+    in property <string> wf-headline;
+    in property <string> wf-text;
+    in property <string> wf-detail;
+    in property <bool> wf-problem;
+    in property <[string]> wf-actions;
+
     in property <string> bk-title;
     in property <[ChoiceData]> bk-pages;
     in property <[ClockRowData]> bk-rows;
@@ -187,6 +196,7 @@ export component DeviceWindow inherits Window {
     callback set-speak(int);
     callback try-voice();
     callback books-page(int);
+    callback wifi-action(int);
     callback pick-book(int);
 
     if root.screen == 0: VerticalLayout {
@@ -1488,7 +1498,7 @@ export component DeviceWindow inherits Window {
             }
         }
         for row[i] in root.st-rows: Rectangle {
-            height: 88px;
+            height: 80px;
             background: row-touch.pressed ? Theme.surface-pressed : transparent;
             HorizontalLayout {
                 padding-left: 20px;
@@ -1781,6 +1791,93 @@ export component DeviceWindow inherits Window {
         }
         Rectangle {
             vertical-stretch: 1;
+        }
+    }
+
+    if root.screen == 16: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-settings();
+                        }
+                    }
+                }
+                Text {
+                    text: root.wf-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 20px;
+            vertical-stretch: 1;
+            if root.wf-has-qr: VerticalLayout {
+                alignment: LayoutAlignment.start;
+                Image {
+                    width: root.wf-qr.width * 1px;
+                    height: root.wf-qr.height * 1px;
+                    source: root.wf-qr;
+                    image-rendering: pixelated;
+                }
+            }
+            VerticalLayout {
+                alignment: LayoutAlignment.start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.wf-headline;
+                    font-size: root.wf-has-qr ? 26px : 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.wf-text;
+                    font-size: root.wf-has-qr ? 20px : 24px;
+                    color: root.wf-problem ? Theme.coral : Theme.muted;
+                    wrap: word-wrap;
+                }
+                if root.wf-detail != "": Text {
+                    text: root.wf-detail;
+                    font-size: 20px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.wf-actions.length > 0: HorizontalLayout {
+            height: 88px;
+            spacing: 1px;
+            for action[i] in root.wf-actions: FlatButton {
+                text: action;
+                clicked => {
+                    root.wifi-action(i);
+                }
+            }
         }
     }
 }

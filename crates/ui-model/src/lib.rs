@@ -105,6 +105,13 @@ pub enum Command {
     BooksPage(usize),
     /// A book of the page shown.
     PickBook(usize),
+    /// The Wi-Fi screen.
+    OpenWifi,
+    /// Open the board's own network for a phone.
+    WifiSetup,
+    WifiCancel,
+    /// Forget the network the board is on.
+    WifiForget,
     /// Says a sample move with the voice chosen.
     TryVoice,
 }
@@ -122,6 +129,10 @@ pub use cadence::{ClockTile, ClockView};
 
 mod books;
 pub use books::BooksView;
+
+mod wifi;
+pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
+pub use wifi::WifiView;
 
 mod settings;
 use settings::SettingsScreen;
@@ -169,6 +180,8 @@ pub struct Applied {
     pub preferences_changed: bool,
     /// For the network side.
     pub online: Vec<OnlineRequest>,
+    /// For the Wi-Fi.
+    pub wifi: Vec<WifiRequest>,
     /// Say a sample move with the voice.
     pub try_voice: bool,
 }
@@ -211,6 +224,8 @@ pub struct Ui {
     books: Books,
     /// Short news of the screens' own (a book chosen on the board), and since when.
     notice: Option<(String, Duration)>,
+    /// Where the board stands with Wi-Fi.
+    wifi: WifiState,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -240,6 +255,7 @@ impl Ui {
             voices: Vec::new(),
             books: Books::default(),
             notice: None,
+            wifi: WifiState::default(),
             available,
             rng: seed | 1,
         }
@@ -252,6 +268,15 @@ impl Ui {
 
     pub fn books(&self) -> &Books {
         &self.books
+    }
+
+    /// News from the Wi-Fi.
+    pub fn on_wifi(&mut self, state: WifiState) {
+        self.wifi = state;
+    }
+
+    pub fn wifi(&self) -> &WifiState {
+        &self.wifi
     }
 
     /// The latest notice, while it is fresh.
@@ -561,11 +586,24 @@ impl Ui {
             }
             (Command::OpenSettings, _) => self.settings = Some(SettingsScreen::List),
             (Command::CloseSettings, _) => {
+                if self.settings == Some(SettingsScreen::Wifi)
+                    && matches!(self.wifi, WifiState::SettingUp(_))
+                {
+                    applied.wifi.push(WifiRequest::Cancel);
+                }
                 self.settings = match self.settings {
-                    Some(SettingsScreen::Sound | SettingsScreen::Books(_)) => {
-                        Some(SettingsScreen::List)
-                    }
+                    Some(
+                        SettingsScreen::Sound | SettingsScreen::Books(_) | SettingsScreen::Wifi,
+                    ) => Some(SettingsScreen::List),
                     _ => None,
+                }
+            }
+            (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
+            (Command::WifiSetup, _) => applied.wifi.push(WifiRequest::Setup),
+            (Command::WifiCancel, _) => applied.wifi.push(WifiRequest::Cancel),
+            (Command::WifiForget, _) => {
+                if let WifiState::Connected { ssid, .. } = &self.wifi {
+                    applied.wifi.push(WifiRequest::Forget(ssid.clone()));
                 }
             }
             (Command::OpenBooks, _) if !self.books.is_empty() => {
@@ -691,6 +729,7 @@ pub enum View {
     Settings(SettingsView),
     Sound(SoundView),
     Books(BooksView),
+    Wifi(WifiView),
     Clock(ClockView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
@@ -835,7 +874,7 @@ pub struct Action {
 }
 
 impl Action {
-    fn new(label: &str, command: Command) -> Action {
+    pub(crate) fn new(label: &str, command: Command) -> Action {
         Action {
             label: label.to_string(),
             command,
@@ -931,8 +970,14 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     match ui.settings {
         Some(SettingsScreen::List) => {
-            return View::Settings(settings::list_view(&ui.prefs, &ui.lichess, &ui.books));
+            return View::Settings(settings::list_view(
+                &ui.prefs,
+                &ui.lichess,
+                &ui.books,
+                &ui.wifi,
+            ));
         }
+        Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(&ui.wifi)),
         Some(SettingsScreen::Books(page)) => {
             return View::Books(books::books_view(&ui.books, &ui.prefs, page));
         }

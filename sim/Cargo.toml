@@ -19,6 +19,7 @@ femtochess-maia3.workspace = true
 femtochess-nn.workspace = true
 femtochess-platform.workspace = true
 femtochess-ui-model.workspace = true
+femtochess-wifi.workspace = true
 futures.workspace = true
 serialport.workspace = true
 slint.workspace = true

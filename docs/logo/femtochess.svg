@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100" role="img" aria-label="FemtoChess">
+  <g fill="#000000">
+    <path fill-rule="evenodd" d="M26 20H74A6 6 0 0 1 80 26V74A6 6 0 0 1 74 80H26A6 6 0 0 1 20 74V26A6 6 0 0 1 26 20Z M28 28H39V39H28Z M50 28H61V39H50Z M39 39H50V50H39Z M61 39H72V50H61Z M28 50H39V61H28Z M50 50H61V61H50Z M39 61H50V72H39Z M61 61H72V72H61Z"/>
+    <rect x="32" y="9" width="6" height="11" rx="1.5"/>
+    <rect x="47" y="9" width="6" height="11" rx="1.5"/>
+    <rect x="62" y="9" width="6" height="11" rx="1.5"/>
+    <rect x="32" y="80" width="6" height="11" rx="1.5"/>
+    <rect x="47" y="80" width="6" height="11" rx="1.5"/>
+    <rect x="62" y="80" width="6" height="11" rx="1.5"/>
+    <rect x="9" y="32" width="11" height="6" rx="1.5"/>
+    <rect x="9" y="47" width="11" height="6" rx="1.5"/>
+    <rect x="9" y="62" width="11" height="6" rx="1.5"/>
+    <rect x="80" y="32" width="11" height="6" rx="1.5"/>
+    <rect x="80" y="47" width="11" height="6" rx="1.5"/>
+    <rect x="80" y="62" width="11" height="6" rx="1.5"/>
+  </g>
+</svg>

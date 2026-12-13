@@ -156,6 +156,9 @@ pub trait Wifi: Send {
     /// Leaves the network.
     fn disconnect(&mut self);
 
+    /// Whether the board is still on the network it joined (it may have dropped).
+    fn is_connected(&mut self) -> bool;
+
     /// Opens the board's own network (WPA2, `password` of 8 characters or more), alongside
     /// the joined one if any: the board's address on it.
     fn start_access_point(

@@ -10,9 +10,20 @@ pub const NEW_GAME: &str = "New game";
 pub const HUMAN_LIKE: &str = "Human-like";
 pub const STRONG: &str = "Strong";
 pub const VINTAGE: &str = "Vintage";
-/// The vintage program the New game screen offers, and what it is.
-pub const TUROCHAMP: &str = "Turochamp 1948";
-pub const TUROCHAMP_DETAIL: &str = "Turing and Champernowne's paper machine: for beginners";
+/// The vintage opponent's programs, by their name in the preferences: what the New game screen
+/// shows, and what each is.
+pub fn vintage(name: &str) -> (&'static str, &'static str) {
+    match name {
+        "microchess" => (
+            "MicroChess 1976",
+            "Peter Jennings's KIM-1 program, the first sold for a home computer",
+        ),
+        _ => (
+            "Turochamp 1948",
+            "Turing and Champernowne's paper machine: for beginners",
+        ),
+    }
+}
 pub const ELO: &str = "Elo";
 pub const WHITE: &str = "White";
 pub const BLACK: &str = "Black";

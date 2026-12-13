@@ -127,6 +127,8 @@ pub enum SoundLevel {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
     pub opponent: Opponent,
+    /// The historical program the vintage opponent is: one of [`VINTAGE`].
+    pub vintage: String,
     pub elo: u32,
     pub color: ColorChoice,
     /// The time control of games against the engine.
@@ -157,6 +159,10 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
     TimeControl::fischer(30, 20),
 ];
 
+/// The historical programs of the vintage opponent, by name in the settings: Turing and
+/// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976).
+pub const VINTAGE: [&str; 2] = ["turochamp", "microchess"];
+
 /// The Lichess AI's levels.
 pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
 
@@ -164,6 +170,7 @@ impl Default for Preferences {
     fn default() -> Preferences {
         Preferences {
             opponent: Opponent::HumanLike,
+            vintage: VINTAGE[0].to_string(),
             elo: 1500,
             color: ColorChoice::White,
             cadence: game(15, 10),
@@ -225,6 +232,12 @@ impl Preferences {
                 Some("strong") => prefs.opponent = Opponent::Strong,
                 Some("vintage") => prefs.opponent = Opponent::Vintage,
                 _ => wrong("game", "opponent", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage") {
+            match v.as_str() {
+                Some(name) if VINTAGE.contains(&name) => prefs.vintage = name.to_string(),
+                _ => wrong("game", "vintage", &v),
             }
         }
         if let Some(v) = value("game", "elo") {
@@ -314,6 +327,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
+             vintage = \"{}\"  # turochamp | microchess: the vintage opponent's program\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
@@ -332,6 +346,7 @@ impl Preferences {
              [ui]\n\
              language = \"{}\"\n",
             opponent_name(self.opponent),
+            self.vintage,
             self.elo,
             color_name(self.color),
             self.cadence.text(),
@@ -358,6 +373,7 @@ mod tests {
     fn round_trips() {
         let prefs = Preferences {
             opponent: Opponent::HumanLike,
+            vintage: "microchess".into(),
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),

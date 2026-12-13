@@ -3,10 +3,10 @@
 
 use std::path::PathBuf;
 
-use femtochess_engines::Engine;
+use femtochess_engines::{Engine, Limits};
 use femtochess_maia3::engine::Maia3;
 use femtochess_maia3::model::Model;
-use shakmaty::Chess;
+use shakmaty::{Chess, Position};
 
 fn engine() -> Option<Maia3> {
     let dir = std::env::var_os("FEMTOCHESS_MAIA3_DIR")
@@ -35,4 +35,33 @@ fn elo_sets_both_players_selfelo_and_oppoelo_one_each() {
     maia.set_option("OppoElo", "700");
     let against_weak = maia.evaluate(&start).expect("moves");
     assert_ne!(against_strong.candidates, against_weak.candidates);
+}
+
+#[test]
+fn plays_the_most_likely_move_as_the_official_launcher() {
+    let Some(mut maia) = engine() else { return };
+    maia.set_option("HumanTime", "false");
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for _ in 0..6 {
+        let likeliest = maia.evaluate(&history).expect("moves").candidates[0].m;
+        let played = maia
+            .go(&position, &history, &Limits::default())
+            .expect("a move")
+            .best;
+        assert_eq!(played, likeliest);
+        position.play_unchecked(played);
+        history.push(position.clone());
+    }
+    // Above 0, the move is drawn from the probabilities, as maia3-uci's default.
+    maia.set_option("Temperature", "1");
+    let start = [Chess::default()];
+    let drawn: std::collections::HashSet<_> = (0..40)
+        .map(|_| {
+            maia.go(&start[0], &start, &Limits::default())
+                .expect("a move")
+                .best
+        })
+        .collect();
+    assert!(drawn.len() > 1, "several first moves at temperature 1");
 }

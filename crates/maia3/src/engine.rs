@@ -1,10 +1,11 @@
 //! Maia-3 as an engine: it plays the move a human of the chosen Elo would play.
 //!
-//! As the reference UCI engine (CSSLab's `maia3-uci`) does:
+//! As CSSLab's reference engine does (`maia3-uci`, launched for a model as `maia3-5m`):
 //! - the network takes two ratings, the side to move's (`SelfElo`) and its opponent's
 //!   (`OppoElo`), 0 to 5000 (trained on 600 to 2600); `Elo` sets both;
-//! - the move is drawn from the network's probabilities at `Temperature` 1 (0 plays the most
-//!   likely move, as the reference's per-model launchers do), `TopP` 1 keeping every move;
+//! - it plays the move the network finds most likely: `Temperature` 0, as CSSLab's launcher of
+//!   the model (`maia3-5m`, and `maia3-23m`…) does; above 0 the move is drawn from the
+//!   probabilities (1 is `maia3-uci`'s default), `TopP` 1 keeping every move;
 //! - the game's last eight positions go in, the oldest repeated when there are fewer, as with
 //!   the reference's `--use-uci-history` (without it, only the current position).
 
@@ -52,7 +53,7 @@ pub struct Maia3 {
 }
 
 impl Maia3 {
-    /// An engine at 1500 against 1500, sampling at temperature 1 (the human spread of moves).
+    /// An engine at 1500 against 1500, playing the most likely move (temperature 0).
     pub fn new(model: Model, seed: u64) -> Maia3 {
         let ws = model.workspace();
         let tokens = vec![0.0; SQUARES * PLANES * model.config().history];
@@ -63,7 +64,7 @@ impl Maia3 {
             name: String::new(),
             elo: 0,
             opponent_elo: 1500,
-            temperature: 1.0,
+            temperature: 0.0,
             top_p: 1.0,
             rng: seed | 1,
             human_time: true,

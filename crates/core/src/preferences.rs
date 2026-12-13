@@ -164,14 +164,15 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// The historical programs of the vintage opponent, by name in the settings: Turing and
 /// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976), then the machines whose
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
-/// David Kittinger's Super Constellation.
-pub const VINTAGE: [&str; 6] = [
+/// David Kittinger's Super Constellation, the Spracklens' Par Excellence.
+pub const VINTAGE: [&str; 7] = [
     "turochamp",
     "microchess",
     "rebel5",
     "mm4",
     "mm5",
     "supercon",
+    "fexcelp",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -249,8 +250,18 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("6", Moves(40, 90)),
         level("7", Moves(40, 120)),
     ];
+    // The machine's levels 6 to 11 (12 only analyses).
+    const FEXCELP: [VintageLevel; 6] = [
+        level("6", Move(5)),
+        level("7", Move(15)),
+        level("8", Move(30)),
+        level("9", Move(60)),
+        level("10", Move(120)),
+        level("11", Moves(40, 120)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
+        "fexcelp" => &FEXCELP,
         "supercon" => &SUPERCON,
         "rebel5" => &REBEL5,
         "mm4" => &MM4,
@@ -439,7 +450,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon (with its ROM)\n\
+             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp (with its ROM)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\

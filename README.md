@@ -126,7 +126,14 @@ with it.
   move to 40 moves in 2 h. `cargo test -p femtochess-retro --test supercon` plays games with
   the ROMs.
 
-FemtoChess is not affiliated with the owners of the Mephisto and Novag names.
+- **Par Excellence 1986**, Dan and Kathe Spracklen's program for Fidelity, from **your own
+  ROM**: MAME's set `fexcelp.zip`. An R65C02 at 5 MHz with its 600 Hz interrupt, a 74259 latch
+  driving a 7442 decoder for the board, keys and 16 LEDs, follows MAME's driver
+  (`fidelity/excel.cpp`, BSD-3-Clause); it is played like the Super Constellation, a move as two
+  presses (`retro::pressure`). Its levels are Randy's catalogue, the machine's 6 to 11: 5 s a move
+  to 40 moves in 2 h. `cargo test -p femtochess-retro --test fexcelp` plays games with the ROM.
+
+FemtoChess is not affiliated with the owners of the Mephisto, Novag and Fidelity names.
 
 ### Maia-3 weights
 

@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 6] = [
+pub const KNOWN: [KnownRom; 7] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -81,6 +81,14 @@ pub const KNOWN: [KnownRom; 6] = [
         size: 32768,
         crc32: 0xc8f8_2331,
         sha256: hex32("e46df430cd05ddafaed88d27ff4ea661c09c47fd7fe37a9975aedb60bb7413fd"),
+    },
+    KnownRom {
+        set: "fexcelp",
+        name: "Par Excellence 1986",
+        file: "101-1077a01.ic5",
+        size: 32768,
+        crc32: 0x6200_6320,
+        sha256: hex32("a3ae8d0577e7650ac79b0cdabc17242dac7bd8ea0adea209c38c134fcf790005"),
     },
     // Not a program: MM V's opening library module (MAME's software list `mephisto_mm5`).
     KnownRom {

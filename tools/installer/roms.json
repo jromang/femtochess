@@ -48,6 +48,15 @@
       "sha256": "e46df430cd05ddafaed88d27ff4ea661c09c47fd7fe37a9975aedb60bb7413fd"
     },
     {
+      "set": "fexcelp",
+      "name": "Par Excellence 1986",
+      "file": "101-1077a01.ic5",
+      "size": 32768,
+      "crc32": "62006320",
+      "sha1": "1d6370973dbae42c54639b261cc81e32cdfc1d5d",
+      "sha256": "a3ae8d0577e7650ac79b0cdabc17242dac7bd8ea0adea209c38c134fcf790005"
+    },
+    {
       "set": "hg550",
       "name": "HG 550 opening library 1990",
       "file": "hg_550",

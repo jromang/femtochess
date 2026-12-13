@@ -38,7 +38,9 @@ use femtochess_engines::worker::{EngineWorker, Reply};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
-use femtochess_ui_model::{self as ui_model, Command, Ui, View};
+use femtochess_ui_model::{
+    self as ui_model, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
+};
 use slint::ComponentHandle;
 
 mod ui {
@@ -185,6 +187,15 @@ impl App {
         let now = self.now();
         let applied = self.ui.apply(&mut self.session, command, now);
         self.run(applied.effects);
+        if applied.preferences_changed
+            && matches!(
+                command,
+                Command::SetVoiceLanguage(_) | Command::SetVoiceGender(_)
+            )
+        {
+            // The voice chosen on the screen wins over --voice from now on.
+            self.voice_override = None;
+        }
         for request in applied.online {
             self.lichess.send(request);
         }
@@ -195,6 +206,9 @@ impl App {
                 Ok(()) => eprintln!("saved {}", preferences::PATH),
                 Err(e) => eprintln!("could not save {}: {e}", preferences::PATH),
             }
+        }
+        if applied.try_voice {
+            self.speak(&voice::sample());
         }
     }
 
@@ -324,8 +338,16 @@ impl App {
             Announcement::GameOver(end) => voice::end_clips(*end),
             _ => return,
         };
+        self.speak(&ids);
+    }
+
+    /// Says clips with the voice, after what is queued.
+    fn speak(&mut self, ids: &[String]) {
+        if self.level == Level::Off {
+            return;
+        }
         if let (Some((_, pack)), Some(speaker)) = (self.voice.as_mut(), self.speaker.as_mut()) {
-            match pack.sentence(&ids, speaker.sample_rate()) {
+            match pack.sentence(ids, speaker.sample_rate()) {
                 Ok(Some(samples)) => speaker.play(&samples),
                 Ok(None) => eprintln!("the voice lacks a clip of {ids:?}"),
                 Err(e) => eprintln!("the voice: {e}"),
@@ -642,6 +664,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
     ui.set_openings(openings);
+    // The voices on the card, for the settings.
+    let voices: Vec<String> = VOICE_LANGUAGES
+        .iter()
+        .flat_map(|(code, _)| ["m", "f"].map(|g| format!("{code}-{g}")))
+        .filter(|name| {
+            let (sound, index) = voice::paths(name);
+            files.open(&sound).is_ok() && files.read(&index).is_ok()
+        })
+        .collect();
+    ui.set_voices(voices);
     let app = Rc::new(RefCell::new(App {
         session,
         ui,
@@ -702,6 +734,64 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_start_ai(on(Command::StartAi));
     device.on_accept_challenge(on(Command::AcceptChallenge));
     device.on_decline_challenge(on(Command::DeclineChallenge));
+    device.on_open_settings(on(Command::OpenSettings));
+    device.on_close_settings(on(Command::CloseSettings));
+    device.on_try_voice(on(Command::TryVoice));
+    {
+        // A settings row does what its view says.
+        let app = app.clone();
+        device.on_settings_row(move |i| {
+            let command = match &app.borrow().shown {
+                Some(View::Settings(v)) => usize::try_from(i)
+                    .ok()
+                    .and_then(|i| v.rows.get(i))
+                    .map(|r| r.command),
+                _ => None,
+            };
+            if let Some(command) = command {
+                app.borrow_mut().command(command);
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_set_sound(move |i| {
+            let levels = [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
+            if let Some(&level) = usize::try_from(i).ok().and_then(|i| levels.get(i)) {
+                app.borrow_mut().command(Command::SetSound(level));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_set_voice_language(move |i| {
+            let language = match usize::try_from(i) {
+                Ok(0) => VoiceLanguage::Off,
+                Ok(i) => VoiceLanguage::Language(i - 1),
+                Err(_) => return,
+            };
+            app.borrow_mut()
+                .command(Command::SetVoiceLanguage(language));
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_set_voice_gender(move |i| {
+            let gender = if i == 0 {
+                VoiceGender::Man
+            } else {
+                VoiceGender::Woman
+            };
+            app.borrow_mut().command(Command::SetVoiceGender(gender));
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_set_speak(move |i| {
+            let speak = if i == 0 { Speak::Opponent } else { Speak::Both };
+            app.borrow_mut().command(Command::SetSpeak(speak));
+        });
+    }
     {
         let app = app.clone();
         device.on_seek(move |i| {

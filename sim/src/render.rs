@@ -5,7 +5,7 @@ use std::rc::Rc;
 use femtochess_ui_model::{BoardView, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{ChoiceData, DeviceWindow, FixLine, SquareData, TileData};
+use crate::{ChoiceData, DeviceWindow, FixLine, RowData, SquareData, TileData};
 
 pub fn show(d: &DeviceWindow, view: &View) {
     match view {
@@ -104,6 +104,32 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ai_clock_label(v.clock_label.as_str().into());
             d.set_ai_time(v.time.as_str().into());
             d.set_ai_start(v.start.as_str().into());
+        }
+        View::Settings(v) => {
+            d.set_screen(12);
+            d.set_st_title(v.title.as_str().into());
+            let rows: Vec<RowData> = v
+                .rows
+                .iter()
+                .map(|r| RowData {
+                    label: r.label.as_str().into(),
+                    value: r.value.as_str().into(),
+                })
+                .collect();
+            d.set_st_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+        }
+        View::Sound(v) => {
+            d.set_screen(13);
+            d.set_sv_title(v.title.as_str().into());
+            d.set_sv_sounds_label(v.sounds_label.as_str().into());
+            d.set_sv_sounds(choices(&v.sounds));
+            d.set_sv_voice_label(v.voice_label.as_str().into());
+            d.set_sv_languages(choices(&v.languages));
+            d.set_sv_gender_label(v.gender_label.as_str().into());
+            d.set_sv_genders(choices(&v.genders));
+            d.set_sv_speak_label(v.speak_label.as_str().into());
+            d.set_sv_speak(choices(&v.speak));
+            d.set_sv_try(v.try_voice.as_deref().unwrap_or("").into());
         }
         View::Challenge(v) => {
             d.set_screen(11);

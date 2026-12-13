@@ -83,11 +83,20 @@ plays each sound in turn.
 
 ### Vintage opponents
 
-The New game screen's *Vintage* opponent is Turochamp, the program Alan Turing and David
-Champernowne wrote on paper in 1948 (`crates/retro`). It is a port of PyTuroChamp's reconstruction
-(public domain) that plays the same moves: `crates/retro/tests/turochamp.tsv` holds the
-reconstruction's choices on 150 positions, made by `tools/turochamp/golden.py`. It takes no
-opening book, as the original had none. `--engine turochamp` starts with it.
+The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its
+name goes to the next one. `--engine turochamp` or `--engine microchess` starts with it.
+
+- **Turochamp 1948**, the program Alan Turing and David Champernowne wrote on paper: a port of
+  PyTuroChamp's reconstruction (public domain) that plays the same moves.
+  `crates/retro/tests/turochamp.tsv` holds the reconstruction's choices on 150 positions, made by
+  `tools/turochamp/golden.py`. No opening book, as the original had none.
+- **MicroChess 1976**, Peter Jennings's program for the KIM-1: its original 6502 binary
+  (`crates/retro/src/microchess/`, MIT licence, Copyright 1976 Peter Jennings, benlo.com) runs on
+  an emulated KIM-1 (the `mos6502` crate), with its own opening book (a Giuoco Piano). The tests
+  play games through the KIM's keypad, as the manual says, and check that FemtoChess's adapter
+  makes the same moves. `cargo run --release -p femtochess-retro --example microchess_speed`
+  measures it: here about 0.1 s a move at its strongest level, which took about 100 s on the
+  1 MHz KIM-1.
 
 ### Maia-3 weights
 

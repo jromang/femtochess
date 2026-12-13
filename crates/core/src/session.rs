@@ -340,6 +340,25 @@ impl Session {
         self.recheck(now)
     }
 
+    /// The engine found no move for the search `id` although there are legal ones: it gives up
+    /// (a historical program resigns, or proposes a move the rules forbid).
+    pub fn on_engine_gave_up(&mut self, id: u64, now: Duration) -> Vec<Effect> {
+        if self.phase != Phase::EngineThinking
+            || id != self.search_id
+            || self.game.current().legal_moves().is_empty()
+        {
+            return Vec::new();
+        }
+        self.clock.stop(now);
+        let end = GameEnd::Resignation {
+            loser: self.game.current().turn(),
+        };
+        self.phase = Phase::Over(end);
+        self.announce(Announcement::GameOver(end));
+        let effects = vec![self.finished(Some(end))];
+        self.flush(effects)
+    }
+
     /// Time passes: shows corrections after the delay, and ends the game on time.
     pub fn on_tick(&mut self, now: Duration) -> Vec<Effect> {
         let effects = self.ticked(now);
@@ -1028,6 +1047,25 @@ mod tests {
             effects.first(),
             Some(Effect::Command(BoardCommand::Book(9)))
         ));
+    }
+
+    #[test]
+    fn an_engine_without_a_move_resigns() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert!(
+            s.on_engine_gave_up(id + 1, T(1500)).is_empty(),
+            "a stale search"
+        );
+        let effects = s.on_engine_gave_up(id, T(2000));
+        assert_eq!(
+            s.phase(),
+            Phase::Over(GameEnd::Resignation {
+                loser: Color::Black
+            })
+        );
+        assert!(effects.iter().any(|e| matches!(e, Effect::GameFinished(_))));
     }
 
     #[test]

@@ -10,8 +10,8 @@ Status: early development, nothing usable yet.
 ## Install
 
 `tools/installer/` is a web page (Chrome or Edge) that flashes the firmware to an M5Stack CoreP4X
-over USB and prepares its SD card: Maia-3's weights, the voices, the opening names. See its
-README.
+over USB and prepares its SD card: Maia-3's weights, the voices, the opening names, PicoChess's
+opening books. See its README.
 
 ## Development
 

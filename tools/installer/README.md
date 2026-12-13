@@ -33,9 +33,9 @@ WebSerial needs a secure page: `localhost`, or HTTPS once the page is hosted. Wi
 
 ## The user's ROMs
 
-The vintage machines' ROMs are not in the pack: the page finds them in a file the user chooses,
-or downloads a link they paste (when its site lets a web page download it). It reads the file in
-slices, through zips within zips, keeps only the programs of [`roms.json`](roms.json) (size,
+The vintage machines' ROMs are not in the pack: the page finds them in a file or a folder the
+user chooses (a folder's ROM-sized files and zips), or downloads a link they paste (when its site
+lets a web page download it). It reads each file in slices, through zips within zips, keeps only the programs of [`roms.json`](roms.json) (size,
 CRC-32, then SHA-256), and writes each as MAME's set `engines/retro/<set>.zip`, with the rest of
 the card or in its ZIP. Nothing leaves the computer. `crates/retro`'s `rom::KNOWN` is the same
 table (a test checks it), and `femtochess-roms` does the same from the command line.

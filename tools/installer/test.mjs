@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { crc32, fetchFile, joinTsv, romFile, scanRoms, sha256Hex, zip } from "./installer.js";
+import { crc32, fetchFile, joinTsv, romFile, scanFiles, scanRoms, sha256Hex, zip } from "./installer.js";
 import { deflateRawSync } from "node:zlib";
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -128,5 +128,28 @@ test("the ROM table lists the machines", () => {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);
     assert.match(rom.crc32, /^[0-9a-f]{8}$/);
   }
+});
+
+test("finds known ROMs in a folder's files, skipping the others", async () => {
+  const rom = new Uint8Array(32768).map((_, i) => (i * 7) % 253);
+  const known = [
+    { set: "fake", name: "Fake 1999", file: "fake.bin", size: rom.length,
+      crc32: crc32(rom).toString(16).padStart(8, "0"), sha256: await sha256Hex(rom) },
+  ];
+  const set = deflatedZip([{ path: "fake.bin", bytes: rom }]);
+  const steps = [];
+  const files = [
+    new File(["hello"], "readme.txt"),
+    new File([new Uint8Array(1000)], "other.bin"),
+    new File([new Uint8Array([1, 2, 3])], "damaged.zip"),
+    new File([set], "fake.zip"),
+    new File([rom], "renamed.rom"),
+  ];
+  const found = await scanFiles(files, known, (done, total) => steps.push([done, total]));
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].bytes, rom);
+  assert.deepEqual(steps.at(-1), [3, 3], "the zips and the ROM-sized file, not the others");
+  // One file chosen: searched whatever its name.
+  assert.equal((await scanFiles([new File([set], "download")], known)).length, 1);
 });
 

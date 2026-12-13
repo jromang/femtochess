@@ -134,11 +134,15 @@
     <ul id="items"></ul>
     <h3>Your vintage machines (optional)</h3>
     <p class="muted">Rebel 5.0, MM IV and MM V, Ed Schröder's programs for the Mephisto modular
-      board, need their ROM, which FemtoChess cannot give you. Choose a file you have, or paste a
-      link to one: a MAME set, a collection of sets, even zips within zips. FemtoChess keeps only
-      the programs it knows, checked by their SHA-256, and puts them on the card with the rest.</p>
+      board, need their ROM, which FemtoChess cannot give you. Choose a file or a folder you have
+      (a download, an emulator's ROMs), or paste a link to a file: a MAME set, a collection of
+      sets, even zips within zips. FemtoChess keeps only the programs it knows, checked by their
+      SHA-256, and puts them on the card with the rest.</p>
     <div class="actions">
       <label class="file"><input id="rom-file" type="file" accept=".zip,.bin,.rom">Choose a file…</label>
+      <label class="file"><input id="rom-folder" type="file" webkitdirectory>Choose a folder…</label>
+    </div>
+    <div class="actions">
       <input id="rom-link" type="url" placeholder="https://… (a link to a zip)" aria-label="A link to a ROM file">
       <button id="rom-fetch" class="secondary">Download and look</button>
     </div>

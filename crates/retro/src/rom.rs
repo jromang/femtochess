@@ -4,6 +4,7 @@
 //! as MAME's set on the card (`engines/retro/rebel5.zip`…), where the machines read it.
 
 use std::io::Read;
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
@@ -200,17 +201,65 @@ fn matches<'k>(bytes: &[u8], known: &'k [KnownRom]) -> Option<&'k KnownRom> {
     candidates.into_iter().find(|k| k.sha256 == sum)
 }
 
+/// How deep a folder's folders are searched.
+const FOLDERS: usize = 16;
+
+/// The programs of `known` found in the files of `dir` and its folders (a download, an
+/// emulator's ROMs): ROM-sized files and zips, each searched as [`scan`] does; one copy each.
+/// Files that cannot be read are passed over.
+pub fn scan_dir<'k>(
+    dir: &Path,
+    known: &'k [KnownRom],
+) -> std::io::Result<Vec<(&'k KnownRom, Vec<u8>)>> {
+    let mut found = Vec::new();
+    let mut folders = vec![(std::fs::read_dir(dir)?, 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        for entry in folder.flatten() {
+            // Symbolic links are not followed: they may loop.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            if kind.is_dir() && depth < FOLDERS {
+                if let Ok(inner) = std::fs::read_dir(&path) {
+                    folders.push((inner, depth + 1));
+                }
+                continue;
+            }
+            let size = entry.metadata().map_or(0, |m| m.len());
+            let is_zip = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+            let rom_sized = known.iter().any(|k| k.size as u64 == size);
+            if !kind.is_file() || !(rom_sized || is_zip && size <= u64::from(u32::MAX)) {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(&path) {
+                for (rom, rom_bytes) in scan(&bytes, known) {
+                    keep(&mut found, rom, rom_bytes);
+                }
+            }
+            if found.len() == known.len() {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Keeps the first copy of each program.
+fn keep<'k>(found: &mut Vec<(&'k KnownRom, Vec<u8>)>, rom: &'k KnownRom, bytes: Vec<u8>) {
+    if !found.iter().any(|(k, _)| k.set == rom.set) {
+        found.push((rom, bytes));
+    }
+}
+
 fn look<'k>(
     file: &[u8],
     known: &'k [KnownRom],
     depth: usize,
     found: &mut Vec<(&'k KnownRom, Vec<u8>)>,
 ) {
-    let keep = |found: &mut Vec<(&'k KnownRom, Vec<u8>)>, rom: &'k KnownRom, bytes: Vec<u8>| {
-        if !found.iter().any(|(k, _)| k.set == rom.set) {
-            found.push((rom, bytes));
-        }
-    };
     if let Some(rom) = matches(file, known) {
         keep(found, rom, file.to_vec());
         return;
@@ -371,6 +420,22 @@ mod tests {
         let mut liar = known;
         liar.sha256[0] ^= 1;
         assert!(scan(&outer, &[liar]).is_empty());
+    }
+
+    #[test]
+    fn finds_known_programs_in_a_folder() {
+        let (rom, known) = fake();
+        let dir = std::env::temp_dir().join(format!("femtochess-rom-{}", std::process::id()));
+        let deep = dir.join("download/roms");
+        std::fs::create_dir_all(&deep).expect("folders");
+        std::fs::write(dir.join("readme.txt"), b"hello").expect("write");
+        std::fs::write(dir.join("damaged.zip"), [1, 2, 3]).expect("write");
+        std::fs::write(deep.join("fake.zip"), zip_of(&[("a.bin", &rom)], true)).expect("write");
+        let found = scan_dir(&dir, std::slice::from_ref(&known)).expect("a folder");
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, rom);
+        assert!(scan_dir(&dir, &[known]).is_err(), "no such folder");
     }
 
     #[test]

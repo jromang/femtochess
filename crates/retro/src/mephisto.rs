@@ -10,7 +10,8 @@
 //!   occupied square; it lights the board's LEDs through the same selection and an LED byte;
 //! - two banks of eight keys read one at a time, the bank chosen by the output latch's bit 7,
 //!   which also drives the LCD's common;
-//! - a 4-digit LCD fed through a 32-bit shift register.
+//! - a 4-digit LCD fed through a 32-bit shift register;
+//! - on MM IV and MM V, a slot at `$4000` for an opening library module (MM V's HG 550).
 //!
 //! The ROMs are the user's own (`engines/retro/` on the card), never in this repository.
 
@@ -137,6 +138,8 @@ struct Io {
     model: Model,
     ram: [u8; 0x2000],
     rom: Arc<[u8]>,
+    /// The opening library module in the slot, if any.
+    module: Option<Arc<[u8]>>,
     /// The 74HC259 output latch: status LEDs, buzzer, keypad bank and LCD common (bit 7).
     latch: u8,
     /// The board's rank selection (a low bit selects).
@@ -207,6 +210,11 @@ impl Bus for Io {
             (_, 0x8000..=0xffff) => self.rom(address),
             (Model::Rebel5, 0x3000..=0x3007) => self.key(address),
             (Model::Rebel5, 0x4000) => self.sensors(),
+            (Model::Mm4 | Model::Mm5, 0x4000..=0x7fff) => self.module.as_ref().map_or(0xff, |m| {
+                m.get(usize::from(address - 0x4000))
+                    .copied()
+                    .unwrap_or(0xff)
+            }),
             (Model::Mm4 | Model::Mm5, 0x2c00..=0x2fff) => self.key(address),
             (Model::Mm4 | Model::Mm5, 0x3000..=0x33ff) => self.sensors(),
             _ => 0xff,
@@ -276,6 +284,7 @@ impl Machine {
             model,
             ram: [0; 0x2000],
             rom: Arc::from(rom),
+            module: None,
             latch: 0,
             mux: 0xff,
             leds: 0,
@@ -295,6 +304,13 @@ impl Machine {
             cpu,
             next_tick: TICK,
         }
+    }
+
+    /// The machine with an opening library module in its slot (MM IV and MM V: 16 KB at
+    /// `$4000`).
+    pub fn with_module(mut self, module: &[u8]) -> Machine {
+        self.cpu.memory.module = Some(Arc::from(module));
+        self
     }
 
     /// The machine's time since it was switched on.
@@ -462,6 +478,12 @@ impl Mephisto {
             level,
             follower: Follower::default(),
         }
+    }
+
+    /// The machine with an opening library module in its slot (MM V's HG 550).
+    pub fn with_module(mut self, module: &[u8]) -> Mephisto {
+        self.fresh = self.fresh.clone().with_module(module);
+        self
     }
 
     /// The machine's move in `position` after the game `history`, or `None` if it cannot follow

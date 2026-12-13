@@ -46,6 +46,15 @@
       "crc32": "c8f82331",
       "sha1": "f7fd039f9a3344db9749931490ded9e9e309cfbe",
       "sha256": "e46df430cd05ddafaed88d27ff4ea661c09c47fd7fe37a9975aedb60bb7413fd"
+    },
+    {
+      "set": "hg550",
+      "name": "HG 550 opening library 1990",
+      "file": "hg_550",
+      "size": 16384,
+      "crc32": "0359f13d",
+      "sha1": "833cef8302ad8d283d3f95b1d325353c7e3b8614",
+      "sha256": "b29979058d09dc765563292bb7eed5507438791707a9568e2764dbc17810f0d7"
     }
   ]
 }

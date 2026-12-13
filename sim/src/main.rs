@@ -587,7 +587,11 @@ impl Engines {
                             .find(|m| m.rom().0 == name)
                             .unwrap_or(Machine::Rebel5);
                         (
-                            Box::new(Mephisto::new(model, &rom, MephistoLevel::default())),
+                            Box::new(with_module(
+                                Mephisto::new(model, &rom, MephistoLevel::default()),
+                                model,
+                                &self.sd,
+                            )),
                             vintage,
                         )
                     }
@@ -644,12 +648,31 @@ fn machine_rom(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
     if !ROM_PROGRAMS.contains(&set) {
         return None;
     }
+    card_set(sd, set)
+}
+
+/// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
+fn card_set(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
     let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
     let rom = femtochess_retro::rom::load_set(&zip, set);
     if rom.is_none() {
         eprintln!("engines/retro/{set}.zip: not MAME's set (a file is missing)");
     }
     rom
+}
+
+/// MM V with its HG 550 opening library module, if on the card (`engines/retro/hg550.zip`).
+fn with_module(machine: Mephisto, model: Machine, sd: &std::path::Path) -> Mephisto {
+    if model != Machine::Mm5 || !sd.join("engines/retro/hg550.zip").exists() {
+        return machine;
+    }
+    match card_set(sd, "hg550") {
+        Some(module) => {
+            eprintln!("MM V with its HG 550 opening library");
+            machine.with_module(&module)
+        }
+        None => machine,
+    }
 }
 
 /// The historical programs this card offers: Turochamp, MicroChess, and the machines whose

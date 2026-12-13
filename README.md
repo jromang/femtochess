@@ -35,10 +35,12 @@ The New game button opens the choices (opponent, Elo, colour, time control); the
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
 its default).
 
-Maia plays its own openings. The other engines play theirs from a Polyglot book: by default
-`h-varied.bin`, PicoChess's default book (in `books.tar.gz` of PicoChess's v4.2.0 release), to
-copy into `books/engine/` of the card; another one with `book = "name.bin"` in the settings, or
-`--book FILE.bin`.
+Maia plays its own openings. The other engines play theirs from a Polyglot book in
+`books/engine/` of the card, where the installer puts PicoChess's 40 books and their list,
+`books.ini`. The default is `h-varied.bin`, as in PicoChess. The book is chosen in the settings
+(Opening book, in the list's order), or on the board as in PicoChess: the starting position with
+an extra black queen on a3 … h3 picks one of the first eight books, on a4 … h4 one of the next
+eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
 
 `--ble` makes the simulator a Pegasus board over Bluetooth LE (Linux, BlueZ): a phone app

@@ -5,6 +5,7 @@
 //! a book of any size costs no memory (on the board it stays on the SD card).
 
 use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{Arc, Mutex};
 
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
@@ -186,16 +187,25 @@ impl<R: Read + Seek> Book<R> {
     }
 }
 
+/// The book a [`WithBook`] plays from, which its owner can change or remove between moves (the
+/// engine itself runs on its own thread).
+pub type SharedBook<R> = Arc<Mutex<Option<Book<R>>>>;
+
 /// An engine that plays from a book while the position is in it.
 #[derive(Debug)]
 pub struct WithBook<E, R> {
     engine: E,
-    book: Book<R>,
+    book: SharedBook<R>,
     rng: u64,
 }
 
 impl<E, R> WithBook<E, R> {
     pub fn new(engine: E, book: Book<R>, seed: u64) -> WithBook<E, R> {
+        WithBook::shared(engine, Arc::new(Mutex::new(Some(book))), seed)
+    }
+
+    /// With a book that can change: none, while the slot is empty.
+    pub fn shared(engine: E, book: SharedBook<R>, seed: u64) -> WithBook<E, R> {
         WithBook {
             engine,
             book,
@@ -222,7 +232,11 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         self.rng ^= self.rng >> 7;
         self.rng ^= self.rng << 17;
         // A book that cannot be read is ignored: the engine plays.
-        if let Ok(Some(best)) = self.book.pick(position, self.rng) {
+        let picked = match self.book.lock() {
+            Ok(mut book) => book.as_mut().map(|b| b.pick(position, self.rng)),
+            Err(_) => None,
+        };
+        if let Some(Ok(Some(best))) = picked {
             return Some(SearchResult {
                 best,
                 ponder: None,
@@ -351,6 +365,37 @@ mod tests {
             .collect();
         let e4 = picks.iter().filter(|m| *m == "e2e4").count();
         assert_eq!((e4, picks.len() - e4), (3, 1));
+    }
+
+    #[test]
+    fn the_book_can_change_between_moves() {
+        /// Always a2a3, from the starting position.
+        struct A3;
+        impl Engine for A3 {
+            fn name(&self) -> &str {
+                "a3"
+            }
+            fn go(&mut self, pos: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {
+                let best = "a2a3".parse::<UciMove>().ok()?.to_move(pos).ok()?;
+                Some(SearchResult {
+                    best,
+                    ponder: None,
+                    score: None,
+                })
+            }
+        }
+        let start = Chess::default();
+        let slot: SharedBook<Cursor<Vec<u8>>> = Arc::new(Mutex::new(None));
+        let mut engine = WithBook::shared(A3, slot.clone(), 7);
+        let mut first = || {
+            let result = engine.go(&start, &[], &Limits::default()).expect("a move");
+            UciMove::from_standard(result.best).to_string()
+        };
+        assert_eq!(first(), "a2a3", "no book yet");
+        *slot.lock().expect("lock") = Some(book(&mut [entry(&start, "e2e4", 1)]));
+        assert_eq!(first(), "e2e4");
+        *slot.lock().expect("lock") = Some(Book::new(Cursor::new(Vec::new())).expect("empty"));
+        assert_eq!(first(), "a2a3", "PicoChess's empty file: no book");
     }
 
     #[test]

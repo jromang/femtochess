@@ -1,6 +1,8 @@
 //! FemtoChess game logic, independent of any hardware: testable on the PC.
 //!
 //! - [`board`]: the chessboard's fields as chess squares, in either orientation.
+//! - [`books`]: the engines' opening books on the card, as `books.ini` lists them.
+//! - [`commands`]: settings chosen on the board, as in PicoChess.
 //! - [`movedetect`]: what a snapshot of the pieces means for the game (move, takeback, error).
 //! - [`game`]: the moves and positions of a game.
 //! - [`clock`]: a chess clock driven by explicit timestamps.
@@ -11,7 +13,9 @@
 //! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`].
 
 pub mod board;
+pub mod books;
 pub mod clock;
+pub mod commands;
 pub mod game;
 pub mod movedetect;
 pub mod openings;

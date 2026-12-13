@@ -77,6 +77,8 @@ pub fn cue_for(announcement: &Announcement, level: Level) -> Option<Cue> {
         Announcement::BoardFixed => Some(Cue::BoardFixed),
         Announcement::TakenBack(_) => Some(Cue::TakeBack),
         Announcement::GameOver(_) => Some(Cue::GameEnd),
+        // A setting taken from the board: the same "all right" as a fixed board.
+        Announcement::Command(_) => Some(Cue::BoardFixed),
     }
 }
 

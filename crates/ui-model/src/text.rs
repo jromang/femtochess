@@ -48,6 +48,8 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
         ),
     }
 }
+/// A machine whose ROM is not on the card, in place of its description.
+pub const ROM_MISSING: &str = "Its ROM is not on the card: add yours with the FemtoChess installer";
 pub const ELO: &str = "Elo";
 pub const WHITE: &str = "White";
 pub const BLACK: &str = "Black";

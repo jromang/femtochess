@@ -330,7 +330,8 @@ impl Ui {
     }
 
     /// The historical programs this board can play: Turochamp and MicroChess, and the machines
-    /// whose ROMs are on the card.
+    /// whose ROMs are on the card. The New game screen offers the others too, greyed, saying
+    /// how to add their ROM.
     pub fn set_vintages(&mut self, vintages: Vec<String>) {
         self.vintages = vintages;
     }
@@ -396,9 +397,10 @@ impl Ui {
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
-            (Command::NextVintage, Some(d)) if !self.vintages.is_empty() => {
-                let at = self.vintages.iter().position(|v| *v == d.vintage);
-                d.vintage = self.vintages[at.map_or(0, |i| (i + 1) % self.vintages.len())].clone();
+            // Every program, those without their ROM too.
+            (Command::NextVintage, Some(d)) => {
+                let at = VINTAGE.iter().position(|v| *v == d.vintage);
+                d.vintage = VINTAGE[at.map_or(0, |i| (i + 1) % VINTAGE.len())].to_string();
                 d.vintage_level = default_vintage_level(&d.vintage);
             }
             (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
@@ -709,6 +711,9 @@ impl Ui {
                     Err(e) => setup.error = Some(text::position_error(e.kinds())),
                 }
             }
+            // Not without the program's ROM.
+            (Command::Start, Some(d))
+                if d.opponent == Opponent::Vintage && !self.vintages.contains(&d.vintage) => {}
             (Command::Start, Some(_)) => {
                 if let Some(draft) = self.draft.take() {
                     let human = match draft.color {
@@ -785,10 +790,13 @@ pub struct NewGameView {
     pub program_detail: String,
     /// Its level and pace, changed with − and +; empty for a program without levels.
     pub program_level: String,
+    /// The program's ROM is not on the card: greyed, and no game.
+    pub program_missing: bool,
     pub colors: Vec<Choice>,
     pub clock_label: String,
     pub time_control: String,
     pub start: String,
+    pub can_start: bool,
     /// The way to the Lichess screen.
     pub online: String,
 }
@@ -1019,7 +1027,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Clock(cadence::clock_view(mode, draft.cadence));
     }
     if let Some(draft) = &ui.draft {
-        return View::NewGame(new_game_view(draft, &ui.available));
+        return View::NewGame(new_game_view(draft, &ui.available, &ui.vintages));
     }
     if let Some(setup) = &ui.setup {
         return View::Setup(setup_view(session, setup));
@@ -1119,7 +1127,8 @@ fn setup_view(session: &Session, setup: &SetupDraft) -> SetupView {
     }
 }
 
-fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
+fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String]) -> NewGameView {
+    let missing = draft.opponent == Opponent::Vintage && !vintages.contains(&draft.vintage);
     let opponents = [
         (Opponent::HumanLike, text::HUMAN_LIKE),
         (Opponent::Strong, text::STRONG),
@@ -1148,13 +1157,15 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
         } else {
             String::new()
         },
-        program_detail: if draft.opponent == Opponent::Vintage {
+        program_detail: if missing {
+            text::ROM_MISSING.to_string()
+        } else if draft.opponent == Opponent::Vintage {
             text::vintage(&draft.vintage).1.to_string()
         } else {
             String::new()
         },
         program_level: match vintage_levels(&draft.vintage) {
-            levels if draft.opponent == Opponent::Vintage && !levels.is_empty() => {
+            levels if draft.opponent == Opponent::Vintage && !missing && !levels.is_empty() => {
                 let n = draft.vintage_level.clamp(1, levels.len() as u8);
                 text::vintage_level(n, levels[usize::from(n - 1)].pace)
             }
@@ -1171,6 +1182,8 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
         clock_label: cadence::summary(draft.cadence).0,
         time_control: cadence::summary(draft.cadence).1,
         start: text::START.to_string(),
+        can_start: !missing,
+        program_missing: missing,
         online: text::LICHESS.to_string(),
     }
 }
@@ -1649,6 +1662,53 @@ mod tests {
         assert_eq!(ui.preferences().opponent, Opponent::Vintage);
         assert_eq!(ui.preferences().vintage, "microchess");
         assert_eq!(ui.preferences().vintage_level, 1);
+    }
+
+    #[test]
+    fn a_machine_without_its_rom_is_offered_greyed_and_cannot_start() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(
+            Preferences::default(),
+            vec![Opponent::HumanLike, Opponent::Vintage],
+            1,
+        );
+        // Only MM V's ROM on the card.
+        ui.set_vintages(
+            ["turochamp", "microchess", "mm5"]
+                .map(String::from)
+                .to_vec(),
+        );
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
+        ui.apply(&mut s, Command::NextVintage, t);
+        ui.apply(&mut s, Command::NextVintage, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "‹ Rebel 5.0 1986 ›");
+        assert!(v.program_missing && !v.can_start);
+        assert_eq!(v.program_detail, text::ROM_MISSING);
+        assert_eq!(v.program_level, "", "no level without the program");
+        let applied = ui.apply(&mut s, Command::Start, t);
+        assert!(!applied.preferences_changed && applied.effects.is_empty());
+        assert!(
+            matches!(view(&s, &ui, "Maia", t), View::NewGame(_)),
+            "still there"
+        );
+        ui.apply(&mut s, Command::NextVintage, t);
+        ui.apply(&mut s, Command::NextVintage, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "‹ MM V 1990 ›");
+        assert!(!v.program_missing && v.can_start);
+        assert_eq!(v.program_level, "Level 1 · 5 s a move");
+        ui.apply(&mut s, Command::NextVintage, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "‹ Turochamp 1948 ›", "round again");
     }
 
     #[test]

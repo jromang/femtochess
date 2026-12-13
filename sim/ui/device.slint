@@ -52,6 +52,8 @@ export component DeviceWindow inherits Window {
     in property <string> ng-program;
     in property <string> ng-program-detail;
     in property <string> ng-program-level;
+    in property <bool> ng-program-missing;
+    in property <bool> ng-can-start: true;
     in property <[ChoiceData]> ng-colors;
     in property <string> ng-clock-label;
     in property <string> ng-time;
@@ -602,7 +604,7 @@ export component DeviceWindow inherits Window {
                         text: root.ng-program;
                         font-size: 34px;
                         font-weight: 700;
-                        color: Theme.text;
+                        color: root.ng-program-missing ? Theme.dim : Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -785,7 +787,8 @@ export component DeviceWindow inherits Window {
             FlatButton {
                 height: 80px;
                 border-radius: 12px;
-                base: Theme.blue;
+                enabled: root.ng-can-start;
+                base: root.ng-can-start ? Theme.blue : Theme.surface;
                 ink: Theme.ground;
                 text: root.ng-start;
                 font-size: 32px;

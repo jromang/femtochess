@@ -36,7 +36,7 @@ espflash flash --monitor --partition-table partitions.csv --partition-table-offs
     target/riscv32imafc-esp-espidf/release/femtochess
 ```
 
-or `cargo run --release`. A web installer is planned (#53).
+or `cargo run --release`. For everyone else, `tools/installer/` flashes it from a web page.
 
 ## Pins and settings
 
@@ -53,7 +53,8 @@ documentation:
 | USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the second PHY; 5 V outputs on the M5IOE1 expander |
 
 The partition table (`partitions.csv`) has two 6 MB application slots, for updates from the SD
-card or over Wi-Fi with rollback.
+card or over Wi-Fi with rollback. Its partitions have explicit offsets: without them espflash
+starts the first one at the table's own address (0x9000), over the table.
 
 ## What it does today
 

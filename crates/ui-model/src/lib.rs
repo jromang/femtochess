@@ -1715,6 +1715,13 @@ mod tests {
             panic!("new game")
         };
         assert_eq!(v.program, "‹ Par Excellence 1986 ›");
+        for name in ["Amsterdam 1985", "Dallas 1986", "Roma 1987"] {
+            ui.apply(&mut s, Command::NextVintage, t);
+            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+                panic!("new game")
+            };
+            assert_eq!(v.program, format!("‹ {name} ›"));
+        }
         ui.apply(&mut s, Command::NextVintage, t);
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
             panic!("new game")

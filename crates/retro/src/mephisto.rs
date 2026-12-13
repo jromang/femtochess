@@ -394,7 +394,7 @@ impl Machine {
 }
 
 /// A 7-segment pattern as a character.
-fn segment_char(pattern: u8) -> char {
+pub(crate) fn segment_char(pattern: u8) -> char {
     match pattern {
         0x00 => ' ',
         0x3f => '0',
@@ -431,18 +431,9 @@ fn segment_char(pattern: u8) -> char {
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{CastlingSide, Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Position, Role};
 
-/// How long a hand stays on a square, a finger on a key (seconds of the machine's time), as
-/// Sandro Ronco's `mame-chessengine` interfaces do it (BSD-3-Clause).
-const HAND: f64 = 0.6;
-const FINGER: f64 = 1.0;
-/// How often the board is looked at while the machine thinks.
-const LOOK: f64 = 0.25;
-/// Two lit LEDs that stay this many looks are the machine's move.
-const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
+use crate::sensors::{self, FINGER, SensorBoard};
 
 /// A level as the machine's keys set it: `LEV`, then for MM IV and MM V `LEV` again for the
 /// blitz levels, a digit, `ENT`.
@@ -517,9 +508,55 @@ fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result
     Ok(m)
 }
 
+impl SensorBoard for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+
+    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::press(self, key, seconds, stop)
+    }
+
+    fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::set_square(self, square, occupied, seconds, stop)
+    }
+
+    fn display_text(&self) -> String {
+        Machine::display_text(self)
+    }
+
+    fn promotion_key(&self, role: Role) -> Key {
+        match role {
+            Role::Rook => Key::D4,
+            Role::Bishop => Key::C3,
+            Role::Knight => Key::B2,
+            _ => Key::E5,
+        }
+    }
+
+    /// Two LEDs lit: a piece of the side to move, and where it goes (a castling shows the
+    /// king's move; a pawn promotes to a queen).
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let lit = self.take_lit();
+        let from = (lit & position.us()).single_square()?;
+        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        crate::follow::move_from_to(position, from, to, None)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        play_on_board(self, position, m, stop)
+        sensors::play(self, position, m, stop)
     }
 
     /// ENT.
@@ -528,102 +565,8 @@ impl Hands for Machine {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let m = wait_for_move(self, position, stop)?;
-        play_on_board(self, position, m, stop).ok()?;
-        Some(m)
+        sensors::answer(self, position, stop)
     }
-}
-
-/// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
-fn touches(position: &Chess, m: Move) -> Vec<(Square, bool)> {
-    match m {
-        Move::Normal {
-            from, to, capture, ..
-        } => {
-            let mut t = vec![(from, false)];
-            if capture.is_some() {
-                t.push((to, false));
-            }
-            t.push((to, true));
-            t
-        }
-        Move::EnPassant { from, to } => vec![
-            (from, false),
-            (to, true),
-            (Square::from_coords(to.file(), from.rank()), false),
-        ],
-        Move::Castle { king, rook } => {
-            let side = CastlingSide::from_queen_side(rook < king);
-            let back = position.turn().backrank();
-            vec![
-                (king, false),
-                (Square::from_coords(side.king_to_file(), back), true),
-                (rook, false),
-                (Square::from_coords(side.rook_to_file(), back), true),
-            ]
-        }
-        Move::Put { .. } => Vec::new(),
-    }
-}
-
-/// Makes a move by hand on the machine's board; a promotion is told with the piece's key.
-fn play_on_board(
-    machine: &mut Machine,
-    position: &Chess,
-    m: Move,
-    stop: &dyn Fn() -> bool,
-) -> Result<(), Halt> {
-    // A machine showing TIME or A1A1 wants CL first (Ronco's interface for MM IV).
-    if matches!(machine.display_text().as_str(), "TI7E" | "A1A1") {
-        machine.press(Key::Cl, FINGER, stop)?;
-    }
-    for (square, put) in touches(position, m) {
-        machine.set_square(square, put, HAND, stop)?;
-    }
-    if let Some(role) = m.promotion() {
-        let key = match role {
-            Role::Rook => Key::D4,
-            Role::Bishop => Key::C3,
-            Role::Knight => Key::B2,
-            _ => Key::E5,
-        };
-        machine.press(key, FINGER, stop)?;
-        machine.press(Key::Ent, FINGER, stop)?;
-    }
-    Ok(())
-}
-
-/// Lets the machine think until two LEDs stay lit on a move of its side: a piece of its own and
-/// a square it may go to.
-fn wait_for_move(machine: &mut Machine, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-    let start = machine.seconds();
-    let mut steady = 0;
-    let mut last = Bitboard::EMPTY;
-    machine.take_lit();
-    while machine.seconds() - start < LONGEST {
-        machine.run(LOOK, stop).ok()?;
-        let lit = machine.take_lit();
-        if lit.count() == 2 && lit == last {
-            steady += 1;
-        } else {
-            steady = 0;
-        }
-        last = lit;
-        if steady >= STEADY
-            && let Some(m) = move_of(position, lit)
-        {
-            return Some(m);
-        }
-    }
-    None
-}
-
-/// The legal move two lit squares show: the piece of the side to move, and where it goes (a
-/// castling shows the king's move; a pawn promotes to a queen).
-fn move_of(position: &Chess, lit: Bitboard) -> Option<Move> {
-    let from = (lit & position.us()).single_square()?;
-    let to = (lit & !Bitboard::from_square(from)).single_square()?;
-    crate::follow::move_from_to(position, from, to, None)
 }
 
 impl Engine for Mephisto {

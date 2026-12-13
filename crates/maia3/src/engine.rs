@@ -1,4 +1,12 @@
 //! Maia-3 as an engine: it plays the move a human of the chosen Elo would play.
+//!
+//! As the reference UCI engine (CSSLab's `maia3-uci`) does:
+//! - the network takes two ratings, the side to move's (`SelfElo`) and its opponent's
+//!   (`OppoElo`), 0 to 5000 (trained on 600 to 2600); `Elo` sets both;
+//! - the move is drawn from the network's probabilities at `Temperature` 1 (0 plays the most
+//!   likely move, as the reference's per-model launchers do), `TopP` 1 keeping every move;
+//! - the game's last eight positions go in, the oldest repeated when there are fewer, as with
+//!   the reference's `--use-uci-history` (without it, only the current position).
 
 use std::time::{Duration, Instant};
 
@@ -68,7 +76,7 @@ impl Maia3 {
         self.elo
     }
 
-    /// The level the engine plays at.
+    /// The level the engine plays at (its `SelfElo`; `Elo` sets the opponent's too).
     pub fn set_elo(&mut self, elo: u32) {
         self.elo = elo;
         self.name = format!("Maia {elo}");
@@ -77,6 +85,10 @@ impl Maia3 {
     /// The opponent's level (the network conditions on both players).
     pub fn set_opponent_elo(&mut self, elo: u32) {
         self.opponent_elo = elo;
+    }
+
+    pub fn opponent_elo(&self) -> u32 {
+        self.opponent_elo
     }
 
     /// 0 plays the most likely move; 1 samples the human distribution.
@@ -217,7 +229,14 @@ impl Engine for Maia3 {
 
     fn set_option(&mut self, name: &str, value: &str) {
         match name {
-            "Elo" | "SelfElo" => {
+            // Both players at that level, as the reference's `Elo`.
+            "Elo" => {
+                if let Ok(elo) = value.parse() {
+                    self.set_elo(elo);
+                    self.set_opponent_elo(elo);
+                }
+            }
+            "SelfElo" => {
                 if let Ok(elo) = value.parse() {
                     self.set_elo(elo);
                 }

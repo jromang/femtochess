@@ -27,14 +27,16 @@ use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, Preferences, SoundLevel, Speak};
 use femtochess_core::reader::{self, BoardEvent};
-use femtochess_core::session::{Announcement, Effect, FinishedGame, Session, Settings};
+use femtochess_core::session::{
+    Announcement, Effect, FinishedGame, SearchLimits, Session, Settings,
+};
 use femtochess_core::shakmaty::Color;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
-use femtochess_engines::Engine;
 use femtochess_engines::polyglot::{Book, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
@@ -69,6 +71,8 @@ struct App {
     level: Level,
     /// The level forced by `--sounds`, over the preferences.
     level_override: Option<Level>,
+    /// A scripted demo runs: no waiting for a human's time.
+    scripted: bool,
     /// The voice that says the moves, and its name.
     voice: Option<(String, voice::Pack<Box<dyn ReadSeek>>)>,
     /// `--voice`, over the preferences.
@@ -101,7 +105,10 @@ impl App {
                     id,
                     position,
                     history,
-                } => self.engine.search(id, position, history),
+                    limits,
+                } => self
+                    .engine
+                    .search(id, position, history, engine_limits(limits)),
                 Effect::CancelSearch => self.engine.cancel(),
                 Effect::SendMove(m) => {
                     if let Some(request) = self.ui.send_move(m) {
@@ -143,7 +150,7 @@ impl App {
             Color::White => (you, engine),
             Color::Black => (engine, you),
         };
-        let control = self.session.settings().time_control;
+        let cadence = self.session.settings().cadence;
         let opening = self
             .ui
             .openings()
@@ -157,11 +164,7 @@ impl App {
             black,
             white_elo,
             black_elo,
-            time_control: Some(format!(
-                "{}+{}",
-                control.base.as_secs(),
-                control.increment.as_secs()
-            )),
+            time_control: cadence.pgn(),
             eco: opening.as_ref().map(|o| o.eco.clone()),
             opening: opening.map(|o| o.name),
         };
@@ -230,6 +233,10 @@ impl App {
             });
         }
         if self.maia {
+            // The scripted demos must not wait for a human's time.
+            let human_time = prefs.human_time && !self.scripted;
+            self.engine
+                .set_option("HumanTime", if human_time { "true" } else { "false" });
             let elo = prefs.elo.to_string();
             self.engine.set_option("Elo", &elo);
             self.engine.set_option("OppoElo", &elo);
@@ -481,6 +488,22 @@ fn with_book(
     }
 }
 
+/// The session's limits for the engine.
+fn engine_limits(limits: SearchLimits) -> Limits {
+    Limits {
+        movetime: limits.movetime,
+        depth: limits.depth,
+        nodes: limits.nodes.map(u64::from),
+        clock: limits.clock.map(|c| femtochess_engines::Clock {
+            white: c.white,
+            black: c.black,
+            increment: c.increment,
+            moves_to_go: c.moves_to_go,
+        }),
+        ..Limits::default()
+    }
+}
+
 /// A voice of the card's `voices/`.
 fn open_voice(
     files: &storage::FolderFiles,
@@ -650,7 +673,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
     let session = Session::new(Settings {
-        time_control: prefs.time_control,
+        cadence: prefs.cadence,
         ..Settings::default()
     });
     let openings = match files.read(openings::PATH) {
@@ -681,6 +704,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         last_codes: None,
         maia,
         level_override,
+        scripted: matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_)),
         voice: None,
         voice_override: voice,
         opponent: engine.name().to_string(),
@@ -717,7 +741,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_close_new_game(on(Command::CloseNewGame));
     device.on_weaker(on(Command::Weaker));
     device.on_stronger(on(Command::Stronger));
-    device.on_next_time(on(Command::NextTimeControl));
+    device.on_open_clock(on(Command::OpenClock));
+    device.on_close_clock(on(Command::CloseClock));
+    {
+        let app = app.clone();
+        device.on_clock_mode(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::ClockMode(i));
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        device.on_pick_clock(move |i| {
+            if let Ok(i) = usize::try_from(i) {
+                app.borrow_mut().command(Command::PickClock(i));
+            }
+        });
+    }
     device.on_start(on(Command::Start));
     device.on_open_setup(on(Command::OpenSetup));
     device.on_close_setup(on(Command::CloseSetup));

@@ -36,24 +36,208 @@ impl TimeControl {
     }
 }
 
+/// A game's time control, as PicoChess offers them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cadence {
+    /// A base time and an increment per move (none: sudden death).
+    Game(TimeControl),
+    /// `moves` moves in `base`, then `then` more for the rest of the game; an increment per
+    /// move.
+    Tournament {
+        moves: u32,
+        base: Duration,
+        then: Duration,
+        increment: Duration,
+    },
+    /// The engine has this long for each move; both clocks start each move from it, and never
+    /// flag.
+    MoveTime(Duration),
+    /// The engine searches to this depth; no clocks.
+    Depth(u32),
+    /// The engine searches this many nodes; no clocks.
+    Nodes(u32),
+}
+
+const fn minutes(m: u64) -> Duration {
+    Duration::from_secs(m * 60)
+}
+
+impl Cadence {
+    /// `moves` moves in `base` minutes, then `then` minutes, `increment` seconds a move.
+    pub const fn tournament(moves: u32, base: u64, then: u64, increment: u64) -> Cadence {
+        Cadence::Tournament {
+            moves,
+            base: minutes(base),
+            then: minutes(then),
+            increment: Duration::from_secs(increment),
+        }
+    }
+
+    /// The mode, as the clock screen numbers them: game, tournament, per move, depth, nodes.
+    pub fn mode(&self) -> usize {
+        match self {
+            Cadence::Game(_) => 0,
+            Cadence::Tournament { .. } => 1,
+            Cadence::MoveTime(_) => 2,
+            Cadence::Depth(_) => 3,
+            Cadence::Nodes(_) => 4,
+        }
+    }
+
+    /// Whether the players have clocks.
+    pub fn timed(&self) -> bool {
+        !matches!(self, Cadence::Depth(_) | Cadence::Nodes(_))
+    }
+
+    /// As written in the settings: "15+10", "40/90/30+30", "10s", "depth 10", "nodes 500".
+    pub fn text(&self) -> String {
+        match *self {
+            Cadence::Game(tc) => tc.label(),
+            Cadence::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            } => {
+                let mut text = format!("{moves}/{}/{}", base.as_secs() / 60, then.as_secs() / 60);
+                if !increment.is_zero() {
+                    text.push_str(&format!("+{}", increment.as_secs()));
+                }
+                text
+            }
+            Cadence::MoveTime(time) => format!("{}s", time.as_secs()),
+            Cadence::Depth(depth) => format!("depth {depth}"),
+            Cadence::Nodes(nodes) => format!("nodes {nodes}"),
+        }
+    }
+
+    /// Reads [`Cadence::text`]'s forms.
+    pub fn parse(text: &str) -> Option<Cadence> {
+        let text = text.trim();
+        if let Some(depth) = text.strip_prefix("depth") {
+            return depth
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&d| d > 0)
+                .map(Cadence::Depth);
+        }
+        if let Some(nodes) = text.strip_prefix("nodes") {
+            return nodes
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&n| n > 0)
+                .map(Cadence::Nodes);
+        }
+        if let Some(seconds) = text.strip_suffix('s') {
+            let seconds: u64 = seconds.trim().parse().ok().filter(|&s| s > 0)?;
+            return Some(Cadence::MoveTime(Duration::from_secs(seconds)));
+        }
+        if text.contains('/') {
+            let (periods, increment) = text.split_once('+').unwrap_or((text, "0"));
+            let mut parts = periods.split('/').map(|p| p.trim().parse::<u64>().ok());
+            let (Some(Some(moves)), Some(Some(base)), Some(Some(then)), None) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                return None;
+            };
+            let increment = increment.trim().parse().ok()?;
+            return (moves > 0 && base > 0).then(|| {
+                Cadence::tournament(u32::try_from(moves).unwrap_or(40), base, then, increment)
+            });
+        }
+        TimeControl::parse(text)
+            .filter(|tc| !tc.base.is_zero())
+            .map(Cadence::Game)
+    }
+
+    /// The PGN's TimeControl tag: "900+10", "40/5400+30:1800+30"; `None` without a clock.
+    pub fn pgn(&self) -> Option<String> {
+        let period = |time: Duration, increment: Duration| {
+            if increment.is_zero() {
+                time.as_secs().to_string()
+            } else {
+                format!("{}+{}", time.as_secs(), increment.as_secs())
+            }
+        };
+        match *self {
+            Cadence::Game(tc) => Some(format!("{}+{}", tc.base.as_secs(), tc.increment.as_secs())),
+            Cadence::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            } => Some(format!(
+                "{moves}/{}:{}",
+                period(base, increment),
+                period(then, increment)
+            )),
+            Cadence::MoveTime(_) | Cadence::Depth(_) | Cadence::Nodes(_) => None,
+        }
+    }
+}
+
 /// Two clocks, at most one running.
 #[derive(Clone, Debug)]
 pub struct ChessClock {
     remaining: ByColor<Duration>,
     increment: Duration,
     running: Option<(Color, Duration)>,
+    /// A tournament: the moves of the first period, and the time added after them.
+    period: Option<(u32, Duration)>,
+    moves: ByColor<u32>,
+    /// Each move starts from this time, and the clock never flags.
+    per_move: Option<Duration>,
+    timed: bool,
 }
 
 impl ChessClock {
     pub fn new(control: TimeControl) -> ChessClock {
+        ChessClock::for_cadence(Cadence::Game(control))
+    }
+
+    pub fn for_cadence(cadence: Cadence) -> ChessClock {
+        let (base, increment, period, per_move) = match cadence {
+            Cadence::Game(tc) => (tc.base, tc.increment, None, None),
+            Cadence::Tournament {
+                moves,
+                base,
+                then,
+                increment,
+            } => (base, increment, Some((moves, then)), None),
+            Cadence::MoveTime(time) => (time, Duration::ZERO, None, Some(time)),
+            Cadence::Depth(_) | Cadence::Nodes(_) => (Duration::ZERO, Duration::ZERO, None, None),
+        };
         ChessClock {
             remaining: ByColor {
-                white: control.base,
-                black: control.base,
+                white: base,
+                black: base,
             },
-            increment: control.increment,
+            increment,
             running: None,
+            period,
+            moves: ByColor { white: 0, black: 0 },
+            per_move,
+            timed: cadence.timed(),
         }
+    }
+
+    /// Whether there are clocks at all (not with depth or nodes).
+    pub fn timed(&self) -> bool {
+        self.timed
+    }
+
+    /// The increment per move.
+    pub fn increment(&self) -> Duration {
+        self.increment
+    }
+
+    /// A tournament: the moves `color` has left before the second period.
+    pub fn moves_to_go(&self, color: Color) -> Option<u32> {
+        let (moves, _) = self.period?;
+        let made = *self.moves.get(color);
+        (made < moves).then(|| moves - made)
     }
 
     /// Time left for `color` at `now`.
@@ -86,11 +270,25 @@ impl ChessClock {
         }
     }
 
-    /// The running side has moved: its clock stops and gains the increment.
+    /// The running side has moved: its clock stops and gains the increment, and the second
+    /// period's time after its last move of the first; per move, both clocks start again.
     pub fn complete_move(&mut self, now: Duration) {
         if let Some((color, _)) = self.running {
             self.stop(now);
             *self.remaining.get_mut(color) += self.increment;
+            let made = self.moves.get_mut(color);
+            *made += 1;
+            if let Some((moves, then)) = self.period
+                && *made == moves
+            {
+                *self.remaining.get_mut(color) += then;
+            }
+            if let Some(time) = self.per_move {
+                self.remaining = ByColor {
+                    white: time,
+                    black: time,
+                };
+            }
         }
     }
 
@@ -103,8 +301,11 @@ impl ChessClock {
         }
     }
 
-    /// The side whose time ran out, if any.
+    /// The side whose time ran out, if any; never per move or without clocks.
     pub fn flagged(&self, now: Duration) -> Option<Color> {
+        if !self.timed || self.per_move.is_some() {
+            return None;
+        }
         self.running()
             .filter(|&color| self.remaining(color, now).is_zero())
     }
@@ -136,5 +337,51 @@ mod tests {
         assert_eq!(clock.flagged(S(59)), None);
         assert_eq!(clock.flagged(S(61)), Some(Color::Black));
         assert_eq!(clock.remaining(Color::Black, S(61)), Duration::ZERO);
+    }
+
+    #[test]
+    fn plays_a_tournament_period() {
+        let mut clock = ChessClock::for_cadence(Cadence::tournament(2, 10, 5, 3));
+        assert_eq!(clock.moves_to_go(Color::White), Some(2));
+        for t in [0, 10] {
+            clock.start(Color::White, S(t));
+            clock.complete_move(S(t + 10));
+        }
+        // Two moves of 10 s, 3 s each back, and five minutes for the rest.
+        assert_eq!(clock.remaining(Color::White, S(100)), S(600 - 20 + 6 + 300));
+        assert_eq!(clock.moves_to_go(Color::White), None);
+        assert_eq!(clock.moves_to_go(Color::Black), Some(2));
+    }
+
+    #[test]
+    fn per_move_starts_each_move_again_and_never_flags() {
+        let mut clock = ChessClock::for_cadence(Cadence::MoveTime(S(10)));
+        clock.start(Color::White, S(0));
+        assert_eq!(clock.remaining(Color::White, S(4)), S(6));
+        assert_eq!(clock.flagged(S(30)), None);
+        clock.complete_move(S(30));
+        assert_eq!(clock.remaining(Color::White, S(30)), S(10));
+        let untimed = ChessClock::for_cadence(Cadence::Depth(10));
+        assert!(!untimed.timed());
+    }
+
+    #[test]
+    fn writes_and_reads_cadences() {
+        for (text, pgn) in [
+            ("15+10", Some("900+10")),
+            ("5+0", Some("300+0")),
+            ("40/120/90", Some("40/7200:5400")),
+            ("40/90/30+30", Some("40/5400+30:1800+30")),
+            ("10s", None),
+            ("depth 10", None),
+            ("nodes 500", None),
+        ] {
+            let cadence = Cadence::parse(text).expect(text);
+            assert_eq!(cadence.text(), text);
+            assert_eq!(cadence.pgn().as_deref(), pgn, "{text}");
+        }
+        for wrong in ["", "fast", "0+5", "0s", "depth 0", "40/90", "40/0/30"] {
+            assert_eq!(Cadence::parse(wrong), None, "{wrong}");
+        }
     }
 }

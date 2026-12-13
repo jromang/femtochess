@@ -81,9 +81,22 @@ impl Demo {
                         d.invoke_weaker();
                     }
                     d.invoke_pick_color(2);
-                    d.invoke_next_time();
+                    d.invoke_open_clock();
+                    d.invoke_clock_mode(1);
                 });
-                true
+                self.step = 40;
+                self.since = now;
+                return true;
+            }
+            // The clock screen: a tournament, 40 moves in 90 minutes, then 30, +30 s.
+            40 if device.get_screen() == 14 && waited > Duration::from_millis(300) => {
+                self.save(device, "05-clock");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_pick_clock(6));
+                self.step = 5;
+                self.since = now;
+                return true;
             }
             5 if waited > Duration::from_millis(300) => {
                 self.save(device, "06-new-game-choices");

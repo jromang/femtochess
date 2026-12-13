@@ -1,0 +1,397 @@
+{
+  "version": 1,
+  "comment": "What the web installer puts on FemtoChess's SD card: each file from its own source, at a pinned version, checked by SHA-256.",
+  "items": [
+    {
+      "id": "maia3-5m",
+      "title": "Maia-3 5M",
+      "detail": "the human-like opponent, 600 to 2600 Elo (CSSLab, converted for FemtoChess)",
+      "default": true,
+      "files": [
+        {
+          "path": "engines/maia3/maia3-5m.safetensors",
+          "url": "https://huggingface.co/jromanghf/femtochess-maia3/resolve/e89344ea547793ada447e20a59d7772c1b51bdc6/maia3-5m.safetensors",
+          "size": 20936112,
+          "sha256": "44cd528d65e7ebe1a0c460d8410af08c4c1ffc5de917186f4eeff9f730e1e005"
+        }
+      ]
+    },
+    {
+      "id": "openings",
+      "title": "Opening names",
+      "detail": "3,865 openings with their ECO codes (lichess-org/chess-openings)",
+      "default": true,
+      "files": [
+        {
+          "path": "books/openings.tsv",
+          "join": "tsv",
+          "parts": [
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/a.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/b.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/c.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/d.tsv",
+            "https://raw.githubusercontent.com/lichess-org/chess-openings/48a8c0e733facfdc9a3723fe882e51ec28014074/e.tsv"
+          ],
+          "size": 395025,
+          "sha256": "ea20307b7d5edba152ca69f2f9c8f92cb2260169d53e3596ea6fadbeca916b18"
+        }
+      ]
+    },
+    {
+      "id": "books",
+      "title": "Opening books",
+      "detail": "PicoChess's 40 books, for the engines other than Maia (styles, players, gambits…)",
+      "default": true,
+      "files": [
+        {
+          "path": "books/engine/Perfect2019.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/Perfect2019.bin",
+          "size": 246048,
+          "sha256": "dc1806755563dcfa36069d102fae69399d7b3238fb0bf42f66db1ae3dfc32e18"
+        },
+        {
+          "path": "books/engine/a-nobook.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/a-nobook.bin",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "books/engine/b-flank.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/b-flank.bin",
+          "size": 286880,
+          "sha256": "44ee680651431e1fb9b2cd14540903fff5cb78c9f5efaaa71445d2b720f13e2e"
+        },
+        {
+          "path": "books/engine/c-semiopen.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/c-semiopen.bin",
+          "size": 651696,
+          "sha256": "79972395362a273dded731e0f35b455b28f17e81b97b04a7fcd1ae9cd9c84269"
+        },
+        {
+          "path": "books/engine/d-open.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/d-open.bin",
+          "size": 305904,
+          "sha256": "67343a6a2221abbf806df4221cc5c1581d570bfdca4474a1585e143e2f735938"
+        },
+        {
+          "path": "books/engine/e-closed.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/e-closed.bin",
+          "size": 362032,
+          "sha256": "767f1bc0a70775205a049ee7703834832be7d4078e431907677f8e278ce0e333"
+        },
+        {
+          "path": "books/engine/f-indian.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/f-indian.bin",
+          "size": 348480,
+          "sha256": "d993e1fc8cb34aefa0fa2739db95dc117151218387292fe27490ccab62358ea5"
+        },
+        {
+          "path": "books/engine/g-fun.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/g-fun.bin",
+          "size": 64736,
+          "sha256": "6673d3a4cf8d08ae36351ee022b8782928355ca660f32eec1ddcbb734cea4d1b"
+        },
+        {
+          "path": "books/engine/h-varied.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/h-varied.bin",
+          "size": 1475664,
+          "sha256": "731b11c33fab9b40252f13ca76440b73d356745bd850dc72b2a8e9f3a7cb29fd"
+        },
+        {
+          "path": "books/engine/i-gm1950.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/i-gm1950.bin",
+          "size": 19166672,
+          "sha256": "987557f113c643b3498445ac980acc078e8787ce4f439aac9f84cfbe5213f2d9"
+        },
+        {
+          "path": "books/engine/j-performance.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/j-performance.bin",
+          "size": 1487264,
+          "sha256": "92127cdd8af1e238f4b42d46488b67b45b5dacc6637ac89a8b7411ffe1b213df"
+        },
+        {
+          "path": "books/engine/k-stfish.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/k-stfish.bin",
+          "size": 5762000,
+          "sha256": "42af7fce1845e2f2063f3438154aea50fb8fdac738eaf37c4238397b1a7960f4"
+        },
+        {
+          "path": "books/engine/l-anand.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/l-anand.bin",
+          "size": 1043568,
+          "sha256": "e0a8e08da1218081a44baf53d8f423d68dfbbe6d6fa53183873a971f1ee19ae4"
+        },
+        {
+          "path": "books/engine/m-korchnoi.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/m-korchnoi.bin",
+          "size": 1923568,
+          "sha256": "89670704dcd3ad9405b709357d7f73dbcfd2648bed7e6345d8f5a5838ab79f6d"
+        },
+        {
+          "path": "books/engine/n-larsen.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/n-larsen.bin",
+          "size": 1013888,
+          "sha256": "6fa6c036315949a579df6bb962b48b552f938b9754c5d0ba3f89c3aa72b22f7d"
+        },
+        {
+          "path": "books/engine/o-pro.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/o-pro.bin",
+          "size": 4337168,
+          "sha256": "d3b3b7423747f3f4fdb2ba60f410cb47c5c2429cf312dcdafc4935d0db5203c5"
+        },
+        {
+          "path": "books/engine/p-gm2001.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/p-gm2001.bin",
+          "size": 430832,
+          "sha256": "6fa6344ee74aaec4e2c3e382fff67ee3d5fe6a6b42c8dbf852418dd667dcf19a"
+        },
+        {
+          "path": "books/engine/q-komodo.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/q-komodo.bin",
+          "size": 3902368,
+          "sha256": "707785b6968f5e4765fa697641249638bf58e8bb856b5eff69f405e04ba1ec2a"
+        },
+        {
+          "path": "books/engine/s-human.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/s-human.bin",
+          "size": 14731456,
+          "sha256": "57af02df3a2bd500edded7c703d06be552e5dcdd27cde920d623fee429b52b9e"
+        },
+        {
+          "path": "books/engine/t-irina.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/t-irina.bin",
+          "size": 859232,
+          "sha256": "3566d68a6efb006b95edbfb6bc186e392c724c4983decbeb0e54e746b5d7eafe"
+        },
+        {
+          "path": "books/engine/v-feobos3.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/v-feobos3.bin",
+          "size": 2483696,
+          "sha256": "b8773f360e7ee2029eb60189c9dcb5a59bc2f6d901561e644aa9b0c49295cb12"
+        },
+        {
+          "path": "books/engine/w-elo2400.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/w-elo2400.bin",
+          "size": 2494048,
+          "sha256": "3bce2f89fa2e37704e7f35ba83a32990480fdfe962913e7e0cf920676789ba9b"
+        },
+        {
+          "path": "books/engine/x-gm2600.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/x-gm2600.bin",
+          "size": 346736,
+          "sha256": "793aa087c10eee1992124013d05035243a2a6da0136a40d2d26705d9c27c75a6"
+        },
+        {
+          "path": "books/engine/y-carlsen.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/y-carlsen.bin",
+          "size": 106288,
+          "sha256": "ea74060bb8e5e6bf5549845c9ffede6cd86b8dd9e8a1149c153f29043b400e20"
+        },
+        {
+          "path": "books/engine/z-kasparov.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z-kasparov.bin",
+          "size": 1617072,
+          "sha256": "06e06f3b061f31002a58a39ddf26a9fd5064b827522b06cedde25198d54d9d45"
+        },
+        {
+          "path": "books/engine/z1-smyslov.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z1-smyslov.bin",
+          "size": 37808,
+          "sha256": "a15dd88dc3ecd9ca960180dd2c31667362be0ff12b31849dee273f9fbe133416"
+        },
+        {
+          "path": "books/engine/z10-capablanca.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z10-capablanca.bin",
+          "size": 7696,
+          "sha256": "a808fec2eb716b552b7ccea0de88659070fb557f6f9e0fc95903fe048f477ef6"
+        },
+        {
+          "path": "books/engine/z11-botvinnik.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z11-botvinnik.bin",
+          "size": 14368,
+          "sha256": "3c85d991030cbb8ad6c00548a0a8d2c16178913320432d6dd95bc25daee99615"
+        },
+        {
+          "path": "books/engine/z12-alekhine.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z12-alekhine.bin",
+          "size": 19648,
+          "sha256": "0fb4b9c671963b6cd45adf96d6330f4ab028d55a11089d7b2d575efee1674894"
+        },
+        {
+          "path": "books/engine/z13-fischer.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z13-fischer.bin",
+          "size": 11296,
+          "sha256": "a233a404ac615c5f7e55b4ca49cdecb79f7cda3f3fa76a279220d6e12b455014"
+        },
+        {
+          "path": "books/engine/z14-karpov.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z14-karpov.bin",
+          "size": 45040,
+          "sha256": "2b574c37dadd2668ed519d892f31ee0da808fa4ee34596fba4484d0e63f150f3"
+        },
+        {
+          "path": "books/engine/z15-petrosian.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z15-petrosian.bin",
+          "size": 29296,
+          "sha256": "1b56a81308b3a97c47f55f7b2988e7a9bc07f0e1890b2e9ef2198c58b133d606"
+        },
+        {
+          "path": "books/engine/z16-exoticbook.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z16-exoticbook.bin",
+          "size": 9361568,
+          "sha256": "fa0f55de6bd345521633f1ad0f3171823f4ff36c8784b123c9963278bc0cac13"
+        },
+        {
+          "path": "books/engine/z17-gambitbook.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z17-gambitbook.bin",
+          "size": 8407936,
+          "sha256": "f2dddc37343b155624fddb08a7743965e806b717ac87985f887643e126119f14"
+        },
+        {
+          "path": "books/engine/z2-carlsen2.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z2-carlsen2.bin",
+          "size": 25280,
+          "sha256": "09e9415a76d5a6a8211761b5b3719bc26446f9af11fbf697e0fdb83bbf474d1a"
+        },
+        {
+          "path": "books/engine/z4-kramnik.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z4-kramnik.bin",
+          "size": 35776,
+          "sha256": "671387d04c9e28c9d354024d2e184b2750a98241b24a3916d62f890b58e8b206"
+        },
+        {
+          "path": "books/engine/z5-lasker.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z5-lasker.bin",
+          "size": 10416,
+          "sha256": "13bd8054e9c6a46101090ed0eddd96291ab0d23a09af2b5e94d2d6362dbef072"
+        },
+        {
+          "path": "books/engine/z6-tal.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z6-tal.bin",
+          "size": 35728,
+          "sha256": "8a0582a28798d01cb77dce5786cda3c41f1d1eb92a0fb0433ce37bf00250ef84"
+        },
+        {
+          "path": "books/engine/z7-steinitz.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z7-steinitz.bin",
+          "size": 7856,
+          "sha256": "c6389b00d311c567c8a656a77f58206a4a187bb2a2222ec8a94d19cbd8b59bc9"
+        },
+        {
+          "path": "books/engine/z8-spassky.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z8-spassky.bin",
+          "size": 30752,
+          "sha256": "fb45333245c10d55ea21617ba4f8b0eb7b8e179731269b21f7d0351491787857"
+        },
+        {
+          "path": "books/engine/z9-euwe.bin",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/z9-euwe.bin",
+          "size": 14896,
+          "sha256": "69f1f17cc7ddf9b297f8ff0ad3fe8c2a941bc2dd9b5bf8b2eeac0b0fdd97f753"
+        },
+        {
+          "path": "books/engine/books.ini",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-books/resolve/4f0146c79b594d66afe5d54056da3465e174e084/books.ini",
+          "size": 2646,
+          "sha256": "1079e4b42b99fcedd16262fe8e1ae8d8570027a161a0fc5131819d2c74b6d0ba"
+        }
+      ]
+    },
+    {
+      "id": "voice-en",
+      "title": "Voice: English",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/en-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.opus",
+          "size": 497533,
+          "sha256": "b2bc9868cb9e756200e93be4914036b59aadf09a4e0321a5ac2e0814f45ab80c"
+        },
+        {
+          "path": "voices/en-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.json",
+          "size": 5771,
+          "sha256": "039b8b92edb4b78a2ce5a588c4fe63805de9ef50b3eaea20f27f9887d61c0c67"
+        },
+        {
+          "path": "voices/en-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.opus",
+          "size": 420001,
+          "sha256": "00c6a5476d179cd263136a8dcb4e0eceaa7b7c33752743bcb57db02a4f72734c"
+        },
+        {
+          "path": "voices/en-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.json",
+          "size": 5735,
+          "sha256": "60c6f0745852692e9ef44153387e68348da6bf7c0c171274fab5a0a48e393c8c"
+        }
+      ]
+    },
+    {
+      "id": "voice-fr",
+      "title": "Voice: Français",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/fr-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.opus",
+          "size": 432257,
+          "sha256": "4481060c4ebad6c66e7a151f611750a6dbfd3e979d5d135dd9ba1349bce8a80e"
+        },
+        {
+          "path": "voices/fr-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.json",
+          "size": 5721,
+          "sha256": "8d9b048a70a4742dea26fd1684aff4937212b36f30f8084f0d4d7739b2094c7c"
+        },
+        {
+          "path": "voices/fr-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.opus",
+          "size": 429575,
+          "sha256": "d9ea5f9fb7d8a58427b9027882d32527279da77bcb2e77c1488d5d6b63b29b86"
+        },
+        {
+          "path": "voices/fr-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.json",
+          "size": 5729,
+          "sha256": "b19da12fcceefaa1b15664aa2817c9f42eb272f24d5893c886ea3910274852bf"
+        }
+      ]
+    },
+    {
+      "id": "voice-de",
+      "title": "Voice: Deutsch",
+      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "default": true,
+      "files": [
+        {
+          "path": "voices/de-m.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.opus",
+          "size": 435450,
+          "sha256": "dbfa62de2e9fcea468a8ff494ee83b0e794ad91e4ae86f9215b6ba7a446fd89b"
+        },
+        {
+          "path": "voices/de-m.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.json",
+          "size": 5738,
+          "sha256": "a36661f1c65ccd80557e2bc97bc22f22defc9c4aa23b2e8f44566fe38501ecef"
+        },
+        {
+          "path": "voices/de-f.opus",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.opus",
+          "size": 420969,
+          "sha256": "62bab0f606db63527b85957c32fb81c1c7deb70528b1a1045deb5d3a649ff764"
+        },
+        {
+          "path": "voices/de-f.json",
+          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.json",
+          "size": 5749,
+          "sha256": "d6dd5269e7afb16c83de0dcff08e1ef6ba61e82e976aab425a39063233ee1299"
+        }
+      ]
+    }
+  ]
+}

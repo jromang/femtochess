@@ -163,8 +163,16 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 
 /// The historical programs of the vintage opponent, by name in the settings: Turing and
 /// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976), then the machines whose
-/// ROMs the user puts on the card (Ed Schröder's Rebel 5.0, MM IV, MM V, by their MAME set).
-pub const VINTAGE: [&str; 5] = ["turochamp", "microchess", "rebel5", "mm4", "mm5"];
+/// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
+/// David Kittinger's Super Constellation.
+pub const VINTAGE: [&str; 6] = [
+    "turochamp",
+    "microchess",
+    "rebel5",
+    "mm4",
+    "mm5",
+    "supercon",
+];
 
 /// How long a vintage program's level thinks, on the original machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +181,7 @@ pub enum Pace {
     Move(u32),
     /// A whole game in these minutes.
     Game(u32),
-    /// These moves in these hours.
+    /// These moves in these minutes.
     Moves(u32, u32),
 }
 
@@ -189,8 +197,8 @@ const fn level(option: &'static str, pace: Pace) -> VintageLevel {
 }
 
 /// A vintage program's levels, as its menu offers them, quickest first; none for Turochamp.
-/// The Mephisto machines' are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess,
-/// GPL-3.0), MicroChess's its manual's.
+/// The machines' are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0),
+/// MicroChess's its manual's.
 pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     use Pace::{Game, Move, Moves};
     const MICROCHESS: [VintageLevel; 3] = [
@@ -206,7 +214,7 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("5", Move(120)),
         level("7", Move(360)),
         level("8", Move(720)),
-        level("6", Moves(40, 2)),
+        level("6", Moves(40, 120)),
     ];
     const MM4: [VintageLevel; 10] = [
         level("le 1", Move(5)),
@@ -232,8 +240,18 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("bl 6", Game(15)),
         level("bl 7", Game(30)),
     ];
+    const SUPERCON: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Moves(40, 90)),
+        level("7", Moves(40, 120)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
+        "supercon" => &SUPERCON,
         "rebel5" => &REBEL5,
         "mm4" => &MM4,
         "mm5" => &MM5,
@@ -421,7 +439,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 (with its ROM)\n\
+             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon (with its ROM)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\

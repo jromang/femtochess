@@ -44,6 +44,7 @@ use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
+use femtochess_retro::novag::SuperConstellation;
 use femtochess_ui_model::{
     self as ui_model, Applied, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
 };
@@ -494,7 +495,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -577,10 +578,19 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    Some((model, rom)) => (
-                        Box::new(Mephisto::new(model, &rom, MephistoLevel::default())),
-                        vintage,
-                    ),
+                    Some(rom) if name == "supercon" => {
+                        (Box::new(SuperConstellation::new(&rom, 1)), vintage)
+                    }
+                    Some(rom) => {
+                        let model = MEPHISTO
+                            .into_iter()
+                            .find(|m| m.rom().0 == name)
+                            .unwrap_or(Machine::Rebel5);
+                        (
+                            Box::new(Mephisto::new(model, &rom, MephistoLevel::default())),
+                            vintage,
+                        )
+                    }
                     None => {
                         if name != "turochamp" {
                             eprintln!(
@@ -622,31 +632,33 @@ impl Engines {
     }
 }
 
-/// The ROM-based machines, by their MAME set's name.
-const MACHINES: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
+/// The Mephisto machines.
+const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
 
-/// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), found by
-/// its CRC-32.
-fn machine_rom(sd: &std::path::Path, name: &str) -> Option<(Machine, Vec<u8>)> {
-    let model = MACHINES.into_iter().find(|m| m.rom().0 == name)?;
-    let (set, _, crc) = model.rom();
-    let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
-    match femtochess_retro::rom::from_zip(&zip, crc) {
-        Some(rom) => Some((model, rom)),
-        None => {
-            eprintln!("engines/retro/{set}.zip: no ROM with CRC {crc:08x} (MAME's set expected)");
-            None
-        }
+/// The programs on ROMs, by their MAME set's name.
+const ROM_PROGRAMS: [&str; 4] = ["rebel5", "mm4", "mm5", "supercon"];
+
+/// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
+/// found by their CRC-32.
+fn machine_rom(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
+    if !ROM_PROGRAMS.contains(&set) {
+        return None;
     }
+    let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
+    let rom = femtochess_retro::rom::load_set(&zip, set);
+    if rom.is_none() {
+        eprintln!("engines/retro/{set}.zip: not MAME's set (a file is missing)");
+    }
+    rom
 }
 
 /// The historical programs this card offers: Turochamp, MicroChess, and the machines whose
 /// ROMs are there.
 fn vintages(sd: &std::path::Path) -> Vec<String> {
     let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
-    for model in MACHINES {
-        if machine_rom(sd, model.rom().0).is_some() {
-            names.push(model.rom().0.to_string());
+    for set in ROM_PROGRAMS {
+        if machine_rom(sd, set).is_some() {
+            names.push(set.to_string());
         }
     }
     names
@@ -905,7 +917,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage opponent
     // for this run.
     let (choice, kind) = match engine.as_deref() {
-        Some(name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5")) => {
+        Some(name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon")) => {
             if prefs.vintage != name {
                 prefs.vintage_level = preferences::default_vintage_level(name);
             }

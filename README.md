@@ -114,7 +114,17 @@ with it.
   `cargo run --release -p femtochess-retro --example mephisto_probe -- mm5 ROM.bin` shows it at
   work: here about 38 times the real machine's speed. With the ROMs, `cargo test -p
   femtochess-retro --test mephisto` plays games against them (`$FEMTOCHESS_ROMS` points
-  elsewhere). FemtoChess is not affiliated with the owners of the Mephisto name.
+  elsewhere).
+- **Super Constellation 1984**, David Kittinger's tactical program for Novag, from **your own
+  ROMs**: MAME's set `supercon.zip` (its two files). A 6502 at 4 MHz with its 488 Hz interrupt,
+  the pressure-sensory board, 16 keys and 24 multiplexed LEDs follow MAME's driver
+  (`novag/const.cpp`, BSD-3-Clause). As on the real board, a move is two presses, on the
+  piece's square and on its target; the machine shows its own move square by square with the
+  LEDs beside and below the board. Its levels are Randy's catalogue for PicoChess, from 5 s a
+  move to 40 moves in 2 h. `cargo test -p femtochess-retro --test supercon` plays games with
+  the ROMs.
+
+FemtoChess is not affiliated with the owners of the Mephisto and Novag names.
 
 ### Maia-3 weights
 

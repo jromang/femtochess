@@ -21,6 +21,9 @@ use mos6502::instruction::Mos65C02;
 use mos6502::memory::Bus;
 use shakmaty::{Bitboard, File, Rank, Square};
 
+pub use crate::follow::Halt;
+use crate::follow::{Follower, Hands};
+
 /// The CPU: a Rockwell R65C02 (BBR/BBS/RMB/SMB, no WAI/STP).
 type R65C02 = Mos65C02<true, false>;
 
@@ -265,14 +268,6 @@ impl std::fmt::Debug for Machine {
     }
 }
 
-/// Why a run stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    Stopped,
-    /// The CPU met an instruction it cannot run.
-    Crashed,
-}
-
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the program's
     /// 32 KB).
@@ -420,7 +415,7 @@ fn segment_char(pattern: u8) -> char {
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role};
+use shakmaty::{CastlingSide, Chess, Move, Position, Role};
 
 /// How long a hand stays on a square, a finger on a key (seconds of the machine's time), as
 /// Sandro Ronco's `mame-chessengine` interfaces do it (BSD-3-Clause).
@@ -449,16 +444,13 @@ impl Default for Level {
     }
 }
 
-/// A machine playing the side to move, kept in step with the game: its state after each
-/// position of the game, to go back to on a takeback.
+/// A machine playing the side to move, kept in step with the game.
 #[derive(Clone, Debug)]
 pub struct Mephisto {
     model: Model,
     fresh: Machine,
     level: Level,
-    /// The game's positions so far, with the machine as it was at each (waiting for that
-    /// side's move, or thinking about it).
-    known: Vec<(Chess, Machine)>,
+    follower: Follower<Machine>,
 }
 
 impl Mephisto {
@@ -468,24 +460,8 @@ impl Mephisto {
             model,
             fresh: Machine::new(model, rom),
             level,
-            known: Vec::new(),
+            follower: Follower::default(),
         }
-    }
-
-    /// Switched on and set to the level, at the starting position.
-    fn switched_on(&self, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-        let mut m = self.fresh.clone();
-        m.run(1.0, stop)?;
-        m.press(Key::Lev, FINGER, stop)?;
-        match self.level {
-            Level::Normal(n) => m.press(Key::digit(n), FINGER, stop)?,
-            Level::Blitz(n) => {
-                m.press(Key::Lev, FINGER, stop)?;
-                m.press(Key::digit(n), FINGER, stop)?;
-            }
-        }
-        m.press(Key::Ent, FINGER, stop)?;
-        Ok(m)
     }
 
     /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
@@ -497,61 +473,43 @@ impl Mephisto {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
-        let positions: Vec<&Chess> = if history.last().is_some_and(|last| last == position) {
-            history.iter().collect()
-        } else {
-            history.iter().chain([position]).collect()
-        };
-        if *positions[0] != Chess::default() {
-            return None;
-        }
-        let ours = position.turn();
-        // The longest stretch of the game the machine already knows.
-        let same = self
-            .known
-            .iter()
-            .zip(&positions)
-            .take_while(|((known, _), p)| known == **p)
-            .count();
-        self.known.truncate(same);
-        let mut machine = match self.known.last() {
-            Some((_, m)) => m.clone(),
-            None => {
-                let m = self.switched_on(stop).ok()?;
-                self.known.push((Chess::default(), m.clone()));
-                m
-            }
-        };
-        // The rest of the game on the board: the other side's moves by hand; a move of the
-        // machine's side it did not choose cannot be given to it.
-        for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1])?;
-            if pair[0].turn() == ours {
-                return None;
-            }
-            play_on_board(&mut machine, pair[0], m, stop).ok()?;
-            self.known.push((pair[1].clone(), machine.clone()));
-        }
-        // The machine plays White from the start when asked (ENT).
-        if position.turn() == Color::White && *position == Chess::default() {
-            machine.press(Key::Ent, FINGER, stop).ok()?;
-        }
-        let m = wait_for_move(&mut machine, position, stop)?;
-        play_on_board(&mut machine, position, m, stop).ok()?;
-        let mut after = position.clone();
-        after.play_unchecked(m);
-        self.known.push((after, machine));
-        Some(m)
+        let (fresh, level) = (&self.fresh, self.level);
+        self.follower
+            .find(|| switched_on(fresh, level, stop), position, history, stop)
     }
 }
 
-/// The move from one position to the next.
-fn move_between(before: &Chess, after: &Chess) -> Option<Move> {
-    before.legal_moves().into_iter().find(|&m| {
-        let mut played = before.clone();
-        played.play_unchecked(m);
-        played.board() == after.board() && played.turn() == after.turn()
-    })
+/// The machine switched on and set to `level`, at the starting position.
+fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
+    let mut m = fresh.clone();
+    m.run(1.0, stop)?;
+    m.press(Key::Lev, FINGER, stop)?;
+    match level {
+        Level::Normal(n) => m.press(Key::digit(n), FINGER, stop)?,
+        Level::Blitz(n) => {
+            m.press(Key::Lev, FINGER, stop)?;
+            m.press(Key::digit(n), FINGER, stop)?;
+        }
+    }
+    m.press(Key::Ent, FINGER, stop)?;
+    Ok(m)
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        play_on_board(self, position, m, stop)
+    }
+
+    /// ENT.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Ent, FINGER, stop)
+    }
+
+    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+        let m = wait_for_move(self, position, stop)?;
+        play_on_board(self, position, m, stop).ok()?;
+        Some(m)
+    }
 }
 
 /// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
@@ -641,23 +599,9 @@ fn wait_for_move(machine: &mut Machine, position: &Chess, stop: &dyn Fn() -> boo
 /// The legal move two lit squares show: the piece of the side to move, and where it goes (a
 /// castling shows the king's move; a pawn promotes to a queen).
 fn move_of(position: &Chess, lit: Bitboard) -> Option<Move> {
-    let ours = position.us();
-    let from = (lit & ours).single_square()?;
+    let from = (lit & position.us()).single_square()?;
     let to = (lit & !Bitboard::from_square(from)).single_square()?;
-    position
-        .legal_moves()
-        .into_iter()
-        .filter(|m| {
-            let target = match *m {
-                Move::Castle { king, rook } => Square::from_coords(
-                    CastlingSide::from_queen_side(rook < king).king_to_file(),
-                    position.turn().backrank(),
-                ),
-                _ => m.to(),
-            };
-            m.from() == Some(from) && target == to
-        })
-        .find(|m| matches!(m.promotion(), None | Some(Role::Queen)))
+    crate::follow::move_from_to(position, from, to, None)
 }
 
 impl Engine for Mephisto {
@@ -680,12 +624,12 @@ impl Engine for Mephisto {
             && level != self.level
         {
             self.level = level;
-            self.known.clear();
+            self.follower.clear();
         }
     }
 
     fn new_game(&mut self) {
-        self.known.clear();
+        self.follower.clear();
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

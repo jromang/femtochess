@@ -89,6 +89,11 @@ struct App {
     last_codes: Option<[PieceCode; 64]>,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
+    /// The kind of opponent the engine plays; another one is built when the preferences change.
+    kind: Opponent,
+    /// What builds the engines: `--engine`, the card, `--book`, a seed; and where they answer.
+    engines: Engines,
+    reply_tx: mpsc::Sender<Reply>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
     started: Instant,
@@ -231,13 +236,7 @@ impl App {
 
     /// What a command or a board command changed.
     fn applied(&mut self, applied: Applied) {
-        self.run(applied.effects);
-        for request in applied.online {
-            self.lichess.send(request);
-        }
-        for request in applied.wifi {
-            self.wifi.send(request);
-        }
+        // The preferences first: a new game's first search goes to its opponent, at its level.
         if applied.preferences_changed {
             self.apply_preferences();
             // The scripted demos leave the card as they found it.
@@ -249,14 +248,38 @@ impl App {
                 }
             }
         }
+        self.run(applied.effects);
+        for request in applied.online {
+            self.lichess.send(request);
+        }
+        for request in applied.wifi {
+            self.wifi.send(request);
+        }
         if applied.try_voice {
             self.speak(&voice::sample());
         }
     }
 
-    /// Engine level and sounds from the preferences.
+    /// Engine, level and sounds from the preferences.
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
+        if prefs.opponent != self.kind {
+            match self.engines.build(prefs.opponent, prefs.elo) {
+                Ok(built) => {
+                    self.opponent = built.engine.name().to_string();
+                    self.opponent_elo = built.elo;
+                    self.maia = built.elo.is_some();
+                    self.book = built.book;
+                    self.kind = prefs.opponent;
+                    match EngineWorker::spawn(built.engine, self.reply_tx.clone(), MIN_THINKING) {
+                        Ok(worker) => self.engine = worker,
+                        Err(e) => eprintln!("engine: {e}"),
+                    }
+                    eprintln!("engine: {}", self.opponent);
+                }
+                Err(e) => eprintln!("engine: {e}"),
+            }
+        }
         self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
         let wanted = self.voice_override.clone().unwrap_or(prefs.voice.clone());
         if wanted.as_deref() != self.voice.as_ref().map(|(name, _)| name.as_str()) {
@@ -462,7 +485,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -508,6 +531,51 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     Ok(parsed)
+}
+
+/// What builds the engine for an opponent.
+struct Engines {
+    /// `--engine`: Maia's weights by name or file, or the provisional engine.
+    choice: Option<String>,
+    sd: std::path::PathBuf,
+    /// `--book`, over the preferences.
+    book: Option<std::path::PathBuf>,
+    seed: u64,
+}
+
+/// An engine ready to play: its Elo if it is Maia, its book if it takes one.
+struct Built {
+    engine: Box<dyn Engine>,
+    elo: Option<u32>,
+    book: Option<EngineBook>,
+}
+
+impl Engines {
+    /// The vintage opponent is Turochamp, as it was (no book); the human-like one Maia (its own
+    /// openings), or the provisional engine with a book when Maia's weights are missing.
+    fn build(&self, opponent: Opponent, elo: u32) -> Result<Built, Error> {
+        if opponent == Opponent::Vintage {
+            return Ok(Built {
+                engine: Box::new(femtochess_retro::turochamp::Turochamp::default()),
+                elo: None,
+                book: None,
+            });
+        }
+        let (engine, elo) = make_engine(self.choice.as_deref(), &self.sd, elo, self.seed)?;
+        if elo.is_some() {
+            return Ok(Built {
+                engine,
+                elo,
+                book: None,
+            });
+        }
+        let (engine, book) = with_book(engine, self.book.as_deref(), self.seed);
+        Ok(Built {
+            engine,
+            elo,
+            book: Some(book),
+        })
+    }
 }
 
 /// The book the engine plays from, which the player can change between moves.
@@ -760,16 +828,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
-    let (engine, opponent_elo) = make_engine(engine.as_deref(), &sd, prefs.elo, seed)?;
-    let maia = opponent_elo.is_some();
-    // Maia plays its own openings, as a human of its level would; the book is for the others.
-    let (engine, engine_book) = if maia {
-        (engine, None)
-    } else {
-        let (engine, book) = with_book(engine, book.as_deref(), seed);
-        (engine, Some(book))
+    // `--engine turochamp` chooses the vintage opponent for this run.
+    let (choice, kind) = match engine.as_deref() {
+        Some("turochamp") => (None, Opponent::Vintage),
+        _ => (engine, prefs.opponent),
     };
-    let engine = EngineWorker::spawn(engine, reply_tx, MIN_THINKING)?;
+    if kind == Opponent::Vintage {
+        prefs.opponent = Opponent::Vintage;
+    }
+    let engines = Engines {
+        choice,
+        sd: sd.clone(),
+        book,
+        seed,
+    };
+    // A strong engine is not there yet: the human-like one stands in.
+    let built = engines.build(
+        if kind == Opponent::Strong {
+            Opponent::HumanLike
+        } else {
+            kind
+        },
+        prefs.elo,
+    )?;
+    let opponent_elo = built.elo;
+    let maia = opponent_elo.is_some();
+    let engine_book = built.book;
+    let engine = EngineWorker::spawn(built.engine, reply_tx.clone(), MIN_THINKING)?;
     let session = Session::new(Settings {
         cadence: prefs.cadence,
         ..Settings::default()
@@ -783,7 +868,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Err(_) => Openings::default(),
     };
-    let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], seed);
+    if prefs.opponent == Opponent::Strong {
+        prefs.opponent = Opponent::HumanLike;
+    }
+    let kind = prefs.opponent;
+    let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], seed);
     ui.set_openings(openings);
     let books = files
         .read(books::INI)
@@ -807,6 +896,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         phone,
         last_codes: None,
         maia,
+        kind,
+        engines,
+        reply_tx,
         book: engine_book,
         level_override,
         scripted,

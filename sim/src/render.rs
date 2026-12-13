@@ -37,6 +37,8 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_elo(n.elo.as_str().into());
             d.set_ng_elo_unit(n.elo_unit.as_str().into());
             d.set_ng_elo_fraction(n.elo_fraction);
+            d.set_ng_program(n.program.as_str().into());
+            d.set_ng_program_detail(n.program_detail.as_str().into());
             d.set_ng_colors(choices(&n.colors));
             d.set_ng_clock_label(n.clock_label.as_str().into());
             d.set_ng_time(n.time_control.as_str().into());

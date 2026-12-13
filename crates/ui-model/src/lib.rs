@@ -756,6 +756,9 @@ pub struct NewGameView {
     pub elo_unit: String,
     /// Position of the Elo on the slider, 0 to 1.
     pub elo_fraction: f32,
+    /// A historical program, in place of the Elo: its name and what it is; empty for Maia.
+    pub program: String,
+    pub program_detail: String,
     pub colors: Vec<Choice>,
     pub clock_label: String,
     pub time_control: String,
@@ -1114,6 +1117,16 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
         elo: draft.elo.to_string(),
         elo_unit: text::ELO.to_string(),
         elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
+        program: if draft.opponent == Opponent::Vintage {
+            text::TUROCHAMP.to_string()
+        } else {
+            String::new()
+        },
+        program_detail: if draft.opponent == Opponent::Vintage {
+            text::TUROCHAMP_DETAIL.to_string()
+        } else {
+            String::new()
+        },
         colors: colors
             .iter()
             .map(|&(c, label)| Choice {
@@ -1563,6 +1576,31 @@ mod tests {
             (g8.mark, g8.piece.map(|p| p.solid)),
             (Mark::Target, Some('♞'))
         );
+    }
+
+    #[test]
+    fn the_vintage_opponent_shows_its_program_instead_of_an_elo() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(
+            Preferences::default(),
+            vec![Opponent::HumanLike, Opponent::Vintage],
+            1,
+        );
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "");
+        assert!(v.opponents[2].enabled && !v.opponents[1].enabled);
+        ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program, "Turochamp 1948");
+        let applied = ui.apply(&mut s, Command::Start, t);
+        assert!(applied.preferences_changed);
+        assert_eq!(ui.preferences().opponent, Opponent::Vintage);
     }
 
     #[test]

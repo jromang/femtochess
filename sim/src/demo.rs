@@ -141,7 +141,31 @@ impl Demo {
                 }
                 true
             }
+            // The settings, from the New game screen.
             11 if waited > Duration::from_millis(300) => {
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_open_new_game();
+                    d.invoke_open_settings();
+                });
+                true
+            }
+            12 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                self.save(device, "12-settings");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(0));
+                true
+            }
+            13 if device.get_screen() == 13 && waited > Duration::from_millis(300) => {
+                self.save(device, "13-sound-and-voice");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_close_settings();
+                    d.invoke_close_settings();
+                    d.invoke_close_new_game();
+                });
+                true
+            }
+            14 if waited > Duration::from_millis(300) => {
                 self.step = usize::MAX;
                 return false;
             }

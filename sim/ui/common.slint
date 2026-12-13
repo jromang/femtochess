@@ -48,6 +48,12 @@ export struct TileData {
     sub: string,
 }
 
+export struct RowData {
+    label: string,
+    value: string,
+}
+
+
 /// A big tile of the Lichess lobby: a clock, or the AI.
 export component Tile inherits Rectangle {
     in property <string> label;
@@ -192,5 +198,30 @@ export component Board inherits Rectangle {
         commands: root.arrow;
         fill: root.arrow-color;
         opacity: 0.9;
+    }
+}
+
+/// A labelled row of choices: a caption, then segment buttons.
+export component ChoiceRow inherits VerticalLayout {
+    in property <string> label;
+    in property <[ChoiceData]> choices;
+    callback picked(int);
+    spacing: 4px;
+    Text {
+        text: root.label;
+        font-size: 24px;
+        color: Theme.muted;
+    }
+    HorizontalLayout {
+        height: 72px;
+        spacing: 8px;
+        for choice[i] in root.choices: SegmentButton {
+            text: choice.label;
+            selected: choice.selected;
+            enabled: choice.enabled;
+            clicked => {
+                root.picked(i);
+            }
+        }
     }
 }

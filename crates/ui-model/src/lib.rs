@@ -9,7 +9,8 @@ use femtochess_core::board::Orientation;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
-    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, TIME_CONTROLS,
+    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
+    Speak, TIME_CONTROLS,
 };
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
@@ -79,6 +80,17 @@ pub enum Command {
     /// The challenge on screen.
     AcceptChallenge,
     DeclineChallenge,
+    /// The settings, from the New game screen.
+    OpenSettings,
+    /// Back from a settings screen.
+    CloseSettings,
+    OpenSoundSettings,
+    SetSound(SoundLevel),
+    SetVoiceLanguage(VoiceLanguage),
+    SetVoiceGender(VoiceGender),
+    SetSpeak(Speak),
+    /// Says a sample move with the voice chosen.
+    TryVoice,
 }
 
 pub use femtochess_lichess::service::{
@@ -88,6 +100,12 @@ pub use online::{AiView, ChallengeView, LobbyView, OnlineTags, SeekingView, Tile
 
 mod online;
 use online::{LichessScreen, OnlineGame};
+
+mod settings;
+use settings::SettingsScreen;
+pub use settings::{
+    SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
+};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -129,6 +147,8 @@ pub struct Applied {
     pub preferences_changed: bool,
     /// For the network side.
     pub online: Vec<OnlineRequest>,
+    /// Say a sample move with the voice.
+    pub try_voice: bool,
 }
 
 /// The screens' own state: the player's preferences and the New game screen while it is open.
@@ -160,6 +180,9 @@ pub struct Ui {
     challenges: Vec<femtochess_lichess::board::Challenge>,
     /// The game's connection dropped; reconnecting.
     connection_lost: bool,
+    settings: Option<SettingsScreen>,
+    /// The voices on the card ("fr-m"…).
+    voices: Vec<String>,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -184,6 +207,8 @@ impl Ui {
             ai_time: 2,
             challenges: Vec::new(),
             connection_lost: false,
+            settings: None,
+            voices: Vec::new(),
             available,
             rng: seed | 1,
         }
@@ -201,6 +226,11 @@ impl Ui {
     /// The opening names.
     pub fn openings(&self) -> &Openings {
         &self.openings
+    }
+
+    /// The voices on the card, that the settings offer.
+    pub fn set_voices(&mut self, voices: Vec<String>) {
+        self.voices = voices;
     }
 
     /// The name of the game's opening, if it has one.
@@ -448,6 +478,33 @@ impl Ui {
                         .push(OnlineRequest::AcceptChallenge(challenge.id));
                 }
             }
+            (Command::OpenSettings, _) => self.settings = Some(SettingsScreen::List),
+            (Command::CloseSettings, _) => {
+                self.settings = match self.settings {
+                    Some(SettingsScreen::Sound) => Some(SettingsScreen::List),
+                    _ => None,
+                }
+            }
+            (Command::OpenSoundSettings, _) => self.settings = Some(SettingsScreen::Sound),
+            (Command::SetSound(level), _) => {
+                applied.preferences_changed = self.prefs.sound != level;
+                self.prefs.sound = level;
+            }
+            (Command::SetVoiceLanguage(language), _) => {
+                applied.preferences_changed =
+                    settings::set_language(&mut self.prefs, language, &self.voices);
+                applied.try_voice = applied.preferences_changed && self.prefs.voice.is_some();
+            }
+            (Command::SetVoiceGender(gender), _) => {
+                applied.preferences_changed =
+                    settings::set_gender(&mut self.prefs, gender, &self.voices);
+                applied.try_voice = applied.preferences_changed;
+            }
+            (Command::SetSpeak(speak), _) => {
+                applied.preferences_changed = self.prefs.speak != speak;
+                self.prefs.speak = speak;
+            }
+            (Command::TryVoice, _) => applied.try_voice = self.prefs.voice.is_some(),
             (Command::DeclineChallenge, _) => {
                 if !self.challenges.is_empty() {
                     let challenge = self.challenges.remove(0);
@@ -529,6 +586,8 @@ pub enum View {
     Ai(AiView),
     Seeking(SeekingView),
     Challenge(ChallengeView),
+    Settings(SettingsView),
+    Sound(SoundView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
@@ -764,6 +823,15 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         }
         Some(LichessScreen::Lobby) => return View::Lobby(ui.lobby_view()),
         Some(LichessScreen::Ai) => return View::Ai(ui.ai_view()),
+        None => {}
+    }
+    match ui.settings {
+        Some(SettingsScreen::List) => {
+            return View::Settings(settings::list_view(&ui.prefs, &ui.lichess));
+        }
+        Some(SettingsScreen::Sound) => {
+            return View::Sound(settings::sound_view(&ui.prefs, &ui.voices));
+        }
         None => {}
     }
     if let Some(draft) = &ui.draft {

@@ -1,5 +1,7 @@
 //! The game's sounds, to listen to: `femtochess-sounds DIR` writes one WAV file per cue,
-//! `femtochess-sounds --play` plays them in turn, `--check` only opens the sound card.
+//! `femtochess-sounds --play` plays them in turn, `--check` only opens the sound card, and
+//! `--say fr-m [SD_DIR] [--out FILE.wav]` has a voice of the card say a few moves and ends,
+//! aloud or into a WAV file.
 
 #[path = "../speaker.rs"]
 mod speaker;
@@ -35,8 +37,9 @@ fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arg = std::env::args()
         .nth(1)
-        .ok_or("usage: femtochess-sounds DIR | --play | --check")?;
+        .ok_or("usage: femtochess-sounds DIR | --play | --check | --say VOICE [SD_DIR]")?;
     match arg.as_str() {
+        "--say" => say()?,
         "--check" => {
             let speaker = speaker::Speaker::open()?;
             println!("sound card open at {} Hz", speaker.sample_rate());
@@ -59,6 +62,100 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{}", path.display());
             }
         }
+    }
+    Ok(())
+}
+
+/// A voice of the card says a few moves and ends.
+fn say() -> Result<(), Box<dyn std::error::Error>> {
+    use femtochess_audio::voice::{self, Pack};
+    use femtochess_core::game::GameEnd;
+    use femtochess_core::shakmaty::fen::Fen;
+    use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_core::shakmaty::{CastlingMode, Chess, Color};
+
+    let mut args: Vec<String> = std::env::args().skip(2).collect();
+    let out = match args.iter().position(|a| a == "--out") {
+        Some(i) if i + 1 < args.len() => {
+            let file = args.remove(i + 1);
+            args.remove(i);
+            Some(file)
+        }
+        _ => None,
+    };
+    let mut args = args.into_iter();
+    let name = args
+        .next()
+        .ok_or("usage: femtochess-sounds --say VOICE [SD_DIR] [--out FILE.wav]")?;
+    let card = args.next().map_or_else(
+        || {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join(".local/share/femtochess/sd")
+        },
+        std::path::PathBuf::from,
+    );
+    let (sound_path, json) = voice::paths(&name);
+    let index = std::fs::read_to_string(card.join(json))?;
+    let sound = std::io::BufReader::new(std::fs::File::open(card.join(sound_path))?);
+    let mut pack = Pack::open(sound, &index)?;
+    let moves = [
+        (
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "e2e4",
+        ),
+        (
+            "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "g8f6",
+        ),
+        (
+            "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "e4d5",
+        ),
+        ("4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1", "b1d2"),
+        ("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1"),
+        ("k7/4P3/8/8/8/8/8/4K3 w - - 0 1", "e7e8q"),
+        (
+            "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+            "d8h4",
+        ),
+    ];
+    let mut sentences: Vec<(String, Vec<String>)> = Vec::new();
+    for (fen, uci) in moves {
+        let position: Chess = fen.parse::<Fen>()?.into_position(CastlingMode::Standard)?;
+        let m = uci.parse::<UciMove>()?.to_move(&position)?;
+        sentences.push((uci.to_string(), voice::move_clips(&position, m)));
+    }
+    for end in [
+        GameEnd::Resignation {
+            loser: Color::Black,
+        },
+        GameEnd::Timeout {
+            loser: Color::White,
+        },
+        GameEnd::Stalemate,
+    ] {
+        sentences.push((format!("{end:?}"), voice::end_clips(end)));
+    }
+    if let Some(file) = out {
+        let rate = 24_000;
+        let mut all = Vec::new();
+        for (what, ids) in sentences {
+            println!("{what}: {ids:?}");
+            all.extend(pack.sentence(&ids, rate)?.ok_or("a clip is missing")?);
+            all.extend(std::iter::repeat_n(0i16, rate as usize / 2));
+        }
+        std::fs::write(&file, wav(&all, rate))?;
+        println!("{file}: {:.1} s", all.len() as f64 / f64::from(rate));
+        return Ok(());
+    }
+    let mut speaker = speaker::Speaker::open()?;
+    let rate = speaker.sample_rate();
+    for (what, ids) in sentences {
+        println!("{what}: {ids:?}");
+        let samples = pack.sentence(&ids, rate)?.ok_or("a clip is missing")?;
+        let seconds = samples.len() as f64 / f64::from(rate);
+        speaker.play(&samples);
+        std::thread::sleep(Duration::from_secs_f64(seconds + 0.5));
     }
     Ok(())
 }

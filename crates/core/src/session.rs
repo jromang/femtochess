@@ -107,6 +107,8 @@ pub enum Announcement {
 #[derive(Clone, Debug)]
 pub struct PlayedMove {
     pub m: Move,
+    /// The position it was played in.
+    pub before: Chess,
     pub san: SanPlus,
     pub by_engine: bool,
     pub capture: bool,
@@ -821,6 +823,7 @@ impl Session {
         after.play_unchecked(m);
         PlayedMove {
             m,
+            before: before.clone(),
             san: SanPlus::from_move(before.clone(), m),
             by_engine,
             capture: m.is_capture(),

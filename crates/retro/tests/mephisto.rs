@@ -6,6 +6,17 @@ use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position};
 
+/// The folder of the user's ROMs.
+fn roms() -> Option<std::path::PathBuf> {
+    std::env::var_os("FEMTOCHESS_ROMS")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| {
+                std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
+            })
+        })
+}
+
 fn rom_of(model: Model) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
         .map(std::path::PathBuf::from)
@@ -96,4 +107,41 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .find(&position, &back, &NEVER)
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
+}
+
+#[test]
+fn mm5_plays_from_its_opening_library_module() {
+    let (Some(rom), Some(module)) = (
+        rom_of(Model::Mm5),
+        roms().and_then(|dir| rom::load_set(&std::fs::read(dir.join("hg550.zip")).ok()?, "hg550")),
+    ) else {
+        eprintln!("no ROM for MM V or no HG 550: skipped");
+        return;
+    };
+    // White's moves, whatever Black answers; the machine plays Black.
+    let white = ["e2e4", "g1f3", "b1c3", "f1e2", "e1g1", "d2d3"];
+    let answers = |machine: &mut Mephisto| {
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves = Vec::new();
+        for w in white {
+            let m = w
+                .parse::<UciMove>()
+                .ok()
+                .and_then(|u| u.to_move(&position).ok())
+                .unwrap_or_else(|| player_move(&position, 0));
+            position.play_unchecked(m);
+            history.push(position.clone());
+            let m = machine.find(&position, &history, &NEVER).expect("a move");
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        moves
+    };
+    let without = answers(&mut Mephisto::new(Model::Mm5, &rom, Level::Normal(1)));
+    let with = answers(&mut Mephisto::new(Model::Mm5, &rom, Level::Normal(1)).with_module(&module));
+    eprintln!("MM V without HG 550: {}", without.join(" "));
+    eprintln!("MM V with HG 550:    {}", with.join(" "));
+    assert_ne!(with, without, "the module's book is played");
 }

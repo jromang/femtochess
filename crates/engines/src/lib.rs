@@ -38,8 +38,24 @@ impl StopFlag {
 pub struct Limits {
     /// Time to spend on the move, if limited.
     pub movetime: Option<Duration>,
+    /// Search to this depth.
+    pub depth: Option<u32>,
+    /// Search this many nodes.
+    pub nodes: Option<u64>,
+    /// Both clocks, for an engine that manages its time.
+    pub clock: Option<Clock>,
     /// Set from outside to stop the search early.
     pub stop: StopFlag,
+}
+
+/// Both clocks as the engine starts its move (UCI's wtime, btime, winc, binc, movestogo).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    pub white: Duration,
+    pub black: Duration,
+    pub increment: Duration,
+    /// Moves left before the next time period.
+    pub moves_to_go: Option<u32>,
 }
 
 /// An evaluation from the side to move's point of view.

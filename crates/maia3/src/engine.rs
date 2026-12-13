@@ -1,7 +1,9 @@
 //! Maia-3 as an engine: it plays the move a human of the chosen Elo would play.
 
+use std::time::{Duration, Instant};
+
 use femtochess_engines::{Engine, Limits, Score, SearchResult};
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Chess, Color, Move, Position};
 
 use crate::encode::{PLANES, SQUARES, encode, move_index};
 use crate::model::{Model, Workspace};
@@ -37,6 +39,8 @@ pub struct Maia3 {
     temperature: f32,
     top_p: f32,
     rng: u64,
+    /// Take a human's time over a move.
+    human_time: bool,
 }
 
 impl Maia3 {
@@ -54,6 +58,7 @@ impl Maia3 {
             temperature: 1.0,
             top_p: 1.0,
             rng: seed | 1,
+            human_time: true,
         };
         engine.set_elo(1500);
         engine
@@ -157,6 +162,11 @@ impl Maia3 {
         candidates[kept - 1].m
     }
 
+    /// Whether to take a human's time over a move (the default), or to answer at once.
+    pub fn set_human_time(&mut self, on: bool) {
+        self.human_time = on;
+    }
+
     /// A uniform number in [0, 1).
     fn next_unit(&mut self) -> f32 {
         self.rng ^= self.rng << 13;
@@ -164,6 +174,40 @@ impl Maia3 {
         self.rng ^= self.rng << 17;
         (self.rng >> 40) as f32 / (1u64 << 24) as f32
     }
+}
+
+/// How long a human would take over this move: a share of the time left, more when the move is
+/// hard to find (Maia hesitates between several), less when it is obvious or in the opening;
+/// `spread` (0.5 to 1.5) varies it from move to move. Never more than a quarter of the clock.
+pub fn think_time(
+    position: &Chess,
+    candidates: &[Candidate],
+    limits: &Limits,
+    spread: f64,
+) -> Duration {
+    let top = candidates.first().map_or(1.0, |c| f64::from(c.probability));
+    // An obvious move (a recapture) about 0.1, a hard one up to 1.7.
+    let mut difficulty = 0.1 + 1.6 * (1.0 - top).powf(1.5);
+    if position.fullmoves().get() <= 6 {
+        difficulty *= 0.4;
+    }
+    let (budget, ceiling) = match (limits.clock, limits.movetime) {
+        (Some(clock), _) => {
+            let own = match position.turn() {
+                Color::White => clock.white,
+                Color::Black => clock.black,
+            };
+            let moves = f64::from(clock.moves_to_go.unwrap_or(30).max(1));
+            (
+                own.as_secs_f64() / moves + 0.8 * clock.increment.as_secs_f64(),
+                own / 4,
+            )
+        }
+        (None, Some(movetime)) => (0.6 * movetime.as_secs_f64(), movetime),
+        // Depth, nodes, or nothing: no clock to follow.
+        (None, None) => (3.0, Duration::from_secs(20)),
+    };
+    Duration::from_secs_f64((budget * difficulty * spread).max(0.0)).min(ceiling)
 }
 
 impl Engine for Maia3 {
@@ -193,16 +237,17 @@ impl Engine for Maia3 {
                     self.set_top_p(p);
                 }
             }
+            "HumanTime" => {
+                if let Ok(on) = value.parse() {
+                    self.set_human_time(on);
+                }
+            }
             _ => {}
         }
     }
 
-    fn go(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        _limits: &Limits,
-    ) -> Option<SearchResult> {
+    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
+        let started = Instant::now();
         let matches = history
             .last()
             .is_some_and(|last| last.board() == position.board() && last.turn() == position.turn());
@@ -210,6 +255,14 @@ impl Engine for Maia3 {
         let window = if matches { history } else { &single[..] };
         let evaluation = self.evaluate(window)?;
         let best = self.choose(&evaluation.candidates);
+        if self.human_time {
+            let spread = 0.5 + f64::from(self.next_unit());
+            let think = think_time(position, &evaluation.candidates, limits, spread);
+            // Thinking, as a human would; a stop ends it.
+            while started.elapsed() < think && !limits.stop.is_stopped() {
+                std::thread::sleep(Duration::from_millis(10).min(think - started.elapsed()));
+            }
+        }
         Some(SearchResult {
             best,
             ponder: None,
@@ -218,5 +271,82 @@ impl Engine for Maia3 {
                 ((evaluation.win - evaluation.loss) * 1000.0) as i32,
             )),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use femtochess_engines::Clock;
+    use shakmaty::CastlingMode;
+    use shakmaty::fen::Fen;
+
+    fn candidates(position: &Chess, top: f32) -> Vec<Candidate> {
+        let m = position.legal_moves()[0];
+        vec![Candidate {
+            m,
+            logit: 0.0,
+            probability: top,
+        }]
+    }
+
+    fn middlegame() -> Chess {
+        "r1bq1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8"
+            .parse::<Fen>()
+            .expect("fen")
+            .into_position(CastlingMode::Standard)
+            .expect("legal")
+    }
+
+    fn clock(own: u64, increment: u64, moves_to_go: Option<u32>) -> Limits {
+        Limits {
+            clock: Some(Clock {
+                white: Duration::from_secs(own),
+                black: Duration::from_secs(600),
+                increment: Duration::from_secs(increment),
+                moves_to_go,
+            }),
+            ..Limits::default()
+        }
+    }
+
+    #[test]
+    fn thinks_as_long_as_the_move_and_the_clock_ask() {
+        let position = middlegame();
+        let limits = clock(900, 10, None);
+        let obvious = think_time(&position, &candidates(&position, 0.95), &limits, 1.0);
+        let hard = think_time(&position, &candidates(&position, 0.15), &limits, 1.0);
+        // 15+10: 30 s + 8 s a move on average, a quarter of it for an obvious move.
+        assert!(obvious < Duration::from_secs(6), "{obvious:?}");
+        assert!(hard > Duration::from_secs(45), "{hard:?}");
+        // The opening goes faster.
+        let start = Chess::default();
+        let opening = think_time(&start, &candidates(&start, 0.15), &limits, 1.0);
+        assert!(opening < hard / 2);
+        // Never more than a quarter of the clock left.
+        let short = think_time(
+            &position,
+            &candidates(&position, 0.1),
+            &clock(20, 0, None),
+            1.5,
+        );
+        assert!(short <= Duration::from_secs(5));
+        // A tournament's moves to go share the time.
+        let period = think_time(
+            &position,
+            &candidates(&position, 0.5),
+            &clock(600, 0, Some(5)),
+            1.0,
+        );
+        assert!(period > Duration::from_secs(60), "{period:?}");
+        // Per move: a share of the move's time.
+        let per_move = Limits {
+            movetime: Some(Duration::from_secs(10)),
+            ..Limits::default()
+        };
+        assert!(
+            think_time(&position, &candidates(&position, 0.1), &per_move, 1.5)
+                <= Duration::from_secs(10)
+        );
     }
 }

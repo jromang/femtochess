@@ -18,17 +18,17 @@ pub struct Reply {
 }
 
 enum Request {
-    Search {
-        id: u64,
-        position: Chess,
-        history: Vec<Chess>,
-        limits: Limits,
-    },
+    Search(Box<Search>),
     NewGame,
-    SetOption {
-        name: String,
-        value: String,
-    },
+    SetOption { name: String, value: String },
+}
+
+/// A search to run.
+struct Search {
+    id: u64,
+    position: Chess,
+    history: Vec<Chess>,
+    limits: Limits,
 }
 
 /// An engine running on its own thread.
@@ -66,18 +66,22 @@ impl EngineWorker {
         &self.name
     }
 
-    /// Starts a search, cancelling the previous one.
-    pub fn search(&mut self, id: u64, position: Chess, history: Vec<Chess>) {
+    /// Starts a search within `limits` (their stop flag is the worker's own), cancelling the
+    /// previous one.
+    pub fn search(&mut self, id: u64, position: Chess, history: Vec<Chess>, limits: Limits) {
         self.cancel();
-        let limits = Limits::default();
+        let limits = Limits {
+            stop: StopFlag::default(),
+            ..limits
+        };
         self.current = Some(limits.stop.clone());
         // A send error means the thread is gone; there is nobody left to reply.
-        let _ = self.requests.send(Request::Search {
+        let _ = self.requests.send(Request::Search(Box::new(Search {
             id,
             position,
             history,
             limits,
-        });
+        })));
     }
 
     /// Cancels the current search.
@@ -118,12 +122,13 @@ fn serve(
         match request {
             Request::NewGame => engine.new_game(),
             Request::SetOption { name, value } => engine.set_option(&name, &value),
-            Request::Search {
-                id,
-                position,
-                history,
-                limits,
-            } => {
+            Request::Search(search) => {
+                let Search {
+                    id,
+                    position,
+                    history,
+                    limits,
+                } = *search;
                 let started = Instant::now();
                 let result = engine.go(&position, &history, &limits);
                 while started.elapsed() < min_time && !limits.stop.is_stopped() {
@@ -150,7 +155,12 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let mut worker =
             EngineWorker::spawn(Box::new(Provisional::new(3)), tx, Duration::ZERO).expect("thread");
-        worker.search(42, Chess::default(), vec![Chess::default()]);
+        worker.search(
+            42,
+            Chess::default(),
+            vec![Chess::default()],
+            Limits::default(),
+        );
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
         assert_eq!(reply.id, 42);
         assert!(reply.result.is_some());

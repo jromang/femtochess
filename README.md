@@ -60,6 +60,12 @@ eight. `--book FILE.bin` forces one until another is chosen.
 moves the app shows with the board's lights are drawn on the screen. `--ble-name NAME` changes the
 advertised name.
 
+Wi-Fi is set up from a phone, never typed on the screen (Settings › Wi-Fi). The board opens its
+own network and shows a QR code that the phone's camera joins; a page then opens on the phone,
+lists the networks the board sees and takes the password (`crates/wifi`). A PC opens no network
+of its own, so the simulator pretends: its set-up page is at the PC's address on port 8646, for a
+phone on the same network, and any password of 8 characters or more joins.
+
 The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
 lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
 card as `books/openings.tsv`.

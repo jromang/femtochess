@@ -121,6 +121,21 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_bk_columns(v.columns as i32);
             d.set_bk_rows(tile_rows(&v.tiles, v.columns));
         }
+        View::Wifi(v) => {
+            d.set_screen(16);
+            d.set_wf_title(v.title.as_str().into());
+            d.set_wf_headline(v.headline.as_str().into());
+            d.set_wf_text(v.text.as_str().into());
+            d.set_wf_detail(v.detail.as_str().into());
+            d.set_wf_problem(v.problem);
+            d.set_wf_has_qr(v.qr.is_some());
+            if let Some(qr) = &v.qr {
+                d.set_wf_qr(qr_image(qr, 208));
+            }
+            let labels: Vec<SharedString> =
+                v.actions.iter().map(|a| a.label.as_str().into()).collect();
+            d.set_wf_actions(ModelRc::from(Rc::new(VecModel::from(labels))));
+        }
         View::Settings(v) => {
             d.set_screen(12);
             d.set_st_title(v.title.as_str().into());

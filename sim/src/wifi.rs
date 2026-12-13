@@ -48,6 +48,10 @@ impl Wifi for SimWifi {
 
     fn disconnect(&mut self) {}
 
+    fn is_connected(&mut self) -> bool {
+        true
+    }
+
     fn start_access_point(&mut self, ssid: &str, _password: &str) -> io::Result<IpAddr> {
         eprintln!("wifi: a PC opens no network ({ssid}); its page is on this network");
         Ok(address())

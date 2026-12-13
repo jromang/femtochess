@@ -9,9 +9,11 @@
 //! 3. The board joins that network and remembers it ([`known`]: the encrypted NVS on a board).
 //!
 //! [`service`] runs it all on its own thread for the screen. Only the radio is board-specific
-//! ([`femtochess_platform::Wifi`]).
+//! ([`femtochess_platform::Wifi`]). [`improv`] lets the web installer set Wi-Fi up over USB, right
+//! after flashing.
 
 pub mod dns;
+pub mod improv;
 pub mod known;
 pub mod portal;
 pub mod qr;

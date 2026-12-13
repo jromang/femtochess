@@ -3,7 +3,7 @@
 //! [`Request`]s and polls [`State`]s, and never waits on the radio.
 
 use std::net::IpAddr;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use femtochess_platform::{Secrets, Wifi, WifiFailure, WifiNetwork};
@@ -25,6 +25,19 @@ const LINGER: Duration = Duration::from_secs(20);
 /// The prefix of the board's own networks' names, left out of the list of networks to join.
 const OWN_PREFIX: &str = "FemtoChess-";
 
+/// How often the board checks it is still on its network, and how often it tries its
+/// remembered networks again while it is on none.
+#[derive(Clone, Copy, Debug)]
+struct Timing {
+    check: Duration,
+    retry: Duration,
+}
+
+const TIMING: Timing = Timing {
+    check: Duration::from_secs(10),
+    retry: Duration::from_secs(60),
+};
+
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -34,6 +47,11 @@ pub enum Request {
     Cancel,
     /// Forget a network, and leave it.
     Forget(String),
+    /// Join a network given by other means (the installer, over USB: [`crate::improv`]) and
+    /// remember it if that works.
+    Join { ssid: String, password: String },
+    /// Scan for networks: the result comes through [`Service::networks`].
+    Scan,
 }
 
 /// The board's own network, open for a phone.
@@ -81,21 +99,34 @@ pub enum State {
 pub struct Service {
     inbox: Sender<Request>,
     states: Receiver<State>,
+    scans: Receiver<Vec<WifiNetwork>>,
 }
 
 impl Service {
     /// Starts the thread, which first joins a remembered network. `port`: the page's port
     /// ([`PORT`] on a board, any free one on a PC).
     pub fn start(wifi: Box<dyn Wifi>, secrets: Box<dyn Secrets>, port: u16) -> Service {
+        Service::start_with(wifi, secrets, port, TIMING)
+    }
+
+    fn start_with(
+        wifi: Box<dyn Wifi>,
+        secrets: Box<dyn Secrets>,
+        port: u16,
+        timing: Timing,
+    ) -> Service {
         let (inbox, input) = mpsc::channel();
         let (out, states) = mpsc::channel();
+        let (scanned, scans) = mpsc::channel();
         let worker = Worker {
             wifi,
             secrets,
             port,
             out,
+            scanned,
             input,
             connected: None,
+            timing,
         };
         if let Err(e) = std::thread::Builder::new()
             .name("wifi".into())
@@ -103,7 +134,11 @@ impl Service {
         {
             eprintln!("wifi: no thread: {e}");
         }
-        Service { inbox, states }
+        Service {
+            inbox,
+            states,
+            scans,
+        }
     }
 
     pub fn send(&self, request: Request) {
@@ -114,6 +149,11 @@ impl Service {
     pub fn poll(&self) -> Option<State> {
         self.states.try_recv().ok()
     }
+
+    /// The networks a [`Request::Scan`] found, if it is done; never blocks.
+    pub fn networks(&self) -> Option<Vec<WifiNetwork>> {
+        self.scans.try_recv().ok()
+    }
 }
 
 struct Worker {
@@ -121,18 +161,62 @@ struct Worker {
     secrets: Box<dyn Secrets>,
     port: u16,
     out: Sender<State>,
+    scanned: Sender<Vec<WifiNetwork>>,
     input: Receiver<Request>,
     connected: Option<(String, IpAddr)>,
+    timing: Timing,
 }
 
 impl Worker {
     fn run(mut self) {
         self.join_known();
-        while let Ok(request) = self.input.recv() {
-            match request {
-                Request::Setup => self.setup(),
-                Request::Cancel => {}
-                Request::Forget(ssid) => self.forget(&ssid),
+        let mut tried = Instant::now();
+        loop {
+            match self.input.recv_timeout(self.timing.check) {
+                Ok(Request::Setup) => self.setup(),
+                Ok(Request::Cancel) => {}
+                Ok(Request::Forget(ssid)) => self.forget(&ssid),
+                Ok(Request::Join { ssid, password }) => self.join(&ssid, &password),
+                Ok(Request::Scan) => {
+                    let networks = self.scan();
+                    let _ = self.scanned.send(networks);
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.connected.is_some() {
+                        // The network dropped (out of range, a restarted box): join again.
+                        if !self.wifi.is_connected() {
+                            self.connected = None;
+                            self.join_known();
+                            tried = Instant::now();
+                        }
+                    } else if tried.elapsed() >= self.timing.retry
+                        && !known::load(&*self.secrets).is_empty()
+                    {
+                        self.join_known();
+                        tried = Instant::now();
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Joins a network given by other means, and remembers it if that works.
+    fn join(&mut self, ssid: &str, password: &str) {
+        self.send(State::Connecting {
+            ssid: ssid.to_string(),
+        });
+        match self.wifi.connect(ssid, password) {
+            Ok(ip) => {
+                if let Err(e) = known::remember(&mut *self.secrets, ssid, password) {
+                    eprintln!("wifi: could not remember the network: {e}");
+                }
+                self.connected = Some((ssid.to_string(), ip));
+                self.send(self.settled(None));
+            }
+            Err(failure) => {
+                self.connected = None;
+                self.send(self.settled(Some((ssid.to_string(), failure))));
             }
         }
     }
@@ -269,7 +353,10 @@ impl Worker {
                 Ok(Request::Forget(ssid)) => {
                     let _ = known::forget(&mut *self.secrets, &ssid);
                 }
-                Ok(Request::Setup) | Err(TryRecvError::Empty) => {}
+                Ok(Request::Scan) => {
+                    let _ = self.scanned.send(networks.clone());
+                }
+                Ok(Request::Setup | Request::Join { .. }) | Err(TryRecvError::Empty) => {}
             }
             if let Some(dns) = &dns {
                 dns.serve();
@@ -329,8 +416,11 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::{Ipv4Addr, TcpStream};
 
-    /// A radio that sees two networks and knows Home's password.
-    struct FakeWifi;
+    /// A radio that sees two networks and knows Home's password; it drops once `drop` is set.
+    #[derive(Default)]
+    struct FakeWifi {
+        drop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
 
     impl Wifi for FakeWifi {
         fn scan(&mut self) -> std::io::Result<Vec<WifiNetwork>> {
@@ -354,6 +444,9 @@ mod tests {
             }
         }
         fn disconnect(&mut self) {}
+        fn is_connected(&mut self) -> bool {
+            !self.drop.swap(false, std::sync::atomic::Ordering::SeqCst)
+        }
         fn start_access_point(&mut self, _: &str, password: &str) -> std::io::Result<IpAddr> {
             assert_eq!(password.len(), 8);
             Ok(IpAddr::V4(Ipv4Addr::LOCALHOST))
@@ -391,7 +484,7 @@ mod tests {
         let mut secrets = Memory::default();
         known::remember(&mut secrets, "Club", "x").expect("stored");
         known::remember(&mut secrets, "Home", "secret").expect("stored");
-        let service = Service::start(Box::new(FakeWifi), Box::new(secrets), 0);
+        let service = Service::start(Box::new(FakeWifi::default()), Box::new(secrets), 0);
         // Home is the strongest of the two in range.
         assert_eq!(
             next(&service),
@@ -405,8 +498,76 @@ mod tests {
     }
 
     #[test]
+    fn joins_again_when_the_network_drops_and_joins_from_the_installer() {
+        let wifi = FakeWifi::default();
+        let drop = wifi.drop.clone();
+        let timing = Timing {
+            check: Duration::from_millis(20),
+            retry: Duration::from_millis(20),
+        };
+        let service = Service::start_with(Box::new(wifi), Box::new(Memory::default()), 0, timing);
+        assert_eq!(next(&service), State::NotSetUp);
+
+        // The installer gives a network over USB: a wrong password, then the right one.
+        service.send(Request::Join {
+            ssid: "Home".into(),
+            password: "nope".into(),
+        });
+        assert_eq!(
+            next(&service),
+            State::Connecting {
+                ssid: "Home".into()
+            }
+        );
+        assert_eq!(
+            next(&service),
+            State::NotSetUp,
+            "nothing remembered from a failure"
+        );
+        service.send(Request::Join {
+            ssid: "Home".into(),
+            password: "secret".into(),
+        });
+        assert_eq!(
+            next(&service),
+            State::Connecting {
+                ssid: "Home".into()
+            }
+        );
+        assert!(matches!(next(&service), State::Connected { .. }));
+
+        // The box restarts: the board notices and joins again.
+        drop.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            next(&service),
+            State::Connecting {
+                ssid: "Home".into()
+            }
+        );
+        assert!(matches!(next(&service), State::Connected { .. }));
+
+        service.send(Request::Scan);
+        let networks = loop {
+            if let Some(networks) = service.networks() {
+                break networks;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let names: Vec<&str> = networks.iter().map(|n| n.ssid.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Home", "Club"],
+            "strongest first, once, without the board's own"
+        );
+    }
+
+    #[test]
     fn sets_up_a_network_from_the_phone() {
-        let service = Service::start(Box::new(FakeWifi), Box::new(Memory::default()), 0);
+        let service = Service::start(
+            Box::new(FakeWifi::default()),
+            Box::new(Memory::default()),
+            0,
+        );
         assert_eq!(next(&service), State::NotSetUp);
         service.send(Request::Setup);
         let State::SettingUp(setup) = next(&service) else {

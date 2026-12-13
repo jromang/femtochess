@@ -571,17 +571,30 @@ impl Engines {
         elo: u32,
     ) -> Result<Built, Error> {
         if opponent == Opponent::Vintage {
-            let engine: Box<dyn Engine> = match vintage {
-                "microchess" => Box::new(femtochess_retro::microchess::MicroChess::default()),
+            let (mut engine, program): (Box<dyn Engine>, &str) = match vintage {
+                "microchess" => (
+                    Box::new(femtochess_retro::microchess::MicroChess::default()),
+                    vintage,
+                ),
                 name => match machine_rom(&self.sd, name) {
-                    Some((model, rom)) => {
-                        Box::new(Mephisto::new(model, &rom, MephistoLevel::default()))
+                    Some((model, rom)) => (
+                        Box::new(Mephisto::new(model, &rom, MephistoLevel::default())),
+                        vintage,
+                    ),
+                    None => {
+                        if name != "turochamp" {
+                            eprintln!(
+                                "engines/retro/{name}.zip: no ROM on the card, Turochamp plays"
+                            );
+                        }
+                        (
+                            Box::new(femtochess_retro::turochamp::Turochamp::default()),
+                            "turochamp",
+                        )
                     }
-                    None => Box::new(femtochess_retro::turochamp::Turochamp::default()),
                 },
             };
-            let mut engine = engine;
-            let levels = preferences::vintage_levels(vintage);
+            let levels = preferences::vintage_levels(program);
             if !levels.is_empty() {
                 let n = usize::from(level.clamp(1, levels.len() as u8)) - 1;
                 engine.set_option("Level", levels[n].option);

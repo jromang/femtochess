@@ -1,7 +1,6 @@
 #!/bin/sh
-# Puts rookstudio's voices on the card: each <lang>-<voice>.opus of rookstudio's gui/assets/voices
-# becomes voices/<lang>-<voice>.wav (16-bit mono PCM at 24 kHz, read clip by clip by the board,
-# which needs no decoder) beside its .json index, copied as is.
+# Puts rookstudio's voices on the card, as they are: each <lang>-<voice>.opus of rookstudio's
+# gui/assets/voices (Ogg Opus, about 430 KB) and its .json index go to voices/ on the card.
 #
 #   tools/voices/import.sh ~/repos/rookstudio ~/.local/share/femtochess/sd [en fr de]
 #
@@ -11,7 +10,6 @@ rookstudio="${1:?usage: import.sh ROOKSTUDIO_DIR SD_FOLDER [LANG...]}"
 card="${2:?usage: import.sh ROOKSTUDIO_DIR SD_FOLDER [LANG...]}"
 shift 2
 langs="${*:-en fr de}"
-command -v ffmpeg >/dev/null || { echo "ffmpeg is needed" >&2; exit 1; }
 src="$rookstudio/gui/assets/voices"
 mkdir -p "$card/voices"
 for lang in $langs; do
@@ -21,9 +19,7 @@ for lang in $langs; do
             echo "$name: not in $src" >&2
             continue
         fi
-        ffmpeg -loglevel error -y -i "$src/$name.opus" -ac 1 -ar 24000 -c:a pcm_s16le \
-            -map_metadata -1 "$card/voices/$name.wav"
-        cp "$src/$name.json" "$card/voices/$name.json"
-        echo "$name -> $card/voices/$name.wav ($(du -h "$card/voices/$name.wav" | cut -f1))"
+        cp "$src/$name.opus" "$src/$name.json" "$card/voices/"
+        echo "$name -> $card/voices/$name.opus ($(du -h "$card/voices/$name.opus" | cut -f1))"
     done
 done

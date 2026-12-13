@@ -13,7 +13,7 @@ pub const ELO_MIN: u32 = 600;
 pub const ELO_MAX: u32 = 2600;
 
 /// The opening book used by default, as in PicoChess: `h-varied.bin` from PicoChess's books
-/// (release v4.2.0, `books.tar.gz`), every reasonable move with the same weight.
+/// (release v4.2.0, `books.tar.gz`), whose first move is any of six with the same weight.
 pub const DEFAULT_BOOK: &str = "h-varied.bin";
 
 const fn game(minutes: u64, increment: u64) -> Cadence {

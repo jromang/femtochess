@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FemtoChess Installer</title>
+<meta name="description" content="Install FemtoChess on an M5Stack CoreP4X and prepare its SD card, from the browser.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --ground: #0d1012;
+    --surface: #1f252a;
+    --line: #20262b;
+    --text: #eee9df;
+    --muted: #a9aea6;
+    --blue: #67b7ea;
+    --green: #7cc490;
+    --coral: #ff8a75;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #f7f5f0;
+      --surface: #ffffff;
+      --line: #dedad2;
+      --text: #1b1f22;
+      --muted: #5a605a;
+      --blue: #1f6fa8;
+      --green: #2e7d45;
+      --coral: #b4412c;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 32px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  h2 .step { color: var(--blue); margin-right: 8px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); }
+  ul#items { list-style: none; padding: 0; margin: 16px 0; }
+  ul#items li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: start;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  ul#items input { width: 20px; height: 20px; margin-top: 3px; }
+  ul#items label { display: flex; flex-direction: column; cursor: pointer; }
+  .detail { color: var(--muted); font-size: 14px; }
+  .status { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .status.done, #sd-log.done { color: var(--green); }
+  #sd-log.error { color: var(--coral); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  button, esp-web-install-button button {
+    font: inherit;
+    font-weight: 600;
+    padding: 12px 20px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--blue);
+    color: var(--ground);
+    cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--blue); border: 1px solid var(--blue); }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  code { font-size: 14px; }
+  footer { color: var(--muted); font-size: 14px; }
+  footer a, section a { color: var(--blue); }
+</style>
+</head>
+<body>
+<main>
+  <h1>FemtoChess</h1>
+  <p class="lead">Install FemtoChess on an M5Stack CoreP4X, then prepare its SD card. Use Chrome or
+    Edge on a computer: they can talk to the board over USB and write to the card.</p>
+
+  <section>
+    <h2><span class="step">1</span>Install the firmware</h2>
+    <p>Plug the CoreP4X into the computer with a USB-C cable, by its USB-C debug port. The first
+      installation erases the board.</p>
+    <div id="flash" hidden>
+      <p class="muted" id="firmware-version"></p>
+      <esp-web-install-button manifest="firmware/manifest.json">
+        <button slot="activate">Install FemtoChess</button>
+        <span slot="unsupported">This browser cannot talk to the board: use Chrome or Edge on a
+          computer.</span>
+        <span slot="not-allowed">The page must be served over HTTPS (or from localhost) to talk to
+          the board.</span>
+      </esp-web-install-button>
+    </div>
+    <p id="no-firmware" class="muted" hidden>No firmware here yet: build it with
+      <code>tools/installer/build-firmware.sh</code>.</p>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>Prepare the SD card</h2>
+    <p>A microSD card of 8 to 32 GB, formatted FAT32, in the computer's card reader. Each file
+      comes from its own source and is checked before it is written; files already on the card
+      are kept.</p>
+    <ul id="items"></ul>
+    <div class="actions">
+      <button id="to-card">Choose the SD card…</button>
+      <button id="to-zip" class="secondary">Download a ZIP instead</button>
+    </div>
+    <p id="no-card-access" class="muted" hidden>This browser cannot write to the card: download
+      the ZIP and unpack it at the root of the card.</p>
+    <p id="sd-log" aria-live="polite"></p>
+  </section>
+
+  <footer>
+    <p>Maia-3 by the CSSLab, University of Toronto
+      (<a href="https://huggingface.co/UofTCSSLab/Maia3-5M">original weights</a>). Voices from
+      <a href="https://github.com/jromang/rookstudio">rookstudio</a>, made with Qwen3-TTS. Opening
+      names from <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, opening books from
+      <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>. Flashing by
+      <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.</p>
+  </footer>
+</main>
+<script type="module">
+  import { start } from "./installer.js";
+  start();
+</script>
+</body>
+</html>

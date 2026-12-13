@@ -31,3 +31,6 @@ __pycache__/
 # Model weights: never in the repository
 *.pt
 *.safetensors
+
+# The installer's firmware, built by tools/installer/build-firmware.sh
+tools/installer/firmware/

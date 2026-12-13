@@ -53,22 +53,36 @@ export struct RowData {
     value: string,
 }
 
+export struct ClockTileData {
+    label: string,
+    sub: string,
+    selected: bool,
+}
+
+export struct ClockRowData {
+    tiles: [ClockTileData],
+}
+
 
 /// A big tile of the Lichess lobby: a clock, or the AI.
 export component Tile inherits Rectangle {
     in property <string> label;
     in property <string> sub;
     in property <bool> mono: true;
+    in property <bool> selected;
+    in property <length> label-size: 32px;
     callback clicked();
     border-radius: 12px;
-    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    border-width: 2px;
+    border-color: root.selected ? Theme.blue : transparent;
+    background: root.selected ? #1A2E3B : (touch.pressed ? Theme.surface-pressed : Theme.surface);
     VerticalLayout {
         alignment: center;
         spacing: 2px;
         Text {
             text: root.label;
             font-family: root.mono ? Theme.mono : Theme.sans;
-            font-size: root.mono ? 32px : 26px;
+            font-size: root.mono ? root.label-size : 26px;
             font-weight: 700;
             color: Theme.text;
             horizontal-alignment: center;

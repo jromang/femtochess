@@ -15,6 +15,16 @@ pub const WHITE: &str = "White";
 pub const BLACK: &str = "Black";
 pub const RANDOM: &str = "Random";
 pub const CLOCK: &str = "Clock";
+pub const TOURNAMENT: &str = "Tournament";
+pub const PER_MOVE: &str = "Per move";
+pub const DEPTH: &str = "Depth";
+pub const NODES: &str = "Nodes";
+pub const A_MOVE: &str = "a move";
+/// The clock screen's modes, in [`femtochess_core::preferences::CADENCES`]'s order.
+pub const CLOCK_MODES: [&str; 5] = ["Game", "Tourn.", "Move", "Depth", "Nodes"];
+pub const MAIAS_TIME: &str = "Maia's thinking time";
+pub const HUMAN_TIME: &str = "As a human would, from the clock";
+pub const INSTANT: &str = "At once";
 pub const START: &str = "Start";
 pub const SET_UP_POSITION: &str = "Set up a position";
 pub const TO_MOVE_LABEL: &str = "To move";

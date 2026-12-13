@@ -16,7 +16,7 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Board, Chess, Color, Move, Position};
 
 use crate::board::{self, Orientation};
-use crate::clock::{ChessClock, TimeControl};
+use crate::clock::{Cadence, ChessClock, TimeControl};
 use crate::game::{Game, GameEnd};
 use crate::movedetect::{self, Correction, Detection};
 
@@ -26,7 +26,8 @@ pub const NOTE_DURATION: Duration = Duration::from_secs(3);
 /// Session settings.
 #[derive(Clone, Debug)]
 pub struct Settings {
-    pub time_control: TimeControl,
+    /// The time control of games against the engine.
+    pub cadence: Cadence,
     /// How long a wrong board must last before the corrections are shown and the clock stops
     /// (pieces in the hand during a move are not an error).
     pub mismatch_delay: Duration,
@@ -37,7 +38,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
-            time_control: TimeControl::fischer(15, 10),
+            cadence: Cadence::Game(TimeControl::fischer(15, 10)),
             mismatch_delay: Duration::from_secs(2),
             accept_other_engine_move: true,
         }
@@ -76,6 +77,7 @@ pub enum Effect {
         id: u64,
         position: Chess,
         history: Vec<Chess>,
+        limits: SearchLimits,
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
@@ -101,6 +103,25 @@ pub enum Announcement {
     BoardFixed,
     TakenBack(usize),
     GameOver(GameEnd),
+}
+
+/// What the engine may spend on a move: none of these for an engine that does not search.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SearchLimits {
+    pub movetime: Option<Duration>,
+    pub depth: Option<u32>,
+    pub nodes: Option<u32>,
+    pub clock: Option<ClockLimits>,
+}
+
+/// Both clocks as the engine starts its move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClockLimits {
+    pub white: Duration,
+    pub black: Duration,
+    pub increment: Duration,
+    /// A tournament: the engine's moves left before the second period.
+    pub moves_to_go: Option<u32>,
 }
 
 /// A move and what it does.
@@ -167,7 +188,7 @@ pub struct Session {
 
 impl Session {
     pub fn new(settings: Settings) -> Session {
-        let clock = ChessClock::new(settings.time_control);
+        let clock = ChessClock::for_cadence(settings.cadence);
         Session {
             settings,
             game: Game::new(),
@@ -199,8 +220,8 @@ impl Session {
     }
 
     /// The time control of the next game.
-    pub fn set_time_control(&mut self, control: TimeControl) {
-        self.settings.time_control = control;
+    pub fn set_cadence(&mut self, cadence: Cadence) {
+        self.settings.cadence = cadence;
     }
 
     pub fn phase(&self) -> Phase {
@@ -572,7 +593,7 @@ impl Session {
         self.game_id += 1;
         self.game = Game::from_position(start);
         self.human = human;
-        self.clock = ChessClock::new(self.settings.time_control);
+        self.clock = ChessClock::for_cadence(self.settings.cadence);
         self.mismatch = None;
         self.paused = None;
         self.sync = false;
@@ -738,7 +759,36 @@ impl Session {
                 id: self.search_id,
                 position: self.game.current().clone(),
                 history: self.game.positions().to_vec(),
+                limits: self.search_limits(now),
             }]
+        }
+    }
+
+    /// What the engine may spend on its move, from the time control and the clocks.
+    fn search_limits(&self, now: Duration) -> SearchLimits {
+        let engine = !self.human;
+        match self.settings.cadence {
+            Cadence::MoveTime(time) => SearchLimits {
+                movetime: Some(time),
+                ..SearchLimits::default()
+            },
+            Cadence::Depth(depth) => SearchLimits {
+                depth: Some(depth),
+                ..SearchLimits::default()
+            },
+            Cadence::Nodes(nodes) => SearchLimits {
+                nodes: Some(nodes),
+                ..SearchLimits::default()
+            },
+            Cadence::Game(_) | Cadence::Tournament { .. } => SearchLimits {
+                clock: Some(ClockLimits {
+                    white: self.clock.remaining(Color::White, now),
+                    black: self.clock.remaining(Color::Black, now),
+                    increment: self.clock.increment(),
+                    moves_to_go: self.clock.moves_to_go(engine),
+                }),
+                ..SearchLimits::default()
+            },
         }
     }
 
@@ -1014,7 +1064,7 @@ mod tests {
     #[test]
     fn the_flag_ends_the_game() {
         let settings = Settings {
-            time_control: TimeControl::fischer(1, 0),
+            cadence: Cadence::Game(TimeControl::fischer(1, 0)),
             ..Settings::default()
         };
         let mut s = Session::new(settings);

@@ -23,6 +23,7 @@ femtochess-audio = { path = "../../crates/audio" }
 femtochess-core = { path = "../../crates/core" }
 femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-engines = { path = "../../crates/engines" }
+femtochess-gaia = { path = "../../crates/gaia" }
 femtochess-lichess = { path = "../../crates/lichess" }
 femtochess-maia3 = { path = "../../crates/maia3" }
 femtochess-nn = { path = "../../crates/nn" }
@@ -40,6 +41,10 @@ debug = false
 
 # The network's kernels are worth their speed over their size.
 [profile.release.package.femtochess-nn]
+opt-level = 3
+
+# Gaia's search is its strength: speed over size there too.
+[profile.release.package.gaiachess]
 opt-level = 3
 
 [profile.dev]

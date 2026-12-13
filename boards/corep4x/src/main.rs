@@ -64,7 +64,10 @@ fn play_a_move() -> Vec<Effect> {
     let mut session = Session::new(Settings::default());
     let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
     let mut board = Board::new();
-    session.on_board(&codes_from_board(&board, Orientation::WhiteBottom), Duration::ZERO);
+    session.on_board(
+        &codes_from_board(&board, Orientation::WhiteBottom),
+        Duration::ZERO,
+    );
     if let Some(pawn) = board.remove_piece_at(femtochess_core::shakmaty::Square::E2) {
         board.set_piece_at(femtochess_core::shakmaty::Square::E4, pawn);
     }
@@ -76,11 +79,14 @@ fn play_a_move() -> Vec<Effect> {
     info!("screen: {view:?}");
     let mut decoder = Decoder::new();
     info!("e-board messages: {:?}", decoder.feed(&[0x86, 0, 3]));
-    info!("{}", pgn::write(session.game(), &pgn::Tags::default(), None));
+    info!(
+        "{}",
+        pgn::write(session.game(), &pgn::Tags::default(), None)
+    );
     effects
 }
 
-/// Maia, a voice, the opening names and a book, from the card.
+/// Maia, Gaia, a voice, the opening names and a book, from the card.
 fn load_from_card() {
     match File::open(format!("{SD}/engines/maia3/maia3-5m.safetensors")) {
         Ok(file) => match Model::read_from(&mut BufReader::new(file)) {
@@ -90,12 +96,31 @@ fn load_from_card() {
                 maia.set_human_time(false);
                 let start = Instant::now();
                 let position = femtochess_core::shakmaty::Chess::default();
-                let result = maia.go(&position, std::slice::from_ref(&position), &Limits::default());
+                let result = maia.go(
+                    &position,
+                    std::slice::from_ref(&position),
+                    &Limits::default(),
+                );
                 info!("Maia-3 move: {result:?} in {:?}", start.elapsed());
             }
             Err(e) => warn!("Maia-3: {e}"),
         },
         Err(e) => warn!("no Maia-3 weights on the card: {e}"),
+    }
+    // Gaia, never in memory with Maia: its network from the card (the board's own, #82).
+    let network = format!("{SD}/{}", femtochess_gaia::NETWORK);
+    match femtochess_gaia::Gaia::new(std::path::Path::new(&network)) {
+        Ok(mut gaia) => {
+            let start = Instant::now();
+            let position = femtochess_core::shakmaty::Chess::default();
+            let limits = Limits {
+                depth: Some(6),
+                ..Limits::default()
+            };
+            let result = gaia.go(&position, std::slice::from_ref(&position), &limits);
+            info!("Gaia move: {result:?} in {:?}", start.elapsed());
+        }
+        Err(e) => warn!("Gaia: {e}"),
     }
     let (sound, index) = voice::paths("en-m");
     match (
@@ -106,7 +131,11 @@ fn load_from_card() {
             Ok(mut pack) => {
                 let start = Instant::now();
                 let said = pack.sentence(&voice::sample(), 24_000);
-                info!("a sentence: {:?} in {:?}", said.map(|s| s.map(|s| s.len())), start.elapsed());
+                info!(
+                    "a sentence: {:?} in {:?}",
+                    said.map(|s| s.map(|s| s.len())),
+                    start.elapsed()
+                );
             }
             Err(e) => warn!("voice: {e}"),
         },
@@ -124,7 +153,10 @@ fn load_from_card() {
         _ => warn!("no book on the card"),
     }
     match femtochess_lichess::signin::Pkce::random() {
-        Ok(pkce) => info!("Lichess sign-in ready ({} characters)", pkce.challenge.len()),
+        Ok(pkce) => info!(
+            "Lichess sign-in ready ({} characters)",
+            pkce.challenge.len()
+        ),
         Err(e) => warn!("no randomness: {e}"),
     }
 }

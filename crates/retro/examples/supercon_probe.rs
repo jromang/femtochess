@@ -31,22 +31,22 @@ fn main() {
     let never = || false;
     let mut m = Machine::new(&rom);
     m.run(1.0, &never).expect("runs");
-    println!("on:        {}", show(&m.look()));
+    println!("on:        {}", show(&m.leds()));
     m.press(Key::NewGame, 1.0, &never).expect("runs");
     m.run(1.0, &never).expect("runs");
-    println!("new game:  {}", show(&m.look()));
+    println!("new game:  {}", show(&m.leds()));
     for i in 1..=8 {
         m.press(Key::SetLevel, 0.5, &never).expect("runs");
-        println!("level +{i}:  {}", show(&m.look()));
+        println!("level +{i}:  {}", show(&m.leds()));
     }
     m.press(Key::Go, 1.0, &never).expect("runs");
-    println!("level set: {}", show(&m.look()));
+    println!("level set: {}", show(&m.leds()));
     m.press(Key::Go, 1.0, &never).expect("runs");
-    m.look();
+    m.leds();
     let start = std::time::Instant::now();
     for _ in 0..80 {
         m.run(0.25, &never).expect("runs");
-        println!("{:6.2} s  {}", m.seconds(), show(&m.look()));
+        println!("{:6.2} s  {}", m.seconds(), show(&m.leds()));
     }
     println!(
         "{:.1} s of machine time took {:.2?}",

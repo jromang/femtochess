@@ -105,6 +105,16 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ai_time(v.time.as_str().into());
             d.set_ai_start(v.start.as_str().into());
         }
+        View::Challenge(v) => {
+            d.set_screen(11);
+            d.set_ch_title(v.title.as_str().into());
+            d.set_ch_name(v.name.as_str().into());
+            d.set_ch_rating(v.rating.as_str().into());
+            d.set_ch_detail(v.detail.as_str().into());
+            d.set_ch_color(v.color.as_str().into());
+            d.set_ch_accept(v.accept.as_str().into());
+            d.set_ch_decline(v.decline.as_str().into());
+        }
         View::Seeking(v) => {
             d.set_screen(10);
             d.set_sk_title(v.title.as_str().into());

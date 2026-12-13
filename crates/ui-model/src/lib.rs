@@ -74,12 +74,17 @@ pub enum Command {
     Resign,
     /// An online game, before both sides moved.
     Abort,
+    /// An online game: the opponent has been gone long enough.
+    ClaimVictory,
+    /// The challenge on screen.
+    AcceptChallenge,
+    DeclineChallenge,
 }
 
 pub use femtochess_lichess::service::{
     Account, Event as LichessEvent, Failure, Request as OnlineRequest,
 };
-pub use online::{AiView, LobbyView, OnlineTags, SeekingView, Tile};
+pub use online::{AiView, ChallengeView, LobbyView, OnlineTags, SeekingView, Tile};
 
 mod online;
 use online::{LichessScreen, OnlineGame};
@@ -151,6 +156,10 @@ pub struct Ui {
     confirm_resign: bool,
     /// The AI game's clock, among the quick pairings' ones.
     ai_time: usize,
+    /// Challenges sent to the account, oldest first.
+    challenges: Vec<femtochess_lichess::board::Challenge>,
+    /// The game's connection dropped; reconnecting.
+    connection_lost: bool,
     available: Vec<Opponent>,
     rng: u64,
 }
@@ -173,6 +182,8 @@ impl Ui {
             online: None,
             confirm_resign: false,
             ai_time: 2,
+            challenges: Vec::new(),
+            connection_lost: false,
             available,
             rng: seed | 1,
         }
@@ -415,6 +426,36 @@ impl Ui {
                     applied.online.push(OnlineRequest::Abort(game.id.clone()));
                 }
             }
+            (Command::ClaimVictory, _) => {
+                if let Some(game) = self.online_in_progress(session) {
+                    applied
+                        .online
+                        .push(OnlineRequest::ClaimVictory(game.id.clone()));
+                }
+            }
+            (Command::AcceptChallenge, _) => {
+                if !self.challenges.is_empty() && self.online_in_progress(session).is_none() {
+                    let challenge = self.challenges.remove(0);
+                    self.starting = true;
+                    self.problem = None;
+                    self.seek_label = format!(
+                        "{} · {}",
+                        challenge.challenger.name,
+                        online::challenge_clock(&challenge)
+                    );
+                    applied
+                        .online
+                        .push(OnlineRequest::AcceptChallenge(challenge.id));
+                }
+            }
+            (Command::DeclineChallenge, _) => {
+                if !self.challenges.is_empty() {
+                    let challenge = self.challenges.remove(0);
+                    applied
+                        .online
+                        .push(OnlineRequest::DeclineChallenge(challenge.id));
+                }
+            }
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -487,6 +528,7 @@ pub enum View {
     Lobby(LobbyView),
     Ai(AiView),
     Seeking(SeekingView),
+    Challenge(ChallengeView),
     PhoneApp(PhoneView),
     NewGame(NewGameView),
     Setup(SetupView),
@@ -717,6 +759,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(LichessScreen::Lobby) if ui.seeking || ui.starting => {
             return View::Seeking(ui.seeking_view());
         }
+        Some(LichessScreen::Lobby) if !ui.challenges.is_empty() => {
+            return View::Challenge(ui.challenge_view());
+        }
         Some(LichessScreen::Lobby) => return View::Lobby(ui.lobby_view()),
         Some(LichessScreen::Ai) => return View::Ai(ui.ai_view()),
         None => {}
@@ -922,8 +967,13 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     };
     let online = ui.online_game(session);
     let over = matches!(session.phase(), Phase::Over(_));
+    let claimable = online.is_some_and(|g| g.claim_at.is_some_and(|at| now >= at)) && !over;
     let news = online.and_then(|g| {
-        if let Some(problem) = ui.problem.as_ref().filter(|_| !over) {
+        if ui.connection_lost && !over {
+            Some(text::RECONNECTING.to_string())
+        } else if claimable {
+            Some(text::CLAIM_HINT.to_string())
+        } else if let Some(problem) = ui.problem.as_ref().filter(|_| !over) {
             Some(text::failure(problem))
         } else if g.opponent_offers_draw && !over {
             Some(text::DRAW_OFFERED.to_string())
@@ -981,6 +1031,10 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             ];
             if session.game().ply_count() < 2 {
                 actions.push(Action::new(text::ABORT, Command::Abort));
+            }
+            if claimable {
+                actions.insert(0, Action::new(text::CLAIM_VICTORY, Command::ClaimVictory));
+                actions.truncate(3);
             }
             actions
         }

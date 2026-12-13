@@ -85,7 +85,11 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     // Back four plies, then another move of the player's.
     let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
     let mut position = back.last().expect("a position").clone();
-    let other = position.legal_moves().into_iter().next_back().expect("a move");
+    let other = position
+        .legal_moves()
+        .into_iter()
+        .next_back()
+        .expect("a move");
     position.play_unchecked(other);
     back.push(position.clone());
     let m = machine

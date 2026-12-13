@@ -39,13 +39,15 @@ pub enum Model {
 
 impl Model {
     /// The name in MAME and on the card (`rebel5.zip`…), and the program's ROM: its file in
-    /// MAME's set and its CRC-32.
+    /// MAME's set and its CRC-32 ([`crate::rom::KNOWN`]).
     pub fn rom(self) -> (&'static str, &'static str, u32) {
-        match self {
-            Model::Rebel5 => ("rebel5", "rebel5.bin", 0x1723_2752),
-            Model::Mm4 => ("mm4", "710", 0xf68a_4124),
-            Model::Mm5 => ("mm5", "mm5.bin", 0x89c3_d9d2),
-        }
+        let set = match self {
+            Model::Rebel5 => "rebel5",
+            Model::Mm4 => "mm4",
+            Model::Mm5 => "mm5",
+        };
+        let known = crate::rom::KNOWN.iter().find(|k| k.set == set);
+        known.map_or((set, "", 0), |k| (k.set, k.file, k.crc32))
     }
 
     /// The machine's name for the screens.

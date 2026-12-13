@@ -102,7 +102,11 @@ with it.
   1 MHz KIM-1.
 - **Rebel 5.0 1986, MM IV 1987, MM V 1990**, Ed Schröder's programs for Hegener + Glaser's
   Mephisto modular board, from **your own ROMs**: MAME's sets `rebel5.zip`, `mm4.zip`, `mm5.zip`
-  in `engines/retro/` on the card (each program is found by its CRC-32). An R65C02 at
+  in `engines/retro/` on the card (each program is found by its CRC-32). The installer and
+  `cargo run -p femtochess-sim --bin femtochess-roms -- FILE|URL [--sd DIR]` put them there
+  from whatever you have, a file or a link: a MAME set, a collection of sets, zips within zips.
+  Only the programs FemtoChess knows are kept, each checked by its SHA-256
+  ([`tools/installer/roms.json`](tools/installer/roms.json)). An R65C02 at
   4.9152 MHz with its 600 Hz tick, the sensor board, LEDs, keys and LCD follow MAME's drivers
   (BSD-3-Clause); moves are played on the emulated sensors and read from its LEDs, as Sandro
   Ronco's `mame-chessengine` does. A snapshot of the machine at each ply takes back moves.

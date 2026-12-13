@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "comment": "The ROMs FemtoChess knows, never the ROMs themselves: each machine's program by its MAME set, the file's name in that set, its size, CRC-32 and SHA-1 (MAME's driver) and SHA-256. The installer and crates/retro find them in the user's files by these.",
+  "roms": [
+    {
+      "set": "rebel5",
+      "name": "Rebel 5.0 1986",
+      "file": "rebel5.bin",
+      "size": 32768,
+      "crc32": "17232752",
+      "sha1": "3cd6893c0071f3dc02785bf99f1950eed81eba39",
+      "sha256": "89d1854f1b2a46a8e5cfc3d1c781dd17060cfb5a33e61d955ebaf889b75a002e"
+    },
+    {
+      "set": "mm4",
+      "name": "MM IV 1987",
+      "file": "710",
+      "size": 32768,
+      "crc32": "f68a4124",
+      "sha1": "d1d03a9aacc291d5cb720d2ee2a209eeba13a36c",
+      "sha256": "5baa777949f1ab84865b50e88550db6d49e64b4b95f02ff4d2e489cc47aefd54"
+    },
+    {
+      "set": "mm5",
+      "name": "MM V 1990",
+      "file": "mm5.bin",
+      "size": 32768,
+      "crc32": "89c3d9d2",
+      "sha1": "77cd6f8eeb03c713249db140d2541e3264328048",
+      "sha256": "0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34"
+    }
+  ]
+}

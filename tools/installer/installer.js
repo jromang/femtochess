@@ -134,6 +134,120 @@ export function zip(entries) {
   return out;
 }
 
+// ---- The user's ROMs ----
+//
+// FemtoChess cannot give the vintage machines' ROMs: it knows them by their hashes
+// (roms.json) and finds them in whatever the user has, a MAME set, a collection of sets, zips
+// within zips, read in slices so that a large archive is never loaded whole. Each one found is
+// checked by its SHA-256 and goes on the card as MAME's set (engines/retro/rebel5.zip…).
+
+/** Reads a part of a Blob or of bytes. */
+function reader(source) {
+  if (source instanceof Uint8Array) {
+    return { size: source.length, read: async (at, n) => source.subarray(at, at + n) };
+  }
+  return {
+    size: source.size,
+    read: async (at, n) => new Uint8Array(await source.slice(at, at + n).arrayBuffer()),
+  };
+}
+
+const u16 = (b, at) => b[at] | (b[at + 1] << 8);
+const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
+
+/** A zip's entries from its central directory; none if it is not a zip. */
+async function zipEntries(r) {
+  const tailSize = Math.min(r.size, 65536 + 22);
+  const tail = await r.read(r.size - tailSize, tailSize);
+  let end = -1;
+  for (let at = tail.length - 22; at >= 0; at--) {
+    if (u32(tail, at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) return [];
+  const count = u16(tail, end + 10);
+  const size = u32(tail, end + 12);
+  const start = u32(tail, end + 16);
+  const directory = await r.read(start, size);
+  const entries = [];
+  let at = 0;
+  for (let i = 0; i < count && at + 46 <= directory.length; i++) {
+    if (u32(directory, at) !== 0x02014b50) break;
+    const nameLength = u16(directory, at + 28);
+    entries.push({
+      name: new TextDecoder().decode(directory.subarray(at + 46, at + 46 + nameLength)),
+      method: u16(directory, at + 10),
+      crc: u32(directory, at + 16),
+      packed: u32(directory, at + 20),
+      size: u32(directory, at + 24),
+      local: u32(directory, at + 42),
+    });
+    at += 46 + nameLength + u16(directory, at + 30) + u16(directory, at + 32);
+  }
+  return entries;
+}
+
+/** An entry's bytes, unpacked and checked against its CRC-32; null if that fails. */
+async function unpackEntry(r, entry) {
+  const header = await r.read(entry.local, 30);
+  if (u32(header, 0) !== 0x04034b50) return null;
+  const data = entry.local + 30 + u16(header, 26) + u16(header, 28);
+  const packed = await r.read(data, entry.packed);
+  let bytes;
+  if (entry.method === 0) {
+    bytes = packed;
+  } else if (entry.method === 8) {
+    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  } else {
+    return null;
+  }
+  return bytes.length === entry.size && crc32(bytes) === entry.crc ? bytes : null;
+}
+
+/** The ROMs of `known` (rows of roms.json) found in `source` (a Blob or bytes): the file
+ * itself, or in a zip, a zip in a zip…; each checked by its SHA-256, one copy each. */
+export async function scanRoms(source, known, depth = 4) {
+  const found = new Map();
+  const matches = async (bytes) => {
+    const candidates = known.filter((k) => k.size === bytes.length);
+    if (!candidates.length) return null;
+    const sum = await sha256Hex(bytes);
+    return candidates.find((k) => k.sha256 === sum) ?? null;
+  };
+  const look = async (src, depth) => {
+    const r = reader(src);
+    if (known.some((k) => k.size === r.size)) {
+      const bytes = src instanceof Uint8Array ? src : await r.read(0, r.size);
+      const rom = await matches(bytes);
+      if (rom) {
+        if (!found.has(rom.set)) found.set(rom.set, { rom, bytes });
+        return;
+      }
+    }
+    if (depth === 0) return;
+    for (const entry of await zipEntries(r)) {
+      if (entry.name.toLowerCase().endsWith(".zip") && entry.size <= 64 << 20) {
+        const inner = await unpackEntry(r, entry);
+        if (inner) await look(inner, depth - 1);
+      } else if (known.some((k) => k.size === entry.size && parseInt(k.crc32, 16) === entry.crc)) {
+        const bytes = await unpackEntry(r, entry);
+        const rom = bytes && (await matches(bytes));
+        if (rom && !found.has(rom.set)) found.set(rom.set, { rom, bytes });
+      }
+    }
+  };
+  await look(source, depth);
+  return [...found.values()];
+}
+
+/** A found ROM as the card's file: MAME's set of one file. */
+export function romFile({ rom, bytes }) {
+  return { path: `engines/retro/${rom.set}.zip`, bytes: zip([{ path: rom.file, bytes }]) };
+}
+
 /** The folder of `path` under `root`, created as needed (File System Access API). */
 async function folderOf(root, path) {
   const names = path.split("/");
@@ -184,6 +298,9 @@ function element(tag, attributes = {}, ...children) {
 
 export async function start() {
   const pack = await (await fetch("sd-pack.json")).json();
+  const known = (await (await fetch("roms.json")).json()).roms;
+  /** The user's ROMs found so far: card files with their bytes. */
+  const romFiles = new Map();
   const list = document.getElementById("items");
   const rows = new Map();
   for (const item of pack.items) {
@@ -245,6 +362,7 @@ export async function start() {
         status.textContent = "✓ on the card";
         status.className = "status done";
       }
+      for (const file of romFiles.values()) await writeFile(root, file.path, file.bytes);
       say("The card is ready. Eject it, then put it in FemtoChess.", "done");
     } catch (error) {
       say(`Stopped: ${error.message}`, "error");
@@ -267,6 +385,7 @@ export async function start() {
         status.textContent = "✓ in the ZIP";
         status.className = "status done";
       }
+      entries.push(...romFiles.values());
       const url = URL.createObjectURL(new Blob([zip(entries)], { type: "application/zip" }));
       element("a", { href: url, download: "femtochess-sd.zip" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -276,6 +395,56 @@ export async function start() {
     } finally {
       busy(false);
     }
+  });
+
+  // The user's ROMs: from a file, or a link when its site lets a page download it.
+  const romLog = document.getElementById("rom-log");
+  const romList = document.getElementById("roms-found");
+  const lookFor = async (source) => {
+    romLog.textContent = "Looking…";
+    romLog.className = "";
+    try {
+      const found = await scanRoms(source, known);
+      for (const item of found) romFiles.set(item.rom.set, romFile(item));
+      romList.replaceChildren(
+        ...[...romFiles.keys()].map((set) => {
+          const rom = known.find((k) => k.set === set);
+          return element("li", {}, `✓ ${rom.name}`);
+        }),
+      );
+      romLog.textContent = found.length
+        ? `Found ${found.length}: ${found.map((f) => f.rom.name).join(", ")}. They go on the card with the rest.`
+        : "No ROM FemtoChess knows in this file.";
+      romLog.className = found.length ? "done" : "error";
+    } catch (error) {
+      romLog.textContent = `Could not read it: ${error.message}`;
+      romLog.className = "error";
+    }
+  };
+  document.getElementById("rom-file").addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    if (file) lookFor(file);
+  });
+  document.getElementById("rom-fetch").addEventListener("click", async () => {
+    const link = document.getElementById("rom-link").value.trim();
+    if (!link) return;
+    romLog.textContent = "Downloading…";
+    romLog.className = "";
+    let response;
+    try {
+      response = await fetch(link);
+    } catch {
+      romLog.textContent =
+        "Could not download it: the site may not let a web page download its files. Download it yourself, then choose the file.";
+      romLog.className = "error";
+      return;
+    }
+    if (!response.ok) {
+      romLog.textContent = `The link answered ${response.status}.`;
+      romLog.className = "error";
+      return;
+    }
+    await lookFor(await response.blob());
   });
 
   // The firmware: offered once it is built (tools/installer/build-firmware.sh).

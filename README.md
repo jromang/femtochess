@@ -81,6 +81,14 @@ each sentence decodes only its clips (pure-Rust `opus-pure`); `--voice fr-m` pic
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.
 
+### Vintage opponents
+
+The New game screen's *Vintage* opponent is Turochamp, the program Alan Turing and David
+Champernowne wrote on paper in 1948 (`crates/retro`). It is a port of PyTuroChamp's reconstruction
+(public domain) that plays the same moves: `crates/retro/tests/turochamp.tsv` holds the
+reconstruction's choices on 150 positions, made by `tools/turochamp/golden.py`. It takes no
+opening book, as the original had none. `--engine turochamp` starts with it.
+
 ### Maia-3 weights
 
 The human-like engine needs Maia-3 weights, converted to safetensors. The web installer

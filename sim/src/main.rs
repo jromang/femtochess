@@ -45,6 +45,7 @@ use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
 use femtochess_retro::fidelity::ParExcellence;
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
+use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
 use femtochess_retro::novag::SuperConstellation;
 use femtochess_ui_model::{
     self as ui_model, Applied, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
@@ -496,7 +497,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -585,6 +586,13 @@ impl Engines {
                     Some(rom) if name == "fexcelp" => {
                         (Box::new(ParExcellence::new(&rom, 6)), vintage)
                     }
+                    Some(rom) if LANG.iter().any(|m| m.set() == name) => {
+                        let model = LANG
+                            .into_iter()
+                            .find(|m| m.set() == name)
+                            .unwrap_or(Lang::Amsterdam);
+                        (Box::new(Mephisto68k::new(model, &rom, "1")), vintage)
+                    }
                     Some(rom) => {
                         let model = MEPHISTO
                             .into_iter()
@@ -644,7 +652,12 @@ impl Engines {
 const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
 
 /// The programs on ROMs, by their MAME set's name.
-const ROM_PROGRAMS: [&str; 5] = ["rebel5", "mm4", "mm5", "supercon", "fexcelp"];
+const ROM_PROGRAMS: [&str; 8] = [
+    "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16",
+];
+
+/// Richard Lang's 68000 Mephistos.
+const LANG: [Lang; 3] = [Lang::Amsterdam, Lang::Dallas, Lang::Roma];
 
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.
@@ -945,7 +958,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // for this run.
     let (choice, kind) = match engine.as_deref() {
         Some(
-            name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon" | "fexcelp"),
+            name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon" | "fexcelp"
+            | "amsterd" | "dallas16" | "roma16"),
         ) => {
             if prefs.vintage != name {
                 prefs.vintage_level = preferences::default_vintage_level(name);

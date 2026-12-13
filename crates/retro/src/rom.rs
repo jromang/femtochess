@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 7] = [
+pub const KNOWN: [KnownRom; 13] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -89,6 +89,55 @@ pub const KNOWN: [KnownRom; 7] = [
         size: 32768,
         crc32: 0x6200_6320,
         sha256: hex32("a3ae8d0577e7650ac79b0cdabc17242dac7bd8ea0adea209c38c134fcf790005"),
+    },
+    // Richard Lang's 68000 programs: the even bytes' ROM, then the odd bytes'.
+    KnownRom {
+        set: "amsterd",
+        name: "Amsterdam 1985",
+        file: "amsterda-u.bin",
+        size: 32768,
+        crc32: 0x0a75_514e,
+        sha256: hex32("1a87327acaee900f331bf566f90cc384fd7834137c108a3981b7b94c17f394f0"),
+    },
+    KnownRom {
+        set: "amsterd",
+        name: "Amsterdam 1985",
+        file: "amsterda-l.bin",
+        size: 32768,
+        crc32: 0x6e17_d8fa,
+        sha256: hex32("6213cccaab1965e7a97a0cbe978adbb95ae086d132692c2483db312bad9d8e89"),
+    },
+    KnownRom {
+        set: "dallas16",
+        name: "Dallas 1986",
+        file: "dallas-u.bin",
+        size: 32768,
+        crc32: 0x70b7_41f7,
+        sha256: hex32("02e764eff68ae90b4f727e02161ff3f2b3dd01f4575095056794fe0792bc13a4"),
+    },
+    KnownRom {
+        set: "dallas16",
+        name: "Dallas 1986",
+        file: "dallas-l.bin",
+        size: 32768,
+        crc32: 0x6930_0ad3,
+        sha256: hex32("47beff3d0186900bdb32196b3dccab497212a1759a371b78f15f72e26e727b35"),
+    },
+    KnownRom {
+        set: "roma16",
+        name: "Roma 1987",
+        file: "roma16-u.bin",
+        size: 32768,
+        crc32: 0x111d_030f,
+        sha256: hex32("f00c2472c962999bda4a0da8a2a1a5d76809d2a5d95698d651acf1b0dce71e71"),
+    },
+    KnownRom {
+        set: "roma16",
+        name: "Roma 1987",
+        file: "roma16-l.bin",
+        size: 32768,
+        crc32: 0x736e_1c8d,
+        sha256: hex32("7c7f757dc0bc7e06e254713648416f6e662b80ac5210495698506489f99cc6fa"),
     },
     // Not a program: MM V's opening library module (MAME's software list `mephisto_mm5`).
     KnownRom {

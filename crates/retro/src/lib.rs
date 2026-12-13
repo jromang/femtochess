@@ -9,8 +9,10 @@
 pub mod fidelity;
 pub mod follow;
 pub mod mephisto;
+pub mod mephisto68k;
 pub mod microchess;
 pub mod novag;
 mod pressure;
 pub mod rom;
+mod sensors;
 pub mod turochamp;

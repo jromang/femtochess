@@ -51,6 +51,7 @@ export component DeviceWindow inherits Window {
     in property <float> ng-elo-fraction;
     in property <string> ng-program;
     in property <string> ng-program-detail;
+    in property <string> ng-program-level;
     in property <[ChoiceData]> ng-colors;
     in property <string> ng-clock-label;
     in property <string> ng-time;
@@ -590,30 +591,64 @@ export component DeviceWindow inherits Window {
                     }
                 }
             }
-            if root.ng-program != "": Rectangle {
+            if root.ng-program != "": VerticalLayout {
                 height: 116px;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 6px;
+                spacing: 6px;
+                Rectangle {
+                    height: 48px;
                     Text {
+                        width: parent.width;
+                        height: parent.height;
                         text: root.ng-program;
-                        font-size: 36px;
+                        font-size: 34px;
                         font-weight: 700;
                         color: Theme.text;
                         horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
-                    Text {
-                        text: root.ng-program-detail;
-                        font-size: 20px;
-                        color: Theme.muted;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
+                    // Another historical program.
+                    TouchArea {
+                        clicked => {
+                            root.next-vintage();
+                        }
                     }
                 }
-                // Another historical program.
-                TouchArea {
-                    clicked => {
-                        root.next-vintage();
+                if root.ng-program-level == "": Text {
+                    text: root.ng-program-detail;
+                    font-size: 20px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                // Its level, slower or quicker.
+                if root.ng-program-level != "": HorizontalLayout {
+                    height: 62px;
+                    spacing: 12px;
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "−";
+                        font-size: 40px;
+                        clicked => {
+                            root.weaker();
+                        }
+                    }
+                    Text {
+                        text: root.ng-program-level;
+                        font-size: 24px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "+";
+                        font-size: 40px;
+                        clicked => {
+                            root.stronger();
+                        }
                     }
                 }
             }

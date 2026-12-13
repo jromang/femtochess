@@ -10,6 +10,18 @@ pub const NEW_GAME: &str = "New game";
 pub const HUMAN_LIKE: &str = "Human-like";
 pub const STRONG: &str = "Strong";
 pub const VINTAGE: &str = "Vintage";
+/// A vintage program's level: "Level 3 · 20 s a move".
+pub fn vintage_level(n: u8, pace: femtochess_core::preferences::Pace) -> String {
+    use femtochess_core::preferences::Pace;
+    let pace = match pace {
+        Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
+        Pace::Move(s) => format!("{} min a move", s / 60),
+        Pace::Game(m) => format!("{m} min a game"),
+        Pace::Moves(moves, hours) => format!("{moves} moves in {hours} h"),
+    };
+    format!("Level {n} · {pace}")
+}
+
 /// The vintage opponent's programs, by their name in the preferences: what the New game screen
 /// shows, and what each is.
 pub fn vintage(name: &str) -> (&'static str, &'static str) {

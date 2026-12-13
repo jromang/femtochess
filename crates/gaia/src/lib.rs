@@ -47,6 +47,9 @@ impl Gaia {
         }
         // Full strength, whatever was set before in the process.
         gaiachess::skill::set(gaiachess::skill::FULL_STRENGTH, 0);
+        // Its protocol lines (`info`, `bestmove`) are not wanted: the move comes back from the
+        // search itself. Without a sink they are dropped.
+        gaiachess::out::set_sink(None);
         Ok(Gaia {
             pool: ThreadPool::new(1, HASH_MB),
         })

@@ -85,8 +85,9 @@ plays each sound in turn.
 
 The New game screen's *Strong* opponent is Gaia, Jean-François Romang and David Rabel's engine
 ([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0-or-later), at full strength, in the
-same process as the rest (`crates/gaia`). Its openings vary with the Polyglot book chosen for the
-engines. In the simulator it needs its network on the card: `engines/gaia/gaianet-t7-t8.bin`
+same process as the rest (`crates/gaia`), built as for the board (its `embedded` option: tables
+sized for the ESP32-P4, its protocol lines handed to FemtoChess). Its openings vary with the
+Polyglot book chosen for the engines. In the simulator it needs its network on the card: `engines/gaia/gaianet-t7-t8.bin`
 (113 MB, from [jromanghf/gaiachess-networks](https://huggingface.co/jromanghf/gaiachess-networks));
 without it the button stays greyed. `--engine gaia` starts with it. The board will need a smaller
 network and its own build (#81–#83).

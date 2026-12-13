@@ -12,8 +12,10 @@ license.workspace = true
 femtochess-engines.workspace = true
 shakmaty.workspace = true
 # Gaia, by Jean-François Romang and David Rabel (GPL-3.0-or-later): the engine alone, no
-# interface, tablebases or network access.
-gaiachess = { git = "https://github.com/jromang/gaiachess", rev = "a0dcf9470d8fa73d3df70a3cea71e01f35cba52a", default-features = false, features = ["nnue"] }
+# interface, tablebases or network access, built as for the board (`embedded`: its tables
+# sized for the ESP32-P4, its protocol lines handed to us). From its private repository while
+# it is ported, until a public release carries the port (before FemtoChess goes public).
+gaiachess = { git = "ssh://git@github.com/jromang/gaiachess-private.git", rev = "95baccb31057f2b305e3a26fa5131fe6e1a13a6b", default-features = false, features = ["nnue", "embedded"] }
 
 [lints]
 workspace = true

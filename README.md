@@ -96,3 +96,25 @@ uv run python convert.py --model maia3-5m --out ~/.cache/femtochess/maia3-5m.saf
 The simulator looks for them on its card, then in `~/.cache/femtochess` (or
 `$FEMTOCHESS_MAIA3_DIR`, where the golden tests look); without them it plays a provisional engine.
 `cargo run -p femtochess-sim -- --engine maia3-5m --elo 1100` chooses the engine and its level.
+
+## License
+
+FemtoChess is free software under the GNU General Public License, version 3 or (at your option)
+any later version, like PicoChess: see [LICENSE](LICENSE).
+
+The Maia-3 port (`crates/maia3`) follows its reference implementation, CSSLab/maia3, under the
+GNU Affero General Public License 3.0 or later ([its LICENSE](crates/maia3/LICENSE)). The
+programs that include it, the simulator and the firmware, are therefore distributed under the
+AGPL's terms as a whole, which section 13 of both licences allows.
+
+What FemtoChess uses from others keeps its own terms:
+
+| What | From | Terms |
+|---|---|---|
+| Maia-3 weights | CSSLab, University of Toronto | as published by the authors |
+| Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
+| Screen fonts (`sim/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
+| Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
+| Opening names | lichess-org/chess-openings | CC0 |
+| Opening books | PicoChess | as distributed by PicoChess |
+

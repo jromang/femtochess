@@ -1,0 +1,9 @@
+# FemtoChess on the CoreP4X's 16 MB flash: two application slots for updates from the SD card
+# or over Wi-Fi, with rollback (CLAUDE.md §6). Offsets are computed by ESP-IDF.
+# Name,    Type, SubType,  Offset, Size
+nvs,       data, nvs,      ,       0x6000
+otadata,   data, ota,      ,       0x2000
+phy_init,  data, phy,      ,       0x1000
+nvs_keys,  data, nvs_keys, ,       0x1000
+ota_0,     app,  ota_0,    ,       6M
+ota_1,     app,  ota_1,    ,       6M

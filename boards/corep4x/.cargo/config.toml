@@ -1,0 +1,18 @@
+[build]
+target = "riscv32imafc-esp-espidf"
+
+[target.'cfg(target_os = "espidf")']
+linker = "ldproxy"
+runner = "espflash flash --monitor --partition-table partitions.csv --partition-table-offset 0x9000"
+# picolibc is ESP-IDF's libc since v6.0.
+rustflags = ["--cfg", "espidf_time64", "--cfg", "espidf_picolibc"]
+
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[env]
+MCU = "esp32p4"
+# The version of M5Stack's factory firmware for the CoreP4X.
+ESP_IDF_VERSION = "v6.1"
+# ESP-IDF and its tools are cloned and installed by the build into .embuild/ (not in git).
+ESP_IDF_TOOLS_INSTALL_DIR = "workspace"

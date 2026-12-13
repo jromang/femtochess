@@ -1,0 +1,5 @@
+# espflash's settings for this board: the partition table it writes with the application, at
+# 0x9000 as the bootloader expects (sdkconfig.defaults).
+[idf_format_args]
+partition_table = "partitions.csv"
+partition_table_offset = 0x9000

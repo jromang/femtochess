@@ -1,0 +1,5 @@
+# ESP32-P4 needs nightly (build-std). Pinned: the version esp-rs's CI builds esp-idf-svc with;
+# a later nightly can break `build-std` with compiler errors outside our code.
+[toolchain]
+channel = "nightly-2026-10-19"
+components = ["rust-src"]

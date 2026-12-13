@@ -45,6 +45,16 @@ pub enum ColorChoice {
     Random,
 }
 
+/// Whose moves the voice says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Speak {
+    /// The engine's or the online opponent's, as they are to be played on the board.
+    #[default]
+    Opponent,
+    /// The player's too.
+    Both,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SoundLevel {
     Off,
@@ -61,6 +71,9 @@ pub struct Preferences {
     pub color: ColorChoice,
     pub time_control: TimeControl,
     pub sound: SoundLevel,
+    /// The voice that says the moves: a voice on the card ("en-m": English, a man's), or none.
+    pub voice: Option<String>,
+    pub speak: Speak,
     /// Interface language: "en", later "fr", "de".
     pub language: String,
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
@@ -92,6 +105,8 @@ impl Default for Preferences {
             color: ColorChoice::White,
             time_control: TimeControl::fischer(15, 10),
             sound: SoundLevel::Essential,
+            voice: Some("en-m".to_string()),
+            speak: Speak::Opponent,
             language: "en".to_string(),
             book: Some(DEFAULT_BOOK.to_string()),
             online_rated: false,
@@ -197,6 +212,22 @@ impl Preferences {
                 _ => wrong("online", "ai_level", &v),
             }
         }
+        if let Some(v) = value("sound", "voice") {
+            match v.as_str() {
+                Some("off") | Some("") => prefs.voice = None,
+                Some(name) if !name.contains('/') && !name.contains("..") => {
+                    prefs.voice = Some(name.to_string())
+                }
+                _ => wrong("sound", "voice", &v),
+            }
+        }
+        if let Some(v) = value("sound", "speak") {
+            match v.as_str() {
+                Some("opponent") => prefs.speak = Speak::Opponent,
+                Some("both") => prefs.speak = Speak::Both,
+                _ => wrong("sound", "speak", &v),
+            }
+        }
         if let Some(v) = value("ui", "language") {
             match v.as_str() {
                 Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
@@ -220,6 +251,8 @@ impl Preferences {
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
+             voice = \"{}\"  # a voice of voices/ (en-m, fr-f…), or off\n\
+             speak = \"{}\"  # opponent | both: whose moves the voice says\n\
              \n\
              [online]\n\
              rated = {}  # Lichess games count for the ratings\n\
@@ -233,6 +266,11 @@ impl Preferences {
             self.time_control.label(),
             self.book.as_deref().unwrap_or("none"),
             sound_name(self.sound),
+            self.voice.as_deref().unwrap_or("off"),
+            match self.speak {
+                Speak::Opponent => "opponent",
+                Speak::Both => "both",
+            },
             self.online_rated,
             self.ai_level,
             self.language,
@@ -252,6 +290,8 @@ mod tests {
             color: ColorChoice::Random,
             time_control: TimeControl::fischer(30, 20),
             sound: SoundLevel::All,
+            voice: Some("fr-f".into()),
+            speak: Speak::Both,
             language: "fr".into(),
             book: Some("performance.bin".into()),
             online_rated: true,

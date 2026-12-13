@@ -1,0 +1,4 @@
+# Gaia comes from a private repository over SSH while it is ported (crates/gaia): the git
+# program knows the developer's SSH setup, cargo's built-in client does not.
+[net]
+git-fetch-with-cli = true

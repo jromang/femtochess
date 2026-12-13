@@ -496,7 +496,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
-[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
+[--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
 
@@ -628,6 +628,16 @@ impl Engines {
                 engine,
                 elo: None,
                 book: None,
+            });
+        }
+        // Gaia at full strength, its openings from the Polyglot book as the other engines'.
+        if opponent == Opponent::Strong {
+            let gaia = femtochess_gaia::Gaia::new(&self.sd.join(femtochess_gaia::NETWORK))?;
+            let (engine, book) = with_book(Box::new(gaia), self.book.as_deref(), self.seed);
+            return Ok(Built {
+                engine,
+                elo: None,
+                book: Some(book),
             });
         }
         let (engine, elo) = make_engine(self.choice.as_deref(), &self.sd, elo, self.seed)?;
@@ -956,6 +966,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage opponent
     // for this run.
     let (choice, kind) = match engine.as_deref() {
+        Some("gaia") => (None, Opponent::Strong),
         Some(
             name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon" | "fexcelp"
             | "amsterd" | "dallas16" | "roma16"),
@@ -968,8 +979,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => (engine, prefs.opponent),
     };
-    if kind == Opponent::Vintage {
-        prefs.opponent = Opponent::Vintage;
+    if matches!(kind, Opponent::Vintage | Opponent::Strong) {
+        prefs.opponent = kind;
     }
     let engines = Engines {
         choice,
@@ -977,9 +988,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         book,
         seed,
     };
-    // A strong engine is not there yet: the human-like one stands in.
+    // Gaia when its network is on the card; else the human-like opponent stands in.
+    let strong = sd.join(femtochess_gaia::NETWORK).exists();
+    eprintln!(
+        "strong opponent: {}",
+        if strong {
+            "Gaia"
+        } else {
+            "none (no Gaia network on the card)"
+        }
+    );
     let built = engines.build(
-        if kind == Opponent::Strong {
+        if kind == Opponent::Strong && !strong {
             Opponent::HumanLike
         } else {
             kind
@@ -1005,11 +1025,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Err(_) => Openings::default(),
     };
-    if prefs.opponent == Opponent::Strong {
+    if prefs.opponent == Opponent::Strong && !strong {
         prefs.opponent = Opponent::HumanLike;
     }
     let kind = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
-    let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], seed);
+    let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
+    if strong {
+        available.insert(1, Opponent::Strong);
+    }
+    let mut ui = Ui::new(prefs, available, seed);
     ui.set_openings(openings);
     let books = files
         .read(books::INI)

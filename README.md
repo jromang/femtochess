@@ -81,6 +81,16 @@ each sentence decodes only its clips (pure-Rust `opus-pure`); `--voice fr-m` pic
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.
 
+### Strong opponent
+
+The New game screen's *Strong* opponent is Gaia, Jean-François Romang and David Rabel's engine
+([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0-or-later), at full strength, in the
+same process as the rest (`crates/gaia`). Its openings vary with the Polyglot book chosen for the
+engines. In the simulator it needs its network on the card: `engines/gaia/gaianet-t7-t8.bin`
+(113 MB, from [jromanghf/gaiachess-networks](https://huggingface.co/jromanghf/gaiachess-networks));
+without it the button stays greyed. `--engine gaia` starts with it. The board will need a smaller
+network and its own build (#81–#83).
+
 ### Vintage opponents
 
 The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its

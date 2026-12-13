@@ -16,6 +16,7 @@ femtochess-audio.workspace = true
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
 femtochess-engines.workspace = true
+femtochess-gaia.workspace = true
 femtochess-lichess.workspace = true
 femtochess-maia3.workspace = true
 femtochess-nn.workspace = true

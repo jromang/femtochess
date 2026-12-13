@@ -53,6 +53,18 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Par Excellence 1986",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
         ),
+        "amsterd" => (
+            "Amsterdam 1985",
+            "Richard Lang's world microcomputer champion of 1985, a 68000 Mephisto, from your ROM",
+        ),
+        "dallas16" => (
+            "Dallas 1986",
+            "Richard Lang's world microcomputer champion of 1986, a 68000 Mephisto, from your ROM",
+        ),
+        "roma16" => (
+            "Roma 1987",
+            "Richard Lang's world microcomputer champion of 1987, a 68000 Mephisto, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

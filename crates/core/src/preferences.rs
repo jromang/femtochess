@@ -164,8 +164,9 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// The historical programs of the vintage opponent, by name in the settings: Turing and
 /// Champernowne's Turochamp (1948), Peter Jennings's MicroChess (1976), then the machines whose
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
-/// David Kittinger's Super Constellation, the Spracklens' Par Excellence.
-pub const VINTAGE: [&str; 7] = [
+/// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
+/// Amsterdam, Dallas and Roma.
+pub const VINTAGE: [&str; 10] = [
     "turochamp",
     "microchess",
     "rebel5",
@@ -173,6 +174,9 @@ pub const VINTAGE: [&str; 7] = [
     "mm5",
     "supercon",
     "fexcelp",
+    "amsterd",
+    "dallas16",
+    "roma16",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -259,8 +263,35 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("10", Move(120)),
         level("11", Moves(40, 120)),
     ];
+    // Typed after LEV: digits, then ENT for a space or a colon.
+    const LANG: [VintageLevel; 10] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("8 00:05:00", Move(300)),
+        level("7 00:05:00", Game(5)),
+        level("7 00:10:00", Game(10)),
+        level("7 00:15:00", Game(15)),
+        level("7 00:30:00", Game(30)),
+        level("6", Moves(40, 120)),
+    ];
+    const ROMA: [VintageLevel; 10] = [
+        level("03", Move(5)),
+        level("04", Move(10)),
+        level("50 00:00:30", Move(30)),
+        level("50 00:01:00", Move(60)),
+        level("50 00:05:00", Move(300)),
+        level("32", Game(5)),
+        level("34", Game(10)),
+        level("35", Game(15)),
+        level("37", Game(30)),
+        level("52 40/01:30", Moves(40, 90)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
+        "amsterd" | "dallas16" => &LANG,
+        "roma16" => &ROMA,
         "fexcelp" => &FEXCELP,
         "supercon" => &SUPERCON,
         "rebel5" => &REBEL5,
@@ -450,7 +481,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp (with its ROM)\n\
+             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp | amsterd | dallas16 | roma16 (with its ROM)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\

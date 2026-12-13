@@ -90,9 +90,9 @@ struct App {
     last_codes: Option<[PieceCode; 64]>,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
-    /// The kind of opponent the engine plays, and the vintage program; another engine is built
-    /// when the preferences change.
-    kind: (Opponent, String),
+    /// The kind of opponent the engine plays, and the vintage program at its level; another
+    /// engine is built when the preferences change.
+    kind: (Opponent, String, u8),
     /// What builds the engines: `--engine`, the card, `--book`, a seed; and where they answer.
     engines: Engines,
     reply_tx: mpsc::Sender<Reply>,
@@ -265,12 +265,14 @@ impl App {
     /// Engine, level and sounds from the preferences.
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
-        let wanted = (prefs.opponent, prefs.vintage.clone());
+        let wanted = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
         if wanted != self.kind {
-            match self
-                .engines
-                .build(prefs.opponent, &prefs.vintage, prefs.elo)
-            {
+            match self.engines.build(
+                prefs.opponent,
+                &prefs.vintage,
+                prefs.vintage_level,
+                prefs.elo,
+            ) {
                 Ok(built) => {
                     self.opponent = built.engine.name().to_string();
                     self.opponent_elo = built.elo;
@@ -561,7 +563,13 @@ impl Engines {
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
     /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.
-    fn build(&self, opponent: Opponent, vintage: &str, elo: u32) -> Result<Built, Error> {
+    fn build(
+        &self,
+        opponent: Opponent,
+        vintage: &str,
+        level: u8,
+        elo: u32,
+    ) -> Result<Built, Error> {
         if opponent == Opponent::Vintage {
             let engine: Box<dyn Engine> = match vintage {
                 "microchess" => Box::new(femtochess_retro::microchess::MicroChess::default()),
@@ -572,6 +580,12 @@ impl Engines {
                     None => Box::new(femtochess_retro::turochamp::Turochamp::default()),
                 },
             };
+            let mut engine = engine;
+            let levels = preferences::vintage_levels(vintage);
+            if !levels.is_empty() {
+                let n = usize::from(level.clamp(1, levels.len() as u8)) - 1;
+                engine.set_option("Level", levels[n].option);
+            }
             return Ok(Built {
                 engine,
                 elo: None,
@@ -879,6 +893,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // for this run.
     let (choice, kind) = match engine.as_deref() {
         Some(name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5")) => {
+            if prefs.vintage != name {
+                prefs.vintage_level = preferences::default_vintage_level(name);
+            }
             prefs.vintage = name.to_string();
             (None, Opponent::Vintage)
         }
@@ -901,6 +918,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             kind
         },
         &prefs.vintage,
+        prefs.vintage_level,
         prefs.elo,
     )?;
     let opponent_elo = built.elo;
@@ -923,7 +941,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if prefs.opponent == Opponent::Strong {
         prefs.opponent = Opponent::HumanLike;
     }
-    let kind = (prefs.opponent, prefs.vintage.clone());
+    let kind = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], seed);
     ui.set_openings(openings);
     let books = files

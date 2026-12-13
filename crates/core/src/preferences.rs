@@ -129,6 +129,8 @@ pub struct Preferences {
     pub opponent: Opponent,
     /// The historical program the vintage opponent is: one of [`VINTAGE`].
     pub vintage: String,
+    /// Its level: 1 is the first of [`vintage_levels`].
+    pub vintage_level: u8,
     pub elo: u32,
     pub color: ColorChoice,
     /// The time control of games against the engine.
@@ -164,6 +166,90 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card (Ed Schröder's Rebel 5.0, MM IV, MM V, by their MAME set).
 pub const VINTAGE: [&str; 5] = ["turochamp", "microchess", "rebel5", "mm4", "mm5"];
 
+/// How long a vintage program's level thinks, on the original machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    /// Seconds a move.
+    Move(u32),
+    /// A whole game in these minutes.
+    Game(u32),
+    /// These moves in these hours.
+    Moves(u32, u32),
+}
+
+/// A level of a vintage program: the engine's `Level` option, and its pace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VintageLevel {
+    pub option: &'static str,
+    pub pace: Pace,
+}
+
+const fn level(option: &'static str, pace: Pace) -> VintageLevel {
+    VintageLevel { option, pace }
+}
+
+/// A vintage program's levels, as its menu offers them, quickest first; none for Turochamp.
+/// The Mephisto machines' are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess,
+/// GPL-3.0), MicroChess's its manual's.
+pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
+    use Pace::{Game, Move, Moves};
+    const MICROCHESS: [VintageLevel; 3] = [
+        level("super blitz", Move(3)),
+        level("blitz", Move(10)),
+        level("normal", Move(100)),
+    ];
+    const REBEL5: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7", Move(360)),
+        level("8", Move(720)),
+        level("6", Moves(40, 2)),
+    ];
+    const MM4: [VintageLevel; 10] = [
+        level("le 1", Move(5)),
+        level("le 2", Move(10)),
+        level("le 3", Move(20)),
+        level("le 4", Move(60)),
+        level("le 5", Move(120)),
+        level("le 7", Move(360)),
+        level("bl 1", Game(5)),
+        level("bl 4", Game(10)),
+        level("bl 6", Game(15)),
+        level("bl 7", Game(30)),
+    ];
+    const MM5: [VintageLevel; 10] = [
+        level("le 1", Move(5)),
+        level("le 2", Move(10)),
+        level("le 3", Move(20)),
+        level("le 4", Move(60)),
+        level("le 5", Move(120)),
+        level("le 8", Move(360)),
+        level("bl 1", Game(5)),
+        level("bl 4", Game(10)),
+        level("bl 6", Game(15)),
+        level("bl 7", Game(30)),
+    ];
+    match program {
+        "microchess" => &MICROCHESS,
+        "rebel5" => &REBEL5,
+        "mm4" => &MM4,
+        "mm5" => &MM5,
+        _ => &[],
+    }
+}
+
+/// The level a vintage program starts at (1 is its first): MicroChess as loaded, its strongest;
+/// the machines at a few seconds a move.
+pub fn default_vintage_level(program: &str) -> u8 {
+    match program {
+        "microchess" => 3,
+        _ => 1,
+    }
+}
+
 /// The Lichess AI's levels.
 pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
 
@@ -172,6 +258,7 @@ impl Default for Preferences {
         Preferences {
             opponent: Opponent::HumanLike,
             vintage: VINTAGE[0].to_string(),
+            vintage_level: 1,
             elo: 1500,
             color: ColorChoice::White,
             cadence: game(15, 10),
@@ -239,6 +326,12 @@ impl Preferences {
             match v.as_str() {
                 Some(name) if VINTAGE.contains(&name) => prefs.vintage = name.to_string(),
                 _ => wrong("game", "vintage", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_level") {
+            match v.as_integer().and_then(|n| u8::try_from(n).ok()) {
+                Some(n) if n >= 1 => prefs.vintage_level = n,
+                _ => wrong("game", "vintage_level", &v),
             }
         }
         if let Some(v) = value("game", "elo") {
@@ -329,6 +422,7 @@ impl Preferences {
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
              vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 (with its ROM)\n\
+             vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
@@ -348,6 +442,7 @@ impl Preferences {
              language = \"{}\"\n",
             opponent_name(self.opponent),
             self.vintage,
+            self.vintage_level,
             self.elo,
             color_name(self.color),
             self.cadence.text(),
@@ -375,6 +470,7 @@ mod tests {
         let prefs = Preferences {
             opponent: Opponent::HumanLike,
             vintage: "microchess".into(),
+            vintage_level: 2,
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),

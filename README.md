@@ -84,8 +84,10 @@ plays each sound in turn.
 ### Vintage opponents
 
 The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its
-name goes to the next one available. `--engine turochamp`, `microchess`, `rebel5`, `mm4` or
-`mm5` starts with it.
+name goes to the next one available, and − and + choose its level, shown with its pace on the
+original machine ("Level 3 · 20 s a move"; the Mephisto machines' levels follow Randy's
+catalogue for PicoChess). `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` starts
+with it.
 
 - **Turochamp 1948**, the program Alan Turing and David Champernowne wrote on paper: a port of
   PyTuroChamp's reconstruction (public domain) that plays the same moves.

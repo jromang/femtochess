@@ -14,7 +14,7 @@ use femtochess_core::preferences::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
     Speak,
 };
-use femtochess_core::preferences::{CADENCES, VINTAGE};
+use femtochess_core::preferences::{CADENCES, VINTAGE, default_vintage_level, vintage_levels};
 use femtochess_core::session::{Effect, NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -384,6 +384,14 @@ impl Ui {
                 self.clock_mode = None;
             }
             (Command::Opponent(o), Some(d)) if self.available.contains(&o) => d.opponent = o,
+            // The vintage opponent's level, else Maia's Elo.
+            (Command::Weaker, Some(d)) if d.opponent == Opponent::Vintage => {
+                d.vintage_level = d.vintage_level.saturating_sub(1).max(1);
+            }
+            (Command::Stronger, Some(d)) if d.opponent == Opponent::Vintage => {
+                let count = vintage_levels(&d.vintage).len() as u8;
+                d.vintage_level = (d.vintage_level + 1).min(count.max(1));
+            }
             (Command::Weaker, Some(d)) => d.elo = clamp_elo(d.elo.saturating_sub(100)),
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
@@ -391,6 +399,7 @@ impl Ui {
             (Command::NextVintage, Some(d)) if !self.vintages.is_empty() => {
                 let at = self.vintages.iter().position(|v| *v == d.vintage);
                 d.vintage = self.vintages[at.map_or(0, |i| (i + 1) % self.vintages.len())].clone();
+                d.vintage_level = default_vintage_level(&d.vintage);
             }
             (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
             (Command::CloseClock, _) => self.clock_mode = None,
@@ -774,6 +783,8 @@ pub struct NewGameView {
     /// A historical program, in place of the Elo: its name and what it is; empty for Maia.
     pub program: String,
     pub program_detail: String,
+    /// Its level and pace, changed with − and +; empty for a program without levels.
+    pub program_level: String,
     pub colors: Vec<Choice>,
     pub clock_label: String,
     pub time_control: String,
@@ -1141,6 +1152,13 @@ fn new_game_view(draft: &Preferences, available: &[Opponent]) -> NewGameView {
             text::vintage(&draft.vintage).1.to_string()
         } else {
             String::new()
+        },
+        program_level: match vintage_levels(&draft.vintage) {
+            levels if draft.opponent == Opponent::Vintage && !levels.is_empty() => {
+                let n = draft.vintage_level.clamp(1, levels.len() as u8);
+                text::vintage_level(n, levels[usize::from(n - 1)].pace)
+            }
+            _ => String::new(),
         },
         colors: colors
             .iter()
@@ -1618,10 +1636,19 @@ mod tests {
             panic!("new game")
         };
         assert_eq!(v.program, "‹ MicroChess 1976 ›");
+        assert_eq!(v.program_level, "Level 3 · 100 s a move");
+        ui.apply(&mut s, Command::Weaker, t);
+        ui.apply(&mut s, Command::Weaker, t);
+        ui.apply(&mut s, Command::Weaker, t);
+        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+            panic!("new game")
+        };
+        assert_eq!(v.program_level, "Level 1 · 3 s a move");
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().opponent, Opponent::Vintage);
         assert_eq!(ui.preferences().vintage, "microchess");
+        assert_eq!(ui.preferences().vintage_level, 1);
     }
 
     #[test]

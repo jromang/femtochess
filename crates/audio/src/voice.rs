@@ -139,6 +139,13 @@ pub fn end_clips(end: GameEnd) -> Vec<String> {
     }
 }
 
+/// A sentence to try a voice with: "Knight takes e5, check".
+pub fn sample() -> Vec<String> {
+    ["piece.N", "takes", "sq.e5.mid", "check"]
+        .map(String::from)
+        .to_vec()
+}
+
 /// Every clip the rules above can ask for.
 pub fn all_clip_ids() -> Vec<String> {
     let mut ids = Vec::new();

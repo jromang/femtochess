@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -98,6 +98,20 @@ export component DeviceWindow inherits Window {
     in property <string> ch-accept;
     in property <string> ch-decline;
 
+    in property <string> st-title;
+    in property <[RowData]> st-rows;
+
+    in property <string> sv-title;
+    in property <string> sv-sounds-label;
+    in property <[ChoiceData]> sv-sounds;
+    in property <string> sv-voice-label;
+    in property <[ChoiceData]> sv-languages;
+    in property <string> sv-gender-label;
+    in property <[ChoiceData]> sv-genders;
+    in property <string> sv-speak-label;
+    in property <[ChoiceData]> sv-speak;
+    in property <string> sv-try;
+
     in property <string> su-title;
     in property <string> su-turn-label;
     in property <[ChoiceData]> su-turns;
@@ -151,6 +165,14 @@ export component DeviceWindow inherits Window {
     callback start-ai();
     callback accept-challenge();
     callback decline-challenge();
+    callback open-settings();
+    callback close-settings();
+    callback settings-row(int);
+    callback set-sound(int);
+    callback set-voice-language(int);
+    callback set-voice-gender(int);
+    callback set-speak(int);
+    callback try-voice();
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -477,6 +499,25 @@ export component DeviceWindow inherits Window {
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: 72px;
+                    background: settings-touch.pressed ? Theme.surface-pressed : transparent;
+                    // Settings: three sliders.
+                    Path {
+                        width: 32px;
+                        height: 32px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
+                        stroke: Theme.text;
+                        stroke-width: 2px;
+                    }
+                    settings-touch := TouchArea {
+                        clicked => {
+                            root.open-settings();
+                        }
+                    }
                 }
                 Rectangle {
                     width: 144px;
@@ -1390,6 +1431,186 @@ export component DeviceWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if root.screen == 12: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-settings();
+                        }
+                    }
+                }
+                Text {
+                    text: root.st-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        for row[i] in root.st-rows: Rectangle {
+            height: 88px;
+            background: row-touch.pressed ? Theme.surface-pressed : transparent;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: row.label;
+                        font-size: 32px;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: row.value;
+                        font-size: 24px;
+                        color: Theme.muted;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    text: "›";
+                    font-size: 40px;
+                    color: Theme.dim;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+            row-touch := TouchArea {
+                clicked => {
+                    root.settings-row(i);
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+
+    if root.screen == 13: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.close-settings();
+                        }
+                    }
+                }
+                Text {
+                    text: root.sv-title;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.sv-try != "": Rectangle {
+                    width: 120px;
+                    background: try-touch.pressed ? Theme.surface-pressed : transparent;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.sv-try + " ▸";
+                        font-size: 24px;
+                        color: Theme.blue;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    try-touch := TouchArea {
+                        clicked => {
+                            root.try-voice();
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            spacing: 10px;
+            ChoiceRow {
+                label: root.sv-sounds-label;
+                choices: root.sv-sounds;
+                picked(i) => {
+                    root.set-sound(i);
+                }
+            }
+            ChoiceRow {
+                label: root.sv-voice-label;
+                choices: root.sv-languages;
+                picked(i) => {
+                    root.set-voice-language(i);
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                ChoiceRow {
+                    label: root.sv-gender-label;
+                    choices: root.sv-genders;
+                    picked(i) => {
+                        root.set-voice-gender(i);
+                    }
+                }
+                ChoiceRow {
+                    label: root.sv-speak-label;
+                    choices: root.sv-speak;
+                    picked(i) => {
+                        root.set-speak(i);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
         }
     }
 }

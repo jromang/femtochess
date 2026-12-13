@@ -8,7 +8,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use femtochess_retro::rom::{self, KNOWN};
+use femtochess_retro::rom::{self, KNOWN, KnownRom};
 
 /// The largest download read (a collection of MAME sets is a few hundred megabytes).
 const LARGEST: u64 = 2 << 30;
@@ -61,17 +61,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let retro = card.join("engines/retro");
     std::fs::create_dir_all(&retro)?;
+    let complete = rom::complete_sets(&found);
+    let mut sets: Vec<&KnownRom> = Vec::new();
     for known in &KNOWN {
+        if !sets.iter().any(|k| k.set == known.set) {
+            sets.push(known);
+        }
+    }
+    for known in sets {
         let path = retro.join(format!("{}.zip", known.set));
         let already = std::fs::read(&path)
             .ok()
-            .is_some_and(|zip| !rom::scan(&zip, std::slice::from_ref(known)).is_empty());
-        match found.iter().find(|(k, _)| k.set == known.set) {
+            .is_some_and(|zip| rom::load_set(&zip, known.set).is_some());
+        let files = rom::set_files(known.set).count();
+        let seen = found.iter().filter(|(k, _)| k.set == known.set).count();
+        match complete.iter().find(|(set, _)| *set == known.set) {
             _ if already => println!("{}: already on the card", known.name),
-            Some((_, bytes)) => {
-                std::fs::write(&path, rom::set_zip(known, bytes))?;
+            Some((_, zip)) => {
+                std::fs::write(&path, zip)?;
                 println!("{}: installed ({})", known.name, path.display());
             }
+            None if seen > 0 => println!("{}: {seen} of its {files} files found", known.name),
             None => println!("{}: not found", known.name),
         }
     }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "The ROMs FemtoChess knows, never the ROMs themselves: each machine's program by its MAME set, the file's name in that set, its size, CRC-32 and SHA-1 (MAME's driver) and SHA-256. The installer and crates/retro find them in the user's files by these.",
+  "comment": "The ROMs FemtoChess knows, never the ROMs themselves: each machine's program by its MAME set, the file's name in that set (a set may have several, in the order the machine reads them), its size, CRC-32 and SHA-1 (MAME's driver) and SHA-256. The installer and crates/retro find them in the user's files by these.",
   "roms": [
     {
       "set": "rebel5",
@@ -28,6 +28,24 @@
       "crc32": "89c3d9d2",
       "sha1": "77cd6f8eeb03c713249db140d2541e3264328048",
       "sha256": "0db6454d3ae2d7e8c6b43134ed3e63cb53cf05a76141544093d10539b040ad34"
+    },
+    {
+      "set": "supercon",
+      "name": "Super Constellation 1984",
+      "file": "novag_8443",
+      "size": 32768,
+      "crc32": "b853cf6e",
+      "sha1": "1a759072a5023b92c07f1fac01b7a21f7b5b45d0",
+      "sha256": "ca54965fa7d27f845338b3698ff1fab3e6f979c5fb9d166bc0f793f808cf082a"
+    },
+    {
+      "set": "supercon",
+      "name": "Super Constellation 1984",
+      "file": "novag_8442",
+      "size": 32768,
+      "crc32": "c8f82331",
+      "sha1": "f7fd039f9a3344db9749931490ded9e9e309cfbe",
+      "sha256": "e46df430cd05ddafaed88d27ff4ea661c09c47fd7fe37a9975aedb60bb7413fd"
     }
   ]
 }

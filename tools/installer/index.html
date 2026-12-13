@@ -83,6 +83,15 @@
   button.secondary { background: transparent; color: var(--blue); border: 1px solid var(--blue); }
   button:disabled { opacity: 0.5; cursor: wait; }
   code { font-size: 14px; }
+  .file { display: inline-block; font-weight: 600; padding: 12px 20px; border-radius: 10px;
+    border: 1px solid var(--blue); color: var(--blue); cursor: pointer; }
+  .file input { display: none; }
+  h3 { font-size: 17px; margin: 24px 0 4px; }
+  #rom-link { flex: 1; min-width: 12em; font: inherit; padding: 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--ground); color: var(--text); }
+  #roms-found { list-style: none; padding: 0; margin: 12px 0 0; color: var(--green); }
+  #rom-log.done { color: var(--green); }
+  #rom-log.error { color: var(--coral); }
   footer { color: var(--muted); font-size: 14px; }
   footer a, section a { color: var(--blue); }
 </style>
@@ -123,6 +132,22 @@
       comes from its own source and is checked before it is written; files already on the card
       are kept.</p>
     <ul id="items"></ul>
+    <h3>Your vintage machines (optional)</h3>
+    <p class="muted">Rebel 5.0, MM IV and MM V, Ed Schröder's programs for the Mephisto modular
+      board, need their ROM, which FemtoChess cannot give you. Choose a file or a folder you have
+      (a download, an emulator's ROMs), or paste a link to a file: a MAME set, a collection of
+      sets, even zips within zips. FemtoChess keeps only the programs it knows, checked by their
+      SHA-256, and puts them on the card with the rest.</p>
+    <div class="actions">
+      <label class="file"><input id="rom-file" type="file" accept=".zip,.bin,.rom">Choose a file…</label>
+      <label class="file"><input id="rom-folder" type="file" webkitdirectory>Choose a folder…</label>
+    </div>
+    <div class="actions">
+      <input id="rom-link" type="url" placeholder="https://… (a link to a zip)" aria-label="A link to a ROM file">
+      <button id="rom-fetch" class="secondary">Download and look</button>
+    </div>
+    <ul id="roms-found"></ul>
+    <p id="rom-log" aria-live="polite"></p>
     <div class="actions">
       <button id="to-card">Choose the SD card…</button>
       <button id="to-zip" class="secondary">Download a ZIP instead</button>
@@ -137,7 +162,8 @@
       (<a href="https://huggingface.co/UofTCSSLab/Maia3-5M">original weights</a>). Voices from
       <a href="https://github.com/jromang/rookstudio">rookstudio</a>, made with Qwen3-TTS. Opening
       names from <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, opening books from
-      <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>. Flashing by
+      <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>. FemtoChess is not affiliated with the
+      owners of the Mephisto name. Flashing by
       <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.</p>
   </footer>
 </main>

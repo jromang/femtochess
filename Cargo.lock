@@ -1516,6 +1516,7 @@ dependencies = [
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui-model",
+ "femtochess-wifi",
  "futures",
  "serialport",
  "slint",
@@ -1531,7 +1532,19 @@ version = "0.1.0"
 dependencies = [
  "femtochess-core",
  "femtochess-lichess",
+ "femtochess-platform",
+ "femtochess-wifi",
  "qrcodegen",
+ "serde_json",
+]
+
+[[package]]
+name = "femtochess-wifi"
+version = "0.1.0"
+dependencies = [
+ "femtochess-platform",
+ "getrandom 0.4.4",
+ "serde",
  "serde_json",
 ]
 

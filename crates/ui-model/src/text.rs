@@ -29,6 +29,45 @@ pub const OPENING_BOOK: &str = "Opening book";
 pub const NO_BOOK: &str = "No book";
 pub const NOT_FOR_MAIA: &str = "not used by Maia";
 pub const NO_BOOKS_ON_CARD: &str = "None on the card";
+pub const WIFI: &str = "Wi-Fi";
+pub const CHECKING_WIFI: &str = "Looking for your network…";
+pub const NOT_SET_UP: &str = "Not set up";
+pub const NO_NETWORK_IN_RANGE: &str = "No network in range";
+pub const SETTING_UP: &str = "Setting up…";
+pub const ON_IT: &str = "connected";
+pub const CONNECTING: &str = "Connecting…";
+pub const OFFLINE: &str = "Offline";
+pub const NONE_IN_RANGE: &str = "None of your networks is in range.";
+pub const WIFI_WHY: &str = "Set up Wi-Fi with your phone, to play on Lichess without it.";
+pub const SET_UP_A_NETWORK: &str = "Set up a network";
+pub const ANOTHER_NETWORK: &str = "Another network";
+pub const FORGET: &str = "Forget";
+pub const SCAN_WITH_PHONE: &str = "Scan with your phone";
+pub const SCAN_WIFI_HINT: &str = "It joins the board's network, then a page opens to choose yours.";
+pub const ON_YOUR_PHONE: &str = "On your phone";
+pub const CHOOSE_ON_PHONE: &str = "Choose your network on the page, and type its password.";
+pub const TRY_AGAIN_ON_PHONE: &str = "Try again on your phone.";
+pub const WRONG_PASSWORD: &str = "wrong password";
+pub const NOT_IN_RANGE: &str = "not in range";
+pub const NO_ADDRESS: &str = "no address from the network";
+
+pub fn connecting_to(ssid: &str) -> String {
+    format!("Connecting to {ssid}…")
+}
+
+pub fn could_not_join(ssid: &str, why: &str) -> String {
+    format!("Could not join “{ssid}”: {why}.")
+}
+
+/// The board's own network, under the QR code.
+pub fn own_network(network: &str, password: &str) -> String {
+    format!("{network} · password {password}")
+}
+
+/// For a phone whose page did not open by itself.
+pub fn page_address(address: &str) -> String {
+    format!("No page? Open {address}")
+}
 pub const START: &str = "Start";
 pub const SET_UP_POSITION: &str = "Set up a position";
 pub const TO_MOVE_LABEL: &str = "To move";

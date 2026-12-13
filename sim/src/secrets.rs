@@ -8,6 +8,9 @@ use std::path::PathBuf;
 
 use femtochess_platform::Secrets;
 
+/// Several services (Lichess, Wi-Fi) share the file: one rewrites it at a time.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[derive(Debug)]
 pub struct FileSecrets {
     path: PathBuf,
@@ -56,12 +59,14 @@ impl Secrets for FileSecrets {
     }
 
     fn set(&mut self, key: &str, value: &str) -> io::Result<()> {
+        let _held = WRITING.lock();
         let mut table = self.load();
         table.insert(key.to_string(), toml::Value::String(value.to_string()));
         self.store(&table)
     }
 
     fn remove(&mut self, key: &str) -> io::Result<()> {
+        let _held = WRITING.lock();
         let mut table = self.load();
         if table.remove(key).is_some() {
             self.store(&table)?;

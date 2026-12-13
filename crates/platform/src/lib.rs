@@ -121,6 +121,52 @@ pub trait BleUart {
     fn notify(&mut self, data: &[u8]);
 }
 
+/// A Wi-Fi network a scan found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WifiNetwork {
+    pub ssid: String,
+    /// Signal strength, 0 to 100.
+    pub signal: u8,
+    /// A password is needed.
+    pub secure: bool,
+}
+
+/// Why joining a network failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WifiFailure {
+    WrongPassword,
+    /// No network of that name in range.
+    NotFound,
+    /// Joined, but no address came (DHCP).
+    NoAddress,
+    /// Anything else, in English.
+    Other(String),
+}
+
+/// The board's Wi-Fi radio: the C6 module through ESP-Hosted on the CoreP4X. It can join a
+/// network and, at the same time, be an access point that a phone joins to set it up. Calls
+/// may block: they run on the network's thread, never the screen's.
+pub trait Wifi: Send {
+    /// The networks in range, strongest first.
+    fn scan(&mut self) -> std::io::Result<Vec<WifiNetwork>>;
+
+    /// Joins `ssid`, leaving any other network: the board's address there, or why not.
+    fn connect(&mut self, ssid: &str, password: &str) -> Result<std::net::IpAddr, WifiFailure>;
+
+    /// Leaves the network.
+    fn disconnect(&mut self);
+
+    /// Opens the board's own network (WPA2, `password` of 8 characters or more), alongside
+    /// the joined one if any: the board's address on it.
+    fn start_access_point(
+        &mut self,
+        ssid: &str,
+        password: &str,
+    ) -> std::io::Result<std::net::IpAddr>;
+
+    fn stop_access_point(&mut self);
+}
+
 /// An HTTP method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {

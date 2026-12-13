@@ -14,6 +14,7 @@ mod render;
 mod secrets;
 mod speaker;
 mod storage;
+mod wifi;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -56,6 +57,8 @@ use ui::*;
 
 /// How often the session is fed and the screen redrawn.
 const TICK: Duration = Duration::from_millis(50);
+/// The Wi-Fi set-up page's port on the PC (the board uses 80; Lichess's sign-in has 8645).
+const WIFI_PORT: u16 = 8646;
 /// The provisional engine answers at once; make it look like it thinks.
 const MIN_THINKING: Duration = Duration::from_millis(800);
 
@@ -95,6 +98,8 @@ struct App {
     shown: Option<View>,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Service,
+    /// Wi-Fi, off the screen's thread.
+    wifi: femtochess_wifi::service::Service,
 }
 
 impl App {
@@ -230,6 +235,9 @@ impl App {
         for request in applied.online {
             self.lichess.send(request);
         }
+        for request in applied.wifi {
+            self.wifi.send(request);
+        }
         if applied.preferences_changed {
             self.apply_preferences();
             // The scripted demos leave the card as they found it.
@@ -317,6 +325,9 @@ impl App {
             }
         }
         self.serve_phone();
+        while let Some(state) = self.wifi.poll() {
+            self.ui.on_wifi(state);
+        }
         while let Some(event) = self.lichess.poll() {
             let now = self.now();
             let applied = self.ui.on_lichess(&mut self.session, event, now);
@@ -822,6 +833,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Box::new(secrets::FileSecrets::new()),
             femtochess_lichess::signin::PORT,
         ),
+        // The scripted runs remember no network on the PC, and take any free port.
+        wifi: femtochess_wifi::service::Service::start(
+            Box::new(wifi::SimWifi),
+            if scripted {
+                Box::new(wifi::MemorySecrets::default())
+            } else {
+                Box::new(secrets::FileSecrets::new())
+            },
+            if scripted { 0 } else { WIFI_PORT },
+        ),
     }));
     // Opens the voice of the preferences (or of --voice).
     app.borrow_mut().apply_preferences();
@@ -872,6 +893,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_settings(on(Command::OpenSettings));
     device.on_close_settings(on(Command::CloseSettings));
     device.on_try_voice(on(Command::TryVoice));
+    {
+        // A Wi-Fi button does what its view says.
+        let app = app.clone();
+        device.on_wifi_action(move |i| {
+            let command = match &app.borrow().shown {
+                Some(View::Wifi(v)) => usize::try_from(i)
+                    .ok()
+                    .and_then(|i| v.actions.get(i))
+                    .map(|a| a.command),
+                _ => None,
+            };
+            if let Some(command) = command {
+                app.borrow_mut().command(command);
+            }
+        });
+    }
     {
         let app = app.clone();
         device.on_books_page(move |i| {
@@ -1041,7 +1078,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let (Some(demo), Some(eboard)) = (
                 demo.as_mut(),
                 eboard_weak.as_ref().and_then(|w| w.upgrade()),
-            ) && !demo.advance(&app.session, app.now(), &device, &eboard)
+            ) && !demo.advance(&app.session, &app.ui, app.now(), &device, &eboard)
             {
                 let _ = slint::quit_event_loop();
             }

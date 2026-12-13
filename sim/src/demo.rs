@@ -11,6 +11,8 @@ use femtochess_core::shakmaty::{Board, Square};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
 use slint::ComponentHandle;
 
+use femtochess_ui_model::{Ui, WifiState};
+
 use crate::links::lock;
 use crate::{DeviceWindow, EboardWindow};
 
@@ -36,6 +38,7 @@ impl Demo {
     pub fn advance(
         &mut self,
         session: &Session,
+        ui: &Ui,
         now: Duration,
         device: &DeviceWindow,
         eboard: &EboardWindow,
@@ -212,9 +215,61 @@ impl Demo {
             }
             16 if waited > Duration::from_millis(500) => {
                 self.save(device, "15-book-from-the-board");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_open_new_game();
+                    d.invoke_open_settings();
+                });
                 true
             }
-            17 if waited > Duration::from_millis(300) => {
+            // Wi-Fi, from the settings' fourth row.
+            17 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(3));
+                true
+            }
+            18 if device.get_screen() == 16 && waited > Duration::from_millis(300) => {
+                self.save(device, "16-wifi");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_wifi_action(0));
+                true
+            }
+            // The board's network is open: a phone opens the page and tries a short password.
+            19 if matches!(ui.wifi(), WifiState::SettingUp(s) if !s.phone)
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "17-wifi-scan");
+                if let WifiState::SettingUp(setup) = ui.wifi() {
+                    let (address, dir) = (setup.address.clone(), self.dir.clone());
+                    std::thread::spawn(move || {
+                        if let Some(page) = phone(&address, "GET", "") {
+                            let _ = std::fs::write(dir.join("wifi-page.html"), page);
+                        }
+                        phone(&address, "POST", "ssid=Home&password=short");
+                    });
+                }
+                true
+            }
+            20 if matches!(ui.wifi(), WifiState::SettingUp(s) if s.failed.is_some())
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "18-wifi-try-again");
+                if let WifiState::SettingUp(setup) = ui.wifi() {
+                    let address = setup.address.clone();
+                    std::thread::spawn(move || {
+                        phone(&address, "POST", "ssid=Home&password=long+enough");
+                    });
+                }
+                true
+            }
+            21 if matches!(ui.wifi(), WifiState::Connected { .. })
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "19-wifi-connected");
+                true
+            }
+            22 if waited > Duration::from_millis(300) => {
                 self.step = usize::MAX;
                 return false;
             }
@@ -265,4 +320,21 @@ pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str
         Ok(()) => println!("saved {}", path.display()),
         Err(e) => eprintln!("could not save {}: {e}", path.display()),
     }
+}
+
+/// What a phone on the board's network sends: the page, or the form; the page in reply.
+fn phone(address: &str, method: &str, form: &str) -> Option<String> {
+    use std::io::{Read, Write};
+    let host = address.trim_start_matches("http://").trim_end_matches('/');
+    let mut stream = std::net::TcpStream::connect(host).ok()?;
+    let path = if method == "POST" { "/join" } else { "/" };
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{form}",
+        form.len()
+    )
+    .ok()?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response).ok()?;
+    Some(response.split_once("\r\n\r\n")?.1.to_string())
 }

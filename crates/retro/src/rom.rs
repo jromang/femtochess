@@ -1870,7 +1870,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "enterp",
-        name: "Enterprise \"S\" 1984",
+        name: "Enterprise S 1984",
         file: "1984nc208_newcrest_hd6301v1c42p",
         size: 4096,
         crc32: 0xb9cc_7da7,
@@ -3206,7 +3206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "galileo",
-        name: "Galileo (v1.4) 1988",
+        name: "Galileo 1988",
         file: "sw6.1_osa1.4_510.u9",
         size: 32768,
         crc32: 0xe396_76b2,
@@ -3358,7 +3358,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "leonardo",
-        name: "Leonardo (v1.4) 1986",
+        name: "Leonardo 1.4 1986",
         file: "sw6.1_osa1.4_510.u9",
         size: 32768,
         crc32: 0xe396_76b2,
@@ -3366,7 +3366,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "leonardoa",
-        name: "Leonardo (v1.2) 1986",
+        name: "Leonardo 1.2 1986",
         file: "sx6_617l_osa1.2.u9",
         size: 32768,
         crc32: 0x4620_f827,
@@ -3374,7 +3374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "leonardob",
-        name: "Leonardo (v1.0) 1986",
+        name: "Leonardo 1.0 1986",
         file: "sw6-830b.u9",
         size: 32768,
         crc32: 0xdc89_2c1b,
@@ -4198,7 +4198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nprimo",
-        name: "Primo (Novag) 1987",
+        name: "Primo 1987",
         file: "novag_871_31y0c34p.u1",
         size: 16384,
         crc32: 0xad69_2d2e,
@@ -4214,7 +4214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsnova",
-        name: "Super Nova (Novag, set 1) 1990",
+        name: "Super Nova 1990",
         file: "n_530.u5",
         size: 32768,
         crc32: 0x727a_0ada,
@@ -4222,7 +4222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsnovaa",
-        name: "Super Nova (Novag, set 2) 1990",
+        name: "Super Nova (2) 1990",
         file: "n_319.u5",
         size: 32768,
         crc32: 0x7ad4_cbde,
@@ -4230,7 +4230,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvip",
-        name: "Super VIP (v3.7) 1989",
+        name: "Super VIP 3.7 1989",
         file: "novag_895_31y0rk75f",
         size: 16384,
         crc32: 0x11a3_894e,
@@ -4238,7 +4238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvip",
-        name: "Super VIP (v3.7) 1989",
+        name: "Super VIP 3.7 1989",
         file: "yellow",
         size: 32768,
         crc32: 0x278e_98f0,
@@ -4246,7 +4246,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipa",
-        name: "Super VIP (v3.6) 1989",
+        name: "Super VIP 3.6 1989",
         file: "novag_895_31y0rk75f",
         size: 16384,
         crc32: 0x11a3_894e,
@@ -4254,7 +4254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipa",
-        name: "Super VIP (v3.6) 1989",
+        name: "Super VIP 3.6 1989",
         file: "v_117",
         size: 32768,
         crc32: 0x2a60_a474,
@@ -4262,7 +4262,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipb",
-        name: "Super VIP (v1.03) 1989",
+        name: "Super VIP 1.03 1989",
         file: "novag_895_31y0rk75f",
         size: 16384,
         crc32: 0x11a3_894e,
@@ -4270,7 +4270,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipb",
-        name: "Super VIP (v1.03) 1989",
+        name: "Super VIP 1.03 1989",
         file: "sv_111",
         size: 32768,
         crc32: 0x4be9_a23f,
@@ -4278,7 +4278,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipc",
-        name: "Super VIP (v1.01) 1989",
+        name: "Super VIP 1.01 1989",
         file: "novag_895_31y0rk75f",
         size: 16384,
         crc32: 0x11a3_894e,
@@ -4286,7 +4286,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nsvipc",
-        name: "Super VIP (v1.01) 1989",
+        name: "Super VIP 1.01 1989",
         file: "s_vip_920",
         size: 32768,
         crc32: 0x6f61_b1e1,
@@ -4294,7 +4294,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nvip",
-        name: "VIP (Novag) 1987",
+        name: "VIP 1987",
         file: "novag_872_31y0c81f",
         size: 16384,
         crc32: 0x45f6_d397,
@@ -4462,7 +4462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "renaissa",
-        name: "Renaissance (set 1) 1989",
+        name: "Renaissance 1989",
         file: "sw7_518d_u3.u3",
         size: 32768,
         crc32: 0x21d2_405f,
@@ -4470,7 +4470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "renaissaa",
-        name: "Renaissance (set 2) 1989",
+        name: "Renaissance (2) 1989",
         file: "sx7_518c.u3",
         size: 32768,
         crc32: 0xc909_ff4d,
@@ -4478,7 +4478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "renaissab",
-        name: "Renaissance (set 3) 1989",
+        name: "Renaissance (3) 1989",
         file: "sx7_518b.u3",
         size: 32768,
         crc32: 0xa0c3_ffe8,
@@ -4822,7 +4822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "scprof",
-        name: "Sphinx Chess Professor 1989",
+        name: "Chess Professor 1989",
         file: "1988_107_newcrest_hd6301y0j76p",
         size: 16384,
         crc32: 0x6814_56c7,
@@ -4846,7 +4846,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "senterp",
-        name: "Super Enterprise (model 210) 1986",
+        name: "Super Enterprise 1986",
         file: "1985_210_newcrest_hd6301y0a14p",
         size: 16384,
         crc32: 0x8717_19c8,
@@ -4854,7 +4854,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "senterpc",
-        name: "Super Enterprise (model 210.C) 1986",
+        name: "Super Enterprise 210.C 1986",
         file: "1986_210c_cxg_systems_hd6301y0b27p",
         size: 16384,
         crc32: 0x5bb6_7dd6,
@@ -5446,7 +5446,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "t1850",
-        name: "1850 Deluxe Table Chess (model 60-2199) 1986",
+        name: "1850 Table Chess 1986",
         file: "1985_sx4a_scisys_6301y0a13p.u1",
         size: 16384,
         crc32: 0x6ba2_7399,
@@ -5694,7 +5694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "y301xl",
-        name: "301 XL (Yeno) 1988",
+        name: "301 XL 1988",
         file: "yeno_301_xl_hd63b01x0c70p",
         size: 4096,
         crc32: 0x6da5_ee23,
@@ -5702,7 +5702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "y416xl",
-        name: "416 XL (Yeno) 1989",
+        name: "416 XL 1989",
         file: "yeno_ic-890529_hd6301y0k79p.u1",
         size: 16384,
         crc32: 0x85b4_368d,

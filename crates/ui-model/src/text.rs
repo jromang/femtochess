@@ -1006,6 +1006,142 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Kishon Chesster 2.3 1991",
             "The German Kishon Chesster (Fidelity), version 2.3, from your ROM",
         ),
+        "compan2" => (
+            "Chess Companion II 1983",
+            "Kaare Danielsen's LogiChess for the SciSys Chess Companion II, from your ROM",
+        ),
+        "expchess" => (
+            "Explorer Chess 1983",
+            "Kaare Danielsen's LogiChess for the SciSys Explorer Chess, from your ROM",
+        ),
+        "turbo16k" => (
+            "Turbo 16K 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbo 16K, from your ROM",
+        ),
+        "t1850" => (
+            "1850 Table Chess 1986",
+            "Julio Kaplan and Craig Barnes's 16-level program for Tandy's 1850 Deluxe Table Chess, made by SciSys, from your ROM",
+        ),
+        "leonardob" => (
+            "Leonardo 1.0 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo (version 1.0), from your ROM",
+        ),
+        "leonardoa" => (
+            "Leonardo 1.2 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo (version 1.2), from your ROM",
+        ),
+        "leonardo" => (
+            "Leonardo 1.4 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo, from your ROM",
+        ),
+        "turbos24k" => (
+            "Turbo S-24K 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbo S-24K, from your ROM",
+        ),
+        "galileo" => (
+            "Galileo 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Galileo, from your ROM",
+        ),
+        "conquist" => (
+            "Conquistador 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Conquistador, from your ROM",
+        ),
+        "renaissa" => (
+            "Renaissance 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, from your ROM",
+        ),
+        "renaissaa" => (
+            "Renaissance (2) 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, second ROM, from your ROM",
+        ),
+        "renaissab" => (
+            "Renaissance (3) 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, third ROM, from your ROM",
+        ),
+        "constjr" => (
+            "Constellation Junior 1985",
+            "David Kittinger's program for the Novag Constellation Junior, from your ROM",
+        ),
+        "nvip" => (
+            "VIP 1987",
+            "David Kittinger's program for the Novag VIP, a keypad machine, from your ROM",
+        ),
+        "nprimo" => (
+            "Primo 1987",
+            "David Kittinger's program for the Novag Primo, from your ROM",
+        ),
+        "accord" => (
+            "Accord 1987",
+            "David Kittinger's program for the Novag Accord, from your ROM",
+        ),
+        "supremo" => (
+            "Supremo 1988",
+            "David Kittinger's program for the Novag Supremo, from your ROM",
+        ),
+        "nsvipc" => (
+            "Super VIP 1.01 1989",
+            "David Kittinger's program for the Novag Super VIP (version 1.01), from your ROM",
+        ),
+        "nsvipb" => (
+            "Super VIP 1.03 1989",
+            "David Kittinger's program for the Novag Super VIP (version 1.03), from your ROM",
+        ),
+        "nsvipa" => (
+            "Super VIP 3.6 1989",
+            "David Kittinger's program for the Novag Super VIP (version 3.6), from your ROM",
+        ),
+        "nsvip" => (
+            "Super VIP 3.7 1989",
+            "David Kittinger's program for the Novag Super VIP, from your ROM",
+        ),
+        "mentor16" => (
+            "Mentor 16 1989",
+            "David Kittinger's program for the Novag Mentor 16, from your ROM",
+        ),
+        "beluga" => (
+            "Beluga 1990",
+            "David Kittinger's program for the Novag Beluga, from your ROM",
+        ),
+        "nsnova" => (
+            "Super Nova 1990",
+            "David Kittinger's program for the Novag Super Nova, from your ROM",
+        ),
+        "nsnovaa" => (
+            "Super Nova (2) 1990",
+            "David Kittinger's program for the Novag Super Nova, second ROM, from your ROM",
+        ),
+        "enterp" => (
+            "Enterprise S 1984",
+            "Kaare Danielsen's LogiChess for the CXG Enterprise \"S\" by Newcrest, from your ROM",
+        ),
+        "senterp" => (
+            "Super Enterprise 1986",
+            "Kaare Danielsen's program for CXG's Super Enterprise (model 210), from your ROM",
+        ),
+        "senterpc" => (
+            "Super Enterprise 210.C 1986",
+            "Kaare Danielsen's program for CXG's Super Enterprise (model 210.C), from your ROM",
+        ),
+        "scprof" => (
+            "Chess Professor 1989",
+            "Frans Morsch's program for CXG's Sphinx Chess Professor, from your ROM",
+        ),
+        "y301xl" => (
+            "301 XL 1988",
+            "Intelligent Chess Software's program for the Yeno 301 XL, from your ROM",
+        ),
+        "y416xl" => (
+            "416 XL 1989",
+            "Frans Morsch's program for the Yeno 416 XL, from your ROM",
+        ),
+        "europa" => (
+            "Europa 1988",
+            "Frans Morsch's single-chip program for the Mephisto Europa, from your ROM",
+        ),
+        "triomphe" => (
+            "Triomphe 1985",
+            "Intelligent Chess Software's program for the Chess King Triomphe, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

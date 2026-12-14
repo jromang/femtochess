@@ -44,6 +44,8 @@ pub struct Limits {
     pub nodes: Option<u64>,
     /// Both clocks, for an engine that manages its time.
     pub clock: Option<Clock>,
+    /// Search until stopped (an analysis).
+    pub infinite: bool,
     /// Set from outside to stop the search early.
     pub stop: StopFlag,
 }
@@ -64,6 +66,20 @@ pub enum Score {
     Centipawns(i32),
     /// Mate in this many moves (negative: being mated).
     Mate(i32),
+}
+
+/// One line of an analysis: its score and its moves from the analysed position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub score: Option<Score>,
+    pub moves: Vec<Move>,
+}
+
+/// What an analysis sees so far: its depth and its best lines, the best first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Analysis {
+    pub depth: u32,
+    pub lines: Vec<Line>,
 }
 
 /// The result of a search.
@@ -88,6 +104,28 @@ pub trait Engine: Send {
     /// Searches `position`; `history` holds the game's positions, oldest first, the current one
     /// last (human-like engines need it). Returns `None` when there is no legal move.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
+
+    /// Analyses `position` within `limits` (until stopped if they are infinite), telling
+    /// `report` what it sees as it goes deeper, its `lines` best lines. By default, one search,
+    /// reported once.
+    fn analyze(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        _lines: usize,
+        report: &mut dyn FnMut(Analysis),
+    ) -> Option<SearchResult> {
+        let result = self.go(position, history, limits)?;
+        report(Analysis {
+            depth: 0,
+            lines: vec![Line {
+                score: result.score,
+                moves: std::iter::once(result.best).chain(result.ponder).collect(),
+            }],
+        });
+        Some(result)
+    }
 }
 
 impl<E: Engine + ?Sized> Engine for Box<E> {
@@ -105,5 +143,16 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         (**self).go(position, history, limits)
+    }
+
+    fn analyze(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        lines: usize,
+        report: &mut dyn FnMut(Analysis),
+    ) -> Option<SearchResult> {
+        (**self).analyze(position, history, limits, lines, report)
     }
 }

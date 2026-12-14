@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::books::Books;
-use femtochess_core::commands::{self, BoardCommand};
+use femtochess_core::commands::{self, BoardCommand, Mode};
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
@@ -22,6 +22,7 @@ use femtochess_core::shakmaty::{
     Bitboard, Board, CastlingMode, Chess, Color, File, FromSetup, Move, Piece, Position,
     PositionError, Rank, Role, Setup, Square,
 };
+use femtochess_engines::Analysis;
 use femtochess_lichess::board::{AiChallenge, Seek};
 
 pub mod text;
@@ -116,6 +117,15 @@ pub enum Command {
     WifiForget,
     /// Says a sample move with the voice chosen.
     TryVoice,
+    /// Gaia's move for the player, on their turn.
+    Hint,
+    /// Against the engine, or Gaia watching.
+    SetMode(Mode),
+    /// The settings' row: the next mode.
+    NextMode,
+    /// Observing: Gaia's analysis, on request.
+    ShowAnalysis,
+    CloseAnalysis,
 }
 
 pub use femtochess_lichess::service::{
@@ -138,6 +148,9 @@ pub use wifi::WifiView;
 
 mod settings;
 use settings::SettingsScreen;
+
+mod analysis;
+pub use analysis::{AnalysisLine, AnalysisView};
 pub use settings::{
     SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
 };
@@ -241,6 +254,12 @@ pub struct Ui {
     wifi: WifiState,
     available: Vec<Opponent>,
     rng: u64,
+    /// Gaia's latest news, with the id of its analysis.
+    analysis: Option<(u64, Analysis)>,
+    /// The hint, with the id it was asked with.
+    hint: Option<(u64, String)>,
+    /// Observing: the analysis asked for is on screen.
+    show_analysis: bool,
 }
 
 impl Ui {
@@ -272,6 +291,9 @@ impl Ui {
             wifi: WifiState::default(),
             available,
             rng: seed | 1,
+            analysis: None,
+            hint: None,
+            show_analysis: false,
         }
     }
 
@@ -312,6 +334,7 @@ impl Ui {
     ) -> Applied {
         let mut applied = Applied::default();
         let before = self.prefs.clone();
+        let mut mode_effects = Vec::new();
         let notice = match command {
             BoardCommand::Book(index) => {
                 let Some(book) = self.books.get(index) else {
@@ -351,7 +374,11 @@ impl Ui {
                 }
                 text::engine_chosen(&self.opponent_name(&self.prefs))
             }
-            BoardCommand::Mode(mode) => text::mode_chosen(mode),
+            BoardCommand::Mode(mode) => {
+                let (notice, effects) = self.choose_mode(session, mode, now);
+                mode_effects = effects;
+                notice
+            }
             BoardCommand::Time(cadence) => {
                 self.prefs.cadence = cadence;
                 session.set_cadence(cadence);
@@ -387,7 +414,69 @@ impl Ui {
         if unplayed && plays(&self.prefs) != plays(&before) {
             applied.effects = session.new_game(session.human(), now);
         }
+        applied.effects.splice(0..0, mode_effects);
         applied
+    }
+
+    /// The modes this board offers: against the engine always, Gaia watching with its network.
+    fn modes(&self) -> Vec<Mode> {
+        let mut modes = vec![Mode::Normal];
+        if self.available.contains(&Opponent::Strong) {
+            modes.extend([Mode::Analysis, Mode::Kibitz, Mode::Observe, Mode::Ponder]);
+        }
+        modes
+    }
+
+    /// Changes the mode, for the game on the board too: its notice and the session's effects.
+    fn choose_mode(
+        &mut self,
+        session: &mut Session,
+        mode: Mode,
+        now: Duration,
+    ) -> (String, Vec<Effect>) {
+        if !self.modes().contains(&mode) {
+            let notice = if mode.watching() {
+                text::needs_gaia(mode)
+            } else {
+                text::mode_unavailable(mode)
+            };
+            return (notice, Vec::new());
+        }
+        self.prefs.mode = mode;
+        self.show_analysis = false;
+        (text::mode_chosen(mode), session.set_mode(mode, now))
+    }
+
+    /// Gaia's news of the analysis `id`: kept while it is the session's.
+    pub fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
+        if id != 0 && id == session.analysis_id() {
+            self.analysis = Some((id, analysis));
+        }
+    }
+
+    /// The hint asked with `id`: kept while it is the session's.
+    pub fn on_hint(&mut self, session: &Session, id: u64, best: Move) {
+        let position = session.game().current();
+        if id != 0 && id == session.hint_id() && position.is_legal(best) {
+            let san = SanPlus::from_move(position.clone(), best).to_string();
+            self.hint = Some((id, figurine(&san, position.turn())));
+        }
+    }
+
+    /// Gaia's latest news, if they are of the position on the board.
+    fn current_analysis(&self, session: &Session) -> Option<&Analysis> {
+        self.analysis
+            .as_ref()
+            .filter(|(id, _)| *id == session.analysis_id())
+            .map(|(_, a)| a)
+    }
+
+    /// The hint, while it is of the position on the board.
+    fn current_hint(&self, session: &Session) -> Option<&str> {
+        self.hint
+            .as_ref()
+            .filter(|(id, _)| *id != 0 && *id == session.hint_id())
+            .map(|(_, h)| h.as_str())
     }
 
     /// The engines the board picks from, black queen on a6 … h6: Maia, Gaia, then the historical
@@ -529,6 +618,27 @@ impl Ui {
                     self.clock_mode = None;
                 }
             }
+            (Command::Hint, _) => {
+                if self.available.contains(&Opponent::Strong) {
+                    applied.effects = session.hint();
+                }
+            }
+            (Command::SetMode(mode), _) => {
+                let (notice, effects) = self.choose_mode(session, mode, now);
+                self.notice = Some((notice, now));
+                applied.preferences_changed = true;
+                applied.effects = effects;
+            }
+            (Command::NextMode, _) => {
+                let modes = self.modes();
+                let at = modes.iter().position(|&m| m == self.prefs.mode);
+                let next = modes[at.map_or(0, |i| (i + 1) % modes.len())];
+                let (_, effects) = self.choose_mode(session, next, now);
+                applied.preferences_changed = true;
+                applied.effects = effects;
+            }
+            (Command::ShowAnalysis, _) => self.show_analysis = session.watching(),
+            (Command::CloseAnalysis, _) => self.show_analysis = false,
             (Command::ToggleHumanTime, _) => {
                 self.prefs.human_time = !self.prefs.human_time;
                 applied.preferences_changed = true;
@@ -872,6 +982,8 @@ pub enum View {
     Wifi(WifiView),
     Clock(ClockView),
     PhoneApp(PhoneView),
+    /// Gaia's analysis: in analysis mode, or asked for while it observes.
+    Analysis(AnalysisView),
     NewGame(NewGameView),
     Setup(SetupView),
     Game(GameView),
@@ -1152,6 +1264,21 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(corrections) = session.corrections() {
         return View::FixBoard(fix_view(session, corrections));
     }
+    if session.watching()
+        && session.phase() == Phase::HumanToMove
+        && (session.mode() == Mode::Analysis || ui.show_analysis)
+    {
+        let actions = if ui.show_analysis && session.mode() != Mode::Analysis {
+            vec![Action::new(text::CLOSE, Command::CloseAnalysis)]
+        } else {
+            watch_actions(session.mode())
+        };
+        return View::Analysis(analysis::analysis_view(
+            session.game().current(),
+            ui.current_analysis(session),
+            actions,
+        ));
+    }
     let online = ui.online_game(session);
     let opponent = online.map_or(opponent, |g| g.opponent());
     match session.phase() {
@@ -1164,6 +1291,20 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         )),
         _ => View::Game(game_view(session, ui, opponent, now)),
     }
+}
+
+/// The buttons while Gaia watches: observing, its analysis on request; back to playing.
+fn watch_actions(mode: Mode) -> Vec<Action> {
+    let mut actions = vec![
+        Action::new(text::UNDO, Command::Undo),
+        Action::new(text::NEW_GAME, Command::OpenNewGame),
+        Action::new(text::PLAY, Command::SetMode(Mode::Normal)),
+    ];
+    if mode == Mode::Observe {
+        actions.insert(0, Action::new(text::ANALYSIS, Command::ShowAnalysis));
+        actions.remove(2);
+    }
+    actions
 }
 
 fn phone_view(session: &Session, lights: &[Square]) -> PhoneView {
@@ -1344,7 +1485,15 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     let human = session.human();
     let clock = session.clock();
     let game = session.game();
+    let watched = ui.current_analysis(session);
+    let ponder_best = (session.mode() == Mode::Ponder && session.watching())
+        .then(|| watched.and_then(|a| analysis::best(game.current(), a)))
+        .flatten();
     let (caption, headline) = match (game.last_san(), game.last_move_number()) {
+        _ if ponder_best.is_some() => (
+            text::BEST_MOVE.to_string(),
+            ponder_best.clone().map(|(san, _)| san).unwrap_or_default(),
+        ),
         (Some(san), Some(number)) => {
             let mover = !game.current().turn();
             let who = if mover == human { text::YOU } else { opponent };
@@ -1389,6 +1538,16 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             (Some(notice), _) => notice.to_string(),
             (None, Some(note)) => text::note(note),
             (None, None) if session.phase() == Phase::EngineThinking => text::thinking(opponent),
+            // Gaia kibitzing: its evaluation and depth.
+            (None, None) if session.watching() && session.mode() != Mode::Observe => {
+                match watched {
+                    Some(a) if !a.lines.is_empty() => analysis::kibitz(game.current(), a),
+                    _ => analysis::engine_line(None),
+                }
+            }
+            (None, None) if ui.current_hint(session).is_some() => {
+                text::hint(ui.current_hint(session).unwrap_or_default())
+            }
             (None, None) => ui
                 .opening(session)
                 .map(|o| o.name.clone())
@@ -1439,6 +1598,14 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
         Some(_) => vec![
             Action::new(text::LICHESS, Command::OpenLichess),
             Action::new(text::NEW_GAME, Command::OpenNewGame),
+        ],
+        None if session.watching() => watch_actions(session.mode()),
+        // A hint from Gaia, never online.
+        None if ui.available.contains(&Opponent::Strong) && !over => vec![
+            Action::new(text::HINT, Command::Hint),
+            Action::new(text::UNDO, Command::Undo),
+            Action::new(text::NEW_GAME, Command::OpenNewGame),
+            Action::new(text::SET_UP, Command::OpenSetup),
         ],
         None => vec![
             Action::new(text::UNDO, Command::Undo),
@@ -1807,9 +1974,12 @@ mod tests {
         let t = Duration::from_secs;
         let (mut s, _) = started(Color::White);
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(1));
+        let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::PgnReplay), t(1));
         assert!(!applied.preferences_changed);
-        assert_eq!(ui.notice(t(2)), Some("Analysis: not available yet"));
+        assert_eq!(ui.notice(t(2)), Some("PGN replay: not available yet"));
+        // Gaia's modes, without its network.
+        ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(1));
+        assert_eq!(ui.notice(t(2)), Some("Analysis: needs Gaia's network"));
         ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Normal), t(1));
         assert_eq!(ui.notice(t(2)), Some("Mode: Normal"));
         let applied = ui.on_board_command(&mut s, BoardCommand::PowerOff, t(1));

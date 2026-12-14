@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use femtochess_engines::{Engine, Limits, StopFlag};
+use femtochess_engines::{Analysis, Engine, Limits, StopFlag};
 use femtochess_gaia::{Gaia, NETWORK};
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
@@ -88,4 +88,55 @@ fn gaia_plays_finds_mates_and_stops() {
     assert!(position.is_legal(m));
     assert!(took < Duration::from_secs(2), "stopped after {took:?}");
     eprintln!("stopped after {took:?}");
+
+    // An analysis until stopped: its three best lines, deeper and deeper. Stopped once depth 6
+    // is reached (a minute at most, should it never be).
+    let start = Chess::default();
+    let stop = StopFlag::default();
+    let limits = Limits {
+        infinite: true,
+        stop: stop.clone(),
+        ..Limits::default()
+    };
+    let guard = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let begun = Instant::now();
+            while !stop.is_stopped() && begun.elapsed() < Duration::from_secs(60) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            stop.stop();
+        })
+    };
+    let mut seen: Vec<Analysis> = Vec::new();
+    gaia.analyze(&start, std::slice::from_ref(&start), &limits, 3, &mut |a| {
+        if a.depth >= 6 && a.lines.len() == 3 {
+            stop.stop();
+        }
+        seen.push(a)
+    });
+    guard.join().expect("the guard");
+    let last = seen.last().expect("news of the analysis");
+    assert!(last.depth >= 6, "depth {}", last.depth);
+    assert_eq!(last.lines.len(), 3);
+    let firsts: Vec<_> = last.lines.iter().map(|l| l.moves[0]).collect();
+    assert!(firsts[0] != firsts[1] && firsts[1] != firsts[2]);
+    assert!(
+        last.lines
+            .iter()
+            .all(|l| l.score.is_some() && start.is_legal(l.moves[0]))
+    );
+    assert!(seen.windows(2).all(|w| w[0].depth <= w[1].depth));
+    eprintln!(
+        "analysis: depth {}, {} reports, best {}",
+        last.depth,
+        seen.len(),
+        UciMove::from_standard(firsts[0])
+    );
+    // Back to playing, one line, its lines no longer read.
+    let m = gaia
+        .go(&start, std::slice::from_ref(&start), &depth(6))
+        .expect("a move")
+        .best;
+    assert!(start.is_legal(m));
 }

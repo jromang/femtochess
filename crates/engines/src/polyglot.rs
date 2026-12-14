@@ -245,6 +245,19 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         }
         self.engine.go(position, history, limits)
     }
+
+    /// The engine's own analysis: the book plays, it does not analyse.
+    fn analyze(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        lines: usize,
+        report: &mut dyn FnMut(crate::Analysis),
+    ) -> Option<SearchResult> {
+        self.engine
+            .analyze(position, history, limits, lines, report)
+    }
 }
 
 #[cfg(test)]

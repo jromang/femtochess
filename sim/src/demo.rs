@@ -226,8 +226,49 @@ impl Demo {
                 self.since = now;
                 return true;
             }
+            // A white queen on c5: Gaia analyses.
             160 if waited > Duration::from_millis(500) => {
                 self.save(device, "15-level-from-the-board");
+                let mut board = lock(&self.board);
+                board.set(Orientation::WhiteBottom.field(Square::H5), PieceCode::Empty);
+                board.set(
+                    Orientation::WhiteBottom.field(Square::C5),
+                    PieceCode::WhiteQueen,
+                );
+                self.step = 161;
+                self.since = now;
+                return true;
+            }
+            // Gaia's network loaded and a few depths seen: back to playing with a5.
+            161 if device.get_screen() == 17 && waited > Duration::from_millis(3000) => {
+                self.save(device, "15-analysis-from-the-board");
+                let mut board = lock(&self.board);
+                board.set(Orientation::WhiteBottom.field(Square::C5), PieceCode::Empty);
+                board.set(
+                    Orientation::WhiteBottom.field(Square::A5),
+                    PieceCode::WhiteQueen,
+                );
+                self.step = 162;
+                self.since = now;
+                return true;
+            }
+            162 if waited > Duration::from_millis(500) => {
+                lock(&self.board).set(Orientation::WhiteBottom.field(Square::A5), PieceCode::Empty);
+                self.step = 163;
+                self.since = now;
+                return true;
+            }
+            // A hint, the game's first button.
+            163 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_game_action(0));
+                self.step = 164;
+                self.since = now;
+                return true;
+            }
+            164 if waited > Duration::from_millis(2500) => {
+                self.save(device, "15-hint");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_open_new_game();
                     d.invoke_open_settings();

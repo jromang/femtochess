@@ -38,7 +38,7 @@ use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
-use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
@@ -100,6 +100,11 @@ struct App {
     /// What builds the engines: `--engine`, the card, `--book`, a seed; and where they answer.
     engines: Engines,
     reply_tx: mpsc::Sender<Reply>,
+    /// Gaia watching or giving hints, when it is not the opponent (one Gaia at a time).
+    analyst: Option<EngineWorker>,
+    /// Gaia's news while it analyses.
+    infos_tx: mpsc::Sender<Info>,
+    infos: Receiver<Info>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
     started: Instant,
@@ -119,9 +124,35 @@ struct App {
 /// How long the switch-off or restart notice stays before the simulator closes.
 const POWER_DELAY: Duration = Duration::from_millis(1500);
 
+/// How long Gaia thinks over a hint.
+const HINT_TIME: Duration = Duration::from_millis(1500);
+
 impl App {
     fn now(&self) -> Duration {
         self.started.elapsed()
+    }
+
+    /// Gaia for the analysis and the hints: the opponent itself when it is Gaia, else its own,
+    /// built when first needed. `None` without its network.
+    fn analyst(&mut self) -> Option<&mut EngineWorker> {
+        if self.kind.0 == Opponent::Strong {
+            return Some(&mut self.engine);
+        }
+        if self.analyst.is_none() {
+            let path = self.engines.sd.join(femtochess_gaia::NETWORK);
+            let built = femtochess_gaia::Gaia::new(&path).and_then(|gaia| {
+                EngineWorker::spawn(Box::new(gaia), self.reply_tx.clone(), Duration::ZERO)
+                    .map_err(|e| e.to_string())
+            });
+            match built {
+                Ok(worker) => self.analyst = Some(worker),
+                Err(e) => {
+                    eprintln!("analysis: {e}");
+                    return None;
+                }
+            }
+        }
+        self.analyst.as_mut()
     }
 
     fn run(&mut self, effects: Vec<Effect>) {
@@ -136,6 +167,40 @@ impl App {
                     .engine
                     .search(id, position, history, engine_limits(limits)),
                 Effect::CancelSearch => self.engine.cancel(),
+                Effect::Analyze {
+                    id,
+                    position,
+                    history,
+                } => {
+                    let infos = self.infos_tx.clone();
+                    if let Some(gaia) = self.analyst() {
+                        let limits = Limits {
+                            infinite: true,
+                            ..Limits::default()
+                        };
+                        gaia.analyze(id, position, history, limits, 3, infos);
+                    }
+                }
+                Effect::StopAnalysis => {
+                    if self.kind.0 == Opponent::Strong {
+                        self.engine.cancel();
+                    } else if let Some(gaia) = self.analyst.as_mut() {
+                        gaia.cancel();
+                    }
+                }
+                Effect::Hint {
+                    id,
+                    position,
+                    history,
+                } => {
+                    if let Some(gaia) = self.analyst() {
+                        let limits = Limits {
+                            movetime: Some(HINT_TIME),
+                            ..Limits::default()
+                        };
+                        gaia.search(id, position, history, limits);
+                    }
+                }
                 Effect::Command(command) => {
                     let now = self.now();
                     let applied = self.ui.on_board_command(&mut self.session, command, now);
@@ -281,6 +346,10 @@ impl App {
         let prefs = self.ui.preferences().clone();
         let wanted = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
         if wanted != self.kind {
+            // One Gaia at a time: its network and its stop flag are the process's.
+            if prefs.opponent == Opponent::Strong {
+                self.analyst = None;
+            }
             match self.engines.build(
                 prefs.opponent,
                 &prefs.vintage,
@@ -360,8 +429,18 @@ impl App {
                 BoardEvent::Disconnected(why) => self.link_status = format!("Board lost: {why}"),
             }
         }
+        while let Ok(info) = self.infos.try_recv() {
+            self.ui.on_analysis(&self.session, info.id, info.analysis);
+        }
         while let Ok(reply) = self.replies.try_recv() {
             let now = self.now();
+            // A hint, not a move of the game.
+            if reply.id != 0 && reply.id == self.session.hint_id() {
+                if let Some(result) = reply.result {
+                    self.ui.on_hint(&self.session, reply.id, result.best);
+                }
+                continue;
+            }
             let effects = match reply.result {
                 Some(result) => self.session.on_engine_move(reply.id, result.best, now),
                 // No move in a position that has some: the engine gives up.
@@ -971,6 +1050,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let (reply_tx, replies) = mpsc::channel();
+    let (infos_tx, infos) = mpsc::channel();
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64);
@@ -1023,8 +1103,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let maia = opponent_elo.is_some();
     let engine_book = built.book;
     let engine = EngineWorker::spawn(built.engine, reply_tx.clone(), MIN_THINKING)?;
+    // Gaia watches only with its network.
     let session = Session::new(Settings {
         cadence: prefs.cadence,
+        mode: if sd.join(femtochess_gaia::NETWORK).exists() {
+            prefs.mode
+        } else {
+            femtochess_core::commands::Mode::Normal
+        },
         ..Settings::default()
     });
     let openings = match files.read(openings::PATH) {
@@ -1074,6 +1160,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         kind,
         engines,
         reply_tx,
+        analyst: None,
+        infos_tx,
+        infos,
         book: engine_book,
         level_override,
         scripted,
@@ -1277,6 +1366,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         // The game screen's buttons do what its view says.
         let app = app.clone();
+        let app2 = app.clone();
+        device.on_analysis_action(move |i| {
+            let command = match &app2.borrow().shown {
+                Some(View::Analysis(a)) => usize::try_from(i)
+                    .ok()
+                    .and_then(|i| a.actions.get(i))
+                    .map(|a| a.command),
+                _ => None,
+            };
+            if let Some(command) = command {
+                app2.borrow_mut().command(command);
+            }
+        });
         device.on_game_action(move |i| {
             let command = match &app.borrow().shown {
                 Some(View::Game(g)) => usize::try_from(i)

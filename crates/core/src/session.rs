@@ -17,7 +17,7 @@ use shakmaty::{Board, Chess, Color, Move, Position};
 
 use crate::board::{self, Orientation};
 use crate::clock::{Cadence, ChessClock, TimeControl};
-use crate::commands::{self, BoardCommand};
+use crate::commands::{self, BoardCommand, Mode};
 use crate::game::{Game, GameEnd};
 use crate::movedetect::{self, Correction, Detection};
 
@@ -34,6 +34,8 @@ pub struct Settings {
     pub mismatch_delay: Duration,
     /// Accept another legal move played for the engine instead of the one it chose.
     pub accept_other_engine_move: bool,
+    /// Against the engine, or the engine watching (PicoChess's modes).
+    pub mode: Mode,
 }
 
 impl Default for Settings {
@@ -42,6 +44,7 @@ impl Default for Settings {
             cadence: Cadence::Game(TimeControl::fischer(15, 10)),
             mismatch_delay: Duration::from_secs(2),
             accept_other_engine_move: true,
+            mode: Mode::Normal,
         }
     }
 }
@@ -82,6 +85,20 @@ pub enum Effect {
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
+    /// The engine watching analyses this position until told otherwise: its news carry `id`.
+    Analyze {
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+    },
+    /// The analysis stops (the game is over, or the engine no longer watches).
+    StopAnalysis,
+    /// The player asks for a hint: a short search for them, its reply carrying `id`.
+    Hint {
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+    },
     /// The board asks for a setting (an extra piece on the starting position).
     Command(BoardCommand),
     /// An online game: send the player's move to the server.
@@ -191,6 +208,10 @@ pub struct Session {
     remote: bool,
     /// The setting the board shows, already passed on.
     command: Option<BoardCommand>,
+    /// The analysis running, while the engine watches (0: none).
+    analysis_id: u64,
+    /// The hint asked for (0: none).
+    hint_id: u64,
 }
 
 impl Session {
@@ -215,6 +236,8 @@ impl Session {
             announced: Vec::new(),
             remote: false,
             command: None,
+            analysis_id: 0,
+            hint_id: 0,
         }
     }
 
@@ -399,6 +422,7 @@ impl Session {
         if let Some(loser) = self.clock.flagged(now).filter(|_| !self.remote) {
             let mut effects = self.cancel_search();
             self.clock.stop(now);
+            effects.extend(self.stop_analysis());
             let end = GameEnd::Timeout { loser };
             self.phase = Phase::Over(end);
             self.announce(Announcement::GameOver(end));
@@ -600,9 +624,80 @@ impl Session {
         self.recheck(now)
     }
 
+    /// The mode: against the engine, or the engine watching. Applies at once: a game in progress
+    /// goes on in the new mode (the engine's search or analysis stops, the side to move is the
+    /// engine's or the player's). Not online.
+    pub fn set_mode(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
+        if self.remote || mode == self.settings.mode {
+            return Vec::new();
+        }
+        let was_watching = self.watching();
+        self.settings.mode = mode;
+        let playing = matches!(
+            self.phase,
+            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        );
+        let mut effects = self.cancel_search();
+        if was_watching && !self.watching() {
+            effects.extend(self.stop_analysis());
+        }
+        if playing {
+            effects.extend(self.continue_play(now));
+        }
+        self.flush(effects)
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.settings.mode
+    }
+
+    /// The engine watches: the player plays both sides and every position is analysed. Not
+    /// online (fair play).
+    pub fn watching(&self) -> bool {
+        self.settings.mode.watching() && !self.remote
+    }
+
+    /// The analysis running, whose news count: 0 for none.
+    pub fn analysis_id(&self) -> u64 {
+        self.analysis_id
+    }
+
+    /// The player asks for a hint on their turn, against the engine. Never online.
+    pub fn hint(&mut self) -> Vec<Effect> {
+        if self.remote || self.phase != Phase::HumanToMove || self.watching() {
+            return Vec::new();
+        }
+        self.search_id += 1;
+        self.hint_id = self.search_id;
+        vec![Effect::Hint {
+            id: self.hint_id,
+            position: self.game.current().clone(),
+            history: self.game.positions().to_vec(),
+        }]
+    }
+
+    /// The hint asked for last, whose reply counts while the position is the same: 0 for none.
+    pub fn hint_id(&self) -> u64 {
+        self.hint_id
+    }
+
+    /// The clocks run: not while the engine analyses, but while it observes.
+    fn timed_play(&self) -> bool {
+        !self.watching() || self.settings.mode == Mode::Observe
+    }
+
+    fn stop_analysis(&mut self) -> Vec<Effect> {
+        if self.analysis_id == 0 {
+            return Vec::new();
+        }
+        self.analysis_id = 0;
+        vec![Effect::StopAnalysis]
+    }
+
     /// The player declared the result on the board: `Some(winner)`, or a draw.
     fn declare(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
         self.clock.stop(now);
         let end = match winner {
             Some(winner) => GameEnd::Resignation { loser: !winner },
@@ -643,6 +738,8 @@ impl Session {
         let plies = match self.phase {
             Phase::WaitingForStart => return Vec::new(),
             Phase::EngineThinking | Phase::EngineMoveToPlay(_) => 1,
+            // Both sides are the player's.
+            Phase::HumanToMove if self.watching() => 1,
             Phase::HumanToMove => 2,
             Phase::Over(_) if self.game.current().turn() == self.human => 2,
             Phase::Over(_) => 1,
@@ -813,9 +910,11 @@ impl Session {
         }
         if let Some(end) = self.game.end() {
             self.clock.stop(now);
+            let mut effects = self.stop_analysis();
             self.phase = Phase::Over(end);
             self.announce(Announcement::GameOver(end));
-            return vec![self.finished(Some(end))];
+            effects.push(self.finished(Some(end)));
+            return effects;
         }
         self.continue_play(now)
     }
@@ -823,8 +922,24 @@ impl Session {
     /// Hands the move to the side to move and starts its clock.
     fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
         let turn = self.game.current().turn();
-        self.clock.start(turn, now);
-        if turn == self.human {
+        // A hint asked for in the position before is no longer one.
+        self.hint_id = 0;
+        if self.timed_play() {
+            self.clock.start(turn, now);
+        } else {
+            self.clock.stop(now);
+        }
+        if self.watching() {
+            // The player plays both sides; the engine analyses.
+            self.phase = Phase::HumanToMove;
+            self.search_id += 1;
+            self.analysis_id = self.search_id;
+            vec![Effect::Analyze {
+                id: self.analysis_id,
+                position: self.game.current().clone(),
+                history: self.game.positions().to_vec(),
+            }]
+        } else if turn == self.human {
             self.phase = Phase::HumanToMove;
             Vec::new()
         } else if self.remote {
@@ -1068,6 +1183,68 @@ mod tests {
         assert!(s.corrections().is_none());
         let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(7000)));
         assert!(id > 0, "moves count again");
+    }
+
+    /// The engine watching: the player plays both sides, every position is analysed, the clocks
+    /// stand still, a takeback is one move; back to a game against the engine, it plays its side.
+    #[test]
+    fn the_engine_watching() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.set_mode(Mode::Analysis, T(100));
+        let Some(Effect::Analyze { id, .. }) = effects.first() else {
+            panic!("an analysis: {effects:?}")
+        };
+        assert_eq!(*id, s.analysis_id());
+        assert!(s.clock().running().is_none(), "no clock while analysing");
+
+        // White's move, then Black's, both the player's.
+        let effects = work(s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert!(matches!(effects.as_slice(), [Effect::Analyze { .. }]));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        let effects = work(s.on_board(&codes(&board_after(&s, "e7e5")), T(2000)));
+        assert!(matches!(effects.as_slice(), [Effect::Analyze { .. }]));
+        assert_eq!(s.game().ply_count(), 2);
+        assert!(
+            s.hint().is_empty(),
+            "the analysis shows the best move already"
+        );
+
+        // A takeback is one move.
+        s.undo(T(3000));
+        assert_eq!(s.game().ply_count(), 1);
+
+        // Back to the engine: Black to move is the engine's side, it searches.
+        let effects = s.set_mode(Mode::Normal, T(4000));
+        assert!(matches!(effects.first(), Some(Effect::StopAnalysis)));
+        search_id(&effects);
+        assert_eq!(s.analysis_id(), 0);
+    }
+
+    /// Observing, the clocks run.
+    #[test]
+    fn observing_keeps_the_clocks() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.set_mode(Mode::Observe, T(100));
+        assert_eq!(s.clock().running(), Some(Color::White));
+        s.on_board(&codes(&board_after(&s, "d2d4")), T(1000));
+        assert_eq!(s.clock().running(), Some(Color::Black));
+    }
+
+    /// A hint, on the player's turn only, and no longer once they moved.
+    #[test]
+    fn hints() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.hint();
+        let Some(Effect::Hint { id, .. }) = effects.first() else {
+            panic!("a hint: {effects:?}")
+        };
+        assert_eq!(*id, s.hint_id());
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
+        assert_eq!(s.hint_id(), 0);
+        assert!(s.hint().is_empty(), "not on the engine's turn");
     }
 
     /// A board plugged in on the switch-off position does not switch off; set later, it does.

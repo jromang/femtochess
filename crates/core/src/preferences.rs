@@ -178,11 +178,13 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 22] = [
+pub const VINTAGE: [&str; 31] = [
     "turochamp",
     "microchess",
     "sargon25",
+    "gms30",
     "sargon35",
+    "gms40",
     "arbv2",
     "rebel5",
     "mm4",
@@ -192,14 +194,21 @@ pub const VINTAGE: [&str; 22] = [
     "const36",
     "constq",
     "supercon",
+    "fexcel12a",
+    "fexcel12",
     "fexcela",
     "fexcel",
     "fexcelp",
+    "granits",
     "glasgow",
     "amsterd",
+    "amsterdg",
     "dallas16",
+    "dallas16g",
     "roma16",
+    "roma16g",
     "dallas32",
+    "dallas32a",
     "roma32",
 ];
 
@@ -297,6 +306,35 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("10", Move(120)),
         level("11", Moves(40, 120)),
     ];
+    // The Excellence EP12's levels 2 to 8 (9 only analyses).
+    const FEXCEL12: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Moves(40, 120)),
+        level("8", Moves(40, 150)),
+    ];
+    // The Grand Master Series' levels (6, and 8, only analyse).
+    const GMS30: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(300)),
+        level("5", Move(1200)),
+    ];
+    const GMS40: [VintageLevel; 8] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+        level("5", Move(180)),
+        level("6", Move(240)),
+        level("7", Move(360)),
+    ];
     // Sargon's levels on its ARB, a time a move on average (measured on the emulator).
     const SARGON25: [VintageLevel; 5] = [
         level("0", Move(1)),
@@ -356,12 +394,16 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "sargon25" => &SARGON25,
         "sargon35" => &SARGON35,
         "arbv2" => &SARGON40,
+        "gms30" => &GMS30,
+        "gms40" => &GMS40,
         "glasgow" => &GLASGOW,
-        "amsterd" | "dallas16" | "dallas32" => &LANG,
-        "roma16" | "roma32" => &ROMA,
+        "amsterd" | "amsterdg" | "dallas16" | "dallas16g" | "dallas32" | "dallas32a" => &LANG,
+        "roma16" | "roma16g" | "roma32" => &ROMA,
         "fexcela" => &FEXCELA,
-        // The 1987 Excellence's levels are the Par Excellence's (measured alike).
-        "fexcel" | "fexcelp" => &FEXCELP,
+        "fexcel12" | "fexcel12a" => &FEXCEL12,
+        // The 1987 Excellence's levels are the Par Excellence's (measured alike), and the
+        // Granit S's.
+        "fexcel" | "fexcelp" | "granits" => &FEXCELP,
         // The Constellations' and Super Sensor IV's paces are taken as the Super Constellation's.
         "supercon" | "const" | "const36" | "constq" | "ssensor4" => &SUPERCON,
         "rebel5" => &REBEL5,

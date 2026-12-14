@@ -298,6 +298,204 @@
       "crc32": "c519c9e8",
       "sha1": "d7597d50c0f4f9aa6d990c8d3b485e39cb44ff06",
       "sha256": "23eb78060c4a18ed617dbc10ddc7aec57dc2e07b39edcbabb99f9ca126191d42"
+    },
+    {
+      "set": "amsterdg",
+      "name": "Amsterdam (Glasgow)",
+      "file": "vr_1_1",
+      "size": 16384,
+      "crc32": "a186cc81",
+      "sha1": "903f93243536de3c2778ba3d38dcf46ae568862d",
+      "sha256": "703b8b25e75ac315643f782b1bb88a12ee53c6243c9f7e54306cdfb46e8073c3"
+    },
+    {
+      "set": "amsterdg",
+      "name": "Amsterdam (Glasgow)",
+      "file": "vl_2_1",
+      "size": 16384,
+      "crc32": "9b326226",
+      "sha1": "1b29319643d63a43ac84c1af08e02a4fc4fc6ffa",
+      "sha256": "f2b1016e5804bbf0c9c37f05ebbd8332d4f297d0c37b30762c996ed0193af752"
+    },
+    {
+      "set": "amsterdg",
+      "name": "Amsterdam (Glasgow)",
+      "file": "br_3_1",
+      "size": 16384,
+      "crc32": "372fd7fe",
+      "sha1": "c7c11796450fe202e9641170cd0625461cee24af",
+      "sha256": "c3b3f22185120fd28b0c60509714c61ec23e8b2a52b4c2a216b2c72deb0f34ed"
+    },
+    {
+      "set": "amsterdg",
+      "name": "Amsterdam (Glasgow)",
+      "file": "bl_4_1",
+      "size": 16384,
+      "crc32": "533e584a",
+      "sha1": "0e4510977dc627125c278920492bc137793a9554",
+      "sha256": "9696ae7aaf139a47d02d62566ccfb5967108b55911af9580ca147b5a4a2394f8"
+    },
+    {
+      "set": "dallas16g",
+      "name": "Dallas (Glasgow)",
+      "file": "dal_g_pr",
+      "size": 16384,
+      "crc32": "66deade9",
+      "sha1": "07ec6b923f2f053172737f1fc94aec84f3ea8da1",
+      "sha256": "28f6c1d53cb2a339a90e70c2b85b61f5798d7a3b1e3690e72a621afe28cd43cf"
+    },
+    {
+      "set": "dallas16g",
+      "name": "Dallas (Glasgow)",
+      "file": "dal_g_pl",
+      "size": 16384,
+      "crc32": "c5b6171c",
+      "sha1": "663167a3839ed7508ecb44fd5a1b2d3d8e466763",
+      "sha256": "de4492b7e99d17b7dc3d58fb7e0059179bfde8ad05e46b9e4ba96f4b76e2c1a0"
+    },
+    {
+      "set": "dallas16g",
+      "name": "Dallas (Glasgow)",
+      "file": "dal_g_br",
+      "size": 16384,
+      "crc32": "e24d7ec7",
+      "sha1": "a936f6fcbe9bfa49bf455f2d8a8243d1395768c1",
+      "sha256": "7b8a5811e7856cc1d177ab5dab68e5761ac13cf3bcde5a225e53f82f9832b5fc"
+    },
+    {
+      "set": "dallas16g",
+      "name": "Dallas (Glasgow)",
+      "file": "dal_g_bl",
+      "size": 16384,
+      "crc32": "144a15e2",
+      "sha1": "c4fcc23d55fa5262f5e01dbd000644a7feb78f32",
+      "sha256": "691a69a8c6494c472754c336fb9f8e877a07c549dd92d44b186752e2d7340357"
+    },
+    {
+      "set": "roma16g",
+      "name": "Roma (Glasgow)",
+      "file": "roma_r_low",
+      "size": 16384,
+      "crc32": "f2312170",
+      "sha1": "82a50ba59f74365aa77478adaadbbace6693dcc1",
+      "sha256": "d11207d59cbf6f74958a62f3b0abdd2440a960a8dde35ad1011adc3e8179ae27"
+    },
+    {
+      "set": "roma16g",
+      "name": "Roma (Glasgow)",
+      "file": "roma_l_low",
+      "size": 16384,
+      "crc32": "5fbb72cc",
+      "sha1": "458473a62f9f7394c9d02a6ad0939d8e19bae78b",
+      "sha256": "6cab190c0f342f8d98f061474091c99b25aade331689729283808caa29490836"
+    },
+    {
+      "set": "roma16g",
+      "name": "Roma (Glasgow)",
+      "file": "roma_r_high",
+      "size": 16384,
+      "crc32": "a55917db",
+      "sha1": "df9a9a96cdc1c9a7ed0dc70c4ddbb4278236a15f",
+      "sha256": "ddee07d397727d34f747428c9d497a5b508089d1ab17dbfe2a0136cbf71dcc37"
+    },
+    {
+      "set": "roma16g",
+      "name": "Roma (Glasgow)",
+      "file": "roma_l_high",
+      "size": 16384,
+      "crc32": "0b20617b",
+      "sha1": "f0296c486ce9009a69de1e50b90b0e1b7555f468",
+      "sha256": "9473e3cd7b118f8e653ce0fef97ea65d3ad0e7554e4fb3708a4d555720d3dd52"
+    },
+    {
+      "set": "dallas32a",
+      "name": "Dallas 68020 (2)",
+      "file": "dallas32a.bin",
+      "size": 65536,
+      "crc32": "83b9ff3f",
+      "sha1": "97bf4cb3c61f8ec328735b3c98281bba44b30a28",
+      "sha256": "42e0a2ab5eff54898764f3ba5bfb9b45ff90e0ea6bb8b1f3a45c8840ba675902"
+    },
+    {
+      "set": "fexcel12a",
+      "name": "Excellence EP12a",
+      "file": "101-1072a01.ic5",
+      "size": 16384,
+      "crc32": "212b006d",
+      "sha1": "242ff851b0841cbec66bbada6a730da021010e2c",
+      "sha256": "76b52845558425f24c03e6f3a92fabb9f7e22cbc7caa07b13746c9db9873a625"
+    },
+    {
+      "set": "fexcel12",
+      "name": "Excellence EP12",
+      "file": "101-1073a01.ic5",
+      "size": 16384,
+      "crc32": "3e221534",
+      "sha1": "7516bc6a8aab9d8ac30ac1a9317630a6aa9ac1a0",
+      "sha256": "76a55fde5bde2d6d64f32aed1a0cce2c281b2d1ad371a551f3d45a04d38b367a"
+    },
+    {
+      "set": "granits",
+      "name": "Granit S",
+      "file": "granit_s-4",
+      "size": 32768,
+      "crc32": "274d6aff",
+      "sha1": "c8d943b2f15422ac62f539b568f5509cbce568a3",
+      "sha256": "68e87316d447250d210dd8d31902f6ab5b314d1dc8dde86f0525f6827b596f54"
+    },
+    {
+      "set": "gms30",
+      "name": "GMS 3",
+      "file": "1.bin",
+      "size": 4096,
+      "crc32": "23a687db",
+      "sha1": "710488e8c65d0e95072d35df9aad09e9909a2933",
+      "sha256": "52c1f97d9789c62c70bdedf197388a7967bb3773371778f5f6d843f3a0897e42"
+    },
+    {
+      "set": "gms30",
+      "name": "GMS 3",
+      "file": "2.bin",
+      "size": 4096,
+      "crc32": "15a58f73",
+      "sha1": "e37fb887c35a3647d632a43fa8423b9b66b93b02",
+      "sha256": "7ca9093488b2cf536d808ec64bc8893a8a303a1a3d1d1abb22c3ebbcc1e3a6a3"
+    },
+    {
+      "set": "gms30",
+      "name": "GMS 3",
+      "file": "3.bin",
+      "size": 4096,
+      "crc32": "bde12004",
+      "sha1": "3ba2922d67b0373a5ec1db5adc129940555b1346",
+      "sha256": "a1885f19a2979a46bc8fd804eaacbc2b72841aef46e91fbdb35d7c12dceb1cd1"
+    },
+    {
+      "set": "gms40",
+      "name": "GMS 4.0",
+      "file": "1.bin",
+      "size": 4096,
+      "crc32": "26e57f38",
+      "sha1": "b37364dd567018e5aebaecbcc47af3bd43e36032",
+      "sha256": "5bc0ee5fe2572b2faa64ce6229cda387f3671d05d5c4098a2af95001a8b7bb51"
+    },
+    {
+      "set": "gms40",
+      "name": "GMS 4.0",
+      "file": "2.bin",
+      "size": 8192,
+      "crc32": "3b1b26a2",
+      "sha1": "0b59f6c344c9996a06e63e61e91a195b0eb1dd32",
+      "sha256": "e939d0a5ca617cff29c7bfa9bdcd74aa7a53be21451c4e3808006fe87c344d7e"
+    },
+    {
+      "set": "gms40",
+      "name": "GMS 4.0",
+      "file": "3.bin",
+      "size": 8192,
+      "crc32": "b90f7f80",
+      "sha1": "71ffd2d56e1f44e7c4e1d13364e43fc6ac1a4f99",
+      "sha256": "22fb4a9a5c59bd041214abaaea78d70c166c355f2a1995267be3d6a659da50ad"
     }
   ]
 }

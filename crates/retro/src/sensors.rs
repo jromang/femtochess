@@ -43,6 +43,10 @@ pub(crate) trait SensorBoard {
     /// The move of the side to move in `position` the machine showed since the last look, if
     /// any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
+    /// How long a look at the machine lasts: longer than its LEDs' flashing.
+    fn look(&self) -> f64 {
+        LOOK
+    }
 }
 
 /// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
@@ -163,7 +167,7 @@ pub(crate) fn answer<M: SensorBoard>(
     let mut last = None;
     machine.shown_move(position);
     while machine.seconds() - start < LONGEST {
-        machine.run(LOOK, stop).ok()?;
+        machine.run(machine.look(), stop).ok()?;
         let shown = machine.shown_move(position);
         if shown.is_some() && shown == last {
             steady += 1;

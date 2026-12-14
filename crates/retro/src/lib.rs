@@ -17,6 +17,7 @@ pub mod boris;
 pub mod cexpert;
 pub mod chesstrv;
 pub mod compuchess;
+pub mod cp2000;
 pub mod cpu;
 pub mod delta1;
 pub mod dominator;

@@ -7,9 +7,10 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
 
-use femtochess_engines::{Engine, Limits, SearchResult};
+use femtochess_engines::{Analysis, Engine, Limits, Line, Score, SearchResult};
 use gaiachess::movegen::generate_legal_moves;
 use gaiachess::position::Position as GaiaPosition;
 use gaiachess::threads::{STOP, ThreadPool};
@@ -88,6 +89,12 @@ fn gaia_move(position: &GaiaPosition, uci: &str) -> Option<GaiaMove> {
 /// FemtoChess's limits in Gaia's terms.
 fn search_limits(position: &Chess, limits: &Limits) -> SearchLimits {
     let ms = |d: Duration| d.as_millis() as u64;
+    if limits.infinite {
+        return SearchLimits {
+            infinite: true,
+            ..SearchLimits::default()
+        };
+    }
     let mut gaia = SearchLimits {
         depth: limits.depth.map(|d| d as i32),
         nodes: limits.nodes,
@@ -117,6 +124,78 @@ fn search_limits(position: &Chess, limits: &Limits) -> SearchLimits {
 impl Engine for Gaia {
     fn name(&self) -> &str {
         "Gaia"
+    }
+
+    /// Gaia's own lines, as it goes deeper: its protocol's `info` lines, read as it writes them.
+    fn analyze(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        lines: usize,
+        report: &mut dyn FnMut(Analysis),
+    ) -> Option<SearchResult> {
+        let gaia = gaia_position(position, history)?;
+        let gaia_limits = search_limits(position, limits);
+        let (tx, rx) = mpsc::channel::<String>();
+        gaiachess::out::set_sink(Some(Box::new(move |line: &str| {
+            let _ = tx.send(line.to_string());
+        })));
+        self.pool.multi_pv = lines.max(1);
+        let pool = &mut self.pool;
+        let (best, ponder) = std::thread::scope(|scope| {
+            let search = scope.spawn(|| pool.start_search(&gaia, gaia_limits));
+            let mut seen = Analysis::default();
+            let mut read = |text: String| {
+                if let Some((place, depth, line)) = parse_info(&text, position) {
+                    if place == 1 {
+                        seen.depth = depth;
+                    }
+                    if seen.lines.len() < place {
+                        seen.lines.resize(place, line.clone());
+                    }
+                    seen.lines[place - 1] = line;
+                    report(seen.clone());
+                }
+            };
+            loop {
+                if limits.stop.is_stopped() {
+                    STOP.store(true, Ordering::Relaxed);
+                }
+                match rx.recv_timeout(Duration::from_millis(5)) {
+                    Ok(text) => read(text),
+                    Err(_) if search.is_finished() => break,
+                    Err(_) => {}
+                }
+            }
+            while let Ok(text) = rx.try_recv() {
+                read(text);
+            }
+            search
+                .join()
+                .unwrap_or_else(|e| std::panic::resume_unwind(e))
+        });
+        gaiachess::out::set_sink(None);
+        self.pool.multi_pv = 1;
+        let to_move = |m: GaiaMove| {
+            UciMove::from_ascii(m.to_uci().as_bytes())
+                .ok()?
+                .to_move(position)
+                .ok()
+        };
+        let best = to_move(best)?;
+        let after = position.clone().play(best).ok();
+        let ponder = after.zip(ponder).and_then(|(p, m)| {
+            UciMove::from_ascii(m.to_uci().as_bytes())
+                .ok()?
+                .to_move(&p)
+                .ok()
+        });
+        Some(SearchResult {
+            best,
+            ponder,
+            score: None,
+        })
     }
 
     /// None: Gaia plays at full strength.
@@ -157,9 +236,80 @@ impl Engine for Gaia {
     }
 }
 
+/// One line of Gaia's protocol, `info depth 12 … multipv 2 score cp 31 … pv e2e4 e7e5 …`: its
+/// place among the lines (1 the best), its depth and the line, the moves read from `position`.
+/// `None` for the other lines, and for a score that is only a bound.
+fn parse_info(text: &str, position: &Chess) -> Option<(usize, u32, Line)> {
+    let mut words = text.split_whitespace();
+    if words.next() != Some("info") {
+        return None;
+    }
+    let (mut depth, mut multipv, mut score) = (None, 1, None);
+    let mut moves = Vec::new();
+    while let Some(word) = words.next() {
+        match word {
+            "depth" => depth = words.next()?.parse().ok(),
+            "multipv" => multipv = words.next()?.parse().ok()?,
+            "score" => {
+                score = match (words.next()?, words.next()?.parse().ok()?) {
+                    ("cp", cp) => Some(Score::Centipawns(cp)),
+                    ("mate", n) => Some(Score::Mate(n)),
+                    _ => return None,
+                };
+            }
+            "lowerbound" | "upperbound" => return None,
+            "pv" => {
+                let mut pos = position.clone();
+                for uci in words.by_ref() {
+                    let Some(m) = UciMove::from_ascii(uci.as_bytes())
+                        .ok()
+                        .and_then(|u| u.to_move(&pos).ok())
+                    else {
+                        break;
+                    };
+                    moves.push(m);
+                    pos.play_unchecked(m);
+                }
+            }
+            _ => {}
+        }
+    }
+    if moves.is_empty() || multipv == 0 {
+        return None;
+    }
+    Some((multipv, depth?, Line { score, moves }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gaias_info_lines() {
+        let start = Chess::default();
+        let line = "info depth 12 seldepth 18 multipv 2 score cp -31 nodes 1000 nps 5 hashfull 1 \
+                    tbhits 0 time 2 pv e2e4 e7e5 g1f3";
+        let (place, depth, read) = parse_info(line, &start).expect("a line");
+        assert_eq!(
+            (place, depth, read.score),
+            (2, 12, Some(Score::Centipawns(-31)))
+        );
+        let ucis: Vec<String> = read
+            .moves
+            .iter()
+            .map(|&m| UciMove::from_standard(m).to_string())
+            .collect();
+        assert_eq!(ucis, ["e2e4", "e7e5", "g1f3"]);
+        let mate = parse_info("info depth 5 score mate -2 pv e2e4", &start).expect("a line");
+        assert_eq!(mate.2.score, Some(Score::Mate(-2)));
+        // Bounds, lines without moves, other lines.
+        assert!(parse_info("info depth 5 score cp 10 lowerbound pv e2e4", &start).is_none());
+        assert!(parse_info("info depth 13 seldepth 35 nodes 10 nps 4 time 2", &start).is_none());
+        assert!(parse_info("bestmove e2e4", &start).is_none());
+        // A line cut where a move is unknown.
+        let cut = parse_info("info depth 3 score cp 0 pv e2e4 e2e4", &start).expect("a line");
+        assert_eq!(cut.2.moves.len(), 1);
+    }
 
     /// A game with every kind of move FemtoChess and Gaia must agree on: castling, en passant,
     /// a promotion.

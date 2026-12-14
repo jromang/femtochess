@@ -6,7 +6,8 @@ use femtochess_ui_model::{BoardView, ClockTile, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, RowData, SquareData, TileData,
+    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, RowData,
+    SquareData, TileData,
 };
 
 pub fn show(d: &DeviceWindow, view: &View) {
@@ -193,6 +194,25 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_em_spoken(e.spoken.as_str().into());
             d.set_em_undo(e.undo.as_deref().unwrap_or("").into());
             set_board(d, &e.board);
+        }
+        View::Analysis(a) => {
+            d.set_screen(17);
+            d.set_an_eval(a.eval.as_str().into());
+            d.set_an_engine(a.engine.as_str().into());
+            d.set_an_to_move(a.to_move.as_str().into());
+            d.set_an_white_share(a.white_share);
+            let lines: Vec<AnalysisLineData> = a
+                .lines
+                .iter()
+                .map(|l| AnalysisLineData {
+                    score: l.score.as_str().into(),
+                    moves: l.moves.as_str().into(),
+                })
+                .collect();
+            d.set_an_lines(ModelRc::from(Rc::new(VecModel::from(lines))));
+            let actions: Vec<SharedString> =
+                a.actions.iter().map(|x| x.label.as_str().into()).collect();
+            d.set_an_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
         }
         View::FixBoard(f) => {
             d.set_screen(3);

@@ -203,15 +203,18 @@ pub fn mode_name(mode: femtochess_core::commands::Mode) -> &'static str {
         Mode::Ponder => "Ponder",
         Mode::Training => "Training",
         Mode::Remote => "Remote",
+        Mode::Brain => "Brain",
     }
 }
 
-/// A mode chosen on the board: only the game against the engine for now.
+/// A mode chosen.
 pub fn mode_chosen(mode: femtochess_core::commands::Mode) -> String {
-    match mode {
-        femtochess_core::commands::Mode::Normal => format!("Mode: {}", mode_name(mode)),
-        _ => format!("{}: not available yet", mode_name(mode)),
-    }
+    format!("Mode: {}", mode_name(mode))
+}
+
+/// A mode that does not exist yet.
+pub fn mode_unavailable(mode: femtochess_core::commands::Mode) -> String {
+    format!("{}: not available yet", mode_name(mode))
 }
 
 pub const SWITCHING_OFF: &str = "Switching off";
@@ -428,4 +431,27 @@ pub fn spoken(before: &Chess, m: Move) -> String {
         text.push_str(", check");
     }
     text
+}
+
+// Gaia watching, and the hint.
+pub const DEPTH_LOWER: &str = "depth";
+pub const THINKING_SHORT: &str = "thinking…";
+pub const WHITE_TO_MOVE: &str = "White to move";
+pub const BLACK_TO_MOVE: &str = "Black to move";
+pub const HINT: &str = "Hint";
+pub const ANALYSIS: &str = "Analysis";
+/// Back to a game against the engine, from a mode where Gaia watches.
+pub const PLAY: &str = "Play";
+pub const CLOSE: &str = "Close";
+pub const MODE: &str = "Mode";
+pub const BEST_MOVE: &str = "Gaia's best move";
+
+/// "Hint: ♘f3".
+pub fn hint(san: &str) -> String {
+    format!("{HINT}: {san}")
+}
+
+/// A mode that needs Gaia, without its network on the card.
+pub fn needs_gaia(mode: femtochess_core::commands::Mode) -> String {
+    format!("{}: needs Gaia's network", mode_name(mode))
 }

@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use crate::clock::{Cadence, TimeControl};
+use crate::commands::Mode;
 
 /// Where the file lives on the card.
 pub const PATH: &str = "config/settings.toml";
@@ -150,6 +151,8 @@ pub struct Preferences {
     pub online_rated: bool,
     /// The Lichess AI's level, 1 to 8.
     pub ai_level: u8,
+    /// Against the engine, or Gaia watching (analysis, kibitz, observe, ponder).
+    pub mode: Mode,
 }
 
 /// The quick pairings offered on Lichess: rapid and classical, which the Board API allows.
@@ -330,8 +333,25 @@ impl Default for Preferences {
             human_time: true,
             online_rated: false,
             ai_level: 3,
+            mode: Mode::Normal,
         }
     }
+}
+
+/// The modes kept in the file, by name: the others do not exist yet.
+const SAVED_MODES: [(Mode, &str); 5] = [
+    (Mode::Normal, "normal"),
+    (Mode::Analysis, "analysis"),
+    (Mode::Kibitz, "kibitz"),
+    (Mode::Observe, "observe"),
+    (Mode::Ponder, "ponder"),
+];
+
+fn mode_name(mode: Mode) -> &'static str {
+    SAVED_MODES
+        .iter()
+        .find(|(m, _)| *m == mode)
+        .map_or("normal", |(_, name)| name)
 }
 
 fn opponent_name(o: Opponent) -> &'static str {
@@ -414,6 +434,15 @@ impl Preferences {
                 _ => wrong("game", "time", &v),
             }
         }
+        if let Some(v) = value("game", "mode") {
+            match SAVED_MODES
+                .iter()
+                .find(|(_, name)| Some(*name) == v.as_str())
+            {
+                Some(&(mode, _)) => prefs.mode = mode,
+                None => wrong("game", "mode", &v),
+            }
+        }
         if let Some(v) = value("game", "human_time") {
             match v.as_bool() {
                 Some(on) => prefs.human_time = on,
@@ -488,6 +517,7 @@ impl Preferences {
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
              book = \"{}\"  # a file of books/engine/, or none\n\
              human_time = {}  # Maia takes a human's time over its moves\n\
+             mode = \"{}\"  # normal | analysis | kibitz | observe | ponder: Gaia watches\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
@@ -508,6 +538,7 @@ impl Preferences {
             self.cadence.text(),
             self.book.as_deref().unwrap_or("none"),
             self.human_time,
+            mode_name(self.mode),
             sound_name(self.sound),
             self.voice.as_deref().unwrap_or("off"),
             match self.speak {
@@ -542,6 +573,7 @@ mod tests {
             human_time: false,
             online_rated: true,
             ai_level: 6,
+            mode: Mode::Kibitz,
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

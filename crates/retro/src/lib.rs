@@ -24,12 +24,17 @@
 
 pub mod arb;
 pub mod cexpert;
+pub mod challenger;
+pub mod chessmst;
 mod cmos65;
 pub mod cpu;
+pub mod cyrus;
 pub mod dominator;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
+mod i8255;
+mod keypad;
 pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;
@@ -46,7 +51,10 @@ mod r65c02;
 pub mod rom;
 pub mod roma2;
 mod run68k;
+mod run80;
+pub mod scc;
 mod sensors;
 pub mod sexpert;
 pub mod turochamp;
 pub mod yeno;
+mod z80pio;

@@ -1225,10 +1225,11 @@ impl Leds {
 
     /// The digits announce a mate found or a draw, and wait for Clear (Ronco's interfaces):
     /// `?M?x` (a mate in x), `dr?3` (a threefold repetition), `dr50` (the fifty-move rule).
+    /// The Premiere's ` MAt` is not one: its move mates, and shows on the board.
     fn announcement(&self) -> bool {
         let d = |line: usize| self.digit(line);
         let panel = |a: usize, b: usize, c: usize, e: usize| {
-            (d(b) == 0x37 && d(e) != 0)
+            (d(b) == 0x37 && d(e) != 0 && !(d(c) == 0x77 && d(e) == 0x78))
                 || (d(a) == 0x5e && d(b) == 0x50 && d(e) == 0x4f)
                 || (d(a) == 0x5e && d(b) == 0x50 && d(c) == 0x6d && d(e) == 0x3f)
         };

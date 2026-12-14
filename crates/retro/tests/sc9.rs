@@ -119,3 +119,47 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// The player castles on the king's side early (and the machine often does too): the machine
+/// follows both, and the game goes on.
+#[test]
+fn castlings_are_followed() {
+    const OURS: [&str; 8] = [
+        "g1f3", "g2g3", "f1g2", "e1g1", "d2d3", "b1d2", "c2c3", "d1c2",
+    ];
+    for model in [Model::Sensory9, Model::PlaymaticS] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Sensory9::new(model, &set, levels(model)[0]);
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves = Vec::new();
+        for ply in 0..24 {
+            if position.is_game_over() {
+                break;
+            }
+            let m = if position.turn() == Color::Black {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| panic!("{model:?}: its move after {}", moves.join(" ")));
+                assert!(position.is_legal(m), "{}", uci(m));
+                m
+            } else {
+                OURS.get(ply / 2)
+                    .and_then(|u| UciMove::from_ascii(u.as_bytes()).ok())
+                    .and_then(|u| u.to_move(&position).ok())
+                    .unwrap_or_else(|| player_move(&position, ply))
+            };
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        eprintln!("{model:?}: {}", moves.join(" "));
+        assert!(
+            moves.iter().any(|m| m == "e1g1"),
+            "{model:?}: the player castled"
+        );
+    }
+}

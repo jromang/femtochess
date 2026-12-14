@@ -403,6 +403,12 @@ impl PressureBoard for Machine {
         self.press(key, FINGER, stop)
     }
 
+    /// The rook of a castling and the pawn taken en passant are pressed once the machine
+    /// shows them ([`fidel::extra_pieces`]).
+    fn follows_extra_pieces(&self) -> bool {
+        false
+    }
+
     /// The machine does not show its promotion: a queen.
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         (Machine::square(&self.leds()), None)
@@ -411,7 +417,8 @@ impl PressureBoard for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        pressure::play(self, position, m, stop)
+        pressure::play(self, position, m, stop)?;
+        fidel::extra_pieces(self, position, m, stop)
     }
 
     /// Move: the machine plays the side to move.
@@ -420,7 +427,9 @@ impl Hands for Machine {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        pressure::answer(self, position, stop)
+        let m = pressure::answer(self, position, stop)?;
+        fidel::extra_pieces(self, position, m, stop).ok()?;
+        Some(m)
     }
 }
 

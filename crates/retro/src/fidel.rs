@@ -20,9 +20,10 @@ use mos6502::Variant;
 use mos6502::cpu::CPU;
 use mos6502::instruction::{Mos65C02, Nmos6502};
 use mos6502::memory::Bus;
-use shakmaty::{Bitboard, Square};
+use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
+use crate::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
 
 /// Rows of the LED matrix kept.
 pub(crate) const ROWS: usize = 10;
@@ -484,4 +485,40 @@ pub(crate) fn rom64(image: &[u8]) -> Arc<[u8; 0x1_0000]> {
     let mut rom = Box::new([0xff; 0x1_0000]);
     put(&mut rom[..], 0, image);
     Arc::from(rom)
+}
+
+/// The rook of a castling and the pawn taken en passant, pressed on a pressure board once the
+/// machine asks for them, after the move's piece: each when its square lights up, two seconds at
+/// most (Ronco's interfaces wait a second); a machine shows them only after it has taken the
+/// move's piece, and misses them pressed sooner.
+pub(crate) fn extra_pieces<M: PressureBoard>(
+    machine: &mut M,
+    position: &Chess,
+    m: Move,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    let back = position.turn().backrank();
+    let squares = match m {
+        Move::Castle { king, rook } => {
+            let side = CastlingSide::from_queen_side(rook < king);
+            [
+                Some(rook),
+                Some(Square::from_coords(side.rook_to_file(), back)),
+            ]
+        }
+        Move::EnPassant { from, to } => [Some(Square::from_coords(to.file(), from.rank())), None],
+        _ => return Ok(()),
+    };
+    for square in squares.into_iter().flatten() {
+        machine.look_squares();
+        for _ in 0..8 {
+            machine.run(LOOK, stop)?;
+            if machine.look_squares().0.contains(square) {
+                break;
+            }
+        }
+        machine.press_square(square, FINGER, stop)?;
+        machine.run(PAUSE, stop)?;
+    }
+    Ok(())
 }

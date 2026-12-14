@@ -16,6 +16,10 @@
 //! - [`mondial`]: the Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial,
 //!   Mega IV, Super Mondial II, Modena), from the user's ROMs.
 //! - [`montec`]: the Mephisto Monte Carlo and Monte Carlo IV, from the user's ROMs.
+//! - Fidelity's 6502 machines, from the user's ROMs: [`elite`] (Prestige, Elite A/S, Elite
+//!   Avant Garde), [`csc`] (Champion Sensory, Elite Champion, Super 9), [`sc9`] (Sensory 9,
+//!   Playmatic S), [`sc12`] (Sensory 12), [`elegance`] (Elegance), [`chesster`] (Chesster,
+//!   Kishon Chesster), [`fidelity`] (Excellence, Par Excellence).
 
 pub mod arb;
 pub mod cexpert;

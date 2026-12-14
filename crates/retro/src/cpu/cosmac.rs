@@ -225,6 +225,9 @@ impl Cpu {
     }
 
     /// Runs the next instruction, interrupt, idle or initialisation cycle; returns its clocks.
+    /// Always inlined: in the machine's loop, the step saves and restores no host registers;
+    /// each call site is a copy of the core, so a machine calls it from its loop only.
+    #[inline(always)]
     pub fn step<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
         let clocks = match self.state {
             State::Ready if self.interrupt_pending() => self.interrupt(bus),
@@ -237,8 +240,10 @@ impl Cpu {
         clocks
     }
 
+    /// The request lines first: they are seldom active, so that the usual case is one test.
+    #[inline]
     fn interrupt_pending(&self) -> bool {
-        self.ie && ((self.irq && self.xie) || (self.cil && self.cie))
+        (self.irq | self.cil) && self.ie && ((self.irq && self.xie) || (self.cil && self.cie))
     }
 
     /// The register P names.
@@ -268,11 +273,16 @@ impl Cpu {
         bus.read(self.r[self.rx()])
     }
 
-    /// The start of a machine cycle: the CDP1806's counter.
+    /// The start of a machine cycle: the CDP1806's counter. The timer's prescaler inline, but
+    /// for its wrap-around (a count).
     #[inline]
     fn tick<B: Bus + ?Sized>(&mut self, bus: &mut B) {
         if self.counter != Counter::Stopped {
-            self.clock_counter(bus, false);
+            if self.counter == Counter::Timer && self.prescaler != 0x1f {
+                self.prescaler += 1;
+            } else {
+                self.clock_counter(bus, false);
+            }
         }
     }
 
@@ -345,185 +355,200 @@ impl Cpu {
         // The second machine cycle: the execute cycle, or the second fetch after 0x68 (CDP1806).
         self.tick(bus);
         let n = usize::from(op & 0xf);
-        let x = self.rx();
-        match op {
-            // IDL
-            0x00 => {
-                if self.model == Model::Cdp1802 {
-                    bus.read(self.r[0]);
+        // Dispatched on the high nibble, then on the low one where the row needs it: exact values
+        // only, which compile to jump tables (ranges compile to chains of comparisons).
+        match op >> 4 {
+            0x0 => {
+                if n == 0 {
+                    // IDL
+                    if self.model == Model::Cdp1802 {
+                        bus.read(self.r[0]);
+                    }
+                    self.state = State::Idle;
+                } else {
+                    // LDN
+                    self.d = bus.read(self.r[n]);
                 }
-                self.state = State::Idle;
             }
-            // LDN
-            0x01..=0x0f => self.d = bus.read(self.r[n]),
             // INC
-            0x10..=0x1f => self.r[n] = self.r[n].wrapping_add(1),
+            0x1 => self.r[n] = self.r[n].wrapping_add(1),
             // DEC
-            0x20..=0x2f => self.r[n] = self.r[n].wrapping_sub(1),
-            // BR, BQ, BZ, BDF, B1–B4, SKP, BNQ, BNZ, BNF, BN1–BN4
-            0x30..=0x3f => {
-                let taken = match op & 0xf {
-                    0x0 => true,
-                    0x1 => self.q,
-                    0x2 => self.d == 0,
-                    0x3 => self.df,
-                    0x4..=0x7 => bus.ef((op & 3) + 1),
-                    0x8 => false,
-                    0x9 => !self.q,
-                    0xa => self.d != 0,
-                    0xb => !self.df,
-                    _ => !bus.ef((op & 3) + 1),
+            0x2 => self.r[n] = self.r[n].wrapping_sub(1),
+            // BR, BQ, BZ, BDF, B1–B4, then the opposite conditions with bit 3: SKP, BNQ, BNZ,
+            // BNF, BN1–BN4.
+            0x3 => {
+                let condition = match op & 7 {
+                    0 => true,
+                    1 => self.q,
+                    2 => self.d == 0,
+                    3 => self.df,
+                    _ => bus.ef((op & 3) + 1),
                 };
-                self.short_branch(taken, bus);
+                self.short_branch(condition != (op & 8 != 0), bus);
             }
             // LDA
-            0x40..=0x4f => {
+            0x4 => {
                 self.d = bus.read(self.r[n]);
                 self.r[n] = self.r[n].wrapping_add(1);
             }
             // STR
-            0x50..=0x5f => bus.write(self.r[n], self.d),
-            // IRX
-            0x60 => self.r[x] = self.r[x].wrapping_add(1),
-            // OUT 1–7
-            0x61..=0x67 => {
-                let value = bus.read(self.r[x]);
-                bus.output(op & 7, value);
-                self.r[x] = self.r[x].wrapping_add(1);
+            0x5 => bus.write(self.r[n], self.d),
+            0x6 => {
+                let x = self.rx();
+                match n {
+                    // IRX
+                    0 => self.r[x] = self.r[x].wrapping_add(1),
+                    // OUT 1–7
+                    1..=7 => {
+                        let value = bus.read(self.r[x]);
+                        bus.output(op & 7, value);
+                        self.r[x] = self.r[x].wrapping_add(1);
+                    }
+                    8 if self.model == Model::Cdp1806 => return self.extended(bus),
+                    // INP 0 (CDP1802), INP 1–7
+                    _ => {
+                        self.d = bus.input(op & 7);
+                        bus.write(self.r[x], self.d);
+                    }
+                }
             }
-            0x68 if self.model == Model::Cdp1806 => return self.extended(bus),
-            // INP 0 (CDP1802), INP 1–7
-            0x68..=0x6f => {
-                self.d = bus.input(op & 7);
-                bus.write(self.r[x], self.d);
-            }
-            // RET, DIS
-            0x70 | 0x71 => {
-                let value = bus.read(self.r[x]);
-                self.r[x] = self.r[x].wrapping_add(1);
-                self.p = value & 0xf;
-                self.x = value >> 4;
-                self.ie = op == 0x70;
-            }
-            // LDXA
-            0x72 => {
-                self.d = bus.read(self.r[x]);
-                self.r[x] = self.r[x].wrapping_add(1);
-            }
-            // STXD
-            0x73 => {
-                bus.write(self.r[x], self.d);
-                self.r[x] = self.r[x].wrapping_sub(1);
-            }
-            // ADC
-            0x74 => {
-                let m = bus.read(self.r[x]);
-                self.add(m, self.d, self.df);
-            }
-            // SDB
-            0x75 => {
-                let m = bus.read(self.r[x]);
-                self.add(m, !self.d, self.df);
-            }
-            // SHRC
-            0x76 => self.shift_right_carry(),
-            // SMB
-            0x77 => {
-                let m = bus.read(self.r[x]);
-                self.add(self.d, !m, self.df);
-            }
-            // SAV
-            0x78 => bus.write(self.r[x], self.t),
-            // MARK
-            0x79 => {
-                self.t = ((self.x & 0xf) << 4) | (self.p & 0xf);
-                bus.write(self.r[2], self.t);
-                self.x = self.p;
-                self.r[2] = self.r[2].wrapping_sub(1);
-            }
-            // REQ, SEQ
-            0x7a => self.set_q(false, bus),
-            0x7b => self.set_q(true, bus),
-            // ADCI
-            0x7c => {
-                let m = self.immediate(bus);
-                self.add(m, self.d, self.df);
-            }
-            // SDBI
-            0x7d => {
-                let m = self.immediate(bus);
-                self.add(m, !self.d, self.df);
-            }
-            // SHLC
-            0x7e => {
-                let carry = self.df;
-                self.df = self.d & 0x80 != 0;
-                self.d = (self.d << 1) | u8::from(carry);
-            }
-            // SMBI
-            0x7f => {
-                let m = self.immediate(bus);
-                self.add(self.d, !m, self.df);
+            0x7 => {
+                let x = self.rx();
+                match n {
+                    // RET, DIS
+                    0x0 | 0x1 => {
+                        let value = bus.read(self.r[x]);
+                        self.r[x] = self.r[x].wrapping_add(1);
+                        self.p = value & 0xf;
+                        self.x = value >> 4;
+                        self.ie = op == 0x70;
+                    }
+                    // LDXA
+                    0x2 => {
+                        self.d = bus.read(self.r[x]);
+                        self.r[x] = self.r[x].wrapping_add(1);
+                    }
+                    // STXD
+                    0x3 => {
+                        bus.write(self.r[x], self.d);
+                        self.r[x] = self.r[x].wrapping_sub(1);
+                    }
+                    // ADC
+                    0x4 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(m, self.d, self.df);
+                    }
+                    // SDB
+                    0x5 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(m, !self.d, self.df);
+                    }
+                    // SHRC
+                    0x6 => self.shift_right_carry(),
+                    // SMB
+                    0x7 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(self.d, !m, self.df);
+                    }
+                    // SAV
+                    0x8 => bus.write(self.r[x], self.t),
+                    // MARK
+                    0x9 => {
+                        self.t = ((self.x & 0xf) << 4) | (self.p & 0xf);
+                        bus.write(self.r[2], self.t);
+                        self.x = self.p;
+                        self.r[2] = self.r[2].wrapping_sub(1);
+                    }
+                    // REQ, SEQ
+                    0xa => self.set_q(false, bus),
+                    0xb => self.set_q(true, bus),
+                    // ADCI
+                    0xc => {
+                        let m = self.immediate(bus);
+                        self.add(m, self.d, self.df);
+                    }
+                    // SDBI
+                    0xd => {
+                        let m = self.immediate(bus);
+                        self.add(m, !self.d, self.df);
+                    }
+                    // SHLC
+                    0xe => {
+                        let carry = self.df;
+                        self.df = self.d & 0x80 != 0;
+                        self.d = (self.d << 1) | u8::from(carry);
+                    }
+                    // SMBI
+                    _ => {
+                        let m = self.immediate(bus);
+                        self.add(self.d, !m, self.df);
+                    }
+                }
             }
             // GLO, GHI, PLO, PHI
-            0x80..=0x8f => self.d = self.r[n] as u8,
-            0x90..=0x9f => self.d = (self.r[n] >> 8) as u8,
-            0xa0..=0xaf => self.r[n] = (self.r[n] & 0xff00) | u16::from(self.d),
-            0xb0..=0xbf => self.r[n] = (self.r[n] & 0x00ff) | (u16::from(self.d) << 8),
-            0xc0..=0xcf => {
+            0x8 => self.d = self.r[n] as u8,
+            0x9 => self.d = (self.r[n] >> 8) as u8,
+            0xa => self.r[n] = (self.r[n] & 0xff00) | u16::from(self.d),
+            0xb => self.r[n] = (self.r[n] & 0x00ff) | (u16::from(self.d) << 8),
+            0xc => {
                 self.long(op, bus);
                 return 3 * MACHINE_CYCLE;
             }
             // SEP, SEX
-            0xd0..=0xdf => self.p = op & 0xf,
-            0xe0..=0xef => self.x = op & 0xf,
-            // LDX, OR, AND, XOR
-            0xf0 => self.d = bus.read(self.r[x]),
-            0xf1 => self.d |= bus.read(self.r[x]),
-            0xf2 => self.d &= bus.read(self.r[x]),
-            0xf3 => self.d ^= bus.read(self.r[x]),
-            // ADD, SD
-            0xf4 => {
-                let m = bus.read(self.r[x]);
-                self.add(m, self.d, false);
-            }
-            0xf5 => {
-                let m = bus.read(self.r[x]);
-                self.add(m, !self.d, true);
-            }
-            // SHR
-            0xf6 => {
-                self.df = self.d & 1 != 0;
-                self.d >>= 1;
-            }
-            // SM
-            0xf7 => {
-                let m = bus.read(self.r[x]);
-                self.add(self.d, !m, true);
-            }
-            // LDI, ORI, ANI, XRI
-            0xf8 => self.d = self.immediate(bus),
-            0xf9 => self.d |= self.immediate(bus),
-            0xfa => self.d &= self.immediate(bus),
-            0xfb => self.d ^= self.immediate(bus),
-            // ADI, SDI
-            0xfc => {
-                let m = self.immediate(bus);
-                self.add(m, self.d, false);
-            }
-            0xfd => {
-                let m = self.immediate(bus);
-                self.add(m, !self.d, true);
-            }
-            // SHL
-            0xfe => {
-                self.df = self.d & 0x80 != 0;
-                self.d <<= 1;
-            }
-            // SMI
-            0xff => {
-                let m = self.immediate(bus);
-                self.add(self.d, !m, true);
+            0xd => self.p = op & 0xf,
+            0xe => self.x = op & 0xf,
+            _ => {
+                let x = self.rx();
+                match n {
+                    // LDX, OR, AND, XOR
+                    0x0 => self.d = bus.read(self.r[x]),
+                    0x1 => self.d |= bus.read(self.r[x]),
+                    0x2 => self.d &= bus.read(self.r[x]),
+                    0x3 => self.d ^= bus.read(self.r[x]),
+                    // ADD, SD
+                    0x4 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(m, self.d, false);
+                    }
+                    0x5 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(m, !self.d, true);
+                    }
+                    // SHR
+                    0x6 => {
+                        self.df = self.d & 1 != 0;
+                        self.d >>= 1;
+                    }
+                    // SM
+                    0x7 => {
+                        let m = bus.read(self.r[x]);
+                        self.add(self.d, !m, true);
+                    }
+                    // LDI, ORI, ANI, XRI
+                    0x8 => self.d = self.immediate(bus),
+                    0x9 => self.d |= self.immediate(bus),
+                    0xa => self.d &= self.immediate(bus),
+                    0xb => self.d ^= self.immediate(bus),
+                    // ADI, SDI
+                    0xc => {
+                        let m = self.immediate(bus);
+                        self.add(m, self.d, false);
+                    }
+                    0xd => {
+                        let m = self.immediate(bus);
+                        self.add(m, !self.d, true);
+                    }
+                    // SHL
+                    0xe => {
+                        self.df = self.d & 0x80 != 0;
+                        self.d <<= 1;
+                    }
+                    // SMI
+                    _ => {
+                        let m = self.immediate(bus);
+                        self.add(self.d, !m, true);
+                    }
+                }
             }
         }
         2 * MACHINE_CYCLE

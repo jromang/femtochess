@@ -47,7 +47,7 @@ use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek
 use femtochess_retro::fidelity::ParExcellence;
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
-use femtochess_retro::novag::SuperConstellation;
+use femtochess_retro::novag::{Model as Novag, Novag as NovagMachine};
 use femtochess_ui_model::{
     self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
     VoiceLanguage,
@@ -758,8 +758,8 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    Some(rom) if name == "supercon" => {
-                        (Box::new(SuperConstellation::new(&rom, 1)), vintage)
+                    Some(rom) if let Some(model) = Novag::of_set(name) => {
+                        (Box::new(NovagMachine::new(model, &rom, 1)), vintage)
                     }
                     Some(rom) if name == "fexcelp" => {
                         (Box::new(ParExcellence::new(&rom, 6)), vintage)
@@ -849,10 +849,10 @@ impl Engines {
 /// The Mephisto machines.
 const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
 
-/// The programs on ROMs, by their MAME set's name.
-const ROM_PROGRAMS: [&str; 8] = [
-    "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16",
-];
+/// The programs on ROMs, by their MAME set's name: the vintage programs but the first two.
+fn rom_programs() -> &'static [&'static str] {
+    &preferences::VINTAGE[2..]
+}
 
 /// Richard Lang's 68000 Mephistos.
 const LANG: [Lang; 3] = [Lang::Amsterdam, Lang::Dallas, Lang::Roma];
@@ -860,7 +860,7 @@ const LANG: [Lang; 3] = [Lang::Amsterdam, Lang::Dallas, Lang::Roma];
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.
 fn machine_rom(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
-    if !ROM_PROGRAMS.contains(&set) {
+    if !rom_programs().contains(&set) {
         return None;
     }
     card_set(sd, set)
@@ -894,7 +894,7 @@ fn with_module(machine: Mephisto, model: Machine, sd: &std::path::Path) -> Mephi
 /// ROMs are there.
 fn vintages(sd: &std::path::Path) -> Vec<String> {
     let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
-    for set in ROM_PROGRAMS {
+    for &set in rom_programs() {
         if machine_rom(sd, set).is_some() {
             names.push(set.to_string());
         }
@@ -1157,10 +1157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // for this run.
     let (choice, kind) = match engine.as_deref() {
         Some("gaia") => (None, Opponent::Strong),
-        Some(
-            name @ ("turochamp" | "microchess" | "rebel5" | "mm4" | "mm5" | "supercon" | "fexcelp"
-            | "amsterd" | "dallas16" | "roma16"),
-        ) => {
+        Some(name) if preferences::VINTAGE.contains(&name) => {
             if prefs.vintage != name {
                 prefs.vintage_level = preferences::default_vintage_level(name);
             }

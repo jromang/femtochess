@@ -178,12 +178,16 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 10] = [
+pub const VINTAGE: [&str; 14] = [
     "turochamp",
     "microchess",
     "rebel5",
     "mm4",
     "mm5",
+    "ssensor4",
+    "const",
+    "const36",
+    "constq",
     "supercon",
     "fexcelp",
     "amsterd",
@@ -305,7 +309,8 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "amsterd" | "dallas16" => &LANG,
         "roma16" => &ROMA,
         "fexcelp" => &FEXCELP,
-        "supercon" => &SUPERCON,
+        // The Constellations' and Super Sensor IV's paces are taken as the Super Constellation's.
+        "supercon" | "const" | "const36" | "constq" | "ssensor4" => &SUPERCON,
         "rebel5" => &REBEL5,
         "mm4" => &MM4,
         "mm5" => &MM5,
@@ -543,7 +548,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp | amsterd | dallas16 | roma16 (with its ROM)\n\
+             vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\

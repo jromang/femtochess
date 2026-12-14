@@ -2630,12 +2630,20 @@ mod tests {
         assert_eq!(v.program, "‹ MM V 1990 ›");
         assert!(!v.program_missing && v.can_start);
         assert_eq!(v.program_level, "Level 1 · 5 s a move");
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ Super Constellation 1984 ›");
-        assert!(v.program_missing);
+        for name in [
+            "Super Sensor IV 1981",
+            "Constellation 1983",
+            "Constellation 3.6 1984",
+            "Constellation Quattro 1986",
+            "Super Constellation 1984",
+        ] {
+            ui.apply(&mut s, Command::NextVintage, t);
+            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+                panic!("new game")
+            };
+            assert_eq!(v.program, format!("‹ {name} ›"));
+            assert!(v.program_missing);
+        }
         ui.apply(&mut s, Command::NextVintage, t);
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
             panic!("new game")

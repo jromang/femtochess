@@ -125,7 +125,10 @@ test("the ROM table lists the machines", () => {
   const table = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
   assert.deepEqual(
     [...new Set(table.roms.map((r) => r.set))],
-    ["rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16", "hg550"],
+    [
+      "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16", "hg550",
+      "ssensor4", "const", "const36", "constq",
+    ],
   );
   for (const rom of table.roms) {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);

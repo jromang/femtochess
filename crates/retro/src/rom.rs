@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 13] = [
+pub const KNOWN: [KnownRom; 18] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -147,6 +147,46 @@ pub const KNOWN: [KnownRom; 13] = [
         size: 16384,
         crc32: 0x0359_f13d,
         sha256: hex32("b29979058d09dc765563292bb7eed5507438791707a9568e2764dbc17810f0d7"),
+    },
+    KnownRom {
+        set: "ssensor4",
+        name: "Super Sensor IV 1981",
+        file: "5611_1i_orange.u4",
+        size: 8192,
+        crc32: 0xf4ee_99d1,
+        sha256: hex32("8c4fe99ddf13af30cc2627bba0c360f22c46735610a82ebda7b401e212298534"),
+    },
+    KnownRom {
+        set: "const",
+        name: "Constellation 1983",
+        file: "8315_white",
+        size: 8192,
+        crc32: 0x76e6_c97b,
+        sha256: hex32("197b95f7cd3365eec09d6db9bbbc32d42b061c3296a084865c436bd252c5ae9f"),
+    },
+    KnownRom {
+        set: "const",
+        name: "Constellation 1983",
+        file: "8314_orange",
+        size: 8192,
+        crc32: 0x8939_5a86,
+        sha256: hex32("c8c50bb5ae0db092f26cd7196f594f1e89d11cf934dd2fef8993bfc231762af0"),
+    },
+    KnownRom {
+        set: "const36",
+        name: "Constellation 3.6 1984",
+        file: "novag-831a_6133-8316.u2",
+        size: 16384,
+        crc32: 0x7da7_60f3,
+        sha256: hex32("f4ebb4af7d8f21cedf47b80bb757b08b48378cb2543b4b294a226173d4b57758"),
+    },
+    KnownRom {
+        set: "constq",
+        name: "Constellation Quattro 1986",
+        file: "novag_854-501.u2",
+        size: 16384,
+        crc32: 0xb083_d5c4,
+        sha256: hex32("fb8ab4e21c1aa66ba73fee2a04ba0aaf6cd0258b849dbcfa9d4ff415b69938cd"),
     },
 ];
 

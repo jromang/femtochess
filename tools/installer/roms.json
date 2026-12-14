@@ -118,6 +118,51 @@
       "crc32": "0359f13d",
       "sha1": "833cef8302ad8d283d3f95b1d325353c7e3b8614",
       "sha256": "b29979058d09dc765563292bb7eed5507438791707a9568e2764dbc17810f0d7"
+    },
+    {
+      "set": "ssensor4",
+      "name": "Super Sensor IV 1981",
+      "file": "5611_1i_orange.u4",
+      "size": 8192,
+      "crc32": "f4ee99d1",
+      "sha1": "f44144a26b92c51f4350da85858470e6c3b66fc1",
+      "sha256": "8c4fe99ddf13af30cc2627bba0c360f22c46735610a82ebda7b401e212298534"
+    },
+    {
+      "set": "const",
+      "name": "Constellation 1983",
+      "file": "8315_white",
+      "size": 8192,
+      "crc32": "76e6c97b",
+      "sha1": "55645e08f9f1258366c29a4ea2033bb86d860227",
+      "sha256": "197b95f7cd3365eec09d6db9bbbc32d42b061c3296a084865c436bd252c5ae9f"
+    },
+    {
+      "set": "const",
+      "name": "Constellation 1983",
+      "file": "8314_orange",
+      "size": 8192,
+      "crc32": "89395a86",
+      "sha1": "4807f196fec70abdaabff5bfc479a64d5cf2b0ad",
+      "sha256": "c8c50bb5ae0db092f26cd7196f594f1e89d11cf934dd2fef8993bfc231762af0"
+    },
+    {
+      "set": "const36",
+      "name": "Constellation 3.6 1984",
+      "file": "novag-831a_6133-8316.u2",
+      "size": 16384,
+      "crc32": "7da760f3",
+      "sha1": "6172e0fa03377e911141a86747849bf25f20613f",
+      "sha256": "f4ebb4af7d8f21cedf47b80bb757b08b48378cb2543b4b294a226173d4b57758"
+    },
+    {
+      "set": "constq",
+      "name": "Constellation Quattro 1986",
+      "file": "novag_854-501.u2",
+      "size": 16384,
+      "crc32": "b083d5c4",
+      "sha1": "ecac8a599bd8ea8dd549c742ec45b94fb8b11af4",
+      "sha256": "fb8ab4e21c1aa66ba73fee2a04ba0aaf6cd0258b849dbcfa9d4ff415b69938cd"
     }
   ]
 }

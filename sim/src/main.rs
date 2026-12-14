@@ -180,7 +180,7 @@ impl App {
                     history,
                 } => {
                     // Lichess too: its tablebase, its players, its cloud.
-                    if let Some(request) = self.ui.lichess_ask(&self.session, id) {
+                    if let Some(request) = self.ui.on_analyze(&self.session, id) {
                         self.lichess.send(request);
                     }
                     let infos = self.infos_tx.clone();
@@ -1186,6 +1186,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut ui = Ui::new(prefs, available, seed);
     ui.set_openings(openings);
+    // The opening tree, for the analysis: what players do in each position.
+    match files
+        .open(femtochess_otree::PATH)
+        .and_then(femtochess_otree::Tree::open)
+    {
+        Ok(tree) => {
+            let header = tree.header();
+            eprintln!(
+                "opening tree: {} positions from {} games ({})",
+                header.positions, header.games, header.source
+            );
+            ui.set_tree(tree);
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => eprintln!("opening tree: {e}"),
+    }
     let books = files
         .read(books::INI)
         .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))

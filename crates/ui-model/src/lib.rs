@@ -475,7 +475,8 @@ impl Ui {
             }
             BoardCommand::Time(cadence) => {
                 self.prefs.cadence = cadence;
-                session.set_cadence(cadence);
+                // A vintage program keeps its level's clocks.
+                session.set_cadence(self.prefs.game_cadence());
                 let (name, value) = cadence::summary(cadence);
                 format!("{name}: {value}")
             }
@@ -506,6 +507,7 @@ impl Ui {
             && session.game().ply_count() == 0
             && session.game().positions()[0].board() == &Board::new();
         if unplayed && plays(&self.prefs) != plays(&before) {
+            session.set_cadence(self.prefs.game_cadence());
             applied.effects = session.new_game(session.human(), now);
         }
         applied.effects.splice(0..0, mode_effects);
@@ -1345,7 +1347,7 @@ impl Ui {
                             }
                         }
                     };
-                    session.set_cadence(draft.cadence);
+                    session.set_cadence(draft.game_cadence());
                     applied.preferences_changed = draft != self.prefs;
                     self.prefs = draft;
                     applied.effects = session.new_game(human, now);
@@ -2853,6 +2855,55 @@ mod tests {
             ui.preferences().vintage_recent.is_empty(),
             "not among the recent ones"
         );
+    }
+
+    /// A vintage game's clocks are its machine's, from its level: a time a move, a game, a
+    /// number of moves in a time; the cadence chosen for the other opponents is kept.
+    #[test]
+    fn a_vintage_game_keeps_its_machines_clocks() {
+        let minutes = |m: u64| Duration::from_secs(m * 60);
+        let cases = [
+            ("mm5", 1, Cadence::MoveTime(Duration::from_secs(5))),
+            (
+                "mm5",
+                7,
+                Cadence::Game(TimeControl {
+                    base: minutes(5),
+                    increment: Duration::ZERO,
+                }),
+            ),
+            (
+                "mm4a",
+                11,
+                Cadence::Tournament {
+                    moves: 40,
+                    base: minutes(120),
+                    then: minutes(120),
+                    increment: Duration::ZERO,
+                },
+            ),
+        ];
+        for (program, level, expected) in cases {
+            let prefs = Preferences {
+                opponent: Opponent::Vintage,
+                vintage: program.to_string(),
+                vintage_level: level,
+                ..Preferences::default()
+            };
+            let chosen = prefs.cadence;
+            let mut s = Session::new(Settings::default());
+            let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], 1);
+            ui.set_vintages(
+                ["turochamp", "microchess", program]
+                    .map(String::from)
+                    .to_vec(),
+            );
+            let t = Duration::ZERO;
+            ui.apply(&mut s, Command::OpenNewGame, t);
+            ui.apply(&mut s, Command::Start, t);
+            assert_eq!(s.settings().cadence, expected, "{program} level {level}");
+            assert_eq!(ui.preferences().cadence, chosen, "the chosen cadence kept");
+        }
     }
 
     #[test]

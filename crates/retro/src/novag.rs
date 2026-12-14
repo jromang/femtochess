@@ -1,9 +1,11 @@
-//! Novag's Super Constellation (1984), David Kittinger's program, on a 6502. The hardware follows
-//! MAME's driver (`src/mame/novag/const.cpp`, BSD-3-Clause, copyright hap, thanks to Berger):
+//! Novag's chess computers by David Kittinger on a 6502: Super Sensor IV (1981), Constellation
+//! (1983), Constellation 3.6 MHz (1984), Constellation Quattro (1986) and Super Constellation
+//! (1984). The hardware follows MAME's driver (`src/mame/novag/const.cpp`, BSD-3-Clause,
+//! copyright hap, thanks to Berger); the models differ in their CPU, clock, memory and IRQ
+//! ([`Model`]):
 //!
-//! - a UM6502C (an NMOS 6502) at 4 MHz, 4 KB of battery-backed RAM, the program's two 32 KB
-//!   ROMs seen from `$2000` up;
-//! - an IRQ about 488 times a second (every 0x1000 ticks of a 2 MHz counter), held 10.2 µs;
+//! - a 6502 (NMOS, or a CMOS 65C02 for the later ones), the program's ROM at the top of memory;
+//! - an IRQ every 0x2000 cycles (about 244 to 488 times a second), held a few µs;
 //! - a pressure-sensory board: a pressed square reads as pressed for a moment, whatever stands
 //!   on it; the program selects ranks with the mux byte and reads a low bit per pressed square;
 //! - sixteen keys read through the same mux, two per mux bit;
@@ -11,26 +13,176 @@
 //!   first row holds the status LEDs (the promotion pieces among them), the second the ranks
 //!   beside the board, the third the files below it.
 //!
-//! The ROMs are the user's own (`engines/retro/supercon.zip` on the card), never in this
+//! The ROMs are the user's own (`engines/retro/supercon.zip`… on the card), never in this
 //! repository.
 
 use std::sync::Arc;
 
 use mos6502::cpu::CPU;
-use mos6502::instruction::Nmos6502;
+use mos6502::instruction::{Mos65C02, Nmos6502};
 use mos6502::memory::Bus;
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
 
-/// The CPU clock: 4 MHz.
-pub const CLOCK: u64 = 4_000_000;
-/// Cycles between two IRQs.
+/// Cycles between two IRQs, on every model.
 const TICK: u64 = 0x2000;
-/// Cycles the IRQ line is held: 10.2 µs.
-const PULSE: u64 = 41;
-/// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
-const PRESSED: u64 = CLOCK / 5;
+
+/// The machines of this family, by their MAME set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    SuperSensor4,
+    Constellation,
+    Constellation36,
+    Quattro,
+    SuperConstellation,
+}
+
+/// The CPU a model has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Chip {
+    /// An NMOS 6502.
+    Nmos,
+    /// GTE's G65SC02: a CMOS 65C02 without Rockwell's bit instructions.
+    Cmos,
+    /// A Rockwell R65C02.
+    Rockwell,
+}
+
+impl Model {
+    /// Every model, as offered.
+    pub const ALL: [Model; 5] = [
+        Model::SuperSensor4,
+        Model::Constellation,
+        Model::Constellation36,
+        Model::Quattro,
+        Model::SuperConstellation,
+    ];
+
+    /// The MAME set, the name on the card (`supercon.zip`…).
+    pub fn set(self) -> &'static str {
+        match self {
+            Model::SuperSensor4 => "ssensor4",
+            Model::Constellation => "const",
+            Model::Constellation36 => "const36",
+            Model::Quattro => "constq",
+            Model::SuperConstellation => "supercon",
+        }
+    }
+
+    /// The machine's name for the screens.
+    pub fn name(self) -> &'static str {
+        match self {
+            Model::SuperSensor4 => "Super Sensor IV 1981",
+            Model::Constellation => "Constellation 1983",
+            Model::Constellation36 => "Constellation 3.6 1984",
+            Model::Quattro => "Constellation Quattro 1986",
+            Model::SuperConstellation => "Super Constellation 1984",
+        }
+    }
+
+    /// The model of a MAME set.
+    pub fn of_set(set: &str) -> Option<Model> {
+        Model::ALL.into_iter().find(|m| m.set() == set)
+    }
+
+    fn chip(self) -> Chip {
+        match self {
+            Model::Constellation36 => Chip::Cmos,
+            Model::Quattro => Chip::Rockwell,
+            _ => Chip::Nmos,
+        }
+    }
+
+    /// The CPU clock.
+    pub fn clock(self) -> u64 {
+        match self {
+            Model::SuperSensor4 | Model::Constellation => 2_000_000,
+            Model::Constellation36 => 3_600_000,
+            Model::Quattro | Model::SuperConstellation => 4_000_000,
+        }
+    }
+
+    /// Cycles the IRQ line is held.
+    fn pulse(self) -> u64 {
+        let nanoseconds = match self {
+            Model::SuperSensor4 => 39_000,
+            Model::SuperConstellation => 10_200,
+            _ => 17_200,
+        };
+        self.clock() * nanoseconds / 1_000_000_000
+    }
+
+    /// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
+    fn pressed(self) -> u64 {
+        let ms = match self {
+            Model::SuperSensor4 | Model::Constellation => 250,
+            _ => 200,
+        };
+        self.clock() * ms / 1000
+    }
+
+    fn ram(self) -> usize {
+        match self {
+            Model::SuperSensor4 => 0x400,
+            Model::SuperConstellation => 0x1000,
+            _ => 0x800,
+        }
+    }
+
+    /// Where the program reads its keys (and writes the mux) and its board (and writes the
+    /// control byte).
+    fn ports(self) -> (u16, u16) {
+        match self {
+            Model::SuperConstellation => (0x1e00, 0x1f00),
+            _ => (0x6000, 0x8000),
+        }
+    }
+
+    /// Where its ROM starts.
+    fn rom_start(self) -> u16 {
+        match self {
+            Model::SuperSensor4 => 0xe000,
+            Model::Constellation => 0xa000,
+            Model::Constellation36 | Model::Quattro => 0xc000,
+            Model::SuperConstellation => 0x2000,
+        }
+    }
+
+    /// The 64 KB its addresses read, from its set's ROMs in order (`rom::load_set`).
+    fn image(self, set: &[u8]) -> Vec<u8> {
+        let mut image = vec![0; 0x10000];
+        let mut put = |at: usize, bytes: &[u8]| {
+            let end = (at + bytes.len()).min(image.len());
+            image[at..end].copy_from_slice(&bytes[..end - at]);
+        };
+        match self {
+            // 8315 at $A000, 8314 at $E000.
+            Model::Constellation if set.len() >= 0x4000 => {
+                put(0xa000, &set[..0x2000]);
+                put(0xe000, &set[0x2000..0x4000]);
+            }
+            Model::SuperConstellation => put(0, set),
+            _ => put(usize::from(self.rom_start()), set),
+        }
+        image
+    }
+
+    /// The level New Game leaves it at (Ronco's interfaces).
+    fn first_level(self) -> u8 {
+        match self {
+            Model::SuperSensor4 => 1,
+            _ => 2,
+        }
+    }
+
+    /// It shows its promotion on the status LEDs, takes the human's from a piece key, and
+    /// follows a castling's rook and a pawn taken en passant pressed on its board. Super Sensor
+    /// IV always promotes to a queen, and moves those pieces by itself (Ronco's interface).
+    fn full_moves(self) -> bool {
+        self != Model::SuperSensor4
+    }
+}
 
 /// The keys, as MAME's `IN.0` to `IN.7` ports: (port, bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,9 +239,12 @@ impl Key {
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x1000],
-    /// Both ROMs, the 64 KB the program's addresses read.
+    ram: Vec<u8>,
+    /// The 64 KB the program's addresses read, its ROM from `rom_start`.
     rom: Arc<[u8]>,
+    rom_start: u16,
+    /// Where the keys and the board are read.
+    ports: (u16, u16),
     /// Ranks and keys selected; the LEDs' columns.
     mux: u8,
     /// Bits 4 to 6: the LEDs' rows; bit 7: the beeper.
@@ -152,27 +307,30 @@ impl Io {
 
 impl Bus for Io {
     fn get_byte(&mut self, address: u16) -> u8 {
-        match address {
-            0x0000..=0x0fff => self.ram[usize::from(address)],
-            0x1e00 => self.panel(),
-            0x1f00 => self.squares(),
-            0x2000..=0xffff => self.rom.get(usize::from(address)).copied().unwrap_or(0xff),
-            _ => 0xff,
+        let a = usize::from(address);
+        if a < self.ram.len() {
+            self.ram[a]
+        } else if address == self.ports.0 {
+            self.panel()
+        } else if address == self.ports.1 {
+            self.squares()
+        } else if address >= self.rom_start {
+            self.rom.get(a).copied().unwrap_or(0xff)
+        } else {
+            0xff
         }
     }
 
     fn set_byte(&mut self, address: u16, value: u8) {
-        match address {
-            0x0000..=0x0fff => self.ram[usize::from(address)] = value,
-            0x1e00 => {
-                self.settle();
-                self.mux = value;
-            }
-            0x1f00 => {
-                self.settle();
-                self.control = value;
-            }
-            _ => {}
+        let a = usize::from(address);
+        if a < self.ram.len() {
+            self.ram[a] = value;
+        } else if address == self.ports.0 {
+            self.settle();
+            self.mux = value;
+        } else if address == self.ports.1 {
+            self.settle();
+            self.control = value;
         }
     }
 
@@ -234,10 +392,43 @@ impl Leds {
     }
 }
 
-/// A Super Constellation, its time counted in its own cycles.
+/// The CPU, of the model's kind.
+#[derive(Clone)]
+enum Core {
+    Nmos(CPU<Io, Nmos6502>),
+    Cmos(CPU<Io, Mos65C02<false, false>>),
+    Rockwell(CPU<Io, Mos65C02<true, false>>),
+}
+
+macro_rules! with_cpu {
+    ($core:expr, $cpu:ident => $body:expr) => {
+        match $core {
+            Core::Nmos($cpu) => $body,
+            Core::Cmos($cpu) => $body,
+            Core::Rockwell($cpu) => $body,
+        }
+    };
+}
+
+impl Core {
+    fn io(&mut self) -> &mut Io {
+        with_cpu!(self, cpu => &mut cpu.memory)
+    }
+
+    fn cycles(&self) -> u64 {
+        with_cpu!(self, cpu => cpu.cycles)
+    }
+
+    fn step(&mut self) -> bool {
+        with_cpu!(self, cpu => cpu.single_step())
+    }
+}
+
+/// A Novag machine, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
-    cpu: CPU<Io, Nmos6502>,
+    model: Model,
+    cpu: Core,
     next_tick: u64,
     irq_until: u64,
     pressed_until: u64,
@@ -248,19 +439,22 @@ pub struct Machine {
 impl std::fmt::Debug for Machine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Machine")
+            .field("model", &self.model)
             .field("seconds", &self.seconds())
             .finish_non_exhaustive()
     }
 }
 
 impl Machine {
-    /// The machine switched on for the first time (its memory blank), from its two ROMs: 64 KB,
-    /// `novag_8443` then `novag_8442`.
-    pub fn new(rom: &[u8]) -> Machine {
+    /// The machine switched on for the first time (its memory blank), from its set's ROMs in
+    /// order (`rom::load_set`).
+    pub fn new(model: Model, set: &[u8]) -> Machine {
         let io = Io {
-            // Battery-backed RAM, all ones at the first power-on (MAME's NVRAM default).
-            ram: [0xff; 0x1000],
-            rom: Arc::from(rom),
+            // All ones at power-on (MAME's NVRAM default, and the Constellations' own start).
+            ram: vec![0xff; model.ram()],
+            rom: Arc::from(model.image(set)),
+            rom_start: model.rom_start(),
+            ports: model.ports(),
             mux: 0,
             control: 0,
             keys: [0; 8],
@@ -270,9 +464,14 @@ impl Machine {
             since: 0,
             on: [0; 24],
         };
-        let mut cpu = CPU::new(io, Nmos6502);
-        cpu.reset();
+        let mut cpu = match model.chip() {
+            Chip::Nmos => Core::Nmos(CPU::new(io, Nmos6502)),
+            Chip::Cmos => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
+            Chip::Rockwell => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
+        };
+        with_cpu!(&mut cpu, c => c.reset());
         Machine {
+            model,
             cpu,
             next_tick: TICK,
             irq_until: 0,
@@ -283,26 +482,28 @@ impl Machine {
 
     /// The machine's time since it was switched on.
     pub fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / CLOCK as f64
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + (seconds * CLOCK as f64) as u64;
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let pulse = self.model.pulse();
         let mut count = 0u32;
-        while self.cpu.cycles < end {
-            let now = self.cpu.cycles;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
             if now >= self.next_tick {
-                self.irq_until = self.next_tick + PULSE;
+                self.irq_until = self.next_tick + pulse;
                 self.next_tick += TICK;
             }
-            let io = &mut self.cpu.memory;
+            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            let io = self.cpu.io();
             io.now = now;
-            io.irq = now < self.irq_until;
-            if io.pressed.is_some() && now >= self.pressed_until {
+            io.irq = now < irq_until;
+            if io.pressed.is_some() && now >= pressed_until {
                 io.pressed = None;
             }
-            if !self.cpu.single_step() {
+            if !self.cpu.step() {
                 return Err(Halt::Crashed);
             }
             count = count.wrapping_add(1);
@@ -316,9 +517,9 @@ impl Machine {
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
-        self.cpu.memory.keys[port] |= bit;
+        self.cpu.io().keys[port] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.memory.keys[port] &= !bit;
+        self.cpu.io().keys[port] &= !bit;
         self.run(seconds / 3.0, stop)
     }
 
@@ -329,18 +530,20 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.memory.pressed = Some(square);
-        self.pressed_until = self.cpu.cycles + PRESSED;
+        self.cpu.io().pressed = Some(square);
+        self.pressed_until = self.cpu.cycles() + self.model.pressed();
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
-        let io = &mut self.cpu.memory;
-        io.now = self.cpu.cycles;
+        let now = self.cpu.cycles();
+        let io = self.cpu.io();
+        io.now = now;
         io.settle();
-        let span = (self.cpu.cycles - self.looked).max(1) as f32;
-        self.looked = self.cpu.cycles;
+        let span = (now - self.looked).max(1) as f32;
+        self.looked = now;
+        let io = self.cpu.io();
         let on = std::mem::take(&mut io.on);
         Leds {
             duty: on.map(|t| t as f32 / span),
@@ -356,13 +559,10 @@ use shakmaty::{Chess, Move, Role};
 use crate::follow::{Follower, Hands};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
-/// The level after New Game.
-const FIRST_LEVEL: u8 = 2;
-
 impl Machine {
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.
     fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if level == FIRST_LEVEL {
+        if level == self.model.first_level() {
             return Ok(());
         }
         for _ in 0..9 {
@@ -410,6 +610,9 @@ impl PressureBoard for Machine {
     }
 
     fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if !self.model.full_moves() {
+            return Ok(());
+        }
         let key = match role {
             Role::Rook => Key::Rook,
             Role::Bishop => Key::Bishop,
@@ -421,7 +624,16 @@ impl PressureBoard for Machine {
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let leds = self.leds();
-        (leds.square(), promotion_shown(&leds))
+        let promotion = if self.model.full_moves() {
+            promotion_shown(&leds)
+        } else {
+            None
+        };
+        (leds.square(), promotion)
+    }
+
+    fn follows_extra_pieces(&self) -> bool {
+        self.model.full_moves()
     }
 }
 
@@ -449,22 +661,22 @@ fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Ma
     Ok(m)
 }
 
-/// A Super Constellation playing the side to move, kept in step with the game.
+/// A Novag machine playing the side to move, kept in step with the game.
 #[derive(Clone, Debug)]
-pub struct SuperConstellation {
+pub struct Novag {
+    model: Model,
     fresh: Machine,
     level: u8,
     follower: Follower<Machine>,
 }
 
-impl SuperConstellation {
-    pub const NAME: &str = "Super Constellation 1984";
-
-    /// The machine from its two ROMs (64 KB, `novag_8443` then `novag_8442`), at `level` (1 to
-    /// 8: 5 s a move to tournament levels).
-    pub fn new(rom: &[u8], level: u8) -> SuperConstellation {
-        SuperConstellation {
-            fresh: Machine::new(rom),
+impl Novag {
+    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (1 to 8: 5 s a
+    /// move to tournament levels).
+    pub fn new(model: Model, set: &[u8], level: u8) -> Novag {
+        Novag {
+            model,
+            fresh: Machine::new(model, set),
             level: level.clamp(1, 8),
             follower: Follower::default(),
         }
@@ -484,9 +696,9 @@ impl SuperConstellation {
     }
 }
 
-impl Engine for SuperConstellation {
+impl Engine for Novag {
     fn name(&self) -> &str {
-        Self::NAME
+        self.model.name()
     }
 
     fn set_option(&mut self, name: &str, value: &str) {

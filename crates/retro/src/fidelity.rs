@@ -1,8 +1,10 @@
-//! Fidelity's The Par Excellence (1986), Dan and Kathe Spracklen's program, on a 65C02. The
-//! hardware follows MAME's driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap,
-//! thanks to Berger and yoyo_chessboard):
+//! Fidelity's Excellence family, Dan and Kathe Spracklen's programs on a 65C02: The Excellence
+//! (1985, and its 1987 program) and The Par Excellence (1986). The hardware follows MAME's
+//! driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
+//! yoyo_chessboard); the models differ in their CPU, clock and memory ([`Model`]):
 //!
-//! - a Rockwell R65C02 at 5 MHz, 8 KB of RAM, the program's 32 KB ROM at `$8000`;
+//! - a GTE G65SC102 at 3 MHz or a Rockwell R65C02 at 5 MHz, 2 or 8 KB of RAM, the program's
+//!   ROM at the top of memory;
 //! - an IRQ 600 times a second from a 555 timer, held 15.25 µs;
 //! - a 74259 latch written a bit at a time (`$4000`–`$4007`): its low four bits drive a 7442
 //!   decoder whose outputs 0 to 7 select a file of the board and a column of LEDs, 8 the keys;
@@ -11,7 +13,7 @@
 //!   reads the selected file a rank at a time, a low bit 7 for a pressed square;
 //! - eight keys read the same way.
 //!
-//! The ROM is the user's own (`engines/retro/fexcelp.zip` on the card), never in this
+//! The ROMs are the user's own (`engines/retro/fexcelp.zip`… on the card), never in this
 //! repository.
 
 use std::sync::Arc;
@@ -23,17 +25,92 @@ use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
 
-/// The CPU: a Rockwell R65C02.
-type R65C02 = Mos65C02<true, false>;
+/// The machines of this family, by their MAME set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    /// The Excellence (model 6080), 1985.
+    Excellence,
+    /// The Excellence (model 6080B), its 1987 program.
+    Excellence87,
+    ParExcellence,
+}
 
-/// The CPU clock: 5 MHz.
-pub const CLOCK: u64 = 5_000_000;
-/// Cycles between two IRQs: 600 a second.
-const TICK: u64 = CLOCK / 600;
-/// Cycles the IRQ line is held: 15.25 µs.
-const PULSE: u64 = 76;
-/// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
-const PRESSED: u64 = CLOCK / 10;
+impl Model {
+    pub const ALL: [Model; 3] = [Model::Excellence, Model::Excellence87, Model::ParExcellence];
+
+    /// The MAME set, the name on the card (`fexcelp.zip`…).
+    pub fn set(self) -> &'static str {
+        match self {
+            Model::Excellence => "fexcela",
+            Model::Excellence87 => "fexcel",
+            Model::ParExcellence => "fexcelp",
+        }
+    }
+
+    /// The machine's name for the screens.
+    pub fn name(self) -> &'static str {
+        match self {
+            Model::Excellence => "Excellence 1985",
+            Model::Excellence87 => "Excellence 1987",
+            Model::ParExcellence => "Par Excellence 1986",
+        }
+    }
+
+    pub fn of_set(set: &str) -> Option<Model> {
+        Model::ALL.into_iter().find(|m| m.set() == set)
+    }
+
+    /// The CPU clock.
+    pub fn clock(self) -> u64 {
+        match self {
+            Model::ParExcellence => 5_000_000,
+            _ => 3_000_000,
+        }
+    }
+
+    /// The RAM's addresses' mask (mirrored up to `$3FFF`): 2 or 8 KB.
+    fn ram_mask(self) -> u16 {
+        match self {
+            Model::Excellence => 0x07ff,
+            _ => 0x1fff,
+        }
+    }
+
+    /// The 32 KB from `$8000`, its ROM at the top (16 KB at `$C000`, or 32 KB).
+    fn image(self, rom: &[u8]) -> Vec<u8> {
+        let mut image = vec![0; 0x8000];
+        let at = match self {
+            Model::Excellence => 0x4000,
+            _ => 0,
+        };
+        let len = rom.len().min(image.len() - at);
+        image[at..at + len].copy_from_slice(&rom[..len]);
+        image
+    }
+
+    /// The level it starts at (Ronco's interfaces).
+    fn first_level(self) -> u8 {
+        match self {
+            Model::Excellence => 2,
+            _ => 6,
+        }
+    }
+
+    /// Cycles between two IRQs: 600 a second.
+    fn tick(self) -> u64 {
+        self.clock() / 600
+    }
+
+    /// Cycles the IRQ line is held: 15.25 µs.
+    fn pulse(self) -> u64 {
+        self.clock() * 1525 / 100_000_000
+    }
+
+    /// How long a pressed square reads pressed (MAME's sensor board delay: 100 ms), in cycles.
+    fn pressed(self) -> u64 {
+        self.clock() / 10
+    }
+}
 
 /// The keys, as MAME's `IN.0` port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +150,8 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     ram: [u8; 0x2000],
+    ram_mask: u16,
+    /// The 32 KB from `$8000`.
     rom: Arc<[u8]>,
     /// The 74259 latch.
     select: u8,
@@ -139,7 +218,7 @@ impl Io {
 impl Bus for Io {
     fn get_byte(&mut self, address: u16) -> u8 {
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & 0x1fff)],
+            0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)],
             0x4000..=0x7fff => self.read((address & 7) as u8),
             _ => self
                 .rom
@@ -151,7 +230,7 @@ impl Bus for Io {
 
     fn set_byte(&mut self, address: u16, value: u8) {
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & 0x1fff)] = value,
+            0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)] = value,
             0x4000..=0x7fff => {
                 self.settle();
                 let bit = 1 << (address & 7);
@@ -216,10 +295,42 @@ impl Leds {
     }
 }
 
-/// A Par Excellence, its time counted in its own cycles.
+/// The CPU, of the model's kind.
+#[derive(Clone)]
+enum Core {
+    /// GTE's G65SC102: a CMOS 65C02 without Rockwell's bit instructions.
+    Cmos(CPU<Io, Mos65C02<false, false>>),
+    Rockwell(CPU<Io, Mos65C02<true, false>>),
+}
+
+macro_rules! with_cpu {
+    ($core:expr, $cpu:ident => $body:expr) => {
+        match $core {
+            Core::Cmos($cpu) => $body,
+            Core::Rockwell($cpu) => $body,
+        }
+    };
+}
+
+impl Core {
+    fn io(&mut self) -> &mut Io {
+        with_cpu!(self, cpu => &mut cpu.memory)
+    }
+
+    fn cycles(&self) -> u64 {
+        with_cpu!(self, cpu => cpu.cycles)
+    }
+
+    fn step(&mut self) -> bool {
+        with_cpu!(self, cpu => cpu.single_step())
+    }
+}
+
+/// A machine of the Excellence family, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
-    cpu: CPU<Io, R65C02>,
+    model: Model,
+    cpu: Core,
     next_tick: u64,
     irq_until: u64,
     pressed_until: u64,
@@ -230,17 +341,19 @@ pub struct Machine {
 impl std::fmt::Debug for Machine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Machine")
+            .field("model", &self.model)
             .field("seconds", &self.seconds())
             .finish_non_exhaustive()
     }
 }
 
 impl Machine {
-    /// The machine switched on, from its program's 32 KB ROM.
-    pub fn new(rom: &[u8]) -> Machine {
+    /// The machine switched on, from its program's ROM.
+    pub fn new(model: Model, rom: &[u8]) -> Machine {
         let io = Io {
             ram: [0; 0x2000],
-            rom: Arc::from(rom),
+            ram_mask: model.ram_mask(),
+            rom: Arc::from(model.image(rom)),
             select: 0,
             keys: 0,
             pressed: None,
@@ -249,11 +362,15 @@ impl Machine {
             since: 0,
             on: [0; 16],
         };
-        let mut cpu = CPU::new(io, R65C02::default());
-        cpu.reset();
+        let mut cpu = match model {
+            Model::ParExcellence => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
+            _ => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
+        };
+        with_cpu!(&mut cpu, c => c.reset());
         Machine {
+            model,
             cpu,
-            next_tick: TICK,
+            next_tick: model.tick(),
             irq_until: 0,
             pressed_until: 0,
             looked: 0,
@@ -262,26 +379,28 @@ impl Machine {
 
     /// The machine's time since it was switched on.
     pub fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / CLOCK as f64
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + (seconds * CLOCK as f64) as u64;
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let (tick, pulse) = (self.model.tick(), self.model.pulse());
         let mut count = 0u32;
-        while self.cpu.cycles < end {
-            let now = self.cpu.cycles;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
             if now >= self.next_tick {
-                self.irq_until = self.next_tick + PULSE;
-                self.next_tick += TICK;
+                self.irq_until = self.next_tick + pulse;
+                self.next_tick += tick;
             }
-            let io = &mut self.cpu.memory;
+            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            let io = self.cpu.io();
             io.now = now;
-            io.irq = now < self.irq_until;
-            if io.pressed.is_some() && now >= self.pressed_until {
+            io.irq = now < irq_until;
+            if io.pressed.is_some() && now >= pressed_until {
                 io.pressed = None;
             }
-            if !self.cpu.single_step() {
+            if !self.cpu.step() {
                 return Err(Halt::Crashed);
             }
             count = count.wrapping_add(1);
@@ -294,9 +413,9 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu.memory.keys |= key.bit();
+        self.cpu.io().keys |= key.bit();
         self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.memory.keys &= !key.bit();
+        self.cpu.io().keys &= !key.bit();
         self.run(seconds / 3.0, stop)
     }
 
@@ -307,18 +426,20 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.memory.pressed = Some(square);
-        self.pressed_until = self.cpu.cycles + PRESSED;
+        self.cpu.io().pressed = Some(square);
+        self.pressed_until = self.cpu.cycles() + self.model.pressed();
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
-        let io = &mut self.cpu.memory;
-        io.now = self.cpu.cycles;
+        let now = self.cpu.cycles();
+        let io = self.cpu.io();
+        io.now = now;
         io.settle();
-        let span = (self.cpu.cycles - self.looked).max(1) as f32;
-        self.looked = self.cpu.cycles;
+        let span = (now - self.looked).max(1) as f32;
+        self.looked = now;
+        let io = self.cpu.io();
         let on = std::mem::take(&mut io.on);
         Leds {
             duty: on.map(|t| t as f32 / span),
@@ -334,8 +455,8 @@ use shakmaty::{Chess, Move, Role};
 use crate::follow::{Follower, Hands};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
-/// The level the machine starts at.
-const FIRST_LEVEL: u8 = 6;
+/// A short look, for the LEDs that flash.
+const ANNOUNCING: f64 = 0.1;
 /// The rank LEDs of levels 1 to 12, shown after Level.
 const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 
@@ -343,7 +464,7 @@ impl Machine {
     /// Sets the level: Level shows the current one on the rank LEDs; Level again until it is
     /// `level`, then Clear (Ronco's interface).
     fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if level == FIRST_LEVEL {
+        if level == self.model.first_level() {
             return Ok(());
         }
         let shown = |m: &mut Machine| -> Result<Option<u8>, Halt> {
@@ -398,6 +519,27 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         (self.leds().square(), None)
     }
+
+    /// An announcement (a mate found, a draw…) flashes the c- or g-file LED and holds the game
+    /// until Clear, which Ronco's interface presses when either changes within a moment. Here,
+    /// over six short looks, the LED must go on and off at least twice: an LED that lights up
+    /// to show the machine's move changes once, and is left alone.
+    fn between_looks(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.leds();
+        let mut seen = [[false; 2]; 6];
+        for look in &mut seen {
+            self.run(ANNOUNCING, stop)?;
+            let leds = self.leds();
+            *look = [leds.lit(1, 2), leds.lit(1, 6)];
+        }
+        let flashing =
+            (0..2).any(|led| seen.windows(2).filter(|w| w[0][led] != w[1][led]).count() >= 2);
+        if flashing {
+            self.press(Key::Clear, FINGER, stop)?;
+            self.run(1.0, stop)?;
+        }
+        Ok(())
+    }
 }
 
 impl Hands for Machine {
@@ -423,22 +565,22 @@ fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Ma
     Ok(m)
 }
 
-/// A Par Excellence playing the side to move, kept in step with the game.
+/// A machine of the Excellence family playing the side to move, kept in step with the game.
 #[derive(Clone, Debug)]
-pub struct ParExcellence {
+pub struct Fidelity {
+    model: Model,
     fresh: Machine,
     level: u8,
     follower: Follower<Machine>,
 }
 
-impl ParExcellence {
-    pub const NAME: &str = "Par Excellence 1986";
-
-    /// The machine from its program's 32 KB ROM, at `level` (1 to 12; 6, the one it starts
-    /// at, plays 5 s a move).
-    pub fn new(rom: &[u8], level: u8) -> ParExcellence {
-        ParExcellence {
-            fresh: Machine::new(rom),
+impl Fidelity {
+    /// The machine from its program's ROM, at `level` (1 to 12; the Par Excellence's level 6,
+    /// the one it starts at, plays 5 s a move).
+    pub fn new(model: Model, rom: &[u8], level: u8) -> Fidelity {
+        Fidelity {
+            model,
+            fresh: Machine::new(model, rom),
             level: level.clamp(1, 12),
             follower: Follower::default(),
         }
@@ -458,9 +600,9 @@ impl ParExcellence {
     }
 }
 
-impl Engine for ParExcellence {
+impl Engine for Fidelity {
     fn name(&self) -> &str {
-        Self::NAME
+        self.model.name()
     }
 
     fn set_option(&mut self, name: &str, value: &str) {
@@ -515,7 +657,8 @@ mod tests {
         };
         let never = || false;
         for level in [1, 8, 11] {
-            let mut m = switched_on(&Machine::new(&rom), level, &never).expect("runs");
+            let mut m = switched_on(&Machine::new(Model::ParExcellence, &rom), level, &never)
+                .expect("runs");
             m.press(Key::Level, 0.5, &never).expect("runs");
             m.leds();
             m.run(LOOK, &never).expect("runs");

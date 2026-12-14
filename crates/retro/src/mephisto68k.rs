@@ -1,7 +1,8 @@
-//! Hegener + Glaser's Mephisto modular chess computers on a 68000: Amsterdam (1985), Dallas
-//! (1986) and Roma (1987), Richard Lang's programs. The hardware follows MAME's driver
-//! (`src/mame/hegenerglaser/amsterdam.cpp`, `mboard.cpp`, `mdisplay1.cpp`; BSD-3-Clause,
-//! copyright Dirk Verwiebe, Cowering, Sandro Ronco, hap):
+//! Hegener + Glaser's Mephisto modular chess computers on a 68000 or a 68020: Richard Lang's
+//! Amsterdam (1985), Dallas (1986) and Roma (1987), the latter two also on a 68020, and Thomas
+//! Nitsche and Elmar Henne's Glasgow (1984). The hardware follows MAME's drivers
+//! (`src/mame/hegenerglaser/amsterdam.cpp`, `glasgow.cpp`, `mboard.cpp`, `mdisplay1.cpp`;
+//! BSD-3-Clause, copyright Dirk Verwiebe, Cowering, Sandro Ronco, hap). Amsterdam's:
 //!
 //! - a 68000 at 12 MHz, the program's two 32 KB ROMs interleaved (even and odd bytes) at 0,
 //!   16 KB of RAM at `$FFC000`;
@@ -11,52 +12,152 @@
 //! - the 4-digit LCD module, whose common (an address bit of the LED write) also chooses which
 //!   of the two banks of keys is read.
 //!
+//! The 68020 machines: a 68020 at 14 MHz, the program's 64 KB ROM whole, 64 KB of RAM at
+//! `$10000`, the interrupt at level 4. The Glasgow: four 16 KB ROMs, the I/O at `$10000` and
+//! 16 KB of RAM at `$1C000` in a 128 KB space; the keys read two at a time through a mux, the
+//! interrupt held until the keys are read; a wait state on each access, 20 µs more on each of
+//! the I/O's (about 9.5 MHz in all).
+//!
 //! The ROMs come from MAME's sets (`engines/retro/amsterd.zip`…), never from this repository.
 
 use std::sync::Arc;
 
-use m68k::m68000::{Cpu, RunState};
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
+use m68k::m68000::RunState;
+use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
 
-/// The CPU clock: 12 MHz.
-pub const CLOCK: u64 = 12_000_000;
-/// Cycles between two interrupts: 50 a second.
-const TICK: u64 = CLOCK / 50;
+/// Cycles a Glasgow's access to its I/O waits: 20 µs at 12 MHz.
+const EXTERNAL_WAIT: u64 = 240;
 
 /// The machines of this family, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
+    Glasgow,
     Amsterdam,
     Dallas,
     Roma,
+    Dallas32,
+    Roma32,
+}
+
+/// The boards the machines are built on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Board {
+    /// Amsterdam's: a 68000, I/O at `$800000`, RAM at `$FFC000`.
+    Amsterdam,
+    /// The 68020's: the same I/O, RAM at `$10000`.
+    M68020,
+    Glasgow,
 }
 
 impl Model {
+    pub const ALL: [Model; 6] = [
+        Model::Glasgow,
+        Model::Amsterdam,
+        Model::Dallas,
+        Model::Roma,
+        Model::Dallas32,
+        Model::Roma32,
+    ];
+
     /// The MAME set, the name on the card (`amsterd.zip`…).
     pub fn set(self) -> &'static str {
         match self {
+            Model::Glasgow => "glasgow",
             Model::Amsterdam => "amsterd",
             Model::Dallas => "dallas16",
             Model::Roma => "roma16",
+            Model::Dallas32 => "dallas32",
+            Model::Roma32 => "roma32",
         }
     }
 
     /// The machine's name for the screens.
     pub fn name(self) -> &'static str {
         match self {
+            Model::Glasgow => "Glasgow 1984",
             Model::Amsterdam => "Amsterdam 1985",
             Model::Dallas => "Dallas 1986",
             Model::Roma => "Roma 1987",
+            Model::Dallas32 => "Dallas 68020 1986",
+            Model::Roma32 => "Roma 68020 1987",
+        }
+    }
+
+    pub fn of_set(set: &str) -> Option<Model> {
+        Model::ALL.into_iter().find(|m| m.set() == set)
+    }
+
+    fn board(self) -> Board {
+        match self {
+            Model::Glasgow => Board::Glasgow,
+            Model::Dallas32 | Model::Roma32 => Board::M68020,
+            _ => Board::Amsterdam,
+        }
+    }
+
+    /// The CPU clock.
+    pub fn clock(self) -> u64 {
+        match self.board() {
+            Board::M68020 => 14_000_000,
+            _ => 12_000_000,
+        }
+    }
+
+    /// The interrupt's level.
+    fn irq_level(self) -> u8 {
+        match self.board() {
+            Board::M68020 => 4,
+            _ => 5,
+        }
+    }
+
+    /// The 64 KB the CPU reads, from the set's ROMs in order (`rom::load_set`): the 68000's two
+    /// interleaved (even bytes, then odd), the Glasgow's four (even and odd of the first 32 KB,
+    /// then of the second), the 68020's one.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        match self.board() {
+            Board::M68020 => set.to_vec(),
+            Board::Glasgow => {
+                let quarter = set.len() / 4;
+                let q = |i: usize| &set[i * quarter..(i + 1) * quarter];
+                let mut image = interleave(q(0), q(1));
+                image.extend(interleave(q(2), q(3)));
+                image
+            }
+            Board::Amsterdam => {
+                let (even, odd) = set.split_at(set.len() / 2);
+                interleave(even, odd)
+            }
         }
     }
 }
 
 /// The keys, as MAME's `KEY.0` and `KEY.1` ports: (bank, bit).
-fn bank_bit(key: Key) -> (usize, u8) {
+fn bank_bit(board: Board, key: Key) -> (usize, u8) {
+    if board == Board::Glasgow {
+        return match key {
+            Key::E5 => (0, 0x01),
+            Key::Info => (0, 0x02),
+            Key::White => (0, 0x04),
+            Key::Pos => (0, 0x08),
+            Key::H8 => (0, 0x10),
+            Key::Lev => (0, 0x20),
+            Key::G7 => (0, 0x40),
+            Key::Mem => (0, 0x80),
+            Key::Black => (1, 0x01),
+            Key::Cl => (1, 0x02),
+            Key::C3 => (1, 0x04),
+            Key::Ent => (1, 0x08),
+            Key::D4 => (1, 0x10),
+            Key::A1 => (1, 0x20),
+            Key::F6 => (1, 0x40),
+            Key::B2 => (1, 0x80),
+        };
+    }
     match key {
         Key::Info => (0, 0x01),
         Key::Pos => (0, 0x02),
@@ -80,6 +181,11 @@ fn bank_bit(key: Key) -> (usize, u8) {
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
+    board: Board,
+    /// The Glasgow's keys' mux (a high bit selects).
+    key_mux: u8,
+    /// Wait cycles since the CPU last stepped (the Glasgow's).
+    waits: u64,
     /// Both ROMs, interleaved: the 64 KB the program's addresses read.
     rom: Arc<[u8]>,
     ram: Vec<u8>,
@@ -127,17 +233,80 @@ impl Io {
         }
     }
 
-    fn read8(&self, address: u32) -> u8 {
+    /// The RAM's first address.
+    fn ram_start(&self) -> u32 {
+        match self.board {
+            Board::Amsterdam => 0xff_c000,
+            Board::M68020 => 0x01_0000,
+            Board::Glasgow => 0x01_c000,
+        }
+    }
+
+    fn ram_index(&self, address: u32) -> Option<usize> {
+        let at = address.checked_sub(self.ram_start())? as usize;
+        (at < self.ram.len()).then_some(at)
+    }
+
+    /// The Glasgow's keys: the two banks' keys of the selected columns, low when held; reading
+    /// them also clears the interrupt.
+    fn glasgow_keys(&mut self) -> u8 {
+        let mut data = 0;
+        for (bank, keys) in self.keys.iter().enumerate() {
+            if self.key_mux & keys != 0 {
+                data |= 1 << bank;
+            }
+        }
+        self.irq = false;
+        !data
+    }
+
+    fn read8(&mut self, address: u32) -> u8 {
+        if self.board == Board::Glasgow {
+            let address = address & 0x1_ffff;
+            return match address {
+                0x0_0000..=0x0_ffff => self.rom.get(address as usize).copied().unwrap_or(0),
+                0x1_0000..=0x1_7fff => match address & 0xf {
+                    2 => self.glasgow_keys(),
+                    6 => self.sensors(),
+                    _ => 0xff,
+                },
+                _ => self.ram_index(address).map_or(0, |i| self.ram[i]),
+            };
+        }
         match address {
             0x00_0000..=0x00_ffff => self.rom.get(address as usize).copied().unwrap_or(0),
             0x80_0020 => self.sensors(),
             0x80_0040 => self.keys[usize::from(self.common)],
-            0xff_c000..=0xff_ffff => self.ram[(address - 0xff_c000) as usize],
-            _ => 0,
+            _ => self.ram_index(address).map_or(0, |i| self.ram[i]),
         }
     }
 
     fn write8(&mut self, address: u32, value: u8) {
+        if self.board == Board::Glasgow {
+            let address = address & 0x1_ffff;
+            match address {
+                0x1_0000..=0x1_7fff => match address & 0xf {
+                    0 => self.lcd = (self.lcd >> 8) | (u32::from(value) << 24),
+                    2 => self.key_mux = !value,
+                    4 => self.common = value & 0x80 != 0,
+                    6 => {
+                        self.leds = value;
+                        self.note_leds();
+                    }
+                    8 => {
+                        self.mux = value;
+                        self.note_leds();
+                    }
+                    _ => {}
+                },
+                _ => {
+                    if let Some(i) = self.ram_index(address) {
+                        self.ram[i] = value;
+                    }
+                }
+            }
+            return;
+        }
         match address {
             0x80_0002 => self.lcd = (self.lcd >> 8) | (u32::from(value) << 24),
             0x80_0008 | 0x80_0088 => {
@@ -149,15 +318,30 @@ impl Io {
                 self.mux = value;
                 self.note_leds();
             }
-            0xff_c000..=0xff_ffff => self.ram[(address - 0xff_c000) as usize] = value,
-            _ => {}
+            _ => {
+                if let Some(i) = self.ram_index(address) {
+                    self.ram[i] = value;
+                }
+            }
+        }
+    }
+
+    /// The Glasgow's wait states for an access: one per bus cycle, 20 µs more on its I/O.
+    fn wait(&mut self, address: u32, size: Size) {
+        if self.board != Board::Glasgow {
+            return;
+        }
+        self.waits += if size == Size::Long { 2 } else { 1 };
+        if (0x1_0000..=0x1_7fff).contains(&(address & 0x1_ffff)) {
+            self.waits += EXTERNAL_WAIT;
         }
     }
 }
 
 impl Bus for Io {
     fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let byte = |a: u32| u32::from(self.read8(a & 0xff_ffff));
+        self.wait(address, size);
+        let mut byte = |a: u32| u32::from(self.read8(a & 0xff_ffff));
         Ok(match size {
             Size::Byte => byte(address),
             Size::Word => byte(address) << 8 | byte(address + 1),
@@ -177,6 +361,7 @@ impl Bus for Io {
         value: u32,
         _fc: FunctionCode,
     ) -> Result<(), BusFault> {
+        self.wait(address, size);
         let count = size.bytes();
         for i in 0..count {
             let shift = 8 * (count - 1 - i);
@@ -185,9 +370,12 @@ impl Bus for Io {
         Ok(())
     }
 
-    /// The interrupt is acknowledged: the line drops (MAME's `irq5_line_hold`).
+    /// The interrupt is acknowledged: the line drops (MAME's `irq5_line_hold`), except the
+    /// Glasgow's, which reading the keys clears.
     fn iack(&mut self, _level: u8) -> IackResponse {
-        self.irq = false;
+        if self.board != Board::Glasgow {
+            self.irq = false;
+        }
         IackResponse::Autovector
     }
 }
@@ -196,7 +384,7 @@ impl Bus for Io {
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
-    cpu: Cpu,
+    cpu: Processor,
     io: Io,
     cycles: u64,
     next_tick: u64,
@@ -213,11 +401,22 @@ impl std::fmt::Debug for Machine {
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the 64 KB the CPU
-    /// reads, both ROMs interleaved).
+    /// reads, [`Model::image`]).
     pub fn new(model: Model, rom: &[u8]) -> Machine {
+        let board = model.board();
         let mut io = Io {
+            board,
+            key_mux: 0,
+            waits: 0,
             rom: Arc::from(rom),
-            ram: vec![0; 0x4000],
+            ram: vec![
+                0;
+                if board == Board::M68020 {
+                    0x1_0000
+                } else {
+                    0x4000
+                }
+            ],
             mux: 0xff,
             leds: 0,
             lcd: 0,
@@ -230,14 +429,26 @@ impl Machine {
             lit: Bitboard::EMPTY,
             irq: false,
         };
-        let mut cpu = Cpu::new();
-        let cycles = u64::from(cpu.reset(&mut io));
+        let mut cpu = Processor::new(if board == Board::M68020 {
+            m68k::Model::M68020
+        } else {
+            m68k::Model::M68000
+        });
+        cpu.reset(&mut io);
         Machine {
             model,
             cpu,
             io,
-            cycles,
-            next_tick: TICK,
+            cycles: 0,
+            next_tick: model.clock() / 50,
+        }
+    }
+
+    /// The CPU stopped for good.
+    fn halted(&self) -> bool {
+        match &self.cpu {
+            Processor::M68000(cpu) => cpu.run_state() == RunState::Halted,
+            Processor::M68k(cpu) => cpu.halted,
         }
     }
 
@@ -247,21 +458,24 @@ impl Machine {
 
     /// The machine's time since it was switched on.
     pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / CLOCK as f64
+        self.cycles as f64 / self.model.clock() as f64
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds * CLOCK as f64) as u64;
+        let clock = self.model.clock();
+        let (tick, level) = (clock / 50, self.model.irq_level());
+        let end = self.cycles + (seconds * clock as f64) as u64;
         let mut count = 0u32;
         while self.cycles < end {
             if self.cycles >= self.next_tick {
-                self.next_tick += TICK;
+                self.next_tick += tick;
                 self.io.irq = true;
             }
-            self.cpu.set_ipl(if self.io.irq { 5 } else { 0 });
+            self.cpu.set_ipl(if self.io.irq { level } else { 0 });
             self.cycles += u64::from(self.cpu.step(&mut self.io));
-            if self.cpu.run_state() == RunState::Halted {
+            self.cycles += std::mem::take(&mut self.io.waits);
+            if self.halted() {
                 return Err(Halt::Crashed);
             }
             count = count.wrapping_add(1);
@@ -274,7 +488,7 @@ impl Machine {
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let (bank, bit) = bank_bit(key);
+        let (bank, bit) = bank_bit(self.io.board, key);
         self.io.keys[bank] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
         self.io.keys[bank] &= !bit;
@@ -338,7 +552,7 @@ impl Model {
     /// The level the machine starts at, as typed after LEV.
     fn first_level(self) -> &'static str {
         match self {
-            Model::Roma => "02",
+            Model::Roma | Model::Roma32 => "02",
             _ => "2",
         }
     }
@@ -394,6 +608,20 @@ impl SensorBoard for Machine {
 
     fn display_text(&self) -> String {
         Machine::display_text(self)
+    }
+
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
+    /// twice on the Glasgow.
+    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
+        Some(if self.model == Model::Glasgow {
+            (&[Key::Info, Key::Info, Key::A1], Key::White, Key::Cl)
+        } else {
+            (&[Key::Info, Key::A1], Key::White, Key::Cl)
+        })
     }
 
     fn promotion_key(&self, role: Role) -> Key {
@@ -463,13 +691,12 @@ pub struct Mephisto68k {
 }
 
 impl Mephisto68k {
-    /// The machine from its MAME set's two ROMs one after the other, the even bytes' then the
-    /// odd bytes' (`rom::load_set`), at `level` as typed after LEV.
+    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's 64 KB
+    /// by [`Model::image`]), at `level` as typed after LEV.
     pub fn new(model: Model, set: &[u8], level: &str) -> Mephisto68k {
-        let (even, odd) = set.split_at(set.len() / 2);
         Mephisto68k {
             model,
-            fresh: Machine::new(model, &interleave(even, odd)),
+            fresh: Machine::new(model, &model.image(set)),
             level: level.to_string(),
             follower: Follower::default(),
         }

@@ -109,39 +109,81 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     assert!(position.is_legal(m));
 }
 
+/// MM IV with its HG 440 and MM V with its HG 550 play their opening library: other moves
+/// than without it.
 #[test]
-fn mm5_plays_from_its_opening_library_module() {
-    let (Some(rom), Some(module)) = (
-        rom_of(Model::Mm5),
-        roms().and_then(|dir| rom::load_set(&std::fs::read(dir.join("hg550.zip")).ok()?, "hg550")),
-    ) else {
-        eprintln!("no ROM for MM V or no HG 550: skipped");
+fn the_machines_play_from_their_opening_library_modules() {
+    for (model, set) in [(Model::Mm4, "hg440"), (Model::Mm5, "hg550")] {
+        let (Some(rom), Some(module)) = (
+            rom_of(model),
+            roms().and_then(|dir| {
+                rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
+            }),
+        ) else {
+            eprintln!("no ROM for {model:?} or no {set}: skipped");
+            continue;
+        };
+        // White's moves, whatever Black answers; the machine plays Black.
+        let white = ["e2e4", "g1f3", "b1c3", "f1e2", "e1g1", "d2d3"];
+        let answers = |machine: &mut Mephisto| {
+            let mut position = Chess::default();
+            let mut history = vec![position.clone()];
+            let mut moves = Vec::new();
+            for w in white {
+                let m = w
+                    .parse::<UciMove>()
+                    .ok()
+                    .and_then(|u| u.to_move(&position).ok())
+                    .unwrap_or_else(|| player_move(&position, 0));
+                position.play_unchecked(m);
+                history.push(position.clone());
+                let m = machine.find(&position, &history, &NEVER).expect("a move");
+                moves.push(uci(m));
+                position.play_unchecked(m);
+                history.push(position.clone());
+            }
+            moves
+        };
+        let without = answers(&mut Mephisto::new(model, &rom, Level::Normal(1)));
+        let with = answers(&mut Mephisto::new(model, &rom, Level::Normal(1)).with_module(&module));
+        eprintln!("{model:?} without {set}: {}", without.join(" "));
+        eprintln!("{model:?} with {set}:    {}", with.join(" "));
+        assert_ne!(with, without, "the module's book is played");
+    }
+}
+
+/// The machine's own promotion, read on its display after INFO 1 (`Pr d`), as Ronco's
+/// interface reads it.
+#[test]
+fn the_machines_promotion_is_read() {
+    let Some(rom) = rom_of(Model::Mm5) else {
+        eprintln!("no ROM for MM V: skipped");
         return;
     };
-    // White's moves, whatever Black answers; the machine plays Black.
-    let white = ["e2e4", "g1f3", "b1c3", "f1e2", "e1g1", "d2d3"];
-    let answers = |machine: &mut Mephisto| {
-        let mut position = Chess::default();
-        let mut history = vec![position.clone()];
-        let mut moves = Vec::new();
-        for w in white {
-            let m = w
-                .parse::<UciMove>()
-                .ok()
-                .and_then(|u| u.to_move(&position).ok())
-                .unwrap_or_else(|| player_move(&position, 0));
-            position.play_unchecked(m);
-            history.push(position.clone());
-            let m = machine.find(&position, &history, &NEVER).expect("a move");
-            moves.push(uci(m));
-            position.play_unchecked(m);
-            history.push(position.clone());
-        }
-        moves
-    };
-    let without = answers(&mut Mephisto::new(Model::Mm5, &rom, Level::Normal(1)));
-    let with = answers(&mut Mephisto::new(Model::Mm5, &rom, Level::Normal(1)).with_module(&module));
-    eprintln!("MM V without HG 550: {}", without.join(" "));
-    eprintln!("MM V with HG 550:    {}", with.join(" "));
-    assert_ne!(with, without, "the module's book is played");
+    let game = "e2e4 a7a6 b1c3 c7c5 g1h3 d8a5 h3g5 f7f6 g5f3 a5b6 c3d5 e8d8 d5b6 g8h6 b6a8 g7g6 \
+                a8b6 d7d5 b6d5 b7b5 d5f4 d8e8 f4d3 a6a5 d3c5 b8a6 f1b5 e8d8 c5a6 c8a6 b5a6 h6f5 \
+                e4f5 f8h6 f3d4 h6f8 d4c6 d8e8 c6a5 h8g8 f5g6 e7e6 g6h7 e8d8";
+    let mut machine = Mephisto::new(Model::Mm5, &rom, Level::Normal(0));
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for (ply, expected) in game.split_whitespace().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let last = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move");
+    assert_eq!(uci(last), "h7g8q");
 }

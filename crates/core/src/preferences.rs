@@ -178,17 +178,29 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 10] = [
+pub const VINTAGE: [&str; 22] = [
     "turochamp",
     "microchess",
+    "sargon25",
+    "sargon35",
+    "arbv2",
     "rebel5",
     "mm4",
     "mm5",
+    "ssensor4",
+    "const",
+    "const36",
+    "constq",
     "supercon",
+    "fexcela",
+    "fexcel",
     "fexcelp",
+    "glasgow",
     "amsterd",
     "dallas16",
     "roma16",
+    "dallas32",
+    "roma32",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -266,6 +278,16 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("6", Moves(40, 90)),
         level("7", Moves(40, 120)),
     ];
+    // The Excellence of 1985: its levels 1 to 7, a time a move (measured on the emulator).
+    const FEXCELA: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Move(180)),
+    ];
     // The machine's levels 6 to 11 (12 only analyses).
     const FEXCELP: [VintageLevel; 6] = [
         level("6", Move(5)),
@@ -274,6 +296,35 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("9", Move(60)),
         level("10", Move(120)),
         level("11", Moves(40, 120)),
+    ];
+    // Sargon's levels on its ARB, a time a move on average (measured on the emulator).
+    const SARGON25: [VintageLevel; 5] = [
+        level("0", Move(1)),
+        level("1", Move(10)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(150)),
+    ];
+    const SARGON35: [VintageLevel; 5] = [
+        level("0", Move(5)),
+        level("1", Move(45)),
+        level("2", Move(90)),
+        level("3", Move(180)),
+        level("4", Move(240)),
+    ];
+    const SARGON40: [VintageLevel; 5] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+    ];
+    // The Glasgow's levels 1 to 4, a time a move on average (measured on the emulator).
+    const GLASGOW: [VintageLevel; 4] = [
+        level("1", Move(5)),
+        level("2", Move(30)),
+        level("3", Move(45)),
+        level("4", Move(150)),
     ];
     // Typed after LEV: digits, then ENT for a space or a colon.
     const LANG: [VintageLevel; 10] = [
@@ -302,10 +353,17 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     ];
     match program {
         "microchess" => &MICROCHESS,
-        "amsterd" | "dallas16" => &LANG,
-        "roma16" => &ROMA,
-        "fexcelp" => &FEXCELP,
-        "supercon" => &SUPERCON,
+        "sargon25" => &SARGON25,
+        "sargon35" => &SARGON35,
+        "arbv2" => &SARGON40,
+        "glasgow" => &GLASGOW,
+        "amsterd" | "dallas16" | "dallas32" => &LANG,
+        "roma16" | "roma32" => &ROMA,
+        "fexcela" => &FEXCELA,
+        // The 1987 Excellence's levels are the Par Excellence's (measured alike).
+        "fexcel" | "fexcelp" => &FEXCELP,
+        // The Constellations' and Super Sensor IV's paces are taken as the Super Constellation's.
+        "supercon" | "const" | "const36" | "constq" | "ssensor4" => &SUPERCON,
         "rebel5" => &REBEL5,
         "mm4" => &MM4,
         "mm5" => &MM5,
@@ -543,7 +601,7 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp | amsterd | dallas16 | roma16 (with its ROM)\n\
+             vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\

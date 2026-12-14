@@ -1,13 +1,14 @@
-//! Richard Lang's 68000 Mephistos (Amsterdam, Dallas, Roma) with the user's ROMs:
+//! The 68000 and 68020 Mephistos (Lang's Amsterdam, Dallas, Roma; Nitsche and Henne's Glasgow)
+//! with the user's ROMs:
 //! `$FEMTOCHESS_ROMS`, else the simulator's card (`~/.local/share/femtochess/sd/engines/retro`).
 //! Without them the tests say so and pass.
 
-use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model, interleave};
+use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
-const MODELS: [Model; 3] = [Model::Amsterdam, Model::Dallas, Model::Roma];
+const MODELS: [Model; 6] = Model::ALL;
 
 fn set_of(model: Model) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
@@ -24,7 +25,9 @@ fn set_of(model: Model) -> Option<Vec<u8>> {
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), as typed after LEV.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::Roma => &[
+        // Nitsche and Henne's program: one digit after LEV (9 analyses for ever).
+        Model::Glasgow => &["1", "2", "3", "4", "5", "6"],
+        Model::Roma | Model::Roma32 => &[
             "03",
             "04",
             "50 00:00:30",
@@ -112,8 +115,7 @@ fn every_level_is_taken() {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
         };
-        let (even, odd) = set.split_at(set.len() / 2);
-        let fresh = Machine::new(model, &interleave(even, odd));
+        let fresh = Machine::new(model, &model.image(&set));
         for level in levels(model) {
             let mut m = fresh.clone();
             m.run(1.0, &NEVER).expect("runs");
@@ -154,4 +156,45 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .find(&position, &back, &NEVER)
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
+}
+
+/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
+/// its last one is returned.
+fn replay(machine: &mut Mephisto68k, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move")
+}
+
+/// The machine's own underpromotion, read on its display after INFO 1 (`Pr S`), as Ronco's
+/// interface reads it: a knight taking on c8 with check, never a queen.
+#[test]
+fn the_machines_underpromotion_is_read() {
+    let Some(set) = set_of(Model::Amsterdam) else {
+        eprintln!("no ROM for Amsterdam: skipped");
+        return;
+    };
+    let game = "e2e4 d7d5 e4d5 g8f6 f1b5 b8d7 b1c3 b7b6 b5c6 a7a6 c6a8 f6g4 d1g4 h7h6 a8c6 a6a5 \
+                d2d3 h8g8 c1h6 e7e6 d5e6 d8h4 e6d7 e8e7";
+    let last = replay(&mut Mephisto68k::new(Model::Amsterdam, &set, "1"), game);
+    assert_eq!(uci(last), "d7c8n");
 }

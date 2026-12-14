@@ -4,7 +4,7 @@
 //! beside and below the board, the piece's square first, then, once that is pressed, where it
 //! goes.
 
-use shakmaty::{CastlingSide, Chess, Move, Position, Role, Square};
+use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::follow::{Halt, move_from_to, target};
 
@@ -35,6 +35,16 @@ pub(crate) trait PressureBoard {
     /// What the LEDs showed since the last look: one square (one rank and one file lit), and
     /// the promotion piece if the machine shows one.
     fn look(&mut self) -> (Option<Square>, Option<Role>);
+    /// The squares the LEDs showed since the last look, for a machine with an LED on each
+    /// square (the piece's square and where it goes may be lit together), and the promotion
+    /// piece; by default the one square of [`PressureBoard::look`].
+    fn look_squares(&mut self) -> (Bitboard, Option<Role>) {
+        let (square, promotion) = self.look();
+        (
+            square.map_or(Bitboard::EMPTY, Bitboard::from_square),
+            promotion,
+        )
+    }
     /// What the machine needs between two looks while it thinks.
     fn between_looks(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
@@ -51,8 +61,8 @@ pub(crate) trait PressureBoard {
     }
 }
 
-/// Lets the machine run until its LEDs show the same square, one `wanted` accepts, for a few
-/// looks; with the promotion piece shown at the last look.
+/// Lets the machine run until its LEDs show the same square, the only one lit `wanted`
+/// accepts, for a few looks; with the promotion piece shown at the last look.
 fn shown<M: PressureBoard>(
     machine: &mut M,
     wanted: impl Fn(Square) -> bool,
@@ -61,11 +71,15 @@ fn shown<M: PressureBoard>(
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
-    machine.look();
+    machine.look_squares();
     while machine.seconds() - start < LONGEST {
         machine.run(LOOK, stop).ok()?;
-        let (square, promotion) = machine.look();
-        let square = square.filter(|&s| wanted(s));
+        let (squares, promotion) = machine.look_squares();
+        let mut accepted = squares.into_iter().filter(|&s| wanted(s));
+        let square = match (accepted.next(), accepted.next()) {
+            (Some(s), None) => Some(s),
+            _ => None,
+        };
         if square.is_some() && square == last {
             steady += 1;
         } else {
@@ -157,7 +171,7 @@ pub(crate) fn answer<M: PressureBoard>(
             break;
         }
         machine.run(LOOK, stop).ok()?;
-        promotion = machine.look().1;
+        promotion = machine.look_squares().1;
     }
     let m = move_from_to(position, from, to, promotion)?;
     machine.press_square(to, FINGER, stop).ok()?;

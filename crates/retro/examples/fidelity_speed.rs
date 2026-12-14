@@ -1,0 +1,56 @@
+//! Measures how fast Fidelity's 6502 machines run on this computer: each model of each family
+//! from its MAME set on the card, its game started, thinking about its first move as White for
+//! a minute of its time.
+//!
+//!     cargo run --release -p femtochess-retro --example fidelity_speed [-- SET…]
+
+use femtochess_retro::follow::Hands;
+use femtochess_retro::rom;
+
+fn set_bytes(set: &str) -> Option<Vec<u8>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("HOME")?)
+        .join(".local/share/femtochess/sd/engines/retro");
+    rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
+}
+
+const NEVER: fn() -> bool = || false;
+const SECONDS: f64 = 60.0;
+
+/// Starts the machine's game, asks it to play White, and times a minute of its thinking.
+macro_rules! measure {
+    ($module:ident, $wanted:expr) => {{
+        use femtochess_retro::$module::{Machine, Model};
+        for model in Model::ALL {
+            if !$wanted.is_empty() && !$wanted.iter().any(|w: &String| w == model.set()) {
+                continue;
+            }
+            let Some(set) = set_bytes(model.set()) else {
+                println!("{:10} no ROM", model.set());
+                continue;
+            };
+            let mut m = Machine::new(model, &set);
+            m.new_game(&NEVER).expect("runs");
+            m.go(&NEVER).expect("runs");
+            let start = std::time::Instant::now();
+            let before = m.seconds();
+            m.run(SECONDS, &NEVER).expect("runs");
+            let host = start.elapsed().as_secs_f64();
+            println!(
+                "{:10} {:32} {:6.1}× real time",
+                model.set(),
+                model.name(),
+                (m.seconds() - before) / host
+            );
+        }
+    }};
+}
+
+fn main() {
+    let wanted: Vec<String> = std::env::args().skip(1).collect();
+    measure!(elite, wanted);
+    measure!(csc, wanted);
+    measure!(sc9, wanted);
+    measure!(sc12, wanted);
+    measure!(elegance, wanted);
+    measure!(chesster, wanted);
+}

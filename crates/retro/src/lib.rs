@@ -19,9 +19,14 @@
 
 pub mod arb;
 pub mod cexpert;
+pub mod chesster;
 mod cmos65;
 pub mod cpu;
+pub mod csc;
 pub mod dominator;
+pub mod elegance;
+pub mod elite;
+mod fidel;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
@@ -37,6 +42,8 @@ pub mod polgar;
 mod pressure;
 mod r65c02;
 pub mod rom;
+pub mod sc12;
+pub mod sc9;
 mod sensors;
 pub mod sexpert;
 pub mod turochamp;

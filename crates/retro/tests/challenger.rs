@@ -215,3 +215,34 @@ fn the_players_castling_is_followed() {
         }
     }
 }
+
+/// The Voice Chess Challenger flashes a move that mates, dark a quarter of a second at a time:
+/// it is read all the same (#141; the machine Black at level 1).
+#[test]
+fn a_flashing_mate_is_read() {
+    let Some(set) = set_of(Model::Vcc) else {
+        eprintln!("no ROM for Vcc: skipped");
+        return;
+    };
+    let game = "a2a3 g8f6 h2h4 b8c6 g2g4 f6g4 f2f4 e7e5 f1h3 d8h4 e1f1 h4f2";
+    let mut machine = Challenger::new(Model::Vcc, &set, "1");
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for (ply, expected) in game.split_whitespace().enumerate() {
+        let m = if position.turn() == Color::Black {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    assert!(position.is_checkmate());
+}

@@ -234,3 +234,23 @@ fn the_machines_promotion_is_followed() {
         }
     }
 }
+
+/// The Designer 2000 announces its mate with an `M` alone on its LCD, until Clear (#141; the
+/// game of a probe at a5, the machine Black).
+#[test]
+fn the_designer_2000s_mate_announcement_is_cleared() {
+    let Some(set) = set_of(Model::Designer2000) else {
+        eprintln!("no ROM for Designer2000: skipped");
+        return;
+    };
+    let (history, moves) = game(
+        &mut Designer::new(Model::Designer2000, &set, "a5"),
+        false,
+        16,
+    );
+    assert_eq!(
+        moves.join(" "),
+        "a2a3 g8f6 e2e4 f6e4 f2f4 d7d5 b2b3 e7e6 e1e2 d8f6 d2d3 f6a1 e2e3 a1d4 e3e2 d4f2"
+    );
+    assert!(history.last().is_some_and(|p| p.is_checkmate()));
+}

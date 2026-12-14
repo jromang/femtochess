@@ -590,6 +590,17 @@ impl Keypad for Machine {
         Machine::seconds(self)
     }
 
+    /// A look lasts a second: a move that mates (the Voice Chess Challenger's, found a few
+    /// moves ahead) flashes, dark for a quarter of a second or more.
+    fn look_time(&self) -> f64 {
+        1.0
+    }
+
+    /// Three looks.
+    fn steady_time(&self) -> f64 {
+        3.0
+    }
+
     /// The move on the four digits: its squares' file and rank.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();

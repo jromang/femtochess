@@ -323,3 +323,36 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         assert!(position.is_legal(m));
     }
 }
+
+/// The Premiere shows a move that mates on the board, ` MAt` on its digits: not an
+/// announcement to clear (#141; a mate in one at its first level, as Black then as White).
+#[test]
+fn the_premiere_mates() {
+    let Some(set) = set_of(Model::Premiere) else {
+        eprintln!("no ROM for Premiere: skipped");
+        return;
+    };
+    for game in ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 f1c4 g7g5 d1h5"] {
+        let machine_white = game.split_whitespace().count() % 2 == 1;
+        let mut machine = Fidelity68k::new(Model::Premiere, &set, "");
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        for (ply, expected) in game.split_whitespace().enumerate() {
+            let m = if (position.turn() == Color::White) == machine_white {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+                assert_eq!(uci(m), expected, "ply {ply}");
+                m
+            } else {
+                UciMove::from_ascii(expected.as_bytes())
+                    .expect("UCI")
+                    .to_move(&position)
+                    .expect("legal")
+            };
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        assert!(position.is_checkmate(), "{game}");
+    }
+}

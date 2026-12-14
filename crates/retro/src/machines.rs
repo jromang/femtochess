@@ -60,6 +60,14 @@ pub fn plays(set: &str) -> bool {
         || im01::Model::of_set(set).is_some()
         || debut::Model::of_set(set).is_some()
         || chessking::Model::of_set(set).is_some()
+        || challenger::Model::of_set(set).is_some()
+        || cc1::Model::of_set(set).is_some()
+        || scc::Model::of_set(set).is_some()
+        || sc2::Model::of_set(set).is_some()
+        || chessmst::Model::of_set(set).is_some()
+        || cyrus::Model::of_set(set).is_some()
+        || savant::Model::of_set(set).is_some()
+        || robotadv::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -248,6 +256,30 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = chessking::Model::of_set(set) {
         return Some(Box::new(chessking::ChessKing::new(model, rom, "2")));
+    }
+    if let Some(model) = challenger::Model::of_set(set) {
+        return Some(Box::new(challenger::Challenger::new(model, rom, "")));
+    }
+    if let Some(model) = cc1::Model::of_set(set) {
+        return Some(Box::new(cc1::FirstChallenger::new(model, rom, "")));
+    }
+    if let Some(model) = scc::Model::of_set(set) {
+        return Some(Box::new(scc::SensoryChallenger::new(model, rom, "")));
+    }
+    if let Some(model) = sc2::Model::of_set(set) {
+        return Some(Box::new(sc2::Sc2::new(model, rom, "")));
+    }
+    if let Some(model) = chessmst::Model::of_set(set) {
+        return Some(Box::new(chessmst::ChessMaster::new(model, rom, "")));
+    }
+    if let Some(model) = cyrus::Model::of_set(set) {
+        return Some(Box::new(cyrus::Cyrus::new(model, rom, "")));
+    }
+    if let Some(model) = savant::Model::of_set(set) {
+        return Some(Box::new(savant::Savant::new(model, rom, "")));
+    }
+    if let Some(model) = robotadv::Model::of_set(set) {
+        return Some(Box::new(robotadv::RobotAdversary::new(model, rom, "")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

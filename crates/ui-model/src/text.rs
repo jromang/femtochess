@@ -1308,6 +1308,98 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Chess King 1994",
             "The chess program of I-Star's Chess King handheld, from your ROM",
         ),
+        "cc1" => (
+            "Chess Challenger 1977",
+            "Ron Nelson's program for the Fidelity Chess Challenger, the first chess computer sold, from your ROM",
+        ),
+        "cc3" => (
+            "Chess Challenger 3 1977",
+            "Ron Nelson's program for the Fidelity upgraded Chess Challenger (3 levels), from your ROM",
+        ),
+        "cc10a" => (
+            "Chess Challenger 10 A 1978",
+            "Ron Nelson's first program for the Fidelity Chess Challenger \"10\", from your ROM",
+        ),
+        "cc10" => (
+            "Chess Challenger 10 B 1978",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"10\" (model CCX, rev. B), from your ROM",
+        ),
+        "cc10c" => (
+            "Chess Challenger 10 C 1979",
+            "Ron Nelson's program for the Fidelity Chess Challenger UCC10 (10 levels), from your ROM",
+        ),
+        "cc7a" => (
+            "Chess Challenger 7 1979",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"7\" (revision B), from your ROM",
+        ),
+        "vcca" => (
+            "Voice Chess Challenger A 1979",
+            "Ron Nelson's program for the Fidelity Voice Chess Challenger, its first ROM (voice left out), from your ROM",
+        ),
+        "vcc" => (
+            "Voice Chess Challenger 1979",
+            "Ron Nelson's program for the Fidelity Voice Chess Challenger (voice left out), from your ROM",
+        ),
+        "cc7" => (
+            "Chess Challenger 7 1980",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"7\", from your ROM",
+        ),
+        "avcc" => (
+            "Advanced Voice Chess Challenger 1980",
+            "Ron Nelson's program for the Fidelity Advanced Voice Chess Challenger (voice left out), from your ROM",
+        ),
+        "fscc8" => (
+            "Sensory Chess Challenger 8 1980",
+            "Ron Nelson's program for the Fidelity Sensory Chess Challenger \"8\", the first sensory board, from your ROM",
+        ),
+        "vsc" => (
+            "Voice Sensory Chess Challenger 1980",
+            "Ron Nelson's program for the Fidelity Voice Sensory Chess Challenger (voice left out), from your ROM",
+        ),
+        "sc2a" => (
+            "SC 2 1981",
+            "Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2, its first ROM, from your ROM",
+        ),
+        "sc2" => (
+            "SC 2 E 1981",
+            "Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2 (rev. E), from your ROM",
+        ),
+        "regence" => (
+            "La Régence 1982",
+            "Richard Lang's Cyrus for France Double R's La Régence, from your ROM",
+        ),
+        "chessmsta" => (
+            "Chess-Master G-5003-500 1984",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master, on its first model (2.46 MHz), from your ROM",
+        ),
+        "chessmst" => (
+            "Chess-Master 1984",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master, from your ROM",
+        ),
+        "chessmstdm" => (
+            "Chess-Master Diamond 1987",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master Diamond, from your ROM",
+        ),
+        "slc1" => (
+            "SLC 1 1989",
+            "Dieter Scheuschner's Schach- und Lerncomputer SLC 1 kit, its program the Sensory Chess Challenger 8's, from your ROM",
+        ),
+        "ch2001" => (
+            "Chess 2001 1984",
+            "Richard Lang's Cyrus for the Newcrest (CXG) Chess 2001, from your ROM",
+        ),
+        "savant" => (
+            "Savant 1981",
+            "David Kittinger's MyChess for the Novag Savant, from your ROM",
+        ),
+        "savant2" => (
+            "Savant II 1982",
+            "David Kittinger's MyChess for the Novag Savant II, with its bigger opening book, from your ROM",
+        ),
+        "robotadv" => (
+            "Chess Robot Adversary 1982",
+            "David Kittinger's MyChess for the Novag Chess Robot Adversary, its moves made by its robot arm, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

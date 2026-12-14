@@ -32,14 +32,15 @@ macro_rules! measure {
             m.new_game(&NEVER).expect("runs");
             m.go(&NEVER).expect("runs");
             let start = std::time::Instant::now();
-            let before = m.seconds();
+            let (before, ran) = (m.seconds(), m.instructions());
             m.run(SECONDS, &NEVER).expect("runs");
             let host = start.elapsed().as_secs_f64();
             println!(
-                "{:10} {:32} {:6.1}× real time",
+                "{:10} {:32} {:6.1}× real time  {:5.1} M instructions/s",
                 model.set(),
                 model.name(),
-                (m.seconds() - before) / host
+                (m.seconds() - before) / host,
+                (m.instructions() - ran) as f64 / host / 1e6
             );
         }
     }};

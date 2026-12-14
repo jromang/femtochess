@@ -286,6 +286,11 @@ impl Machine {
         self.model
     }
 
+    /// The instructions its CPU ran since it was switched on.
+    pub fn instructions(&self) -> u64 {
+        self.m.instructions()
+    }
+
     /// The machine's time since it was switched on.
     pub fn seconds(&self) -> f64 {
         self.m.seconds()

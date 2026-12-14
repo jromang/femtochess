@@ -541,6 +541,28 @@ pub enum Pace {
     Moves(u32, u32),
 }
 
+impl Pace {
+    /// The clocks of a game at this pace, as the original machine keeps them: a time for the
+    /// game, a number of moves in a time (the next period as long, for the rest of the game),
+    /// or a time a move that each move starts from and that never flags.
+    pub fn cadence(self) -> Cadence {
+        let minutes = |m: u32| Duration::from_secs(u64::from(m) * 60);
+        match self {
+            Pace::Move(seconds) => Cadence::MoveTime(Duration::from_secs(u64::from(seconds))),
+            Pace::Game(m) => Cadence::Game(TimeControl {
+                base: minutes(m),
+                increment: Duration::ZERO,
+            }),
+            Pace::Moves(moves, m) => Cadence::Tournament {
+                moves,
+                base: minutes(m),
+                then: minutes(m),
+                increment: Duration::ZERO,
+            },
+        }
+    }
+}
+
 /// A level of a vintage program: the engine's `Level` option, and its pace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VintageLevel {
@@ -2127,6 +2149,19 @@ fn toml_list(names: &[String]) -> String {
 }
 
 impl Preferences {
+    /// The clocks of the game these preferences start: a vintage program's those of its level,
+    /// as on the original machine; otherwise the chosen cadence.
+    pub fn game_cadence(&self) -> Cadence {
+        let levels = vintage_levels(&self.vintage);
+        match (self.opponent, levels.is_empty()) {
+            (Opponent::Vintage, false) => {
+                let n = usize::from(self.vintage_level.clamp(1, levels.len() as u8)) - 1;
+                levels[n].pace.cadence()
+            }
+            _ => self.cadence,
+        }
+    }
+
     /// The vintage program `name` was chosen: first of the recent ones.
     pub fn chose_vintage(&mut self, name: &str) {
         self.vintage_recent.retain(|n| n != name);

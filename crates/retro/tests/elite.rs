@@ -138,3 +138,59 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
+/// one move more of each side, the machine's from the position after its last move.
+fn replay(machine: &mut Elite, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let ours = player_move(&position, moves.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let m = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its promotion");
+    assert!(position.is_legal(m), "{}", uci(m));
+    m
+}
+
+/// The machine's own promotion is made on its board, and the game goes on: a game found by
+/// `examples/promotion_search.rs`.
+#[test]
+fn the_machines_promotion_is_played_eliteas() {
+    let Some(set) = set_of(Model::EliteAs) else {
+        eprintln!("no ROM for EliteAs: skipped");
+        return;
+    };
+    let game = "h2h4 d7d5 f2f4 b8c6 h4h5 g8f6 h1h2 c8g4 g1h3 g4h5 b1c3 d5d4 c3b5 e7e6 b5a3 f6g4 a3b1 g4h2 h3f2 h2f1 f4f5 f1g3 c2c4 e6f5 d1b3 c6b4 b1c3 d4c3 e2e3 c3b2 e3e4 b2a1q";
+    replay(&mut Elite::new(Model::EliteAs, &set, "a1"), game);
+}
+
+/// The machine's own promotion is made on its board, and the game goes on: a game found by
+/// `examples/promotion_search.rs`.
+#[test]
+fn the_machines_promotion_is_played_avantgarde() {
+    let Some(set) = set_of(Model::AvantGarde) else {
+        eprintln!("no ROM for AvantGarde: skipped");
+        return;
+    };
+    let game = "a2a3 g8f6 e2e3 b8c6 d2d4 d7d5 f2f4 c8f5 b1d2 e7e6 h2h4 f8d6 g2g4 f6g4 d2c4 d5c4 f1d3 c4d3 a3a4 d3c2 e1e2 c2d1q";
+    replay(&mut Elite::new(Model::AvantGarde, &set, "a1"), game);
+}

@@ -2590,6 +2590,19 @@ mod tests {
         assert_eq!(ui.preferences().vintage_level, 1);
     }
 
+    /// Every vintage program has its own name and, but Turochamp, its levels.
+    #[test]
+    fn every_vintage_program_has_a_name_and_levels() {
+        let turochamp = text::vintage("turochamp");
+        for program in &VINTAGE[1..] {
+            assert_ne!(text::vintage(program), turochamp, "{program} has no name");
+            assert!(
+                !vintage_levels(program).is_empty(),
+                "{program} has no levels"
+            );
+        }
+    }
+
     #[test]
     fn a_machine_without_its_rom_is_offered_greyed_and_cannot_start() {
         let mut s = Session::new(Settings::default());
@@ -2608,51 +2621,29 @@ mod tests {
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
         ui.apply(&mut s, Command::NextVintage, t);
-        for name in [
-            "Sargon 2.5 1980",
-            "Sargon 3.0 GMS 1981",
-            "Sargon 3.5 1983",
-            "Sargon 4.0 GMS 1984",
-            "Sargon 4.0",
-        ] {
-            ui.apply(&mut s, Command::NextVintage, t);
-            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-                panic!("new game")
-            };
-            assert_eq!(v.program, format!("‹ {name} ›"));
-            assert!(v.program_missing);
-        }
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ Rebel 5.0 1986 ›");
-        assert!(v.program_missing && !v.can_start);
-        assert_eq!(v.program_detail, text::ROM_MISSING);
-        assert_eq!(v.program_level, "", "no level without the program");
-        let applied = ui.apply(&mut s, Command::Start, t);
-        assert!(!applied.preferences_changed && applied.effects.is_empty());
-        assert!(
-            matches!(view(&s, &ui, "Maia", t), View::NewGame(_)),
-            "still there"
-        );
-        ui.apply(&mut s, Command::NextVintage, t);
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ MM V 1990 ›");
-        assert!(!v.program_missing && v.can_start);
-        assert_eq!(v.program_level, "Level 1 · 5 s a move");
-        // The others, in the preferences' order, all greyed.
-        let after = VINTAGE.iter().position(|&p| p == "mm5").expect("MM V") + 1;
-        for program in &VINTAGE[after..] {
+        // Every program after MicroChess in the preferences' order: greyed, but MM V.
+        for program in &VINTAGE[2..] {
             ui.apply(&mut s, Command::NextVintage, t);
             let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
                 panic!("new game")
             };
             assert_eq!(v.program, format!("‹ {} ›", text::vintage(program).0));
-            assert!(v.program_missing, "{program}");
+            if *program == "mm5" {
+                assert!(!v.program_missing && v.can_start);
+                assert_eq!(v.program_level, "Level 1 · 5 s a move");
+                continue;
+            }
+            assert!(v.program_missing && !v.can_start, "{program}");
+            assert_eq!(v.program_detail, text::ROM_MISSING);
+            assert_eq!(v.program_level, "", "no level without the program");
+            if *program == "rebel5" {
+                let applied = ui.apply(&mut s, Command::Start, t);
+                assert!(!applied.preferences_changed && applied.effects.is_empty());
+                assert!(
+                    matches!(view(&s, &ui, "Maia", t), View::NewGame(_)),
+                    "still there"
+                );
+            }
         }
         ui.apply(&mut s, Command::NextVintage, t);
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {

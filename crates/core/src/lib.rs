@@ -23,5 +23,6 @@ pub mod pgn;
 pub mod preferences;
 pub mod reader;
 pub mod session;
+pub mod vintage;
 
 pub use shakmaty;

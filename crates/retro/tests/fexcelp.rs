@@ -1,4 +1,4 @@
-//! The Par Excellence with the user's ROM: `$FEMTOCHESS_ROMS`, else the simulator's card
+//! The Excellence family with the user's ROMs: `$FEMTOCHESS_ROMS`, else the simulator's card
 //! (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so and pass.
 
 use femtochess_retro::fidelity::{Fidelity, Model};

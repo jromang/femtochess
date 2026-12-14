@@ -348,6 +348,35 @@ const DIR: u8 = 1;
 const IDX: u8 = 2;
 const EXT: u8 = 3;
 
+/// Whether a branch (0x20 to 0x2F) is taken: bit `op & 0xF` of the entry of N, Z, V and C (the
+/// condition codes' low four bits), a load and a shift instead of a choice among conditions.
+const BRANCHES: [u16; 16] = {
+    let mut table = [0; 16];
+    let mut cc = 0;
+    while cc < 16 {
+        let (n, z, v, c) = (cc & N != 0, cc & Z != 0, cc & V != 0, cc & C != 0);
+        let mut op = 0;
+        while op < 16 {
+            let condition = match (op >> 1) & 7 {
+                0 => true,
+                1 => !(c || z),
+                2 => !c,
+                3 => !z,
+                4 => !v,
+                5 => !n,
+                6 => n == v,
+                _ => !z && n == v,
+            };
+            if condition != (op & 1 != 0) {
+                table[cc as usize] |= 1 << op;
+            }
+            op += 1;
+        }
+        cc += 1;
+    }
+    table
+};
+
 /// N and Z of an 8-bit result.
 #[inline(always)]
 fn nz8(r: u8) -> u8 {
@@ -387,9 +416,14 @@ pub struct Cpu {
     run: Run,
     /// No interrupt is taken before the next instruction (after CLI and TAP).
     inhibit: bool,
+    /// A maskable request may be pending: set by whatever can raise one (the inputs, the
+    /// timers, the registers' accesses), cleared when [`Cpu::irq_vector`] finds none, so that
+    /// the requests are not looked at before every instruction.
+    irq_check: bool,
     standby: bool,
-    /// E cycles since the CPU was made.
-    cycles: u64,
+    /// E cycles since the CPU was made, less the counter's: the two go on together but in
+    /// standby and when the counter is written, so that a step adds to one only.
+    cycles_offset: u64,
     nmi_line: bool,
     nmi_pending: bool,
     irq1: bool,
@@ -495,8 +529,9 @@ impl Cpu {
             ram: [0; 256],
             run: Run::Running,
             inhibit: false,
+            irq_check: true,
             standby: false,
-            cycles: 0,
+            cycles_offset: 0,
             nmi_line: false,
             nmi_pending: false,
             irq1: false,
@@ -560,6 +595,7 @@ impl Cpu {
         self.port2_written = false;
         self.tcsr = 0;
         self.pending_tcsr = 0;
+        self.cycles_offset = self.cycles_offset.wrapping_add(self.counter);
         self.counter = 0;
         self.counter_latch = 0;
         self.ocr = [0xffff; 2];
@@ -595,11 +631,12 @@ impl Cpu {
             self.ddr[3] = 0xff;
         }
         self.next_event = self.oc_at[0].min(self.oc_at[1]).min(self.tof_at);
+        self.irq_check = true;
     }
 
     /// E cycles since the CPU was made, the time of standby included.
     pub fn cycles(&self) -> u64 {
-        self.cycles
+        self.counter.wrapping_add(self.cycles_offset)
     }
 
     /// Whether the clock is stopped by standby, until a reset.
@@ -642,12 +679,14 @@ impl Cpu {
     /// register enables it).
     pub fn set_irq1(&mut self, level: bool) {
         self.irq1 = level;
+        self.irq_check = true;
     }
 
     /// The IRQ2 input of the X and Y parts, active when `true`, enabled by the RAM control
     /// register.
     pub fn set_irq2(&mut self, level: bool) {
         self.irq2 = level;
+        self.irq_check = true;
     }
 
     /// The NMI input, active when `true`: its rising edge requests the interrupt.
@@ -669,6 +708,7 @@ impl Cpu {
             self.tcsr |= ICF;
             self.pending_tcsr |= ICF;
             self.icr = self.counter as u16;
+            self.irq_check = true;
         }
     }
 
@@ -691,6 +731,7 @@ impl Cpu {
             _ => {}
         }
         self.is3 = level;
+        self.irq_check = true;
     }
 
     /// Makes the SCI shift its bits through its pins, as MAME does: P24 sends them and P23 is
@@ -709,7 +750,7 @@ impl Cpu {
             return None;
         }
         if self.sci.period != 0 {
-            let next = self.cycles + self.sci.at.saturating_sub(self.counter);
+            let next = self.cycles() + self.sci.at.saturating_sub(self.counter);
             return Some((self.sci.period, next));
         }
         if !self.sci_on_timer2() || self.tcsr3 & T2E == 0 {
@@ -723,7 +764,7 @@ impl Cpu {
         };
         let match_period = (u64::from(self.tconr) + 1) * prescale;
         let left = u64::from(31 - self.sci.t2_matches.min(31));
-        let next = self.cycles + self.timer2_due() + left * match_period;
+        let next = self.cycles() + self.timer2_due() + left * match_period;
         Some((32 * match_period, next))
     }
 
@@ -736,28 +777,49 @@ impl Cpu {
 
     /// Runs one instruction, or takes one interrupt, or lets the time go by while the CPU
     /// waits, sleeps or stands by (at most [`IDLE_SLICE`] cycles, up to the next timer event).
-    /// Returns the E cycles it took.
+    /// Returns the E cycles it took. Always inlined: in the machine's loop, the step saves and
+    /// restores no host registers; each call site is a copy of the core (about 31 KB on RV32),
+    /// so a machine calls it from its loop only.
+    #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        // One test in the usual case: running, nothing to look at before the instruction.
+        if ((self.standby | self.inhibit | self.nmi_pending | self.irq_check)
+            || self.run != Run::Running)
+            && let Some(cycles) = self.before_instruction(bus)
+        {
+            return cycles;
+        }
+        let cycles = self.execute(bus);
+        self.advance(bus, cycles);
+        cycles
+    }
+
+    /// Standby, the inhibition after CLI and TAP, the interrupts, WAI and SLP: the cycles of the
+    /// step if one of them takes it, `None` if the instruction runs.
+    fn before_instruction<B: Bus>(&mut self, bus: &mut B) -> Option<u32> {
         if self.standby {
-            self.cycles += u64::from(IDLE_SLICE);
-            return IDLE_SLICE;
+            self.cycles_offset = self.cycles_offset.wrapping_add(u64::from(IDLE_SLICE));
+            return Some(IDLE_SLICE);
         }
         if self.inhibit {
             self.inhibit = false;
         } else {
             if self.nmi_pending {
                 self.nmi_pending = false;
-                return self.interrupt(bus, VECTOR_NMI);
+                return Some(self.interrupt(bus, VECTOR_NMI));
             }
             // Any request ends SLP, masked or not.
-            if (self.cc & I == 0 || self.run == Run::Sleeping)
-                && let Some(vector) = self.irq_vector()
-            {
-                if self.run == Run::Sleeping {
-                    self.run = Run::Running;
-                }
-                if self.cc & I == 0 {
-                    return self.interrupt(bus, vector);
+            if (self.cc & I == 0 || self.run == Run::Sleeping) && self.irq_check {
+                match self.irq_vector() {
+                    None => self.irq_check = false,
+                    Some(vector) => {
+                        if self.run == Run::Sleeping {
+                            self.run = Run::Running;
+                        }
+                        if self.cc & I == 0 {
+                            return Some(self.interrupt(bus, vector));
+                        }
+                    }
                 }
             }
         }
@@ -767,11 +829,9 @@ impl Cpu {
                 .min(self.timer2_due())
                 .max(1) as u32;
             self.advance(bus, slice);
-            return slice;
+            return Some(slice);
         }
-        let cycles = self.execute(bus);
-        self.advance(bus, cycles);
-        cycles
+        None
     }
 
     // ---- Interrupts ----
@@ -839,7 +899,6 @@ impl Cpu {
     /// Lets `cycles` E cycles go by for the timers.
     #[inline(always)]
     fn advance<B: Bus>(&mut self, bus: &mut B, cycles: u32) {
-        self.cycles += u64::from(cycles);
         if self.family != Family::V {
             if self.t2cnt_written {
                 self.t2cnt_written = false;
@@ -892,6 +951,7 @@ impl Cpu {
             self.sci.at += self.sci.period;
             self.sci_bit_time(bus);
         }
+        self.irq_check = true;
         self.set_next_event();
     }
 
@@ -917,8 +977,12 @@ impl Cpu {
     fn set_counter(&mut self, value: u16) {
         let base = self.counter & !0xffff;
         let counter = base | u64::from(value);
+        self.cycles_offset = self
+            .cycles_offset
+            .wrapping_add(self.counter.wrapping_sub(counter));
         if self.sci.at != u64::MAX {
-            // The SCI's clock goes on regardless of the counter.
+            // The SCI's clock goes on regardless of the counter: its next bit time keeps its
+            // distance from now.
             self.sci.at = (self.sci.at + counter)
                 .saturating_sub(self.counter)
                 .max(counter);
@@ -960,6 +1024,7 @@ impl Cpu {
                     }
                 }
                 self.tcsr3 |= CMF;
+                self.irq_check = true;
             }
         }
     }
@@ -988,6 +1053,8 @@ impl Cpu {
 
     // ---- Memory ----
 
+    /// A read: the chip's registers and RAM out of line (instructions and extended operands are
+    /// seldom there).
     #[inline(always)]
     fn read<B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
         if address < self.internal_end {
@@ -1006,6 +1073,50 @@ impl Cpu {
         }
     }
 
+    /// A read where the internal RAM is likely (direct and indexed operands, the stack): the RAM
+    /// inline, the registers out of line. The RAM's offset fits a byte (256 bytes at most): no
+    /// bounds check.
+    #[inline(always)]
+    fn read_ram<B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
+        if address >= self.internal_end {
+            bus.read(address)
+        } else if address >= self.ram_start {
+            self.ram[usize::from((address - self.ram_start) as u8)]
+        } else {
+            self.read_internal(bus, address)
+        }
+    }
+
+    #[inline(always)]
+    fn write_ram<B: Bus>(&mut self, bus: &mut B, address: u16, value: u8) {
+        if address >= self.internal_end {
+            bus.write(address, value);
+        } else if address >= self.ram_start {
+            self.ram[usize::from((address - self.ram_start) as u8)] = value;
+        } else {
+            self.write_internal(bus, address, value);
+        }
+    }
+
+    /// An operand's read in addressing mode `M`.
+    #[inline(always)]
+    fn read_operand<const M: u8, B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
+        if M == EXT {
+            self.read(bus, address)
+        } else {
+            self.read_ram(bus, address)
+        }
+    }
+
+    #[inline(always)]
+    fn write_operand<const M: u8, B: Bus>(&mut self, bus: &mut B, address: u16, value: u8) {
+        if M == EXT {
+            self.write(bus, address, value);
+        } else {
+            self.write_ram(bus, address, value);
+        }
+    }
+
     #[inline(always)]
     fn read16<B: Bus>(&mut self, bus: &mut B, address: u16) -> u16 {
         let high = self.read(bus, address);
@@ -1014,10 +1125,17 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn write16<B: Bus>(&mut self, bus: &mut B, address: u16, value: u16) {
+    fn read16_operand<const M: u8, B: Bus>(&mut self, bus: &mut B, address: u16) -> u16 {
+        let high = self.read_operand::<M, B>(bus, address);
+        let low = self.read_operand::<M, B>(bus, address.wrapping_add(1));
+        u16::from_be_bytes([high, low])
+    }
+
+    #[inline(always)]
+    fn write16_operand<const M: u8, B: Bus>(&mut self, bus: &mut B, address: u16, value: u16) {
         let [high, low] = value.to_be_bytes();
-        self.write(bus, address, high);
-        self.write(bus, address.wrapping_add(1), low);
+        self.write_operand::<M, B>(bus, address, high);
+        self.write_operand::<M, B>(bus, address.wrapping_add(1), low);
     }
 
     fn read_internal<B: Bus>(&mut self, bus: &mut B, address: u16) -> u8 {
@@ -1027,6 +1145,8 @@ impl Cpu {
         if address >= 0x40 {
             return bus.read(address);
         }
+        // Reading may clear flags: they are looked at again.
+        self.irq_check = true;
         match self.map[usize::from(address)] {
             Reg::External => bus.read(address),
             Reg::Ddr1
@@ -1126,6 +1246,8 @@ impl Cpu {
             bus.write(address, value);
             return;
         }
+        // The enables and flags may change.
+        self.irq_check = true;
         match self.map[usize::from(address)] {
             Reg::External => bus.write(address, value),
             Reg::Ddr1 => self.set_ddr(bus, 0, value),
@@ -1328,6 +1450,7 @@ impl Cpu {
                     0 => {
                         sci.shift = self.tdr;
                         self.trcsr |= TDRE;
+                        self.irq_check = true;
                         sci.tx = false;
                         sci.tx_bits = 1;
                     }
@@ -1383,6 +1506,7 @@ impl Cpu {
                     self.trcsr = (self.trcsr | ORFE) & !RDRF;
                 }
                 sci.rx_bits = 0;
+                self.irq_check = true;
             }
             _ => {
                 sci.rx_shift = (sci.rx_shift >> 1) | (u8::from(rx) << 7);
@@ -1548,7 +1672,7 @@ impl Cpu {
             self.fetch(bus)
         } else {
             let ea = self.ea::<M>(bus);
-            self.read(bus, ea)
+            self.read_operand::<M, _>(bus, ea)
         };
         f(self, m);
     }
@@ -1560,7 +1684,7 @@ impl Cpu {
             self.fetch16(bus)
         } else {
             let ea = self.ea::<M>(bus);
-            self.read16(bus, ea)
+            self.read16_operand::<M, _>(bus, ea)
         };
         f(self, m);
     }
@@ -1570,7 +1694,7 @@ impl Cpu {
     fn store8<const M: u8>(&mut self, bus: &mut impl Bus, value: u8) {
         self.cc = (self.cc & !(N | Z | V)) | nz8(value);
         let ea = self.ea::<M>(bus);
-        self.write(bus, ea, value);
+        self.write_operand::<M, _>(bus, ea, value);
     }
 
     /// Stores a 16-bit register: N, Z, V cleared.
@@ -1578,16 +1702,16 @@ impl Cpu {
     fn store16<const M: u8>(&mut self, bus: &mut impl Bus, value: u16) {
         self.cc = (self.cc & !(N | Z | V)) | nz16(value);
         let ea = self.ea::<M>(bus);
-        self.write16(bus, ea, value);
+        self.write16_operand::<M, _>(bus, ea, value);
     }
 
     /// Reads, changes and writes back a memory operand.
     #[inline(always)]
     fn modify<const M: u8>(&mut self, bus: &mut impl Bus, f: impl FnOnce(&mut Self, u8) -> u8) {
         let ea = self.ea::<M>(bus);
-        let m = self.read(bus, ea);
+        let m = self.read_operand::<M, _>(bus, ea);
         let r = f(self, m);
-        self.write(bus, ea, r);
+        self.write_operand::<M, _>(bus, ea, r);
     }
 
     /// AIM, OIM, EIM (and TIM, which does not write): an immediate mask and a memory operand.
@@ -1600,20 +1724,22 @@ impl Cpu {
     ) {
         let mask = self.fetch(bus);
         let ea = self.ea::<M>(bus);
-        let r = f(self.read(bus, ea), mask);
+        let r = f(self.read_operand::<M, _>(bus, ea), mask);
         self.cc = (self.cc & !(N | Z | V)) | nz8(r);
         if write {
-            self.write(bus, ea, r);
+            self.write_operand::<M, _>(bus, ea, r);
         }
     }
 
+    #[inline(always)]
     fn clear<const M: u8>(&mut self, bus: &mut impl Bus) {
         let ea = self.ea::<M>(bus);
-        self.read(bus, ea);
-        self.write(bus, ea, 0);
+        self.read_operand::<M, _>(bus, ea);
+        self.write_operand::<M, _>(bus, ea, 0);
         self.cc = (self.cc & !NZVC) | Z;
     }
 
+    #[inline(always)]
     fn jsr<const M: u8>(&mut self, bus: &mut impl Bus) {
         let ea = self.ea::<M>(bus);
         self.push16(bus, self.pc);
@@ -1621,7 +1747,7 @@ impl Cpu {
     }
 
     fn push<B: Bus>(&mut self, bus: &mut B, value: u8) {
-        self.write(bus, self.sp, value);
+        self.write_ram(bus, self.sp, value);
         self.sp = self.sp.wrapping_sub(1);
     }
 
@@ -1632,7 +1758,7 @@ impl Cpu {
 
     fn pull<B: Bus>(&mut self, bus: &mut B) -> u8 {
         self.sp = self.sp.wrapping_add(1);
-        self.read(bus, self.sp)
+        self.read_ram(bus, self.sp)
     }
 
     fn pull16<B: Bus>(&mut self, bus: &mut B) -> u16 {
@@ -1778,20 +1904,9 @@ impl Cpu {
         self.a = r as u8;
     }
 
+    #[inline(always)]
     fn branch_taken(&self, op: u8) -> bool {
-        let cc = self.cc;
-        let (n, z, v, c) = (cc & N != 0, cc & Z != 0, cc & V != 0, cc & C != 0);
-        let condition = match (op >> 1) & 7 {
-            0 => true,
-            1 => !(c || z),
-            2 => !c,
-            3 => !z,
-            4 => !v,
-            5 => !n,
-            6 => n == v,
-            _ => !z && n == v,
-        };
-        condition != (op & 1 != 0)
+        BRANCHES[usize::from(self.cc & NZVC)] >> (op & 0xf) & 1 != 0
     }
 
     /// The TRAP of an undefined opcode: the stacked address is the opcode's.
@@ -1803,7 +1918,10 @@ impl Cpu {
         ENTRY
     }
 
-    /// Runs the instruction at PC; returns its cycles.
+    /// Runs the instruction at PC; returns its cycles. The opcodes are matched by exact values,
+    /// not ranges: values compile to one jump table, ranges to chains of comparisons.
+    #[inline(always)]
+    #[allow(clippy::manual_range_patterns)]
     fn execute<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.fetch(bus);
         let mut cycles = u32::from(CYCLES[usize::from(op)]);
@@ -1866,7 +1984,8 @@ impl Cpu {
             0x19 => self.daa(),
             0x1a => self.run = Run::Sleeping,
             0x1b => self.a = self.add8(self.a, self.b, 0),
-            0x20..=0x2f => {
+            0x20 | 0x21 | 0x22 | 0x23 | 0x24 | 0x25 | 0x26 | 0x27 | 0x28 | 0x29 | 0x2a | 0x2b
+            | 0x2c | 0x2d | 0x2e | 0x2f => {
                 let offset = self.fetch(bus) as i8;
                 if self.branch_taken(op) {
                     self.pc = self.pc.wrapping_add(offset as u16);

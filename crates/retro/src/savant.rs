@@ -45,7 +45,7 @@ pub enum Model {
 
 /// The Z80's clock, 6 MHz, the machine's time unit; the 3870's is a third of it.
 pub const CLOCK: u32 = 6_000_000;
-const F8_RATIO: u64 = 3;
+const F8_RATIO: u32 = 3;
 
 impl Model {
     pub const ALL: [Model; 2] = [Model::Savant, Model::Savant2];
@@ -239,11 +239,8 @@ impl MainIo {
 struct Lcd {
     shift: [u64; 2],
     strobe: bool,
-    /// The segments of each row (51 bits) at the last strobe that drove it.
-    rows: [u64; 8],
-    /// Since the last look: the segments seen lit, and lit at every strobe of their row.
+    /// The segments of each row (51 bits) seen lit since the last look.
     lit: [u64; 8],
-    steady: [u64; 8],
 }
 
 impl Lcd {
@@ -263,9 +260,7 @@ impl Lcd {
             while rows != 0 {
                 let row = rows.trailing_zeros() as usize & 7;
                 rows &= rows - 1;
-                self.rows[row] = segments;
                 self.lit[row] |= segments;
-                self.steady[row] &= segments;
             }
             self.shift = [0; 2];
         }
@@ -274,10 +269,7 @@ impl Lcd {
 
     /// The segments lit since the last look; the look started again.
     fn take(&mut self) -> [u64; 8] {
-        let lit = self.lit;
-        self.lit = [0; 8];
-        self.steady = [u64::MAX; 8];
-        lit
+        std::mem::take(&mut self.lit)
     }
 }
 
@@ -295,13 +287,16 @@ struct McuIo {
     lcd: Lcd,
     keys: [u8; 3],
     pressed: Press,
-    /// The machine's time at the instruction running.
-    now: u64,
+    /// The machine's time at the slice's start, and in the slice at the instruction running.
+    base: u64,
+    done: u32,
     /// The Z80's WAIT and BUSREQ, and when the 3870 let them go.
     wait: bool,
     busreq: bool,
     released: Option<(u64, u8)>,
     unheld: Option<u64>,
+    /// The 3870 just let the Z80's WAIT or BUSREQ go: the slice ends.
+    let_go: bool,
 }
 
 impl McuIo {
@@ -328,12 +323,14 @@ impl McuIo {
             self.timer.set_external_interrupt(false);
             if self.wait {
                 self.wait = false;
-                self.released = Some((self.now, self.bus));
+                self.released = Some((self.base + u64::from(self.done), self.bus));
+                self.let_go = true;
             }
         }
         if rising & 2 != 0 && self.busreq {
             self.busreq = false;
-            self.unheld = Some(self.now);
+            self.unheld = Some(self.base + u64::from(self.done));
+            self.let_go = true;
         }
         self.lcd.pin(data & 0x10 == 0);
         self.control = data;
@@ -441,17 +438,16 @@ impl Machine {
                 bus: 0,
                 control: 0,
                 mux: 0,
-                lcd: Lcd {
-                    steady: [u64::MAX; 8],
-                    ..Lcd::default()
-                },
+                lcd: Lcd::default(),
                 keys: [0; 3],
                 pressed: Press::default(),
-                now: 0,
+                base: 0,
+                done: 0,
                 wait: false,
                 busreq: false,
                 released: None,
                 unheld: None,
+                let_go: false,
             }),
             mcu_now: 0,
             link: Link::default(),
@@ -482,17 +478,29 @@ impl Machine {
     /// Runs the 3870 until `end`, or until it lets the Z80 go.
     fn run_mcu(&mut self, end: u64) {
         let io = &mut *self.mcu_io;
-        while self.mcu_now < end {
-            io.now = self.mcu_now;
-            if io.pressed.square.is_some() && self.mcu_now >= io.pressed.until {
-                io.pressed.square = None;
+        io.let_go = false;
+        while self.mcu_now < end && !io.let_go {
+            // A slice up to the end, or the touched square let go.
+            let mut limit = end;
+            if io.pressed.square.is_some() {
+                if self.mcu_now >= io.pressed.until {
+                    io.pressed.square = None;
+                } else {
+                    limit = limit.min(io.pressed.until);
+                }
             }
-            let cycles = self.mcu.step(io);
-            io.timer.clock(cycles);
-            self.mcu_now += u64::from(cycles) * F8_RATIO;
-            if io.released.is_some() || io.unheld.is_some() {
-                break;
+            let budget = (limit - self.mcu_now).min(1 << 24) as u32;
+            io.base = self.mcu_now;
+            io.done = 0;
+            while io.done < budget {
+                let cycles = self.mcu.step(io);
+                io.timer.clock(cycles);
+                io.done += cycles * F8_RATIO;
+                if io.let_go {
+                    break;
+                }
             }
+            self.mcu_now += u64::from(io.done);
         }
         if let Some(released) = io.released.take() {
             self.link.released = Some(released);

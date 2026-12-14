@@ -167,3 +167,113 @@ fn speed() {
         );
     }
 }
+
+/// The player castles kingside, then moves the rook from f1: the machine, playing Black,
+/// follows (its board has the rook where it went).
+#[test]
+fn the_players_castling_is_followed() {
+    for model in [Model::RobotAdversary] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = RobotAdversary::new(model, &set, levels(model)[0]);
+        let plan = [
+            "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
+        ];
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves: Vec<String> = Vec::new();
+        for ply in 0..16 {
+            if position.is_game_over() || moves.iter().any(|m| m == "f1e1") {
+                break;
+            }
+            let m = if position.turn() == Color::Black {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| {
+                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                    });
+                assert!(position.is_legal(m), "{}", uci(m));
+                m
+            } else {
+                plan.iter()
+                    .filter(|p| !moves.contains(&p.to_string()))
+                    .find_map(|p| {
+                        UciMove::from_ascii(p.as_bytes())
+                            .ok()?
+                            .to_move(&position)
+                            .ok()
+                    })
+                    .unwrap_or_else(|| player_move(&position, ply))
+            };
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        eprintln!("{model:?}: {}", moves.join(" "));
+        assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
+        if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
+            assert!(position.is_legal(m));
+        }
+    }
+}
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's.
+fn replay(machine: &mut RobotAdversary, moves: &str) -> (Chess, Vec<Chess>) {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for (ply, expected) in moves.split_whitespace().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    (position, history)
+}
+
+/// The machine's own promotion, its arm leaving the pawn on e1, the piece asked with Verify and
+/// read on the LEDs (Ronco's interface): the pawn becomes a queen; the game goes on.
+#[test]
+fn the_machines_promotion_is_read() {
+    let model = Model::RobotAdversary;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = RobotAdversary::new(model, &set, "1");
+    let (mut position, mut history) = replay(
+        &mut machine,
+        "a2a4 g8f6 b1a3 b8c6 a4a5 c6a5 c2c3 e7e5 d1a4 a5c6 a4b5 f8e7 b5b7 c8b7 f2f4 e7a3 g2g3 \
+         c6e7 g3g4 b7h1 h2h4 a3c5 a1a2 c5g1 a2a7 a8a7 h4h5 e5f4 e1d1 f6g4 e2e3 f4e3 h5h6 g7h6 \
+         d1c2 e8g8 c2b3 a7a1 f1e2 a1c1 d2d4 f7f5 e2f3 h1f3 b3b4 c1c2 b4c5 c2b2 c5c4 e3e2 c4c5",
+    );
+    let promotion = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's promotion");
+    assert_eq!(uci(promotion), "e2e1q");
+    position.play_unchecked(promotion);
+    history.push(position.clone());
+    let reply = position.legal_moves().into_iter().next().expect("a move");
+    position.play_unchecked(reply);
+    history.push(position.clone());
+    if !position.is_game_over() {
+        let next = machine
+            .find(&position, &history, &NEVER)
+            .expect("a move after the promotion");
+        assert!(position.is_legal(next));
+    }
+}

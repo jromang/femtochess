@@ -13,6 +13,7 @@ femtochess-engines.workspace = true
 femtochess-lichess.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
+femtochess-remote.workspace = true
 femtochess-wifi.workspace = true
 qrcodegen.workspace = true
 

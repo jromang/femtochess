@@ -156,6 +156,9 @@ pub struct Preferences {
     pub mode: Mode,
     /// The player's own rating, set by hand; none: their Lichess rating, else Maia's level.
     pub player_elo: Option<u32>,
+    /// The computer of the network whose engine plays and analyses in Gaia's place: its
+    /// bridge's id and its name; none, the board's own.
+    pub computer: Option<(String, String)>,
 }
 
 /// The ratings the player can set for themselves, in turn.
@@ -341,6 +344,7 @@ impl Default for Preferences {
             ai_level: 3,
             mode: Mode::Normal,
             player_elo: None,
+            computer: None,
         }
     }
 }
@@ -463,6 +467,15 @@ impl Preferences {
                 _ => wrong("game", "player_elo", &v),
             }
         }
+        if let (Some(id), Some(name)) = (value("computer", "id"), value("computer", "name")) {
+            match (id.as_str(), name.as_str()) {
+                (Some(id), Some(name)) if !id.is_empty() => {
+                    prefs.computer = Some((id.to_string(), name.to_string()))
+                }
+                (Some(""), _) => prefs.computer = None,
+                _ => wrong("computer", "id", &id),
+            }
+        }
         if let Some(v) = value("game", "human_time") {
             match v.as_bool() {
                 Some(on) => prefs.human_time = on,
@@ -545,6 +558,10 @@ impl Preferences {
              voice = \"{}\"  # a voice of voices/ (en-m, fr-f…), or off\n\
              speak = \"{}\"  # opponent | both: whose moves the voice says\n\
              \n\
+             [computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place\n\
+             id = \"{}\"  # its bridge's id, empty: the board's own engine\n\
+             name = \"{}\"\n\
+             \n\
              [online]\n\
              rated = {}  # Lichess games count for the ratings\n\
              ai_level = {}  # the Lichess AI, 1 to 8\n\
@@ -568,6 +585,10 @@ impl Preferences {
                 Speak::Opponent => "opponent",
                 Speak::Both => "both",
             },
+            self.computer.as_ref().map_or("", |c| c.0.as_str()),
+            self.computer
+                .as_ref()
+                .map_or(String::new(), |c| c.1.replace(['"', '\\'], "")),
             self.online_rated,
             self.ai_level,
             self.language,
@@ -598,6 +619,7 @@ mod tests {
             ai_level: 6,
             mode: Mode::Kibitz,
             player_elo: Some(1650),
+            computer: Some(("b1d9e".into(), "Jeff's PC".into())),
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

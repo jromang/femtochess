@@ -24,6 +24,7 @@ femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
 femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
+femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui-model = { path = "crates/ui-model" }

@@ -258,6 +258,198 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "532 XL 1989",
             "Ulf Rathsman's program for the Yeno 532 XL, from your ROM",
         ),
+        "mondial" => (
+            "Mondial 1985",
+            "Frans Morsch's Nona for the Mephisto Mondial, from your ROM",
+        ),
+        "bup" => (
+            "B&P 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupa" => (
+            "B&P (set 2) 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupb" => (
+            "B&P (set 3) 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupp" => (
+            "B&P (prototype) 1985",
+            "Ulf Rathsman's B&P prototype at 2 MHz, from your ROM",
+        ),
+        "mm2" => (
+            "MM II 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v4.00), from your ROM",
+        ),
+        "mm2a" => (
+            "MM II v3.00 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v3.00), from your ROM",
+        ),
+        "mm2b" => (
+            "MM II v2.00 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v2.00), from your ROM",
+        ),
+        "mm2c" => (
+            "MM II (set 4) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2d" => (
+            "MM II (set 5) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2e" => (
+            "MM II (set 6) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2f" => (
+            "MM II (set 7) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2nona" => (
+            "Nona (MM II) 1985",
+            "Frans Morsch's Nona on the Mephisto MM II's board, Dutch champion of 1985, from your ROM",
+        ),
+        "smondial" => (
+            "Super Mondial 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial, from your ROM",
+        ),
+        "smondialab" => (
+            "Super Mondial (AB) 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial (AB), from your ROM",
+        ),
+        "smondialb" => (
+            "Super Mondial (B) 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial (B), from your ROM",
+        ),
+        "rebel5a" => (
+            "Rebel 5.0 (set 2) 1986",
+            "Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM",
+        ),
+        "rebel5b" => (
+            "Rebel 5.0 (set 3) 1986",
+            "Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM",
+        ),
+        "mm4a" => (
+            "MM IV v7.00 1987",
+            "Ed Schröder's program for the Mephisto MM IV (v7.00), from your ROM",
+        ),
+        "mm4b" => (
+            "MM IV v6.00 1987",
+            "Ed Schröder's program for the Mephisto MM IV (v6.00), from your ROM",
+        ),
+        "mm4tk" => (
+            "MM IV TurboKit 1987",
+            "Ed Schröder's MM IV program, hacked for the 18 MHz TurboKit, from your ROM",
+        ),
+        "montec" => (
+            "Monte Carlo 1987",
+            "Frans Morsch's program for the Mephisto Monte Carlo, from your ROM",
+        ),
+        "monteca" => (
+            "Monte Carlo (MC2) 1987",
+            "Frans Morsch's program for the Mephisto Monte Carlo (MC2), from your ROM",
+        ),
+        "mondial2" => (
+            "Mondial II 1987",
+            "Frans Morsch's program for the Mephisto Mondial II, from your ROM",
+        ),
+        "mega4" => (
+            "Mega IV 1988",
+            "Ed Schröder's program for the Mephisto Mega IV, from your ROM",
+        ),
+        "mega4a" => (
+            "Mega IV (set 2) 1988",
+            "Ed Schröder's program for the Mephisto Mega IV, another set, from your ROM",
+        ),
+        "smondial2" => (
+            "Super Mondial II 1989",
+            "Ed Schröder's program for the Mephisto Super Mondial II, from your ROM",
+        ),
+        "academy" => (
+            "Academy 1989",
+            "Ed Schröder's program for the Mephisto Academy, from your ROM",
+        ),
+        "academyg" => (
+            "Academy (German) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academyga" => (
+            "Academy (German, set 2) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academygb" => (
+            "Academy (German, set 3) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academyd" => (
+            "Academy (Dutch) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in Dutch, from your ROM",
+        ),
+        "academytt" => (
+            "Academy T+T 1989",
+            "Ed Schröder's Polgar program on the Mephisto Academy (prototype), from your ROM",
+        ),
+        "mm4rebel" => (
+            "Rebel (MM IV) 1989",
+            "Ed Schröder's Polgar program on a Mephisto MM IV module, world champion of 1989, from your ROM",
+        ),
+        "montec4" => (
+            "Monte Carlo IV 1989",
+            "Ed Schröder's program for the Mephisto Monte Carlo IV, from your ROM",
+        ),
+        "polgara" => (
+            "Polgar v1.10 1989",
+            "Ed Schröder's program for the Mephisto Polgar (v1.10), from your ROM",
+        ),
+        "polgar" => (
+            "Polgar 1990",
+            "Ed Schröder's program for the Mephisto Polgar, from your ROM",
+        ),
+        "polgar10" => (
+            "Polgar 10 MHz 1990",
+            "Ed Schröder's program for the Mephisto Polgar 10 MHz, from your ROM",
+        ),
+        "polgar101" => (
+            "Polgar 10 MHz v10.1 1990",
+            "Ed Schröder's program for the Mephisto Polgar 10 MHz (v10.1), from your ROM",
+        ),
+        "montec4le" => (
+            "Monte Carlo IV LE 1990",
+            "Ed Schröder's program for the Mephisto Monte Carlo IV Limited Edition, from your ROM",
+        ),
+        "mm5a" => (
+            "MM V v5.0 1990",
+            "Ed Schröder's program for the Mephisto MM V (v5.0), from your ROM",
+        ),
+        "milano" => (
+            "Milano 1991",
+            "Ed Schröder's program for the Mephisto Milano, from your ROM",
+        ),
+        "milanoa" => (
+            "Milano v1.01 1991",
+            "Ed Schröder's program for the Mephisto Milano (v1.01), from your ROM",
+        ),
+        "modena" => (
+            "Modena 1992",
+            "Frans Morsch's program for the Mephisto Modena, from your ROM",
+        ),
+        "modenaa" => (
+            "Modena (set 2) 1992",
+            "Frans Morsch's program for the Mephisto Modena, another set, from your ROM",
+        ),
+        "modenab" => (
+            "Modena (set 3) 1992",
+            "Frans Morsch's program for the Mephisto Modena, another set, from your ROM",
+        ),
+        "nshort" => (
+            "Nigel Short 1993",
+            "Ed Schröder's program for the Mephisto Nigel Short (Milano 2.00), from your ROM",
+        ),
+        "bup25" => (
+            "B&P 25.2 2025",
+            "Lars Hjorth's 2025 update of Ulf Rathsman's B&P module for the Mephisto modular boards, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

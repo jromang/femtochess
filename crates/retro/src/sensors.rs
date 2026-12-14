@@ -12,7 +12,7 @@ use crate::mephisto::Key;
 pub(crate) const HAND: f64 = 0.6;
 pub(crate) const FINGER: f64 = 1.0;
 /// How often the machine is looked at while it thinks.
-const LOOK: f64 = 0.25;
+pub(crate) const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
 /// A move that takes longer than this (machine time) is a machine gone astray.
@@ -46,6 +46,15 @@ pub(crate) trait SensorBoard {
     /// How long a look at the machine lasts: longer than its LEDs' flashing.
     fn look(&self) -> f64 {
         LOOK
+    }
+    /// A promotion's piece key is followed by ENT (else the key alone tells the piece).
+    fn promotion_entered(&self) -> bool {
+        true
+    }
+    /// How long the machine is left alone once its move is seen, before the move is made on
+    /// its board (seconds; some do not read the board while they announce their move).
+    fn settle(&self) -> f64 {
+        0.0
     }
 }
 
@@ -139,7 +148,7 @@ fn asked_promotion<M: SensorBoard>(
 }
 
 /// Makes a move by hand on the machine's board; a promotion is told with the piece's key, then
-/// ENT.
+/// ENT if the machine wants it.
 pub(crate) fn play<M: SensorBoard>(
     machine: &mut M,
     position: &Chess,
@@ -150,7 +159,9 @@ pub(crate) fn play<M: SensorBoard>(
     if let Some(role) = m.promotion() {
         let key = machine.promotion_key(role);
         machine.press(key, FINGER, stop)?;
-        machine.press(Key::Ent, FINGER, stop)?;
+        if machine.promotion_entered() {
+            machine.press(Key::Ent, FINGER, stop)?;
+        }
     }
     Ok(())
 }
@@ -177,6 +188,10 @@ pub(crate) fn answer<M: SensorBoard>(
         last = shown;
         if steady >= STEADY {
             let m = shown?;
+            let settle = machine.settle();
+            if settle > 0.0 {
+                machine.run(settle, stop).ok()?;
+            }
             if !m.is_promotion() {
                 place(machine, position, m, stop).ok()?;
                 return Some(m);

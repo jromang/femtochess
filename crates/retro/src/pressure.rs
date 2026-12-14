@@ -44,6 +44,11 @@ pub(crate) trait PressureBoard {
     fn follows_extra_pieces(&self) -> bool {
         true
     }
+    /// What the machine wants once its own promotion's piece is put down on `to` (nothing, or
+    /// the square pressed again).
+    fn own_promotion(&mut self, _to: Square, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Ok(())
+    }
 }
 
 /// Lets the machine run until its LEDs show the same square, one `wanted` accepts, for a few
@@ -157,5 +162,8 @@ pub(crate) fn answer<M: PressureBoard>(
     let m = move_from_to(position, from, to, promotion)?;
     machine.press_square(to, FINGER, stop).ok()?;
     finish(machine, position, m, stop).ok()?;
+    if m.is_promotion() {
+        machine.own_promotion(to, stop).ok()?;
+    }
     Some(m)
 }

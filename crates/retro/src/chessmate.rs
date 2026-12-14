@@ -163,6 +163,8 @@ struct Io {
     mux: u8,
     keys: [u8; 2],
     now: u64,
+    /// The end of the slice running: brought forward when the program sets the timer.
+    deadline: u64,
     /// The digits' segments, a row a digit; the LEDs.
     digits: Matrix<32>,
     led_data: u8,
@@ -197,8 +199,12 @@ impl Io {
             0x1 | 0x9 => self.pa_ddr,
             0x2 | 0xa => (self.pb_out & self.pb_ddr) | !self.pb_ddr,
             0x3 | 0xb => self.pb_ddr,
-            0x4 | 0x6 => self.timer.read(self.now, false),
-            0xc | 0xe => self.timer.read(self.now, true),
+            reg @ (0x4 | 0x6 | 0xc | 0xe) => {
+                // A read restarts the count once it has run out.
+                let value = self.timer.read(self.now, reg & 8 != 0);
+                self.deadline = self.deadline.min(self.timer.end);
+                value
+            }
             _ => {
                 if self.timer.irq {
                     0x80
@@ -225,6 +231,7 @@ impl Io {
             o @ 0xc..=0xf => self.timer.write(self.now, o, value, true),
             _ => {}
         }
+        self.deadline = self.deadline.min(self.timer.end);
         self.update_display();
     }
 }
@@ -266,6 +273,16 @@ impl Bus for Io {
 
 impl Hardware for Io {
     const CLOCKED: bool = true;
+    const RESCHEDULES: bool = true;
+
+    #[inline]
+    fn deadline(&self) -> u64 {
+        self.deadline
+    }
+
+    fn set_deadline(&mut self, at: u64) {
+        self.deadline = at;
+    }
 
     #[inline]
     fn set_now(&mut self, now: u64) {
@@ -354,6 +371,7 @@ impl Machine {
             mux: 7,
             keys: [0; 2],
             now: 0,
+            deadline: 0,
             digits: Matrix::new(8),
             led_data: 0,
         };

@@ -21,6 +21,18 @@ pub(crate) trait Hardware: Bus {
 
     /// Brings its devices up to cycle `now`, the events due serviced.
     fn advance(&mut self, now: u64);
+
+    /// Whether the program can schedule an event as it runs (a timer written): the runner then
+    /// runs it up to [`Self::deadline`], which its accesses may bring forward.
+    const RESCHEDULES: bool = false;
+
+    /// The cycle the slice running ends: the next event when it began, or one scheduled since.
+    fn deadline(&self) -> u64 {
+        u64::MAX
+    }
+
+    /// Sets the end of the slice about to run (machines that [`Self::RESCHEDULES`]).
+    fn set_deadline(&mut self, _at: u64) {}
 }
 
 /// The 6502 a machine has.
@@ -92,7 +104,16 @@ impl<H: Hardware + Clone> Core<H> {
 fn run_cpu<H: Hardware, V: Variant>(cpu: &mut CPU<H, V>, end: u64) -> bool {
     loop {
         let next = cpu.memory.next_event().min(end);
-        while cpu.cycles < next {
+        if H::RESCHEDULES {
+            cpu.memory.set_deadline(next);
+        }
+        while cpu.cycles
+            < if H::RESCHEDULES {
+                cpu.memory.deadline()
+            } else {
+                next
+            }
+        {
             if H::CLOCKED {
                 cpu.memory.set_now(cpu.cycles);
             }

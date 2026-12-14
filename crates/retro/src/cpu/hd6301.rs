@@ -27,10 +27,13 @@
 //!   clears the mask) and TAP let one more instruction run first, as in MAME. An entry takes 12
 //!   cycles (4 after WAI, which stacked the registers), a TRAP 16. Bits 7 and 6 of the
 //!   condition codes always read 1, as on the chip (MAME lets TAP and RTI clear them).
+//! - The SCI has its registers and flags; it sends a written byte at once and never receives,
+//!   unless [`Cpu::set_serial_pins`] has it shift its bits through P24 and P23 at the rate the
+//!   program sets, as MAME does.
 //!
-//! Left out: serial transfers (the SCI has its registers and flags, sends a written byte at once
-//! and never receives), the port 3 handshake output (OS3/SC2), the mode pins, the RAM enable bit
-//! (MAME ignores it too), the X and Y parts' halt and memory-ready inputs, and the address traps.
+//! Left out: the SCI's clocked synchronous mode, the port 3 handshake output (OS3/SC2), the mode
+//! pins, the RAM enable bit (MAME ignores it too), the X and Y parts' halt and memory-ready
+//! inputs, and the address traps.
 
 /// Condition code bits: half carry, interrupt mask, negative, zero, overflow, carry. Bits 7 and
 /// 6 always read 1.
@@ -90,6 +93,8 @@ const TDRE: u8 = 0x20;
 const RIE: u8 = 0x10;
 const TIE: u8 = 0x04;
 const TE: u8 = 0x02;
+const RE: u8 = 0x08;
+const WU: u8 = 0x01;
 // Port 3 control and status register (V parts).
 const P3_LATCH: u8 = 0x08;
 const IS3_ENABLE: u8 = 0x40;
@@ -428,6 +433,46 @@ pub struct Cpu {
     tdre_read: bool,
     orfe_read: bool,
     rdrf_read: bool,
+    sci: Sci,
+}
+
+/// The SCI's transfers bit by bit through its pins ([`Cpu::set_serial_pins`]), as MAME's
+/// `m6801.cpp` shifts them.
+#[derive(Clone, Debug)]
+struct Sci {
+    pins: bool,
+    /// E cycles between two bit times from the internal clock (E/16 to E/4096); 0 when the SCI
+    /// runs on timer 2 or an external clock.
+    period: u64,
+    /// The next bit time from the internal clock, on the counter's scale.
+    at: u64,
+    /// Timer 2's matches since the last bit time: 32 make one.
+    t2_matches: u8,
+    /// The transmitter has sent its ten idle bits after TE was set.
+    tx_ready: bool,
+    tx_bits: u8,
+    shift: u8,
+    /// The P24 output.
+    tx: bool,
+    rx_bits: u8,
+    rx_shift: u8,
+}
+
+impl Sci {
+    fn new() -> Sci {
+        Sci {
+            pins: false,
+            period: 0,
+            at: u64::MAX,
+            t2_matches: 0,
+            tx_ready: false,
+            tx_bits: 0,
+            shift: 0,
+            tx: true,
+            rx_bits: 0,
+            rx_shift: 0,
+        }
+    }
 }
 
 impl Cpu {
@@ -490,6 +535,7 @@ impl Cpu {
             tdre_read: false,
             orfe_read: false,
             rdrf_read: false,
+            sci: Sci::new(),
         }
     }
 
@@ -524,6 +570,10 @@ impl Cpu {
         self.tdre_read = false;
         self.orfe_read = false;
         self.rdrf_read = false;
+        self.sci = Sci {
+            pins: self.sci.pins,
+            ..Sci::new()
+        };
         match self.family {
             Family::V => self.ram_ctrl |= 0x40,
             Family::X | Family::Y => {
@@ -641,6 +691,40 @@ impl Cpu {
             _ => {}
         }
         self.is3 = level;
+    }
+
+    /// Makes the SCI shift its bits through its pins, as MAME does: P24 sends them and P23 is
+    /// read at each bit time, at the rate RMCR programs (E/16 to E/4096, or on the X and Y parts
+    /// one bit every 32 matches of timer 2), one start bit, eight data bits, one stop bit.
+    /// Without it, a byte written is sent at once and nothing is received.
+    pub fn set_serial_pins(&mut self, on: bool) {
+        self.sci.pins = on;
+        self.set_sci_clock();
+    }
+
+    /// The SCI's bit time in E cycles and when its next bit time falls ([`Cpu::cycles`]), while
+    /// its pins are in use and its clock is internal (E or timer 2).
+    pub fn serial_clock(&self) -> Option<(u64, u64)> {
+        if !self.sci.pins {
+            return None;
+        }
+        if self.sci.period != 0 {
+            let next = self.cycles + self.sci.at.saturating_sub(self.counter);
+            return Some((self.sci.period, next));
+        }
+        if !self.sci_on_timer2() || self.tcsr3 & T2E == 0 {
+            return None;
+        }
+        let prescale = match self.tcsr3 & 3 {
+            0 => 1,
+            1 => 8,
+            2 => 128,
+            _ => return None,
+        };
+        let match_period = (u64::from(self.tconr) + 1) * prescale;
+        let left = u64::from(31 - self.sci.t2_matches.min(31));
+        let next = self.cycles + self.timer2_due() + left * match_period;
+        Some((32 * match_period, next))
     }
 
     /// The STBY pin: active, it stops the clock until a reset.
@@ -804,11 +888,18 @@ impl Cpu {
             self.tcsr |= TOF;
             self.pending_tcsr |= TOF;
         }
+        while self.counter >= self.sci.at {
+            self.sci.at += self.sci.period;
+            self.sci_bit_time(bus);
+        }
         self.set_next_event();
     }
 
     fn set_next_event(&mut self) {
-        self.next_event = self.oc_at[0].min(self.oc_at[1]).min(self.tof_at);
+        self.next_event = self.oc_at[0]
+            .min(self.oc_at[1])
+            .min(self.tof_at)
+            .min(self.sci.at);
     }
 
     /// After the counter or an output compare register changed: when each compare matches next.
@@ -825,7 +916,14 @@ impl Cpu {
 
     fn set_counter(&mut self, value: u16) {
         let base = self.counter & !0xffff;
-        self.counter = base | u64::from(value);
+        let counter = base | u64::from(value);
+        if self.sci.at != u64::MAX {
+            // The SCI's clock goes on regardless of the counter.
+            self.sci.at = (self.sci.at + counter)
+                .saturating_sub(self.counter)
+                .max(counter);
+        }
+        self.counter = counter;
         self.tof_at = base | 0xffff;
         self.compares_changed();
     }
@@ -853,6 +951,13 @@ impl Cpu {
                     self.tout3 = !self.tout3;
                     self.port2_written = true;
                     self.write_port2(bus);
+                }
+                if self.sci_on_timer2() {
+                    self.sci.t2_matches += 1;
+                    if self.sci.t2_matches >= 32 {
+                        self.sci.t2_matches = 0;
+                        self.sci_bit_time(bus);
+                    }
                 }
                 self.tcsr3 |= CMF;
             }
@@ -1088,16 +1193,33 @@ impl Cpu {
                 self.set_ocr(1, address == 0x19, value);
             }
             Reg::P3csr => self.p3csr = (self.p3csr & IS3_FLAG) | (value & !IS3_FLAG),
-            Reg::Rmcr => self.rmcr = value,
-            Reg::Trcsr => self.trcsr = (self.trcsr & 0xe0) | (value & 0x1f),
+            Reg::Rmcr => {
+                if value != self.rmcr {
+                    self.rmcr = value;
+                    self.set_sci_clock();
+                }
+            }
+            Reg::Trcsr => {
+                if self.sci.pins {
+                    if value & TE != 0 && self.trcsr & TE == 0 {
+                        self.sci.tx_ready = false;
+                        self.sci.tx_bits = 0;
+                        self.sci.tx = true;
+                    }
+                    if value & RE != 0 && self.trcsr & RE == 0 {
+                        self.sci.rx_bits = 0;
+                    }
+                }
+                self.trcsr = (self.trcsr & 0xe0) | (value & 0x1f);
+            }
             Reg::Tdr => {
                 if self.tdre_read {
                     self.tdre_read = false;
                     self.trcsr &= !TDRE;
                 }
                 self.tdr = value;
-                // Sent at once.
-                if self.trcsr & TE != 0 {
+                // Sent at once, unless the bits go through the pins.
+                if self.trcsr & TE != 0 && !self.sci.pins {
                     self.trcsr |= TDRE;
                 }
             }
@@ -1149,6 +1271,121 @@ impl Cpu {
         }
     }
 
+    // ---- Serial, through the pins ----
+
+    /// Whether RMCR selects an internal clock (E or timer 2) rather than an external one.
+    fn sci_internal(&self) -> bool {
+        match self.family {
+            Family::V => matches!((self.rmcr >> 2) & 3, 1 | 2),
+            Family::X | Family::Y => matches!((self.rmcr >> 2) & 7, 1 | 2 | 4 | 5 | 6),
+        }
+    }
+
+    /// Whether the SCI's bit times come from timer 2's matches (X and Y parts).
+    #[inline]
+    fn sci_on_timer2(&self) -> bool {
+        self.sci.pins && self.family != Family::V && self.rmcr & 0x20 != 0 && self.sci_internal()
+    }
+
+    /// After RMCR changed: the internal clock's bit times, one period from now.
+    fn set_sci_clock(&mut self) {
+        const SPEEDS: [u64; 4] = [16, 128, 1024, 4096];
+        let on_e = self.sci.pins
+            && self.sci_internal()
+            && (self.family == Family::V || self.rmcr & 0x20 == 0);
+        if on_e {
+            self.sci.period = SPEEDS[usize::from(self.rmcr & 3)];
+            self.sci.at = self.counter + self.sci.period;
+        } else {
+            self.sci.period = 0;
+            self.sci.at = u64::MAX;
+        }
+        self.set_next_event();
+    }
+
+    /// A bit time: the transmitter's next bit, the receiver's sample (MAME's `serial_transmit`
+    /// and `serial_receive`).
+    fn sci_bit_time<B: Bus>(&mut self, bus: &mut B) {
+        if self.trcsr & TE != 0 {
+            let sci = &mut self.sci;
+            let mut send = true;
+            if !sci.tx_ready {
+                // Ten idle bits after TE is set.
+                sci.tx = true;
+                sci.tx_bits += 1;
+                if sci.tx_bits == 10 {
+                    sci.tx_ready = true;
+                    sci.tx_bits = 0;
+                }
+            } else {
+                match sci.tx_bits {
+                    0 if self.trcsr & TDRE != 0 => send = false,
+                    0 => {
+                        sci.shift = self.tdr;
+                        self.trcsr |= TDRE;
+                        sci.tx = false;
+                        sci.tx_bits = 1;
+                    }
+                    9 => {
+                        sci.tx = true;
+                        sci.tx_bits = 0;
+                    }
+                    _ => {
+                        sci.tx = sci.shift & 1 != 0;
+                        sci.shift >>= 1;
+                        sci.tx_bits += 1;
+                    }
+                }
+            }
+            if send {
+                self.port2_written = true;
+                self.write_port2(bus);
+            }
+        }
+        if self.trcsr & RE == 0 {
+            return;
+        }
+        let rx = bus.port_read(2) & 0x08 != 0;
+        let sci = &mut self.sci;
+        if self.trcsr & WU != 0 {
+            // Asleep until ten bits of 1.
+            sci.rx_bits = if rx { sci.rx_bits + 1 } else { 0 };
+            if sci.rx_bits == 10 {
+                self.trcsr &= !WU;
+                sci.rx_bits = 0;
+            }
+            return;
+        }
+        match sci.rx_bits {
+            0 => {
+                if !rx {
+                    sci.rx_bits = 1;
+                }
+            }
+            9 => {
+                if rx {
+                    if self.trcsr & RDRF != 0 {
+                        self.trcsr |= ORFE;
+                    } else if self.trcsr & ORFE == 0 {
+                        self.rdr = sci.rx_shift;
+                        self.trcsr |= RDRF;
+                    }
+                } else {
+                    // A framing error.
+                    if self.trcsr & ORFE == 0 {
+                        self.rdr = sci.rx_shift;
+                    }
+                    self.trcsr = (self.trcsr | ORFE) & !RDRF;
+                }
+                sci.rx_bits = 0;
+            }
+            _ => {
+                sci.rx_shift = (sci.rx_shift >> 1) | (u8::from(rx) << 7);
+                sci.rx_bits += 1;
+            }
+        }
+    }
+
     // ---- Ports ----
 
     /// What reading port `i` (0 for port 1) gives: input pins from the bus, outputs latched.
@@ -1194,8 +1431,8 @@ impl Cpu {
                     data = (data & ddr) | !ddr;
                 }
                 if self.trcsr & TE != 0 {
-                    // The serial output idles high.
-                    data |= 0x10;
+                    // The serial output: idle high, or the bit being sent.
+                    data = (data & !0x10) | (u8::from(self.sci.tx) << 4);
                 }
                 data & 0x1f
             }
@@ -1209,7 +1446,7 @@ impl Cpu {
                 }
                 let mut data = (self.latch[1] & ddr) | !ddr;
                 if self.trcsr & TE != 0 {
-                    data |= 0x10;
+                    data = (data & !0x10) | (u8::from(self.sci.tx) << 4);
                 }
                 if self.tcsr3 & 0x0c != 0 {
                     data = (data & !0x40) | (u8::from(self.tout3) << 6);
@@ -3533,6 +3770,60 @@ mod tests {
             cpu.step(&mut bus);
         }
         assert_eq!(cpu.pc, HANDLER);
+    }
+
+    #[test]
+    fn serial_through_the_pins_shifts_bits_at_the_programmed_rate() {
+        // E/16: ten idle bits after TE, then start, 0x55 from its lowest bit, stop.
+        let code = [
+            0x86,
+            0x04,
+            0x97,
+            0x10, // RMCR: internal clock, E/16
+            0x86,
+            TE | RE,
+            0x97,
+            0x11, // TRCSR
+            0xd6,
+            0x11, // LDAB TRCSR: TDRE read, cleared by the write
+            0x86,
+            0x55,
+            0x97,
+            0x13, // TDR
+        ];
+        let (program, end) = ended(&code);
+        let (mut cpu, mut bus) = machine(Variant::Hd6301V1, &program);
+        cpu.set_serial_pins(true);
+        run_to(&mut cpu, &mut bus, end);
+        let (bit, _) = cpu.serial_clock().expect("a clock");
+        assert_eq!(bit, 16);
+        bus.outputs.clear();
+        let start = cpu.cycles();
+        run_until(&mut cpu, &mut bus, start + 16 * 30);
+        let sent: Vec<u8> = bus
+            .outputs
+            .iter()
+            .filter(|&&(port, _)| port == 2)
+            .map(|&(_, value)| value >> 4 & 1)
+            .collect();
+        let mut frame = vec![1; 9];
+        frame.extend([0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
+        assert_eq!(sent, frame, "the last idle bits, the frame");
+        assert_eq!(cpu.trcsr & TDRE, TDRE);
+        // Received: P23 read at each bit time, 0xA5 framed.
+        let mut line = vec![1, 1, 0];
+        line.extend((0..8).map(|i| (0xa5u8 >> i) & 1));
+        line.extend([1, 1]);
+        let (_, next) = cpu.serial_clock().expect("a clock");
+        for (i, &level) in line.iter().enumerate() {
+            bus.pins[2] = if level == 1 { 0xff } else { 0xf7 };
+            run_until(&mut cpu, &mut bus, next + 16 * i as u64 + 8);
+        }
+        assert_eq!(cpu.trcsr & (RDRF | ORFE), RDRF);
+        assert_eq!(cpu.rdr, 0xa5);
+        // Without the pins, a byte is sent at once and nothing is read.
+        let (_, bus, _) = run(Variant::Hd6301V1, &code);
+        assert!(bus.port_reads.is_empty());
     }
 
     // ---- Cycles, programs ----

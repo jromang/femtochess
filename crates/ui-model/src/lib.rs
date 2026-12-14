@@ -123,6 +123,8 @@ pub enum Command {
     SetMode(Mode),
     /// The settings' row: the next mode.
     NextMode,
+    /// The settings' row: the player's rating, in turn (none: their Lichess rating).
+    NextPlayerElo,
     /// Observing: Gaia's analysis, on request.
     ShowAnalysis,
     CloseAnalysis,
@@ -262,6 +264,41 @@ pub struct Ui {
     show_analysis: bool,
     /// Lichess's help to the analysis, with the id of the position it is for.
     lichess_help: Option<(u64, femtochess_lichess::analysis::Help)>,
+    /// The signed-in account's ratings, by pool.
+    lichess_ratings: femtochess_lichess::Ratings,
+}
+
+/// The player's rating: as they set it, from their Lichess account, else Maia's level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRating {
+    pub elo: u32,
+    pub source: RatingSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RatingSource {
+    /// Set in the settings.
+    Set,
+    /// The Lichess account's, in this pool.
+    Lichess(String),
+    /// Unknown: Maia's level stands in.
+    Maia,
+}
+
+/// Lichess's pool for a time control: from base + 40 × increment, as Lichess sorts its games;
+/// per move, depth or nodes, rapid; a tournament control, classical.
+pub fn lichess_pool(cadence: femtochess_core::clock::Cadence) -> &'static str {
+    use femtochess_core::clock::Cadence;
+    match cadence {
+        Cadence::Game(tc) => match tc.base.as_secs() + 40 * tc.increment.as_secs() {
+            0..180 => "bullet",
+            180..480 => "blitz",
+            480..1500 => "rapid",
+            _ => "classical",
+        },
+        Cadence::Tournament { .. } => "classical",
+        _ => "rapid",
+    }
 }
 
 impl Ui {
@@ -297,6 +334,7 @@ impl Ui {
             hint: None,
             show_analysis: false,
             lichess_help: None,
+            lichess_ratings: Default::default(),
         }
     }
 
@@ -464,13 +502,52 @@ impl Ui {
         }
     }
 
+    /// The player's rating: as set in the settings; else their Lichess rating in the pool of the
+    /// time control (then rapid, classical, blitz), not a provisional one; else Maia's level.
+    /// Within Maia's range.
+    pub fn player_rating(&self) -> PlayerRating {
+        if let Some(elo) = self.prefs.player_elo {
+            return PlayerRating {
+                elo,
+                source: RatingSource::Set,
+            };
+        }
+        let pool = lichess_pool(self.prefs.cadence);
+        let rated = [pool, "rapid", "classical", "blitz"]
+            .into_iter()
+            .find_map(|name| {
+                let perf = self.lichess_ratings.get(name)?;
+                let rating = perf.rating.filter(|_| perf.games > 0 && !perf.prov)?;
+                Some((name, rating))
+            });
+        match rated.filter(|_| self.signed_in()) {
+            Some((name, rating)) => PlayerRating {
+                elo: rating.clamp(ELO_MIN, ELO_MAX),
+                source: RatingSource::Lichess(name.to_string()),
+            },
+            None => PlayerRating {
+                elo: self.prefs.elo,
+                source: RatingSource::Maia,
+            },
+        }
+    }
+
+    /// The account's ratings, once signed in.
+    pub(crate) fn on_lichess_ratings(&mut self, ratings: femtochess_lichess::Ratings) {
+        self.lichess_ratings = ratings;
+    }
+
     /// What to ask Lichess about the position Gaia now analyses (never online: the session
     /// analyses nothing there).
     pub fn lichess_ask(&self, session: &Session, id: u64) -> Option<OnlineRequest> {
         (id != 0 && id == session.analysis_id() && session.watching()).then(|| {
             OnlineRequest::Analyse {
                 id,
-                ask: analysis::ask(session.game().current(), self.signed_in(), self.prefs.elo),
+                ask: analysis::ask(
+                    session.game().current(),
+                    self.signed_in(),
+                    self.player_rating().elo,
+                ),
             }
         })
     }
@@ -677,6 +754,14 @@ impl Ui {
                 let (_, effects) = self.choose_mode(session, next, now);
                 applied.preferences_changed = true;
                 applied.effects = effects;
+            }
+            (Command::NextPlayerElo, _) => {
+                use femtochess_core::preferences::PLAYER_ELOS;
+                self.prefs.player_elo = match self.prefs.player_elo {
+                    None => Some(PLAYER_ELOS[0]),
+                    Some(elo) => PLAYER_ELOS.iter().copied().find(|&e| e > elo),
+                };
+                applied.preferences_changed = true;
             }
             (Command::ShowAnalysis, _) => self.show_analysis = session.watching(),
             (Command::CloseAnalysis, _) => self.show_analysis = false,
@@ -1063,6 +1148,8 @@ pub struct NewGameView {
     pub can_start: bool,
     /// The way to the Lichess screen.
     pub online: String,
+    /// Against Maia, the player's rating when it is not Maia's level: "you 1720".
+    pub player: String,
 }
 
 /// A QR code: `size` × `size` modules, row by row, without the quiet zone around it.
@@ -1273,6 +1360,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::List) => {
             return View::Settings(settings::list_view(
                 &ui.prefs,
+                &ui.player_rating(),
                 &ui.lichess,
                 &ui.books,
                 &ui.wifi,
@@ -1291,7 +1379,15 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Clock(cadence::clock_view(mode, draft.cadence));
     }
     if let Some(draft) = &ui.draft {
-        return View::NewGame(new_game_view(draft, &ui.available, &ui.vintages));
+        let mut view = new_game_view(draft, &ui.available, &ui.vintages);
+        let rating = ui.player_rating();
+        if draft.opponent == Opponent::HumanLike
+            && rating.source != RatingSource::Maia
+            && rating.elo != draft.elo
+        {
+            view.player = text::you_rated(rating.elo);
+        }
+        return View::NewGame(view);
     }
     if let Some(setup) = &ui.setup {
         return View::Setup(setup_view(session, setup));
@@ -1329,7 +1425,8 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         } else {
             online_tables.as_ref().or(gaia)
         };
-        let lichess = help.and_then(|h| analysis::lichess_section(position, h, ui.prefs.elo));
+        let lichess =
+            help.and_then(|h| analysis::lichess_section(position, h, ui.player_rating().elo));
         return View::Analysis(analysis::analysis_view(position, shown, lichess, actions));
     }
     let online = ui.online_game(session);
@@ -1494,6 +1591,7 @@ fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String
         can_start: !missing,
         program_missing: missing,
         online: text::LICHESS.to_string(),
+        player: String::new(),
     }
 }
 
@@ -2039,6 +2137,82 @@ mod tests {
         assert_eq!(applied.power, Some(Power::Off));
         let applied = ui.on_board_command(&mut s, BoardCommand::Restart, t(1));
         assert_eq!(applied.power, Some(Power::Restart));
+    }
+
+    #[test]
+    fn lichess_pools_by_time_control() {
+        let game = |m, i| Cadence::Game(TimeControl::fischer(m, i));
+        assert_eq!(lichess_pool(game(15, 10)), "rapid");
+        assert_eq!(lichess_pool(game(5, 3)), "blitz");
+        assert_eq!(lichess_pool(game(3, 0)), "blitz");
+        assert_eq!(lichess_pool(game(1, 0)), "bullet");
+        assert_eq!(lichess_pool(game(25, 0)), "classical");
+        assert_eq!(
+            lichess_pool(Cadence::MoveTime(Duration::from_secs(10))),
+            "rapid"
+        );
+    }
+
+    /// The player's rating: set by hand first, else their Lichess rating in the time
+    /// control's pool (not a provisional one), else Maia's level.
+    #[test]
+    fn the_players_rating() {
+        use femtochess_lichess::Perf;
+        let t = Duration::from_secs;
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        assert_eq!(
+            ui.player_rating(),
+            PlayerRating {
+                elo: 1500,
+                source: RatingSource::Maia
+            }
+        );
+        let perf = |rating, games, prov| Perf {
+            games,
+            rating: Some(rating),
+            prov,
+        };
+        let ratings: femtochess_lichess::Ratings = [
+            ("rapid".to_string(), perf(1720, 120, false)),
+            ("blitz".to_string(), perf(1400, 3, true)),
+        ]
+        .into_iter()
+        .collect();
+        let applied = ui.on_lichess(&mut s, LichessEvent::Ratings(ratings), t(1));
+        assert!(
+            applied.preferences_changed,
+            "Maia's opponent rating may change"
+        );
+        assert_eq!(ui.player_rating().source, RatingSource::Maia, "signed out");
+        ui.on_lichess(
+            &mut s,
+            LichessEvent::Account(Account::SignedIn { user: "Me".into() }),
+            t(2),
+        );
+        assert_eq!(
+            ui.player_rating(),
+            PlayerRating {
+                elo: 1720,
+                source: RatingSource::Lichess("rapid".into())
+            }
+        );
+        // On the New game screen, under Maia's Elo.
+        ui.apply(&mut s, Command::OpenNewGame, t(3));
+        let View::NewGame(n) = view(&s, &ui, "Maia", t(3)) else {
+            panic!("the New game screen")
+        };
+        assert_eq!(n.player, "you 1720");
+        ui.apply(&mut s, Command::CloseNewGame, t(3));
+        // Set by hand, in turn: 800 … 2400, then back to the automatic one.
+        ui.apply(&mut s, Command::NextPlayerElo, t(4));
+        assert_eq!(ui.player_rating().elo, 800);
+        for _ in 0..8 {
+            ui.apply(&mut s, Command::NextPlayerElo, t(4));
+        }
+        assert_eq!(ui.preferences().player_elo, Some(2400));
+        ui.apply(&mut s, Command::NextPlayerElo, t(4));
+        assert_eq!(ui.preferences().player_elo, None);
     }
 
     #[test]

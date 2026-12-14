@@ -37,6 +37,23 @@ pub const TOKEN_KEY: &str = "lichess.token";
 pub struct Account {
     pub id: String,
     pub username: String,
+    /// Its ratings, by pool ("blitz", "rapid", "classical"…).
+    #[serde(default)]
+    pub perfs: Ratings,
+}
+
+/// An account's ratings, by pool.
+pub type Ratings = std::collections::BTreeMap<String, Perf>;
+
+/// A rating pool of the account. The pools that are not ratings (puzzle storms…) have none.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Perf {
+    #[serde(default)]
+    pub games: u32,
+    pub rating: Option<u32>,
+    /// Still provisional: few games.
+    #[serde(default)]
+    pub prov: bool,
 }
 
 /// Why a request failed.
@@ -246,6 +263,21 @@ pub(crate) mod tests {
                 body: Box::new(Cursor::new(body.clone().into_bytes())),
             })
         }
+    }
+
+    /// The account's ratings, as /api/account gives them: the pools that are not ratings have
+    /// none, and do not spoil the others.
+    #[test]
+    fn reads_the_accounts_ratings() {
+        let http = FakeHttp::new(&[(
+            "Get https://lichess.org/api/account",
+            200,
+            r#"{"id":"me","username":"Me","perfs":{"rapid":{"games":120,"rating":1720,"rd":60,"prog":5},"blitz":{"games":3,"rating":1500,"rd":200,"prog":0,"prov":true},"storm":{"runs":2,"score":14}}}"#,
+        )]);
+        let account = account(&http, "token").expect("the account");
+        assert_eq!(account.perfs["rapid"].rating, Some(1720));
+        assert!(account.perfs["blitz"].prov);
+        assert_eq!(account.perfs["storm"].rating, None);
     }
 
     #[test]

@@ -172,6 +172,7 @@ fn choice(label: &str, selected: bool, enabled: bool) -> Choice {
 
 pub(crate) fn list_view(
     prefs: &Preferences,
+    rating: &crate::PlayerRating,
     account: &Account,
     books: &Books,
     wifi: &femtochess_wifi::service::State,
@@ -229,6 +230,11 @@ pub(crate) fn list_view(
                 label: text::MODE.to_string(),
                 value: text::mode_name(prefs.mode).to_string(),
                 command: Command::NextMode,
+            },
+            SettingsRow {
+                label: text::YOUR_RATING.to_string(),
+                value: text::rating_summary(rating),
+                command: Command::NextPlayerElo,
             },
         ],
     }

@@ -27,6 +27,9 @@
 //!   III, 1980–1983), from the user's ROMs.
 //! - [`mm1`]: Nitsche and Henne's Mephisto MM I (1983) and Mirage (1984) on a CDP1806, from the
 //!   user's ROMs.
+//! - [`mattel`]: Julio Kaplan's Computer Chess for Mattel (1980), from the user's ROM.
+//! - [`sensory48`]: Ron Nelson's Classic, Gambit Voice, Mini Sensory II and Eldorado (1982–1990),
+//!   and Novag's Micro II (1982), on an MCS-48, from the user's ROMs.
 
 pub mod arb;
 pub mod boris;
@@ -44,6 +47,7 @@ pub mod fidelity;
 pub mod follow;
 mod keypad;
 pub mod machines;
+pub mod mattel;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
@@ -54,6 +58,7 @@ mod pressure;
 mod r65c02;
 pub mod rom;
 mod sensors;
+pub mod sensory48;
 pub mod sexpert;
 pub mod tryom;
 pub mod turochamp;

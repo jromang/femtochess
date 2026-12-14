@@ -39,6 +39,7 @@
 //!
 //! These 6502 machines run on the `m6502` module's scheduler, with the chips and boards they
 //! share in `via`, `pia`, `board`, `leds` and `keypad`.
+//!
 //! - Fidelity's 6502 machines, from the user's ROMs: [`elite`] (Prestige, Elite A/S, Elite
 //!   Avant Garde), [`csc`] (Champion Sensory, Elite Champion, Super 9), [`sc9`] (Sensory 9,
 //!   Playmatic S), [`sc12`] (Sensory 12), [`elegance`] (Elegance), [`chesster`] (Chesster,
@@ -46,6 +47,7 @@
 //!
 //! The HD6301 and HD6303 machines run on the `hitachi` module's loop, with the SCI's
 //! serial link where they have one.
+//!
 //! - [`leonardo`]: Kaplan and Barnes's Leonardo (1986), Galileo (1988), Renaissance (1989) and
 //!   Turbo S-24K (1986), with the OSA serial link, from the user's ROMs.
 //! - [`turbo16k`]: Kaplan and Barnes's Turbo 16K, 1850 Deluxe Table Chess (1986) and
@@ -63,20 +65,45 @@
 //! - [`novag6301`]: Kittinger's Constellation Junior (1985), Accord (1987) and Mentor 16 (1989),
 //!   on Hitachi single-chip computers, from the user's ROMs.
 //! - [`triomphe`]: Intelligent Chess Software's Triomphe (1985), from the user's ROM.
+//! - [`boris`]: Applied Concepts' Boris (1978) and Boris Diplomat (1979), on a Fairchild F8,
+//!   played by their keys, from the user's ROMs.
+//! - [`compuchess`]: DataCash's CompuChess (1977) and Second Edition (1978), Novag's MK I (1978)
+//!   and Conic's Computer Chess (1979), on an F8, from the user's ROMs.
+//! - [`chesstrv`]: SciSys's Chess Traveler (1980) and Intercontinental Traveler (1982), on an
+//!   F8, from the user's ROMs.
+//! - [`delta1`]: SciSys's Delta-1 (1980), on an F8, from the user's ROM.
+//! - [`cp2000`]: SciSys's Chess Partner 2000 (1980), on an F8, from the user's ROM.
+//! - [`exechess`]: SciSys's Executive Chess (1981), on an F8, its LCD board read, from the
+//!   user's ROM.
+//! - [`nmicro`]: Novag's Micro Chess (1981), on an F8, from the user's ROM.
+//! - [`tryom`]: Tryom's Electronic Chess (1981), on an F8, from the user's ROM.
+//! - [`brikett`]: Thomas Nitsche and Elmar Henne's first Mephistos on a CDP1802 (Mephisto I to
+//!   III, 1980–1983), from the user's ROMs.
+//! - [`mm1`]: Nitsche and Henne's Mephisto MM I (1983) and Mirage (1984) on a CDP1806, from the
+//!   user's ROMs.
+//! - [`mattel`]: Julio Kaplan's Computer Chess for Mattel (1980), from the user's ROM.
+//! - [`sensory48`]: Ron Nelson's Classic, Gambit Voice, Mini Sensory II and Eldorado (1982–1990),
+//!   and Novag's Micro II (1982), on an MCS-48, from the user's ROMs.
 
 pub mod arb;
 mod board;
+pub mod boris;
+pub mod brikett;
 mod bus68k;
 pub mod cexpert;
 pub mod chessmate;
 pub mod chesster;
+pub mod chesstrv;
 mod cmos65;
 pub mod companion;
 pub mod companion2;
+pub mod compuchess;
 pub mod conchess;
 pub mod conic;
+pub mod cp2000;
 pub mod cpu;
 pub mod csc;
+pub mod delta1;
 pub mod desdis;
 pub mod diablo;
 pub mod dominator;
@@ -84,25 +111,31 @@ pub mod eag68k;
 pub mod elegance;
 pub mod elite;
 pub mod europa;
+pub mod exechess;
+mod fairchild;
 mod fidel;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
 mod hitachi;
 pub mod intchess;
+mod keyed;
 mod keypad;
 mod leds;
 pub mod leonardo;
 mod m6502;
 pub mod machines;
 pub mod mark5;
+pub mod mattel;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod mm1;
 pub mod modular;
 pub mod mondial;
 pub mod mondial68k;
 pub mod montec;
+pub mod nmicro;
 pub mod novag;
 pub mod novag6301;
 mod pcf2112;
@@ -119,6 +152,7 @@ pub mod sc12;
 pub mod sc9;
 pub mod scisys;
 mod sensors;
+pub mod sensory48;
 pub mod senterprise;
 pub mod sexpert;
 pub mod sphinx40;
@@ -126,6 +160,7 @@ pub mod ssystem3;
 pub mod stratos;
 pub mod superstar;
 pub mod triomphe;
+pub mod tryom;
 pub mod turbo16k;
 pub mod turochamp;
 mod via;

@@ -178,16 +178,41 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 278] = [
+pub const VINTAGE: [&str; 317] = [
     "turochamp",
     "microchess",
     "chmate",
+    "cmpchess",
+    "ccmk1",
+    "cmpchess2",
+    "borisa",
+    "boris",
+    "borisdpl",
+    "cncchess",
     "sargon25",
     "prodigy",
     "gms30",
     "sargon35",
     "gms40",
     "arbv2",
+    "mephisto",
+    "mephistoa",
+    "mephisto1x",
+    "mephisto2",
+    "mephisto2a",
+    "mephisto2b",
+    "mephistoe2o",
+    "mephistoe2",
+    "mephistoe2a",
+    "mephistoj",
+    "mephisto3",
+    "mephisto3a",
+    "mephisto3b",
+    "mephisto3c",
+    "mephisto3d",
+    "mm1",
+    "mm1a",
+    "mmirage",
     "mondial",
     "bup",
     "bupa",
@@ -241,6 +266,8 @@ pub const VINTAGE: [&str; 278] = [
     "nshort",
     "bup25",
     "ssensor4",
+    "nmicro",
+    "nmicro2",
     "const",
     "const36",
     "const36a",
@@ -298,6 +325,13 @@ pub const VINTAGE: [&str; 278] = [
     "y532xl",
     "ssystem3",
     "ssystem4",
+    "chesstrv",
+    "ccdelta1",
+    "cp2000",
+    "mchess",
+    "exechess",
+    "tchess",
+    "chesstrvi",
     "intchess",
     "cncchess2",
     "schess",
@@ -369,6 +403,11 @@ pub const VINTAGE: [&str; 278] = [
     "felega1",
     "felega2",
     "felega3",
+    "miniscc",
+    "classica",
+    "classic",
+    "gambitv",
+    "feldo",
     "feasx",
     "fexcel12a",
     "fexcel12",
@@ -1483,6 +1522,158 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("7", Move(240)),
         level("8", Move(360)),
     ];
+    const BORIS: [VintageLevel; 8] = [
+        level("000005", Move(5)),
+        level("000010", Move(10)),
+        level("000015", Move(15)),
+        level("000030", Move(30)),
+        level("000100", Move(60)),
+        level("000300", Move(180)),
+        level("000500", Move(300)),
+        level("001000", Move(600)),
+    ];
+    const BORISA: [VintageLevel; 8] = [
+        level("5", Move(5)),
+        level("15", Move(15)),
+        level("30", Move(30)),
+        level("100", Move(60)),
+        level("200", Move(120)),
+        level("300", Move(180)),
+        level("500", Move(300)),
+        level("1000", Move(600)),
+    ];
+    const COMPUCHESS: [VintageLevel; 5] = [
+        level("1", Move(5)),
+        level("2", Move(14)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(7200)),
+    ];
+    const COMPUCHESS2: [VintageLevel; 4] = [
+        level("2", Move(5)),
+        level("3", Move(540)),
+        level("4", Move(540)),
+        level("5", Move(540)),
+    ];
+    const CNCCHESS: [VintageLevel; 4] = [
+        level("1", Move(5)),
+        level("2", Move(16)),
+        level("3", Move(900)),
+        level("4", Move(1500)),
+    ];
+    const BORISD1: [VintageLevel; 8] = [
+        level("000005", Move(5)),
+        level("000010", Move(10)),
+        level("000015", Move(15)),
+        level("000030", Move(30)),
+        level("000100", Move(60)),
+        level("000300", Move(180)),
+        level("000500", Move(300)),
+        level("001000", Move(600)),
+    ];
+    const TRAVELER: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Move(600)),
+    ];
+    const TRAVELERI: [VintageLevel; 5] = [
+        level("2", Move(5)),
+        level("3", Move(15)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Move(600)),
+    ];
+    const CP2000: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(120)),
+        level("5", Move(300)),
+        level("6", Move(1200)),
+        level("7", Move(2400)),
+    ];
+    const TRYOM: [VintageLevel; 3] = [
+        level("1", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(600)),
+    ];
+    const MCHESS: [VintageLevel; 3] = [
+        level("1", Move(5)),
+        level("2", Move(30)),
+        level("3", Move(300)),
+    ];
+    const NMICRO: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("7", Move(600)),
+        level("5", Moves(40, 90)),
+        level("6", Moves(40, 120)),
+    ];
+    const MICRO2: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(30)),
+        level("7", Move(300)),
+        level("8", Move(600)),
+        level("5", Moves(40, 90)),
+        level("6", Moves(40, 120)),
+    ];
+    const MEPH1: [VintageLevel; 7] = [
+        level("a1", Move(5)),
+        level("a2", Move(11)),
+        level("a3", Move(25)),
+        level("a4", Move(50)),
+        level("a5", Move(110)),
+        level("a6", Move(180)),
+        level("a7", Move(720)),
+    ];
+    const MEPH2: [VintageLevel; 8] = [
+        level("b8 0005", Move(5)),
+        level("b8 0010", Move(10)),
+        level("b8 0030", Move(30)),
+        level("b8 0100", Move(60)),
+        level("b8 0500", Move(300)),
+        level("b8 1000", Move(600)),
+        level("b5", Moves(40, 60)),
+        level("b6", Moves(40, 120)),
+    ];
+    const MEPH3: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7", Move(600)),
+        level("6", Moves(40, 120)),
+    ];
+    const CLASSIC: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Move(180)),
+    ];
+    const MINISCC: [VintageLevel; 3] = [
+        level("1", Move(10)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+    ];
+    const FELDO: [VintageLevel; 7] = [
+        level("1", Move(6)),
+        level("2", Move(15)),
+        level("3", Move(25)),
+        level("4", Move(40)),
+        level("5", Move(60)),
+        level("6", Move(90)),
+        level("7", Move(120)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -1596,6 +1787,27 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "y416xl" => &Y416XL,
         "europa" => &EUROPA,
         "triomphe" => &TRIOMPHE,
+        "boris" | "borisdpl" => &BORIS,
+        "borisa" => &BORISA,
+        "cmpchess" | "ccmk1" => &COMPUCHESS,
+        "cmpchess2" => &COMPUCHESS2,
+        "cncchess" => &CNCCHESS,
+        "ccdelta1" => &BORISD1,
+        "chesstrv" => &TRAVELER,
+        "chesstrvi" => &TRAVELERI,
+        "cp2000" | "exechess" => &CP2000,
+        "tchess" => &TRYOM,
+        "mchess" => &MCHESS,
+        "nmicro" => &NMICRO,
+        "nmicro2" => &MICRO2,
+        "mephisto" | "mephistoa" | "mephisto1x" | "mephistoj" => &MEPH1,
+        "mephisto2" | "mephisto2a" | "mephisto2b" | "mephistoe2" | "mephistoe2a"
+        | "mephistoe2o" | "mmirage" => &MEPH2,
+        "mephisto3" | "mephisto3a" | "mephisto3b" | "mephisto3c" | "mephisto3d" | "mm1"
+        | "mm1a" => &MEPH3,
+        "classic" | "classica" | "gambitv" => &CLASSIC,
+        "miniscc" => &MINISCC,
+        "feldo" => &FELDO,
         _ => &[],
     }
 }

@@ -50,6 +50,22 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "MM V 1990",
             "Ed Schröder's program for the Mephisto modular board, from your ROM",
         ),
+        "ssensor4" => (
+            "Super Sensor IV 1981",
+            "David Kittinger's first program for Novag's pressure board, from your ROM",
+        ),
+        "const" => (
+            "Constellation 1983",
+            "David Kittinger's new program for Novag's pressure board, from your ROM",
+        ),
+        "const36" => (
+            "Constellation 3.6 1984",
+            "The Constellation's program improved, on a 3.6 MHz 65C02, from your ROM",
+        ),
+        "constq" => (
+            "Constellation Quattro 1986",
+            "The last Constellation, on a 4 MHz 65C02, from your ROM",
+        ),
         "supercon" => (
             "Super Constellation 1984",
             "David Kittinger's tactical program for Novag's pressure board, from your ROM",

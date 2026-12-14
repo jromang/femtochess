@@ -5,15 +5,20 @@
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
 //!   user's ROMs.
+//! - [`mondial`]: the Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial,
+//!   Mega IV, Super Mondial II, Modena), from the user's ROMs.
 
 pub mod arb;
+mod cmos65;
 pub mod cpu;
 pub mod fidelity;
 pub mod follow;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod mondial;
 pub mod novag;
+mod pcf2112;
 mod pressure;
 pub mod rom;
 mod sensors;

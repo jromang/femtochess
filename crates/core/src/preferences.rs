@@ -178,7 +178,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 14] = [
+pub const VINTAGE: [&str; 16] = [
     "turochamp",
     "microchess",
     "rebel5",
@@ -189,6 +189,8 @@ pub const VINTAGE: [&str; 14] = [
     "const36",
     "constq",
     "supercon",
+    "fexcela",
+    "fexcel",
     "fexcelp",
     "amsterd",
     "dallas16",
@@ -270,6 +272,16 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("6", Moves(40, 90)),
         level("7", Moves(40, 120)),
     ];
+    // The Excellence of 1985: its levels 1 to 7, a time a move (measured on the emulator).
+    const FEXCELA: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Move(180)),
+    ];
     // The machine's levels 6 to 11 (12 only analyses).
     const FEXCELP: [VintageLevel; 6] = [
         level("6", Move(5)),
@@ -308,7 +320,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "microchess" => &MICROCHESS,
         "amsterd" | "dallas16" => &LANG,
         "roma16" => &ROMA,
-        "fexcelp" => &FEXCELP,
+        "fexcela" => &FEXCELA,
+        // The 1987 Excellence's levels are the Par Excellence's (measured alike).
+        "fexcel" | "fexcelp" => &FEXCELP,
         // The Constellations' and Super Sensor IV's paces are taken as the Super Constellation's.
         "supercon" | "const" | "const36" | "constq" | "ssensor4" => &SUPERCON,
         "rebel5" => &REBEL5,

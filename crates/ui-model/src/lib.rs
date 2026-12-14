@@ -2636,6 +2636,8 @@ mod tests {
             "Constellation 3.6 1984",
             "Constellation Quattro 1986",
             "Super Constellation 1984",
+            "Excellence 1985",
+            "Excellence 1987",
         ] {
             ui.apply(&mut s, Command::NextVintage, t);
             let View::NewGame(v) = view(&s, &ui, "Maia", t) else {

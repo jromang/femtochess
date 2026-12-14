@@ -70,6 +70,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Super Constellation 1984",
             "David Kittinger's tactical program for Novag's pressure board, from your ROM",
         ),
+        "fexcela" => (
+            "Excellence 1985",
+            "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
+        ),
+        "fexcel" => (
+            "Excellence 1987",
+            "The Excellence's later program, the Voice Excellence's too, from your ROM",
+        ),
         "fexcelp" => (
             "Par Excellence 1986",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",

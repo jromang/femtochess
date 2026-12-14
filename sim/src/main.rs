@@ -44,7 +44,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
-use femtochess_retro::fidelity::ParExcellence;
+use femtochess_retro::fidelity::{Fidelity, Model as Excellence};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
 use femtochess_retro::novag::{Model as Novag, Novag as NovagMachine};
@@ -761,8 +761,8 @@ impl Engines {
                     Some(rom) if let Some(model) = Novag::of_set(name) => {
                         (Box::new(NovagMachine::new(model, &rom, 1)), vintage)
                     }
-                    Some(rom) if name == "fexcelp" => {
-                        (Box::new(ParExcellence::new(&rom, 6)), vintage)
+                    Some(rom) if let Some(model) = Excellence::of_set(name) => {
+                        (Box::new(Fidelity::new(model, &rom, 6)), vintage)
                     }
                     Some(rom) if LANG.iter().any(|m| m.set() == name) => {
                         let model = LANG

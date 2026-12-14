@@ -1288,6 +1288,26 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Eldorado 1990",
             "Ron Nelson's program for the Fidelity Eldorado Chess Challenger, made by CXG, from your ROM",
         ),
+        "im01" => (
+            "IM-01 1986",
+            "The program of Svetlana's Soviet Elektronika IM-01, from your ROM",
+        ),
+        "im01t" => (
+            "IM-01T 1991",
+            "The improved program of Svetlana's Elektronika IM-01T, from your ROM",
+        ),
+        "im05" => (
+            "IM-05 1993",
+            "The program of Svetlana's Elektronika IM-05, from your ROM",
+        ),
+        "debutm" => (
+            "Mirage (Debut-M) 1994",
+            "Vladimir Rybinkin's Mirage program for Energopribor's Debut-M, from your ROM",
+        ),
+        "chesskng" => (
+            "Chess King 1994",
+            "The chess program of I-Star's Chess King handheld, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

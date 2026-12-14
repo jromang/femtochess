@@ -182,7 +182,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 317] = [
+pub const VINTAGE: [&str; 322] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -500,6 +500,11 @@ pub const VINTAGE: [&str; 317] = [
     "gen32l",
     "berl16l",
     "berlinpl",
+    "im01",
+    "im01t",
+    "im05",
+    "debutm",
+    "chesskng",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -1678,6 +1683,41 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("6", Move(90)),
         level("7", Move(120)),
     ];
+    const IM01: [VintageLevel; 3] = [
+        level("1", Move(10)),
+        level("2", Move(60)),
+        level("3", Move(300)),
+    ];
+    const IM01T: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(40)),
+        level("5", Move(90)),
+        level("6", Move(120)),
+        level("7", Move(600)),
+    ];
+    const IM05: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+    ];
+    const DEBUTM: [VintageLevel; 10] = [
+        level("0", Moves(40, 3)),
+        level("1", Moves(40, 5)),
+        level("2", Moves(40, 10)),
+        level("3", Moves(40, 15)),
+        level("4", Moves(40, 30)),
+        level("5", Moves(40, 45)),
+        level("6", Moves(40, 60)),
+        level("7", Moves(40, 90)),
+        level("8", Moves(40, 120)),
+        level("9", Moves(40, 150)),
+    ];
+    const CHESSKNG: [VintageLevel; 2] = [level("2", Move(5)), level("3", Move(10))];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -1812,6 +1852,11 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "classic" | "classica" | "gambitv" => &CLASSIC,
         "miniscc" => &MINISCC,
         "feldo" => &FELDO,
+        "im01" => &IM01,
+        "im01t" => &IM01T,
+        "im05" => &IM05,
+        "debutm" => &DEBUTM,
+        "chesskng" => &CHESSKNG,
         _ => &[],
     }
 }

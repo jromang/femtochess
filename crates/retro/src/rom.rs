@@ -1118,7 +1118,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesskng",
-        name: "Chess King (model ET-6) 1994",
+        name: "Chess King 1994",
         file: "etmate-cch.u6",
         size: 262144,
         crc32: 0xa4d1_764b,
@@ -1758,7 +1758,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "debutm",
-        name: "Debut-M 1994",
+        name: "Mirage (Debut-M) 1994",
         file: "dd12",
         size: 8192,
         crc32: 0x0f64_ebab,
@@ -1766,7 +1766,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "debutm",
-        name: "Debut-M 1994",
+        name: "Mirage (Debut-M) 1994",
         file: "dd13",
         size: 8192,
         crc32: 0xc171_f5ac,
@@ -3246,7 +3246,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im01",
-        name: "Elektronika IM-01 1986",
+        name: "IM-01 1986",
         file: "0000107",
         size: 8192,
         crc32: 0x2318_e85b,
@@ -3254,7 +3254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im01",
-        name: "Elektronika IM-01 1986",
+        name: "IM-01 1986",
         file: "0000106",
         size: 8192,
         crc32: 0xb0ab_8808,
@@ -3262,7 +3262,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im01t",
-        name: "Elektronika IM-01T 1991",
+        name: "IM-01T 1991",
         file: "0000148",
         size: 8192,
         crc32: 0x327c_6055,
@@ -3270,7 +3270,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im01t",
-        name: "Elektronika IM-01T 1991",
+        name: "IM-01T 1991",
         file: "0000149",
         size: 8192,
         crc32: 0x43b1_4589,
@@ -3278,7 +3278,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im05",
-        name: "Elektronika IM-05 1993",
+        name: "IM-05 1993",
         file: "0000205",
         size: 8192,
         crc32: 0x8aa5_1bcb,
@@ -3286,7 +3286,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im05",
-        name: "Elektronika IM-05 1993",
+        name: "IM-05 1993",
         file: "0000206",
         size: 8192,
         crc32: 0x3d3e_cea6,
@@ -3294,7 +3294,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "im05",
-        name: "Elektronika IM-05 1993",
+        name: "IM-05 1993",
         file: "0000207",
         size: 8192,
         crc32: 0x3323_378a,

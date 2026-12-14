@@ -842,6 +842,170 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Plymate Victoria 1990",
             "Ulf Rathsman's Victoria for the Conchess Plymate (prototype), from your ROM",
         ),
+        "csc" => (
+            "Champion Sensory Challenger 1981",
+            "Dan and Kathe Spracklen's program for the Fidelity Champion Sensory Chess Challenger, from your ROM",
+        ),
+        "csce" => (
+            "Elite Champion Challenger 1981",
+            "The Spracklens' program for the Fidelity Elite Champion Challenger, from your ROM",
+        ),
+        "cscet" => (
+            "Elite Champion Travemünde 1981",
+            "The Fidelity Elite Champion that won the 1981 world championship in Travemünde, from your ROM",
+        ),
+        "fpres" => (
+            "Prestige 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "fpresa" => (
+            "Prestige (set 2) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresb" => (
+            "Prestige (set 3) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresc" => (
+            "Prestige (set 4) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresd" => (
+            "Prestige (set 5) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fprese" => (
+            "Prestige (set 6) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fscc9b" => (
+            "Sensory 9 (rev. B) 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\", revision B, from your ROM",
+        ),
+        "fscc9c" => (
+            "Sensory 9 (rev. C) 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\", revision C, from your ROM",
+        ),
+        "fscc9" => (
+            "Sensory 9 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\" (rev. D), from your ROM",
+        ),
+        "super9cc" => (
+            "Super 9 Sensory Challenger 1983",
+            "The Elite A/S program on the Fidelity Super \"9\" Sensory Chess Challenger, from your ROM",
+        ),
+        "feas" => (
+            "Elite A/S 1983",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "fpresbu" => (
+            "Prestige Budapest 1983",
+            "The Spracklens' Budapest program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "feasbu" => (
+            "Elite A/S Budapest 1983",
+            "The Spracklens' Budapest program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "feasbua" => (
+            "Elite A/S Budapest EWC 1983",
+            "The Budapest program on the Fidelity Elite A/S model EWC (3.58 MHz), from your ROM",
+        ),
+        "fscc9ps" => (
+            "Sensory 9 Playmatic S 1983",
+            "Fidelity Deutschland's Sensory 9 on a board of magnets, from your ROM",
+        ),
+        "fpresgla" => (
+            "Prestige Glasgow 1984",
+            "The Spracklens' Glasgow program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "feasgla" => (
+            "Elite A/S Glasgow 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "feasglaa" => (
+            "Elite A/S Glasgow (set 2) 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, another set, from your ROM",
+        ),
+        "feasglab" => (
+            "Elite A/S Glasgow (set 3) 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, a third set, from your ROM",
+        ),
+        "fscc12a" => (
+            "Sensory 12 1984",
+            "The Spracklens' program for the Fidelity Sensory Chess Challenger \"12\", from your ROM",
+        ),
+        "felega" => (
+            "Elegance AS12 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), from your ROM",
+        ),
+        "felega1" => (
+            "Elegance AS12 (set 2) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), another set, from your ROM",
+        ),
+        "felega2" => (
+            "Elegance AS12 (set 3) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), a third set, from your ROM",
+        ),
+        "felega3" => (
+            "Elegance AS12 (set 4) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), a fourth set, from your ROM",
+        ),
+        "feasx" => (
+            "Elite A/S Experimental 1985",
+            "A 5 MHz prototype of the Fidelity Elite A/S, from your ROM",
+        ),
+        "fexceld" => (
+            "Excel Display 1987",
+            "The Spracklens' 1987 Excellence program in the Fidelity Excel Display, from your ROM",
+        ),
+        "fexcelv" => (
+            "Voice Excellence 1987",
+            "The Spracklens' 1987 Excellence program in the Fidelity Voice Excellence, from your ROM",
+        ),
+        "fexcelpa" => (
+            "Par Excellence (set 2) 1986",
+            "Another ROM of the Fidelity Par Excellence, from your ROM",
+        ),
+        "feag" => (
+            "Elite Avant Garde 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde (model 6081), from your ROM",
+        ),
+        "feagpriv" => (
+            "Elite Private Line 1986",
+            "Fidelity Deutschland's conversion of the Elite Avant Garde, from your ROM",
+        ),
+        "feag2100" => (
+            "Elite Avant Garde 2100 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde 2100, from your ROM",
+        ),
+        "feag2100a" => (
+            "Elite Avant Garde 2100 (set 2) 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde 2100, another set, from your ROM",
+        ),
+        "feleg" => (
+            "Elegance 1986",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model 6085), from your ROM",
+        ),
+        "fscc12" => (
+            "Sensory 12 B 1986",
+            "The Spracklens' program for the Fidelity Sensory Chess Challenger \"12 B\" (model 6086), from your ROM",
+        ),
+        "chesstera" => (
+            "Chesster 1990",
+            "Fidelity's talking Chesster Challenger, from your ROM",
+        ),
+        "chesster" => (
+            "Chesster 1.3 1990",
+            "Fidelity's talking Chesster Challenger, version 1.3, from your ROM",
+        ),
+        "kishona" => (
+            "Kishon Chesster 2.2 1991",
+            "The German Kishon Chesster (Fidelity), version 2.2, from your ROM",
+        ),
+        "kishon" => (
+            "Kishon Chesster 2.3 1991",
+            "The German Kishon Chesster (Fidelity), version 2.3, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

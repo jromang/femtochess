@@ -39,21 +39,30 @@
 //!
 //! These 6502 machines run on the `m6502` module's scheduler, with the chips and boards they
 //! share in `via`, `pia`, `board`, `leds` and `keypad`.
+//! - Fidelity's 6502 machines, from the user's ROMs: [`elite`] (Prestige, Elite A/S, Elite
+//!   Avant Garde), [`csc`] (Champion Sensory, Elite Champion, Super 9), [`sc9`] (Sensory 9,
+//!   Playmatic S), [`sc12`] (Sensory 12), [`elegance`] (Elegance), [`chesster`] (Chesster,
+//!   Kishon Chesster), [`fidelity`] (Excellence, Par Excellence).
 
 pub mod arb;
 mod board;
 mod bus68k;
 pub mod cexpert;
 pub mod chessmate;
+pub mod chesster;
 mod cmos65;
 pub mod companion;
 pub mod conchess;
 pub mod conic;
 pub mod cpu;
+pub mod csc;
 pub mod desdis;
 pub mod diablo;
 pub mod dominator;
 pub mod eag68k;
+pub mod elegance;
+pub mod elite;
+mod fidel;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
@@ -80,6 +89,8 @@ mod r65c02;
 pub mod rom;
 pub mod roma2;
 mod run68k;
+pub mod sc12;
+pub mod sc9;
 pub mod scisys;
 mod sensors;
 pub mod sexpert;

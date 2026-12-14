@@ -38,6 +38,18 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "MicroChess 1976",
             "Peter Jennings's KIM-1 program, the first sold for a home computer",
         ),
+        "sargon25" => (
+            "Sargon 2.5 1980",
+            "Dan and Kathe Spracklen's Sargon on AVE's Auto Response Board, from your ROM",
+        ),
+        "sargon35" => (
+            "Sargon 3.5 1983",
+            "The Spracklens' Sargon 3.5, a module for the Auto Response Board, from your ROM",
+        ),
+        "arbv2" => (
+            "Sargon 4.0",
+            "The Spracklens' Sargon 4.0 on Steve Braid's ARB V2 (2012), from your ROM",
+        ),
         "rebel5" => (
             "Rebel 5.0 1986",
             "Ed Schröder's program for the Mephisto modular board, from your ROM",

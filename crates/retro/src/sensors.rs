@@ -37,8 +37,9 @@ pub(crate) trait SensorBoard {
     /// The key that tells a promotion's piece.
     fn promotion_key(&self, role: Role) -> Key;
     /// How the machine is asked its own promotion's piece: the keys that open its information
-    /// on the move, the key to the next page, the key that closes it.
-    fn promotion_pages(&self) -> (&'static [Key], Key, Key);
+    /// on the move, the key to the next page, the key that closes it; none if it cannot be
+    /// asked (a queen, then).
+    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)>;
     /// The move of the side to move in `position` the machine showed since the last look, if
     /// any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
@@ -114,7 +115,9 @@ fn asked_promotion<M: SensorBoard>(
     machine: &mut M,
     stop: &dyn Fn() -> bool,
 ) -> Result<Option<Role>, Halt> {
-    let (open, next, close) = machine.promotion_pages();
+    let Some((open, next, close)) = machine.promotion_pages() else {
+        return Ok(None);
+    };
     for &key in open {
         machine.press(key, ASKING, stop)?;
     }
@@ -181,8 +184,9 @@ pub(crate) fn answer<M: SensorBoard>(
             if piece.is_none() {
                 piece = asked_promotion(machine, stop).ok()?;
             }
+            // A machine that cannot be asked keeps the piece it showed.
             let (from, to) = (m.from()?, m.to());
-            return crate::follow::move_from_to(position, from, to, piece);
+            return crate::follow::move_from_to(position, from, to, piece.or(m.promotion()));
         }
     }
     None

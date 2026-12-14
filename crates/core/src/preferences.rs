@@ -178,9 +178,12 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 19] = [
+pub const VINTAGE: [&str; 22] = [
     "turochamp",
     "microchess",
+    "sargon25",
+    "sargon35",
+    "arbv2",
     "rebel5",
     "mm4",
     "mm5",
@@ -294,6 +297,28 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("10", Move(120)),
         level("11", Moves(40, 120)),
     ];
+    // Sargon's levels on its ARB, a time a move on average (measured on the emulator).
+    const SARGON25: [VintageLevel; 5] = [
+        level("0", Move(1)),
+        level("1", Move(10)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(150)),
+    ];
+    const SARGON35: [VintageLevel; 5] = [
+        level("0", Move(5)),
+        level("1", Move(45)),
+        level("2", Move(90)),
+        level("3", Move(180)),
+        level("4", Move(240)),
+    ];
+    const SARGON40: [VintageLevel; 5] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+    ];
     // The Glasgow's levels 1 to 4, a time a move on average (measured on the emulator).
     const GLASGOW: [VintageLevel; 4] = [
         level("1", Move(5)),
@@ -328,6 +353,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     ];
     match program {
         "microchess" => &MICROCHESS,
+        "sargon25" => &SARGON25,
+        "sargon35" => &SARGON35,
+        "arbv2" => &SARGON40,
         "glasgow" => &GLASGOW,
         "amsterd" | "dallas16" | "dallas32" => &LANG,
         "roma16" | "roma32" => &ROMA,

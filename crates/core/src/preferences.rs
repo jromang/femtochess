@@ -132,6 +132,10 @@ pub struct Preferences {
     pub vintage: String,
     /// Its level: 1 is the first of [`vintage_levels`].
     pub vintage_level: u8,
+    /// The vintage programs chosen last, the latest first: at most [`VINTAGE_RECENT`].
+    pub vintage_recent: Vec<String>,
+    /// The vintage programs starred in the picker, in the order they were.
+    pub vintage_favourites: Vec<String>,
     pub elo: u32,
     pub color: ColorChoice,
     /// The time control of games against the engine.
@@ -178,29 +182,358 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 22] = [
+pub const VINTAGE: [&str; 351] = [
     "turochamp",
     "microchess",
+    "chmate",
+    "cmpchess",
+    "ccmk1",
+    "cmpchess2",
+    "borisa",
+    "boris",
+    "borisdpl",
+    "cncchess",
+    "sc2a",
+    "sc2",
+    "regence",
+    "chessmsta",
+    "chessmst",
+    "chessmstdm",
+    "slc1",
     "sargon25",
+    "prodigy",
+    "gms30",
     "sargon35",
+    "gms40",
     "arbv2",
+    "mephisto",
+    "mephistoa",
+    "mephisto1x",
+    "mephisto2",
+    "mephisto2a",
+    "mephisto2b",
+    "mephistoe2o",
+    "mephistoe2",
+    "mephistoe2a",
+    "mephistoj",
+    "mephisto3",
+    "mephisto3a",
+    "mephisto3b",
+    "mephisto3c",
+    "mephisto3d",
+    "mm1",
+    "mm1a",
+    "mmirage",
+    "mondial",
+    "bup",
+    "bupa",
+    "bupb",
+    "bupp",
+    "mm2",
+    "mm2a",
+    "mm2b",
+    "mm2c",
+    "mm2d",
+    "mm2e",
+    "mm2f",
+    "mm2nona",
+    "smondial",
+    "smondialab",
+    "smondialb",
     "rebel5",
+    "rebel5a",
+    "rebel5b",
     "mm4",
+    "mm4a",
+    "mm4b",
+    "mm4tk",
+    "montec",
+    "monteca",
+    "mondial2",
+    "mega4",
+    "mega4a",
+    "europa",
+    "smondial2",
+    "academy",
+    "academyg",
+    "academyga",
+    "academygb",
+    "academyd",
+    "academytt",
+    "mm4rebel",
+    "montec4",
+    "polgara",
+    "polgar",
+    "polgar10",
+    "polgar101",
+    "montec4le",
     "mm5",
+    "mm5a",
+    "milano",
+    "milanoa",
+    "modena",
+    "modenaa",
+    "modenab",
+    "nshort",
+    "bup25",
     "ssensor4",
+    "nmicro",
+    "nmicro2",
+    "savant",
+    "savant2",
+    "robotadv",
     "const",
     "const36",
+    "const36a",
     "constq",
     "supercon",
+    "constjr",
+    "cexpert",
+    "cfortea",
+    "cfortea1",
+    "cforteb",
+    "cforteb1",
+    "nvip",
+    "nprimo",
+    "accord",
+    "supremo",
+    "nsvipc",
+    "nsvipb",
+    "nsvipa",
+    "nsvip",
+    "mentor16",
+    "beluga",
+    "nsnova",
+    "nsnovaa",
+    "sexperta",
+    "sexperta1",
+    "sexperta2",
+    "sexpertb",
+    "sexpertc",
+    "sexpertc1",
+    "sexpertc2",
+    "sfortea",
+    "sfortea1",
+    "sfortea2",
+    "sforteb",
+    "sfortec",
+    "sfortec1",
+    "diablo68",
+    "diablo68a",
+    "diablo68b",
+    "diablo68c",
+    "scorpio68",
+    "enterp",
+    "ch2001",
+    "senterp",
+    "senterpc",
+    "sgalaxyb",
+    "sphinx40",
+    "sgalaxya",
+    "sgalaxy",
+    "sdtora",
+    "sdtor",
+    "scmder",
+    "scprof",
+    "y301xl",
+    "y416xl",
+    "y532xl",
+    "ssystem3",
+    "ssystem4",
+    "chesstrv",
+    "ccdelta1",
+    "cp2000",
+    "mchess",
+    "exechess",
+    "smchess",
+    "tschess",
+    "tchess",
+    "chesstrvi",
+    "intchess",
+    "cncchess2",
+    "schess",
+    "ccmk5",
+    "prschess",
+    "compan",
+    "ccmk6",
+    "conc",
+    "conca",
+    "sstar28k",
+    "compan2",
+    "expchess",
+    "concgla",
+    "concglap",
+    "concglapa",
+    "tstar432",
+    "tstar432a",
+    "tstar432b",
+    "turbo16k",
+    "t1850",
+    "leonardob",
+    "leonardoa",
+    "leonardo",
+    "turbos24k",
+    "concams",
+    "concams5",
+    "triomphe",
+    "stratos",
+    "stratosa",
+    "tkinga",
+    "tkingb",
+    "cc2150",
+    "coronaa",
+    "coronab",
+    "galileo",
+    "conquist",
+    "simultanoa",
+    "simultano",
+    "renaissa",
+    "renaissaa",
+    "renaissab",
+    "tking",
+    "corona",
+    "concvicp",
+    "cc1",
+    "cc3",
+    "cc10a",
+    "cc10",
+    "cc10c",
+    "cc7a",
+    "vcca",
+    "vcc",
+    "cc7",
+    "avcc",
+    "fscc8",
+    "vsc",
+    "csc",
+    "csce",
+    "cscet",
+    "fpres",
+    "fpresa",
+    "fpresb",
+    "fpresc",
+    "fpresd",
+    "fprese",
+    "fscc9b",
+    "fscc9c",
+    "fscc9",
+    "super9cc",
+    "feas",
+    "fpresbu",
+    "feasbu",
+    "feasbua",
+    "fscc9ps",
+    "fpresgla",
+    "feasgla",
+    "feasglaa",
+    "feasglab",
+    "fscc12a",
+    "felega",
+    "felega1",
+    "felega2",
+    "felega3",
+    "miniscc",
+    "classica",
+    "classic",
+    "gambitv",
+    "feldo",
+    "feasx",
+    "fexcel12a",
+    "fexcel12",
     "fexcela",
     "fexcel",
+    "fexceld",
+    "fexcelv",
     "fexcelp",
+    "fexcelpa",
+    "granits",
+    "feag",
+    "feagpriv",
+    "feag2100",
+    "feag2100a",
+    "feleg",
+    "fscc12",
+    "fex68k",
+    "fex68ka",
+    "fex68kb",
+    "fdes2000d",
+    "fdes2100d",
+    "fdes2100da",
+    "fex68km2",
+    "fex68km2a",
+    "fex68km3",
+    "fex68km3a",
+    "fex68km3b",
+    "feagv4",
+    "feagv4a",
+    "feagv4b",
+    "feagv5",
+    "feagv7",
+    "feagv7a",
+    "feagv7b",
+    "feagv7c",
+    "fdes2265",
+    "fdes2265a",
+    "fex68km4",
+    "fex68km4a",
+    "feagv10",
+    "chesstera",
+    "chesster",
+    "kishona",
+    "kishon",
+    "fdes2325",
+    "premiere",
+    "feagv11",
     "glasgow",
     "amsterd",
+    "amsterdg",
     "dallas16",
+    "dallas16g",
     "roma16",
+    "roma16g",
     "dallas32",
+    "dallas32a",
     "roma32",
+    "mondl68k",
+    "alm16",
+    "roma2",
+    "port16",
+    "port32",
+    "port32a",
+    "port32b",
+    "port32t",
+    "lyon16",
+    "lyon16a",
+    "lyon32",
+    "lyon32t",
+    "lyon32t8",
+    "van16",
+    "van32",
+    "van32t",
+    "van32t8",
+    "berl32t8p",
+    "berl16",
+    "berl16a",
+    "gen32",
+    "gen32a",
+    "montreal",
+    "berlinp",
+    "lond16",
+    "lond32",
+    "lond32t",
+    "lond32t8",
+    "gen32l",
+    "berl16l",
+    "berlinpl",
+    "im01",
+    "im01t",
+    "im05",
+    "debutm",
+    "chesskng",
+    "avrmax",
+    "avrmaxg",
+    "atm18mcc",
+    "cc2schach",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -212,6 +545,28 @@ pub enum Pace {
     Game(u32),
     /// These moves in these minutes.
     Moves(u32, u32),
+}
+
+impl Pace {
+    /// The clocks of a game at this pace, as the original machine keeps them: a time for the
+    /// game, a number of moves in a time (the next period as long, for the rest of the game),
+    /// or a time a move that each move starts from and that never flags.
+    pub fn cadence(self) -> Cadence {
+        let minutes = |m: u32| Duration::from_secs(u64::from(m) * 60);
+        match self {
+            Pace::Move(seconds) => Cadence::MoveTime(Duration::from_secs(u64::from(seconds))),
+            Pace::Game(m) => Cadence::Game(TimeControl {
+                base: minutes(m),
+                increment: Duration::ZERO,
+            }),
+            Pace::Moves(moves, m) => Cadence::Tournament {
+                moves,
+                base: minutes(m),
+                then: minutes(m),
+                increment: Duration::ZERO,
+            },
+        }
+    }
 }
 
 /// A level of a vintage program: the engine's `Level` option, and its pace.
@@ -297,6 +652,35 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("10", Move(120)),
         level("11", Moves(40, 120)),
     ];
+    // The Excellence EP12's levels 2 to 8 (9 only analyses).
+    const FEXCEL12: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Moves(40, 120)),
+        level("8", Moves(40, 150)),
+    ];
+    // The Grand Master Series' levels (6, and 8, only analyse).
+    const GMS30: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(300)),
+        level("5", Move(1200)),
+    ];
+    const GMS40: [VintageLevel; 8] = [
+        level("0", Move(5)),
+        level("1", Move(15)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+        level("5", Move(180)),
+        level("6", Move(240)),
+        level("7", Move(360)),
+    ];
     // Sargon's levels on its ARB, a time a move on average (measured on the emulator).
     const SARGON25: [VintageLevel; 5] = [
         level("0", Move(1)),
@@ -351,22 +735,1340 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("37", Game(30)),
         level("52 40/01:30", Moves(40, 90)),
     ];
+    const QUATTRO36: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Moves(40, 90)),
+        level("7", Moves(40, 120)),
+    ];
+    const SEXPERT: [VintageLevel; 11] = [
+        level("d2", Move(5)),
+        level("d3", Move(10)),
+        level("d5", Move(30)),
+        level("d6", Move(60)),
+        level("d8", Move(180)),
+        level("c1", Game(3)),
+        level("c2", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("c5", Game(30)),
+        level("a6", Moves(40, 90)),
+    ];
+    const CEXPERT: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("10", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("12", Move(90)),
+        level("5", Move(120)),
+        level("13", Move(150)),
+        level("6", Moves(40, 90)),
+        level("7", Moves(40, 120)),
+    ];
+    const CFORTE: [VintageLevel; 11] = [
+        level("a1", Move(5)),
+        level("b8 60/00:10", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("b8 12/01:00", Move(300)),
+        level("b8 99/00:03", Game(3)),
+        level("b8 99/00:05", Game(5)),
+        level("b8 99/00:10", Game(10)),
+        level("b8 99/00:15", Game(15)),
+        level("a6", Moves(40, 90)),
+    ];
+    const SPHINX: [VintageLevel; 10] = [
+        level("a2", Move(5)),
+        level("a3", Move(10)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a8", Move(180)),
+        level("d1", Game(1)),
+        level("d2", Game(5)),
+        level("d3", Game(10)),
+        level("d4", Game(15)),
+        level("c1", Moves(40, 90)),
+    ];
+    const GALAXY103: [VintageLevel; 10] = [
+        level("a2", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a6", Move(180)),
+        level("a8", Move(600)),
+        level("c1", Game(1)),
+        level("c2", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("b1", Moves(40, 90)),
+    ];
+    const Y532XL: [VintageLevel; 7] = [
+        level("TI 1", Move(5)),
+        level("TI 2", Move(10)),
+        level("TI 3", Move(15)),
+        level("TI 5", Move(30)),
+        level("TI 7", Move(60)),
+        level("TI 8", Move(120)),
+        level("TI 9", Moves(40, 120)),
+    ];
+    const MONDIAL: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+        level("7", Move(360)),
+    ];
+    const BUP: [VintageLevel; 9] = [
+        level("bl 3", Move(5)),
+        level("bl 4", Move(10)),
+        level("bl 5", Move(20)),
+        level("bl 6", Move(30)),
+        level("pl 1", Move(60)),
+        level("pl 2", Move(120)),
+        level("pl 4", Move(300)),
+        level("pl 5", Move(600)),
+        level("pl 3", Moves(40, 120)),
+    ];
+    const MM2: [VintageLevel; 8] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("9", Move(600)),
+        level("7", Moves(40, 120)),
+        level("8", Moves(40, 150)),
+    ];
+    const NONA: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7", Move(360)),
+        level("8", Move(720)),
+        level("6", Moves(40, 120)),
+    ];
+    const SMONDIAL: [VintageLevel; 10] = [
+        level("c1", Move(5)),
+        level("c2", Move(10)),
+        level("c3", Move(30)),
+        level("c4", Move(60)),
+        level("c5", Move(120)),
+        level("a2", Game(5)),
+        level("a3", Game(10)),
+        level("a4", Game(15)),
+        level("a6", Game(30)),
+        level("b5", Moves(40, 120)),
+    ];
+    const REBEL5V: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7", Move(360)),
+        level("8", Move(720)),
+        level("6", Moves(40, 120)),
+    ];
+    const MM4V: [VintageLevel; 11] = [
+        level("le 1", Move(5)),
+        level("le 2", Move(10)),
+        level("le 3", Move(20)),
+        level("le 4", Move(60)),
+        level("le 5", Move(120)),
+        level("le 7", Move(360)),
+        level("bl 1", Game(5)),
+        level("bl 4", Game(10)),
+        level("bl 6", Game(15)),
+        level("bl 7", Game(30)),
+        level("le 6", Moves(40, 120)),
+    ];
+    const MONTEC: [VintageLevel; 10] = [
+        level("c1", Move(5)),
+        level("c2", Move(10)),
+        level("c3", Move(30)),
+        level("c4", Move(60)),
+        level("c5", Move(120)),
+        level("a2", Game(5)),
+        level("a3", Game(10)),
+        level("a4", Game(15)),
+        level("a6", Game(30)),
+        level("b5", Moves(40, 120)),
+    ];
+    const MONDIAL2: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+        level("7", Move(360)),
+    ];
+    const MEGA4: [VintageLevel; 10] = [
+        level("a1", Move(5)),
+        level("a2", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c6", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const SMONDIAL2: [VintageLevel; 10] = [
+        level("a1", Move(5)),
+        level("a2", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("c1", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("c6", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const POLGAR: [VintageLevel; 10] = [
+        level("NORMAL 0:05", Move(5)),
+        level("NORMAL 0:10", Move(10)),
+        level("NORMAL 0:30", Move(30)),
+        level("NORMAL 1:00", Move(60)),
+        level("NORMAL 5:00", Move(300)),
+        level("BLITZ 0:05 0:05", Game(5)),
+        level("BLITZ 0:10 0:10", Game(10)),
+        level("BLITZ 0:15 0:15", Game(15)),
+        level("BLITZ 0:30 0:30", Game(30)),
+        level("TOUR 40 IN 1:30", Moves(40, 90)),
+    ];
+    const MM4REBEL: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("8 030", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("8 300", Move(300)),
+        level("8 600", Move(600)),
+        level("6", Moves(40, 120)),
+    ];
+    const MM5V: [VintageLevel; 11] = [
+        level("le 1", Move(5)),
+        level("le 2", Move(10)),
+        level("le 3", Move(20)),
+        level("le 4", Move(60)),
+        level("le 5", Move(120)),
+        level("le 7", Move(360)),
+        level("bl 1", Game(5)),
+        level("bl 4", Game(10)),
+        level("bl 6", Game(15)),
+        level("bl 7", Game(30)),
+        level("le 6", Moves(40, 120)),
+    ];
+    const MILANO: [VintageLevel; 10] = [
+        level("NORMAL 0:05", Move(5)),
+        level("NORMAL 0:10", Move(10)),
+        level("NORMAL 0:30", Move(30)),
+        level("NORMAL 1:00", Move(60)),
+        level("NORMAL 5:00", Move(300)),
+        level("BLITZ 0:05 0:05", Game(5)),
+        level("BLITZ 0:10 0:10", Game(10)),
+        level("BLITZ 0:15 0:15", Game(15)),
+        level("BLITZ 0:30 0:30", Game(30)),
+        level("TOUR 40 IN 1:30", Moves(40, 90)),
+    ];
+    const MODENA: [VintageLevel; 11] = [
+        level("a2", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("a7", Move(360)),
+        level("b2", Game(5)),
+        level("b3", Game(10)),
+        level("b4", Game(15)),
+        level("b6", Game(30)),
+        level("c1", Moves(40, 90)),
+        level("c5", Moves(40, 120)),
+    ];
+    const BUP25: [VintageLevel; 9] = [
+        level("bl 3", Move(5)),
+        level("bl 4", Move(10)),
+        level("bl 5", Move(20)),
+        level("bl 6", Move(30)),
+        level("pl 1", Move(60)),
+        level("pl 2", Move(120)),
+        level("pl 4", Move(300)),
+        level("pl 5", Move(600)),
+        level("pl 3", Moves(40, 120)),
+    ];
+    const LYON: [VintageLevel; 10] = [
+        level("NORML 01", Move(5)),
+        level("NORML 02", Move(10)),
+        level("NORML 04", Move(30)),
+        level("NORML 05", Move(60)),
+        level("NORML 07", Move(120)),
+        level("BLITZ 02", Game(5)),
+        level("BLITZ 04", Game(10)),
+        level("BLITZ 05", Game(15)),
+        level("BLITZ 07", Game(30)),
+        level("TURN 00", Moves(40, 120)),
+    ];
+    const PORTOROSE: [VintageLevel; 9] = [
+        level("BLITZ 00", Game(2)),
+        level("BLITZ 01", Game(3)),
+        level("BLITZ 02", Game(5)),
+        level("BLITZ 04", Game(10)),
+        level("BLITZ 05", Game(15)),
+        level("BLITZ 06", Game(20)),
+        level("BLITZ 07", Game(30)),
+        level("BLITZ 09", Game(60)),
+        level("TURN 08", Moves(40, 120)),
+    ];
+    const ROMA2: [VintageLevel; 10] = [
+        level("03", Move(5)),
+        level("04", Move(10)),
+        level("50 00:00:30", Move(30)),
+        level("50 00:01:00", Move(60)),
+        level("50 00:02:00", Move(120)),
+        level("32", Game(5)),
+        level("34", Game(10)),
+        level("35", Game(15)),
+        level("37", Game(30)),
+        level("40", Moves(40, 120)),
+    ];
+    const MONTREAL: [VintageLevel; 10] = [
+        level("nor2", Move(5)),
+        level("nor3", Move(10)),
+        level("nor5", Move(30)),
+        level("nor6", Move(60)),
+        level("nor7", Move(120)),
+        level("bli2", Game(5)),
+        level("bli4", Game(10)),
+        level("bli5", Game(15)),
+        level("bli7", Game(30)),
+        level("tou0", Moves(40, 120)),
+    ];
+    const MONDL68K: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7 00:05:00", Game(5)),
+        level("7 00:15:00", Game(15)),
+        level("7 00:30:00", Game(30)),
+        level("6", Moves(40, 120)),
+    ];
+    const FID68K: [VintageLevel; 11] = [
+        level("a1", Move(5)),
+        level("a2", Move(10)),
+        level("a3", Move(15)),
+        level("a4", Move(30)),
+        level("a5", Move(60)),
+        level("a6", Move(120)),
+        level("b1", Game(5)),
+        level("b2", Game(10)),
+        level("b5", Game(30)),
+        level("a7", Moves(40, 120)),
+        level("a8", Moves(40, 150)),
+    ];
+    const PREMIERE: [VintageLevel; 11] = [
+        level("a2", Move(5)),
+        level("a3", Move(10)),
+        level("a4", Move(15)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a7", Move(120)),
+        level("a8", Move(180)),
+        level("c2", Game(5)),
+        level("c3", Game(10)),
+        level("c6", Game(30)),
+        level("b1", Moves(40, 120)),
+    ];
+    const DIABLO: [VintageLevel; 11] = [
+        level("d2", Move(5)),
+        level("d3", Move(10)),
+        level("d5", Move(30)),
+        level("d6", Move(60)),
+        level("d8", Move(180)),
+        level("c1", Game(3)),
+        level("c2", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("c5", Game(30)),
+        level("a6", Moves(40, 90)),
+    ];
+    const SPHINX40: [VintageLevel; 16] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(20)),
+        level("5", Move(30)),
+        level("6", Move(45)),
+        level("7", Move(60)),
+        level("8", Move(75)),
+        level("9", Move(90)),
+        level("10", Move(105)),
+        level("11", Move(120)),
+        level("12", Move(135)),
+        level("13", Move(150)),
+        level("14", Move(165)),
+        level("15", Move(185)),
+        level("16", Move(225)),
+    ];
+    const CHMATE: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(15)),
+        level("5", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(120)),
+        level("8", Move(180)),
+    ];
+    const PRODIGY: [VintageLevel; 7] = [
+        level("1", Move(10)),
+        level("2", Move(20)),
+        level("3", Move(45)),
+        level("5", Move(900)),
+        level("7", Moves(30, 60)),
+        level("4", Moves(40, 90)),
+        level("8", Moves(40, 120)),
+    ];
+    const STRATOS: [VintageLevel; 9] = [
+        level("a3", Move(5)),
+        level("b6", Move(10)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a8", Move(180)),
+        level("c1", Game(5)),
+        level("c3", Game(10)),
+        level("c6", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const CC2150: [VintageLevel; 6] = [
+        level("a3", Move(5)),
+        level("a4", Move(15)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a7", Move(120)),
+        level("a8", Move(180)),
+    ];
+    const CORONA: [VintageLevel; 10] = [
+        level("a3", Move(5)),
+        level("b6", Move(10)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a8", Move(180)),
+        level("c1", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("c6", Game(30)),
+        level("g1", Moves(40, 90)),
+    ];
+    const SSTAR28K: [VintageLevel; 9] = [
+        level("a1", Move(5)),
+        level("b7", Move(10)),
+        level("a2", Move(20)),
+        level("a3", Move(60)),
+        level("a6", Move(360)),
+        level("a7", Move(600)),
+        level("b6", Game(5)),
+        level("b4", Game(60)),
+        level("b2", Moves(40, 120)),
+    ];
+    const TSTAR432: [VintageLevel; 10] = [
+        level("a1", Move(5)),
+        level("b7", Move(10)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a7", Move(360)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c4", Game(30)),
+        level("b3", Moves(40, 120)),
+    ];
+    const PRSCHESS: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(20)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+        level("5", Move(180)),
+        level("6", Move(600)),
+    ];
+    const SCHESS: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(150)),
+        level("6", Move(360)),
+    ];
+    const COMPAN: [VintageLevel; 5] = [
+        level("3", Move(5)),
+        level("4", Move(10)),
+        level("5", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(180)),
+    ];
+    const MARK5: [VintageLevel; 8] = [
+        level("5", Move(5)),
+        level("10", Move(10)),
+        level("30", Move(30)),
+        level("60", Move(60)),
+        level("180", Move(180)),
+        level("300", Move(300)),
+        level("600", Move(600)),
+        level("TOURN 40/90", Moves(40, 90)),
+    ];
+    const SSYSTEM3: [VintageLevel; 7] = [
+        level("000005", Move(5)),
+        level("000010", Move(10)),
+        level("000030", Move(30)),
+        level("000100", Move(60)),
+        level("000300", Move(180)),
+        level("000500", Move(300)),
+        level("001000", Move(600)),
+    ];
+    const INTCHESS: [VintageLevel; 9] = [
+        level("1", Move(10)),
+        level("2", Move(20)),
+        level("3", Move(40)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+        level("8", Move(300)),
+        level("11", Move(600)),
+        level("12", Move(1800)),
+    ];
+    const CONC: [VintageLevel; 7] = [
+        level("T1", Move(5)),
+        level("P2", Move(15)),
+        level("P3", Move(60)),
+        level("T3", Move(120)),
+        level("T4", Move(180)),
+        level("P4", Move(300)),
+        level("P5", Move(1800)),
+    ];
+    const CONCGLA: [VintageLevel; 5] = [
+        level("T1", Move(5)),
+        level("T2", Move(45)),
+        level("T3", Move(120)),
+        level("T4", Move(180)),
+        level("T5", Move(225)),
+    ];
+    const PLYMATE: [VintageLevel; 8] = [
+        level("L2", Move(5)),
+        level("L3", Move(10)),
+        level("L4", Move(20)),
+        level("L5", Move(30)),
+        level("L6", Move(60)),
+        level("L7", Move(120)),
+        level("L8", Move(180)),
+        level("L10", Move(600)),
+    ];
+    const CONIC: [VintageLevel; 6] = [
+        level("1", Move(30)),
+        level("3", Move(40)),
+        level("5", Move(60)),
+        level("7", Move(540)),
+        level("9", Move(720)),
+        level("11", Move(900)),
+    ];
+    const ELITE: [VintageLevel; 11] = [
+        level("a1", Move(5)),
+        level("a2", Move(15)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("a6", Move(180)),
+        level("b2 0:05 0:05", Game(5)),
+        level("b2 0:10 0:10", Game(10)),
+        level("b2 0:30 0:30", Game(30)),
+        level("a7", Moves(40, 150)),
+        level("a8", Moves(30, 180)),
+    ];
+    const CSC: [VintageLevel; 11] = [
+        level("1", Move(5)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(90)),
+        level("5", Move(120)),
+        level("F 0:05 0:05", Game(5)),
+        level("F 0:10 0:10", Game(10)),
+        level("F 0:30 0:30", Game(30)),
+        level("6", Moves(40, 120)),
+        level("7", Moves(40, 150)),
+        level("8", Moves(30, 180)),
+    ];
+    const SUPER9: [VintageLevel; 11] = [
+        level("a1", Move(5)),
+        level("a2", Move(15)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("b2 0:05 0:05", Game(5)),
+        level("b2 0:10 0:10", Game(10)),
+        level("b2 0:30 0:30", Game(30)),
+        level("a6", Moves(40, 120)),
+        level("a7", Moves(40, 150)),
+        level("a8", Moves(30, 180)),
+    ];
+    const SENSORY9: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Moves(40, 110)),
+        level("7", Moves(40, 150)),
+        level("8", Moves(30, 180)),
+    ];
+    const SENSORY12: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Moves(40, 120)),
+        level("7", Moves(40, 150)),
+        level("8", Moves(30, 180)),
+    ];
+    const EXCELD: [VintageLevel; 7] = [
+        level("6", Move(5)),
+        level("7", Move(15)),
+        level("8", Move(30)),
+        level("9", Move(60)),
+        level("10", Move(120)),
+        level("5", Game(5)),
+        level("11", Moves(40, 120)),
+    ];
+    const PAREXC2: [VintageLevel; 6] = [
+        level("6", Move(5)),
+        level("7", Move(15)),
+        level("8", Move(30)),
+        level("9", Move(60)),
+        level("10", Move(120)),
+        level("11", Moves(40, 120)),
+    ];
+    const ELITEAG: [VintageLevel; 11] = [
+        level("a1", Move(5)),
+        level("a2", Move(15)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(120)),
+        level("a6", Move(180)),
+        level("b2 0:05 0:05", Game(5)),
+        level("b2 0:10 0:10", Game(10)),
+        level("b2 0:30 0:30", Game(30)),
+        level("a7", Moves(40, 150)),
+        level("a8", Moves(30, 180)),
+    ];
+    const SENSORY12B: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Moves(40, 120)),
+        level("7", Moves(40, 150)),
+        level("8", Moves(30, 180)),
+    ];
+    const CHESSTER: [VintageLevel; 8] = [
+        level("a1", Move(5)),
+        level("a2", Move(10)),
+        level("a3", Move(15)),
+        level("a4", Move(30)),
+        level("a5", Move(60)),
+        level("a6", Move(120)),
+        level("a7", Moves(40, 120)),
+        level("a8", Moves(40, 150)),
+    ];
+    const COMPAN2: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+        level("5", Move(180)),
+        level("6", Move(480)),
+    ];
+    const TURBO16K: [VintageLevel; 9] = [
+        level("2", Move(5)),
+        level("F", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("8", Move(360)),
+        level("E", Game(5)),
+        level("B", Moves(40, 120)),
+    ];
+    const LEONARDO: [VintageLevel; 10] = [
+        level("a3", Move(5)),
+        level("b6", Move(10)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a8", Move(180)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c5", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const GALILEO: [VintageLevel; 10] = [
+        level("a3", Move(5)),
+        level("b6", Move(10)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a8", Move(180)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c5", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const CONQUIST: [VintageLevel; 8] = [
+        level("4", Move(5)),
+        level("F", Move(10)),
+        level("5", Move(15)),
+        level("6", Move(30)),
+        level("7", Move(60)),
+        level("8", Move(180)),
+        level("E", Game(5)),
+        level("B", Moves(40, 120)),
+    ];
+    const RENAISSANCE: [VintageLevel; 11] = [
+        level("a3", Move(5)),
+        level("a4", Move(15)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a7", Move(120)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c5", Game(30)),
+        level("c6", Game(60)),
+        level("c7", Game(90)),
+    ];
+    const RENAISSANCE2: [VintageLevel; 9] = [
+        level("a3", Move(5)),
+        level("a4", Move(15)),
+        level("a5", Move(30)),
+        level("a6", Move(60)),
+        level("a7", Move(120)),
+        level("c1", Game(5)),
+        level("c3", Game(15)),
+        level("c5", Game(30)),
+        level("b2", Moves(40, 120)),
+    ];
+    const CONSTJR: [VintageLevel; 6] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("7", Move(600)),
+        level("6", Moves(40, 90)),
+    ];
+    const PRIMO: [VintageLevel; 11] = [
+        level("10", Move(5)),
+        level("11", Move(10)),
+        level("13", Move(30)),
+        level("14", Move(60)),
+        level("16", Move(180)),
+        level("17", Game(3)),
+        level("18", Game(5)),
+        level("19", Game(10)),
+        level("20", Game(15)),
+        level("21", Game(30)),
+        level("5", Moves(40, 90)),
+    ];
+    const VIP: [VintageLevel; 11] = [
+        level("FT 2", Move(5)),
+        level("FT 3", Move(10)),
+        level("FT 5", Move(30)),
+        level("FT 6", Move(60)),
+        level("FT 8", Move(180)),
+        level("SD 1", Game(3)),
+        level("SD 2", Game(5)),
+        level("SD 3", Game(10)),
+        level("SD 4", Game(15)),
+        level("SD 5", Game(30)),
+        level("TR 5", Moves(40, 90)),
+    ];
+    const ACCORD: [VintageLevel; 7] = [
+        level("a1", Move(5)),
+        level("a2", Move(15)),
+        level("a3", Move(30)),
+        level("a4", Move(60)),
+        level("a5", Move(90)),
+        level("a6", Move(120)),
+        level("a7", Move(180)),
+    ];
+    const MENTOR16: [VintageLevel; 10] = [
+        level("d2", Move(5)),
+        level("d3", Move(10)),
+        level("d5", Move(30)),
+        level("d6", Move(60)),
+        level("d8", Move(180)),
+        level("c1", Game(5)),
+        level("c2", Game(10)),
+        level("c3", Game(15)),
+        level("c5", Game(30)),
+        level("b4", Moves(40, 90)),
+    ];
+    const ENTERP: [VintageLevel; 5] = [
+        level("3", Move(5)),
+        level("4", Move(10)),
+        level("7", Move(30)),
+        level("A", Move(60)),
+        level("F", Move(600)),
+    ];
+    const SENTERP: [VintageLevel; 10] = [
+        level("a2", Move(5)),
+        level("a4", Move(10)),
+        level("a7", Move(30)),
+        level("b1", Move(60)),
+        level("c1", Game(1)),
+        level("c2", Game(3)),
+        level("c3", Game(5)),
+        level("c5", Game(10)),
+        level("c6", Game(15)),
+        level("b3", Moves(40, 90)),
+    ];
+    const SCPROF: [VintageLevel; 5] = [
+        level("a4", Move(5)),
+        level("a5", Move(10)),
+        level("a7", Move(30)),
+        level("a8", Move(60)),
+        level("b2", Move(180)),
+    ];
+    const Y301XL: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("3", Move(10)),
+        level("6", Move(30)),
+        level("8", Move(60)),
+        level("10", Move(90)),
+        level("12", Move(240)),
+        level("14", Move(600)),
+    ];
+    const Y416XL: [VintageLevel; 6] = [
+        level("a4", Move(5)),
+        level("a5", Move(10)),
+        level("a7", Move(30)),
+        level("a8", Move(60)),
+        level("b3", Move(300)),
+        level("b4", Move(600)),
+    ];
+    const EUROPA: [VintageLevel; 7] = [
+        level("a2", Move(5)),
+        level("a3", Move(15)),
+        level("a4", Move(30)),
+        level("a5", Move(60)),
+        level("a6", Move(120)),
+        level("a7", Move(180)),
+        level("a8", Move(360)),
+    ];
+    const TRIOMPHE: [VintageLevel; 8] = [
+        level("1", Move(10)),
+        level("2", Move(20)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+        level("7", Move(240)),
+        level("8", Move(360)),
+    ];
+    const BORIS: [VintageLevel; 8] = [
+        level("000005", Move(5)),
+        level("000010", Move(10)),
+        level("000015", Move(15)),
+        level("000030", Move(30)),
+        level("000100", Move(60)),
+        level("000300", Move(180)),
+        level("000500", Move(300)),
+        level("001000", Move(600)),
+    ];
+    const BORISA: [VintageLevel; 8] = [
+        level("5", Move(5)),
+        level("15", Move(15)),
+        level("30", Move(30)),
+        level("100", Move(60)),
+        level("200", Move(120)),
+        level("300", Move(180)),
+        level("500", Move(300)),
+        level("1000", Move(600)),
+    ];
+    const COMPUCHESS: [VintageLevel; 5] = [
+        level("1", Move(5)),
+        level("2", Move(14)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(7200)),
+    ];
+    const COMPUCHESS2: [VintageLevel; 4] = [
+        level("2", Move(5)),
+        level("3", Move(540)),
+        level("4", Move(540)),
+        level("5", Move(540)),
+    ];
+    const CNCCHESS: [VintageLevel; 4] = [
+        level("1", Move(5)),
+        level("2", Move(16)),
+        level("3", Move(900)),
+        level("4", Move(1500)),
+    ];
+    const BORISD1: [VintageLevel; 8] = [
+        level("000005", Move(5)),
+        level("000010", Move(10)),
+        level("000015", Move(15)),
+        level("000030", Move(30)),
+        level("000100", Move(60)),
+        level("000300", Move(180)),
+        level("000500", Move(300)),
+        level("001000", Move(600)),
+    ];
+    const TRAVELER: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Move(600)),
+    ];
+    const TRAVELERI: [VintageLevel; 5] = [
+        level("2", Move(5)),
+        level("3", Move(15)),
+        level("4", Move(60)),
+        level("5", Move(180)),
+        level("6", Move(600)),
+    ];
+    const CP2000: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(120)),
+        level("5", Move(300)),
+        level("6", Move(1200)),
+        level("7", Move(2400)),
+    ];
+    const TRYOM: [VintageLevel; 3] = [
+        level("1", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(600)),
+    ];
+    const MCHESS: [VintageLevel; 3] = [
+        level("1", Move(5)),
+        level("2", Move(30)),
+        level("3", Move(300)),
+    ];
+    const NMICRO: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("7", Move(600)),
+        level("5", Moves(40, 90)),
+        level("6", Moves(40, 120)),
+    ];
+    const MICRO2: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(30)),
+        level("7", Move(300)),
+        level("8", Move(600)),
+        level("5", Moves(40, 90)),
+        level("6", Moves(40, 120)),
+    ];
+    const MEPH1: [VintageLevel; 7] = [
+        level("a1", Move(5)),
+        level("a2", Move(11)),
+        level("a3", Move(25)),
+        level("a4", Move(50)),
+        level("a5", Move(110)),
+        level("a6", Move(180)),
+        level("a7", Move(720)),
+    ];
+    const MEPH2: [VintageLevel; 8] = [
+        level("b8 0005", Move(5)),
+        level("b8 0010", Move(10)),
+        level("b8 0030", Move(30)),
+        level("b8 0100", Move(60)),
+        level("b8 0500", Move(300)),
+        level("b8 1000", Move(600)),
+        level("b5", Moves(40, 60)),
+        level("b6", Moves(40, 120)),
+    ];
+    const MEPH3: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7", Move(600)),
+        level("6", Moves(40, 120)),
+    ];
+    const CLASSIC: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(120)),
+        level("7", Move(180)),
+    ];
+    const MINISCC: [VintageLevel; 3] = [
+        level("1", Move(10)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+    ];
+    const FELDO: [VintageLevel; 7] = [
+        level("1", Move(6)),
+        level("2", Move(15)),
+        level("3", Move(25)),
+        level("4", Move(40)),
+        level("5", Move(60)),
+        level("6", Move(90)),
+        level("7", Move(120)),
+    ];
+    const IM01: [VintageLevel; 3] = [
+        level("1", Move(10)),
+        level("2", Move(60)),
+        level("3", Move(300)),
+    ];
+    const IM01T: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(40)),
+        level("5", Move(90)),
+        level("6", Move(120)),
+        level("7", Move(600)),
+    ];
+    const IM05: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("6", Move(180)),
+    ];
+    const DEBUTM: [VintageLevel; 10] = [
+        level("0", Moves(40, 3)),
+        level("1", Moves(40, 5)),
+        level("2", Moves(40, 10)),
+        level("3", Moves(40, 15)),
+        level("4", Moves(40, 30)),
+        level("5", Moves(40, 45)),
+        level("6", Moves(40, 60)),
+        level("7", Moves(40, 90)),
+        level("8", Moves(40, 120)),
+        level("9", Moves(40, 150)),
+    ];
+    const CHESSKNG: [VintageLevel; 2] = [level("2", Move(5)), level("3", Move(10))];
+    const CC1: [VintageLevel; 1] = [level("1", Move(5))];
+    const CC3: [VintageLevel; 3] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+    ];
+    const CC10: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(35)),
+        level("4", Move(80)),
+        level("5", Move(140)),
+        level("10", Move(180)),
+        level("9", Move(360)),
+        level("8", Move(660)),
+    ];
+    const CC10C: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(50)),
+        level("4", Move(80)),
+        level("5", Move(180)),
+        level("6", Move(360)),
+        level("7", Move(720)),
+        level("8", Move(1200)),
+    ];
+    const CC7: [VintageLevel; 5] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("7", Move(180)),
+        level("6", Move(360)),
+    ];
+    const VCC: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(35)),
+        level("4", Move(80)),
+        level("5", Move(140)),
+        level("6", Move(180)),
+        level("7", Move(200)),
+        level("8", Move(360)),
+        level("9", Move(660)),
+    ];
+    const SCC8: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("4", Move(130)),
+        level("8", Move(180)),
+        level("7", Move(360)),
+        level("5", Move(1200)),
+    ];
+    const SC2: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(8)),
+        level("3", Move(40)),
+        level("4", Move(60)),
+        level("5", Move(150)),
+        level("6", Move(270)),
+        level("7", Move(600)),
+    ];
+    const REGENCE: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(8)),
+        level("4", Move(15)),
+        level("5", Move(35)),
+        level("6", Move(120)),
+        level("7", Move(210)),
+        level("8", Move(450)),
+    ];
+    const CHESSMST: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("1", Move(12)),
+        level("2", Move(23)),
+        level("3", Move(70)),
+        level("4", Move(180)),
+        level("5", Move(315)),
+    ];
+    const CHESSMSTDM: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(20)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(90)),
+        level("7", Move(120)),
+        level("8", Moves(40, 120)),
+    ];
+    const SLC1: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("4", Move(130)),
+        level("8", Move(180)),
+        level("7", Move(360)),
+        level("5", Move(1200)),
+    ];
+    const CH2001: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(6)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(45)),
+        level("6", Move(60)),
+        level("7", Move(105)),
+        level("8", Move(165)),
+        level("9", Move(210)),
+    ];
+    const SAVANT: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(60)),
+        level("6", Move(900)),
+        level("4", Moves(40, 90)),
+        level("5", Moves(40, 120)),
+    ];
+    const ROBOTADV: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(60)),
+        level("6", Move(600)),
+        level("4", Moves(40, 90)),
+        level("5", Moves(40, 120)),
+    ];
+    const AVRMAX: [VintageLevel; 9] = [
+        level("1", Move(7)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(20)),
+        level("5", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(120)),
+        level("8", Move(180)),
+        level("9", Move(360)),
+    ];
+    const SMCHESS: [VintageLevel; 2] = [level("1", Move(5)), level("2", Move(10))];
+    const TSCHESS: [VintageLevel; 4] = [
+        level("1", Move(10)),
+        level("2", Move(15)),
+        level("3", Move(20)),
+        level("4", Move(30)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
         "sargon35" => &SARGON35,
         "arbv2" => &SARGON40,
+        "gms30" => &GMS30,
+        "gms40" => &GMS40,
         "glasgow" => &GLASGOW,
-        "amsterd" | "dallas16" | "dallas32" => &LANG,
-        "roma16" | "roma32" => &ROMA,
+        "amsterd" | "amsterdg" | "dallas16" | "dallas16g" | "dallas32" | "dallas32a" => &LANG,
+        "roma16" | "roma16g" | "roma32" => &ROMA,
         "fexcela" => &FEXCELA,
-        // The 1987 Excellence's levels are the Par Excellence's (measured alike).
-        "fexcel" | "fexcelp" => &FEXCELP,
+        "fexcel12" | "fexcel12a" => &FEXCEL12,
+        // The 1987 Excellence's levels are the Par Excellence's (measured alike), and the
+        // Granit S's.
+        "fexcel" | "fexcelp" | "granits" => &FEXCELP,
         // The Constellations' and Super Sensor IV's paces are taken as the Super Constellation's.
         "supercon" | "const" | "const36" | "constq" | "ssensor4" => &SUPERCON,
         "rebel5" => &REBEL5,
         "mm4" => &MM4,
         "mm5" => &MM5,
+        "const36a" => &QUATTRO36,
+        "sexperta" | "sexperta1" | "sexperta2" | "sexpertb" | "sexpertc" | "sexpertc1"
+        | "sexpertc2" | "sfortea" | "sfortea1" | "sfortea2" | "sforteb" | "sfortec"
+        | "sfortec1" => &SEXPERT,
+        "cexpert" => &CEXPERT,
+        "cfortea" | "cfortea1" | "cforteb" | "cforteb1" => &CFORTE,
+        "sdtor" | "sdtora" | "sgalaxy" | "sgalaxya" | "scmder" => &SPHINX,
+        "sgalaxyb" => &GALAXY103,
+        "y532xl" => &Y532XL,
+        "mondial" => &MONDIAL,
+        "bup" | "bupa" | "bupb" | "bupp" => &BUP,
+        "mm2" | "mm2a" | "mm2b" | "mm2c" | "mm2d" | "mm2e" | "mm2f" => &MM2,
+        "mm2nona" => &NONA,
+        "smondial" | "smondialab" | "smondialb" => &SMONDIAL,
+        "rebel5a" | "rebel5b" => &REBEL5V,
+        "mm4a" | "mm4b" | "mm4tk" => &MM4V,
+        "montec" | "monteca" => &MONTEC,
+        "mondial2" => &MONDIAL2,
+        "mega4" | "mega4a" => &MEGA4,
+        "smondial2" | "montec4" | "montec4le" => &SMONDIAL2,
+        "academy" | "academyg" | "academyga" | "academygb" | "academyd" | "academytt"
+        | "polgara" | "polgar" | "polgar10" | "polgar101" => &POLGAR,
+        "mm4rebel" => &MM4REBEL,
+        "mm5a" => &MM5V,
+        "milano" | "milanoa" | "nshort" => &MILANO,
+        "modena" | "modenaa" | "modenab" => &MODENA,
+        "bup25" => &BUP25,
+        "lyon16" | "lyon16a" | "lyon32" | "lyon32t" | "lyon32t8" | "van16" | "van32" | "van32t"
+        | "van32t8" | "berl32t8p" | "berl16" | "berl16a" | "gen32" | "gen32a" | "berlinp"
+        | "lond16" | "lond32" | "lond32t" | "lond32t8" | "gen32l" | "berl16l" | "berlinpl" => &LYON,
+        "alm16" | "port16" | "port32" | "port32a" | "port32b" | "port32t" => &PORTOROSE,
+        "roma2" => &ROMA2,
+        "montreal" => &MONTREAL,
+        "mondl68k" => &MONDL68K,
+        "fex68k" | "fex68ka" | "fex68kb" | "fdes2000d" | "fdes2100d" | "fdes2100da"
+        | "fex68km2" | "fex68km2a" | "fex68km3" | "fex68km3a" | "fex68km3b" | "feagv4"
+        | "feagv4a" | "feagv4b" | "feagv5" | "feagv7" | "feagv7a" | "feagv7b" | "feagv7c"
+        | "fdes2265" | "fdes2265a" | "fex68km4" | "fex68km4a" | "feagv10" | "fdes2325"
+        | "feagv11" => &FID68K,
+        "premiere" => &PREMIERE,
+        "diablo68" | "diablo68a" | "diablo68b" | "diablo68c" | "scorpio68" => &DIABLO,
+        "sphinx40" => &SPHINX40,
+        "chmate" => &CHMATE,
+        "prodigy" => &PRODIGY,
+        "stratos" | "stratosa" | "tking" | "tkinga" | "tkingb" | "simultano" | "simultanoa" => {
+            &STRATOS
+        }
+        "cc2150" => &CC2150,
+        "corona" | "coronaa" | "coronab" => &CORONA,
+        "sstar28k" => &SSTAR28K,
+        "tstar432" | "tstar432a" | "tstar432b" => &TSTAR432,
+        "prschess" => &PRSCHESS,
+        "schess" => &SCHESS,
+        "compan" => &COMPAN,
+        "ccmk5" | "ccmk6" => &MARK5,
+        "ssystem3" | "ssystem4" => &SSYSTEM3,
+        "intchess" => &INTCHESS,
+        "conc" | "conca" => &CONC,
+        "concgla" => &CONCGLA,
+        "concglap" | "concglapa" | "concams" | "concams5" | "concvicp" => &PLYMATE,
+        "cncchess2" => &CONIC,
+        "fpres" | "fpresa" | "fpresb" | "fpresc" | "fpresd" | "fprese" | "feas" | "fpresbu"
+        | "feasbu" | "feasbua" | "fpresgla" | "feasgla" | "feasglaa" | "feasglab" | "feasx" => {
+            &ELITE
+        }
+        "csc" | "csce" | "cscet" => &CSC,
+        "super9cc" => &SUPER9,
+        "fscc9" | "fscc9b" | "fscc9c" | "fscc9ps" => &SENSORY9,
+        "fscc12a" | "felega" | "felega1" | "felega2" | "felega3" => &SENSORY12,
+        "fexceld" | "fexcelv" => &EXCELD,
+        "fexcelpa" => &PAREXC2,
+        "feag" | "feagpriv" | "feag2100" | "feag2100a" => &ELITEAG,
+        "feleg" | "fscc12" => &SENSORY12B,
+        "chesstera" | "chesster" | "kishona" | "kishon" => &CHESSTER,
+        "compan2" | "expchess" => &COMPAN2,
+        "turbo16k" | "t1850" => &TURBO16K,
+        "leonardob" | "leonardoa" | "leonardo" | "turbos24k" => &LEONARDO,
+        "galileo" => &GALILEO,
+        "conquist" => &CONQUIST,
+        "renaissa" | "renaissab" => &RENAISSANCE,
+        "renaissaa" => &RENAISSANCE2,
+        "constjr" => &CONSTJR,
+        "nprimo" | "supremo" | "beluga" | "nsnova" | "nsnovaa" => &PRIMO,
+        "nvip" | "nsvip" | "nsvipa" | "nsvipb" | "nsvipc" => &VIP,
+        "accord" => &ACCORD,
+        "mentor16" => &MENTOR16,
+        "enterp" => &ENTERP,
+        "senterp" | "senterpc" => &SENTERP,
+        "scprof" => &SCPROF,
+        "y301xl" => &Y301XL,
+        "y416xl" => &Y416XL,
+        "europa" => &EUROPA,
+        "triomphe" => &TRIOMPHE,
+        "boris" | "borisdpl" => &BORIS,
+        "borisa" => &BORISA,
+        "cmpchess" | "ccmk1" => &COMPUCHESS,
+        "cmpchess2" => &COMPUCHESS2,
+        "cncchess" => &CNCCHESS,
+        "ccdelta1" => &BORISD1,
+        "chesstrv" => &TRAVELER,
+        "chesstrvi" => &TRAVELERI,
+        "cp2000" | "exechess" => &CP2000,
+        "tchess" => &TRYOM,
+        "mchess" => &MCHESS,
+        "nmicro" => &NMICRO,
+        "nmicro2" => &MICRO2,
+        "mephisto" | "mephistoa" | "mephisto1x" | "mephistoj" => &MEPH1,
+        "mephisto2" | "mephisto2a" | "mephisto2b" | "mephistoe2" | "mephistoe2a"
+        | "mephistoe2o" | "mmirage" => &MEPH2,
+        "mephisto3" | "mephisto3a" | "mephisto3b" | "mephisto3c" | "mephisto3d" | "mm1"
+        | "mm1a" => &MEPH3,
+        "classic" | "classica" | "gambitv" => &CLASSIC,
+        "miniscc" => &MINISCC,
+        "feldo" => &FELDO,
+        "im01" => &IM01,
+        "im01t" => &IM01T,
+        "im05" => &IM05,
+        "debutm" => &DEBUTM,
+        "chesskng" => &CHESSKNG,
+        "cc1" => &CC1,
+        "cc3" => &CC3,
+        "cc10" | "cc10a" => &CC10,
+        "cc10c" => &CC10C,
+        "cc7" | "cc7a" => &CC7,
+        "vcc" | "vcca" | "avcc" | "vsc" => &VCC,
+        "fscc8" => &SCC8,
+        "sc2" | "sc2a" => &SC2,
+        "regence" => &REGENCE,
+        "chessmst" | "chessmsta" => &CHESSMST,
+        "chessmstdm" => &CHESSMSTDM,
+        "slc1" => &SLC1,
+        "ch2001" => &CH2001,
+        "savant" | "savant2" => &SAVANT,
+        "robotadv" => &ROBOTADV,
+        "avrmax" | "avrmaxg" | "atm18mcc" | "cc2schach" => &AVRMAX,
+        "smchess" => &SMCHESS,
+        "tschess" => &TSCHESS,
         _ => &[],
     }
 }
@@ -383,12 +2085,17 @@ pub fn default_vintage_level(program: &str) -> u8 {
 /// The Lichess AI's levels.
 pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
 
+/// How many of the vintage programs chosen last the picker keeps.
+pub const VINTAGE_RECENT: usize = 6;
+
 impl Default for Preferences {
     fn default() -> Preferences {
         Preferences {
             opponent: Opponent::HumanLike,
             vintage: VINTAGE[0].to_string(),
             vintage_level: 1,
+            vintage_recent: Vec::new(),
+            vintage_favourites: Vec::new(),
             elo: 1500,
             color: ColorChoice::White,
             cadence: game(15, 10),
@@ -448,7 +2155,57 @@ fn sound_name(s: SoundLevel) -> &'static str {
     }
 }
 
+/// A list of vintage programs in the file: the programs of [`VINTAGE`] it names, each once, in
+/// its order (a name the catalogue no longer has is left out); `None` if it is not a list of
+/// names.
+fn vintage_list(value: &toml::Value) -> Option<Vec<String>> {
+    let mut list: Vec<String> = Vec::new();
+    for name in value.as_array()? {
+        let name = name.as_str()?;
+        if VINTAGE.contains(&name) && !list.iter().any(|n| n == name) {
+            list.push(name.to_string());
+        }
+    }
+    Some(list)
+}
+
+/// A list of names as the file writes it: `["rebel5", "mm4"]`.
+fn toml_list(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    format!("[{}]", quoted.join(", "))
+}
+
 impl Preferences {
+    /// The clocks of the game these preferences start: a vintage program's those of its level,
+    /// as on the original machine; otherwise the chosen cadence.
+    pub fn game_cadence(&self) -> Cadence {
+        let levels = vintage_levels(&self.vintage);
+        match (self.opponent, levels.is_empty()) {
+            (Opponent::Vintage, false) => {
+                let n = usize::from(self.vintage_level.clamp(1, levels.len() as u8)) - 1;
+                levels[n].pace.cadence()
+            }
+            _ => self.cadence,
+        }
+    }
+
+    /// The vintage program `name` was chosen: first of the recent ones.
+    pub fn chose_vintage(&mut self, name: &str) {
+        self.vintage_recent.retain(|n| n != name);
+        self.vintage_recent.insert(0, name.to_string());
+        self.vintage_recent.truncate(VINTAGE_RECENT);
+    }
+
+    /// Stars the vintage program `name`, or takes its star away.
+    pub fn toggle_favourite(&mut self, name: &str) {
+        match self.vintage_favourites.iter().position(|n| n == name) {
+            Some(at) => {
+                self.vintage_favourites.remove(at);
+            }
+            None => self.vintage_favourites.push(name.to_string()),
+        }
+    }
+
     /// Reads the file's text. Returns the preferences and the problems found, if any.
     pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
         let mut prefs = Preferences::default();
@@ -482,6 +2239,21 @@ impl Preferences {
             match v.as_integer().and_then(|n| u8::try_from(n).ok()) {
                 Some(n) if n >= 1 => prefs.vintage_level = n,
                 _ => wrong("game", "vintage_level", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_recent") {
+            match vintage_list(&v) {
+                Some(mut list) => {
+                    list.truncate(VINTAGE_RECENT);
+                    prefs.vintage_recent = list;
+                }
+                None => wrong("game", "vintage_recent", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_favourites") {
+            match vintage_list(&v) {
+                Some(list) => prefs.vintage_favourites = list,
+                None => wrong("game", "vintage_favourites", &v),
             }
         }
         if let Some(v) = value("game", "elo") {
@@ -603,6 +2375,8 @@ impl Preferences {
              opponent = \"{}\"  # human-like | strong | vintage\n\
              vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
+             vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
+             vintage_favourites = {}  # the vintage programs starred in the picker\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\
              color = \"{}\"  # white | black | random\n\
@@ -629,6 +2403,8 @@ impl Preferences {
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,
+            toml_list(&self.vintage_recent),
+            toml_list(&self.vintage_favourites),
             self.elo,
             self.player_elo
                 .map_or("\"auto\"".to_string(), |e| e.to_string()),
@@ -664,6 +2440,8 @@ mod tests {
             opponent: Opponent::HumanLike,
             vintage: "microchess".into(),
             vintage_level: 2,
+            vintage_recent: vec!["microchess".into(), "mm4".into(), "rebel5".into()],
+            vintage_favourites: vec!["sexpertc".into()],
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),
@@ -698,5 +2476,46 @@ mod tests {
         let (prefs, problems) = Preferences::from_toml("not toml [");
         assert_eq!(prefs, Preferences::default());
         assert_eq!(problems.len(), 1);
+    }
+
+    /// The vintage programs' lists keep the programs the catalogue has, each once, the recent
+    /// ones six at most; a value that is not a list of names is reported.
+    #[test]
+    fn reads_the_vintage_lists() {
+        let text = "[game]\n\
+                    vintage_recent = [\"mm4\", \"nonesuch\", \"mm4\", \"rebel5\", \"mm5\", \
+                    \"supercon\", \"amsterd\", \"roma16\", \"dallas16\"]\n\
+                    vintage_favourites = \"mm4\"\n";
+        let (prefs, problems) = Preferences::from_toml(text);
+        assert_eq!(
+            prefs.vintage_recent,
+            ["mm4", "rebel5", "mm5", "supercon", "amsterd", "roma16"]
+        );
+        assert!(prefs.vintage_favourites.is_empty());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+
+    #[test]
+    fn keeps_the_vintage_programs_chosen_last_and_the_stars() {
+        let mut prefs = Preferences::default();
+        for name in [
+            "mm4", "rebel5", "mm5", "supercon", "amsterd", "roma16", "dallas16",
+        ] {
+            prefs.chose_vintage(name);
+        }
+        assert_eq!(
+            prefs.vintage_recent,
+            ["dallas16", "roma16", "amsterd", "supercon", "mm5", "rebel5"]
+        );
+        prefs.chose_vintage("mm5");
+        assert_eq!(
+            prefs.vintage_recent,
+            ["mm5", "dallas16", "roma16", "amsterd", "supercon", "rebel5"]
+        );
+        prefs.toggle_favourite("mm4");
+        prefs.toggle_favourite("rebel5");
+        assert_eq!(prefs.vintage_favourites, ["mm4", "rebel5"]);
+        prefs.toggle_favourite("mm4");
+        assert_eq!(prefs.vintage_favourites, ["rebel5"]);
     }
 }

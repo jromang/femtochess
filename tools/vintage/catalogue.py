@@ -1,0 +1,147 @@
+"""Writes crates/core/src/vintage.rs: for each vintage program of preferences::VINTAGE, its
+family (MAME parent), maker (the brand, as the picker groups them), author, year and Elo (Randy's
+catalogue for PicoChess). Usage: catalogue.py sets.json retro.ini"""
+import json, re, sys
+import os
+repo = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+sets = json.load(open(sys.argv[1]))
+ini = open(sys.argv[2]).read()
+elo = {}
+for m in re.finditer(r'^\[(?:mame/)?([^\]]+)\]\n(.*?)(?=^\[|\Z)', ini, re.M | re.S):
+    kv = dict(re.findall(r'^(\w[\w/ ]*?)\s*=\s*(.*)$', m.group(2), re.M))
+    if kv.get('elo', '').strip().isdigit():
+        elo[m.group(1).replace('arb_', '')] = int(kv['elo'])
+elo.setdefault('gms30', elo.get('gms3')); elo.setdefault('gms40', elo.get('gms4'))
+prefs = open(f'{repo}/crates/core/src/preferences.rs').read()
+vintage = re.findall(r'"([^"]+)"', re.search(r'pub const VINTAGE: \[&str; \d+\] = \[(.*?)\];', prefs, re.S).group(1))
+text = open(f'{repo}/crates/ui-model/src/text.rs').read()
+names = {}
+for m in re.finditer(r'"(\w+)" => \(\n\s*"((?:[^"\\]|\\.)*)",\n\s*"((?:[^"\\]|\\.)*)",', text):
+    names[m.group(1)] = (m.group(2).replace('\\"', '"'), m.group(3).replace('\\"', '"'))
+names['turochamp'] = ('Turochamp 1948', "Turing and Champernowne's paper machine")
+AUTHORS = [
+    ('Lars Hjorth', 'U. Rathsman, L. Hjorth'), ('Richard Lang', 'R. Lang'), ("Lang's", 'R. Lang'),
+    ('Ed Schröder', 'E. Schröder'), ('Spracklen', 'D. & K. Spracklen'), ('Kittinger', 'D. Kittinger'),
+    ('Frans Morsch', 'F. Morsch'), ('Ulf Rathsman', 'U. Rathsman'), ('Kaplan and Craig Barnes', 'J. Kaplan, C. Barnes'),
+    ('Mike Johnson', 'M. Johnson'), ('Broughton and Mark Taylor', 'D. Broughton, M. Taylor'), ('Mark Taylor', 'M. Taylor'),
+    ('Peter Jennings', 'P. Jennings'), ('Turing and Champernowne', 'A. Turing, D. Champernowne'),
+    ('Nitsche and Elmar Henne', 'T. Nitsche, E. Henne'), ('Intelligent Games', 'Intelligent Games'),
+    ('Kaare Danielsen', 'K. Danielsen'), ('Intelligent Chess Software', 'Intelligent Chess Software'),
+    ('Ron Nelson', 'R. Nelson'), ('Philidor Software', 'Philidor Software'), ('DataCash', 'DataCash Systems'),
+    ('Applied Concepts', 'Applied Concepts'), ('Heuristic Software', 'Heuristic Software'), ('Teletape', 'J. Kaplan'),
+    ('CompuChess', 'DataCash Systems'), ('Boris Master', 'Applied Concepts'), ('Rybinkin', 'V. Rybinkin'), ('H.G. Muller', 'H.G. Muller'),
+    ('Worbs and Dieter Schultze', 'R. Worbs, D. Schultze'), ('Chess Challenger 10 C program', 'R. Nelson'), ('Sensory Chess Challenger 8', 'R. Nelson'),
+]
+def author(detail):
+    for k, v in AUTHORS:
+        if k in detail: return v
+    return ''
+MAKERS = [('Hegener', 'Mephisto'), ('Richard Lang', 'Mephisto'), ('Remote Control', 'Remote Control Systems'),
+          ('Fidelity', 'Fidelity'), ('Novag', 'Novag'), ('SciSys', 'Saitek and SciSys'), ('Saitek', 'Saitek and SciSys'),
+          ('Tandy', 'Saitek and SciSys'), ('CXG', 'CXG'), ('Newcrest', 'CXG'), ('Yeno', 'Yeno'), ('Princhess', 'Conchess'),
+          ('Consumenta', 'Conchess'), ('Systemhuset', 'Conchess'), ('Chafitz', 'Applied Concepts'), ('Applied Concepts', 'Applied Concepts'),
+          ('AVE', 'AVE Micro Systems'), ('Steve Braid', 'AVE Micro Systems'), ('Commodore', 'Commodore'), ('Conic', 'Conic'),
+          ('Intelligent', 'Intelligent Games')]
+def maker(s):
+    if s in MAKER: return MAKER[s]
+    if s in ('sargon25', 'sargon35', 'gms30', 'gms40', 'arbv2'): return 'AVE Micro Systems'
+    if s in ('turochamp', 'microchess'): return ''
+    m = (sets.get(s, {}).get('maker') or '')
+    for k, v in MAKERS:
+        if k.lower() in m.lower(): return v
+    return m
+FAMILY = {'granits': 'granits', 'sargon25': 'sargon25', 'sargon35': 'sargon35', 'gms30': 'gms30', 'gms40': 'gms40', 'arbv2': 'arbv2',
+          'bupa': 'bup', 'bupb': 'bup', 'bupp': 'bup', 'bup25': 'bup', 'csce': 'csc', 'cscet': 'csc', 'berl32t8p': 'berlinp'}
+MAKER = {'avrmax': 'Elektor', 'avrmaxg': 'Elektor', 'atm18mcc': 'Elektor', 'cc2schach': 'Elektor', 'smchess': 'Saitek and SciSys', 'tschess': 'Saitek and SciSys',
+'chessmst': 'VEB Mikroelektronik (GDR)', 'chessmsta': 'VEB Mikroelektronik (GDR)', 'chessmstdm': 'VEB Mikroelektronik (GDR)',
+         'sc2': 'VEB Mikroelektronik (GDR)', 'sc2a': 'VEB Mikroelektronik (GDR)', 'slc1': 'Dieter Scheuschner', 'regence': 'France Double R',
+'im01': 'Elektronika', 'im01t': 'Elektronika', 'im05': 'Elektronika', 'debutm': 'Energopribor', 'chesskng': 'I-Star',
+'mephisto': 'Mephisto', 'mephistoa': 'Mephisto', 'mephisto1x': 'Mephisto', 'mephisto2': 'Mephisto', 'mephisto2a': 'Mephisto', 'mephisto2b': 'Mephisto',
+         'mephistoe2': 'Mephisto', 'mephistoe2a': 'Mephisto', 'mephistoe2o': 'Mephisto', 'mephistoj': 'Mephisto', 'mephisto3': 'Mephisto', 'mephisto3a': 'Mephisto',
+         'mephisto3b': 'Mephisto', 'mephisto3c': 'Mephisto', 'mephisto3d': 'Mephisto', 'mm1': 'Mephisto', 'mm1a': 'Mephisto', 'mmirage': 'Mephisto',
+         'chesstrv': 'Saitek and SciSys', 'chesstrvi': 'Saitek and SciSys', 'ccdelta1': 'Saitek and SciSys', 'cp2000': 'Saitek and SciSys', 'exechess': 'Saitek and SciSys',
+         'tchess': 'Tryom', 'mchess': 'Mattel', 'nmicro': 'Novag', 'nmicro2': 'Novag', 'ccmk1': 'Novag', 'cmpchess': 'DataCash Systems', 'cmpchess2': 'DataCash Systems',
+         'cncchess': 'Conic', 'feldo': 'Fidelity', 'miniscc': 'Fidelity', 'classic': 'Fidelity', 'classica': 'Fidelity', 'gambitv': 'Fidelity',
+'bup': 'Mephisto', 'bupa': 'Mephisto', 'bupb': 'Mephisto', 'bupp': 'Mephisto', 'bup25': 'Mephisto', 'mm4tk': 'Mephisto',
+         'feagv11': 'Fidelity', 'cscet': 'Fidelity', 'csce': 'Fidelity'}
+AUTHOR = {s: 'D. Kittinger' for s in ('const36', 'constq')}
+AUTHOR.update({s: 'D. & K. Spracklen' for s in ('cscet', 'super9cc', 'feasbua', 'feasx', 'fscc9ps', 'fexcel12a', 'fexcel12', 'fexcel',
+                                                 'fexcelpa', 'granits', 'feagpriv', 'chesstera', 'chesster', 'kishona', 'kishon')})
+def family(s):
+    if s in FAMILY: return FAMILY[s]
+    p = sets.get(s, {}).get('parent') or '0'
+    return s if p == '0' or p not in vintage else p
+def year(s):
+    y = re.search(r'(\d{4})$', names[s][0])
+    if y: return int(y.group(1))
+    return int(sets.get(s, {}).get('year') or 0)
+rows = []
+missing = []
+for s in vintage:
+    if s not in names: missing.append(s); continue
+    n, d = names[s]
+    rows.append((s, family(s), maker(s), AUTHOR.get(s) or author(d), year(s), elo.get(s)))
+assert not missing, missing
+out = '''//! What the vintage programs' picker shows of each: the program family it belongs to (MAME's parent
+//! set: its versions and dumps are one program), the maker (a group heading, descriptive use of
+//! the brand: FemtoChess is not affiliated with these makers), the author, the year and the
+//! strength. The Elo ratings are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess,
+//! GPL-3.0); the names and descriptions are in `ui-model`'s texts.
+
+/// A vintage program, as the picker groups and sorts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VintageProgram {
+    /// Its name in the preferences (MAME's set, or `turochamp`, `microchess`).
+    pub set: &'static str,
+    /// The program it is a version of: the set of the family's parent.
+    pub family: &'static str,
+    /// Who made the machine, for the picker's groups (empty: none, or a program without one).
+    pub maker: &'static str,
+    /// Who wrote the program, short (empty if unknown).
+    pub author: &'static str,
+    pub year: u16,
+    /// Its strength, if rated.
+    pub elo: Option<u16>,
+}
+
+/// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
+pub static PROGRAMS: [VintageProgram; %d] = [
+''' % len(rows)
+for s, f, mk, a, y, e in rows:
+    out += f'''    VintageProgram {{
+        set: "{s}",
+        family: "{f}",
+        maker: "{mk}",
+        author: "{a}",
+        year: {y},
+        elo: {f"Some({e})" if e else "None"},
+    }},
+'''
+out += '''];
+
+/// The program named `set` in the preferences.
+pub fn program(set: &str) -> Option<&'static VintageProgram> {
+    PROGRAMS.iter().find(|p| p.set == set)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::preferences::VINTAGE;
+
+    #[test]
+    fn every_vintage_program_is_in_the_catalogue_in_order() {
+        let sets: Vec<&str> = PROGRAMS.iter().map(|p| p.set).collect();
+        assert_eq!(sets, VINTAGE);
+        for p in &PROGRAMS {
+            assert!(program(p.family).is_some(), "{}: family {}", p.set, p.family);
+            assert!(p.year >= 1948, "{}", p.set);
+        }
+    }
+}
+'''
+open(f'{repo}/crates/core/src/vintage.rs', 'w').write(out)
+import collections
+print(len(rows), 'programs;', len({r[1] for r in rows}), 'families;', sum(1 for r in rows if r[5]), 'with Elo;', sum(1 for r in rows if not r[3]), 'without author')
+print(collections.Counter(r[2] for r in rows).most_common())
+print('no author:', [r[0] for r in rows if not r[3]])

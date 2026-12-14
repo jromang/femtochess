@@ -15,6 +15,7 @@ mod render;
 mod secrets;
 mod speaker;
 mod storage;
+mod vintage_demo;
 mod wifi;
 
 use std::cell::RefCell;
@@ -44,13 +45,10 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
-use femtochess_retro::fidelity::{Fidelity, Model as Excellence};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
-use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
-use femtochess_retro::novag::{Model as Novag, Novag as NovagMachine};
 use femtochess_ui_model::{
-    self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
-    VoiceLanguage,
+    self as ui_model, Applied, Command, Power, RowSide, Ui, VOICE_LANGUAGES, View, VintageItem,
+    VintageRow, VintageTab, VoiceGender, VoiceLanguage,
 };
 use slint::ComponentHandle;
 
@@ -624,6 +622,8 @@ enum Mode {
     Snapshots(std::path::PathBuf),
     /// A short casual game against the Lichess AI on the emulated board.
     LichessDemo(std::path::PathBuf),
+    /// The vintage opponent's picker, walked through.
+    VintageDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -643,7 +643,7 @@ struct Args {
     ble: Option<String>,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR | --vintage-demo DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -666,6 +666,7 @@ fn parse_args() -> Result<Args, String> {
             "--port" => parsed.mode = Mode::Serial(value()?),
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
+            "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -758,24 +759,11 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    Some(rom) if let Some(model) = femtochess_retro::arb::Model::of_set(name) => (
-                        Box::new(femtochess_retro::arb::Sargon::new(model, &rom, 0)),
-                        vintage,
-                    ),
-                    Some(rom) if let Some(model) = Novag::of_set(name) => {
-                        (Box::new(NovagMachine::new(model, &rom, 1)), vintage)
-                    }
-                    Some(rom) if let Some(model) = Excellence::of_set(name) => {
-                        (Box::new(Fidelity::new(model, &rom, 6)), vintage)
-                    }
-                    Some(rom) if let Some(model) = Lang::of_set(name) => {
-                        (Box::new(Mephisto68k::new(model, &rom, "1")), vintage)
-                    }
-                    Some(rom) => {
-                        let model = MEPHISTO
-                            .into_iter()
-                            .find(|m| m.rom().0 == name)
-                            .unwrap_or(Machine::Rebel5);
+                    // MM IV and MM V with their opening library modules if on the card.
+                    Some(rom)
+                        if let Some(model) = Machine::of_set(name)
+                            && model.module().is_some() =>
+                    {
                         (
                             Box::new(with_module(
                                 Mephisto::new(model, &rom, MephistoLevel::default()),
@@ -783,6 +771,18 @@ impl Engines {
                                 &self.sd,
                             )),
                             vintage,
+                        )
+                    }
+                    Some(rom)
+                        if let Some(engine) = femtochess_retro::machines::engine(name, &rom) =>
+                    {
+                        (engine, vintage)
+                    }
+                    Some(_) => {
+                        eprintln!("{name}: no machine plays this set, Turochamp plays");
+                        (
+                            Box::new(femtochess_retro::turochamp::Turochamp::default()),
+                            "turochamp",
                         )
                     }
                     None => {
@@ -846,9 +846,6 @@ impl Engines {
     }
 }
 
-/// The Mephisto machines.
-const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
-
 /// The programs on ROMs, by their MAME set's name: the vintage programs but the first two.
 fn rom_programs() -> &'static [&'static str] {
     &preferences::VINTAGE[2..]
@@ -876,10 +873,8 @@ fn card_set(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
 /// MM IV with its HG 440 opening library module, MM V with its HG 550, if on the card
 /// (`engines/retro/hg440.zip`, `hg550.zip`).
 fn with_module(machine: Mephisto, model: Machine, sd: &std::path::Path) -> Mephisto {
-    let set = match model {
-        Machine::Mm4 => "hg440",
-        Machine::Mm5 => "hg550",
-        _ => return machine,
+    let Some(set) = model.module() else {
+        return machine;
     };
     if !sd.join("engines/retro").join(format!("{set}.zip")).exists() {
         return machine;
@@ -1083,7 +1078,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let level_override = sounds.or(match mode {
-        Mode::Snapshots(_) | Mode::LichessDemo(_) => Some(Level::Off),
+        Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => Some(Level::Off),
         _ => None,
     });
     let level = level_override.unwrap_or(sound_level(prefs.sound));
@@ -1104,7 +1099,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_default();
     // The board's renderer: headless at scale 1 into RGB565 for the scripted runs, whose snapshots
     // are then the board's pixels; in windows on the desktop otherwise.
-    let scripted = matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_));
+    let scripted = matches!(
+        mode,
+        Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_)
+    );
     if scripted {
         headless::Headless::install()?;
     } else if let Err(e) = slint::BackendSelector::new()
@@ -1121,12 +1119,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (board_tx, board_events) = mpsc::channel();
     let mut demo = None;
     let mut lichess_demo = None;
+    let mut vintage_demo = None;
     let eboard_window = match &mode {
         Mode::Serial(path) => {
             reader::spawn(Box::new(links::SerialLink::open(path)?), board_tx)?;
             None
         }
-        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) => {
+        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             reader::spawn(
                 Box::new(links::EmulatedLink::new(emulator.clone())),
@@ -1135,6 +1134,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Mode::Snapshots(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
                 demo = Some(demo::Demo::new(dir.clone(), emulator.clone()));
+            }
+            if let Mode::VintageDemo(dir) = &mode {
+                std::fs::create_dir_all(dir)?;
+                vintage_demo = Some(vintage_demo::VintageDemo::new(dir.clone()));
             }
             if let Mode::LichessDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -1355,8 +1358,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_new_game(on(Command::OpenNewGame));
     device.on_close_new_game(on(Command::CloseNewGame));
     device.on_weaker(on(Command::Weaker));
-    device.on_next_vintage(on(Command::NextVintage));
     device.on_stronger(on(Command::Stronger));
+    device.on_open_vintage_picker(on(Command::OpenVintagePicker));
+    device.on_close_vintage_picker(on(Command::CloseVintagePicker));
+    device.on_vintage_weaker(on(Command::VintageWeaker));
+    device.on_vintage_stronger(on(Command::VintageStronger));
+    {
+        let app = app.clone();
+        device.on_vintage_tab(move |i| {
+            let tabs = [VintageTab::Recent, VintageTab::Strength, VintageTab::Maker];
+            if let Some(&tab) = usize::try_from(i).ok().and_then(|i| tabs.get(i)) {
+                app.borrow_mut().command(Command::VintageTab(tab));
+            }
+        });
+    }
+    {
+        // A row of the picker's list, and its star, do what the view says.
+        let row = |star: bool| {
+            let app = app.clone();
+            move |i: i32| {
+                let command = match &app.borrow().shown {
+                    Some(View::Vintage(v)) => usize::try_from(i)
+                        .ok()
+                        .and_then(|i| v.items.get(i))
+                        .and_then(|item| match item {
+                            VintageItem::Row(row) if !star => Some(row.command),
+                            VintageItem::Row(VintageRow {
+                                side: RowSide::Star { command, .. },
+                                ..
+                            }) => Some(*command),
+                            _ => None,
+                        }),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    app.borrow_mut().command(command);
+                }
+            }
+        };
+        device.on_vintage_row(row(false));
+        device.on_vintage_side(row(true));
+    }
     device.on_open_clock(on(Command::OpenClock));
     device.on_close_clock(on(Command::CloseClock));
     {
@@ -1607,6 +1649,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let _ = slint::quit_event_loop();
             }
+            if let Some(script) = vintage_demo.as_mut()
+                && !script.advance(app.now(), &device)
+            {
+                let _ = slint::quit_event_loop();
+            }
         });
     }
 
@@ -1626,4 +1673,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .spawn()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every program offered on a ROM is played by a machine of `femtochess_retro`.
+    #[test]
+    fn every_rom_program_is_played_by_a_machine() {
+        for set in rom_programs() {
+            assert!(femtochess_retro::machines::plays(set), "{set}");
+        }
+    }
 }

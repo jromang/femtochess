@@ -1,4 +1,4 @@
-//! The Par Excellence with the user's ROM: `$FEMTOCHESS_ROMS`, else the simulator's card
+//! The Excellence family with the user's ROMs: `$FEMTOCHESS_ROMS`, else the simulator's card
 //! (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so and pass.
 
 use femtochess_retro::fidelity::{Fidelity, Model};
@@ -145,7 +145,11 @@ fn every_model_plays() {
             continue;
         };
         let start = std::time::Instant::now();
-        let quickest = if model == Model::Excellence { 1 } else { 6 };
+        let quickest = match model {
+            Model::Excellence => 1,
+            Model::ExcellenceEp12 | Model::ExcellenceEp12a => 2,
+            _ => 6,
+        };
         let (_, moves) = game(&mut Fidelity::new(model, &set, quickest), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
         let (_, moves) = game(&mut Fidelity::new(model, &set, quickest), true, 8);

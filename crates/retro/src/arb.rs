@@ -19,9 +19,8 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, M6502, W65c02s};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -32,10 +31,19 @@ pub enum Model {
     Sargon25,
     Sargon35,
     Sargon40,
+    /// AVE's Grand Master Series modules: Sargon 3.0 and 4.0.
+    Gms3,
+    Gms4,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Sargon25, Model::Sargon35, Model::Sargon40];
+    pub const ALL: [Model; 5] = [
+        Model::Sargon25,
+        Model::Sargon35,
+        Model::Sargon40,
+        Model::Gms3,
+        Model::Gms4,
+    ];
 
     /// The MAME set: the module's software, or the ARB V2's.
     pub fn set(self) -> &'static str {
@@ -43,6 +51,8 @@ impl Model {
             Model::Sargon25 => "sargon25",
             Model::Sargon35 => "sargon35",
             Model::Sargon40 => "arbv2",
+            Model::Gms3 => "gms30",
+            Model::Gms4 => "gms40",
         }
     }
 
@@ -51,6 +61,8 @@ impl Model {
             Model::Sargon25 => "Sargon 2.5 1980",
             Model::Sargon35 => "Sargon 3.5 1983",
             Model::Sargon40 => "Sargon 4.0",
+            Model::Gms3 => "Sargon 3.0 GMS 1981",
+            Model::Gms4 => "Sargon 4.0 GMS 1984",
         }
     }
 
@@ -89,8 +101,14 @@ impl Model {
                 put(0x5000, &set[0x1000..0x2000]);
                 put(0x7000, &set[0x1000..0x2000]);
             }
-            Model::Sargon35 => put(0x5000, set),
-            Model::Sargon25 => {}
+            Model::Sargon35 | Model::Gms3 => put(0x5000, set),
+            // 4 KB twice ($2000, $3000), then 8 KB and 8 KB.
+            Model::Gms4 if set.len() >= 0x5000 => {
+                put(0x2000, &set[..0x1000]);
+                put(0x3000, &set[..0x1000]);
+                put(0x4000, &set[0x1000..0x5000]);
+            }
+            Model::Sargon25 | Model::Gms4 => {}
         }
         let mut image = module.clone();
         image.extend(module);
@@ -99,12 +117,18 @@ impl Model {
 
     /// Its module brings 2 KB of RAM more (`$0800`).
     fn more_ram(self) -> bool {
-        self == Model::Sargon35
+        matches!(self, Model::Sargon35 | Model::Gms4)
     }
 
-    /// The levels it offers: 0 to 6 (Sargon 2.5 and 3.5), 0 to 8 (Sargon 4.0).
+    /// Played as Ronco's interface for GMS 4.0 plays it (Sargon 4.0 too): started with
+    /// Options, d8 and Clear, its level shown on the status LEDs, its announcements cleared.
+    fn gms(self) -> bool {
+        matches!(self, Model::Sargon40 | Model::Gms4)
+    }
+
+    /// The levels it offers: 0 to 6, or 0 to 8 played as GMS 4.0.
     pub fn top_level(self) -> u8 {
-        if self.v2() { 8 } else { 6 }
+        if self.gms() { 8 } else { 6 }
     }
 }
 
@@ -403,7 +427,7 @@ impl Io {
 }
 
 impl Bus for Io {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         if let Some(reg) = Io::via_register(address) {
             let input = self.input_a();
             return self.via.read(reg, input);
@@ -414,7 +438,7 @@ impl Bus for Io {
         self.rom.get(usize::from(address)).copied().unwrap_or(0)
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         if let Some(reg) = Io::via_register(address) {
             let (a, b) = self.via.write(reg, value);
             if a || b {
@@ -426,43 +450,53 @@ impl Bus for Io {
             self.ram[i] = value;
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io {
+    fn irq(&mut self) -> bool {
         self.via.irq()
     }
 }
 
-/// The CPU: the ARB's NMOS 6502, or the ARB V2's W65C02S.
-#[derive(Clone)]
-enum Core {
-    Nmos(CPU<Io, Nmos6502>),
-    Wdc(CPU<Io, Mos65C02<true, true>>),
+/// The CPU, of the model's kind.
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Wdc(Cpu<W65c02s>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Nmos($cpu) => $body,
-            Core::Wdc($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Nmos($cpu) => $body,
+            Kind::Wdc($cpu) => $body,
         }
     };
 }
 
+/// The CPU and its bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Kind,
+    io: Io,
+}
+
 impl Core {
     fn io(&mut self) -> &mut Io {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
+    /// One instruction; `false` if the CPU stopped for good.
     fn step(&mut self) -> bool {
-        with_cpu!(self, cpu => cpu.single_step())
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => {
+            m6502::step(cpu, io);
+            !m6502::halted(cpu)
+        })
     }
 }
 
@@ -546,12 +580,16 @@ impl Machine {
             since: 0,
             on: vec![0; 9 * 12],
         };
-        let mut cpu = if model.v2() {
-            Core::Wdc(CPU::new(io, Mos65C02::<true, true>))
-        } else {
-            Core::Nmos(CPU::new(io, Nmos6502))
+        let mut cpu = Core {
+            cpu: if model.v2() {
+                Kind::Wdc(Cpu::new())
+            } else {
+                Kind::Nmos(Cpu::new())
+            },
+            io,
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        let io = &mut cpu.io;
+        with_cpu!(&mut cpu.cpu, c => c.reset(io));
         Machine {
             model,
             cpu,
@@ -665,7 +703,7 @@ impl SensorBoard for Machine {
             _ => None,
         };
         match piece {
-            Some(key) if self.model.v2() => Machine::press(self, key, seconds, stop),
+            Some(key) if self.model.gms() => Machine::press(self, key, seconds, stop),
             _ => Machine::run(self, seconds, stop),
         }
     }
@@ -697,6 +735,12 @@ impl SensorBoard for Machine {
         }
     }
 
+    /// GMS 4.0 flashes its move's square once a second (on half the time): a look lasts a
+    /// whole flash.
+    fn look(&self) -> f64 {
+        if self.model == Model::Gms4 { 1.0 } else { LOOK }
+    }
+
     /// No display: its promotion is read on its status LEDs instead, in `shown_move`.
     fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
         None
@@ -710,7 +754,7 @@ impl SensorBoard for Machine {
         // Sargon 4.0 announces a mate or a draw with both long diagonals lit, and waits for
         // Clear (Ronco's interface).
         let diagonals = Bitboard(0x8142_2418_1824_4281);
-        if self.model.v2() && lit & diagonals == diagonals {
+        if self.model.gms() && lit & diagonals == diagonals {
             Machine::press(self, Key::White, LOOK * 2.0, &|| false).ok()?;
             return None;
         }
@@ -738,7 +782,7 @@ impl Hands for Machine {
     /// LED shows it (Ronco's interfaces).
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(Key::ChangeColor, FINGER, stop)?;
-        if self.model.v2() {
+        if self.model.gms() {
             return Ok(());
         }
         self.leds();
@@ -751,8 +795,13 @@ impl Hands for Machine {
         self.press(key, FINGER, stop)
     }
 
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        sensors::answer(self, position, stop)
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        sensors::answer(self, position, longest, stop)
     }
 }
 
@@ -785,7 +834,7 @@ fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Ma
     let mut m = fresh.clone();
     m.run(1.0, stop)?;
     m.press(Key::NewGame, FINGER, stop)?;
-    if !m.model.v2() {
+    if !m.model.gms() {
         m.run(1.0, stop)?;
         if level != 1 {
             m.press(Key::ChangeLevel, FINGER, stop)?;
@@ -838,9 +887,26 @@ impl Sargon {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level);
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -869,7 +935,8 @@ impl Engine for Sargon {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

@@ -2,12 +2,14 @@
 
 use std::rc::Rc;
 
-use femtochess_ui_model::{BoardView, ClockTile, Mark, Qr, View};
+use femtochess_ui_model::{
+    BoardView, ClockTile, Mark, Qr, RowSide, View, VintageItem, VintageRow, VintageScreen,
+};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
     AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine,
-    LichessRowData, RowData, SquareData, TileData,
+    LichessRowData, RowData, SquareData, TileData, VintageItemData,
 };
 
 pub fn show(d: &DeviceWindow, view: &View) {
@@ -41,7 +43,13 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_elo_fraction(n.elo_fraction);
             d.set_ng_program(n.program.as_str().into());
             d.set_ng_program_detail(n.program_detail.as_str().into());
+            d.set_ng_vintage(n.machine.is_some());
+            if let Some(machine) = &n.machine {
+                d.set_ng_machine(vintage_row(machine));
+            }
             d.set_ng_program_level(n.program_level.as_str().into());
+            d.set_ng_program_pace(n.program_pace.as_str().into());
+            d.set_ng_program_note(n.program_note.as_str().into());
             d.set_ng_program_missing(n.program_missing);
             d.set_ng_can_start(n.can_start);
             d.set_ng_colors(choices(&n.colors));
@@ -49,6 +57,31 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_time(n.time_control.as_str().into());
             d.set_ng_start(n.start.as_str().into());
         }
+        View::Vintage(v) => match v.screen {
+            VintageScreen::Tabs => {
+                d.set_screen(18);
+                d.set_vp_title(v.title.as_str().into());
+                d.set_vp_status(v.status.as_str().into());
+                d.set_vp_tabs(choices(&v.tabs));
+                d.set_vp_near(v.near.as_str().into());
+                d.set_vp_elo(v.elo.as_str().into());
+                d.set_vp_elo_unit(v.elo_unit.as_str().into());
+                d.set_vp_items(vintage_items(&v.items));
+                let tab = v.tabs.iter().find(|t| t.selected).map(|t| t.label.as_str());
+                d.set_vp_list(format!("{} {}", tab.unwrap_or_default(), v.elo).into());
+            }
+            VintageScreen::Maker => {
+                d.set_screen(19);
+                d.set_vm_title(v.title.as_str().into());
+                d.set_vm_status(v.status.as_str().into());
+                d.set_vm_items(vintage_items(&v.items));
+            }
+            VintageScreen::Versions => {
+                d.set_screen(20);
+                d.set_vv_title(v.title.as_str().into());
+                d.set_vv_items(vintage_items(&v.items));
+            }
+        },
         View::PhoneApp(v) => {
             d.set_screen(6);
             d.set_ph_title(v.title.as_str().into());
@@ -260,6 +293,50 @@ fn tile(t: &femtochess_ui_model::Tile) -> TileData {
 
 fn tiles(list: &[femtochess_ui_model::Tile]) -> ModelRc<TileData> {
     let data: Vec<TileData> = list.iter().map(tile).collect();
+    ModelRc::from(Rc::new(VecModel::from(data)))
+}
+
+/// A machine of the vintage picker, or New game's card.
+fn vintage_row(row: &VintageRow) -> VintageItemData {
+    let (side, count) = match row.side {
+        RowSide::None => (0, 0),
+        RowSide::Star { on: false, .. } => (1, 0),
+        RowSide::Star { on: true, .. } => (2, 0),
+        RowSide::Chosen => (3, 0),
+        RowSide::Versions(n) => (4, n),
+        RowSide::More => (5, 0),
+    };
+    VintageItemData {
+        kind: 0,
+        name: row.name.as_str().into(),
+        detail: row.detail.as_str().into(),
+        elo: row.elo.as_str().into(),
+        side,
+        count: if count > 0 {
+            count.to_string().into()
+        } else {
+            SharedString::new()
+        },
+        selected: row.selected,
+        missing: row.missing,
+    }
+}
+
+/// The picker's list: its machines, headings and paragraphs.
+fn vintage_items(items: &[VintageItem]) -> ModelRc<VintageItemData> {
+    let text = |kind, text: &str| VintageItemData {
+        kind,
+        name: text.into(),
+        ..VintageItemData::default()
+    };
+    let data: Vec<VintageItemData> = items
+        .iter()
+        .map(|item| match item {
+            VintageItem::Row(row) => vintage_row(row),
+            VintageItem::Heading(heading) => text(1, heading),
+            VintageItem::Note(note) => text(2, note),
+        })
+        .collect();
     ModelRc::from(Rc::new(VecModel::from(data)))
 }
 

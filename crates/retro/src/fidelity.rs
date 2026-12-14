@@ -1,5 +1,6 @@
 //! Fidelity's Excellence family, Dan and Kathe Spracklen's programs on a 65C02: The Excellence
-//! (1985, and its 1987 program) and The Par Excellence (1986). The hardware follows MAME's
+//! (1985, and its 1987 program, also in the Excel Display and the Voice Excellence) and The Par
+//! Excellence (1986). The hardware follows MAME's
 //! driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
 //! yoyo_chessboard); the models differ in their CPU, clock and memory ([`Model`]):
 //!
@@ -18,9 +19,8 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::Mos65C02;
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, G65sc02, R65c02};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -30,20 +30,49 @@ pub use crate::follow::Halt;
 pub enum Model {
     /// The Excellence (model 6080), 1985.
     Excellence,
+    /// The Excellence (model EP12): its first program, on the G65SC102 at 3 MHz.
+    ExcellenceEp12a,
+    /// The Excellence (model EP12) on an R65C02 at 4 MHz.
+    ExcellenceEp12,
     /// The Excellence (model 6080B), its 1987 program.
     Excellence87,
+    /// The Excel Display (model 6093): the 1987 program, a display of four digits more.
+    ExcelDisplay,
+    /// The Voice Excellence (model 6092): the 1987 program and a speech board.
+    VoiceExcellence,
     ParExcellence,
+    /// The Par Excellence's other known ROM.
+    ParExcellence2,
+    /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
+    /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
+    GranitS,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Excellence, Model::Excellence87, Model::ParExcellence];
+    pub const ALL: [Model; 9] = [
+        Model::ExcellenceEp12a,
+        Model::ExcellenceEp12,
+        Model::Excellence,
+        Model::Excellence87,
+        Model::ExcelDisplay,
+        Model::VoiceExcellence,
+        Model::ParExcellence,
+        Model::ParExcellence2,
+        Model::GranitS,
+    ];
 
     /// The MAME set, the name on the card (`fexcelp.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Excellence => "fexcela",
+            Model::ExcellenceEp12a => "fexcel12a",
+            Model::ExcellenceEp12 => "fexcel12",
             Model::Excellence87 => "fexcel",
+            Model::ExcelDisplay => "fexceld",
+            Model::VoiceExcellence => "fexcelv",
             Model::ParExcellence => "fexcelp",
+            Model::ParExcellence2 => "fexcelpa",
+            Model::GranitS => "granits",
         }
     }
 
@@ -51,8 +80,14 @@ impl Model {
     pub fn name(self) -> &'static str {
         match self {
             Model::Excellence => "Excellence 1985",
+            Model::ExcellenceEp12a => "Excellence EP12a 1985",
+            Model::ExcellenceEp12 => "Excellence EP12 1985",
             Model::Excellence87 => "Excellence 1987",
+            Model::ExcelDisplay => "Excel Display 1987",
+            Model::VoiceExcellence => "Voice Excellence 1987",
             Model::ParExcellence => "Par Excellence 1986",
+            Model::ParExcellence2 => "Par Excellence (set 2) 1986",
+            Model::GranitS => "Granit S 1986",
         }
     }
 
@@ -63,26 +98,38 @@ impl Model {
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         match self {
-            Model::ParExcellence => 5_000_000,
+            Model::ParExcellence | Model::ParExcellence2 => 5_000_000,
+            Model::GranitS => 8_000_000,
+            Model::ExcellenceEp12 => 4_000_000,
             _ => 3_000_000,
         }
     }
 
+    /// A Rockwell R65C02 (else GTE's G65SC102).
+    fn rockwell(self) -> bool {
+        matches!(
+            self,
+            Model::ParExcellence | Model::ParExcellence2 | Model::GranitS | Model::ExcellenceEp12
+        )
+    }
+
+    /// The 1985 boards: 2 KB of RAM, a 16 KB ROM at `$C000`.
+    fn small(self) -> bool {
+        matches!(
+            self,
+            Model::Excellence | Model::ExcellenceEp12a | Model::ExcellenceEp12
+        )
+    }
+
     /// The RAM's addresses' mask (mirrored up to `$3FFF`): 2 or 8 KB.
     fn ram_mask(self) -> u16 {
-        match self {
-            Model::Excellence => 0x07ff,
-            _ => 0x1fff,
-        }
+        if self.small() { 0x07ff } else { 0x1fff }
     }
 
     /// The 32 KB from `$8000`, its ROM at the top (16 KB at `$C000`, or 32 KB).
     fn image(self, rom: &[u8]) -> Vec<u8> {
         let mut image = vec![0; 0x8000];
-        let at = match self {
-            Model::Excellence => 0x4000,
-            _ => 0,
-        };
+        let at = if self.small() { 0x4000 } else { 0 };
         let len = rom.len().min(image.len() - at);
         image[at..at + len].copy_from_slice(&rom[..len]);
         image
@@ -90,10 +137,7 @@ impl Model {
 
     /// The level it starts at (Ronco's interfaces).
     fn first_level(self) -> u8 {
-        match self {
-            Model::Excellence => 2,
-            _ => 6,
-        }
+        if self.small() { 2 } else { 6 }
     }
 
     /// Cycles between two IRQs: 600 a second.
@@ -151,6 +195,11 @@ impl Key {
 struct Io {
     ram: [u8; 0x2000],
     ram_mask: u16,
+    /// The Granit S's board lines, inverted.
+    board_invert: u8,
+    /// The Voice Excellence's speech board, read on D6: its language switches (English) and
+    /// its speech chip, idle.
+    voice: bool,
     /// The 32 KB from `$8000`.
     rom: Arc<[u8]>,
     /// The 74259 latch.
@@ -175,8 +224,9 @@ impl Io {
     }
 
     /// The latch read a bit at a time: bit 7 low for a pressed square of the selected file at
-    /// rank `offset`, or a held key; bit 6 high (no speech board).
-    fn read(&self, offset: u8) -> u8 {
+    /// rank `offset`, or a held key; bit 6 high (no speech board; on the Voice Excellence, the
+    /// speech chip idle at `offset` 7, its other lines low).
+    fn read_port(&self, offset: u8) -> u8 {
         let line = self.line();
         // Latch bit 7 low with line 0 reads the battery: normal.
         let d7 = if line == 0 && self.select & 0x80 == 0 {
@@ -185,18 +235,22 @@ impl Io {
             0x80
         };
         let data = match line {
-            0..=7 => self.pressed.map_or(0, |square| {
-                if u32::from(square.file()) == u32::from(line) {
-                    1 << u32::from(square.rank())
-                } else {
-                    0
-                }
-            }),
+            0..=7 => {
+                let pressed = self.pressed.map_or(0, |square| {
+                    if u32::from(square.file()) == u32::from(line) {
+                        1 << u32::from(square.rank())
+                    } else {
+                        0
+                    }
+                });
+                pressed ^ self.board_invert
+            }
             8 => self.keys,
             _ => 0,
         };
         let bit7 = if (data >> offset) & 1 != 0 { 0 } else { d7 };
-        bit7 | 0x40 | 0x3f
+        let d6 = if self.voice && offset != 7 { 0 } else { 0x40 };
+        bit7 | d6 | 0x3f
     }
 
     /// Adds the time since the last change to the LEDs that were on.
@@ -216,10 +270,10 @@ impl Io {
 }
 
 impl Bus for Io {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         match address {
             0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)],
-            0x4000..=0x7fff => self.read((address & 7) as u8),
+            0x4000..=0x7fff => self.read_port((address & 7) as u8),
             _ => self
                 .rom
                 .get(usize::from(address - 0x8000))
@@ -228,7 +282,7 @@ impl Bus for Io {
         }
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)] = value,
             0x4000..=0x7fff => {
@@ -243,12 +297,10 @@ impl Bus for Io {
             _ => {}
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io {
+    fn irq(&mut self) -> bool {
         self.irq
     }
 }
@@ -296,33 +348,45 @@ impl Leds {
 }
 
 /// The CPU, of the model's kind.
-#[derive(Clone)]
-enum Core {
+#[derive(Clone, Debug)]
+enum Kind {
     /// GTE's G65SC102: a CMOS 65C02 without Rockwell's bit instructions.
-    Cmos(CPU<Io, Mos65C02<false, false>>),
-    Rockwell(CPU<Io, Mos65C02<true, false>>),
+    Cmos(Cpu<G65sc02>),
+    Rockwell(Cpu<R65c02>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Cmos($cpu) => $body,
-            Core::Rockwell($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Cmos($cpu) => $body,
+            Kind::Rockwell($cpu) => $body,
         }
     };
 }
 
+/// The CPU and its bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Kind,
+    io: Io,
+}
+
 impl Core {
     fn io(&mut self) -> &mut Io {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
+    /// One instruction; `false` if the CPU stopped for good.
     fn step(&mut self) -> bool {
-        with_cpu!(self, cpu => cpu.single_step())
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => {
+            m6502::step(cpu, io);
+            !m6502::halted(cpu)
+        })
     }
 }
 
@@ -353,6 +417,8 @@ impl Machine {
         let io = Io {
             ram: [0; 0x2000],
             ram_mask: model.ram_mask(),
+            board_invert: if model == Model::GranitS { 0xff } else { 0 },
+            voice: model == Model::VoiceExcellence,
             rom: Arc::from(model.image(rom)),
             select: 0,
             keys: 0,
@@ -362,11 +428,16 @@ impl Machine {
             since: 0,
             on: [0; 16],
         };
-        let mut cpu = match model {
-            Model::ParExcellence => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
-            _ => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
+        let mut cpu = Core {
+            cpu: if model.rockwell() {
+                Kind::Rockwell(Cpu::new())
+            } else {
+                Kind::Cmos(Cpu::new())
+            },
+            io,
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        let io = &mut cpu.io;
+        with_cpu!(&mut cpu.cpu, c => c.reset(io));
         Machine {
             model,
             cpu,
@@ -552,15 +623,25 @@ impl Hands for Machine {
         self.press(Key::Move, FINGER, stop)
     }
 
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        pressure::answer(self, position, stop)
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        pressure::answer(self, position, longest, stop)
     }
 }
 
-/// The machine switched on and set to `level`.
+/// The machine switched on and set to `level`; the Granit S's game begun with New Game first
+/// (Ronco's interface).
 fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
     m.run(1.0, stop)?;
+    if m.model == Model::GranitS {
+        m.press(Key::NewGame, 0.5, stop)?;
+        m.run(1.0, stop)?;
+    }
     m.set_level(level, stop)?;
     Ok(m)
 }
@@ -594,9 +675,26 @@ impl Fidelity {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level);
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -624,7 +722,8 @@ impl Engine for Fidelity {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

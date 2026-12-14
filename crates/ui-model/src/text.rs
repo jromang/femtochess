@@ -17,17 +17,7 @@ pub const GAIA: (&str, &str) = (
 pub const VINTAGE: &str = "Vintage";
 /// A vintage program's level: "Level 3 · 20 s a move".
 pub fn vintage_level(n: u8, pace: femtochess_core::preferences::Pace) -> String {
-    use femtochess_core::preferences::Pace;
-    let pace = match pace {
-        Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
-        Pace::Move(s) => format!("{} min a move", s / 60),
-        Pace::Game(m) => format!("{m} min a game"),
-        Pace::Moves(moves, minutes) if minutes % 60 == 0 => {
-            format!("{moves} moves in {} h", minutes / 60)
-        }
-        Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
-    };
-    format!("Level {n} · {pace}")
+    format!("{} · {}", level_number(n), vintage_pace(pace))
 }
 
 /// The vintage opponent's programs, by their name in the preferences: what the New game screen
@@ -41,6 +31,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
         "sargon25" => (
             "Sargon 2.5 1980",
             "Dan and Kathe Spracklen's Sargon on AVE's Auto Response Board, from your ROM",
+        ),
+        "gms30" => (
+            "Sargon 3.0 GMS 1981",
+            "The Spracklens' Sargon 3.0, AVE's Grand Master Series module for the Auto Response Board, from your ROM",
+        ),
+        "gms40" => (
+            "Sargon 4.0 GMS 1984",
+            "The Spracklens' Sargon 4.0, AVE's Grand Master Series module for the Auto Response Board, from your ROM",
         ),
         "sargon35" => (
             "Sargon 3.5 1983",
@@ -82,6 +80,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Super Constellation 1984",
             "David Kittinger's tactical program for Novag's pressure board, from your ROM",
         ),
+        "fexcel12a" => (
+            "Excellence EP12 1985",
+            "The Excellence's first program, model EP12, from your ROM",
+        ),
+        "fexcel12" => (
+            "Excellence EP12 4 MHz 1985",
+            "Model EP12's other program, on a 4 MHz 65C02, from your ROM",
+        ),
         "fexcela" => (
             "Excellence 1985",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
@@ -94,6 +100,10 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Par Excellence 1986",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
         ),
+        "granits" => (
+            "Granit S 1986",
+            "Peter Reckwitz's Par Excellence on an 8 MHz 65C02, by Remote Control Systems, from your ROM",
+        ),
         "glasgow" => (
             "Glasgow 1984",
             "Thomas Nitsche and Elmar Henne's world microcomputer champion of 1984, a 68000 Mephisto, from your ROM",
@@ -102,21 +112,1317 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Amsterdam 1985",
             "Richard Lang's world microcomputer champion of 1985, a 68000 Mephisto, from your ROM",
         ),
+        "amsterdg" => (
+            "Amsterdam (Glasgow) 1985",
+            "Richard Lang's Amsterdam on the Glasgow's board, from your ROM",
+        ),
         "dallas16" => (
             "Dallas 1986",
             "Richard Lang's world microcomputer champion of 1986, a 68000 Mephisto, from your ROM",
+        ),
+        "dallas16g" => (
+            "Dallas (Glasgow) 1986",
+            "Richard Lang's Dallas on the Glasgow's board, from your ROM",
         ),
         "roma16" => (
             "Roma 1987",
             "Richard Lang's world microcomputer champion of 1987, a 68000 Mephisto, from your ROM",
         ),
+        "roma16g" => (
+            "Roma (Glasgow) 1987",
+            "Richard Lang's Roma on the Glasgow's board, from your ROM",
+        ),
         "dallas32" => (
             "Dallas 68020 1986",
             "Richard Lang's Dallas on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
         ),
+        "dallas32a" => (
+            "Dallas 68020 (2) 1986",
+            "Another version of Richard Lang's Dallas 68020, from your ROM",
+        ),
         "roma32" => (
             "Roma 68020 1987",
             "Richard Lang's Roma on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
+        ),
+        "const36a" => (
+            "Constellation 3.6 1986",
+            "David Kittinger's Quattro program for the Novag Constellation 3.6 MHz, from your ROM",
+        ),
+        "cexpert" => (
+            "Constellation Expert 1985",
+            "David Kittinger's program for the Novag Constellation Expert, from your ROM",
+        ),
+        "cfortea" => (
+            "Constellation Forte A 1986",
+            "David Kittinger's program for the Novag Constellation Forte, version A, from your ROM",
+        ),
+        "cfortea1" => (
+            "Constellation Forte A2 1986",
+            "David Kittinger's program for the Novag Constellation Forte, version A (second set), from your ROM",
+        ),
+        "cforteb" => (
+            "Constellation Forte B 1987",
+            "David Kittinger's program for the Novag Constellation Forte, version B, from your ROM",
+        ),
+        "cforteb1" => (
+            "Constellation Forte B2 1987",
+            "David Kittinger's program for the Novag Constellation Forte, version B (second set), from your ROM",
+        ),
+        "sexperta" => (
+            "Super Expert A 1988",
+            "David Kittinger's program for the Novag Super Expert, version A, from your ROM",
+        ),
+        "sexperta1" => (
+            "Super Expert A2 1987",
+            "David Kittinger's program for the Novag Super Expert, version A (second set), from your ROM",
+        ),
+        "sexperta2" => (
+            "Super Expert A3 1987",
+            "David Kittinger's program for the Novag Super Expert, version A (third set), from your ROM",
+        ),
+        "sexpertb" => (
+            "Super Expert B 1988",
+            "David Kittinger's program for the Novag Super Expert, version B, from your ROM",
+        ),
+        "sexpertc" => (
+            "Super Expert C 3.6 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 3.6, from your ROM",
+        ),
+        "sexpertc1" => (
+            "Super Expert C 3.0 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 3.0, from your ROM",
+        ),
+        "sexpertc2" => (
+            "Super Expert C 1.2 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 1.2, from your ROM",
+        ),
+        "sfortea" => (
+            "Super Forte A 1987",
+            "David Kittinger's program for the Novag Super Forte, version A, from your ROM",
+        ),
+        "sfortea1" => (
+            "Super Forte A2 1987",
+            "David Kittinger's program for the Novag Super Forte, version A (second set), from your ROM",
+        ),
+        "sfortea2" => (
+            "Super Forte A3 1987",
+            "David Kittinger's program for the Novag Super Forte, version A (third set), from your ROM",
+        ),
+        "sforteb" => (
+            "Super Forte B 1988",
+            "David Kittinger's program for the Novag Super Forte, version B, from your ROM",
+        ),
+        "sfortec" => (
+            "Super Forte C 3.6 1990",
+            "David Kittinger's program for the Novag Super Forte, version C 3.6, from your ROM",
+        ),
+        "sfortec1" => (
+            "Super Forte C 1.2 1990",
+            "David Kittinger's program for the Novag Super Forte, version C 1.2, from your ROM",
+        ),
+        "sgalaxyb" => (
+            "Galaxy 1.03 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy (version 1.03), from your ROM",
+        ),
+        "sgalaxya" => (
+            "Galaxy 2.00 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy (version 2.00), from your ROM",
+        ),
+        "sgalaxy" => (
+            "Galaxy 2.03 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy, from your ROM",
+        ),
+        "sdtora" => (
+            "Dominator 2.04 1989",
+            "Frans Morsch's program for the CXG Sphinx Dominator (version 2.04), from your ROM",
+        ),
+        "sdtor" => (
+            "Dominator 2.05 1989",
+            "Frans Morsch's program for the CXG Sphinx Dominator, from your ROM",
+        ),
+        "scmder" => (
+            "Commander 2.00 1989",
+            "Frans Morsch's program for the CXG Sphinx Commander, from your ROM",
+        ),
+        "y532xl" => (
+            "532 XL 1989",
+            "Ulf Rathsman's program for the Yeno 532 XL, from your ROM",
+        ),
+        "mondial" => (
+            "Mondial 1985",
+            "Frans Morsch's Nona for the Mephisto Mondial, from your ROM",
+        ),
+        "bup" => (
+            "B&P 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupa" => (
+            "B&P (set 2) 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupb" => (
+            "B&P (set 3) 1985",
+            "Ulf Rathsman's blitz and problem module for the Mephisto modular boards, from your ROM",
+        ),
+        "bupp" => (
+            "B&P (prototype) 1985",
+            "Ulf Rathsman's B&P prototype at 2 MHz, from your ROM",
+        ),
+        "mm2" => (
+            "MM II 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v4.00), from your ROM",
+        ),
+        "mm2a" => (
+            "MM II v3.00 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v3.00), from your ROM",
+        ),
+        "mm2b" => (
+            "MM II v2.00 1985",
+            "Ulf Rathsman's program for the Mephisto MM II (v2.00), from your ROM",
+        ),
+        "mm2c" => (
+            "MM II (set 4) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2d" => (
+            "MM II (set 5) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2e" => (
+            "MM II (set 6) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2f" => (
+            "MM II (set 7) 1985",
+            "Ulf Rathsman's program for the Mephisto MM II, an earlier set, from your ROM",
+        ),
+        "mm2nona" => (
+            "Nona (MM II) 1985",
+            "Frans Morsch's Nona on the Mephisto MM II's board, Dutch champion of 1985, from your ROM",
+        ),
+        "smondial" => (
+            "Super Mondial 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial, from your ROM",
+        ),
+        "smondialab" => (
+            "Super Mondial (AB) 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial (AB), from your ROM",
+        ),
+        "smondialb" => (
+            "Super Mondial (B) 1986",
+            "Frans Morsch's program for the Mephisto Super Mondial (B), from your ROM",
+        ),
+        "rebel5a" => (
+            "Rebel 5.0 (set 2) 1986",
+            "Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM",
+        ),
+        "rebel5b" => (
+            "Rebel 5.0 (set 3) 1986",
+            "Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM",
+        ),
+        "mm4a" => (
+            "MM IV v7.00 1987",
+            "Ed Schröder's program for the Mephisto MM IV (v7.00), from your ROM",
+        ),
+        "mm4b" => (
+            "MM IV v6.00 1987",
+            "Ed Schröder's program for the Mephisto MM IV (v6.00), from your ROM",
+        ),
+        "mm4tk" => (
+            "MM IV TurboKit 1987",
+            "Ed Schröder's MM IV program, hacked for the 18 MHz TurboKit, from your ROM",
+        ),
+        "montec" => (
+            "Monte Carlo 1987",
+            "Frans Morsch's program for the Mephisto Monte Carlo, from your ROM",
+        ),
+        "monteca" => (
+            "Monte Carlo (MC2) 1987",
+            "Frans Morsch's program for the Mephisto Monte Carlo (MC2), from your ROM",
+        ),
+        "mondial2" => (
+            "Mondial II 1987",
+            "Frans Morsch's program for the Mephisto Mondial II, from your ROM",
+        ),
+        "mega4" => (
+            "Mega IV 1988",
+            "Ed Schröder's program for the Mephisto Mega IV, from your ROM",
+        ),
+        "mega4a" => (
+            "Mega IV (set 2) 1988",
+            "Ed Schröder's program for the Mephisto Mega IV, another set, from your ROM",
+        ),
+        "smondial2" => (
+            "Super Mondial II 1989",
+            "Ed Schröder's program for the Mephisto Super Mondial II, from your ROM",
+        ),
+        "academy" => (
+            "Academy 1989",
+            "Ed Schröder's program for the Mephisto Academy, from your ROM",
+        ),
+        "academyg" => (
+            "Academy (German) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academyga" => (
+            "Academy (German, set 2) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academygb" => (
+            "Academy (German, set 3) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in German, from your ROM",
+        ),
+        "academyd" => (
+            "Academy (Dutch) 1989",
+            "Ed Schröder's program for the Mephisto Academy, in Dutch, from your ROM",
+        ),
+        "academytt" => (
+            "Academy T+T 1989",
+            "Ed Schröder's Polgar program on the Mephisto Academy (prototype), from your ROM",
+        ),
+        "mm4rebel" => (
+            "Rebel (MM IV) 1989",
+            "Ed Schröder's Polgar program on a Mephisto MM IV module, world champion of 1989, from your ROM",
+        ),
+        "montec4" => (
+            "Monte Carlo IV 1989",
+            "Ed Schröder's program for the Mephisto Monte Carlo IV, from your ROM",
+        ),
+        "polgara" => (
+            "Polgar v1.10 1989",
+            "Ed Schröder's program for the Mephisto Polgar (v1.10), from your ROM",
+        ),
+        "polgar" => (
+            "Polgar 1990",
+            "Ed Schröder's program for the Mephisto Polgar, from your ROM",
+        ),
+        "polgar10" => (
+            "Polgar 10 MHz 1990",
+            "Ed Schröder's program for the Mephisto Polgar 10 MHz, from your ROM",
+        ),
+        "polgar101" => (
+            "Polgar 10 MHz v10.1 1990",
+            "Ed Schröder's program for the Mephisto Polgar 10 MHz (v10.1), from your ROM",
+        ),
+        "montec4le" => (
+            "Monte Carlo IV LE 1990",
+            "Ed Schröder's program for the Mephisto Monte Carlo IV Limited Edition, from your ROM",
+        ),
+        "mm5a" => (
+            "MM V v5.0 1990",
+            "Ed Schröder's program for the Mephisto MM V (v5.0), from your ROM",
+        ),
+        "milano" => (
+            "Milano 1991",
+            "Ed Schröder's program for the Mephisto Milano, from your ROM",
+        ),
+        "milanoa" => (
+            "Milano v1.01 1991",
+            "Ed Schröder's program for the Mephisto Milano (v1.01), from your ROM",
+        ),
+        "modena" => (
+            "Modena 1992",
+            "Frans Morsch's program for the Mephisto Modena, from your ROM",
+        ),
+        "modenaa" => (
+            "Modena (set 2) 1992",
+            "Frans Morsch's program for the Mephisto Modena, another set, from your ROM",
+        ),
+        "modenab" => (
+            "Modena (set 3) 1992",
+            "Frans Morsch's program for the Mephisto Modena, another set, from your ROM",
+        ),
+        "nshort" => (
+            "Nigel Short 1993",
+            "Ed Schröder's program for the Mephisto Nigel Short (Milano 2.00), from your ROM",
+        ),
+        "bup25" => (
+            "B&P 25.2 2025",
+            "Lars Hjorth's 2025 update of Ulf Rathsman's B&P module for the Mephisto modular boards, from your ROM",
+        ),
+        "mondl68k" => (
+            "Mondial 68000XL 1988",
+            "Richard Lang's Dallas program for the Mephisto Mondial 68000XL, from your ROM",
+        ),
+        "alm16" => (
+            "Almeria 16 Bit 1988",
+            "Richard Lang's program for the Mephisto Almeria 16 Bit module (v0.13), from your ROM",
+        ),
+        "roma2" => (
+            "Roma II 1989",
+            "Richard Lang's Roma program for the Mephisto Roma II module, from your ROM",
+        ),
+        "port16" => (
+            "Portorose 16 Bit 1989",
+            "Richard Lang's program for the Mephisto Portorose 16 Bit module, from your ROM",
+        ),
+        "port32" => (
+            "Portorose 32 Bit 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.04), from your ROM",
+        ),
+        "port32a" => (
+            "Portorose 32 Bit (v1.03) 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.03), from your ROM",
+        ),
+        "port32b" => (
+            "Portorose 32 Bit (v1.01) 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.01), from your ROM",
+        ),
+        "port32t" => (
+            "Portorose 68030 1989",
+            "Richard Lang's Portorose program on the Mephisto 68030 tournament machine (home version, 36 MHz), from your ROM",
+        ),
+        "lyon16" => (
+            "Lyon 16 Bit 1990",
+            "Richard Lang's program for the Mephisto Lyon 16 Bit module (v2.09), from your ROM",
+        ),
+        "lyon16a" => (
+            "Lyon 16 Bit (v2.07) 1990",
+            "Richard Lang's program for the Mephisto Lyon 16 Bit module (v2.07), from your ROM",
+        ),
+        "lyon32" => (
+            "Lyon 32 Bit 1990",
+            "Richard Lang's program for the Mephisto Lyon 32 Bit module, from your ROM",
+        ),
+        "lyon32t" => (
+            "Lyon 68030 1990",
+            "Richard Lang's Lyon program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "lyon32t8" => (
+            "TM Lyon 1990",
+            "Richard Lang's Lyon program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "van16" => (
+            "Vancouver 16 Bit 1991",
+            "Richard Lang's program for the Mephisto Vancouver 16 Bit module, from your ROM",
+        ),
+        "van32" => (
+            "Vancouver 32 Bit 1991",
+            "Richard Lang's program for the Mephisto Vancouver 32 Bit module, from your ROM",
+        ),
+        "van32t" => (
+            "Vancouver 68030 1991",
+            "Richard Lang's Vancouver program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "van32t8" => (
+            "TM Vancouver 1991",
+            "Richard Lang's Vancouver program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "berl32t8p" => (
+            "TM Berlin (prototype) 1991",
+            "Richard Lang's unreleased TM Berlin program for the Mephisto tournament machine, from your ROM",
+        ),
+        "berl16" => (
+            "Berlin 68000 1992",
+            "Richard Lang's program for the Mephisto Berlin 68000 (v0.03), from your ROM",
+        ),
+        "berl16a" => (
+            "Berlin 68000 (v0.02) 1992",
+            "Richard Lang's program for the Mephisto Berlin 68000 (v0.02), from your ROM",
+        ),
+        "gen32" => (
+            "Genius 68030 1993",
+            "Richard Lang's program for the Mephisto Genius 68030 module (v4.01), from your ROM",
+        ),
+        "gen32a" => (
+            "Genius 68030 (v4.00) 1993",
+            "Richard Lang's program for the Mephisto Genius 68030 module (v4.00), from your ROM",
+        ),
+        "montreal" => (
+            "Montreal 1993",
+            "Richard Lang's Roma program for the Mephisto Montreal 68000, from your ROM",
+        ),
+        "berlinp" => (
+            "Berlin Professional 1994",
+            "Richard Lang's program, the Genius's, for the Mephisto Berlin Professional 68020, from your ROM",
+        ),
+        "lond16" => (
+            "London 16 Bit 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto 16 Bit modules, from your ROM",
+        ),
+        "lond32" => (
+            "London 32 Bit 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto 32 Bit modules, from your ROM",
+        ),
+        "lond32t" => (
+            "London 68030 1996",
+            "Richard Lang's London program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "lond32t8" => (
+            "TM London 1996",
+            "Richard Lang's London program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "gen32l" => (
+            "Genius 68030 (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Genius 68030 module, from your ROM",
+        ),
+        "berl16l" => (
+            "Berlin 68000 (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Berlin 68000, from your ROM",
+        ),
+        "berlinpl" => (
+            "Berlin Professional (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Berlin Professional, from your ROM",
+        ),
+        "fex68k" => (
+            "Excel 68000 1987",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fex68ka" => (
+            "Excel 68000 (2) 1987",
+            "Another dump of the Spracklens' program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fex68kb" => (
+            "Excel 68000 (3) 1987",
+            "A third dump of the Spracklens' program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fdes2000d" => (
+            "Designer 2000 Display 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2000 Display, from your ROM",
+        ),
+        "fdes2100d" => (
+            "Designer 2100 Display 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2100 Display, with its opening book, from your ROM",
+        ),
+        "fdes2100da" => (
+            "Designer 2100 Display (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2100 Display, with another book ROM, from your ROM",
+        ),
+        "fex68km2" => (
+            "Excel Mach II 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach II, from your ROM",
+        ),
+        "fex68km2a" => (
+            "Excel Mach II (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach II, another dump, from your ROM",
+        ),
+        "fex68km3" => (
+            "Excel Mach III 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, from your ROM",
+        ),
+        "fex68km3a" => (
+            "Excel Mach III (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, another dump, from your ROM",
+        ),
+        "fex68km3b" => (
+            "Excel Mach III (3) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, a third dump, from your ROM",
+        ),
+        "feagv4" => (
+            "Elite Avant Garde 2265 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, from your ROM",
+        ),
+        "feagv4a" => (
+            "Elite Avant Garde 2265 (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, another dump, from your ROM",
+        ),
+        "feagv4b" => (
+            "Elite Avant Garde 2265 (3) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, a third dump, from your ROM",
+        ),
+        "feagv5" => (
+            "Elite Avant Garde V5 1989",
+            "The Spracklens' program on the Fidelity Elite Avant Garde V5's two 68000s, from your ROM",
+        ),
+        "feagv7" => (
+            "Elite Avant Garde 2325 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325 on a 68020, from your ROM",
+        ),
+        "feagv7a" => (
+            "Elite Avant Garde 2325 (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, another dump, from your ROM",
+        ),
+        "feagv7b" => (
+            "Elite Avant Garde 2325 (3) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, a third dump, from your ROM",
+        ),
+        "feagv7c" => (
+            "Elite Avant Garde 2325 (4) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, a fourth dump, from your ROM",
+        ),
+        "fdes2265" => (
+            "Designer Mach III 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach III Master 2265, from your ROM",
+        ),
+        "fdes2265a" => (
+            "Designer Mach III (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach III Master 2265, another dump, from your ROM",
+        ),
+        "fex68km4" => (
+            "Excel Mach IV 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68020 Mach IV Master 2325, from your ROM",
+        ),
+        "fex68km4a" => (
+            "Excel Mach IV (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68020 Mach IV Master 2325, another dump, from your ROM",
+        ),
+        "feagv10" => (
+            "Elite Avant Garde V10 1990",
+            "The Spracklens' program for the Fidelity Elite Avant Garde V10 on a 68040, from your ROM",
+        ),
+        "fdes2325" => (
+            "Designer Mach IV 1991",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach IV 68020 Master 2325, from your ROM",
+        ),
+        "premiere" => (
+            "Elite Premiere 1992",
+            "Richard Lang's Vancouver program for the Fidelity Elite Premiere, from your ROM",
+        ),
+        "feagv11" => (
+            "Elite Avant Garde V11 2001",
+            "Wilfried Bucke's 68060 Fidelity Elite Avant Garde, with the Spracklens' V10 program, from your ROM",
+        ),
+        "diablo68" => (
+            "Diablo 68000 1991",
+            "David Kittinger's program for the Novag Diablo 68000, from your ROM",
+        ),
+        "diablo68a" => (
+            "Diablo 68000 (2) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, another dump, from your ROM",
+        ),
+        "diablo68b" => (
+            "Diablo 68000 (3) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, a third dump, from your ROM",
+        ),
+        "diablo68c" => (
+            "Diablo 68000 (4) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, a fourth dump, from your ROM",
+        ),
+        "scorpio68" => (
+            "Scorpio 68000 1991",
+            "David Kittinger's program for the Novag Scorpio 68000, from your ROM",
+        ),
+        "sphinx40" => (
+            "Sphinx 40 1987",
+            "Mark Taylor's Cyrus 68K, with advice from David Levy, for the CXG Sphinx 40, from your ROM",
+        ),
+        "chmate" => (
+            "Chessmate 1978",
+            "Peter Jennings's MicroChess, improved, for the Commodore Chessmate, from your ROM",
+        ),
+        "prodigy" => (
+            "Destiny Prodigy 1982",
+            "Morphy, after Sargon 2.5, for the Applied Concepts Destiny Prodigy, from your ROM",
+        ),
+        "ssystem3" => (
+            "Super System III 1979",
+            "Mike Johnson's program (Philidor Software) for the SciSys Chess Champion Super System III, from your ROM",
+        ),
+        "ssystem4" => (
+            "Super System IV 1980",
+            "Mike Johnson's program (Philidor Software) for the SciSys Chess Champion Super System IV, from your ROM",
+        ),
+        "intchess" => (
+            "Intelligent Chess 1980",
+            "Intelligent Games' program for their Intelligent Chess, made by SciSys, from your ROM",
+        ),
+        "cncchess2" => (
+            "Computer Chess (Conic) 1980",
+            "The program of Conic's Computer Chess (model 7012), from your ROM",
+        ),
+        "schess" => (
+            "Sensor Chess 1981",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Sensor Chess, from your ROM",
+        ),
+        "ccmk5" => (
+            "Mark V 1981",
+            "David Broughton and Mark Taylor's program (Philidor Software) for the SciSys Chess Champion Mark V, from your ROM",
+        ),
+        "prschess" => (
+            "President Chess 1982",
+            "Julio Kaplan and Craig Barnes's program for the SciSys President Chess, from your ROM",
+        ),
+        "compan" => (
+            "Chess Companion 1982",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Chess Companion, from your ROM",
+        ),
+        "ccmk6" => (
+            "Mark VI/Philidor 1982",
+            "David Broughton and Mark Taylor's program (Philidor Software) for the SciSys Chess Champion Mark VI, from your ROM",
+        ),
+        "conc" => (
+            "Conchess 1982",
+            "Ulf Rathsman's program for the Conchess standard module, from your ROM",
+        ),
+        "conca" => (
+            "Conchess (2) 1982",
+            "Ulf Rathsman's program for the Conchess standard module, another dump, from your ROM",
+        ),
+        "sstar28k" => (
+            "Superstar 28K 1983",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Superstar 28K, from your ROM",
+        ),
+        "concgla" => (
+            "Princhess Glasgow 1984",
+            "Ulf Rathsman's Glasgow for the Conchess Princhess, from your ROM",
+        ),
+        "concglap" => (
+            "Plymate Glasgow Plus 1984",
+            "Ulf Rathsman's Glasgow Plus for the Conchess Plymate, from your ROM",
+        ),
+        "concglapa" => (
+            "Plymate Glasgow Plus (2) 1984",
+            "Ulf Rathsman's Glasgow Plus for the Conchess Plymate, another dump, from your ROM",
+        ),
+        "tstar432" => (
+            "Turbostar 432 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, from your ROM",
+        ),
+        "tstar432a" => (
+            "Turbostar 432 (2) 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, dumped from a Superstar 36K, from your ROM",
+        ),
+        "tstar432b" => (
+            "Turbostar 432 (3) 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, another dump, from your ROM",
+        ),
+        "concams" => (
+            "Plymate Amsterdam 1985",
+            "Ulf Rathsman's Amsterdam for the Conchess Plymate, from your ROM",
+        ),
+        "concams5" => (
+            "Plymate Amsterdam 5.5 MHz 1985",
+            "Ulf Rathsman's Amsterdam for the Conchess Plymate, its 5.5 MHz module, from your ROM",
+        ),
+        "stratos" => (
+            "Stratos 1987",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Stratos, from your ROM",
+        ),
+        "stratosa" => (
+            "Stratos (2) 1987",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Stratos, another revision, from your ROM",
+        ),
+        "tkinga" => (
+            "Turbo King 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version B), from your ROM",
+        ),
+        "tkingb" => (
+            "Turbo King (2) 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version B, another revision), from your ROM",
+        ),
+        "cc2150" => (
+            "Chess Champion 2150 1988",
+            "Julio Kaplan and Craig Barnes's program for the Chess Champion 2150, made by Saitek, from your ROM",
+        ),
+        "coronaa" => (
+            "Corona 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version C), from your ROM",
+        ),
+        "coronab" => (
+            "Corona (2) 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version C, another revision), from your ROM",
+        ),
+        "simultanoa" => (
+            "Simultano B 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Simultano (version B), from your ROM",
+        ),
+        "simultano" => (
+            "Simultano 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Simultano (version C), from your ROM",
+        ),
+        "tking" => (
+            "Turbo King II 1990",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version D), from your ROM",
+        ),
+        "corona" => (
+            "Corona II 1990",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version D+), from your ROM",
+        ),
+        "concvicp" => (
+            "Plymate Victoria 1990",
+            "Ulf Rathsman's Victoria for the Conchess Plymate (prototype), from your ROM",
+        ),
+        "csc" => (
+            "Champion Sensory Challenger 1981",
+            "Dan and Kathe Spracklen's program for the Fidelity Champion Sensory Chess Challenger, from your ROM",
+        ),
+        "csce" => (
+            "Elite Champion Challenger 1981",
+            "The Spracklens' program for the Fidelity Elite Champion Challenger, from your ROM",
+        ),
+        "cscet" => (
+            "Elite Champion Travemünde 1981",
+            "The Fidelity Elite Champion that won the 1981 world championship in Travemünde, from your ROM",
+        ),
+        "fpres" => (
+            "Prestige 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "fpresa" => (
+            "Prestige (set 2) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresb" => (
+            "Prestige (set 3) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresc" => (
+            "Prestige (set 4) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fpresd" => (
+            "Prestige (set 5) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fprese" => (
+            "Prestige (set 6) 1982",
+            "Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM",
+        ),
+        "fscc9b" => (
+            "Sensory 9 (rev. B) 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\", revision B, from your ROM",
+        ),
+        "fscc9c" => (
+            "Sensory 9 (rev. C) 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\", revision C, from your ROM",
+        ),
+        "fscc9" => (
+            "Sensory 9 1982",
+            "Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger \"9\" (rev. D), from your ROM",
+        ),
+        "super9cc" => (
+            "Super 9 Sensory Challenger 1983",
+            "The Elite A/S program on the Fidelity Super \"9\" Sensory Chess Challenger, from your ROM",
+        ),
+        "feas" => (
+            "Elite A/S 1983",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "fpresbu" => (
+            "Prestige Budapest 1983",
+            "The Spracklens' Budapest program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "feasbu" => (
+            "Elite A/S Budapest 1983",
+            "The Spracklens' Budapest program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "feasbua" => (
+            "Elite A/S Budapest EWC 1983",
+            "The Budapest program on the Fidelity Elite A/S model EWC (3.58 MHz), from your ROM",
+        ),
+        "fscc9ps" => (
+            "Sensory 9 Playmatic S 1983",
+            "Fidelity Deutschland's Sensory 9 on a board of magnets, from your ROM",
+        ),
+        "fpresgla" => (
+            "Prestige Glasgow 1984",
+            "The Spracklens' Glasgow program for the Fidelity Prestige Challenger, from your ROM",
+        ),
+        "feasgla" => (
+            "Elite A/S Glasgow 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, from your ROM",
+        ),
+        "feasglaa" => (
+            "Elite A/S Glasgow (set 2) 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, another set, from your ROM",
+        ),
+        "feasglab" => (
+            "Elite A/S Glasgow (set 3) 1984",
+            "The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, a third set, from your ROM",
+        ),
+        "fscc12a" => (
+            "Sensory 12 1984",
+            "The Spracklens' program for the Fidelity Sensory Chess Challenger \"12\", from your ROM",
+        ),
+        "felega" => (
+            "Elegance AS12 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), from your ROM",
+        ),
+        "felega1" => (
+            "Elegance AS12 (set 2) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), another set, from your ROM",
+        ),
+        "felega2" => (
+            "Elegance AS12 (set 3) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), a third set, from your ROM",
+        ),
+        "felega3" => (
+            "Elegance AS12 (set 4) 1984",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), a fourth set, from your ROM",
+        ),
+        "feasx" => (
+            "Elite A/S Experimental 1985",
+            "A 5 MHz prototype of the Fidelity Elite A/S, from your ROM",
+        ),
+        "fexceld" => (
+            "Excel Display 1987",
+            "The Spracklens' 1987 Excellence program in the Fidelity Excel Display, from your ROM",
+        ),
+        "fexcelv" => (
+            "Voice Excellence 1987",
+            "The Spracklens' 1987 Excellence program in the Fidelity Voice Excellence, from your ROM",
+        ),
+        "fexcelpa" => (
+            "Par Excellence (set 2) 1986",
+            "Another ROM of the Fidelity Par Excellence, from your ROM",
+        ),
+        "feag" => (
+            "Elite Avant Garde 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde (model 6081), from your ROM",
+        ),
+        "feagpriv" => (
+            "Elite Private Line 1986",
+            "Fidelity Deutschland's conversion of the Elite Avant Garde, from your ROM",
+        ),
+        "feag2100" => (
+            "Elite Avant Garde 2100 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde 2100, from your ROM",
+        ),
+        "feag2100a" => (
+            "Elite Avant Garde 2100 (set 2) 1986",
+            "The Spracklens' program for the Fidelity Elite Avant Garde 2100, another set, from your ROM",
+        ),
+        "feleg" => (
+            "Elegance 1986",
+            "The Spracklens' program for the Fidelity Elegance Chess Challenger (model 6085), from your ROM",
+        ),
+        "fscc12" => (
+            "Sensory 12 B 1986",
+            "The Spracklens' program for the Fidelity Sensory Chess Challenger \"12 B\" (model 6086), from your ROM",
+        ),
+        "chesstera" => (
+            "Chesster 1990",
+            "Fidelity's talking Chesster Challenger, from your ROM",
+        ),
+        "chesster" => (
+            "Chesster 1.3 1990",
+            "Fidelity's talking Chesster Challenger, version 1.3, from your ROM",
+        ),
+        "kishona" => (
+            "Kishon Chesster 2.2 1991",
+            "The German Kishon Chesster (Fidelity), version 2.2, from your ROM",
+        ),
+        "kishon" => (
+            "Kishon Chesster 2.3 1991",
+            "The German Kishon Chesster (Fidelity), version 2.3, from your ROM",
+        ),
+        "compan2" => (
+            "Chess Companion II 1983",
+            "Kaare Danielsen's LogiChess for the SciSys Chess Companion II, from your ROM",
+        ),
+        "expchess" => (
+            "Explorer Chess 1983",
+            "Kaare Danielsen's LogiChess for the SciSys Explorer Chess, from your ROM",
+        ),
+        "turbo16k" => (
+            "Turbo 16K 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbo 16K, from your ROM",
+        ),
+        "t1850" => (
+            "1850 Table Chess 1986",
+            "Julio Kaplan and Craig Barnes's 16-level program for Tandy's 1850 Deluxe Table Chess, made by SciSys, from your ROM",
+        ),
+        "leonardob" => (
+            "Leonardo 1.0 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo (version 1.0), from your ROM",
+        ),
+        "leonardoa" => (
+            "Leonardo 1.2 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo (version 1.2), from your ROM",
+        ),
+        "leonardo" => (
+            "Leonardo 1.4 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Leonardo, from your ROM",
+        ),
+        "turbos24k" => (
+            "Turbo S-24K 1986",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbo S-24K, from your ROM",
+        ),
+        "galileo" => (
+            "Galileo 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Galileo, from your ROM",
+        ),
+        "conquist" => (
+            "Conquistador 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Conquistador, from your ROM",
+        ),
+        "renaissa" => (
+            "Renaissance 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, from your ROM",
+        ),
+        "renaissaa" => (
+            "Renaissance (2) 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, second ROM, from your ROM",
+        ),
+        "renaissab" => (
+            "Renaissance (3) 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Renaissance, third ROM, from your ROM",
+        ),
+        "constjr" => (
+            "Constellation Junior 1985",
+            "David Kittinger's program for the Novag Constellation Junior, from your ROM",
+        ),
+        "nvip" => (
+            "VIP 1987",
+            "David Kittinger's program for the Novag VIP, a keypad machine, from your ROM",
+        ),
+        "nprimo" => (
+            "Primo 1987",
+            "David Kittinger's program for the Novag Primo, from your ROM",
+        ),
+        "accord" => (
+            "Accord 1987",
+            "David Kittinger's program for the Novag Accord, from your ROM",
+        ),
+        "supremo" => (
+            "Supremo 1988",
+            "David Kittinger's program for the Novag Supremo, from your ROM",
+        ),
+        "nsvipc" => (
+            "Super VIP 1.01 1989",
+            "David Kittinger's program for the Novag Super VIP (version 1.01), from your ROM",
+        ),
+        "nsvipb" => (
+            "Super VIP 1.03 1989",
+            "David Kittinger's program for the Novag Super VIP (version 1.03), from your ROM",
+        ),
+        "nsvipa" => (
+            "Super VIP 3.6 1989",
+            "David Kittinger's program for the Novag Super VIP (version 3.6), from your ROM",
+        ),
+        "nsvip" => (
+            "Super VIP 3.7 1989",
+            "David Kittinger's program for the Novag Super VIP, from your ROM",
+        ),
+        "mentor16" => (
+            "Mentor 16 1989",
+            "David Kittinger's program for the Novag Mentor 16, from your ROM",
+        ),
+        "beluga" => (
+            "Beluga 1990",
+            "David Kittinger's program for the Novag Beluga, from your ROM",
+        ),
+        "nsnova" => (
+            "Super Nova 1990",
+            "David Kittinger's program for the Novag Super Nova, from your ROM",
+        ),
+        "nsnovaa" => (
+            "Super Nova (2) 1990",
+            "David Kittinger's program for the Novag Super Nova, second ROM, from your ROM",
+        ),
+        "enterp" => (
+            "Enterprise S 1984",
+            "Kaare Danielsen's LogiChess for the CXG Enterprise \"S\" by Newcrest, from your ROM",
+        ),
+        "senterp" => (
+            "Super Enterprise 1986",
+            "Kaare Danielsen's program for CXG's Super Enterprise (model 210), from your ROM",
+        ),
+        "senterpc" => (
+            "Super Enterprise 210.C 1986",
+            "Kaare Danielsen's program for CXG's Super Enterprise (model 210.C), from your ROM",
+        ),
+        "scprof" => (
+            "Chess Professor 1989",
+            "Frans Morsch's program for CXG's Sphinx Chess Professor, from your ROM",
+        ),
+        "y301xl" => (
+            "301 XL 1988",
+            "Intelligent Chess Software's program for the Yeno 301 XL, from your ROM",
+        ),
+        "y416xl" => (
+            "416 XL 1989",
+            "Frans Morsch's program for the Yeno 416 XL, from your ROM",
+        ),
+        "europa" => (
+            "Europa 1988",
+            "Frans Morsch's single-chip program for the Mephisto Europa, from your ROM",
+        ),
+        "triomphe" => (
+            "Triomphe 1985",
+            "Intelligent Chess Software's program for the Chess King Triomphe, from your ROM",
+        ),
+        "cmpchess" => (
+            "CompuChess 1977",
+            "DataCash Systems' program for the CompuChess, played by its keys, from your ROM",
+        ),
+        "ccmk1" => (
+            "MK I 1978",
+            "CompuChess's program in Novag's Chess Champion MK I, from your ROM",
+        ),
+        "cmpchess2" => (
+            "CompuChess Second Edition 1978",
+            "DataCash Systems' program for the CompuChess Second Edition, from your ROM",
+        ),
+        "borisa" => (
+            "Boris rev. 00 1978",
+            "Applied Concepts' first program for Boris, played by its keys, from your ROM",
+        ),
+        "boris" => (
+            "Boris 1978",
+            "Applied Concepts' program for Boris (rev. 01), played by its keys, from your ROM",
+        ),
+        "borisdpl" => (
+            "Boris Diplomat 1979",
+            "Applied Concepts' program for the Boris Diplomat, played by its keys, from your ROM",
+        ),
+        "cncchess" => (
+            "Computer Chess 7011 1979",
+            "Conic's reworked CompuChess Second Edition for its Computer Chess (model 7011), from your ROM",
+        ),
+        "chesstrv" => (
+            "Chess Traveler 1980",
+            "Philidor Software's program for SciSys's Chess Traveler (Novag Pocket Chess), from your ROM",
+        ),
+        "ccdelta1" => (
+            "Delta-1 1980",
+            "SciSys's rework of Boris Master for the Chess Champion Delta-1, from your ROM",
+        ),
+        "cp2000" => (
+            "Chess Partner 2000 1980",
+            "Philidor Software's program for SciSys's Chess Partner 2000, from your ROM",
+        ),
+        "mchess" => (
+            "Computer Chess (Teletape) 1980",
+            "Julio Kaplan's Teletape Productions program for Mattel's Computer Chess, from your ROM",
+        ),
+        "exechess" => (
+            "Executive Chess 1981",
+            "Philidor Software's program for SciSys's Executive Chess, from your ROM",
+        ),
+        "tchess" => (
+            "Electronic Chess 1981",
+            "Tryom's Electronic Chess program, from your ROM",
+        ),
+        "chesstrvi" => (
+            "Intercontinental Traveler 1982",
+            "Philidor Software's program for SciSys's Chess Intercontinental Traveler, from your ROM",
+        ),
+        "nmicro" => (
+            "Micro Chess 1981",
+            "Novag's Micro Chess program, from your ROM",
+        ),
+        "nmicro2" => (
+            "Micro II 1982",
+            "Heuristic Software's program for the Novag Micro II, from your ROM",
+        ),
+        "mephisto" => (
+            "Nitsche-Henne I 1980",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto, from your ROM",
+        ),
+        "mephistoa" => (
+            "Nitsche-Henne I (2) 1980",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto, second ROM set, from your ROM",
+        ),
+        "mephisto1x" => (
+            "Nitsche-Henne 1X 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto 1X, from your ROM",
+        ),
+        "mephisto2" => (
+            "Nitsche-Henne II 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, from your ROM",
+        ),
+        "mephisto2a" => (
+            "Nitsche-Henne II (2) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, set 2, from your ROM",
+        ),
+        "mephisto2b" => (
+            "Nitsche-Henne II (3) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, set 3, from your ROM",
+        ),
+        "mephistoe2o" => (
+            "ESB II (ESB II board) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto ESB II, from your ROM",
+        ),
+        "mephistoe2" => (
+            "ESB II 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto ESB II (ESB 6000 board), from your ROM",
+        ),
+        "mephistoe2a" => (
+            "ESB II (2) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto ESB II, set 2, from your ROM",
+        ),
+        "mephistoj" => (
+            "Junior 1982",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto Junior, from your ROM",
+        ),
+        "mephisto3" => (
+            "Nitsche-Henne III 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, on its ESB 6000 board, from your ROM",
+        ),
+        "mephisto3a" => (
+            "Nitsche-Henne III (2) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 2, from your ROM",
+        ),
+        "mephisto3b" => (
+            "Nitsche-Henne III (3) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 3, from your ROM",
+        ),
+        "mephisto3c" => (
+            "Nitsche-Henne III (4) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 4, from your ROM",
+        ),
+        "mephisto3d" => (
+            "Nitsche-Henne III (5) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 5, from your ROM",
+        ),
+        "mm1" => (
+            "MM I 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto MM I modular, from your ROM",
+        ),
+        "mm1a" => (
+            "MM I (A) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto MM I modular, version A, from your ROM",
+        ),
+        "mmirage" => (
+            "Mirage 1984",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto Mirage, from your ROM",
+        ),
+        "miniscc" => (
+            "Mini Sensory II 1982",
+            "Ron Nelson's program for the Fidelity Mini Sensory Chess Challenger (MCS-48 version), from your ROM",
+        ),
+        "classica" => (
+            "Classic CC8 1985",
+            "Ron Nelson's program for the Fidelity Classic (model CC8), from your ROM",
+        ),
+        "classic" => (
+            "Classic 1986",
+            "Ron Nelson's program for the Fidelity Classic (model 6079), also the Gambit's, from your ROM",
+        ),
+        "gambitv" => (
+            "Gambit Voice 1987",
+            "Ron Nelson's program for the Fidelity Gambit Voice, from your ROM",
+        ),
+        "feldo" => (
+            "Eldorado 1990",
+            "Ron Nelson's program for the Fidelity Eldorado Chess Challenger, made by CXG, from your ROM",
+        ),
+        "im01" => (
+            "IM-01 1986",
+            "The program of Svetlana's Soviet Elektronika IM-01, from your ROM",
+        ),
+        "im01t" => (
+            "IM-01T 1991",
+            "The improved program of Svetlana's Elektronika IM-01T, from your ROM",
+        ),
+        "im05" => (
+            "IM-05 1993",
+            "The program of Svetlana's Elektronika IM-05, from your ROM",
+        ),
+        "debutm" => (
+            "Mirage (Debut-M) 1994",
+            "Vladimir Rybinkin's Mirage program for Energopribor's Debut-M, from your ROM",
+        ),
+        "chesskng" => (
+            "Chess King 1994",
+            "The chess program of I-Star's Chess King handheld, from your ROM",
+        ),
+        "cc1" => (
+            "Chess Challenger 1977",
+            "Ron Nelson's program for the Fidelity Chess Challenger, the first chess computer sold, from your ROM",
+        ),
+        "cc3" => (
+            "Chess Challenger 3 1977",
+            "Ron Nelson's program for the Fidelity upgraded Chess Challenger (3 levels), from your ROM",
+        ),
+        "cc10a" => (
+            "Chess Challenger 10 A 1978",
+            "Ron Nelson's first program for the Fidelity Chess Challenger \"10\", from your ROM",
+        ),
+        "cc10" => (
+            "Chess Challenger 10 B 1978",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"10\" (model CCX, rev. B), from your ROM",
+        ),
+        "cc10c" => (
+            "Chess Challenger 10 C 1979",
+            "Ron Nelson's program for the Fidelity Chess Challenger UCC10 (10 levels), from your ROM",
+        ),
+        "cc7a" => (
+            "Chess Challenger 7 1979",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"7\" (revision B), from your ROM",
+        ),
+        "vcca" => (
+            "Voice Chess Challenger A 1979",
+            "Ron Nelson's program for the Fidelity Voice Chess Challenger, its first ROM (voice left out), from your ROM",
+        ),
+        "vcc" => (
+            "Voice Chess Challenger 1979",
+            "Ron Nelson's program for the Fidelity Voice Chess Challenger (voice left out), from your ROM",
+        ),
+        "cc7" => (
+            "Chess Challenger 7 1980",
+            "Ron Nelson's program for the Fidelity Chess Challenger \"7\", from your ROM",
+        ),
+        "avcc" => (
+            "Advanced Voice Chess Challenger 1980",
+            "Ron Nelson's program for the Fidelity Advanced Voice Chess Challenger (voice left out), from your ROM",
+        ),
+        "fscc8" => (
+            "Sensory Chess Challenger 8 1980",
+            "Ron Nelson's program for the Fidelity Sensory Chess Challenger \"8\", the first sensory board, from your ROM",
+        ),
+        "vsc" => (
+            "Voice Sensory Chess Challenger 1980",
+            "Ron Nelson's program for the Fidelity Voice Sensory Chess Challenger (voice left out), from your ROM",
+        ),
+        "sc2a" => (
+            "SC 2 1981",
+            "Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2, its first ROM, from your ROM",
+        ),
+        "sc2" => (
+            "SC 2 E 1981",
+            "Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2 (rev. E), from your ROM",
+        ),
+        "regence" => (
+            "La Régence 1982",
+            "Richard Lang's Cyrus for France Double R's La Régence, from your ROM",
+        ),
+        "chessmsta" => (
+            "Chess-Master G-5003-500 1984",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master, on its first model (2.46 MHz), from your ROM",
+        ),
+        "chessmst" => (
+            "Chess-Master 1984",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master, from your ROM",
+        ),
+        "chessmstdm" => (
+            "Chess-Master Diamond 1987",
+            "Rüdiger Worbs and Dieter Schultze's program for the GDR's Chess-Master Diamond, from your ROM",
+        ),
+        "slc1" => (
+            "SLC 1 1989",
+            "Dieter Scheuschner's Schach- und Lerncomputer SLC 1 kit, its program the Sensory Chess Challenger 8's, from your ROM",
+        ),
+        "ch2001" => (
+            "Chess 2001 1984",
+            "Richard Lang's Cyrus for the Newcrest (CXG) Chess 2001, from your ROM",
+        ),
+        "savant" => (
+            "Savant 1981",
+            "David Kittinger's MyChess for the Novag Savant, from your ROM",
+        ),
+        "savant2" => (
+            "Savant II 1982",
+            "David Kittinger's MyChess for the Novag Savant II, with its bigger opening book, from your ROM",
+        ),
+        "robotadv" => (
+            "Chess Robot Adversary 1982",
+            "David Kittinger's MyChess for the Novag Chess Robot Adversary, its moves made by its robot arm, from your ROM",
+        ),
+        "avrmax" => (
+            "AVR-Max 2009",
+            "H.G. Muller's micro-Max on Elektor's AVR-Max Chess Computer, from your ROM",
+        ),
+        "avrmaxg" => (
+            "AVR-Max-Schachzwerg 2009",
+            "H.G. Muller's micro-Max on Elektor's AVR-Max-Schachzwerg (German), from your ROM",
+        ),
+        "atm18mcc" => (
+            "ATM18 Mini Chess 2009",
+            "H.G. Muller's micro-Max on Elektor's ATM18 Mini Chess Computer, from your ROM",
+        ),
+        "cc2schach" => (
+            "CC2-Schachzwerg 2009",
+            "H.G. Muller's micro-Max on Elektor's CC2-Schachzwerg (German), from your ROM",
+        ),
+        "smchess" => (
+            "Mini Chess 1981",
+            "Mark Taylor's program for the SciSys Mini Chess, from your ROM",
+        ),
+        "tschess" => (
+            "Travel Sensor Chess 1982",
+            "Mark Taylor's program for the SciSys Travel Sensor Chess, from your ROM",
         ),
         _ => (
             "Turochamp 1948",
@@ -552,4 +1858,67 @@ pub fn accept_on(computer: &str) -> String {
 
 pub fn not_paired(why: &str) -> String {
     format!("Not paired: {why}")
+}
+
+// The vintage machines' picker.
+pub const RECENT: &str = "Recent";
+pub const STRENGTH: &str = "Strength";
+pub const MAKER: &str = "Maker";
+/// The Strength tab: "near 1900 Elo".
+pub const NEAR: &str = "near";
+pub const BY_YEAR: &str = "by year";
+/// The Maker tab's group of the makers of a single program, and of the programs without one.
+pub const OTHER_MAKERS: &str = "Others";
+/// At the end of the Maker tab: the brands name groups of machines, no more.
+pub const NOT_AFFILIATED: &str =
+    "Names and brands belong to their owners; FemtoChess is not affiliated with them.";
+/// The Recent tab before any machine was chosen.
+pub const NO_RECENT: &str = "The machines you choose show here; a star keeps one here.";
+/// A program's version the picker offers first: the strongest, then the newest.
+pub const RECOMMENDED: &str = "recommended";
+
+/// The picker's title line: "103 on card", the programs it offers.
+pub fn on_card(programs: usize) -> String {
+    format!("{programs} on card")
+}
+
+/// A maker's line: "41 programs · 22 on the card".
+pub fn maker_programs(programs: usize, on_card: usize) -> String {
+    let programs = match programs {
+        1 => "1 program".to_string(),
+        n => format!("{n} programs"),
+    };
+    match on_card {
+        0 => format!("{programs} · none on the card"),
+        n => format!("{programs} · {n} on the card"),
+    }
+}
+
+/// The heading of a maker's programs without their ROM: "Not on the card · 19".
+pub fn not_on_card(programs: usize) -> String {
+    format!("Not on the card · {programs}")
+}
+
+/// A program's strength, from the catalogue: "≈2040".
+pub fn about_elo(elo: u16) -> String {
+    format!("≈{elo}")
+}
+
+/// A vintage program's level, on its own: "Level 3".
+pub fn level_number(n: u8) -> String {
+    format!("Level {n}")
+}
+
+/// How long a vintage program's level thinks: "30 s a move", "40 moves in 2 h".
+pub fn vintage_pace(pace: femtochess_core::preferences::Pace) -> String {
+    use femtochess_core::preferences::Pace;
+    match pace {
+        Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
+        Pace::Move(s) => format!("{} min a move", s / 60),
+        Pace::Game(m) => format!("{m} min a game"),
+        Pace::Moves(moves, minutes) if minutes % 60 == 0 => {
+            format!("{moves} moves in {} h", minutes / 60)
+        }
+        Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
+    }
 }

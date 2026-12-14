@@ -8,7 +8,7 @@ use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
-const MODELS: [Model; 6] = Model::ALL;
+const MODELS: [Model; 10] = Model::ALL;
 
 fn set_of(model: Model) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
@@ -27,7 +27,7 @@ fn levels(model: Model) -> &'static [&'static str] {
     match model {
         // Nitsche and Henne's program: one digit after LEV (9 analyses for ever).
         Model::Glasgow => &["1", "2", "3", "4", "5", "6"],
-        Model::Roma | Model::Roma32 => &[
+        Model::Roma | Model::Roma32 | Model::RomaG => &[
             "03",
             "04",
             "50 00:00:30",

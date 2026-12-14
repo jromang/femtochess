@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -161,6 +161,9 @@ export component DeviceWindow inherits Window {
     // White's share of the evaluation bar, 0 to 1.
     in property <float> an-white-share: 0.5;
     in property <[AnalysisLineData]> an-lines;
+    // Lichess's part: its players' moves, or its cloud line.
+    in property <string> an-lichess-title;
+    in property <[LichessRowData]> an-lichess-rows;
     in property <[string]> an-actions;
 
     in property <[SquareData]> board;
@@ -2025,7 +2028,7 @@ export component DeviceWindow inherits Window {
             padding-right: 16px;
             padding-top: 8px;
             for line[i] in root.an-lines: HorizontalLayout {
-                height: 56px;
+                height: root.an-lichess-title == "" ? 56px : 48px;
                 spacing: 12px;
                 Text {
                     width: 84px;
@@ -2049,6 +2052,68 @@ export component DeviceWindow inherits Window {
         }
         Rectangle {
             vertical-stretch: 1;
+        }
+        if root.an-lichess-title != "": Rectangle {
+            background: #131A1F;
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 2px;
+                Text {
+                    text: root.an-lichess-title;
+                    font-size: 22px;
+                    color: Theme.blue;
+                    overflow: elide;
+                }
+                for row in root.an-lichess-rows: HorizontalLayout {
+                    height: 34px;
+                    spacing: 12px;
+                    Text {
+                        width: 84px;
+                        text: row.label;
+                        font-family: Theme.mono;
+                        font-size: 24px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    if row.share >= 0: Rectangle {
+                        horizontal-stretch: 1;
+                        Rectangle {
+                            y: (parent.height - 16px) / 2;
+                            height: 16px;
+                            border-radius: 4px;
+                            background: #222A30;
+                            Rectangle {
+                                x: 0px;
+                                width: parent.width * clamp(row.share, 0, 1);
+                                height: 16px;
+                                border-radius: 4px;
+                                background: Theme.blue;
+                            }
+                        }
+                    }
+                    if row.share >= 0: Text {
+                        width: 64px;
+                        text: row.text;
+                        font-family: Theme.mono;
+                        font-size: 24px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    if row.share < 0: Text {
+                        horizontal-stretch: 1;
+                        text: row.text;
+                        font-family: Theme.mono;
+                        font-size: 24px;
+                        color: #D9D5CC;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
         }
         HorizontalLayout {
             height: 88px;

@@ -6,8 +6,8 @@ use femtochess_ui_model::{BoardView, ClockTile, Mark, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, RowData,
-    SquareData, TileData,
+    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine,
+    LichessRowData, RowData, SquareData, TileData,
 };
 
 pub fn show(d: &DeviceWindow, view: &View) {
@@ -210,6 +210,23 @@ pub fn show(d: &DeviceWindow, view: &View) {
                 })
                 .collect();
             d.set_an_lines(ModelRc::from(Rc::new(VecModel::from(lines))));
+            let (title, rows) = match &a.lichess {
+                Some(section) => (
+                    section.title.as_str(),
+                    section
+                        .rows
+                        .iter()
+                        .map(|r| LichessRowData {
+                            label: r.label.as_str().into(),
+                            text: r.text.as_str().into(),
+                            share: r.share.unwrap_or(-1.0),
+                        })
+                        .collect(),
+                ),
+                None => ("", Vec::new()),
+            };
+            d.set_an_lichess_title(title.into());
+            d.set_an_lichess_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
             let actions: Vec<SharedString> =
                 a.actions.iter().map(|x| x.label.as_str().into()).collect();
             d.set_an_actions(ModelRc::from(Rc::new(VecModel::from(actions))));

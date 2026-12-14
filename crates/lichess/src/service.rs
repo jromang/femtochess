@@ -40,6 +40,11 @@ pub enum Request {
     ClaimVictory(String),
     AcceptChallenge(String),
     DeclineChallenge(String),
+    /// Lichess's help to the analysis of a position: the answer carries `id`.
+    Analyse {
+        id: u64,
+        ask: crate::analysis::Ask,
+    },
 }
 
 /// Why something failed.
@@ -107,6 +112,11 @@ pub enum Event {
     ChallengeGone(String),
     /// A request failed.
     Problem(Failure),
+    /// Lichess's help to the analysis asked with `id`.
+    Analysis {
+        id: u64,
+        help: crate::analysis::Help,
+    },
 }
 
 /// The screen's side.
@@ -386,6 +396,19 @@ impl Worker {
             Request::DeclineChallenge(id) => {
                 self.act(|http, token| board::decline_challenge(http, token, &id));
                 self.say(Event::ChallengeGone(id));
+            }
+            // On its own thread: a few requests, which must not hold up a game's stream.
+            Request::Analyse { id, ask } => {
+                let (http, token, out) = (self.http.clone(), self.token.clone(), self.out.clone());
+                let spawned = std::thread::Builder::new()
+                    .name("lichess-analysis".into())
+                    .spawn(move || {
+                        let help = crate::analysis::help(http.as_ref(), token.as_deref(), &ask);
+                        let _ = out.send(Event::Analysis { id, help });
+                    });
+                if let Err(e) = spawned {
+                    eprintln!("Lichess: no analysis thread: {e}");
+                }
             }
             Request::Resign(game) => self.act(|http, token| board::resign(http, token, &game)),
             Request::Abort(game) => self.act(|http, token| board::abort(http, token, &game)),

@@ -3,8 +3,10 @@
 //! Never in an online game: the session gives no analysis there.
 
 use femtochess_core::shakmaty::san::SanPlus;
-use femtochess_core::shakmaty::{Chess, Color, Move, Position};
-use femtochess_engines::{Analysis, Score};
+use femtochess_core::shakmaty::uci::UciMove;
+use femtochess_core::shakmaty::{Chess, Color, EnPassantMode, Move, Position};
+use femtochess_engines::{Analysis, Line, Score};
+use femtochess_lichess::analysis::{Ask, CloudEval, Explorer, Help, TablebaseAnswer, rating_group};
 
 use crate::{Action, figurine, text};
 
@@ -21,7 +23,170 @@ pub struct AnalysisView {
     pub white_share: f32,
     /// The best lines, the best first.
     pub lines: Vec<AnalysisLine>,
+    /// Lichess's help, under the lines: its players' moves, or its cloud evaluation.
+    pub lichess: Option<LichessSection>,
     pub actions: Vec<Action>,
+}
+
+/// Lichess's part of the analysis screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LichessSection {
+    /// "Lichess 1400–1599 · 12 345 games", "Lichess cloud · depth 60".
+    pub title: String,
+    pub rows: Vec<LichessRow>,
+}
+
+/// A move its players played (with its share, as a bar), or a cloud line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LichessRow {
+    /// The move, or the line's evaluation.
+    pub label: String,
+    /// "38%", or the line's moves.
+    pub text: String,
+    /// The move's share of the games, 0 to 1; none for a line.
+    pub share: Option<f32>,
+}
+
+/// What to ask Lichess about the position on the board, while Gaia watches: its tablebase up
+/// to 7 pieces; else its players' moves in the opening (signed in, the player's rating group),
+/// and its cloud evaluation.
+pub fn ask(position: &Chess, signed_in: bool, elo: u32) -> Ask {
+    let pieces = position.board().occupied().count();
+    Ask {
+        fen: femtochess_core::shakmaty::fen::Fen::from_position(position, EnPassantMode::Legal)
+            .to_string(),
+        tablebase: pieces <= 7,
+        explorer: (signed_in && pieces > 7 && position.fullmoves().get() <= 25).then_some(elo),
+    }
+}
+
+/// The moves of a UCI line from `position`, as far as they are legal.
+fn uci_moves(position: &Chess, ucis: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<Move> {
+    let mut pos = position.clone();
+    let mut moves = Vec::new();
+    for uci in ucis {
+        let Some(m) = UciMove::from_ascii(uci.as_ref().as_bytes())
+            .ok()
+            .and_then(|u| u.to_move(&pos).ok())
+        else {
+            break;
+        };
+        moves.push(m);
+        pos.play_unchecked(m);
+    }
+    moves
+}
+
+/// A tablebase category as the tables' verdict: 2 a win … −2 a loss.
+fn category_wdl(category: &str) -> Option<i8> {
+    Some(match category {
+        "win" => 2,
+        "cursed-win" | "maybe-win" => 1,
+        "draw" => 0,
+        "blessed-loss" | "maybe-loss" => -1,
+        "loss" => -2,
+        _ => return None,
+    })
+}
+
+/// Lichess's tablebase as an analysis: each move with its verdict for its player.
+pub fn tablebase_analysis(position: &Chess, answer: &TablebaseAnswer) -> Option<Analysis> {
+    category_wdl(&answer.category)?;
+    let lines: Vec<Line> = answer
+        .moves
+        .iter()
+        .filter_map(|m| {
+            let theirs = category_wdl(&m.category)?;
+            let moves = uci_moves(position, [&m.uci]);
+            (!moves.is_empty()).then(|| Line {
+                score: Some(Score::Tablebase {
+                    wdl: -theirs,
+                    dtz: m.dtz.map(|d| d.unsigned_abs() + 1).filter(|_| theirs != 0),
+                }),
+                moves,
+            })
+        })
+        .collect();
+    (!lines.is_empty()).then_some(Analysis { depth: 0, lines })
+}
+
+/// The section of Lichess's players: the moves played most, with their share.
+fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<LichessSection> {
+    let games = explorer.games();
+    if games == 0 || explorer.moves.is_empty() {
+        return None;
+    }
+    let (low, high) = rating_group(elo);
+    let band = match high {
+        Some(high) => format!("{low}–{high}"),
+        None => format!("{low}+"),
+    };
+    Some(LichessSection {
+        title: format!(
+            "{} {band} · {} {}",
+            text::LICHESS,
+            thousands(games),
+            text::GAMES
+        ),
+        rows: explorer
+            .moves
+            .iter()
+            .take(2)
+            .map(|m| {
+                let share = m.games() as f32 / games as f32;
+                LichessRow {
+                    label: figurine(&m.san, position.turn()),
+                    text: format!("{:.0}%", share * 100.0),
+                    share: Some(share),
+                }
+            })
+            .collect(),
+    })
+}
+
+/// The section of Lichess's cloud evaluation: its best line.
+fn cloud_section(position: &Chess, cloud: &CloudEval) -> Option<LichessSection> {
+    let best = cloud.pvs.first()?;
+    let score = match (best.cp, best.mate) {
+        (_, Some(mate)) => Score::Mate(mate),
+        (Some(cp), None) => Score::Centipawns(cp),
+        (None, None) => return None,
+    };
+    let moves = uci_moves(position, best.moves.split_whitespace());
+    Some(LichessSection {
+        title: format!(
+            "{} · {} {}",
+            text::LICHESS_CLOUD,
+            text::DEPTH_LOWER,
+            cloud.depth
+        ),
+        rows: vec![LichessRow {
+            label: eval_text(Some(score), position.turn()),
+            text: line_text(position, &moves, 6),
+            share: None,
+        }],
+    })
+}
+
+/// Lichess's section: its players first, else its cloud.
+pub(crate) fn lichess_section(position: &Chess, help: &Help, elo: u32) -> Option<LichessSection> {
+    help.explorer
+        .as_ref()
+        .and_then(|e| players_section(position, e, elo))
+        .or_else(|| help.cloud.as_ref().and_then(|c| cloud_section(position, c)))
+}
+
+/// "12 345".
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('\u{202f}');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// One line: its evaluation and its moves.
@@ -147,6 +312,7 @@ pub fn kibitz(position: &Chess, analysis: &Analysis) -> String {
 pub(crate) fn analysis_view(
     position: &Chess,
     analysis: Option<&Analysis>,
+    lichess: Option<LichessSection>,
     actions: Vec<Action>,
 ) -> AnalysisView {
     let turn = position.turn();
@@ -181,6 +347,7 @@ pub(crate) fn analysis_view(
                     .collect()
             })
             .unwrap_or_default(),
+        lichess,
         actions,
     }
 }
@@ -229,7 +396,7 @@ mod tests {
                 moves: moves(&pos, &["e5d4"]),
             }],
         };
-        let view = analysis_view(&pos, Some(&analysis), Vec::new());
+        let view = analysis_view(&pos, Some(&analysis), None, Vec::new());
         assert_eq!(
             (view.eval.as_str(), view.engine.as_str(), view.white_share),
             ("1-0", "Syzygy · DTZ 30", 1.0)
@@ -287,7 +454,7 @@ mod tests {
             best(&pos, &analysis),
             Some(("♝e7".to_string(), "+0.32 · depth 22".to_string()))
         );
-        let view = analysis_view(&pos, Some(&analysis), Vec::new());
+        let view = analysis_view(&pos, Some(&analysis), None, Vec::new());
         assert_eq!(
             (
                 view.eval.as_str(),
@@ -296,6 +463,95 @@ mod tests {
             ),
             ("+0.32", "Gaia · depth 22", "Black to move")
         );
+    }
+
+    #[test]
+    fn what_to_ask_lichess() {
+        let start = Chess::default();
+        let opening = ask(&start, true, 1500);
+        assert_eq!((opening.tablebase, opening.explorer), (false, Some(1500)));
+        assert_eq!(
+            ask(&start, false, 1500).explorer,
+            None,
+            "the explorer needs the account"
+        );
+        let ending = ask(&position("8/8/8/4k3/8/8/2P5/R2K3r w - - 0 1"), true, 1500);
+        assert_eq!((ending.tablebase, ending.explorer), (true, None));
+        assert_eq!(ending.fen, "8/8/8/4k3/8/8/2P5/R2K3r w - - 0 1");
+    }
+
+    /// Lichess's answers on screen: its players, its cloud, its tablebase.
+    #[test]
+    fn lichess_on_screen() {
+        use femtochess_lichess::analysis::{CloudLine, ExplorerMove, TablebaseMove};
+        let after_e4 = position("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
+        let explorer = Explorer {
+            white: 10,
+            draws: 5,
+            black: 5,
+            moves: vec![ExplorerMove {
+                uci: "g8f6".into(),
+                san: "Nf6".into(),
+                white: 6,
+                draws: 2,
+                black: 2,
+            }],
+        };
+        let help = Help {
+            explorer: Some(explorer),
+            cloud: Some(CloudEval {
+                depth: 60,
+                pvs: vec![CloudLine {
+                    moves: "e7e5 g1f3".into(),
+                    cp: Some(22),
+                    mate: None,
+                }],
+            }),
+            tablebase: None,
+        };
+        let section = lichess_section(&after_e4, &help, 1500).expect("a section");
+        assert_eq!(section.title, "Lichess 1400–1599 · 20 games");
+        assert_eq!(
+            (
+                section.rows[0].label.as_str(),
+                section.rows[0].text.as_str(),
+                section.rows[0].share
+            ),
+            ("♞f6", "50%", Some(0.5))
+        );
+        let cloud_only = Help {
+            explorer: None,
+            ..help
+        };
+        let section = lichess_section(&after_e4, &cloud_only, 1500).expect("the cloud");
+        assert_eq!(section.title, "Lichess cloud · depth 60");
+        assert_eq!(
+            (
+                section.rows[0].label.as_str(),
+                section.rows[0].text.as_str()
+            ),
+            ("-0.22", "1…e5 2.♘f3")
+        );
+
+        let ending = position("8/8/8/4k3/8/8/2P5/R2K3r w - - 0 1");
+        let answer = TablebaseAnswer {
+            category: "loss".into(),
+            dtz: Some(-2),
+            moves: vec![TablebaseMove {
+                uci: "d1d2".into(),
+                category: "win".into(),
+                dtz: Some(1),
+            }],
+        };
+        let analysis = tablebase_analysis(&ending, &answer).expect("the tables");
+        assert_eq!(
+            analysis.lines[0].score,
+            Some(Score::Tablebase {
+                wdl: -2,
+                dtz: Some(2)
+            })
+        );
+        assert_eq!(thousands(1_234_567), "1\u{202f}234\u{202f}567");
     }
 
     mod flows {
@@ -417,6 +673,55 @@ mod tests {
                 ui.apply(&mut s, Command::NextMode, T(20));
                 assert_eq!(ui.preferences().mode, mode);
             }
+        }
+
+        /// Watching, Lichess is asked about each position, and its answer shows while it is of
+        /// the position on the board.
+        #[test]
+        fn lichess_helps_while_gaia_watches() {
+            use femtochess_lichess::analysis::{CloudLine, Help};
+            let (mut s, mut ui) = started(true);
+            assert!(
+                ui.lichess_ask(&s, s.analysis_id()).is_none(),
+                "not playing against the engine"
+            );
+            let id = analysis_id(
+                &ui.apply(&mut s, Command::SetMode(Mode::Analysis), T(10))
+                    .effects,
+            );
+            let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.lichess_ask(&s, id) else {
+                panic!("a question for Lichess")
+            };
+            assert!(
+                !ask.tablebase && ask.explorer.is_none(),
+                "signed out: no explorer"
+            );
+            let help = Help {
+                cloud: Some(CloudEval {
+                    depth: 50,
+                    pvs: vec![CloudLine {
+                        moves: "e2e4".into(),
+                        cp: Some(20),
+                        mate: None,
+                    }],
+                }),
+                ..Help::default()
+            };
+            let event = femtochess_lichess::service::Event::Analysis { id, help };
+            ui.on_lichess(&mut s, event, T(20));
+            let View::Analysis(a) = view(&s, &ui, "Maia", T(30)) else {
+                panic!("the analysis screen")
+            };
+            assert_eq!(
+                a.lichess.expect("Lichess's part").title,
+                "Lichess cloud · depth 50"
+            );
+            // Another position: the cloud of the first is gone.
+            e4(&mut s, T(1000));
+            let View::Analysis(a) = view(&s, &ui, "Maia", T(1010)) else {
+                panic!("the analysis screen")
+            };
+            assert!(a.lichess.is_none());
         }
 
         #[test]

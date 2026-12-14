@@ -93,6 +93,13 @@ pub enum Effect {
     },
     /// The analysis stops (the game is over, or the engine no longer watches).
     StopAnalysis,
+    /// Brain: the engine thinks on the player's time, on this position, until its own search
+    /// (or a cancel) replaces this one; no reply counts.
+    Ponder {
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+    },
     /// The player asks for a hint: a short search for them, its reply carrying `id`.
     Hint {
         id: u64,
@@ -212,6 +219,8 @@ pub struct Session {
     analysis_id: u64,
     /// The hint asked for (0: none).
     hint_id: u64,
+    /// Brain: the engine thinks on the player's time.
+    pondering: bool,
 }
 
 impl Session {
@@ -238,6 +247,7 @@ impl Session {
             command: None,
             analysis_id: 0,
             hint_id: 0,
+            pondering: false,
         }
     }
 
@@ -910,7 +920,8 @@ impl Session {
         }
         if let Some(end) = self.game.end() {
             self.clock.stop(now);
-            let mut effects = self.stop_analysis();
+            let mut effects = self.cancel_search();
+            effects.extend(self.stop_analysis());
             self.phase = Phase::Over(end);
             self.announce(Announcement::GameOver(end));
             effects.push(self.finished(Some(end)));
@@ -941,6 +952,17 @@ impl Session {
             }]
         } else if turn == self.human {
             self.phase = Phase::HumanToMove;
+            if self.settings.mode == Mode::Brain && !self.remote {
+                // The engine thinks on the player's time: its next search starts from what
+                // it found (Gaia keeps its table from one search to the next).
+                self.search_id += 1;
+                self.pondering = true;
+                return vec![Effect::Ponder {
+                    id: self.search_id,
+                    position: self.game.current().clone(),
+                    history: self.game.positions().to_vec(),
+                }];
+            }
             Vec::new()
         } else if self.remote {
             // The opponent's move comes from the server.
@@ -948,6 +970,8 @@ impl Session {
             Vec::new()
         } else {
             self.phase = Phase::EngineThinking;
+            // Its search replaces the thinking on the player's time.
+            self.pondering = false;
             self.search_id += 1;
             vec![Effect::Search {
                 id: self.search_id,
@@ -1019,6 +1043,8 @@ impl Session {
     fn cancel_search(&mut self) -> Vec<Effect> {
         if self.phase == Phase::EngineThinking {
             self.search_id += 1;
+            vec![Effect::CancelSearch]
+        } else if std::mem::take(&mut self.pondering) {
             vec![Effect::CancelSearch]
         } else {
             Vec::new()
@@ -1245,6 +1271,57 @@ mod tests {
         s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
         assert_eq!(s.hint_id(), 0);
         assert!(s.hint().is_empty(), "not on the engine's turn");
+    }
+
+    /// Brain: on the player's turn the engine thinks; their move brings its own search, which
+    /// replaces that thinking; a game ended by the player, or back to the normal mode, stops it.
+    #[test]
+    fn brain_thinks_on_the_players_time() {
+        let settings = Settings {
+            mode: Mode::Brain,
+            ..Settings::default()
+        };
+        let mut s = Session::new(settings);
+        let effects = work(s.on_board(&codes(&Board::new()), T(0)));
+        assert!(matches!(effects.as_slice(), [Effect::Ponder { .. }]));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "f2f3")), T(1000)));
+        let reply = mv(s.game().current(), "e7e5");
+        s.on_engine_move(id, reply, T(2000));
+        let effects = work(s.on_board(&codes(&s.expected_board()), T(3000)));
+        assert!(
+            matches!(effects.as_slice(), [Effect::Ponder { .. }]),
+            "{effects:?}"
+        );
+        // Fool's mate is the engine's; the player's own mate would stop it the same way.
+        let effects = work(s.set_mode(Mode::Normal, T(4000)));
+        assert!(
+            matches!(effects.as_slice(), [Effect::CancelSearch]),
+            "{effects:?}"
+        );
+        assert!(work(s.set_mode(Mode::Normal, T(4100))).is_empty());
+    }
+
+    /// A move that ends the game while the engine thinks on the player's time stops it.
+    #[test]
+    fn a_mate_stops_the_thinking_on_the_players_time() {
+        let mut s = Session::new(Settings {
+            mode: Mode::Brain,
+            ..Settings::default()
+        });
+        s.on_board(&codes(&Board::new()), T(0));
+        // The engine plays Black's moves of a fool's mate the other way round.
+        for (human, engine) in [("e2e4", "f7f6"), ("d2d4", "g7g5")] {
+            let id = search_id(&s.on_board(&codes(&board_after(&s, human)), T(1000)));
+            let reply = mv(s.game().current(), engine);
+            s.on_engine_move(id, reply, T(2000));
+            s.on_board(&codes(&s.expected_board()), T(3000));
+        }
+        let effects = work(s.on_board(&codes(&board_after(&s, "d1h5")), T(4000)));
+        assert!(
+            matches!(effects.first(), Some(Effect::CancelSearch)),
+            "{effects:?}"
+        );
+        assert!(matches!(s.phase(), Phase::Over(GameEnd::Checkmate { .. })));
     }
 
     /// A board plugged in on the switch-off position does not switch off; set later, it does.

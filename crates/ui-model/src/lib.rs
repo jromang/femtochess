@@ -418,11 +418,18 @@ impl Ui {
         applied
     }
 
-    /// The modes this board offers: against the engine always, Gaia watching with its network.
+    /// The modes this board offers: against the engine always; with Gaia's network, Gaia
+    /// thinking on the player's time (when it is the opponent) and Gaia watching.
     fn modes(&self) -> Vec<Mode> {
         let mut modes = vec![Mode::Normal];
         if self.available.contains(&Opponent::Strong) {
-            modes.extend([Mode::Analysis, Mode::Kibitz, Mode::Observe, Mode::Ponder]);
+            modes.extend([
+                Mode::Brain,
+                Mode::Analysis,
+                Mode::Kibitz,
+                Mode::Observe,
+                Mode::Ponder,
+            ]);
         }
         modes
     }

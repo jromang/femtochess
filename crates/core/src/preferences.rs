@@ -151,7 +151,8 @@ pub struct Preferences {
     pub online_rated: bool,
     /// The Lichess AI's level, 1 to 8.
     pub ai_level: u8,
-    /// Against the engine, or Gaia watching (analysis, kibitz, observe, ponder).
+    /// Against the engine (brain: Gaia thinks on the player's time too), or Gaia watching
+    /// (analysis, kibitz, observe, ponder).
     pub mode: Mode,
 }
 
@@ -339,8 +340,9 @@ impl Default for Preferences {
 }
 
 /// The modes kept in the file, by name: the others do not exist yet.
-const SAVED_MODES: [(Mode, &str); 5] = [
+const SAVED_MODES: [(Mode, &str); 6] = [
     (Mode::Normal, "normal"),
+    (Mode::Brain, "brain"),
     (Mode::Analysis, "analysis"),
     (Mode::Kibitz, "kibitz"),
     (Mode::Observe, "observe"),
@@ -517,7 +519,7 @@ impl Preferences {
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
              book = \"{}\"  # a file of books/engine/, or none\n\
              human_time = {}  # Maia takes a human's time over its moves\n\
-             mode = \"{}\"  # normal | analysis | kibitz | observe | ponder: Gaia watches\n\
+             mode = \"{}\"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\

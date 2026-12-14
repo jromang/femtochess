@@ -17,6 +17,7 @@
 //! The ROM is the user's own (`engines/retro/compan.zip` on the card), never in this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -469,6 +470,9 @@ impl Engine for Companion {
 
     /// `Level`: 1 to 8.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -482,6 +486,10 @@ impl Engine for Companion {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

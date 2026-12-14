@@ -24,6 +24,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -825,7 +826,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Follower, Hands, Shown, Time};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
@@ -993,6 +994,17 @@ impl Stratos {
         }
     }
 
+    /// The wall clock the machine keeps in step with in real time (the host's by default; a
+    /// test's).
+    pub fn set_time(&mut self, time: Arc<dyn Time>) {
+        self.follower.set_time(time);
+    }
+
+    /// The machine switched on during the player's turn: its time (seconds), if it is live.
+    pub fn live_seconds(&self) -> Option<f64> {
+        self.follower.live_seconds()
+    }
+
     /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
     /// the game or was stopped.
     pub fn find(
@@ -1031,6 +1043,9 @@ impl Engine for Stratos {
 
     /// `Level`: a square of the board, `a1` to `h8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -1044,6 +1059,10 @@ impl Engine for Stratos {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

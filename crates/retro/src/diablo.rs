@@ -17,6 +17,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -966,6 +967,9 @@ impl Engine for Diablo {
 
     /// `Level`: the square pressed after Set Level, `a1` to `h8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim().to_ascii_lowercase();
         if name.eq_ignore_ascii_case("level")
             && level_square(&value).is_some()
@@ -978,6 +982,10 @@ impl Engine for Diablo {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

@@ -14,6 +14,7 @@
 //! The ROMs come from MAME's set (`engines/retro/mondl68k.zip`), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::m68000::Cpu;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
@@ -602,6 +603,9 @@ impl Engine for Mondial68k {
 
     /// `Level`: as typed after LEV, digits with spaces and colons (`1`, `7 00:05:00`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         if name.eq_ignore_ascii_case("level") && valid_level(value) && value != self.level {
             self.level = value.to_string();
@@ -611,6 +615,10 @@ impl Engine for Mondial68k {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

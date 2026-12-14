@@ -16,8 +16,10 @@
 //! real one (takebacks, a position set up).
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use crate::cpu::m65::{Cpu, M6502};
+use crate::follow::{REAL_TIME, Speed, Time, Wall};
 use crate::m6502::{self, Bus};
 use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
 use shakmaty::{Board, CastlingSide, Chess, Color, File, Move, Position, Rank, Role, Square};
@@ -58,6 +60,8 @@ const DIS3: u16 = 0xF9;
 
 /// Instructions between two looks at the stop flag.
 const CHECK_EVERY: u64 = 100_000;
+/// The KIM-1's clock (Hz): its time is its cycles.
+pub const CLOCK: u64 = 1_000_000;
 /// A move that takes longer than this is a program gone astray (the Normal level takes about a
 /// hundred million cycles).
 const MAX_INSTRUCTIONS: u64 = 2_000_000_000;
@@ -436,10 +440,20 @@ fn men_after(history: &[Chess], position: &Chess) -> [Men; 2] {
 }
 
 /// MicroChess as an [`Engine`].
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct MicroChess {
     kim: Kim1,
     level: Level,
+    /// Its thinking in real time, or as fast as the host allows ([`REAL_TIME`]); live is real
+    /// time: on the player's turn the KIM-1 only waits for a key.
+    speed: Speed,
+    time: Arc<dyn Time>,
+}
+
+impl Default for MicroChess {
+    fn default() -> Self {
+        MicroChess::new(Level::default())
+    }
 }
 
 impl MicroChess {
@@ -447,7 +461,14 @@ impl MicroChess {
         MicroChess {
             kim: Kim1::new(),
             level,
+            speed: Speed::Fast,
+            time: Arc::new(Wall::default()),
         }
+    }
+
+    /// The wall clock its thinking keeps in step with (the host's by default; a test's).
+    pub fn set_time(&mut self, time: Arc<dyn Time>) {
+        self.time = time;
     }
 
     /// The move the program makes in `position` after the game `history`, or `None` if it
@@ -589,7 +610,15 @@ impl Engine for MicroChess {
         NAME
     }
 
+    /// `Level`: `super blitz`, `blitz` or `normal` (1 to 3); `RealTime`: `off`, `real` or
+    /// `live` ([`Speed`]).
     fn set_option(&mut self, name: &str, value: &str) {
+        if name.eq_ignore_ascii_case(REAL_TIME) {
+            if let Some(speed) = Speed::parse(value) {
+                self.speed = speed;
+            }
+            return;
+        }
         if name.eq_ignore_ascii_case("level") {
             self.level = match value.to_ascii_lowercase().as_str() {
                 "super blitz" | "superblitz" | "1" => Level::SuperBlitz,
@@ -599,8 +628,19 @@ impl Engine for MicroChess {
         }
     }
 
+    /// In real time, its move given when the KIM-1 at 1 MHz would have shown it.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
+        let begun = self.time.now();
+        let cycles = self.kim.cycles();
         let best = self.find(position, history, &limits.stop)?;
+        let thought = self.kim.cycles().saturating_sub(cycles) as f64 / CLOCK as f64;
+        if self.speed != Speed::Fast
+            && !self
+                .time
+                .wait_until(begun + thought, &|| limits.stop.is_stopped())
+        {
+            return None;
+        }
         Some(SearchResult {
             best,
             ponder: None,
@@ -648,6 +688,32 @@ mod tests {
                 Some(player)
             );
         }
+    }
+
+    /// In real time, the move given when the KIM-1 would have shown it: as long after the
+    /// request as its cycles at 1 MHz.
+    #[test]
+    fn thinks_in_real_time() {
+        let wall = Arc::new(crate::follow::tests::Fake::default());
+        let mut micro = MicroChess::new(Level::SuperBlitz);
+        micro.set_time(wall.clone());
+        micro.set_option(REAL_TIME, "real");
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        for uci in ["e2e4", "a7a6", "d2d4", "h7h6"] {
+            let m = UciMove::from_ascii(uci.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal");
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        let cycles = micro.kim.cycles();
+        let found = micro.go(&position, &history, &Limits::default());
+        assert!(found.is_some());
+        let thought = (micro.kim.cycles() - cycles) as f64 / CLOCK as f64;
+        assert!(thought > 1.0, "{thought}");
+        assert_eq!(wall.now(), thought);
     }
 
     #[test]

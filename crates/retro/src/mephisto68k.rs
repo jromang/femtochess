@@ -21,6 +21,7 @@
 //! The ROMs come from MAME's sets (`engines/retro/amsterd.zip`…), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::m68000::RunState;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
@@ -773,6 +774,9 @@ impl Engine for Mephisto68k {
 
     /// `Level`: as typed after LEV, digits with spaces, colons and slashes.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         let typed = |c: char| c.is_ascii_digit() || matches!(c, ' ' | ':' | '/');
         if name.eq_ignore_ascii_case("level")
@@ -787,6 +791,10 @@ impl Engine for Mephisto68k {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

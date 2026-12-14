@@ -25,6 +25,7 @@
 //! card), never in this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
@@ -710,6 +711,9 @@ impl Engine for Im01 {
 
     /// `Level`: the IM-01's 1 to 6, the IM-01T's 1 to 7, the IM-05's 0 to 7 (or three digits).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") || level_digits(self.model, value).is_none() {
             return;
         }
@@ -722,6 +726,10 @@ impl Engine for Im01 {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

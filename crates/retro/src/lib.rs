@@ -1,6 +1,10 @@
 //! Historical chess programs as opponents, for nostalgia and for a spread of strengths from the
 //! complete beginner up (CLAUDE.md §7.4). Each one plays as its original did: no added strength.
 //!
+//! The machines are kept in step with the game by [`follow::Follower`]: as fast as the host
+//! allows, in real time, or live, switched on during the player's turn as the originals are
+//! (the engines' `RealTime` option, [`follow::Speed`]).
+//!
 //! - [`turochamp`]: Turing and Champernowne's paper machine (1948), ported from PyTuroChamp.
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (B&P, MM II, Rebel 5.0, MM IV,

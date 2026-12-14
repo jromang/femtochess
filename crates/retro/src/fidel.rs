@@ -267,16 +267,19 @@ macro_rules! with_cpu {
     };
 }
 
-/// Runs the CPU until cycle `deadline`; false if it met an instruction it cannot run. With the
-/// divider (`DIV`), each cycle with A13 or A14 high lasts `extra` cycles more: the accesses the
-/// bus counted, and the instruction's other cycles if it runs from there.
+/// Runs the CPU until cycle `deadline`, counting its instructions in `count`; false if it met an
+/// instruction it cannot run. With the divider (`DIV`), each cycle with A13 or A14 high lasts
+/// `extra` cycles more: the accesses the bus counted, and the instruction's other cycles if it
+/// runs from there.
 #[inline]
 fn steps<W: Wiring, V: Variant, const DIV: bool>(
     cpu: &mut CPU<W, V>,
     deadline: u64,
     extra: u32,
+    count: &mut u32,
 ) -> bool {
     while cpu.cycles < deadline {
+        *count = count.wrapping_add(1);
         cpu.memory.lines().now = cpu.cycles;
         if DIV {
             let before = cpu.cycles as u32;
@@ -319,6 +322,8 @@ pub(crate) struct Machine6502<W: Wiring> {
     check: u64,
     check_every: u64,
     looked: u64,
+    /// Instructions run.
+    instructions: u64,
 }
 
 impl<W: Wiring> Machine6502<W> {
@@ -345,6 +350,7 @@ impl<W: Wiring> Machine6502<W> {
             check: 0,
             check_every: (clock / 500).max(1),
             looked: 0,
+            instructions: 0,
         }
     }
 
@@ -358,6 +364,11 @@ impl<W: Wiring> Machine6502<W> {
 
     pub(crate) fn cycles(&self) -> u64 {
         with_cpu!(&self.cpu, c => c.cycles)
+    }
+
+    /// The instructions the CPU ran since it was switched on.
+    pub(crate) fn instructions(&self) -> u64 {
+        self.instructions
     }
 
     /// The machine's time since it was switched on.
@@ -406,11 +417,13 @@ impl<W: Wiring> Machine6502<W> {
                 .min(self.release)
                 .min(self.check);
             let extra = self.extra;
+            let mut count = 0;
             let ran = with_cpu!(&mut self.cpu, c => if extra == 0 {
-                steps::<W, _, false>(c, deadline, 0)
+                steps::<W, _, false>(c, deadline, 0, &mut count)
             } else {
-                steps::<W, _, true>(c, deadline, extra)
+                steps::<W, _, true>(c, deadline, extra, &mut count)
             });
+            self.instructions += u64::from(count);
             if !ran {
                 return Err(Halt::Crashed);
             }

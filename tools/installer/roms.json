@@ -190,6 +190,60 @@
       "crc32": "846f8e40",
       "sha1": "4e1d5b08d5ff3422192b54fa82cb3f505a69a971",
       "sha256": "040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_3_1u.410",
+      "size": 16384,
+      "crc32": "bc8053ba",
+      "sha1": "57ea2d5652bfdd77b17d52ab1914de974bd6be12",
+      "sha256": "f9522b7fa2f57485606aa76ae2e82026ed86ae26c325f05b4529f42157e021f3"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_1_1l.410",
+      "size": 16384,
+      "crc32": "d5263c39",
+      "sha1": "1bef1cf3fd96221eb19faecb6ec921e26ac10ac4",
+      "sha256": "e21f55d0879d031c44e8f141806bcf3ba80b2c8073d15091763a9195e95b82de"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_4_2u.410",
+      "size": 16384,
+      "crc32": "8dba504a",
+      "sha1": "6bfab03af835cdb6c98773164d32c76520937efe",
+      "sha256": "f1ea9d8ee23b5cc1963b97eb71635ca1aa44b206863bb195b12360b221564f79"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_2_2l.410",
+      "size": 16384,
+      "crc32": "b3f27827",
+      "sha1": "864ba897d24024592d08c4ae090aa70a2cc5f213",
+      "sha256": "3de7efcefb80e0b43f6ed6e7baa060ecf8b2eb7751a7c321f8a721a9a289bf06"
+    },
+    {
+      "set": "dallas32",
+      "name": "Dallas 68020 1986",
+      "file": "dallas_68020",
+      "size": 65536,
+      "crc32": "00ab8e11",
+      "sha1": "5e0a2f5e6b5a65d4997d6a999f23f9c30460f2e3",
+      "sha256": "71c2a9a628ae718420ce88118204bf3e2ee3f308b67cfcf185807507927a8dc6"
+    },
+    {
+      "set": "roma32",
+      "name": "Roma 68020 1987",
+      "file": "roma32.bin",
+      "size": 65536,
+      "crc32": "587d03bf",
+      "sha1": "504e9ff958084700076d633f9c306fc7baf64ffd",
+      "sha256": "fa76d270424479ba3d6f3797c1e77142e806497557d411b94bee323c9d004079"
     }
   ]
 }

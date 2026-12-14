@@ -1,13 +1,14 @@
-//! Richard Lang's 68000 Mephistos (Amsterdam, Dallas, Roma) with the user's ROMs:
+//! The 68000 and 68020 Mephistos (Lang's Amsterdam, Dallas, Roma; Nitsche and Henne's Glasgow)
+//! with the user's ROMs:
 //! `$FEMTOCHESS_ROMS`, else the simulator's card (`~/.local/share/femtochess/sd/engines/retro`).
 //! Without them the tests say so and pass.
 
-use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model, interleave};
+use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
-const MODELS: [Model; 3] = [Model::Amsterdam, Model::Dallas, Model::Roma];
+const MODELS: [Model; 6] = Model::ALL;
 
 fn set_of(model: Model) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
@@ -24,7 +25,9 @@ fn set_of(model: Model) -> Option<Vec<u8>> {
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), as typed after LEV.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::Roma => &[
+        // Nitsche and Henne's program: one digit after LEV (9 analyses for ever).
+        Model::Glasgow => &["1", "2", "3", "4", "5", "6"],
+        Model::Roma | Model::Roma32 => &[
             "03",
             "04",
             "50 00:00:30",
@@ -112,8 +115,7 @@ fn every_level_is_taken() {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
         };
-        let (even, odd) = set.split_at(set.len() / 2);
-        let fresh = Machine::new(model, &interleave(even, odd));
+        let fresh = Machine::new(model, &model.image(&set));
         for level in levels(model) {
             let mut m = fresh.clone();
             m.run(1.0, &NEVER).expect("runs");

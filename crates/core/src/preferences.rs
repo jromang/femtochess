@@ -178,7 +178,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 16] = [
+pub const VINTAGE: [&str; 19] = [
     "turochamp",
     "microchess",
     "rebel5",
@@ -192,9 +192,12 @@ pub const VINTAGE: [&str; 16] = [
     "fexcela",
     "fexcel",
     "fexcelp",
+    "glasgow",
     "amsterd",
     "dallas16",
     "roma16",
+    "dallas32",
+    "roma32",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -291,6 +294,13 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("10", Move(120)),
         level("11", Moves(40, 120)),
     ];
+    // The Glasgow's levels 1 to 4, a time a move on average (measured on the emulator).
+    const GLASGOW: [VintageLevel; 4] = [
+        level("1", Move(5)),
+        level("2", Move(30)),
+        level("3", Move(45)),
+        level("4", Move(150)),
+    ];
     // Typed after LEV: digits, then ENT for a space or a colon.
     const LANG: [VintageLevel; 10] = [
         level("1", Move(5)),
@@ -318,8 +328,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     ];
     match program {
         "microchess" => &MICROCHESS,
-        "amsterd" | "dallas16" => &LANG,
-        "roma16" => &ROMA,
+        "glasgow" => &GLASGOW,
+        "amsterd" | "dallas16" | "dallas32" => &LANG,
+        "roma16" | "roma32" => &ROMA,
         "fexcela" => &FEXCELA,
         // The 1987 Excellence's levels are the Par Excellence's (measured alike).
         "fexcel" | "fexcelp" => &FEXCELP,

@@ -764,11 +764,7 @@ impl Engines {
                     Some(rom) if let Some(model) = Excellence::of_set(name) => {
                         (Box::new(Fidelity::new(model, &rom, 6)), vintage)
                     }
-                    Some(rom) if LANG.iter().any(|m| m.set() == name) => {
-                        let model = LANG
-                            .into_iter()
-                            .find(|m| m.set() == name)
-                            .unwrap_or(Lang::Amsterdam);
+                    Some(rom) if let Some(model) = Lang::of_set(name) => {
                         (Box::new(Mephisto68k::new(model, &rom, "1")), vintage)
                     }
                     Some(rom) => {
@@ -853,9 +849,6 @@ const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
 fn rom_programs() -> &'static [&'static str] {
     &preferences::VINTAGE[2..]
 }
-
-/// Richard Lang's 68000 Mephistos.
-const LANG: [Lang; 3] = [Lang::Amsterdam, Lang::Dallas, Lang::Roma];
 
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.

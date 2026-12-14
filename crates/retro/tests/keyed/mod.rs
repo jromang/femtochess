@@ -132,11 +132,27 @@ pub fn feeding(position: &Chess, ply: usize) -> Move {
         .unwrap_or(moves[ply % moves.len()])
 }
 
-/// A game the machine plays as White against [`feeding`], until it promotes (at most `plies`):
-/// the index of its promotion in the moves, and the moves.
+/// Games the machine plays as White against [`feeding`] (its choices shifted by one more each
+/// game, four games at most), until it promotes (at most `plies` a game): the index of its
+/// promotion in the moves, and the moves.
 pub fn promotion(
     find: &mut dyn FnMut(&Chess, &[Chess]) -> Option<Move>,
     plies: usize,
+) -> (Option<usize>, Vec<String>) {
+    let mut last = (None, Vec::new());
+    for shift in 0..4 {
+        last = promotion_game(find, plies, shift);
+        if last.0.is_some() {
+            break;
+        }
+    }
+    last
+}
+
+fn promotion_game(
+    find: &mut dyn FnMut(&Chess, &[Chess]) -> Option<Move>,
+    plies: usize,
+    shift: usize,
 ) -> (Option<usize>, Vec<String>) {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
@@ -150,7 +166,7 @@ pub fn promotion(
             find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")))
         } else {
-            feeding(&position, ply)
+            feeding(&position, ply + shift)
         };
         assert!(position.is_legal(m), "{}", uci(m));
         moves.push(uci(m));

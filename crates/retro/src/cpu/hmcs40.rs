@@ -323,7 +323,7 @@ impl Cpu {
             cycles += 1;
         }
         self.block_int = false;
-        let op = self.rom[usize::from(self.pc)] & 0x3ff;
+        let op = self.rom[usize::from(self.pc) & (ROM_WORDS - 1)] & 0x3ff;
         self.pc = (self.pc & !0x3f) | u16::from(NEXT_LOW[usize::from(self.pc & 0x3f)]);
         self.cycle();
         if self.execute(bus, op) {

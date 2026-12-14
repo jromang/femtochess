@@ -16,9 +16,29 @@
 //! - the Turbo S-24K: an HD6301Y0 at 12 MHz running its own 16 KB of mask ROM, the Leonardo's
 //!   latches and LEDs, and a button board.
 //!
-//! The Leonardo, the Galileo and the Renaissance have the OSA serial link on P23 (in) and P24
-//! (out), which the program drives bit by bit: [`Machine::osa_send`] and
-//! [`Machine::osa_received`] pass bytes over it, timed by the machine's clock.
+//! The Leonardo, the Galileo and the Renaissance have the OSA serial link: the program runs it on
+//! the MCU's serial interface, whose bits go out on P24 and come in on P23 (MAME wires an RS-232
+//! port there). [`Machine::osa_send`] and [`Machine::osa_received`] pass bytes over it at the
+//! rate the program sets, timed by the machine's clock. What the programs do with it (Leonardo
+//! 1.4, Renaissance 1.5):
+//!
+//! - one start bit, eight data bits, one stop bit, no parity; 1200 baud after a cold start; Set
+//!   Up, Function, then King sets 9600, Queen 4800, Rook 2400, Bishop 1200, Knight 300, Pawn 110
+//!   (from the timer 2 clock: 9600 is in fact 9375 baud at 12 MHz); Function, King sends the
+//!   greeting again;
+//! - the computer sends `o` to open the link, then each command, a keyword and its argument,
+//!   ended by CR (a LF counts as a CR); the program answers
+//!   (`???` for what it does not take), each line ending CR LF, then the prompt `>` and the byte
+//!   0x17 when it is ready again;
+//! - the greeting: `- Saitek OSA (1200 baud), Version 1.4 -` (the Leonardo 1.0 says
+//!   `- Leonardo Chess System - Version 1.0 -`);
+//! - `?` lists the keywords: Open, Close, Position, Game, Setlevel, Index, Move, Takeback,
+//!   Replay, Clocks, Sendinfo, Board, Key, ?, King, Queen, Rook, Bishop, Knight, Pawn,
+//!   Tab/Color, Function, +, Sound, -, Info, Normal, Play, Analysis, Level, Setup, Library,
+//!   Newgame, Stop, $, English, Deutsch, Francais, Nederlands, Espanol, Italiano, Svenska;
+//! - the moves made on the board come as they are made: `  1. e2-e4    00:00  ` then 0x17 for
+//!   White, ` c7-c5    00:00` CR LF for Black (the machine's own move once it is made on the
+//!   board).
 //!
 //! The ROMs are the user's own (`engines/retro/leonardo.zip`… on the card), never in this
 //! repository.
@@ -256,13 +276,14 @@ fn idle_keys(kind: Kind) -> [u8; 9] {
 
 // ---- The OSA serial line ----
 
-/// The serial line between the machine and a computer, one start bit, eight data bits (the
-/// lowest first), one stop bit, no parity, at a given baud rate: the bits the computer sends
-/// timed by the machine's clock, the bits the program sends sampled in their middle.
+/// The serial line between the machine's SCI and a computer, one start bit, eight data bits
+/// (the lowest first), one stop bit, no parity, at the rate the program sets: the bits the
+/// computer sends timed so that the SCI reads each in its middle, the bits the program sends
+/// sampled in theirs.
 #[derive(Clone, Debug)]
 struct Serial {
-    /// Half a bit, in E cycles.
-    half_bit: u64,
+    /// A bit, in E cycles: the SCI's bit time once the program has set it.
+    bit: u64,
     /// Bytes waiting to be sent to the machine.
     queue: VecDeque<u8>,
     /// The frame being sent: its bits (start, data, stop, then idle bits), lowest first.
@@ -273,7 +294,7 @@ struct Serial {
     next: u64,
     /// The line into the machine (P23): high when idle.
     rx: bool,
-    /// The line out of the machine (P24) and when it last changed.
+    /// The line out of the machine (P24).
     tx: bool,
     /// The frame coming from the machine: when its start bit began, its bits so far.
     start: Option<u64>,
@@ -284,14 +305,14 @@ struct Serial {
     errors: u32,
 }
 
-/// Idle bits after each byte sent to the machine: time for a program that reads its bits in a
-/// loop.
+/// Idle bits after each byte sent to the machine.
 const IDLE_BITS: u32 = 1;
 
 impl Serial {
-    fn new(clock: u64, baud: u32) -> Serial {
+    /// The line idle, its bits at 1200 baud until the program sets its rate.
+    fn new(clock: u64) -> Serial {
         Serial {
-            half_bit: clock / (2 * u64::from(baud.max(1))),
+            bit: clock / 1200,
             queue: VecDeque::new(),
             frame: 0,
             left: 0,
@@ -314,31 +335,50 @@ impl Serial {
         }
     }
 
-    /// The line into the machine at `now`: the next bit of the frame, or the next frame.
-    fn service(&mut self, now: u64) {
+    /// The line into the machine at `now`, the SCI's bit time and its next one (`clock`, if
+    /// its clock runs): the next bit of the frame, or the next frame, whose start bit begins
+    /// half a bit before one of the SCI's bit times.
+    fn service(&mut self, now: u64, clock: Option<(u64, u64)>) {
         if now < self.next {
             return;
         }
         if self.left == 0 {
-            let Some(byte) = self.queue.pop_front() else {
+            if self.queue.is_empty() {
                 self.next = u64::MAX;
+                return;
+            }
+            let Some((bit, tick)) = clock else {
+                // The SCI has no clock yet: the byte waits.
+                self.next = now + self.bit;
+                return;
+            };
+            self.bit = bit.max(2);
+            let mut start = tick.saturating_sub(self.bit / 2);
+            if start + self.bit / 4 < now {
+                start += self.bit;
+            }
+            if start > now {
+                self.next = start;
+                return;
+            }
+            let Some(byte) = self.queue.pop_front() else {
                 return;
             };
             // Start bit low, data, stop and idle bits high.
             self.frame = (u32::from(byte) << 1) | (((1 << (1 + IDLE_BITS)) - 1) << 9);
             self.left = 10 + IDLE_BITS as u8;
-            self.next = now;
+            self.next = start;
         }
         self.rx = self.frame & 1 != 0;
         self.frame >>= 1;
         self.left -= 1;
-        self.next += 2 * self.half_bit;
+        self.next += self.bit;
     }
 
     /// When sample `n` of the frame started at `start` falls: the data bits' middles (0 to 7),
     /// then the stop bit's (8).
     fn sample_at(&self, start: u64, n: u8) -> u64 {
-        start + (2 * u64::from(n) + 3) * self.half_bit
+        start + self.bit / 2 + (u64::from(n) + 1) * self.bit
     }
 
     /// Samples the line out of the machine up to `now` (the line kept its level since).
@@ -549,9 +589,11 @@ impl Board for Io {
         self.squares.next_event().min(self.serial.next_event())
     }
 
-    fn service(&mut self, _cpu: &mut Cpu, now: u64) {
+    fn service(&mut self, cpu: &mut Cpu, now: u64) {
         self.squares.service(now);
-        self.serial.service(now);
+        if self.serial.next_event() <= now {
+            self.serial.service(now, cpu.serial_clock());
+        }
     }
 }
 
@@ -597,7 +639,7 @@ impl Machine {
             lamps: Lamps::default(),
             buttons: Lamps::default(),
             lcd: [0; 0x80],
-            serial: Serial::new(clock, 1200),
+            serial: Serial::new(clock),
             now: 0,
         };
         let variant = if kind == Kind::Turbo {
@@ -610,6 +652,8 @@ impl Machine {
             // The strobe line IS reads high: no module answers.
             let Core { cpu, board, .. } = &mut core;
             cpu.set_is3(board, true);
+            // The OSA link's bits go through P23 and P24.
+            cpu.set_serial_pins(true);
         }
         Machine {
             model,
@@ -741,10 +785,10 @@ impl Machine {
 
     // ---- The OSA serial link ----
 
-    /// Sets the link's baud rate (1200 by default): the rate the program sends and listens at.
-    pub fn osa_baud(&mut self, baud: u32) {
-        let clock = self.core.clock();
-        self.core.board.serial.half_bit = clock / (2 * u64::from(baud.max(1)));
+    /// The link's baud rate, as the program has set its SCI; `None` before it has.
+    pub fn osa_baud(&self) -> Option<u32> {
+        let (bit, _) = self.core.cpu.serial_clock()?;
+        Some((self.core.clock() / bit.max(1)) as u32)
     }
 
     /// Sends `bytes` to the machine over the link, one after the other, as the machine runs.
@@ -852,38 +896,32 @@ impl Machine {
         self.press(Key::Normal, 1.0, stop)
     }
 
-    /// The square of the machine's board shown by its LEDs: a file's LED and a rank's (Ronco's
-    /// interfaces).
+    /// The squares of the board its LEDs show: a file's LED and a rank's (Ronco's interfaces);
+    /// on the Renaissance a square whose four corners are lit and that its LCD spells. The LEDs
+    /// are the machine's, turned with the board; the LCD spells the game's squares.
     fn lit_squares(&self, leds: &Lights) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
-        if self.model.kind() == Kind::Renaissance {
-            let d = self.lcd_digits();
-            let shown = self.renaissance_shown(d);
-            for x in 0..8usize {
-                for y in 0..8usize {
-                    let corners = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
-                    if corners.iter().all(|&(r, c)| leds.duty(r, c) > LIT) {
-                        let square = Square::from_coords(File::new(x as u32), Rank::new(y as u32));
-                        if shown.contains(square) {
-                            lit.add(square);
-                        }
-                    }
-                }
-            }
-            return lit;
-        }
+        let renaissance = self.model.kind() == Kind::Renaissance;
         for x in 0..8usize {
-            if leds.duty(x, 0) <= LIT {
+            if !renaissance && leds.duty(x, 0) <= LIT {
                 continue;
             }
             for y in 0..8usize {
-                if leds.duty(y, 2) > LIT {
-                    lit.add(Square::from_coords(
-                        File::new(x as u32),
-                        Rank::new(y as u32),
-                    ));
+                let on = if renaissance {
+                    [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+                        .iter()
+                        .all(|&(r, c)| leds.duty(r, c) > LIT)
+                } else {
+                    leds.duty(y, 2) > LIT
+                };
+                if on {
+                    let square = Square::from_coords(File::new(x as u32), Rank::new(y as u32));
+                    lit.add(self.board_square(square));
                 }
             }
+        }
+        if renaissance {
+            lit &= self.renaissance_shown(self.lcd_digits());
         }
         lit
     }
@@ -956,18 +994,11 @@ impl Sensory for Machine {
     fn look(&mut self) -> Bitboard {
         let (leds, buttons) = self.leds_and_buttons();
         self.last_buttons = Some(buttons);
-        let lit = self.lit_squares(&leds);
-        if self.turned {
-            lit.into_iter()
-                .map(|s| s.flip_vertical().flip_horizontal())
-                .collect()
-        } else {
-            lit
-        }
+        self.lit_squares(&leds)
     }
 
-    /// The piece's button LED at the last look (Ronco's interfaces); on the Renaissance its
-    /// symbol on the LCD.
+    /// The piece's button LED at the last look (Ronco's interfaces: the Turbo S-24K lights it, the
+    /// Leonardo lit none in these tests, a queen then); on the Renaissance its symbol on the LCD.
     fn promotion(&mut self, _to: Square) -> Option<Role> {
         if self.model.kind() == Kind::Renaissance {
             return match self.lcd_piece() {

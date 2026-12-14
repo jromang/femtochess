@@ -9,15 +9,11 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::{CPU, WaitState};
-use mos6502::instruction::Mos65C02;
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, R65c02, State};
+use crate::m6502::Pins;
 use shakmaty::Square;
 
 use crate::follow::Halt;
-
-/// A Rockwell R65C02 (or a CMOS part running the same code).
-pub(crate) type R65C02 = Mos65C02<true, false>;
 
 /// The longest slice, in cycles: the resolution of the LEDs' timing.
 pub(crate) const SLICE: u64 = 128;
@@ -25,7 +21,7 @@ pub(crate) const SLICE: u64 = 128;
 const STOP_EVERY: u32 = 1024;
 
 /// The board around the CPU, as the run loop drives it.
-pub(crate) trait Board: Bus + Clone {
+pub(crate) trait Board: Pins + Clone {
     /// The cycle count the next slice starts at.
     fn set_now(&mut self, now: u64);
     /// The periodic interrupt's line, high or low.
@@ -99,33 +95,40 @@ impl Ticker {
     }
 }
 
-/// The CPU and its board, its time counted in its own cycles.
+/// The CPU (a Rockwell R65C02, or a CMOS part running the same code) and its board, its time
+/// counted in its own cycles.
 #[derive(Clone)]
 pub(crate) struct Core<B: Board> {
-    pub(crate) cpu: CPU<B, R65C02>,
+    pub(crate) cpu: Cpu<R65c02>,
+    board: B,
     ticker: Ticker,
     pub(crate) clock: u64,
 }
 
 impl<B: Board> Core<B> {
     /// The CPU reset, on `board`, clocked at `clock` Hz, its interrupt from `ticker`.
-    pub(crate) fn new(board: B, clock: u64, ticker: Ticker) -> Core<B> {
-        let mut cpu = CPU::new(board, Mos65C02::<true, false>);
-        cpu.reset();
-        Core { cpu, ticker, clock }
+    pub(crate) fn new(mut board: B, clock: u64, ticker: Ticker) -> Core<B> {
+        let mut cpu = Cpu::new();
+        cpu.reset(&mut board);
+        Core {
+            cpu,
+            board,
+            ticker,
+            clock,
+        }
     }
 
     pub(crate) fn board(&mut self) -> &mut B {
-        &mut self.cpu.memory
+        &mut self.board
     }
 
     pub(crate) fn cycles(&self) -> u64 {
-        self.cpu.cycles
+        self.cpu.cycles()
     }
 
     /// The machine's time since it was switched on.
     pub(crate) fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / self.clock as f64
+        self.cpu.cycles() as f64 / self.clock as f64
     }
 
     /// `seconds` of the machine's time in cycles.
@@ -135,7 +138,7 @@ impl<B: Board> Core<B> {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub(crate) fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + self.cycles_in(seconds);
+        let end = self.cpu.cycles() + self.cycles_in(seconds);
         self.run_until(end, stop)
     }
 
@@ -143,29 +146,33 @@ impl<B: Board> Core<B> {
     pub(crate) fn run_until(&mut self, end: u64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let mut slices = 0u32;
         loop {
-            let now = self.cpu.cycles;
+            let now = self.cpu.cycles();
             if now >= end {
                 return Ok(());
             }
             if let Some(level) = self.ticker.update(now) {
-                self.cpu.memory.set_interrupt(level);
+                self.board.set_interrupt(level);
             }
-            let event = self.cpu.memory.next_event();
+            let event = self.board.next_event();
             if now >= event {
-                self.cpu.memory.service(now);
+                self.board.service(now);
             }
             let deadline = end
                 .min(now + SLICE)
                 .min(self.ticker.deadline())
-                .min(self.cpu.memory.next_event().max(now + 1));
-            self.cpu.memory.set_now(now);
-            while self.cpu.cycles < deadline {
-                if !self.cpu.single_step() {
+                .min(self.board.next_event().max(now + 1));
+            self.board.set_now(now);
+            // The lines change only here, between two slices.
+            self.cpu.set_irq(self.board.irq());
+            self.cpu.set_nmi(self.board.nmi());
+            while self.cpu.cycles() < deadline {
+                self.cpu.step(&mut self.board);
+                if self.cpu.state() != State::Running {
                     // WAI waits for the next interrupt; anything else is a CPU gone astray.
-                    if self.cpu.wait_state() != WaitState::WaitingForInterrupt {
+                    if self.cpu.state() != State::Waiting {
                         return Err(Halt::Crashed);
                     }
-                    self.cpu.cycles = deadline;
+                    self.cpu.idle(deadline - self.cpu.cycles());
                 }
             }
             slices = slices.wrapping_add(1);

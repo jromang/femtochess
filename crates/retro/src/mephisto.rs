@@ -22,17 +22,13 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::Mos65C02;
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, R65c02};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
 pub use crate::follow::Halt;
 use crate::follow::{Follower, Hands};
-
-/// The CPU: a Rockwell R65C02 (BBR/BBS/RMB/SMB, no WAI/STP).
-type R65C02 = Mos65C02<true, false>;
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
 pub const CLOCK: u64 = 4_915_200;
@@ -457,7 +453,7 @@ impl Io {
 
 impl Bus for Io {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         match self.board {
             Board::Mm2 => match address {
                 0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)],
@@ -484,7 +480,7 @@ impl Bus for Io {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         match self.board {
             Board::Mm2 => match address {
                 0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)] = value,
@@ -536,15 +532,16 @@ impl Bus for Io {
             },
         }
     }
+}
 
+impl Pins for Io {
     #[inline]
-    fn nmi_pending(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
-    }
-
-    #[inline]
-    fn irq_pending(&mut self) -> bool {
+    fn irq(&mut self) -> bool {
         self.irq
+    }
+    #[inline]
+    fn nmi(&mut self) -> bool {
+        std::mem::take(&mut self.nmi)
     }
 }
 
@@ -552,7 +549,9 @@ impl Bus for Io {
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
-    cpu: CPU<Io, R65C02>,
+    /// A Rockwell R65C02.
+    cpu: Cpu<R65c02>,
+    io: Io,
     next_tick: u64,
     next_sample: u64,
 }
@@ -593,11 +592,13 @@ impl Machine {
             irq: false,
             nmi: false,
         };
-        let mut cpu = CPU::new(io, R65C02::default());
-        cpu.reset();
+        let mut io = io;
+        let mut cpu = Cpu::new();
+        cpu.reset(&mut io);
         Machine {
             model,
             cpu,
+            io,
             next_tick: model.tick(),
             next_sample: SAMPLE,
         }
@@ -610,9 +611,9 @@ impl Machine {
             return self;
         }
         let mut image = blank_image(0xff);
-        image.copy_from_slice(&self.cpu.memory.rom[..]);
+        image.copy_from_slice(&self.io.rom[..]);
         put(&mut image, 0x4000, &module[..module.len().min(0x4000)]);
-        self.cpu.memory.rom = Arc::from(image);
+        self.io.rom = Arc::from(image);
         self
     }
 
@@ -622,35 +623,36 @@ impl Machine {
 
     /// The machine's time since it was switched on.
     pub fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / self.model.clock() as f64
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + (seconds * self.model.clock() as f64) as u64;
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
         let (tick, nmi) = (self.model.tick(), self.model.board() == Board::Mm4);
         loop {
-            if self.cpu.cycles >= self.next_tick {
+            if self.cpu.cycles() >= self.next_tick {
                 self.next_tick += tick;
                 if nmi {
-                    self.cpu.memory.nmi = true;
+                    self.io.nmi = true;
                 } else {
-                    self.cpu.memory.irq = true;
+                    self.io.irq = true;
                 }
                 if stop() {
                     return Err(Halt::Stopped);
                 }
             }
-            if self.cpu.cycles >= self.next_sample {
+            if self.cpu.cycles() >= self.next_sample {
                 self.next_sample += SAMPLE;
-                self.cpu.memory.sample();
+                self.io.sample();
             }
-            if self.cpu.cycles >= end {
+            if self.cpu.cycles() >= end {
                 return Ok(());
             }
             let deadline = end.min(self.next_tick).min(self.next_sample);
-            while self.cpu.cycles < deadline {
-                if !self.cpu.single_step() {
+            while self.cpu.cycles() < deadline {
+                m6502::step(&mut self.cpu, &mut self.io);
+                if m6502::halted(&self.cpu) {
                     return Err(Halt::Crashed);
                 }
             }
@@ -659,16 +661,16 @@ impl Machine {
 
     /// Switches the machine off and on (its memory kept: the B&P's and MM II's RES keys).
     pub fn reset(&mut self) {
-        self.cpu.memory.irq = false;
-        self.cpu.reset();
+        self.io.irq = false;
+        self.cpu.reset(&mut self.io);
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (bank, bit) = key.bank_bit(self.model.bup_keys());
-        self.cpu.memory.keys[bank] |= bit;
+        self.io.keys[bank] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
-        self.cpu.memory.keys[bank] &= !bit;
+        self.io.keys[bank] &= !bit;
         self.run(seconds / 3.0, stop)
     }
 
@@ -680,7 +682,7 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.memory.occupied.set(square, occupied);
+        self.io.occupied.set(square, occupied);
         self.run(seconds, stop)
     }
 
@@ -688,7 +690,7 @@ impl Machine {
     /// The board LEDs on in one sample of sixteen or more since the last call (the
     /// multiplexing's passing glimmers left out).
     pub fn take_steady(&mut self) -> Bitboard {
-        let io = &mut self.cpu.memory;
+        let io = &mut self.io;
         let samples = std::mem::replace(&mut io.samples, [0; 64]);
         let n = std::mem::take(&mut io.sampled);
         let mut lit = Bitboard::EMPTY;
@@ -701,18 +703,18 @@ impl Machine {
     }
 
     pub fn take_lit(&mut self) -> Bitboard {
-        Bitboard(std::mem::take(&mut self.cpu.memory.lit))
+        Bitboard(std::mem::take(&mut self.io.lit))
     }
 
     /// The output latch's status LEDs (bits 0 to 5).
     pub fn status_leds(&self) -> u8 {
-        self.cpu.memory.latch & 0x3f
+        self.io.latch & 0x3f
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6:
     /// g, bit 7: the dot).
     pub fn display(&self) -> [u8; 4] {
-        let io = &self.cpu.memory;
+        let io = &self.io;
         let data = if io.latch & 0x80 != 0 {
             !io.lcd
         } else {
@@ -731,7 +733,7 @@ impl Machine {
 
     /// The occupied squares, as the sensors see them.
     pub fn occupied(&self) -> Bitboard {
-        self.cpu.memory.occupied
+        self.io.occupied
     }
 }
 

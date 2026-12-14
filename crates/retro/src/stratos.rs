@@ -25,7 +25,7 @@
 
 use std::sync::Arc;
 
-use mos6502::memory::Bus;
+use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Buttons, Click, Magnets};
@@ -530,7 +530,7 @@ impl Io {
 
 impl Bus for Io {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         if address < 0x2000 {
             return self.ram[usize::from(address & 0x1fff)];
         }
@@ -545,7 +545,7 @@ impl Bus for Io {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         if address < 0x2000 {
             self.ram[usize::from(address & 0x1fff)] = value;
             return;
@@ -556,16 +556,15 @@ impl Bus for Io {
             Board::Corona => self.corona_write(address, value),
         }
     }
+}
+
+impl Pins for Io {
+    /// The tick's request: the line held until the interrupt is taken.
+    const HOLD_IRQ: bool = true;
 
     #[inline]
-    fn irq_pending(&mut self) -> bool {
-        self.irq
-    }
-
-    /// The interrupt is taken: the line held until now lets go.
-    fn irq_vector(&mut self) -> u16 {
-        self.irq = false;
-        0xfffe
+    fn irq(&mut self) -> bool {
+        std::mem::take(&mut self.irq)
     }
 }
 

@@ -21,10 +21,9 @@
 
 use std::sync::Arc;
 
+use crate::cpu::m65::{Cpu, R65c02, W65c02s};
+use crate::m6502::{self, Bus as Bus6502, Pins};
 use m68k::{Bus as Bus68k, BusFault, FunctionCode, IackResponse, Processor, Size};
-use mos6502::cpu::CPU;
-use mos6502::instruction::Mos65C02;
-use mos6502::memory::Bus as Bus6502;
 use shakmaty::{File, Rank, Square};
 
 use crate::bus68k::{self, Lines, Matrix, Shared};
@@ -303,7 +302,7 @@ struct Io8 {
 
 impl Bus6502 for Io8 {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         match address {
             0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
             0x2000..=0x3fff => self.panel.input(u32::from(address)),
@@ -316,7 +315,7 @@ impl Bus6502 for Io8 {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
             0x2000..=0x3fff => {
@@ -328,12 +327,10 @@ impl Bus6502 for Io8 {
             _ => {}
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io8 {
+    fn irq(&mut self) -> bool {
         self.panel.irq
     }
 }
@@ -472,9 +469,9 @@ impl Lines for Board16<'_> {
 #[derive(Clone)]
 enum Core {
     /// The 2000's R65C02.
-    Rockwell(CPU<Io8, Mos65C02<true, false>>),
+    Rockwell { cpu: Cpu<R65c02>, io: Io8 },
     /// The 2100's W65C02.
-    Wdc(CPU<Io8, Mos65C02<true, true>>),
+    Wdc { cpu: Cpu<W65c02s>, io: Io8 },
     M68k {
         cpu: Processor,
         io: Box<Io16>,
@@ -536,13 +533,19 @@ impl Machine {
                 now: 0,
             };
             let mut core = if model == Model::Designer2000 {
-                Core::Rockwell(CPU::new(io, Mos65C02::<true, false>))
+                Core::Rockwell {
+                    cpu: Cpu::new(),
+                    io,
+                }
             } else {
-                Core::Wdc(CPU::new(io, Mos65C02::<true, true>))
+                Core::Wdc {
+                    cpu: Cpu::new(),
+                    io,
+                }
             };
             match &mut core {
-                Core::Rockwell(cpu) => cpu.reset(),
-                Core::Wdc(cpu) => cpu.reset(),
+                Core::Rockwell { cpu, io } => cpu.reset(io),
+                Core::Wdc { cpu, io } => cpu.reset(io),
                 Core::M68k { .. } => {}
             }
             core
@@ -591,8 +594,8 @@ impl Machine {
 
     fn panel(&mut self) -> &mut Panel {
         match &mut self.core {
-            Core::Rockwell(cpu) => &mut cpu.memory.panel,
-            Core::Wdc(cpu) => &mut cpu.memory.panel,
+            Core::Rockwell { io, .. } => &mut io.panel,
+            Core::Wdc { io, .. } => &mut io.panel,
             Core::M68k { io, .. } => &mut io.panel,
         }
     }
@@ -601,22 +604,23 @@ impl Machine {
     fn run_slice(&mut self, cycles: u32) -> Result<u32, Halt> {
         let start = self.cycles;
         macro_rules! run6502 {
-            ($cpu:expr) => {{
-                let cpu = $cpu;
-                let end = cpu.cycles + u64::from(cycles);
-                let first = cpu.cycles;
-                while cpu.cycles < end {
-                    cpu.memory.now = start + (cpu.cycles - first);
-                    if !cpu.single_step() {
+            ($cpu:expr, $io:expr) => {{
+                let (cpu, io) = ($cpu, $io);
+                let first = cpu.cycles();
+                let end = first + u64::from(cycles);
+                while cpu.cycles() < end {
+                    io.now = start + (cpu.cycles() - first);
+                    m6502::step(cpu, io);
+                    if m6502::halted(cpu) {
                         return Err(Halt::Crashed);
                     }
                 }
-                Ok((cpu.cycles - first) as u32)
+                Ok((cpu.cycles() - first) as u32)
             }};
         }
         match &mut self.core {
-            Core::Rockwell(cpu) => run6502!(cpu),
-            Core::Wdc(cpu) => run6502!(cpu),
+            Core::Rockwell { cpu, io } => run6502!(cpu, io),
+            Core::Wdc { cpu, io } => run6502!(cpu, io),
             Core::M68k { cpu, io, hash } => {
                 io.panel.base = start;
                 let mut hash = hash.lock();

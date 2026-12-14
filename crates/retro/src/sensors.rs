@@ -15,8 +15,6 @@ pub(crate) const FINGER: f64 = 1.0;
 pub(crate) const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// What a machine on the sensor board offers its player.
 pub(crate) trait SensorBoard {
@@ -176,17 +174,18 @@ pub(crate) fn play<M: SensorBoard>(
 }
 
 /// Lets the machine think until it shows the same move for a few looks, then makes the move on
-/// its board.
+/// its board; `None` if it shows none within `longest` seconds of its time, or was stopped.
 pub(crate) fn answer<M: SensorBoard>(
     machine: &mut M,
     position: &Chess,
+    longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Option<Move> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
     machine.shown_move(position);
-    while machine.seconds() - start < LONGEST {
+    while machine.seconds() - start < longest {
         machine.run(machine.look(), stop).ok()?;
         let shown = machine.shown_move(position);
         if shown.is_some() && shown == last {

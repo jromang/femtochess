@@ -579,8 +579,6 @@ const FINGER: f64 = 1.0;
 const LOOK: f64 = 0.5;
 /// A board standing still, the arm too, for this many looks is the machine's move made.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// A level of the table: 0 to 9.
 fn level_number(level: &str) -> Option<u8> {
@@ -667,7 +665,12 @@ impl Hands for Machine {
     /// after one of the legal moves for a few looks. Its arm leaves a promoting pawn on its
     /// square: the piece is asked with Verify, the square touched, and read on the LEDs, then
     /// put in the pawn's place by hand (Ronco's interface).
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let pawn = Role::Pawn.of(position.turn());
         let moves: Vec<(Move, [Option<Piece>; 64])> = position
             .legal_moves()
@@ -683,7 +686,7 @@ impl Hands for Machine {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
-        while self.seconds() - start < LONGEST {
+        while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let board = self.board();
             let shown = if self.arm_still() {
@@ -781,9 +784,26 @@ impl RobotAdversary {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -812,7 +832,8 @@ impl Engine for RobotAdversary {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

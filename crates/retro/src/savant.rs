@@ -613,8 +613,6 @@ const AFTER_MOVE: f64 = 2.0;
 const LOOK: f64 = 0.5;
 /// A board shown for this many looks is the machine's move made.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 /// The LCD's pictures of the levels 0 to 9 (Ronco's interface): the segments 29, 38 and 47 of
 /// the eight rows.
 const LEVELS: [u32; 10] = [
@@ -779,7 +777,12 @@ impl Hands for Player {
 
     /// Lets the machine think until the LCD shows, for a few looks, the board after one of the
     /// legal moves; the piece of a promotion read on its square.
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let moves: Vec<(Move, [Option<Color>; 64])> = position
             .legal_moves()
             .into_iter()
@@ -794,7 +797,7 @@ impl Hands for Player {
         let mut steady = 0;
         let mut last = None;
         self.machine.lcd();
-        while self.machine.seconds() - start < LONGEST {
+        while self.machine.seconds() - start < longest {
             self.machine.run(LOOK, stop).ok()?;
             let board = self.board();
             let shown = moves.iter().find(|(_, b)| *b == board).map(|&(m, _)| m);
@@ -862,9 +865,26 @@ impl Savant {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -893,7 +913,8 @@ impl Engine for Savant {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

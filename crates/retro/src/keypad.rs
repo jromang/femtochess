@@ -29,8 +29,6 @@ pub(crate) const LOOK: f64 = 0.25;
 /// quarter of a second) is the machine's: a display that flashes while the machine thinks (its
 /// best move so far) is not steady.
 const STEADY: f64 = 0.75;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// The files a to h as 7-segment patterns (bit 0 segment a … bit 6 g): `A b C d E F G H`.
 pub(crate) const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
@@ -92,10 +90,12 @@ pub(crate) trait Keypad {
 }
 
 /// Lets the machine think until its display shows the same move at every look for a while: the
-/// machine's move in `position`, or `None` if it shows none in time or was stopped.
+/// machine's move in `position`, or `None` if it shows none within `longest` seconds of its
+/// time, or was stopped.
 pub(crate) fn answer<M: Keypad>(
     machine: &mut M,
     position: &Chess,
+    longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Option<Move> {
     let start = machine.seconds();
@@ -104,7 +104,7 @@ pub(crate) fn answer<M: Keypad>(
     let mut steady = 0;
     let mut last = None;
     machine.shown_move(position);
-    while machine.seconds() - start < LONGEST {
+    while machine.seconds() - start < longest {
         machine.run(look, stop).ok()?;
         let shown = machine.shown_move(position);
         if shown.is_some() && shown == last {

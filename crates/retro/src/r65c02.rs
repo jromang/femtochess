@@ -330,8 +330,6 @@ pub(crate) const PAUSE: f64 = 0.5;
 pub(crate) const LOOK: f64 = 0.25;
 /// A square shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// A machine on a sensory board: buttons pressed under the pieces, or magnets (reed switches)
 /// that see where pieces stand, as Sandro Ronco's `mame-chessengine` interfaces play them
@@ -477,13 +475,19 @@ pub(crate) fn play<M: Sensory>(
 }
 
 /// Lets the machine run until its LEDs show the same square, the only lit one `wanted`
-/// accepts, for a few looks.
-fn shown<M: Sensory>(machine: &mut M, wanted: Bitboard, stop: &dyn Fn() -> bool) -> Option<Square> {
+/// accepts, for a few looks; `None` if none shows within `longest` seconds of the machine's
+/// time, or it was stopped.
+fn shown<M: Sensory>(
+    machine: &mut M,
+    wanted: Bitboard,
+    longest: f64,
+    stop: &dyn Fn() -> bool,
+) -> Option<Square> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
     machine.look();
-    while machine.seconds() - start < LONGEST {
+    while machine.seconds() - start < longest {
         machine.run(machine.look_time(), stop).ok()?;
         let square = (machine.look() & wanted).single_square();
         if square.is_some() && square == last {
@@ -502,10 +506,12 @@ fn shown<M: Sensory>(machine: &mut M, wanted: Bitboard, stop: &dyn Fn() -> bool)
 
 /// The machine's move in `position`: the square of the piece it moves, taken up, then the
 /// square it goes to, where it is put down; the move completed on its board (a castling's rook,
-/// a pawn taken en passant, a promotion's piece read on the machine).
+/// a pawn taken en passant, a promotion's piece read on the machine). `None` if a square does
+/// not show within `longest` seconds of the machine's time, or it was stopped.
 pub(crate) fn answer<M: Sensory>(
     machine: &mut M,
     position: &Chess,
+    longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Option<Move> {
     let moves = position.legal_moves();
@@ -513,7 +519,7 @@ pub(crate) fn answer<M: Sensory>(
         .iter()
         .filter_map(|m| m.from())
         .fold(Bitboard::EMPTY, |b, s| b | Bitboard::from_square(s));
-    let from = shown(machine, movable, stop)?;
+    let from = shown(machine, movable, longest, stop)?;
     pick(machine, from, stop).ok()?;
     let targets = moves
         .iter()
@@ -521,7 +527,12 @@ pub(crate) fn answer<M: Sensory>(
         .fold(Bitboard::EMPTY, |b, &m| {
             b | Bitboard::from_square(target(position, m))
         });
-    let to = shown(machine, targets & !Bitboard::from_square(from), stop)?;
+    let to = shown(
+        machine,
+        targets & !Bitboard::from_square(from),
+        longest,
+        stop,
+    )?;
     let promotes = moves
         .iter()
         .any(|&m| m.from() == Some(from) && m.is_promotion() && target(position, m) == to);

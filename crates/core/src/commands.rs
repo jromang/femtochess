@@ -41,10 +41,11 @@ pub enum BoardCommand {
     Restart,
 }
 
-/// PicoChess's modes, in the order of the 5th rank.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// PicoChess's modes, in the order of the 5th rank (and Brain, from its menu only).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     /// A game against the engine.
+    #[default]
     Normal,
     PgnReplay,
     Analysis,
@@ -53,6 +54,18 @@ pub enum Mode {
     Ponder,
     Training,
     Remote,
+    /// A game against the engine, which thinks on the player's time too.
+    Brain,
+}
+
+impl Mode {
+    /// The engine watches and the player plays both sides: it analyses every position.
+    pub fn watching(self) -> bool {
+        matches!(
+            self,
+            Mode::Analysis | Mode::Kibitz | Mode::Observe | Mode::Ponder
+        )
+    }
 }
 
 /// The modes, a5 to h5.

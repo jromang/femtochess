@@ -1585,6 +1585,7 @@ name = "femtochess-ui-model"
 version = "0.1.0"
 dependencies = [
  "femtochess-core",
+ "femtochess-engines",
  "femtochess-lichess",
  "femtochess-platform",
  "femtochess-wifi",

@@ -32,10 +32,19 @@ pub enum Model {
     Sargon25,
     Sargon35,
     Sargon40,
+    /// AVE's Grand Master Series modules: Sargon 3.0 and 4.0.
+    Gms3,
+    Gms4,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Sargon25, Model::Sargon35, Model::Sargon40];
+    pub const ALL: [Model; 5] = [
+        Model::Sargon25,
+        Model::Sargon35,
+        Model::Sargon40,
+        Model::Gms3,
+        Model::Gms4,
+    ];
 
     /// The MAME set: the module's software, or the ARB V2's.
     pub fn set(self) -> &'static str {
@@ -43,6 +52,8 @@ impl Model {
             Model::Sargon25 => "sargon25",
             Model::Sargon35 => "sargon35",
             Model::Sargon40 => "arbv2",
+            Model::Gms3 => "gms30",
+            Model::Gms4 => "gms40",
         }
     }
 
@@ -51,6 +62,8 @@ impl Model {
             Model::Sargon25 => "Sargon 2.5 1980",
             Model::Sargon35 => "Sargon 3.5 1983",
             Model::Sargon40 => "Sargon 4.0",
+            Model::Gms3 => "Sargon 3.0 GMS 1981",
+            Model::Gms4 => "Sargon 4.0 GMS 1984",
         }
     }
 
@@ -89,8 +102,14 @@ impl Model {
                 put(0x5000, &set[0x1000..0x2000]);
                 put(0x7000, &set[0x1000..0x2000]);
             }
-            Model::Sargon35 => put(0x5000, set),
-            Model::Sargon25 => {}
+            Model::Sargon35 | Model::Gms3 => put(0x5000, set),
+            // 4 KB twice ($2000, $3000), then 8 KB and 8 KB.
+            Model::Gms4 if set.len() >= 0x5000 => {
+                put(0x2000, &set[..0x1000]);
+                put(0x3000, &set[..0x1000]);
+                put(0x4000, &set[0x1000..0x5000]);
+            }
+            Model::Sargon25 | Model::Gms4 => {}
         }
         let mut image = module.clone();
         image.extend(module);
@@ -99,12 +118,18 @@ impl Model {
 
     /// Its module brings 2 KB of RAM more (`$0800`).
     fn more_ram(self) -> bool {
-        self == Model::Sargon35
+        matches!(self, Model::Sargon35 | Model::Gms4)
     }
 
-    /// The levels it offers: 0 to 6 (Sargon 2.5 and 3.5), 0 to 8 (Sargon 4.0).
+    /// Played as Ronco's interface for GMS 4.0 plays it (Sargon 4.0 too): started with
+    /// Options, d8 and Clear, its level shown on the status LEDs, its announcements cleared.
+    fn gms(self) -> bool {
+        matches!(self, Model::Sargon40 | Model::Gms4)
+    }
+
+    /// The levels it offers: 0 to 6, or 0 to 8 played as GMS 4.0.
     pub fn top_level(self) -> u8 {
-        if self.v2() { 8 } else { 6 }
+        if self.gms() { 8 } else { 6 }
     }
 }
 
@@ -665,7 +690,7 @@ impl SensorBoard for Machine {
             _ => None,
         };
         match piece {
-            Some(key) if self.model.v2() => Machine::press(self, key, seconds, stop),
+            Some(key) if self.model.gms() => Machine::press(self, key, seconds, stop),
             _ => Machine::run(self, seconds, stop),
         }
     }
@@ -697,6 +722,12 @@ impl SensorBoard for Machine {
         }
     }
 
+    /// GMS 4.0 flashes its move's square once a second (on half the time): a look lasts a
+    /// whole flash.
+    fn look(&self) -> f64 {
+        if self.model == Model::Gms4 { 1.0 } else { LOOK }
+    }
+
     /// No display: its promotion is read on its status LEDs instead, in `shown_move`.
     fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
         None
@@ -710,7 +741,7 @@ impl SensorBoard for Machine {
         // Sargon 4.0 announces a mate or a draw with both long diagonals lit, and waits for
         // Clear (Ronco's interface).
         let diagonals = Bitboard(0x8142_2418_1824_4281);
-        if self.model.v2() && lit & diagonals == diagonals {
+        if self.model.gms() && lit & diagonals == diagonals {
             Machine::press(self, Key::White, LOOK * 2.0, &|| false).ok()?;
             return None;
         }
@@ -738,7 +769,7 @@ impl Hands for Machine {
     /// LED shows it (Ronco's interfaces).
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(Key::ChangeColor, FINGER, stop)?;
-        if self.model.v2() {
+        if self.model.gms() {
             return Ok(());
         }
         self.leds();
@@ -785,7 +816,7 @@ fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Ma
     let mut m = fresh.clone();
     m.run(1.0, stop)?;
     m.press(Key::NewGame, FINGER, stop)?;
-    if !m.model.v2() {
+    if !m.model.gms() {
         m.run(1.0, stop)?;
         if level != 1 {
             m.press(Key::ChangeLevel, FINGER, stop)?;

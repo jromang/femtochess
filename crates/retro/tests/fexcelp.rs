@@ -145,7 +145,11 @@ fn every_model_plays() {
             continue;
         };
         let start = std::time::Instant::now();
-        let quickest = if model == Model::Excellence { 1 } else { 6 };
+        let quickest = match model {
+            Model::Excellence => 1,
+            Model::ExcellenceEp12 | Model::ExcellenceEp12a => 2,
+            _ => 6,
+        };
         let (_, moves) = game(&mut Fidelity::new(model, &set, quickest), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
         let (_, moves) = game(&mut Fidelity::new(model, &set, quickest), true, 8);

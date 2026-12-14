@@ -30,20 +30,37 @@ pub use crate::follow::Halt;
 pub enum Model {
     /// The Excellence (model 6080), 1985.
     Excellence,
+    /// The Excellence (model EP12): its first program, on the G65SC102 at 3 MHz.
+    ExcellenceEp12a,
+    /// The Excellence (model EP12) on an R65C02 at 4 MHz.
+    ExcellenceEp12,
     /// The Excellence (model 6080B), its 1987 program.
     Excellence87,
     ParExcellence,
+    /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
+    /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
+    GranitS,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Excellence, Model::Excellence87, Model::ParExcellence];
+    pub const ALL: [Model; 6] = [
+        Model::ExcellenceEp12a,
+        Model::ExcellenceEp12,
+        Model::Excellence,
+        Model::Excellence87,
+        Model::ParExcellence,
+        Model::GranitS,
+    ];
 
     /// The MAME set, the name on the card (`fexcelp.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Excellence => "fexcela",
+            Model::ExcellenceEp12a => "fexcel12a",
+            Model::ExcellenceEp12 => "fexcel12",
             Model::Excellence87 => "fexcel",
             Model::ParExcellence => "fexcelp",
+            Model::GranitS => "granits",
         }
     }
 
@@ -51,8 +68,11 @@ impl Model {
     pub fn name(self) -> &'static str {
         match self {
             Model::Excellence => "Excellence 1985",
+            Model::ExcellenceEp12a => "Excellence EP12a 1985",
+            Model::ExcellenceEp12 => "Excellence EP12 1985",
             Model::Excellence87 => "Excellence 1987",
             Model::ParExcellence => "Par Excellence 1986",
+            Model::GranitS => "Granit S 1986",
         }
     }
 
@@ -64,25 +84,37 @@ impl Model {
     pub fn clock(self) -> u64 {
         match self {
             Model::ParExcellence => 5_000_000,
+            Model::GranitS => 8_000_000,
+            Model::ExcellenceEp12 => 4_000_000,
             _ => 3_000_000,
         }
     }
 
+    /// A Rockwell R65C02 (else GTE's G65SC102).
+    fn rockwell(self) -> bool {
+        matches!(
+            self,
+            Model::ParExcellence | Model::GranitS | Model::ExcellenceEp12
+        )
+    }
+
+    /// The 1985 boards: 2 KB of RAM, a 16 KB ROM at `$C000`.
+    fn small(self) -> bool {
+        matches!(
+            self,
+            Model::Excellence | Model::ExcellenceEp12a | Model::ExcellenceEp12
+        )
+    }
+
     /// The RAM's addresses' mask (mirrored up to `$3FFF`): 2 or 8 KB.
     fn ram_mask(self) -> u16 {
-        match self {
-            Model::Excellence => 0x07ff,
-            _ => 0x1fff,
-        }
+        if self.small() { 0x07ff } else { 0x1fff }
     }
 
     /// The 32 KB from `$8000`, its ROM at the top (16 KB at `$C000`, or 32 KB).
     fn image(self, rom: &[u8]) -> Vec<u8> {
         let mut image = vec![0; 0x8000];
-        let at = match self {
-            Model::Excellence => 0x4000,
-            _ => 0,
-        };
+        let at = if self.small() { 0x4000 } else { 0 };
         let len = rom.len().min(image.len() - at);
         image[at..at + len].copy_from_slice(&rom[..len]);
         image
@@ -90,10 +122,7 @@ impl Model {
 
     /// The level it starts at (Ronco's interfaces).
     fn first_level(self) -> u8 {
-        match self {
-            Model::Excellence => 2,
-            _ => 6,
-        }
+        if self.small() { 2 } else { 6 }
     }
 
     /// Cycles between two IRQs: 600 a second.
@@ -151,6 +180,8 @@ impl Key {
 struct Io {
     ram: [u8; 0x2000],
     ram_mask: u16,
+    /// The Granit S's board lines, inverted.
+    board_invert: u8,
     /// The 32 KB from `$8000`.
     rom: Arc<[u8]>,
     /// The 74259 latch.
@@ -185,13 +216,16 @@ impl Io {
             0x80
         };
         let data = match line {
-            0..=7 => self.pressed.map_or(0, |square| {
-                if u32::from(square.file()) == u32::from(line) {
-                    1 << u32::from(square.rank())
-                } else {
-                    0
-                }
-            }),
+            0..=7 => {
+                let pressed = self.pressed.map_or(0, |square| {
+                    if u32::from(square.file()) == u32::from(line) {
+                        1 << u32::from(square.rank())
+                    } else {
+                        0
+                    }
+                });
+                pressed ^ self.board_invert
+            }
             8 => self.keys,
             _ => 0,
         };
@@ -353,6 +387,7 @@ impl Machine {
         let io = Io {
             ram: [0; 0x2000],
             ram_mask: model.ram_mask(),
+            board_invert: if model == Model::GranitS { 0xff } else { 0 },
             rom: Arc::from(model.image(rom)),
             select: 0,
             keys: 0,
@@ -362,9 +397,10 @@ impl Machine {
             since: 0,
             on: [0; 16],
         };
-        let mut cpu = match model {
-            Model::ParExcellence => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
-            _ => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
+        let mut cpu = if model.rockwell() {
+            Core::Rockwell(CPU::new(io, Mos65C02::<true, false>))
+        } else {
+            Core::Cmos(CPU::new(io, Mos65C02::<false, false>))
         };
         with_cpu!(&mut cpu, c => c.reset());
         Machine {
@@ -557,10 +593,15 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`.
+/// The machine switched on and set to `level`; the Granit S's game begun with New Game first
+/// (Ronco's interface).
 fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
     m.run(1.0, stop)?;
+    if m.model == Model::GranitS {
+        m.press(Key::NewGame, 0.5, stop)?;
+        m.run(1.0, stop)?;
+    }
     m.set_level(level, stop)?;
     Ok(m)
 }

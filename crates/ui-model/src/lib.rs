@@ -2608,7 +2608,13 @@ mod tests {
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
         ui.apply(&mut s, Command::NextVintage, t);
-        for name in ["Sargon 2.5 1980", "Sargon 3.5 1983", "Sargon 4.0"] {
+        for name in [
+            "Sargon 2.5 1980",
+            "Sargon 3.0 GMS 1981",
+            "Sargon 3.5 1983",
+            "Sargon 4.0 GMS 1984",
+            "Sargon 4.0",
+        ] {
             ui.apply(&mut s, Command::NextVintage, t);
             let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
                 panic!("new game")
@@ -2638,40 +2644,15 @@ mod tests {
         assert_eq!(v.program, "‹ MM V 1990 ›");
         assert!(!v.program_missing && v.can_start);
         assert_eq!(v.program_level, "Level 1 · 5 s a move");
-        for name in [
-            "Super Sensor IV 1981",
-            "Constellation 1983",
-            "Constellation 3.6 1984",
-            "Constellation Quattro 1986",
-            "Super Constellation 1984",
-            "Excellence 1985",
-            "Excellence 1987",
-        ] {
+        // The others, in the preferences' order, all greyed.
+        let after = VINTAGE.iter().position(|&p| p == "mm5").expect("MM V") + 1;
+        for program in &VINTAGE[after..] {
             ui.apply(&mut s, Command::NextVintage, t);
             let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
                 panic!("new game")
             };
-            assert_eq!(v.program, format!("‹ {name} ›"));
-            assert!(v.program_missing);
-        }
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ Par Excellence 1986 ›");
-        for name in [
-            "Glasgow 1984",
-            "Amsterdam 1985",
-            "Dallas 1986",
-            "Roma 1987",
-            "Dallas 68020 1986",
-            "Roma 68020 1987",
-        ] {
-            ui.apply(&mut s, Command::NextVintage, t);
-            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-                panic!("new game")
-            };
-            assert_eq!(v.program, format!("‹ {name} ›"));
+            assert_eq!(v.program, format!("‹ {} ›", text::vintage(program).0));
+            assert!(v.program_missing, "{program}");
         }
         ui.apply(&mut s, Command::NextVintage, t);
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {

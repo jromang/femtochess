@@ -128,7 +128,8 @@ test("the ROM table lists the machines", () => {
     [
       "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16", "hg550",
       "ssensor4", "const", "const36", "constq", "hg440", "fexcela", "fexcel", "glasgow",
-      "dallas32", "roma32", "sargon25", "sargon35", "arbv2",
+      "dallas32", "roma32", "sargon25", "sargon35", "arbv2", "amsterdg", "dallas16g", "roma16g",
+      "dallas32a", "fexcel12a", "fexcel12", "granits", "gms30", "gms40",
     ],
   );
   for (const rom of table.roms) {

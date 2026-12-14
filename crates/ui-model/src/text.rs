@@ -42,6 +42,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Sargon 2.5 1980",
             "Dan and Kathe Spracklen's Sargon on AVE's Auto Response Board, from your ROM",
         ),
+        "gms30" => (
+            "Sargon 3.0 GMS 1981",
+            "The Spracklens' Sargon 3.0, AVE's Grand Master Series module for the Auto Response Board, from your ROM",
+        ),
+        "gms40" => (
+            "Sargon 4.0 GMS 1984",
+            "The Spracklens' Sargon 4.0, AVE's Grand Master Series module for the Auto Response Board, from your ROM",
+        ),
         "sargon35" => (
             "Sargon 3.5 1983",
             "The Spracklens' Sargon 3.5, a module for the Auto Response Board, from your ROM",
@@ -82,6 +90,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Super Constellation 1984",
             "David Kittinger's tactical program for Novag's pressure board, from your ROM",
         ),
+        "fexcel12a" => (
+            "Excellence EP12 1985",
+            "The Excellence's first program, model EP12, from your ROM",
+        ),
+        "fexcel12" => (
+            "Excellence EP12 4 MHz 1985",
+            "Model EP12's other program, on a 4 MHz 65C02, from your ROM",
+        ),
         "fexcela" => (
             "Excellence 1985",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
@@ -94,6 +110,10 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Par Excellence 1986",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
         ),
+        "granits" => (
+            "Granit S 1986",
+            "Peter Reckwitz's Par Excellence on an 8 MHz 65C02, by Remote Control Systems, from your ROM",
+        ),
         "glasgow" => (
             "Glasgow 1984",
             "Thomas Nitsche and Elmar Henne's world microcomputer champion of 1984, a 68000 Mephisto, from your ROM",
@@ -102,17 +122,33 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Amsterdam 1985",
             "Richard Lang's world microcomputer champion of 1985, a 68000 Mephisto, from your ROM",
         ),
+        "amsterdg" => (
+            "Amsterdam (Glasgow) 1985",
+            "Richard Lang's Amsterdam on the Glasgow's board, from your ROM",
+        ),
         "dallas16" => (
             "Dallas 1986",
             "Richard Lang's world microcomputer champion of 1986, a 68000 Mephisto, from your ROM",
+        ),
+        "dallas16g" => (
+            "Dallas (Glasgow) 1986",
+            "Richard Lang's Dallas on the Glasgow's board, from your ROM",
         ),
         "roma16" => (
             "Roma 1987",
             "Richard Lang's world microcomputer champion of 1987, a 68000 Mephisto, from your ROM",
         ),
+        "roma16g" => (
+            "Roma (Glasgow) 1987",
+            "Richard Lang's Roma on the Glasgow's board, from your ROM",
+        ),
         "dallas32" => (
             "Dallas 68020 1986",
             "Richard Lang's Dallas on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
+        ),
+        "dallas32a" => (
+            "Dallas 68020 (2) 1986",
+            "Another version of Richard Lang's Dallas 68020, from your ROM",
         ),
         "roma32" => (
             "Roma 68020 1987",

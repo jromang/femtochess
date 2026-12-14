@@ -16,8 +16,6 @@ pub(crate) const PAUSE: f64 = 0.5;
 pub(crate) const LOOK: f64 = 0.25;
 /// A square shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// What a pressure-board machine offers its player.
 pub(crate) trait PressureBoard {
@@ -81,17 +79,19 @@ pub(crate) trait PressureBoard {
 }
 
 /// Lets the machine run until its LEDs show the same square, the one `wanted` accepts among
-/// those lit, for a few looks; with the promotion piece shown at the last look.
+/// those lit, for a few looks; with the promotion piece shown at the last look. `None` if none
+/// shows within `longest` seconds of the machine's time, or it was stopped.
 fn shown<M: PressureBoard>(
     machine: &mut M,
     wanted: impl Fn(Square) -> bool,
+    longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Option<(Square, Option<Role>)> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
     machine.look_squares();
-    while machine.seconds() - start < LONGEST {
+    while machine.seconds() - start < longest {
         machine.run(LOOK, stop).ok()?;
         let (lit, promotion) = machine.look_squares();
         let square = lit
@@ -161,14 +161,16 @@ pub(crate) fn play<M: PressureBoard>(
 }
 
 /// The machine's move in `position`: the square of the piece it moves, pressed, then the
-/// square it goes to, pressed; the move completed on its board.
+/// square it goes to, pressed; the move completed on its board. `None` if a square does not
+/// show within `longest` seconds of the machine's time, or it was stopped.
 pub(crate) fn answer<M: PressureBoard>(
     machine: &mut M,
     position: &Chess,
+    longest: f64,
     stop: &dyn Fn() -> bool,
 ) -> Option<Move> {
     let ours = position.us();
-    let (from, _) = shown(machine, |s| ours.contains(s), stop)?;
+    let (from, _) = shown(machine, |s| ours.contains(s), longest, stop)?;
     machine.press_square(from, FINGER, stop).ok()?;
     machine.run(PAUSE, stop).ok()?;
     let moves: Vec<Move> = position
@@ -177,7 +179,7 @@ pub(crate) fn answer<M: PressureBoard>(
         .filter(|m| m.from() == Some(from))
         .collect();
     let goes_to = |s: Square| moves.iter().any(|&m| target(position, m) == s);
-    let (to, mut promotion) = shown(machine, |s| s != from && goes_to(s), stop)?;
+    let (to, mut promotion) = shown(machine, |s| s != from && goes_to(s), longest, stop)?;
     // A promotion's piece, on LEDs that flash: a few more looks if need be.
     let promotes = moves
         .iter()

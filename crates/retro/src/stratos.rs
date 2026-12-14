@@ -923,8 +923,13 @@ impl Hands for Machine {
         self.press(Key::Play, FINGER, stop)
     }
 
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let m = pressure::answer(self, position, stop)?;
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        let m = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
         Some(m)
     }
@@ -986,11 +991,24 @@ impl Stratos {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (booted, ready, level) = (&mut self.booted, &mut self.ready, self.level);
         self.follower.find(
             || switched_on(booted, ready, level, stop),
             position,
             history,
+            longest,
             stop,
         )
     }
@@ -1020,7 +1038,8 @@ impl Engine for Stratos {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

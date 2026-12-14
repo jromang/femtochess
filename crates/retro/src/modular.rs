@@ -931,8 +931,6 @@ const PRESSED: f64 = 0.15;
 const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// The kinds of levels of the menu, as it names them: a kind and a number (`NORML 01`).
 const KINDS: [&str; 7] = ["NORML", "TURN", "BLITZ", "ANFAN", "HANDC", "MATT", "TIEFE"];
@@ -1113,13 +1111,19 @@ impl Machine {
     }
 
     /// Lets the machine think until its LEDs show the same move for a few looks (none if the
-    /// program stops on an error); the move is not made.
-    fn steady_move(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    /// program stops on an error, or shows no move within `longest` seconds of its time); the
+    /// move is not made.
+    fn steady_move(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
         self.led_move(position);
-        while self.seconds() - start < LONGEST {
+        while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.failed() {
                 return None;
@@ -1243,8 +1247,13 @@ impl Hands for Machine {
     }
 
     /// The move on the LEDs, made on the board: its pieces moved, or its squares pressed.
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let m = self.steady_move(position, stop)?;
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        let m = self.steady_move(position, longest, stop)?;
         let made = if self.model.buttons() {
             pressure::play(self, position, plain(m), stop)
         } else {
@@ -1299,9 +1308,26 @@ impl Modular {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -1328,7 +1354,8 @@ impl Engine for Modular {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

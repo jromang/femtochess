@@ -545,8 +545,13 @@ impl Hands for Machine {
 
     /// The move shown, once the LCD has stopped flashing it (a key pressed while it flashes is
     /// lost).
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let m = keypad::answer(self, position, stop)?;
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        let m = keypad::answer(self, position, longest, stop)?;
         let mut after = position.clone();
         after.play_unchecked(m);
         let shown = (after.board().white(), after.board().black());
@@ -610,9 +615,26 @@ impl ExecutiveChess {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level);
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -640,7 +662,8 @@ impl Engine for ExecutiveChess {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

@@ -444,8 +444,6 @@ const FINGER: f64 = 0.5;
 const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 /// The files a to h and the ranks 1 to 8 on the display.
 const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
 const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
@@ -588,12 +586,17 @@ impl Hands for Machine {
     }
 
     /// The machine thinks until its display shows the same legal move for a few looks.
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
         self.display();
-        while self.seconds() - start < LONGEST {
+        while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let shown = shown_move(position, self.display());
             if shown.is_some() && shown == last {
@@ -665,9 +668,26 @@ impl Im01 {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -694,7 +714,8 @@ impl Engine for Im01 {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

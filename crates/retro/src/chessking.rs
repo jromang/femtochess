@@ -294,8 +294,6 @@ const FINGER: f64 = 0.5;
 const LOOK: f64 = 0.25;
 /// A move read this many looks in a row is the machine's.
 const STEADY: u32 = 3;
-/// A move that takes longer than this (machine time) is a machine gone astray.
-const LONGEST: f64 = 4.0 * 3600.0;
 
 /// A level: 1 to 3 (Ronco's interface).
 fn level_number(level: &str) -> Option<u8> {
@@ -481,11 +479,16 @@ impl Hands for Machine {
 
     /// The machine thinks until its move counter changes and its move reads the same for a few
     /// looks; `None` if what it played is not legal (MAME notes the program's bugs).
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let start = self.seconds();
         let (mut steady, mut changed) = (0, 0);
         let mut last = None;
-        while self.seconds() - start < LONGEST {
+        while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.ram(MOVES) != self.moves {
                 changed += 1;
@@ -549,9 +552,26 @@ impl ChessKing {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -580,7 +600,8 @@ impl Engine for ChessKing {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

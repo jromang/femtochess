@@ -4,8 +4,12 @@
 
 mod keyed;
 
+use std::time::Duration;
+
+use femtochess_engines::{Engine, Limits};
 use femtochess_retro::boris::{Boris, Key, Machine, Model};
 use keyed::{NEVER, game, player_move, set_of};
+use shakmaty::{Chess, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first: the
 /// time a move, `HHMMSS` (his analysis level left out).
@@ -118,6 +122,40 @@ fn the_machines_promotion_is_read() {
         let (promoted, moves) = keyed::promotion(&mut |p, h| machine.find(p, h, &NEVER), 200);
         eprintln!("{model:?}: {}", moves.join(" "));
         assert!(promoted.is_some(), "{model:?} did not promote");
+    }
+}
+
+/// The engine gives up on a machine that thinks longer than the game's clocks allow: Boris at
+/// ten minutes a move, the game at five seconds a move (170 s of the machine's time at most), has
+/// no move; without clocks, it thinks its ten minutes and answers.
+#[test]
+fn the_engine_gives_up_past_the_clocks() {
+    let quick = Limits {
+        movetime: Some(Duration::from_secs(5)),
+        ..Limits::default()
+    };
+    let start = Chess::default();
+    let mut position = start.clone();
+    position.play_unchecked(player_move(&start, 0));
+    let history = [start, position.clone()];
+    for model in Model::ALL {
+        let Some(set) = set_of(model.set()) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let slowest = levels(model)[levels(model).len() - 1];
+        let mut machine = Boris::new(model, &set, slowest);
+        let host = std::time::Instant::now();
+        assert!(
+            machine.go(&position, &history, &quick).is_none(),
+            "{model:?}"
+        );
+        eprintln!("{model:?}: gave up in {:.2?}", host.elapsed());
+        let mut machine = Boris::new(model, &set, slowest);
+        let host = std::time::Instant::now();
+        let found = machine.go(&position, &history, &Limits::default());
+        assert!(found.is_some(), "{model:?}");
+        eprintln!("{model:?}: answered in {:.2?}", host.elapsed());
     }
 }
 

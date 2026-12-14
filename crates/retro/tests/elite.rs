@@ -194,3 +194,47 @@ fn the_machines_promotion_is_played_avantgarde() {
     let game = "a2a3 g8f6 e2e3 b8c6 d2d4 d7d5 f2f4 c8f5 b1d2 e7e6 h2h4 f8d6 g2g4 f6g4 d2c4 d5c4 f1d3 c4d3 a3a4 d3c2 e1e2 c2d1q";
     replay(&mut Elite::new(Model::AvantGarde, &set, "a1"), game);
 }
+
+/// The player castles on the king's side early (and the machine often does too): the machine
+/// follows both, and the game goes on.
+#[test]
+fn castlings_are_followed() {
+    const OURS: [&str; 8] = [
+        "g1f3", "g2g3", "f1g2", "e1g1", "d2d3", "b1d2", "c2c3", "d1c2",
+    ];
+    for model in [Model::EliteAs, Model::AvantGarde, Model::Prestige] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Elite::new(model, &set, LEVELS[0]);
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves = Vec::new();
+        for ply in 0..24 {
+            if position.is_game_over() {
+                break;
+            }
+            let m = if position.turn() == Color::Black {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| panic!("{model:?}: its move after {}", moves.join(" ")));
+                assert!(position.is_legal(m), "{}", uci(m));
+                m
+            } else {
+                OURS.get(ply / 2)
+                    .and_then(|u| UciMove::from_ascii(u.as_bytes()).ok())
+                    .and_then(|u| u.to_move(&position).ok())
+                    .unwrap_or_else(|| player_move(&position, ply))
+            };
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        eprintln!("{model:?}: {}", moves.join(" "));
+        assert!(
+            moves.iter().any(|m| m == "e1g1"),
+            "{model:?}: the player castled"
+        );
+    }
+}

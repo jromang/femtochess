@@ -401,6 +401,12 @@ impl PressureBoard for Machine {
         self.press(Machine::promotion_key(role), FINGER, stop)
     }
 
+    /// The rook of a castling and the pawn taken en passant are pressed once the machine
+    /// shows them ([`fidel::extra_pieces`]).
+    fn follows_extra_pieces(&self) -> bool {
+        false
+    }
+
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         (self.seen().single_square(), None)
     }
@@ -486,7 +492,8 @@ impl Hands for Machine {
         if self.model.magnets() {
             sensors::play(self, position, m, stop)
         } else {
-            pressure::play(self, position, m, stop)
+            pressure::play(self, position, m, stop)?;
+            fidel::extra_pieces(self, position, m, stop)
         }
     }
 
@@ -500,7 +507,9 @@ impl Hands for Machine {
         if self.model.magnets() {
             sensors::answer(self, position, stop)
         } else {
-            pressure::answer(self, position, stop)
+            let m = pressure::answer(self, position, stop)?;
+            fidel::extra_pieces(self, position, m, stop).ok()?;
+            Some(m)
         }
     }
 }

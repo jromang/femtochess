@@ -15,9 +15,10 @@
 //!   arms' angles) is where it drops or picks up a piece: on the board, or on the spots for
 //!   taken pieces beside it (two files on each side, without sensors).
 //!
-//! The machine's move is what its arm does: the board once the arm is still again. Pieces for
-//! its promotions wait beside the board, as Ronco's interface leaves them (a queen, two bishops,
-//! two knights, two rooks of each colour).
+//! The machine's move is what its arm does: the board once the arm is still again. A pawn it
+//! promotes it leaves on its square: the piece is asked with Verify and put there by hand. Spare
+//! pieces wait beside the board, as Ronco's interface leaves them (a queen, two bishops, two
+//! knights, two rooks of each colour).
 //!
 //! The ROMs are the user's own (`engines/retro/robotadv.zip` on the card), never in this
 //! repository.
@@ -663,12 +664,21 @@ impl Hands for Machine {
     }
 
     /// Lets the machine think and move with its arm until the board, the arm still, stands as
-    /// after one of the legal moves for a few looks.
+    /// after one of the legal moves for a few looks. Its arm leaves a promoting pawn on its
+    /// square: the piece is asked with Verify, the square touched, and read on the LEDs, then
+    /// put in the pawn's place by hand (Ronco's interface).
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+        let pawn = Role::Pawn.of(position.turn());
         let moves: Vec<(Move, [Option<Piece>; 64])> = position
             .legal_moves()
             .into_iter()
-            .map(|m| (m, board_after(position, m)))
+            .map(|m| {
+                let mut board = board_after(position, m);
+                if m.is_promotion() {
+                    board[usize::from(m.to())] = Some(pawn);
+                }
+                (m, board)
+            })
             .collect();
         let start = self.seconds();
         let mut steady = 0;
@@ -688,10 +698,44 @@ impl Hands for Machine {
             }
             last = shown;
             if steady >= STEADY {
-                return shown;
+                let m = shown?;
+                if !m.is_promotion() {
+                    return Some(m);
+                }
+                let role = self.promotion_asked(m.to(), stop).ok()?;
+                let i = Pieces::index(usize::from(m.to().file()), usize::from(m.to().rank()));
+                self.io.pieces.at[i] = Some(role.of(position.turn()));
+                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(role));
             }
         }
         None
+    }
+}
+
+impl Machine {
+    /// The piece of the machine's promotion on `to`: Verify, the square touched (the pawn
+    /// lifted a moment), the piece's LED of the third row read, Verify again.
+    fn promotion_asked(&mut self, to: Square, stop: &dyn Fn() -> bool) -> Result<Role, Halt> {
+        self.press(Key::Verify, FINGER, stop)?;
+        let i = Pieces::index(usize::from(to.file()), usize::from(to.rank()));
+        let piece = self.io.pieces.at[i];
+        self.set_square(to, None, FINGER * 2.0 / 3.0, stop)?;
+        self.set_square(to, piece, FINGER / 3.0, stop)?;
+        self.leds();
+        self.run(LOOK, stop)?;
+        let row = self.leds()[2];
+        self.press(Key::Verify, FINGER, stop)?;
+        Ok(if row & 0x20 != 0 {
+            Role::Queen
+        } else if row & 0x08 != 0 {
+            Role::Knight
+        } else if row & 0x10 != 0 {
+            Role::Bishop
+        } else if row & 0x04 != 0 {
+            Role::Rook
+        } else {
+            Role::Queen
+        })
     }
 }
 

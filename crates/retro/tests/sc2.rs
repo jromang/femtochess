@@ -155,3 +155,57 @@ fn speed() {
         );
     }
 }
+
+/// The player castles kingside, then moves the rook from f1: the machine, playing Black,
+/// follows (its board has the rook where it went).
+#[test]
+fn the_players_castling_is_followed() {
+    for model in [Model::Sc2, Model::Slc1] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Sc2::new(model, &set, levels(model)[0]);
+        let plan = [
+            "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
+        ];
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves: Vec<String> = Vec::new();
+        for ply in 0..16 {
+            if position.is_game_over() || moves.iter().any(|m| m == "f1e1") {
+                break;
+            }
+            let m = if position.turn() == Color::Black {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| {
+                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                    });
+                assert!(position.is_legal(m), "{}", uci(m));
+                m
+            } else {
+                plan.iter()
+                    .filter(|p| !moves.contains(&p.to_string()))
+                    .find_map(|p| {
+                        UciMove::from_ascii(p.as_bytes())
+                            .ok()?
+                            .to_move(&position)
+                            .ok()
+                    })
+                    .unwrap_or_else(|| player_move(&position, ply))
+            };
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        eprintln!("{model:?}: {}", moves.join(" "));
+        assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
+        if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
+            assert!(position.is_legal(m));
+        }
+    }
+}

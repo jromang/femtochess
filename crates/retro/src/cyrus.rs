@@ -239,6 +239,8 @@ macro_rules! with_run {
 pub struct Machine {
     model: Model,
     hw: Hardware,
+    /// The square a piece was last put down on, if the last hand was a piece put down.
+    put: Option<Square>,
 }
 
 impl std::fmt::Debug for Machine {
@@ -280,7 +282,11 @@ impl Machine {
                 time: Timebase::new(CLOCK, Some(Signal::new(Line::Irq, CLOCK, 568, 66))),
             })),
         };
-        Machine { model, hw }
+        Machine {
+            model,
+            hw,
+            put: None,
+        }
     }
 
     /// The machine's time since it was switched on.
@@ -319,6 +325,7 @@ impl Machine {
                 r.io.files[file] &= !bit;
             }
         });
+        self.put = occupied.then_some(square);
         self.run(seconds, stop)
     }
 
@@ -456,6 +463,10 @@ impl Sensory for Machine {
     fn promotion(&mut self, to: Square) -> Option<Role> {
         if self.model == Model::Chess2001 {
             return Some(Role::Queen);
+        }
+        if self.put != Some(to) {
+            // Not yet: the pawn is not down.
+            return None;
         }
         for role in [Role::Queen, Role::Knight, Role::Bishop, Role::Rook] {
             self.press(Machine::piece_key(role), TAP, &|| false).ok()?;

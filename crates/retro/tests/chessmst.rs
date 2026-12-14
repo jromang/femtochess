@@ -157,3 +157,109 @@ fn speed() {
         );
     }
 }
+
+/// The player castles kingside, then moves the rook from f1: the machine, playing Black,
+/// follows (its board has the rook where it went).
+#[test]
+fn the_players_castling_is_followed() {
+    for model in [Model::ChessMaster, Model::Diamond] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = ChessMaster::new(model, &set, levels(model)[0]);
+        let plan = [
+            "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
+        ];
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        let mut moves: Vec<String> = Vec::new();
+        for ply in 0..16 {
+            if position.is_game_over() || moves.iter().any(|m| m == "f1e1") {
+                break;
+            }
+            let m = if position.turn() == Color::Black {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| {
+                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                    });
+                assert!(position.is_legal(m), "{}", uci(m));
+                m
+            } else {
+                plan.iter()
+                    .filter(|p| !moves.contains(&p.to_string()))
+                    .find_map(|p| {
+                        UciMove::from_ascii(p.as_bytes())
+                            .ok()?
+                            .to_move(&position)
+                            .ok()
+                    })
+                    .unwrap_or_else(|| player_move(&position, ply))
+            };
+            moves.push(uci(m));
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        eprintln!("{model:?}: {}", moves.join(" "));
+        assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
+        if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
+            assert!(position.is_legal(m));
+        }
+    }
+}
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's.
+fn replay(machine: &mut ChessMaster, moves: &str) -> (Chess, Vec<Chess>) {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for (ply, expected) in moves.split_whitespace().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    (position, history)
+}
+
+/// The Diamond's own promotion, its piece read on the first digit, the pawn swapped for it with
+/// Enter (Ronco's interface): the pawn takes on h1 and becomes a queen; the game goes on.
+#[test]
+fn the_machines_promotion_is_read() {
+    let model = Model::Diamond;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = ChessMaster::new(model, &set, "1");
+    let (mut position, mut history) =
+        replay(&mut machine, "a2a3 d7d5 e2e4 d5e4 f2f4 e4f3 c2c3 f3g2 d2d4");
+    let promotion = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's promotion");
+    assert_eq!(uci(promotion), "g2h1q");
+    position.play_unchecked(promotion);
+    history.push(position.clone());
+    let reply = position.legal_moves().into_iter().next().expect("a move");
+    position.play_unchecked(reply);
+    history.push(position.clone());
+    if !position.is_game_over() {
+        let next = machine
+            .find(&position, &history, &NEVER)
+            .expect("a move after the promotion");
+        assert!(position.is_legal(next));
+    }
+}

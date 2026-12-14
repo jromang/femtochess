@@ -187,7 +187,7 @@ pub(crate) fn answer<M: PressureBoard>(
             break;
         }
         machine.run(LOOK, stop).ok()?;
-        promotion = machine.look().1;
+        promotion = machine.look_squares().1;
     }
     let m = move_from_to(position, from, to, promotion)?;
     machine.press_square(to, FINGER, stop).ok()?;

@@ -29,6 +29,12 @@ pub fn plays(set: &str) -> bool {
         || mark5::Model::of_set(set).is_some()
         || ssystem3::Model::of_set(set).is_some()
         || conchess::Model::of_set(set).is_some()
+        || elite::Model::of_set(set).is_some()
+        || csc::Model::of_set(set).is_some()
+        || sc9::Model::of_set(set).is_some()
+        || sc12::Model::of_set(set).is_some()
+        || elegance::Model::of_set(set).is_some()
+        || chesster::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -120,6 +126,24 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = yeno::Model::of_set(set) {
         return Some(Box::new(yeno::Yeno::new(model, rom, "")));
+    }
+    if let Some(model) = elite::Model::of_set(set) {
+        return Some(Box::new(elite::Elite::new(model, rom, "")));
+    }
+    if let Some(model) = csc::Model::of_set(set) {
+        return Some(Box::new(csc::Csc::new(model, rom, "")));
+    }
+    if let Some(model) = sc9::Model::of_set(set) {
+        return Some(Box::new(sc9::Sensory9::new(model, rom, "")));
+    }
+    if let Some(model) = sc12::Model::of_set(set) {
+        return Some(Box::new(sc12::Sensory12::new(model, rom, "")));
+    }
+    if let Some(model) = elegance::Model::of_set(set) {
+        return Some(Box::new(elegance::Elegance::new(model, rom, "")));
+    }
+    if let Some(model) = chesster::Model::of_set(set) {
+        return Some(Box::new(chesster::Chesster::new(model, rom, "")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

@@ -7,14 +7,28 @@
 //!   user's ROMs.
 
 pub mod arb;
+mod board;
+pub mod chessmate;
+pub mod companion;
+pub mod conchess;
+pub mod conic;
 pub mod cpu;
 pub mod fidelity;
 pub mod follow;
+mod keypad;
+mod leds;
+mod m6502;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
 pub mod novag;
+mod pia;
 mod pressure;
 pub mod rom;
+pub mod scisys;
 mod sensors;
+pub mod ssystem3;
+pub mod stratos;
+pub mod superstar;
 pub mod turochamp;
+mod via;

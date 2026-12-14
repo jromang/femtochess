@@ -46,8 +46,8 @@ use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_ui_model::{
-    self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
-    VoiceLanguage,
+    self as ui_model, Applied, Command, Power, RowSide, Ui, VOICE_LANGUAGES, View, VintageItem,
+    VintageRow, VintageTab, VoiceGender, VoiceLanguage,
 };
 use slint::ComponentHandle;
 
@@ -1346,8 +1346,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_new_game(on(Command::OpenNewGame));
     device.on_close_new_game(on(Command::CloseNewGame));
     device.on_weaker(on(Command::Weaker));
-    device.on_next_vintage(on(Command::NextVintage));
     device.on_stronger(on(Command::Stronger));
+    device.on_open_vintage_picker(on(Command::OpenVintagePicker));
+    device.on_close_vintage_picker(on(Command::CloseVintagePicker));
+    device.on_vintage_weaker(on(Command::VintageWeaker));
+    device.on_vintage_stronger(on(Command::VintageStronger));
+    {
+        let app = app.clone();
+        device.on_vintage_tab(move |i| {
+            let tabs = [VintageTab::Recent, VintageTab::Strength, VintageTab::Maker];
+            if let Some(&tab) = usize::try_from(i).ok().and_then(|i| tabs.get(i)) {
+                app.borrow_mut().command(Command::VintageTab(tab));
+            }
+        });
+    }
+    {
+        // A row of the picker's list, and its star, do what the view says.
+        let row = |star: bool| {
+            let app = app.clone();
+            move |i: i32| {
+                let command = match &app.borrow().shown {
+                    Some(View::Vintage(v)) => usize::try_from(i)
+                        .ok()
+                        .and_then(|i| v.items.get(i))
+                        .and_then(|item| match item {
+                            VintageItem::Row(row) if !star => Some(row.command),
+                            VintageItem::Row(VintageRow {
+                                side: RowSide::Star { command, .. },
+                                ..
+                            }) => Some(*command),
+                            _ => None,
+                        }),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    app.borrow_mut().command(command);
+                }
+            }
+        };
+        device.on_vintage_row(row(false));
+        device.on_vintage_side(row(true));
+    }
     device.on_open_clock(on(Command::OpenClock));
     device.on_close_clock(on(Command::CloseClock));
     {

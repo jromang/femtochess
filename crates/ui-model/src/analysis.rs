@@ -46,6 +46,13 @@ pub fn eval_text(score: Option<Score>, turn: Color) -> String {
             }
         }
         Some(Score::Mate(n)) => format!("#{}", sign * n),
+        // The tables: the result, the fifty-move rule counted.
+        Some(Score::Tablebase { wdl, .. }) => match sign * i32::from(wdl) {
+            2 => "1-0",
+            -2 => "0-1",
+            _ => "½-½",
+        }
+        .to_string(),
         None => String::new(),
     }
 }
@@ -61,6 +68,7 @@ pub fn white_share(score: Option<Score>, turn: Color) -> f32 {
             2.0 / (1.0 + (-0.003_682_08 * cp).exp()) - 1.0
         }
         Some(Score::Mate(n)) if n != 0 => sign * f64::from(n.signum()),
+        Some(Score::Tablebase { wdl, .. }) if wdl.abs() == 2 => sign * f64::from(wdl.signum()),
         _ => 0.0,
     };
     (0.5 + chances / 2.0) as f32
@@ -87,11 +95,23 @@ pub fn line_text(position: &Chess, moves: &[Move], count: usize) -> String {
     words.join(" ")
 }
 
-/// "Gaia · depth 22".
+/// "Gaia · depth 22", or the tables': "Syzygy · DTZ 23".
 pub fn engine_line(analysis: Option<&Analysis>) -> String {
     match analysis {
+        Some(a) if tablebase(a).is_some() => match tablebase(a).flatten() {
+            Some(dtz) => format!("{} · {} {dtz}", text::SYZYGY, text::DTZ),
+            None => text::SYZYGY.to_string(),
+        },
         Some(a) if a.depth > 0 => format!("{} · {} {}", text::GAIA.0, text::DEPTH_LOWER, a.depth),
         _ => format!("{} · {}", text::GAIA.0, text::THINKING_SHORT),
+    }
+}
+
+/// The best line's distance to zeroing, if the analysis is the tables'.
+fn tablebase(analysis: &Analysis) -> Option<Option<u32>> {
+    match analysis.lines.first()?.score? {
+        Score::Tablebase { dtz, .. } => Some(dtz),
+        _ => None,
     }
 }
 
@@ -110,14 +130,18 @@ pub fn best(position: &Chess, analysis: &Analysis) -> Option<(String, String)> {
     Some((san, kibitz(position, analysis)))
 }
 
-/// The evaluation with the depth: "+0.32 · depth 22".
+/// The evaluation with the depth: "+0.32 · depth 22"; the tables': "1-0 · DTZ 23".
 pub fn kibitz(position: &Chess, analysis: &Analysis) -> String {
     let eval = analysis
         .lines
         .first()
         .map(|l| eval_text(l.score, position.turn()))
         .unwrap_or_default();
-    format!("{eval} · {} {}", text::DEPTH_LOWER, analysis.depth)
+    match tablebase(analysis) {
+        Some(Some(dtz)) => format!("{eval} · {} {dtz}", text::DTZ),
+        Some(None) => format!("{eval} · {}", text::SYZYGY),
+        None => format!("{eval} · {} {}", text::DEPTH_LOWER, analysis.depth),
+    }
 }
 
 pub(crate) fn analysis_view(
@@ -146,7 +170,13 @@ pub(crate) fn analysis_view(
                     .iter()
                     .map(|l| AnalysisLine {
                         score: eval_text(l.score, turn),
-                        moves: line_text(position, &l.moves, 8),
+                        moves: match l.score {
+                            // The tables' moves, one each, with their distance to zeroing.
+                            Some(Score::Tablebase { dtz: Some(dtz), .. }) => {
+                                format!("{}  {} {dtz}", line_text(position, &l.moves, 1), text::DTZ)
+                            }
+                            _ => line_text(position, &l.moves, 8),
+                        },
                     })
                     .collect()
             })
@@ -183,6 +213,32 @@ mod tests {
                 m
             })
             .collect()
+    }
+
+    /// The tables' verdict: a result, the distance to zeroing, a full bar for a won ending.
+    #[test]
+    fn the_tables_verdict() {
+        let pos = position("8/8/8/4k3/8/8/8/R3K3 b - - 0 1");
+        let analysis = Analysis {
+            depth: 0,
+            lines: vec![Line {
+                score: Some(Score::Tablebase {
+                    wdl: -2,
+                    dtz: Some(30),
+                }),
+                moves: moves(&pos, &["e5d4"]),
+            }],
+        };
+        let view = analysis_view(&pos, Some(&analysis), Vec::new());
+        assert_eq!(
+            (view.eval.as_str(), view.engine.as_str(), view.white_share),
+            ("1-0", "Syzygy · DTZ 30", 1.0)
+        );
+        assert_eq!(view.lines[0].moves, "1…♚d4  DTZ 30");
+        assert_eq!(kibitz(&pos, &analysis), "1-0 · DTZ 30");
+        let draw = Some(Score::Tablebase { wdl: 0, dtz: None });
+        assert_eq!(eval_text(draw, Color::White), "½-½");
+        assert_eq!(white_share(draw, Color::White), 0.5);
     }
 
     #[test]

@@ -692,6 +692,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
 name = "byteorder-lite"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1569,6 +1575,7 @@ dependencies = [
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-retro",
+ "femtochess-tablebase",
  "femtochess-ui-model",
  "femtochess-wifi",
  "futures",
@@ -1578,6 +1585,15 @@ dependencies = [
  "tokio",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "femtochess-tablebase"
+version = "0.1.0"
+dependencies = [
+ "femtochess-engines",
+ "shakmaty",
+ "shakmaty-syzygy",
 ]
 
 [[package]]
@@ -4625,6 +4641,22 @@ dependencies = [
  "btoi",
  "nohash-hasher",
  "serde",
+]
+
+[[package]]
+name = "shakmaty-syzygy"
+version = "0.28.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24b16b1750dfcbbdee863037af8bebdc37e8f66fbb988e48c6e3e1576b2934fb"
+dependencies = [
+ "arrayvec",
+ "bitflags 2.13.2",
+ "byteorder",
+ "libc",
+ "once_cell",
+ "rustc-hash 2.1.4",
+ "shakmaty",
+ "tracing",
 ]
 
 [[package]]

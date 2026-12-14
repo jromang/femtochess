@@ -246,6 +246,11 @@ pub(crate) fn list_view(
                     .map_or(text::BOARD_ONLY.to_string(), |c| c.1.clone()),
                 command: Command::OpenComputers,
             },
+            SettingsRow {
+                label: text::VINTAGE_TIME.to_string(),
+                value: text::vintage_speed(prefs.vintage_speed).to_string(),
+                command: Command::NextVintageSpeed,
+            },
         ],
     }
 }
@@ -308,6 +313,36 @@ mod tests {
     use femtochess_core::preferences::Opponent;
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
+
+    /// The vintage machines' row, the last: always on by default, then real time, then as fast
+    /// as possible, in turn.
+    #[test]
+    fn turns_the_vintage_machines_speed() {
+        use femtochess_core::preferences::VintageSpeed;
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        ui.apply(&mut s, Command::OpenSettings, t);
+        let row = |ui: &Ui, s: &Session| {
+            let View::Settings(list) = view(s, ui, "Maia", t) else {
+                panic!("settings")
+            };
+            list.rows.last().cloned().expect("a row")
+        };
+        let first = row(&ui, &s);
+        assert_eq!(first.label, "Vintage machines");
+        assert_eq!(first.value, "Always on, thinking on your time");
+        for (speed, value) in [
+            (VintageSpeed::Real, "Real time, off on your time"),
+            (VintageSpeed::Fast, "As fast as possible"),
+            (VintageSpeed::Live, "Always on, thinking on your time"),
+        ] {
+            assert!(ui.apply(&mut s, first.command, t).preferences_changed);
+            assert_eq!(ui.preferences().vintage_speed, speed);
+            assert_eq!(row(&ui, &s).value, value);
+        }
+    }
 
     #[test]
     fn changes_the_sound_and_the_voice() {

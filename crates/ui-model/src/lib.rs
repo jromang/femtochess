@@ -66,6 +66,8 @@ pub enum Command {
     PickClock(usize),
     /// Maia takes a human's time, or answers at once.
     ToggleHumanTime,
+    /// The vintage machines' next speed: live, real time, as fast as possible.
+    NextVintageSpeed,
     /// Starts the game set on the New game screen.
     Start,
     /// Opens the position setup screen (the game is suspended).
@@ -999,6 +1001,10 @@ impl Ui {
             (Command::CloseAnalysis, _) => self.show_analysis = false,
             (Command::ToggleHumanTime, _) => {
                 self.prefs.human_time = !self.prefs.human_time;
+                applied.preferences_changed = true;
+            }
+            (Command::NextVintageSpeed, _) => {
+                self.prefs.vintage_speed = self.prefs.vintage_speed.next();
                 applied.preferences_changed = true;
             }
             (Command::OpenSetup, _) => {

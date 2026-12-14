@@ -31,7 +31,7 @@ DEJAVU = (
 OUT = pathlib.Path(__file__).resolve().parents[2] / "sim" / "ui" / "fonts"
 
 # Latin for English, French and German, the opening names and players' names; punctuation,
-# arrows and the minus sign of the screens.
+# arrows, the minus sign of the screens and the "about" of the vintage machines' ratings (≈).
 TEXT = [
     (0x20, 0x7E),
     (0xA0, 0xFF),
@@ -42,6 +42,7 @@ TEXT = [
     (0x20AC, 0x20AC),
     (0x2190, 0x2195),
     (0x2212, 0x2212),
+    (0x2248, 0x2248),
 ]
 # The pieces, and the small shapes and arrows of the screens.
 SYMBOLS = [(0x2190, 0x21FF), (0x25A0, 0x25FF), (0x2654, 0x265F)]

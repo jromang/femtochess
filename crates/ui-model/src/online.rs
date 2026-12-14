@@ -257,6 +257,7 @@ impl Ui {
                 }
             }
             Event::ChallengeGone(id) => self.challenges.retain(|c| c.id != id),
+            Event::Analysis { id, help } => self.on_lichess_help(session, id, help),
             Event::Problem(failure) => {
                 self.problem = Some(failure);
                 self.starting = false;

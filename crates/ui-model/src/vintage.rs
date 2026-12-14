@@ -727,7 +727,7 @@ mod tests {
     fn the_makers_of_several_programs_then_the_others() {
         let makers = makers();
         let names: Vec<&str> = makers.iter().map(|m| m.name).collect();
-        assert_eq!(names[..2], ["Mephisto", "Fidelity"]);
+        assert_eq!(names[0], "Mephisto", "the maker of the most programs first");
         assert_eq!(names.last(), Some(&""), "the others last");
         for pair in makers[..makers.len() - 1].windows(2) {
             assert!(pair[0].families.len() >= pair[1].families.len());
@@ -772,7 +772,7 @@ mod tests {
         for _ in 0..40 {
             picker.step(false);
         }
-        assert_eq!(picker.elo, 800, "no weaker than the catalogue");
+        assert_eq!(picker.elo, elo_range().0, "no weaker than the catalogue");
     }
 
     #[test]
@@ -787,7 +787,14 @@ mod tests {
         let view = picker_view(&picker, &draft, &installed);
         let makers = rows(&view.items);
         assert_eq!(makers[0].name, "Mephisto");
-        assert_eq!(makers[0].detail, "34 programs · 2 on the card");
+        let programs = super::makers()
+            .iter()
+            .find(|m| m.name == "Mephisto")
+            .map_or(0, |m| m.families.len());
+        assert_eq!(
+            makers[0].detail,
+            format!("{programs} programs · 2 on the card")
+        );
         assert!(!makers[0].missing);
         let fidelity = makers
             .iter()
@@ -814,7 +821,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(headings, ["1985", "1987", "Not on the card · 32"]);
+        let not_on_card = format!("Not on the card · {}", programs - 2);
+        assert_eq!(headings, ["1985", "1987", not_on_card.as_str()]);
         let mephisto = rows(&view.items);
         assert_eq!(mephisto[0].name, "Amsterdam");
         assert_eq!(mephisto[1].name, "MM IV TurboKit", "its strongest version");

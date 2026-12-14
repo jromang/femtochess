@@ -339,7 +339,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::follow::{Follower, Hands, move_from_to, target};
-use crate::keyed::{self, Keypad};
+use crate::keypad::{self, Keypad};
 
 /// How long a finger stays on a key, and the pause after it (Ronco's interface).
 const HOLD: f64 = 0.05;
@@ -400,8 +400,8 @@ impl Keypad for Machine {
             (square_of_chars(d[0], d[1])?, square_of_chars(d[2], d[3])?)
         } else {
             (
-                keyed::square_shown(d[0], d[1])?,
-                keyed::square_shown(d[2], d[3])?,
+                keypad::square_shown(d[0], d[1])?,
+                keypad::square_shown(d[2], d[3])?,
             )
         };
         move_from_to(position, from, to, None)
@@ -432,7 +432,7 @@ impl Hands for Machine {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        keyed::answer(self, position, stop)
+        keypad::answer(self, position, stop)
     }
 }
 

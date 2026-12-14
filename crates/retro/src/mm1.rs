@@ -360,7 +360,7 @@ use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
 use crate::follow::{Follower, Hands, target};
-use crate::keyed::{self, Keypad};
+use crate::keypad::{self, Keypad};
 use crate::sensors::{self, FINGER, SensorBoard};
 
 impl Machine {
@@ -500,7 +500,7 @@ impl Hands for Machine {
         if self.model.plays_on_board() {
             sensors::answer(self, position, stop)
         } else {
-            keyed::answer(self, position, stop)
+            keypad::answer(self, position, stop)
         }
     }
 }

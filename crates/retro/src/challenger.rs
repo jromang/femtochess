@@ -28,7 +28,7 @@ use shakmaty::{Chess, Move, Role, Square};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
-use crate::keys80::{self, ENTER, FILES, KEY, Keypad, RANKS};
+use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::run80::{Board80, Lit, Sampler, Timebase};
 
 /// The machines of these drivers, by their MAME set.
@@ -562,7 +562,7 @@ impl Machine {
         let mut shown = false;
         for _ in 0..12 {
             self.display();
-            self.run(keys80::LOOK, stop)?;
+            self.run(keypad::LOOK, stop)?;
             if self.display()[3] == wanted {
                 shown = true;
                 break;
@@ -589,10 +589,22 @@ impl Keypad for Machine {
         Machine::seconds(self)
     }
 
+    /// The move on the four digits: its squares' file and rank.
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let d = self.display();
+        keypad::move_shown(
+            position,
+            keypad::square_in(d[0], d[1], &FILES_LOW_G, &RANKS),
+            keypad::square_in(d[2], d[3], &FILES_LOW_G, &RANKS),
+        )
+    }
+}
+
+impl Hands for Machine {
     /// The piece's square, the square it goes to (a castling as the king's move), EN. These
     /// machines make the rest of a castling and of an en passant capture themselves, and
     /// promote to a queen: another piece cannot be given to them.
-    fn enter(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
             return Err(Halt::Stopped);
         }
@@ -602,22 +614,6 @@ impl Keypad for Machine {
         self.type_square(from, stop)?;
         self.type_square(crate::follow::target(position, m), stop)?;
         self.press(Key::Enter, ENTER, stop)
-    }
-
-    /// The move on the four digits: its squares' file and rank.
-    fn shown(&mut self, position: &Chess) -> Option<Move> {
-        let d = self.display();
-        keys80::move_shown(
-            position,
-            keys80::square_shown(d[0], d[1], &FILES, &RANKS),
-            keys80::square_shown(d[2], d[3], &FILES, &RANKS),
-        )
-    }
-}
-
-impl Hands for Machine {
-    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.enter(position, m, stop)
     }
 
     /// The machine plays White (Ronco's interfaces): CB on the "7", DM and PB on the "10", CL,
@@ -638,7 +634,7 @@ impl Hands for Machine {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        keys80::answer(self, position, stop)
+        keypad::answer(self, position, stop)
     }
 }
 

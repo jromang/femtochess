@@ -284,7 +284,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role, Square};
 
 use crate::follow::{Follower, Hands, move_from_to, target};
-use crate::keyed::{self, Keypad};
+use crate::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), and the pause after Enter.
 const FINGER: f64 = 0.6;
@@ -311,8 +311,8 @@ impl Keypad for Machine {
     /// promotion's piece from the machine's board.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keyed::square_shown(d[0], d[1])?;
-        let to = keyed::square_shown(d[2], d[3])?;
+        let from = keypad::square_shown(d[0], d[1])?;
+        let to = keypad::square_shown(d[2], d[3])?;
         let promotion = match self.piece_at(to) & 7 {
             2 => Role::Knight,
             3 => Role::Bishop,
@@ -345,7 +345,7 @@ impl Hands for Machine {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        keyed::answer(self, position, stop)
+        keypad::answer(self, position, stop)
     }
 }
 

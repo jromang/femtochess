@@ -632,7 +632,7 @@ const GLIMPSE: f64 = 0.0625;
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Bitboard, Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How many times the piece of a move is pressed before the machine is given up on.
@@ -759,6 +759,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The move pressed as [`pressure::play`] presses it, the piece's square pressed again if the
     /// machine does not light it.
@@ -810,17 +820,17 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.run(SETTLE, stop).ok()?;
         if !m.is_promotion() || self.model == Model::Micro2 {
-            return Some(m);
+            return Some(Shown { m, at });
         }
         let role = self.asked_promotion(m.to(), stop).ok()?;
         let promoted = position.legal_moves().into_iter().find(|&other| {
             other.from() == m.from() && other.to() == m.to() && other.promotion() == Some(role)
         });
-        promoted.or(Some(m))
+        promoted.or(Some(m)).map(|m| Shown { m, at })
     }
 }
 

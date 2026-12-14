@@ -50,8 +50,26 @@ pub enum Halt {
     Crashed,
 }
 
+/// What every machine shares, whatever its board: it runs for some of its time, and tells its
+/// time. Its thinking is paced, and a live machine run in the background, by these two alone.
+pub trait Clocked {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
+    /// The machine's time since it was switched on (seconds).
+    fn seconds(&self) -> f64;
+}
+
+/// A machine's move, and when it showed it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub m: Move,
+    /// The machine's time when it began to show the move as its own (seconds): before the hands
+    /// made it on its board, when the original's player would have seen it.
+    pub at: f64,
+}
+
 /// A machine played by hand.
-pub trait Hands: Clone {
+pub trait Hands: Clocked + Clone {
     /// Plays `m`, the other side's move in `position`, on the machine's board.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
     /// Asks the machine to play White from the starting position.
@@ -63,10 +81,11 @@ pub trait Hands: Clone {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move>;
-    /// [`Hands::answer_within`], the machine given [`LONGEST`].
+    ) -> Option<Shown>;
+    /// [`Hands::answer_within`]'s move, the machine given [`LONGEST`].
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
         self.answer_within(position, LONGEST, stop)
+            .map(|shown| shown.m)
     }
 }
 
@@ -139,7 +158,7 @@ impl<M: Hands> Follower<M> {
         if position.turn() == Color::White && *position == Chess::default() {
             machine.go(stop).ok()?;
         }
-        let m = machine.answer_within(position, longest, stop)?;
+        let m = machine.answer_within(position, longest, stop)?.m;
         let mut after = position.clone();
         after.play_unchecked(m);
         self.known.push((after, machine));
@@ -349,6 +368,16 @@ mod tests {
         }
     }
 
+    impl Clocked for Dark {
+        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+            self.wait(seconds)
+        }
+
+        fn seconds(&self) -> f64 {
+            self.now()
+        }
+    }
+
     /// Played by its keys.
     impl Hands for Dark {
         fn play(
@@ -369,7 +398,7 @@ mod tests {
             position: &Chess,
             longest: f64,
             stop: &dyn Fn() -> bool,
-        ) -> Option<Move> {
+        ) -> Option<Shown> {
             keypad::answer(self, position, longest, stop)
         }
     }

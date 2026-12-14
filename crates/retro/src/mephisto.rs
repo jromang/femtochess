@@ -28,7 +28,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
 pub use crate::follow::Halt;
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
 pub const CLOCK: u64 = 4_915_200;
@@ -1108,6 +1108,16 @@ impl SensorBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensors::play(self, position, m, stop)
@@ -1131,7 +1141,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         sensors::answer(self, position, longest, stop)
     }
 }

@@ -527,7 +527,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// The digit the display shows for each level, 1 to 10 (Ronco's interfaces; 10: `0` on the
 /// "10", `H` on the voice models).
@@ -600,6 +600,16 @@ impl Keypad for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The piece's square, the square it goes to (a castling as the king's move), EN. These
     /// machines make the rest of a castling and of an en passant capture themselves, and
@@ -638,7 +648,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         keypad::answer(self, position, longest, stop)
     }
 }

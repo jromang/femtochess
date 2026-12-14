@@ -394,7 +394,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// The SC 2's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
 const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
@@ -473,6 +473,16 @@ impl Keypad for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The piece's square, the square it goes to (a castling as the king's move), Enter. These
     /// machines make the rest of a castling and of an en passant capture themselves, and
@@ -505,7 +515,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         keypad::answer(self, position, longest, stop)
     }
 }

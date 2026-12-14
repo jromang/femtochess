@@ -359,7 +359,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
-use crate::follow::{Follower, Hands, target};
+use crate::follow::{Clocked, Follower, Hands, Shown, target};
 use crate::keypad::{self, Keypad};
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -477,6 +477,16 @@ impl SensorBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.model.plays_on_board() {
@@ -501,7 +511,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         if self.model.plays_on_board() {
             sensors::answer(self, position, longest, stop)
         } else {

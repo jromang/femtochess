@@ -320,7 +320,7 @@ impl Press {
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role};
 
-use crate::follow::{move_from_to, target};
+use crate::follow::{Shown, move_from_to, target};
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
 /// (seconds of the machine's time).
@@ -475,17 +475,18 @@ pub(crate) fn play<M: Sensory>(
 }
 
 /// Lets the machine run until its LEDs show the same square, the only lit one `wanted`
-/// accepts, for a few looks; `None` if none shows within `longest` seconds of the machine's
-/// time, or it was stopped.
+/// accepts, for a few looks; the square, and the machine's time at the first of those looks.
+/// `None` if none shows within `longest` seconds of the machine's time, or it was stopped.
 fn shown<M: Sensory>(
     machine: &mut M,
     wanted: Bitboard,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Square> {
+) -> Option<(Square, f64)> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
+    let mut since = start;
     machine.look();
     while machine.seconds() - start < longest {
         machine.run(machine.look_time(), stop).ok()?;
@@ -494,10 +495,11 @@ fn shown<M: Sensory>(
             steady += 1;
         } else {
             steady = 0;
+            since = machine.seconds();
         }
         last = square;
         if steady >= STEADY {
-            return square;
+            return square.map(|s| (s, since));
         }
         machine.between_looks(stop).ok()?;
     }
@@ -506,20 +508,21 @@ fn shown<M: Sensory>(
 
 /// The machine's move in `position`: the square of the piece it moves, taken up, then the
 /// square it goes to, where it is put down; the move completed on its board (a castling's rook,
-/// a pawn taken en passant, a promotion's piece read on the machine). `None` if a square does
-/// not show within `longest` seconds of the machine's time, or it was stopped.
+/// a pawn taken en passant, a promotion's piece read on the machine), shown since its piece's
+/// square was. `None` if a square does not show within `longest` seconds of the machine's time,
+/// or it was stopped.
 pub(crate) fn answer<M: Sensory>(
     machine: &mut M,
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Move> {
+) -> Option<Shown> {
     let moves = position.legal_moves();
     let movable = moves
         .iter()
         .filter_map(|m| m.from())
         .fold(Bitboard::EMPTY, |b, s| b | Bitboard::from_square(s));
-    let from = shown(machine, movable, longest, stop)?;
+    let (from, at) = shown(machine, movable, longest, stop)?;
     pick(machine, from, stop).ok()?;
     let targets = moves
         .iter()
@@ -527,7 +530,7 @@ pub(crate) fn answer<M: Sensory>(
         .fold(Bitboard::EMPTY, |b, &m| {
             b | Bitboard::from_square(target(position, m))
         });
-    let to = shown(
+    let (to, _) = shown(
         machine,
         targets & !Bitboard::from_square(from),
         longest,
@@ -561,5 +564,5 @@ pub(crate) fn answer<M: Sensory>(
         move_from_to(position, from, to, None)?
     };
     finish(machine, position, m, stop).ok()?;
-    Some(m)
+    Some(Shown { m, at })
 }

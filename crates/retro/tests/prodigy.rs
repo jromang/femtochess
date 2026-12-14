@@ -171,7 +171,10 @@ fn the_machines_promotion_is_followed() {
         eprintln!("no ROM: skipped");
         return;
     };
-    let game = "c2c4 d7d5 c4d5 e7e6 d5e6 d8d7 e6d7 e8e7";
+    // Found with `examples/promotion_search.rs` (prodigy white 1, seed 7).
+    let game = "e2e4 h7h5 b1c3 e7e6 g1f3 g7g5 d2d4 g5g4 f3g1 d7d6 c1e3 e8d7 f1c4 b8a6 c4a6 f8g7 \
+                a6b5 d7e7 d1d3 h8h6 e3g5 e7f8 g5d8 c7c6 b5c4 h5h4 d8g5 e6e5 g5h6 g8e7 h6g7 f8e8 \
+                d4e5 c6c5 e5d6 b7b5 c3b5 a7a6 b5c7 e8d8 d6e7 d8c7 d3d8 c7b8 d8b6 c8b7";
     let m = replay(&mut Prodigy::new(&set, LEVELS[0]), game);
-    assert_eq!(uci(m), "d7c8q");
+    assert_eq!(uci(m), "e7e8q");
 }

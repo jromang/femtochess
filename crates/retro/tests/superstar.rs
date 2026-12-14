@@ -183,15 +183,19 @@ fn replay(machine: &mut Superstar, moves: &str) -> Move {
 #[test]
 fn the_machines_promotion_is_read() {
     for (model, game, last) in [
+        // Found with `examples/promotion_search.rs` (sstar28k white a1, seed 1).
         (
             Model::Superstar28k,
-            "e2e4 f7f5 e4f5 g7g6 f1d3 e7e6 f5g6 f8a3 g6g7 a3f8 d1h5 e8e7",
-            "g7h8q",
+            "d2d4 g7g5 c1g5 f7f6 g5f4 e7e6 g1f3 f8h6 f4h6 d8e7 h6d2 b7b6 e2e4 f6f5 e4f5 e7h4 \
+             f3h4 e8d8 f5e6 b8c6 e6d7 a7a6",
+            "d7c8q",
         ),
+        // Found with `examples/promotion_search.rs` (tstar432 white a1, seed 3).
         (
             Model::Turbostar432,
-            "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
-            "e7d8q",
+            "e2e4 h7h6 d2d4 g7g5 f1c4 c7c5 d4c5 d8c7 d1h5 e7e6 b2b4 f8d6 c1b2 b8c6 c5d6 c7b8 \
+             b2h8 c6e7 d6e7 b8f4 b1d2 b7b5 c4b5 f4f6 h8f6 e6e5 b5c4 d7d6 h5f7 e8d7",
+            "e7e8q",
         ),
     ] {
         let Some(set) = set_of(model) else {

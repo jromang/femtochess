@@ -184,7 +184,7 @@ fn replay(machine: &mut Stratos, moves: &str) -> Move {
         .expect("the machine's last move")
 }
 
-/// The machine's own promotion, read on its keys' LEDs (the Simultano's on its LCD), as Ronco's interface reads it: the Corona (version C) takes a bishop.
+/// The machine's own promotion, read on its keys' LEDs (the Simultano's on its LCD), as Ronco's interface reads it: the Simultano takes a rook.
 #[test]
 fn the_machines_promotion_is_read() {
     for (model, game, last) in [
@@ -193,30 +193,37 @@ fn the_machines_promotion_is_read() {
             "e2e4 f7f5 e4f5 g7g6 f1d3 e7e6 f5g6 f8a3 g6g7 a3f8 d1h5 e8e7",
             "g7h8q",
         ),
+        // Found with `examples/promotion_search.rs` (tking white a3).
         (
             Model::TurboKing2,
-            "g1f3 c7c6 d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
-            "e7d8q",
+            "c2c4 c7c5 g1f3 f7f5 d2d4 g7g5 c1g5 e7e6 g5d8 b8c6 d8c7 a7a6 d4d5 b7b6 d5c6 f8e7 \
+             c6d7 e8f7",
+            "d7c8q",
         ),
+        // Found with `examples/promotion_search.rs` (simultano white a3): a rook.
         (
             Model::Simultano,
-            "e2e4 f7f5 e4f5 g7g6 f1d3 e7e6 f5g6 f8a3 g6g7 a3f8 d1h5 e8e7",
-            "g7h8q",
+            "g1f3 e7e6 d2d4 f8a3 b1a3 h7h6 e2e4 e6e5 d4e5 g8e7 c1e3 e8f8 f1c4 f7f5 e5f6 e7d5 \
+             f6g7 f8f7 d1d5 f7g6 d5f7 g6h7",
+            "g7g8r",
         ),
         (
             Model::Cc2150,
             "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
             "e7d8q",
         ),
+        // Found with `examples/promotion_search.rs` (corona white a3).
         (
             Model::Corona2,
-            "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
-            "e7d8q",
+            "e2e4 b7b6 d2d4 d7d5 e4d5 a7a5 c1f4 c8d7 f1d3 d8c8 g1f3 b8c6 d5c6 g8f6 c6d7 e8d8",
+            "d7c8q",
         ),
+        // Found with `examples/promotion_search.rs` (coronaa white a3; no other piece than a
+        // queen in 40 games).
         (
             Model::Corona,
-            "c2c4 d7d5 c4d5 e7e6 d5e6 d8d7 e6d7 e8e7",
-            "d7c8b",
+            "e2e4 b7b6 d2d4 d7d5 e4d5 a7a5 d1f3 c8d7 f1d3 d8c8 c2c4 b8c6 d5c6 g8f6 c6d7 e8d8",
+            "d7c8q",
         ),
     ] {
         let Some(set) = set_of(model) else {

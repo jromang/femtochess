@@ -204,6 +204,7 @@ fn the_machines_promotion_is_played_sensory9() {
         eprintln!("no ROM for Sensory9: skipped");
         return;
     };
-    let game = "e2e4 c7c5 b1a3 b8c6 a3c4 g7g6 c4e3 g8f6 a2a4 f6e4 d1e2 f8g7 c2c3 c6e5 b2b3 e8g8 b3b4 c5b4 e3g4 b4c3 h2h4 e5g4 e2b5 e4f2 c1b2 c3b2 f1e2 b2a1q";
+    let game = "g2g3 g7g6 c2c4 d7d5 d2d3 f8g7 b2b3 g7a1 g1h3 a1g7 h3g5 h7h6 c1d2 h6g5 h1g1 c8h3 \
+                d2a5 d5c4 g3g4 h3f1 a5b6 a7b6 d1c2 c4d3 c2c3 g7c3 e1d1 d3e2 d1c2 a8a2 c2c3 e2e1q";
     replay(&mut Sensory9::new(Model::Sensory9, &set, "1"), game);
 }

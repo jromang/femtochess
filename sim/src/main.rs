@@ -876,14 +876,20 @@ fn card_set(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
     rom
 }
 
-/// MM V with its HG 550 opening library module, if on the card (`engines/retro/hg550.zip`).
+/// MM IV with its HG 440 opening library module, MM V with its HG 550, if on the card
+/// (`engines/retro/hg440.zip`, `hg550.zip`).
 fn with_module(machine: Mephisto, model: Machine, sd: &std::path::Path) -> Mephisto {
-    if model != Machine::Mm5 || !sd.join("engines/retro/hg550.zip").exists() {
+    let set = match model {
+        Machine::Mm4 => "hg440",
+        Machine::Mm5 => "hg550",
+        _ => return machine,
+    };
+    if !sd.join("engines/retro").join(format!("{set}.zip")).exists() {
         return machine;
     }
-    match card_set(sd, "hg550") {
+    match card_set(sd, set) {
         Some(module) => {
-            eprintln!("MM V with its HG 550 opening library");
+            eprintln!("{} with its {set} opening library", model.name());
             machine.with_module(&module)
         }
         None => machine,

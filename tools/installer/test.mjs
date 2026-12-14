@@ -127,7 +127,7 @@ test("the ROM table lists the machines", () => {
     [...new Set(table.roms.map((r) => r.set))],
     [
       "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16", "hg550",
-      "ssensor4", "const", "const36", "constq",
+      "ssensor4", "const", "const36", "constq", "hg440",
     ],
   );
   for (const rom of table.roms) {

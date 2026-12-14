@@ -272,11 +272,16 @@ impl Cpu {
         bus.read(self.r[self.rx()])
     }
 
-    /// The start of a machine cycle: the CDP1806's counter.
+    /// The start of a machine cycle: the CDP1806's counter. The timer's prescaler inline, but
+    /// for its wrap-around (a count).
     #[inline]
     fn tick<B: Bus + ?Sized>(&mut self, bus: &mut B) {
         if self.counter != Counter::Stopped {
-            self.clock_counter(bus, false);
+            if self.counter == Counter::Timer && self.prescaler != 0x1f {
+                self.prescaler += 1;
+            } else {
+                self.clock_counter(bus, false);
+            }
         }
     }
 

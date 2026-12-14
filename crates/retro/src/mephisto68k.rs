@@ -616,12 +616,12 @@ impl SensorBoard for Machine {
 
     /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
     /// twice on the Glasgow.
-    fn promotion_pages(&self) -> (&'static [Key], Key, Key) {
-        if self.model == Model::Glasgow {
+    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
+        Some(if self.model == Model::Glasgow {
             (&[Key::Info, Key::Info, Key::A1], Key::White, Key::Cl)
         } else {
             (&[Key::Info, Key::A1], Key::White, Key::Cl)
-        }
+        })
     }
 
     fn promotion_key(&self, role: Role) -> Key {

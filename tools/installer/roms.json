@@ -244,6 +244,60 @@
       "crc32": "587d03bf",
       "sha1": "504e9ff958084700076d633f9c306fc7baf64ffd",
       "sha256": "fa76d270424479ba3d6f3797c1e77142e806497557d411b94bee323c9d004079"
+    },
+    {
+      "set": "sargon25",
+      "name": "Sargon 2.5 1980",
+      "file": "4000-4800_ea_8332a161-1",
+      "size": 4096,
+      "crc32": "00460848",
+      "sha1": "ac4fe2232028bd42506a24457882296e7d3a8f54",
+      "sha256": "a8cdca9a948f626e39a214a67bd6c34fe14ef037fc342937442e60de04ed1872"
+    },
+    {
+      "set": "sargon25",
+      "name": "Sargon 2.5 1980",
+      "file": "5000-5800_ea_8332a160-1",
+      "size": 4096,
+      "crc32": "aac1dff2",
+      "sha1": "9a7fc6dc98e53120e511d266304ad07f248f415a",
+      "sha256": "b997a0c559d8d7d06dab1d0f859561ae6edfcc8e3f0006b56a98eda2d6dacfe1"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "1.bin",
+      "size": 4096,
+      "crc32": "45013729",
+      "sha1": "4318e3a6ff16bd7f57e685e36bdd8a5985d5f770",
+      "sha256": "e54a21caa5fd3e241e2da2271e9239065c075a9a92a4fdb3c55131aa317716a4"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "2.bin",
+      "size": 4096,
+      "crc32": "7cbe3f6f",
+      "sha1": "14e00a766d22688fe0a8d546e5ffdb55a9b2b687",
+      "sha256": "d3d360985f5b306e858f0ce63295ccbe34f221269fde6f4580a2289be691b137"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "3.bin",
+      "size": 4096,
+      "crc32": "7e5b01eb",
+      "sha1": "13327fb6d77187170571be67a4f633c5996c5280",
+      "sha256": "19f7b9eff09e109f6e0bd0c02190422e330d34239cc2efc9bae41c97726fe10e"
+    },
+    {
+      "set": "arbv2",
+      "name": "Sargon 4.0",
+      "file": "sargon_4.0",
+      "size": 65536,
+      "crc32": "c519c9e8",
+      "sha1": "d7597d50c0f4f9aa6d990c8d3b485e39cb44ff06",
+      "sha256": "23eb78060c4a18ed617dbc10ddc7aec57dc2e07b39edcbabb99f9ca126191d42"
     }
   ]
 }

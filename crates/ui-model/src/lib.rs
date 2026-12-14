@@ -2608,6 +2608,14 @@ mod tests {
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
         ui.apply(&mut s, Command::NextVintage, t);
+        for name in ["Sargon 2.5 1980", "Sargon 3.5 1983", "Sargon 4.0"] {
+            ui.apply(&mut s, Command::NextVintage, t);
+            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
+                panic!("new game")
+            };
+            assert_eq!(v.program, format!("‹ {name} ›"));
+            assert!(v.program_missing);
+        }
         ui.apply(&mut s, Command::NextVintage, t);
         let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
             panic!("new game")

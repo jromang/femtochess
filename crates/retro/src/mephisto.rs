@@ -540,8 +540,8 @@ impl SensorBoard for Machine {
     }
 
     /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5).
-    fn promotion_pages(&self) -> (&'static [Key], Key, Key) {
-        (&[Key::Info, Key::A1], Key::White, Key::Info)
+    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
+        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
     }
 
     fn promotion_key(&self, role: Role) -> Key {

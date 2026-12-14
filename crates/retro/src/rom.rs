@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 27] = [
+pub const KNOWN: [KnownRom; 33] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -259,6 +259,54 @@ pub const KNOWN: [KnownRom; 27] = [
         size: 65536,
         crc32: 0x587d_03bf,
         sha256: hex32("fa76d270424479ba3d6f3797c1e77142e806497557d411b94bee323c9d004079"),
+    },
+    KnownRom {
+        set: "sargon25",
+        name: "Sargon 2.5 1980",
+        file: "4000-4800_ea_8332a161-1",
+        size: 4096,
+        crc32: 0x0046_0848,
+        sha256: hex32("a8cdca9a948f626e39a214a67bd6c34fe14ef037fc342937442e60de04ed1872"),
+    },
+    KnownRom {
+        set: "sargon25",
+        name: "Sargon 2.5 1980",
+        file: "5000-5800_ea_8332a160-1",
+        size: 4096,
+        crc32: 0xaac1_dff2,
+        sha256: hex32("b997a0c559d8d7d06dab1d0f859561ae6edfcc8e3f0006b56a98eda2d6dacfe1"),
+    },
+    KnownRom {
+        set: "sargon35",
+        name: "Sargon 3.5 1983",
+        file: "1.bin",
+        size: 4096,
+        crc32: 0x4501_3729,
+        sha256: hex32("e54a21caa5fd3e241e2da2271e9239065c075a9a92a4fdb3c55131aa317716a4"),
+    },
+    KnownRom {
+        set: "sargon35",
+        name: "Sargon 3.5 1983",
+        file: "2.bin",
+        size: 4096,
+        crc32: 0x7cbe_3f6f,
+        sha256: hex32("d3d360985f5b306e858f0ce63295ccbe34f221269fde6f4580a2289be691b137"),
+    },
+    KnownRom {
+        set: "sargon35",
+        name: "Sargon 3.5 1983",
+        file: "3.bin",
+        size: 4096,
+        crc32: 0x7e5b_01eb,
+        sha256: hex32("19f7b9eff09e109f6e0bd0c02190422e330d34239cc2efc9bae41c97726fe10e"),
+    },
+    KnownRom {
+        set: "arbv2",
+        name: "Sargon 4.0",
+        file: "sargon_4.0",
+        size: 65536,
+        crc32: 0xc519_c9e8,
+        sha256: hex32("23eb78060c4a18ed617dbc10ddc7aec57dc2e07b39edcbabb99f9ca126191d42"),
     },
 ];
 

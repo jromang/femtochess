@@ -758,6 +758,10 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
+                    Some(rom) if let Some(model) = femtochess_retro::arb::Model::of_set(name) => (
+                        Box::new(femtochess_retro::arb::Sargon::new(model, &rom, 0)),
+                        vintage,
+                    ),
                     Some(rom) if let Some(model) = Novag::of_set(name) => {
                         (Box::new(NovagMachine::new(model, &rom, 1)), vintage)
                     }

@@ -137,7 +137,8 @@ The New game screen's *Vintage* opponent is a historical program (`crates/retro`
 name goes to the next one (a machine whose ROM is not on the card is greyed, saying how to add
 it), and − and + choose its level, shown with its pace on the
 original machine ("Level 3 · 20 s a move"; the Mephisto machines' levels follow Randy's
-catalogue for PicoChess). `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` starts
+catalogue for PicoChess; the others were measured on the emulator). `--engine` with a program's
+name (`turochamp`, `microchess`, or a machine's MAME set: `sargon25`, `mm5`, `supercon`…) starts
 with it.
 
 - **Turochamp 1948**, the program Alan Turing and David Champernowne wrote on paper: a port of
@@ -151,6 +152,16 @@ with it.
   makes the same moves. `cargo run --release -p femtochess-retro --example microchess_speed`
   measures it: here about 0.1 s a move at its strongest level, which took about 100 s on the
   1 MHz KIM-1.
+- **Sargon 2.5 1980, Sargon 3.5 1983, Sargon 4.0**, Dan and Kathe Spracklen's Sargon on AVE
+  Micro Systems' Auto Response Board, the first board to see its pieces by magnets, from **your
+  own ROMs**: the modules `sargon25.zip` and `sargon35.zip`, and Steve Braid's ARB V2 with
+  Sargon 4.0, `arbv2.zip`. MAME's driver (`chess/ave_arb.cpp`, BSD-3-Clause): a 6502 at 2 MHz
+  (a W65C02S at 16 MHz on the V2) with a 6522 VIA whose timers give the interrupts, the module's
+  ROM mirrored, the magnets read a file at a time, 8 × 8 LEDs and a row of status LEDs. Played
+  as Ronco's interfaces play it: pieces lifted and put down, the move read on the squares' LEDs;
+  Sargon 4.0 is started with Options, d8 and Clear, and its announcements (both long diagonals
+  lit) cleared. Sargon 2.5 and 3.5 always take a queen for the player's promotion. `cargo test
+  -p femtochess-retro --test sargon` plays games with the ROMs.
 - **Rebel 5.0 1986, MM IV 1987, MM V 1990**, Ed Schröder's programs for Hegener + Glaser's
   Mephisto modular board, from **your own ROMs**: MAME's sets `rebel5.zip`, `mm4.zip`, `mm5.zip`
   in `engines/retro/` on the card (each program is found by its CRC-32). The installer and
@@ -161,28 +172,43 @@ with it.
   4.9152 MHz with its 600 Hz tick, the sensor board, LEDs, keys and LCD follow MAME's drivers
   (BSD-3-Clause); moves are played on the emulated sensors and read from its LEDs, as Sandro
   Ronco's `mame-chessengine` does. A snapshot of the machine at each ply takes back moves.
-  MM V also plays from its HG 550 opening library module when `hg550.zip` is on the card (16 KB
-  at `$4000`, as MAME maps the slot).
+  MM IV and MM V also play from their HG 440 and HG 550 opening library modules when
+  `hg440.zip` and `hg550.zip` are on the card (16 KB at `$4000`, as MAME maps the slot). Their
+  own promotions are read on the display after INFO 1 (`Pr` and the piece), as Ronco's interface
+  reads them.
   `cargo run --release -p femtochess-retro --example mephisto_probe -- mm5 ROM.bin` shows it at
   work: here about 38 times the real machine's speed. With the ROMs, `cargo test -p
   femtochess-retro --test mephisto` plays games against them (`$FEMTOCHESS_ROMS` points
   elsewhere).
-- **Super Constellation 1984**, David Kittinger's tactical program for Novag, from **your own
-  ROMs**: MAME's set `supercon.zip` (its two files). A 6502 at 4 MHz with its 488 Hz interrupt,
+- **Super Sensor IV 1981, Constellation 1983, Constellation 3.6 1984, Constellation Quattro
+  1986, Super Constellation 1984**, David Kittinger's programs for Novag, from **your own ROMs**:
+  MAME's sets `ssensor4.zip`, `const.zip`, `const36.zip`, `constq.zip`, `supercon.zip`. The
+  Super Constellation: a 6502 at 4 MHz with its 488 Hz interrupt,
   the pressure-sensory board, 16 keys and 24 multiplexed LEDs follow MAME's driver
   (`novag/const.cpp`, BSD-3-Clause). As on the real board, a move is two presses, on the
   piece's square and on its target; the machine shows its own move square by square with the
   LEDs beside and below the board. Its levels are Randy's catalogue for PicoChess, from 5 s a
-  move to 40 moves in 2 h. `cargo test -p femtochess-retro --test supercon` plays games with
-  the ROMs.
+  move to 40 moves in 2 h. The others differ in their CPU (NMOS 6502, G65SC02, R65C02), clock
+  (2 to 4 MHz), memory and interrupt, as MAME's driver says; their levels are taken as the Super
+  Constellation's. Super Sensor IV always promotes to a queen and moves a castling's rook by
+  itself. `cargo test -p femtochess-retro --test supercon` plays games with the ROMs.
 
-- **Par Excellence 1986**, Dan and Kathe Spracklen's program for Fidelity, from **your own
-  ROM**: MAME's set `fexcelp.zip`. An R65C02 at 5 MHz with its 600 Hz interrupt, a 74259 latch
+- **Excellence 1985, Excellence 1987, Par Excellence 1986**, Dan and Kathe Spracklen's programs
+  for Fidelity, from **your own ROMs**: MAME's sets `fexcela.zip`, `fexcel.zip`, `fexcelp.zip`
+  (the Excellences on a G65SC102 at 3 MHz). The Par Excellence: An R65C02 at 5 MHz with its 600 Hz interrupt, a 74259 latch
   driving a 7442 decoder for the board, keys and 16 LEDs, follows MAME's driver
   (`fidelity/excel.cpp`, BSD-3-Clause); it is played like the Super Constellation, a move as two
   presses (`retro::pressure`). Its levels are Randy's catalogue, the machine's 6 to 11: 5 s a move
-  to 40 moves in 2 h. `cargo test -p femtochess-retro --test fexcelp` plays games with the ROM.
+  to 40 moves in 2 h; the 1987 Excellence's follow them, the 1985 one's run from 5 s a move
+  (level 1) to 3 minutes (level 7). An announcement (a mate found) flashes the c- or g-file LED
+  and waits for Clear, which is pressed. `cargo test -p femtochess-retro --test fexcelp` plays
+  games with the ROMs.
 
+- **Glasgow 1984**, Thomas Nitsche and Elmar Henne's world microcomputer champion, `glasgow.zip`:
+  MAME's `hegenerglaser/glasgow.cpp`, its four ROMs, the I/O at `$10000`, the keys read through a
+  mux, the wait states that bring it to about 9.5 MHz. Its promotion is asked with INFO INFO 1.
+- **Dallas 68020 1986, Roma 68020 1987**, `dallas32.zip`, `roma32.zip`: a 68020 at 14 MHz on
+  `rc-m68k`'s family engine, 64 KB of RAM, the interrupt at level 4.
 - **Amsterdam 1985, Dallas 1986, Roma 1987**, Richard Lang's world microcomputer champions, on
   the Mephisto modular board with a 68000 at 12 MHz, from **your own ROMs**: MAME's sets
   `amsterd.zip`, `dallas16.zip`, `roma16.zip`. MAME's driver (`hegenerglaser/amsterdam.cpp`,

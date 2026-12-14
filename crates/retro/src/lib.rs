@@ -18,6 +18,8 @@ pub mod cpu;
 pub mod dominator;
 pub mod fidelity;
 pub mod follow;
+mod hitachi;
+pub mod leonardo;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;

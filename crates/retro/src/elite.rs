@@ -18,6 +18,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, Square};
@@ -949,6 +950,9 @@ impl Engine for Elite {
 
     /// `Level`: a square (`a1` to `a8`, `b1` to `b7`), then times (`b2 0:05 0:05`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -962,6 +966,10 @@ impl Engine for Elite {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

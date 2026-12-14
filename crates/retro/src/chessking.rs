@@ -24,6 +24,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::cpu::i86::{Bus, V20};
 pub use crate::follow::Halt;
@@ -594,6 +595,9 @@ impl Engine for ChessKing {
 
     /// `Level`: 1 to 3.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -608,6 +612,10 @@ impl Engine for ChessKing {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

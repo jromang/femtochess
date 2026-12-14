@@ -21,6 +21,7 @@
 //! The ROMs are the user's own (`engines/retro/` on the card), never in this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::cpu::m65::{Cpu, R65c02};
 use crate::m6502::{self, Bus, Pins};
@@ -28,7 +29,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
 pub use crate::follow::Halt;
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Follower, Hands, Shown, Time};
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
 pub const CLOCK: u64 = 4_915_200;
@@ -863,6 +864,17 @@ impl Mephisto {
         self
     }
 
+    /// The wall clock the machine keeps in step with in real time (the host's by default; a
+    /// test's).
+    pub fn set_time(&mut self, time: Arc<dyn Time>) {
+        self.follower.set_time(time);
+    }
+
+    /// The machine switched on during the player's turn: its time (seconds), if it is live.
+    pub fn live_seconds(&self) -> Option<f64> {
+        self.follower.live_seconds()
+    }
+
     /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
     /// the game (it did not start from the starting position, or its own move was replaced),
     /// or was stopped.
@@ -1153,6 +1165,9 @@ impl Engine for Mephisto {
 
     /// `Level`: as Ronco's interfaces write it ([`Level::parse`]).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -1166,6 +1181,10 @@ impl Engine for Mephisto {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

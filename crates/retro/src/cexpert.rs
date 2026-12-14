@@ -18,6 +18,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
@@ -788,6 +789,9 @@ impl Engine for Constellation {
     /// `Level`: the Expert's number, 1 to 14; the Forte's square after Set Level (`a1` to
     /// `b8`), with time controls after `b8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -801,6 +805,10 @@ impl Engine for Constellation {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

@@ -18,6 +18,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Role, Square};
 
@@ -607,6 +608,9 @@ impl Engine for Boris {
 
     /// `Level`: the time a move, `HHMMSS`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -620,6 +624,10 @@ impl Engine for Boris {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

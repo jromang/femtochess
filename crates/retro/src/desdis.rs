@@ -20,6 +20,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::cpu::m65::{Cpu, R65c02, W65c02s};
 use crate::m6502::{self, Bus as Bus6502, Pins};
@@ -962,6 +963,9 @@ impl Engine for Designer {
 
     /// `Level`: the square pressed after Level, `a1` to `h8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim().to_ascii_lowercase();
         if name.eq_ignore_ascii_case("level")
             && level_square(&value).is_some()
@@ -974,6 +978,10 @@ impl Engine for Designer {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

@@ -15,6 +15,7 @@
 //! The ROMs come from MAME's sets (`engines/retro/roma2.zip`…), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::m68000::Cpu;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
@@ -615,6 +616,9 @@ impl Engine for Roma2 {
     /// `Level`: as typed, digits with spaces, colons and slashes (`03`, `50 00:00:30`); on the
     /// Montreal after the level's kind (`nor4`, `bli2`, `tou0`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         if name.eq_ignore_ascii_case("level")
             && valid_level(self.model, value)
@@ -627,6 +631,10 @@ impl Engine for Roma2 {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

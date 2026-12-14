@@ -34,6 +34,7 @@
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
@@ -1351,6 +1352,9 @@ impl Engine for Modular {
 
     /// `Level`: as the menu shows it, a kind and a number (`NORML 01`, `BLITZ 02`, `TURN 00`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         if name.eq_ignore_ascii_case("level")
             && parse_level(value).is_some()
@@ -1363,6 +1367,10 @@ impl Engine for Modular {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

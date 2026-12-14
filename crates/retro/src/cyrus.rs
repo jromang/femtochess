@@ -18,6 +18,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
@@ -589,6 +590,9 @@ impl Engine for Cyrus {
 
     /// `Level`: La Régence's `1` to `8`, the Chess 2001's `1` to `12`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -603,6 +607,10 @@ impl Engine for Cyrus {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

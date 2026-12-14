@@ -21,6 +21,22 @@
 //! - [`roma2`]: Lang's Roma program on the Mephisto Roma II and Montreal, from the user's ROMs.
 //! - [`mondial68k`]: Lang's Dallas program on the Mephisto Mondial 68000XL, from the user's
 //!   ROMs.
+//! - [`cc1`]: Ron Nelson's first Chess Challengers on an 8080 (1977–1979), played on their
+//!   keypads, from the user's ROMs.
+//! - [`challenger`]: Nelson's Chess Challenger 7 and 10 and Voice Chess Challengers on a Z80
+//!   (1978–1980), played on their keypads, from the user's ROMs.
+//! - [`scc`]: Nelson's Sensory Chess Challenger 8 and Voice Sensory Chess Challenger (1980), from
+//!   the user's ROMs.
+//! - [`sc2`]: the SC 2 and SLC 1 of the GDR (1981–1989), played on their keypads, from the
+//!   user's ROMs.
+//! - [`chessmst`]: the Chess-Master and Chess-Master Diamond of the GDR (1984–1987), from the
+//!   user's ROMs.
+//! - [`cyrus`]: Richard Lang's Cyrus on La Régence and the Chess 2001 (1982–1984), from the
+//!   user's ROMs.
+//! - [`savant`]: David Kittinger's MyChess on the Savant and Savant II (1981–1982), a Z80 and an
+//!   F8, from the user's ROMs.
+//! - [`robotadv`]: Kittinger's MyChess on the Chess Robot Adversary (1982), its moves made by
+//!   its robot arm, from the user's ROM.
 
 pub mod arb;
 pub mod cc1;

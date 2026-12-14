@@ -455,7 +455,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, Move, Position, Role};
 
-use crate::follow::{Follower, Hands, move_from_to, target};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
 use crate::keypad::{self, Keypad, square_shown};
 
 /// How long a finger stays on a key.
@@ -479,6 +479,16 @@ impl Keypad for Machine {
         let from = square_shown(d[0], d[1])?;
         let to = square_shown(d[2], d[3])?;
         move_from_to(position, from, to, None)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
     }
 }
 
@@ -520,10 +530,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = keypad::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = keypad::answer(self, position, longest, stop)?;
         if !m.is_promotion() {
-            return Some(m);
+            return Some(Shown { m, at });
         }
         // The piece on its board once it has made the move there.
         let mut piece = None;
@@ -540,7 +550,7 @@ impl Hands for Machine {
             Some(2) => Role::Knight,
             _ => Role::Queen,
         };
-        move_from_to(position, m.from()?, m.to(), Some(role))
+        move_from_to(position, m.from()?, m.to(), Some(role)).map(|m| Shown { m, at })
     }
 }
 

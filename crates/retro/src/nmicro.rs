@@ -341,7 +341,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, PressureBoard};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
@@ -405,6 +405,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)
@@ -420,7 +430,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         pressure::answer(self, position, longest, stop)
     }
 }

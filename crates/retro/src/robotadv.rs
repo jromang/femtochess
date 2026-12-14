@@ -570,7 +570,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// How long a hand stays on a square, a finger on a key (Ronco's interface).
 const HAND: f64 = 0.5;
@@ -651,6 +651,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.hand_move(position, m, stop)
@@ -670,7 +680,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let pawn = Role::Pawn.of(position.turn());
         let moves: Vec<(Move, [Option<Piece>; 64])> = position
             .legal_moves()
@@ -686,6 +696,7 @@ impl Hands for Machine {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
+        let mut since = start;
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let board = self.board();
@@ -698,17 +709,19 @@ impl Hands for Machine {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.seconds();
             }
             last = shown;
             if steady >= STEADY {
                 let m = shown?;
                 if !m.is_promotion() {
-                    return Some(m);
+                    return Some(Shown { m, at: since });
                 }
                 let role = self.promotion_asked(m.to(), stop).ok()?;
                 let i = Pieces::index(usize::from(m.to().file()), usize::from(m.to().rank()));
                 self.io.pieces.at[i] = Some(role.of(position.turn()));
-                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(role));
+                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(role))
+                    .map(|m| Shown { m, at: since });
             }
         }
         None

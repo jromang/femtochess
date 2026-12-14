@@ -271,7 +271,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{CastlingSide, Chess, File, Move, Rank, Role, Square};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 
 /// Where the program keeps what the interface reads (Ronco's interface): the last move's two
 /// squares (file and rank, 0 to 7, as the board is shown), the cursor's square, the move
@@ -414,6 +414,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The piece's square, then the square it goes to (the cursor moved, A on each); a
     /// castling through the menu; a promotion confirmed (the program offers only a queen). An
@@ -484,10 +494,11 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let start = self.seconds();
         let (mut steady, mut changed) = (0, 0);
         let mut last = None;
+        let mut since = start;
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.ram(MOVES) != self.moves {
@@ -498,11 +509,12 @@ impl Hands for Machine {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.seconds();
             }
             last = shown;
             if steady >= STEADY {
                 self.moves = self.ram(MOVES);
-                return shown;
+                return shown.map(|m| Shown { m, at: since });
             }
             if changed > 4 * STEADY && shown.is_none() {
                 return None;

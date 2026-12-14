@@ -407,7 +407,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::r65c02::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -581,6 +581,16 @@ impl Sensory for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The other side's move; the program knows no promotion but a queen's, so another cannot
     /// be given to it.
@@ -604,7 +614,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         self.rook.expect(position);
         r65c02::answer(self, position, longest, stop)
     }

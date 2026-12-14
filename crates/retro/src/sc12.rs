@@ -327,7 +327,7 @@ const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// A short look, for the LEDs that flash.
@@ -395,6 +395,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)?;
@@ -411,10 +421,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         fidel::extra_pieces(self, position, m, stop).ok()?;
-        Some(m)
+        Some(Shown { m, at })
     }
 }
 

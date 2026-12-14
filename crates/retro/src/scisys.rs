@@ -499,7 +499,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -560,6 +560,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// A move pressed (or lifted and put); a promotion's piece told after it, then the piece
     /// changed on the President Chess's board: lifted and put back.
@@ -585,8 +595,8 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
         if m.is_promotion() {
             self.run(PAUSE, stop).ok()?;
@@ -595,7 +605,7 @@ impl Hands for Machine {
                 Machine::press_square(self, m.to(), FINGER, stop).ok()?;
             }
         }
-        Some(m)
+        Some(Shown { m, at })
     }
 }
 

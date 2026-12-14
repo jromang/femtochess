@@ -437,7 +437,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
@@ -528,6 +528,16 @@ impl Keypad for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The move's squares, then Play; a castling's rook first, a pawn taken en passant removed,
     /// a promotion's piece entered (Ronco's interface).
@@ -598,7 +608,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         keypad::answer(self, position, longest, stop)
     }
 }

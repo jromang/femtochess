@@ -417,7 +417,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::r65c02::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -569,6 +569,16 @@ impl Sensory for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         r65c02::play(self, position, m, stop)
@@ -593,13 +603,14 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = r65c02::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = r65c02::answer(self, position, longest, stop)?;
         if self.model != Model::Yeno416Xl || !m.is_promotion() {
-            return Some(m);
+            return Some(Shown { m, at });
         }
         let role = self.tried_promotion(m.to(), stop).ok()?;
         crate::follow::move_from_to(position, m.from()?, m.to(), Some(role))
+            .map(|m| Shown { m, at })
     }
 }
 

@@ -380,7 +380,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
@@ -492,6 +492,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)
@@ -508,13 +518,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if !m.is_promotion() {
-            return Some(m);
+            return Some(Shown { m, at });
         }
         let piece = self.asked_promotion(stop).ok()?;
-        move_from_to(position, m.from()?, m.to(), piece.or(m.promotion()))
+        move_from_to(position, m.from()?, m.to(), piece.or(m.promotion())).map(|m| Shown { m, at })
     }
 }
 

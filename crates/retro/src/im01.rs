@@ -434,7 +434,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 
 /// A segment on for this share of a look is lit.
 const LIT: f32 = 0.02;
@@ -554,6 +554,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The move's squares (a castling's king's, an en passant capture's pawn's), the
     /// promotion's piece with the prefix held, then enter.
@@ -591,10 +601,11 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
+        let mut since = start;
         self.display();
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -603,10 +614,11 @@ impl Hands for Machine {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.seconds();
             }
             last = shown;
             if steady >= STEADY {
-                return shown;
+                return shown.map(|m| Shown { m, at: since });
             }
         }
         None

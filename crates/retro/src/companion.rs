@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use mos6502::memory::Bus;
+use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -110,7 +110,7 @@ impl Io {
 
 impl Bus for Io {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)],
@@ -124,7 +124,7 @@ impl Bus for Io {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)] = value,
@@ -139,6 +139,8 @@ impl Bus for Io {
         }
     }
 }
+
+impl Pins for Io {}
 
 impl Hardware for Io {
     const CLOCKED: bool = true;

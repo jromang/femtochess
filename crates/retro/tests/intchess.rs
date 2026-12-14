@@ -178,7 +178,8 @@ fn the_machines_promotion_is_followed() {
         eprintln!("no ROM: skipped");
         return;
     };
-    let game = "g1f3 c7c6 b1c3 a7a5 d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8";
+    let game = "e2e4 c7c5 b1c3 c5c4 f1c4 a7a6 d2d4 e7e6 c1f4 d7d5 e4d5 f8c5 d4c5 g8f6 d5e6 f6g8 \
+                e6f7 e8e7 d1d8 e7d8";
     let m = replay(&mut IntelligentChess::new(&set, LEVELS[0]), game);
-    assert_eq!(uci(m), "e7d8q");
+    assert_eq!(uci(m), "f7f8q");
 }

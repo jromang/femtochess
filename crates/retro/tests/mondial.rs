@@ -166,13 +166,23 @@ fn replay(machine: &mut Mondial, moves: &str) -> Move {
 /// round (Super Mondial) or not.
 #[test]
 fn the_machines_promotion_is_played() {
-    let fed = "e2e4 d7d5 e4d5 b8c6 d5c6 c8h3 c6b7 a8c8 g1h3 c8a8 f1b5 d8d7";
     let games = [
-        (Model::Mondial2, fed, "b7a8q"),
-        (Model::Smondial2, fed, "b7a8q"),
+        // Found with `examples/promotion_search.rs` (mondial2 white 1, seed 2).
+        (
+            Model::Mondial2,
+            "d2d4 a7a5 e2e4 g7g5 c1g5 b7b5 f1b5 a5a4 g1f3 f8h6 g5h6 g8f6 h6g7 c8a6 b5a6 d7d6 \
+             a6b5 b8c6 b5c6 d8d7 c6d7 e8d8 d7c6 f6d7 g7h8 a8a5 e1g1 e7e5 d4e5 f7f5 e4f5 d7f8 \
+             e5d6 d8c8 d1e1 f8e6 d6d7 c8b8 e1a5 e6f8",
+            "d7d8q",
+        ),
+        (
+            Model::Smondial2,
+            "e2e4 d7d5 e4d5 b8c6 d5c6 c8h3 c6b7 a8c8 g1h3 c8a8 f1b5 d8d7",
+            "b7a8q",
+        ),
         (
             Model::Smondial,
-            "c2c4 b7b5 c4b5 b8a6 b5a6 c8b7 a6b7 a8c8",
+            "d2d4 c7c5 d4d5 b8c6 d5c6 g8h6 c1h6 d7d5 c6b7 c8h3 g1h3 a8c8",
             "b7c8q",
         ),
         (
@@ -180,10 +190,11 @@ fn the_machines_promotion_is_played() {
             "c2c4 b7b5 c4b5 b8a6 b5a6 c8b7 a6b7 a8c8",
             "b7c8q",
         ),
+        // Found with `examples/promotion_search.rs` (modena white a2, seed 10).
         (
             Model::Modena,
-            "c2c4 b7b5 b1c3 d7d5 c4d5 b8c6 d5c6 c8b7 c6b7 a8c8",
-            "b7c8q",
+            "d2d4 d7d6 c2c4 c8h3 g1h3 e7e5 d4e5 d8g5 c1g5 b8a6 e5d6 a6c5 d6c7 b7b5 d1d8 a8d8",
+            "c7d8q",
         ),
     ];
     for (model, game, promotion) in games {

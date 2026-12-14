@@ -19,9 +19,8 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, M6502, W65c02s};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -428,7 +427,7 @@ impl Io {
 }
 
 impl Bus for Io {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         if let Some(reg) = Io::via_register(address) {
             let input = self.input_a();
             return self.via.read(reg, input);
@@ -439,7 +438,7 @@ impl Bus for Io {
         self.rom.get(usize::from(address)).copied().unwrap_or(0)
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         if let Some(reg) = Io::via_register(address) {
             let (a, b) = self.via.write(reg, value);
             if a || b {
@@ -451,43 +450,53 @@ impl Bus for Io {
             self.ram[i] = value;
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io {
+    fn irq(&mut self) -> bool {
         self.via.irq()
     }
 }
 
-/// The CPU: the ARB's NMOS 6502, or the ARB V2's W65C02S.
-#[derive(Clone)]
-enum Core {
-    Nmos(CPU<Io, Nmos6502>),
-    Wdc(CPU<Io, Mos65C02<true, true>>),
+/// The CPU, of the model's kind.
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Wdc(Cpu<W65c02s>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Nmos($cpu) => $body,
-            Core::Wdc($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Nmos($cpu) => $body,
+            Kind::Wdc($cpu) => $body,
         }
     };
 }
 
+/// The CPU and its bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Kind,
+    io: Io,
+}
+
 impl Core {
     fn io(&mut self) -> &mut Io {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
+    /// One instruction; `false` if the CPU stopped for good.
     fn step(&mut self) -> bool {
-        with_cpu!(self, cpu => cpu.single_step())
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => {
+            m6502::step(cpu, io);
+            !m6502::halted(cpu)
+        })
     }
 }
 
@@ -571,12 +580,16 @@ impl Machine {
             since: 0,
             on: vec![0; 9 * 12],
         };
-        let mut cpu = if model.v2() {
-            Core::Wdc(CPU::new(io, Mos65C02::<true, true>))
-        } else {
-            Core::Nmos(CPU::new(io, Nmos6502))
+        let mut cpu = Core {
+            cpu: if model.v2() {
+                Kind::Wdc(Cpu::new())
+            } else {
+                Kind::Nmos(Cpu::new())
+            },
+            io,
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        let io = &mut cpu.io;
+        with_cpu!(&mut cpu.cpu, c => c.reset(io));
         Machine {
             model,
             cpu,

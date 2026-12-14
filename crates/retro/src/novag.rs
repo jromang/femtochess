@@ -18,9 +18,8 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, G65sc02, M6502, R65c02};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -312,7 +311,7 @@ impl Io {
 }
 
 impl Bus for Io {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         let a = usize::from(address);
         if a < self.ram.len() {
             self.ram[a]
@@ -327,7 +326,7 @@ impl Bus for Io {
         }
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         let a = usize::from(address);
         if a < self.ram.len() {
             self.ram[a] = value;
@@ -339,12 +338,10 @@ impl Bus for Io {
             self.control = value;
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io {
+    fn irq(&mut self) -> bool {
         self.irq
     }
 }
@@ -399,34 +396,46 @@ impl Leds {
 }
 
 /// The CPU, of the model's kind.
-#[derive(Clone)]
-enum Core {
-    Nmos(CPU<Io, Nmos6502>),
-    Cmos(CPU<Io, Mos65C02<false, false>>),
-    Rockwell(CPU<Io, Mos65C02<true, false>>),
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Cmos(Cpu<G65sc02>),
+    Rockwell(Cpu<R65c02>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Nmos($cpu) => $body,
-            Core::Cmos($cpu) => $body,
-            Core::Rockwell($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Nmos($cpu) => $body,
+            Kind::Cmos($cpu) => $body,
+            Kind::Rockwell($cpu) => $body,
         }
     };
 }
 
+/// The CPU and its bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Kind,
+    io: Io,
+}
+
 impl Core {
     fn io(&mut self) -> &mut Io {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
+    /// One instruction; `false` if the CPU stopped for good.
     fn step(&mut self) -> bool {
-        with_cpu!(self, cpu => cpu.single_step())
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => {
+            m6502::step(cpu, io);
+            !m6502::halted(cpu)
+        })
     }
 }
 
@@ -470,12 +479,16 @@ impl Machine {
             since: 0,
             on: [0; 24],
         };
-        let mut cpu = match model.chip() {
-            Chip::Nmos => Core::Nmos(CPU::new(io, Nmos6502)),
-            Chip::Cmos => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
-            Chip::Rockwell => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
+        let mut cpu = Core {
+            cpu: match model.chip() {
+                Chip::Nmos => Kind::Nmos(Cpu::new()),
+                Chip::Cmos => Kind::Cmos(Cpu::new()),
+                Chip::Rockwell => Kind::Rockwell(Cpu::new()),
+            },
+            io,
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        let io = &mut cpu.io;
+        with_cpu!(&mut cpu.cpu, c => c.reset(io));
         Machine {
             model,
             cpu,

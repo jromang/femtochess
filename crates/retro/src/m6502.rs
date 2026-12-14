@@ -1,14 +1,57 @@
-//! The 6502 family as the vintage machines on it run: the `mos6502` crate's cores, run in slices
-//! up to the next event the machine's hardware schedules (a periodic interrupt, a sensor let go,
-//! a timer's expiry), so nothing is polled after each instruction.
+//! The 6502 family as the vintage machines on it run, on [`crate::cpu::m65`]: the interrupt
+//! lines a machine's hardware drives ([`Pins`]), looked at before each instruction, and the CPU
+//! run in slices up to the next event the hardware schedules (a periodic interrupt, a sensor let
+//! go, a timer's expiry) for the machines on [`Core`].
+//!
+//! [`step`] is the one place a run loop runs an instruction: each call site of the CPU's step is
+//! a copy of the core, so a loop calls it once per CPU model.
 
-use mos6502::Variant;
-use mos6502::cpu::{CPU, WaitState};
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+pub(crate) use crate::cpu::m65::Bus;
+use crate::cpu::m65::{Cpu, M6502, Model, R65c02, State, W65c02s};
+
+/// The interrupt lines a machine's hardware drives, looked at before each instruction.
+pub(crate) trait Pins: Bus {
+    /// The IRQ line's level.
+    #[inline(always)]
+    fn irq(&mut self) -> bool {
+        false
+    }
+
+    /// The NMI line's level: its rising edge requests the interrupt (a line that reads `true`
+    /// once, then `false`, is a pulse).
+    #[inline(always)]
+    fn nmi(&mut self) -> bool {
+        false
+    }
+
+    /// The IRQ is held until the CPU takes it (MAME's `HOLD_LINE`): [`Pins::irq`] is then a
+    /// request that reads `true` once, the line raised until the interrupt is taken.
+    const HOLD_IRQ: bool = false;
+}
+
+/// Runs one instruction (or an interrupt's entry, or a cycle of a waiting CPU), the interrupt
+/// lines handed to the CPU first; its cycles.
+#[inline(always)]
+pub(crate) fn step<M: Model, P: Pins>(cpu: &mut Cpu<M>, pins: &mut P) -> u32 {
+    if P::HOLD_IRQ {
+        if pins.irq() {
+            cpu.hold_irq();
+        }
+    } else {
+        cpu.set_irq(pins.irq());
+    }
+    cpu.set_nmi(pins.nmi());
+    cpu.step(pins)
+}
+
+/// The CPU stopped for good (STP, an NMOS KIL): only a reset starts it again.
+#[inline(always)]
+pub(crate) fn halted<M: Model>(cpu: &Cpu<M>) -> bool {
+    matches!(cpu.state(), State::Stopped | State::Jammed)
+}
 
 /// A machine's hardware around its CPU: memory, I/O, and the events it schedules.
-pub(crate) trait Hardware: Bus {
+pub(crate) trait Hardware: Pins {
     /// Whether it needs the time at its accesses (a VIA's timers read back, LEDs timed): the CPU's
     /// cycle count is then handed over before each instruction.
     const CLOCKED: bool = false;
@@ -46,83 +89,93 @@ pub(crate) enum Chip {
     Wdc,
 }
 
-/// The CPU, of the machine's kind, with its hardware as its bus.
-#[derive(Clone)]
-pub(crate) enum Core<H: Hardware + Clone> {
-    Nmos(CPU<H, Nmos6502>),
-    Rockwell(CPU<H, Mos65C02<true, false>>),
-    Wdc(CPU<H, Mos65C02<true, true>>),
+/// The CPU, of the machine's kind.
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Rockwell(Cpu<R65c02>),
+    Wdc(Cpu<W65c02s>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Nmos($cpu) => $body,
-            Core::Rockwell($cpu) => $body,
-            Core::Wdc($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Nmos($cpu) => $body,
+            Kind::Rockwell($cpu) => $body,
+            Kind::Wdc($cpu) => $body,
         }
     };
+}
+
+/// The CPU and its hardware.
+#[derive(Clone)]
+pub(crate) struct Core<H: Hardware + Clone> {
+    cpu: Kind,
+    io: H,
 }
 
 impl<H: Hardware + Clone> Core<H> {
     /// The CPU reset, its hardware as given.
     pub(crate) fn new(chip: Chip, io: H) -> Core<H> {
-        let mut core = match chip {
-            Chip::Nmos => Core::Nmos(CPU::new(io, Nmos6502)),
-            Chip::Rockwell => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
-            Chip::Wdc => Core::Wdc(CPU::new(io, Mos65C02::<true, true>)),
+        let cpu = match chip {
+            Chip::Nmos => Kind::Nmos(Cpu::new()),
+            Chip::Rockwell => Kind::Rockwell(Cpu::new()),
+            Chip::Wdc => Kind::Wdc(Cpu::new()),
         };
-        with_cpu!(&mut core, cpu => cpu.reset());
+        let mut core = Core { cpu, io };
+        core.reset();
         core
     }
 
     /// Resets the CPU (its hardware as it is).
     pub(crate) fn reset(&mut self) {
-        with_cpu!(self, cpu => cpu.reset());
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => cpu.reset(io));
     }
 
     pub(crate) fn io(&self) -> &H {
-        with_cpu!(self, cpu => &cpu.memory)
+        &self.io
     }
 
     pub(crate) fn io_mut(&mut self) -> &mut H {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     /// The cycles run since the machine was switched on.
     pub(crate) fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
-    /// Runs until cycle `end`; `false` if the CPU met an instruction it cannot run.
+    /// Runs until cycle `end`; `false` if the CPU stopped for good.
     pub(crate) fn run_to(&mut self, end: u64) -> bool {
-        with_cpu!(self, cpu => run_cpu(cpu, end))
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => run_cpu(cpu, io, end))
     }
 }
 
 /// Runs a CPU until cycle `end`, its hardware's events serviced on time.
-fn run_cpu<H: Hardware, V: Variant>(cpu: &mut CPU<H, V>, end: u64) -> bool {
+fn run_cpu<H: Hardware, M: Model>(cpu: &mut Cpu<M>, io: &mut H, end: u64) -> bool {
     loop {
-        let next = cpu.memory.next_event().min(end);
+        let next = io.next_event().min(end);
         if H::RESCHEDULES {
-            cpu.memory.set_deadline(next);
+            io.set_deadline(next);
         }
-        while cpu.cycles
-            < if H::RESCHEDULES {
-                cpu.memory.deadline()
-            } else {
-                next
-            }
-        {
+        while cpu.cycles() < if H::RESCHEDULES { io.deadline() } else { next } {
             if H::CLOCKED {
-                cpu.memory.set_now(cpu.cycles);
+                io.set_now(cpu.cycles());
             }
-            if !cpu.single_step() && cpu.wait_state() != WaitState::WaitingForInterrupt {
-                return false;
+            step(cpu, io);
+            if cpu.state() != State::Running {
+                if halted(cpu) {
+                    return false;
+                }
+                // Waiting (WAI): nothing changes the lines before the next event.
+                let deadline = if H::RESCHEDULES { io.deadline() } else { next };
+                cpu.idle(deadline.saturating_sub(cpu.cycles()));
             }
         }
-        cpu.memory.advance(cpu.cycles);
-        if cpu.cycles >= end {
+        io.advance(cpu.cycles());
+        if cpu.cycles() >= end {
             return true;
         }
     }

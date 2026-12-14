@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use mos6502::memory::Bus;
+use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
@@ -522,7 +522,7 @@ impl Io {
 
 impl Bus for Io {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         if address >= 0x2000 {
             return self.rom(address);
         }
@@ -538,7 +538,7 @@ impl Bus for Io {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x1fef => self.ram[usize::from(address) & 0x1fff] = value,
             0x1ff4 if !self.forte => {
@@ -556,13 +556,11 @@ impl Bus for Io {
             _ => {}
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
+impl Pins for Io {
     #[inline]
-    fn irq_pending(&mut self) -> bool {
+    fn irq(&mut self) -> bool {
         self.irq
     }
 }

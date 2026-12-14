@@ -155,7 +155,8 @@ impl Cpu {
     ///
     /// The opcodes are matched by exact values, not ranges: values compile to one jump table,
     /// ranges to chains of comparisons. Always inlined: in the machine's loop, the step saves and
-    /// restores no host registers.
+    /// restores no host registers; each call site is a copy of the core, so a machine calls it
+    /// from its loop only.
     #[inline(always)]
     #[allow(clippy::manual_range_patterns)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {

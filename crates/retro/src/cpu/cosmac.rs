@@ -225,7 +225,8 @@ impl Cpu {
     }
 
     /// Runs the next instruction, interrupt, idle or initialisation cycle; returns its clocks.
-    /// Always inlined: in the machine's loop, the step saves and restores no host registers.
+    /// Always inlined: in the machine's loop, the step saves and restores no host registers;
+    /// each call site is a copy of the core, so a machine calls it from its loop only.
     #[inline(always)]
     pub fn step<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
         let clocks = match self.state {

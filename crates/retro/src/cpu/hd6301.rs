@@ -694,7 +694,8 @@ impl Cpu {
     /// Runs one instruction, or takes one interrupt, or lets the time go by while the CPU
     /// waits, sleeps or stands by (at most [`IDLE_SLICE`] cycles, up to the next timer event).
     /// Returns the E cycles it took. Always inlined: in the machine's loop, the step saves and
-    /// restores no host registers.
+    /// restores no host registers; each call site is a copy of the core (about 31 KB on RV32),
+    /// so a machine calls it from its loop only.
     #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         // One test in the usual case: running, nothing to look at before the instruction.

@@ -273,7 +273,8 @@ impl Cpu {
 
     /// Runs one instruction, after taking a pending interrupt if any (2 machine cycles more), and
     /// returns the clock cycles it took. Always inlined: in the machine's loop, the step saves and
-    /// restores no host registers.
+    /// restores no host registers; each call site is a copy of the core, so a machine calls it
+    /// from its loop only.
     #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let mut count = 0;

@@ -32,8 +32,13 @@ pub(crate) trait SensorBoard {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt>;
     fn display_text(&self) -> String;
+    /// The display's four digits, left to right, as 7-segment patterns.
+    fn display(&self) -> [u8; 4];
     /// The key that tells a promotion's piece.
     fn promotion_key(&self, role: Role) -> Key;
+    /// How the machine is asked its own promotion's piece: the keys that open its information
+    /// on the move, the key to the next page, the key that closes it.
+    fn promotion_pages(&self) -> (&'static [Key], Key, Key);
     /// The move of the side to move in `position` the machine showed since the last look, if
     /// any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
@@ -71,9 +76,8 @@ fn touches(position: &Chess, m: Move) -> Vec<(Square, bool)> {
     }
 }
 
-/// Makes a move by hand on the machine's board; a promotion is told with the piece's key, then
-/// ENT.
-pub(crate) fn play<M: SensorBoard>(
+/// Moves a move's pieces on the machine's board.
+fn place<M: SensorBoard>(
     machine: &mut M,
     position: &Chess,
     m: Move,
@@ -86,6 +90,56 @@ pub(crate) fn play<M: SensorBoard>(
     for (square, put) in touches(position, m) {
         machine.set_square(square, put, HAND, stop)?;
     }
+    Ok(())
+}
+
+/// How long a finger stays on a key while the machine is asked about its move.
+const ASKING: f64 = 0.5;
+
+/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
+fn promotion_letter(segments: u8) -> Option<Role> {
+    match segments & 0x7f {
+        0x5e => Some(Role::Queen),
+        0x31 => Some(Role::Rook),
+        0x38 => Some(Role::Bishop),
+        0x6d => Some(Role::Knight),
+        _ => None,
+    }
+}
+
+/// The piece of the machine's own promotion, as Ronco's interfaces ask it: the information on
+/// the move, its pages turned until the display reads `Pr` (six at most), the piece in the last
+/// digit; `None` if no page tells it.
+fn asked_promotion<M: SensorBoard>(
+    machine: &mut M,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<Role>, Halt> {
+    let (open, next, close) = machine.promotion_pages();
+    for &key in open {
+        machine.press(key, ASKING, stop)?;
+    }
+    let mut piece = None;
+    for _ in 0..6 {
+        let digits = machine.display();
+        if digits[0] & 0x7f == 0x73 && digits[1] & 0x7f == 0x50 {
+            piece = promotion_letter(digits[3]);
+            break;
+        }
+        machine.press(next, ASKING, stop)?;
+    }
+    machine.press(close, ASKING, stop)?;
+    Ok(piece)
+}
+
+/// Makes a move by hand on the machine's board; a promotion is told with the piece's key, then
+/// ENT.
+pub(crate) fn play<M: SensorBoard>(
+    machine: &mut M,
+    position: &Chess,
+    m: Move,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    place(machine, position, m, stop)?;
     if let Some(role) = m.promotion() {
         let key = machine.promotion_key(role);
         machine.press(key, FINGER, stop)?;
@@ -116,8 +170,19 @@ pub(crate) fn answer<M: SensorBoard>(
         last = shown;
         if steady >= STEADY {
             let m = shown?;
-            play(machine, position, m, stop).ok()?;
-            return Some(m);
+            if !m.is_promotion() {
+                place(machine, position, m, stop).ok()?;
+                return Some(m);
+            }
+            // Its own promotion: the piece asked before the move is made, else after (some
+            // machines tell it only then), else a queen; the piece put down, no key pressed.
+            let mut piece = asked_promotion(machine, stop).ok()?;
+            place(machine, position, m, stop).ok()?;
+            if piece.is_none() {
+                piece = asked_promotion(machine, stop).ok()?;
+            }
+            let (from, to) = (m.from()?, m.to());
+            return crate::follow::move_from_to(position, from, to, piece);
         }
     }
     None

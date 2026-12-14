@@ -535,6 +535,15 @@ impl SensorBoard for Machine {
         Machine::display_text(self)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5).
+    fn promotion_pages(&self) -> (&'static [Key], Key, Key) {
+        (&[Key::Info, Key::A1], Key::White, Key::Info)
+    }
+
     fn promotion_key(&self, role: Role) -> Key {
         match role {
             Role::Rook => Key::D4,
@@ -545,7 +554,7 @@ impl SensorBoard for Machine {
     }
 
     /// Two LEDs lit: a piece of the side to move, and where it goes (a castling shows the
-    /// king's move; a pawn promotes to a queen).
+    /// king's move; a promotion's piece is asked once the move is shown).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let lit = self.take_lit();
         let from = (lit & position.us()).single_square()?;

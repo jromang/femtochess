@@ -396,6 +396,15 @@ impl SensorBoard for Machine {
         Machine::display_text(self)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam).
+    fn promotion_pages(&self) -> (&'static [Key], Key, Key) {
+        (&[Key::Info, Key::A1], Key::White, Key::Cl)
+    }
+
     fn promotion_key(&self, role: Role) -> Key {
         match role {
             Role::Rook => Key::E5,

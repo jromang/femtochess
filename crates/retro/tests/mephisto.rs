@@ -145,3 +145,39 @@ fn mm5_plays_from_its_opening_library_module() {
     eprintln!("MM V with HG 550:    {}", with.join(" "));
     assert_ne!(with, without, "the module's book is played");
 }
+
+/// The machine's own promotion, read on its display after INFO 1 (`Pr d`), as Ronco's
+/// interface reads it.
+#[test]
+fn the_machines_promotion_is_read() {
+    let Some(rom) = rom_of(Model::Mm5) else {
+        eprintln!("no ROM for MM V: skipped");
+        return;
+    };
+    let game = "e2e4 a7a6 b1c3 c7c5 g1h3 d8a5 h3g5 f7f6 g5f3 a5b6 c3d5 e8d8 d5b6 g8h6 b6a8 g7g6 \
+                a8b6 d7d5 b6d5 b7b5 d5f4 d8e8 f4d3 a6a5 d3c5 b8a6 f1b5 e8d8 c5a6 c8a6 b5a6 h6f5 \
+                e4f5 f8h6 f3d4 h6f8 d4c6 d8e8 c6a5 h8g8 f5g6 e7e6 g6h7 e8d8";
+    let mut machine = Mephisto::new(Model::Mm5, &rom, Level::Normal(0));
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for (ply, expected) in game.split_whitespace().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let last = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move");
+    assert_eq!(uci(last), "h7g8q");
+}

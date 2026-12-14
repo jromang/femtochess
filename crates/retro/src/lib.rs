@@ -13,9 +13,11 @@
 //! - [`yeno`]: Ulf Rathsman's 532 XL (1989), from the user's ROM.
 
 pub mod arb;
+pub mod boris;
 pub mod cexpert;
 pub mod cpu;
 pub mod dominator;
+mod fairchild;
 pub mod fidelity;
 pub mod follow;
 mod keypad;

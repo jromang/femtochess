@@ -14,8 +14,9 @@ use crate::follow::Halt;
 
 /// How often the display is looked at while the machine thinks (seconds of its time).
 pub(crate) const LOOK: f64 = 0.25;
-/// A move shown for this many looks is the machine's.
-const STEADY: u32 = 3;
+/// A move shown at every look for this long (seconds of the machine's time) is the machine's: a
+/// display that flashes while the machine thinks (its best move so far) is not steady.
+const STEADY: f64 = 0.75;
 /// A move that takes longer than this (machine time) is a machine gone astray.
 const LONGEST: f64 = 4.0 * 3600.0;
 
@@ -41,7 +42,8 @@ pub(crate) trait Keypad {
     /// The legal move of the side to move in `position` the display showed since the last look,
     /// if any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
-    /// How long a look lasts: longer than the display's flashing.
+    /// How long a look lasts: shorter than the dark time of a display that flashes while the
+    /// machine thinks.
     fn look_time(&self) -> f64 {
         LOOK
     }
@@ -51,19 +53,21 @@ pub(crate) trait Keypad {
     }
 }
 
-/// Lets the machine think until its display shows the same move for a few looks: the machine's
-/// move in `position`, or `None` if it shows none in time or was stopped.
+/// Lets the machine think until its display shows the same move at every look for a while: the
+/// machine's move in `position`, or `None` if it shows none in time or was stopped.
 pub(crate) fn answer<M: Keypad>(
     machine: &mut M,
     position: &Chess,
     stop: &dyn Fn() -> bool,
 ) -> Option<Move> {
     let start = machine.seconds();
+    let look = machine.look_time();
+    let looks = (STEADY / look).ceil().max(1.0) as u32;
     let mut steady = 0;
     let mut last = None;
     machine.shown_move(position);
     while machine.seconds() - start < LONGEST {
-        machine.run(machine.look_time(), stop).ok()?;
+        machine.run(look, stop).ok()?;
         let shown = machine.shown_move(position);
         if shown.is_some() && shown == last {
             steady += 1;
@@ -71,7 +75,7 @@ pub(crate) fn answer<M: Keypad>(
             steady = 0;
         }
         last = shown;
-        if steady >= STEADY {
+        if steady >= looks {
             return shown;
         }
         machine.between_looks(stop).ok()?;

@@ -5,9 +5,17 @@
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
 //!   user's ROMs.
+//! - [`sexpert`]: Kittinger's Super Expert and Super Forte (1987–1990), from the user's ROMs.
+//! - [`cexpert`]: Kittinger's Constellation Expert (1985) and Constellation Forte (1986–1987),
+//!   from the user's ROMs.
+//! - [`dominator`]: Frans Morsch's Sphinx Galaxy, Dominator and Commander (1988–1989), from the
+//!   user's ROMs.
+//! - [`yeno`]: Ulf Rathsman's 532 XL (1989), from the user's ROM.
 
 pub mod arb;
+pub mod cexpert;
 pub mod cpu;
+pub mod dominator;
 pub mod fidelity;
 pub mod follow;
 pub mod mephisto;
@@ -15,6 +23,9 @@ pub mod mephisto68k;
 pub mod microchess;
 pub mod novag;
 mod pressure;
+mod r65c02;
 pub mod rom;
 mod sensors;
+pub mod sexpert;
 pub mod turochamp;
+pub mod yeno;

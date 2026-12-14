@@ -1425,7 +1425,8 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         } else {
             online_tables.as_ref().or(gaia)
         };
-        let lichess = help.and_then(|h| analysis::lichess_section(position, h, ui.prefs.elo));
+        let lichess =
+            help.and_then(|h| analysis::lichess_section(position, h, ui.player_rating().elo));
         return View::Analysis(analysis::analysis_view(position, shown, lichess, actions));
     }
     let online = ui.online_game(session);

@@ -6,7 +6,14 @@
 //!         cargo run --release -p femtochess-sim --bin femtochess-otree -- -
 //!
 //!     femtochess-otree PGN... ("-": standard input) [--plies 24] [--min-games 10]
-//!         [--speeds rapid,classical] [--max-entries 20000000] [--out FILE | --sd DIR]
+//!         [--speeds rapid,classical] [--sketch-mb 2048] [--max-entries 20000000]
+//!         [--source TEXT] [--out FILE | --sd DIR]
+//!
+//! Files (`.pgn`, or `.zst` through `zstd`) are read twice, and the counts are exact: the first
+//! pass sketches how often each move was played in fixed room (`--sketch-mb`), the second counts
+//! in full the moves that may reach `--min-games`. The standard input is read once, in bounded
+//! room (`--max-entries`): past it, the rarest moves are dropped and may be counted short.
+//! `tools/otree/parquet_to_pgn.py` turns Lichess's parquet files on Hugging Face into such PGN.
 //!
 //! The games kept: standard chess from the start, both ratings known, a result, neither
 //! abandoned nor ended by a rules infraction, at one of the speeds (by base + 40 × increment,
@@ -18,7 +25,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use femtochess_otree::{Builder, PATH};
+use femtochess_otree::{Builder, PATH, Sketch};
 use pgn_reader::shakmaty::{Chess, Color, Move, Position};
 use pgn_reader::{RawTag, Reader, SanPlus, Visitor};
 
@@ -65,20 +72,74 @@ struct Game {
     winner: Option<Color>,
 }
 
+/// The first pass of two, or the count.
+enum Pass {
+    Sketch(Sketch),
+    Count(Builder),
+}
+
 struct Counter {
-    builder: Builder,
+    pass: Pass,
     plies: usize,
     speeds: Vec<String>,
     read: u64,
+    kept: u64,
     unreadable: u64,
 }
 
 impl Counter {
     fn add(&mut self, game: &Game) {
-        if !game.moves.is_empty() {
-            self.builder
-                .add_game(&game.moves, game.white, game.black, game.winner);
+        if game.moves.is_empty() {
+            return;
         }
+        self.kept += 1;
+        match &mut self.pass {
+            Pass::Sketch(sketch) => sketch.add_game(&game.moves),
+            Pass::Count(builder) => {
+                builder.add_game(&game.moves, game.white, game.black, game.winner)
+            }
+        }
+    }
+
+    /// Reads every game of `inputs`, saying how it goes.
+    fn read_all(
+        &mut self,
+        inputs: &[String],
+        what: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let started = Instant::now();
+        (self.read, self.kept, self.unreadable) = (0, 0, 0);
+        for input in inputs {
+            let (source, mut child): (Box<dyn Read>, _) = if input == "-" {
+                (Box::new(std::io::stdin().lock()), None)
+            } else if input.ends_with(".zst") {
+                let mut child = std::process::Command::new("zstd")
+                    .args(["-dcq", input])
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
+                    .map_err(|e| format!("zstd for {input}: {e}"))?;
+                let out = child.stdout.take().ok_or("zstd's output")?;
+                (Box::new(out), Some(child))
+            } else {
+                let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
+                (Box::new(file), None)
+            };
+            let mut reader = Reader::new(source);
+            while reader.read_game(self)?.is_some() {
+                if self.read.is_multiple_of(1_000_000) {
+                    eprintln!(
+                        "{what}: {} M games read, {} kept ({:.0} s)",
+                        self.read / 1_000_000,
+                        self.kept,
+                        started.elapsed().as_secs_f32()
+                    );
+                }
+            }
+            if let Some(child) = child.as_mut() {
+                child.wait()?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -156,9 +217,11 @@ impl Visitor for Counter {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let usage = "usage: femtochess-otree PGN... (\"-\": standard input) [--plies 24] \
-                 [--min-games 10] [--speeds rapid,classical] [--max-entries 20000000] \
-                 [--out FILE | --sd DIR]";
+                 [--min-games 10] [--speeds rapid,classical] [--sketch-mb 2048] \
+                 [--max-entries 20000000] [--source TEXT] [--out FILE | --sd DIR]";
     let (mut plies, mut min_games, mut max_entries) = (24u16, 10u32, 20_000_000usize);
+    let mut sketch_mb = 2048usize;
+    let mut named = None;
     let mut speeds = "rapid,classical".to_string();
     let mut card = default_card();
     let mut out = None;
@@ -170,6 +233,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--plies" => plies = value()?.parse()?,
             "--min-games" => min_games = value()?.parse()?,
             "--max-entries" => max_entries = value()?.parse()?,
+            "--sketch-mb" => sketch_mb = value()?.parse()?,
+            "--source" => named = Some(value()?),
             "--speeds" => speeds = value()?,
             "--out" => out = Some(PathBuf::from(value()?)),
             "--sd" => card = PathBuf::from(value()?),
@@ -184,32 +249,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(usage.into());
     }
     let out = out.unwrap_or_else(|| card.join(PATH));
+    let started = Instant::now();
+    let speeds_list: Vec<String> = speeds.split(',').map(|s| s.trim().to_string()).collect();
+    let two_passes = !inputs.iter().any(|i| i == "-");
     let mut counter = Counter {
-        builder: Builder::new(plies, max_entries),
+        pass: if two_passes {
+            Pass::Sketch(Sketch::new(plies, sketch_mb << 20))
+        } else {
+            Pass::Count(Builder::new(plies, max_entries))
+        },
         plies: usize::from(plies),
-        speeds: speeds.split(',').map(|s| s.trim().to_string()).collect(),
+        speeds: speeds_list,
         read: 0,
+        kept: 0,
         unreadable: 0,
     };
-    let started = Instant::now();
-    for input in &inputs {
-        let source: Box<dyn Read> = if input == "-" {
-            Box::new(std::io::stdin().lock())
-        } else {
-            Box::new(std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?)
+    if two_passes {
+        counter.read_all(&inputs, "first pass")?;
+        let Pass::Sketch(sketch) =
+            std::mem::replace(&mut counter.pass, Pass::Count(Builder::new(plies, 0)))
+        else {
+            unreachable!("the first pass sketches")
         };
-        let mut reader = Reader::new(source);
-        while reader.read_game(&mut counter)?.is_some() {
-            if counter.read.is_multiple_of(1_000_000) {
-                eprintln!(
-                    "{} M games read, {} counted ({:.0} s)",
-                    counter.read / 1_000_000,
-                    counter.builder.games(),
-                    started.elapsed().as_secs_f32()
-                );
-            }
-        }
+        counter.pass = Pass::Count(Builder::exact(sketch, min_games));
+        counter.read_all(&inputs, "second pass")?;
+    } else {
+        counter.read_all(&inputs, "one pass")?;
     }
+    let Pass::Count(builder) = counter.pass else {
+        unreachable!("the last pass counts")
+    };
     let names: Vec<String> = inputs
         .iter()
         .map(|i| match i.as_str() {
@@ -219,16 +288,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_or(path.to_string(), |n| n.to_string_lossy().into_owned()),
         })
         .collect();
-    let source = format!(
-        "{}; {speeds}; {plies} plies; {min_games} games or more",
-        names.join(", ")
-    );
-    let (games, dropped) = (counter.builder.games(), counter.builder.dropped());
+    let games_from = named.unwrap_or_else(|| match names.as_slice() {
+        [first, .., last] if names.len() > 3 => format!("{first} … {last} ({} files)", names.len()),
+        _ => names.join(", "),
+    });
+    let source = format!("{games_from}; {speeds}; {plies} plies; {min_games} games or more");
+    let (games, dropped) = (builder.games(), builder.dropped());
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let mut file = BufWriter::new(std::fs::File::create(&out)?);
-    let written = counter.builder.write(&mut file, min_games, &source)?;
+    let written = builder.write(&mut file, min_games, &source)?;
     std::io::Write::flush(&mut file)?;
     println!(
         "{}: {} games read, {games} counted ({} with an unreadable move), {} positions, \

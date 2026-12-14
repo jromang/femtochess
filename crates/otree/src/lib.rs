@@ -2,7 +2,8 @@
 //! move's wins, draws and losses for the player who made it, by rating band, and its players'
 //! mean rating: "what 1500 players play here, and how it goes for them".
 //!
-//! Built from PGN games by the simulator's `femtochess-otree` tool ([`Builder`]), read on the
+//! Built from PGN games by the simulator's `femtochess-otree` tool ([`Builder`], exact in two
+//! passes with a [`Sketch`]), read on the
 //! card a position at a time ([`Tree`]): with a fence of the index in memory (a key every
 //! [`STRIDE`] positions), a position takes two reads, one in the index and one in the moves.
 //!
@@ -361,6 +362,97 @@ impl Counts {
     }
 }
 
+/// Plays the first `plies` moves of a game, as long as they are legal, showing `each` every
+/// position and the move played from it.
+fn walk(moves: &[Move], plies: u16, mut each: impl FnMut(&Chess, Move)) {
+    let mut position = Chess::default();
+    for &m in moves.iter().take(usize::from(plies)) {
+        if !position.is_legal(m) {
+            break;
+        }
+        each(&position, m);
+        position.play_unchecked(m);
+    }
+}
+
+fn splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+const SKETCH_ROWS: usize = 4;
+
+/// A first pass over the games, in fixed room: how often each move was played, never less
+/// than the truth (a count-min sketch, conservative update). A second pass then counts in full
+/// only the moves it says may have been played often enough ([`Builder::exact`]).
+pub struct Sketch {
+    plies: u16,
+    counters: Vec<u16>,
+    width_bits: u32,
+}
+
+impl std::fmt::Debug for Sketch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sketch")
+            .field("plies", &self.plies)
+            .field("counters", &self.counters.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Sketch {
+    /// A sketch of about `bytes` (at most), for the first `plies` moves of each game.
+    pub fn new(plies: u16, bytes: usize) -> Sketch {
+        let per_row = (bytes / 2 / SKETCH_ROWS).max(64);
+        let width_bits = usize::BITS - 1 - per_row.leading_zeros();
+        Sketch {
+            plies,
+            counters: vec![0; SKETCH_ROWS << width_bits],
+            width_bits,
+        }
+    }
+
+    fn slots(&self, key: u64, raw: u16) -> [usize; SKETCH_ROWS] {
+        let seed = key ^ u64::from(raw).wrapping_mul(0x2545_f491_4f6c_dd1d);
+        std::array::from_fn(|row| {
+            let h = splitmix(seed ^ (row as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            (row << self.width_bits) | (h >> (64 - self.width_bits)) as usize
+        })
+    }
+
+    fn add(&mut self, key: u64, raw: u16) {
+        let slots = self.slots(key, raw);
+        let least = slots.iter().map(|&s| self.counters[s]).min().unwrap_or(0);
+        if least == u16::MAX {
+            return;
+        }
+        // Conservative update: only the counters at the least grow.
+        for s in slots {
+            if self.counters[s] == least {
+                self.counters[s] = least + 1;
+            }
+        }
+    }
+
+    /// How often the move from the position with `key` was played: no less, sometimes more.
+    pub fn estimate(&self, key: u64, raw: u16) -> u16 {
+        self.slots(key, raw)
+            .iter()
+            .map(|&s| self.counters[s])
+            .min()
+            .unwrap_or(0)
+    }
+
+    /// One game's moves from the starting position (its first `plies` are counted).
+    pub fn add_game(&mut self, moves: &[Move]) {
+        walk(moves, self.plies, |position, m| {
+            self.add(polyglot::key(position), polyglot::encode(m));
+        });
+    }
+}
+
 /// What [`Builder::write`] wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Written {
@@ -369,15 +461,19 @@ pub struct Written {
     pub bytes: usize,
 }
 
-/// Counts the moves of games, then writes the tree. Its room is bounded: past `max_entries`
-/// moves (a position and a move each), the least played are dropped, so that moves played
-/// that rarely may be counted short ([`Builder::dropped`]).
+/// Counts the moves of games, then writes the tree. In one pass ([`Builder::new`]) its room is
+/// bounded: past `max_entries` moves (a position and a move each), the least played are
+/// dropped, so that moves played that rarely may be counted short ([`Builder::dropped`]). In a
+/// second pass after a [`Sketch`] ([`Builder::exact`]), it counts only the moves that may be
+/// kept, and every count is exact.
 pub struct Builder {
     plies: u16,
     max_entries: usize,
     counts: HashMap<(u64, u16), Counts, BuildHasherDefault<KeyHasher>>,
     games: u64,
     dropped: u64,
+    /// The first pass, and the fewest games of a move worth counting.
+    sketch: Option<(Sketch, u32)>,
 }
 
 impl std::fmt::Debug for Builder {
@@ -400,16 +496,33 @@ impl Builder {
             counts: HashMap::default(),
             games: 0,
             dropped: 0,
+            sketch: None,
+        }
+    }
+
+    /// The second pass after `sketch`, over the same games: only the moves it says were played
+    /// `min_games` times or more are counted, in full.
+    pub fn exact(sketch: Sketch, min_games: u32) -> Builder {
+        Builder {
+            plies: sketch.plies,
+            max_entries: usize::MAX,
+            counts: HashMap::default(),
+            games: 0,
+            dropped: 0,
+            sketch: Some((sketch, min_games)),
         }
     }
 
     /// One game: its moves from the starting position (its first `plies` are counted), its
     /// players' ratings, and its winner (none: a draw).
     pub fn add_game(&mut self, moves: &[Move], white: u32, black: u32, winner: Option<Color>) {
-        let mut position = Chess::default();
-        for &m in moves.iter().take(usize::from(self.plies)) {
-            if !position.is_legal(m) {
-                break;
+        let (counts, sketch) = (&mut self.counts, &self.sketch);
+        walk(moves, self.plies, |position, m| {
+            let entry = (polyglot::key(position), polyglot::encode(m));
+            if let Some((sketch, min_games)) = sketch
+                && u32::from(sketch.estimate(entry.0, entry.1)) < *min_games
+            {
+                return;
             }
             let mover = position.turn();
             let rating = mover.fold_wb(white, black);
@@ -427,14 +540,10 @@ impl Builder {
                     ..Results::default()
                 },
             };
-            let counts = self
-                .counts
-                .entry((polyglot::key(&position), polyglot::encode(m)))
-                .or_default();
+            let counts = counts.entry(entry).or_default();
             counts.bands[band_of(&BANDS, rating)].add(one);
             counts.rating_sum += u64::from(rating);
-            position.play_unchecked(m);
-        }
+        });
         self.games += 1;
         if self.counts.len() > self.max_entries {
             self.prune();
@@ -727,6 +836,73 @@ mod tests {
         let first = tree.moves(&start).expect("read");
         assert_eq!(san(&start, first[0].mv), "e4");
         assert!(first[0].total().games() >= 134, "{:?}", first[0]);
+    }
+
+    /// The sketch never counts a move short, and in ample room counts it right.
+    #[test]
+    fn the_sketch_never_counts_short() {
+        let games = [
+            "e4 e5 Nf3",
+            "e4 e5 Nf3",
+            "e4 c5 Nf3",
+            "d4 d5 c4",
+            "e4 e5 Bc4",
+        ];
+        let mut tight = Sketch::new(3, 256);
+        let mut ample = Sketch::new(3, 1 << 20);
+        for game in games {
+            tight.add_game(&moves(game));
+            ample.add_game(&moves(game));
+        }
+        let start = Chess::default();
+        let e4 = (polyglot::key(&start), polyglot::encode(moves("e4")[0]));
+        let after_e4 = after("e4");
+        let c5 = (
+            polyglot::key(&after_e4),
+            polyglot::encode(moves("e4 c5")[1]),
+        );
+        assert_eq!(ample.estimate(e4.0, e4.1), 4);
+        assert_eq!(ample.estimate(c5.0, c5.1), 1);
+        assert!(tight.estimate(e4.0, e4.1) >= 4);
+        assert!(tight.estimate(c5.0, c5.1) >= 1);
+    }
+
+    /// Two passes in little room write the same tree as one pass in ample room.
+    #[test]
+    fn two_passes_are_exact() {
+        let start = Chess::default();
+        let mut games = Vec::new();
+        for m1 in start.legal_moves() {
+            let mut p1 = start.clone();
+            p1.play_unchecked(m1);
+            for m2 in p1.legal_moves().into_iter().take(5) {
+                games.push(vec![m1, m2]);
+            }
+        }
+        for _ in 0..7 {
+            games.push(moves("e4 e5"));
+            games.push(moves("d4 Nf6"));
+        }
+        let tree = |builder: Builder| {
+            let mut file = Vec::new();
+            builder.write(&mut file, 3, "tests").expect("written");
+            file
+        };
+        let mut one = Builder::new(2, usize::MAX);
+        let mut sketch = Sketch::new(2, 512);
+        for game in &games {
+            one.add_game(game, 1500, 1500, None);
+            sketch.add_game(game);
+        }
+        let mut two = Builder::exact(sketch, 3);
+        for game in &games {
+            two.add_game(game, 1500, 1500, None);
+        }
+        assert!(
+            two.counts.len() < one.counts.len(),
+            "only the moves that may be kept"
+        );
+        assert_eq!(tree(one), tree(two));
     }
 
     #[test]

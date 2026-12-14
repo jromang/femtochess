@@ -1,0 +1,17 @@
+[package]
+name = "femtochess-tablebase"
+description = "The Syzygy endgame tables on the card: their verdicts, and engines that play them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-engines.workspace = true
+shakmaty.workspace = true
+# Niklas Fiekas's Syzygy prober (GPL-3.0-or-later), reading the tables with positioned reads.
+shakmaty-syzygy.workspace = true
+
+[lints]
+workspace = true

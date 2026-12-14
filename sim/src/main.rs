@@ -140,8 +140,15 @@ impl App {
         }
         if self.analyst.is_none() {
             let path = self.engines.sd.join(femtochess_gaia::NETWORK);
+            let tables = self.engines.tables.clone();
             let built = femtochess_gaia::Gaia::new(&path).and_then(|gaia| {
-                EngineWorker::spawn(Box::new(gaia), self.reply_tx.clone(), Duration::ZERO)
+                let engine: Box<dyn Engine> = match tables {
+                    Some(tables) => {
+                        Box::new(femtochess_tablebase::WithTablebases::new(gaia, tables))
+                    }
+                    None => Box::new(gaia),
+                };
+                EngineWorker::spawn(engine, self.reply_tx.clone(), Duration::ZERO)
                     .map_err(|e| e.to_string())
             });
             match built {
@@ -653,6 +660,8 @@ fn parse_args() -> Result<Args, String> {
 struct Engines {
     /// `--engine`: Maia's weights by name or file, or the provisional engine.
     choice: Option<String>,
+    /// The Syzygy tables on the card, for Gaia (never for Maia).
+    tables: Option<Arc<femtochess_tablebase::Tablebases>>,
     sd: std::path::PathBuf,
     /// `--book`, over the preferences.
     book: Option<std::path::PathBuf>,
@@ -739,6 +748,14 @@ impl Engines {
         if opponent == Opponent::Strong {
             let gaia = femtochess_gaia::Gaia::new(&self.sd.join(femtochess_gaia::NETWORK))?;
             let (engine, book) = with_book(Box::new(gaia), self.book.as_deref(), self.seed);
+            // In an ending of the tables, their move.
+            let engine: Box<dyn Engine> = match &self.tables {
+                Some(tables) => Box::new(femtochess_tablebase::WithTablebases::new(
+                    engine,
+                    tables.clone(),
+                )),
+                None => engine,
+            };
             return Ok(Built {
                 engine,
                 elo: None,
@@ -1088,7 +1105,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if matches!(kind, Opponent::Vintage | Opponent::Strong) {
         prefs.opponent = kind;
     }
+    let tables = femtochess_tablebase::Tablebases::open(&sd.join(femtochess_tablebase::DIR));
+    match &tables {
+        Some(t) => eprintln!(
+            "endgame tables: {} files, up to {} pieces",
+            t.count(),
+            t.max_pieces()
+        ),
+        None => eprintln!("endgame tables: none on the card"),
+    }
     let engines = Engines {
+        tables: tables.map(Arc::new),
         choice,
         sd: sd.clone(),
         book,

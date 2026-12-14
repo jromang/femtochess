@@ -227,7 +227,7 @@ export async function scanRoms(source, known, depth = 4) {
       const bytes = src instanceof Uint8Array ? src : await r.read(0, r.size);
       const rom = await matches(bytes);
       if (rom) {
-        if (!found.has(fileKey(rom))) found.set(fileKey(rom), { rom, bytes });
+        if (!found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
         return;
       }
     }
@@ -239,7 +239,7 @@ export async function scanRoms(source, known, depth = 4) {
       } else if (known.some((k) => k.size === entry.size && parseInt(k.crc32, 16) === entry.crc)) {
         const bytes = await unpackEntry(r, entry);
         const rom = bytes && (await matches(bytes));
-        if (rom && !found.has(fileKey(rom))) found.set(fileKey(rom), { rom, bytes });
+        if (rom && !found.has(rom.sha256)) found.set(rom.sha256, { rom, bytes });
       }
     }
   };
@@ -256,8 +256,9 @@ export async function scanFiles(files, known, onProgress = () => {}) {
       ? files
       : files.filter((f) => known.some((k) => k.size === f.size) || /\.zip$/i.test(f.name ?? ""));
   const found = new Map();
+  const contents = new Set(known.map((k) => k.sha256)).size;
   for (const [i, file] of worth.entries()) {
-    if (found.size === known.length) break;
+    if (found.size === contents) break;
     onProgress(i, worth.length);
     let items = [];
     try {
@@ -265,28 +266,26 @@ export async function scanFiles(files, known, onProgress = () => {}) {
     } catch {
       // An unreadable file: the others may hold them.
     }
-    for (const item of items) if (!found.has(fileKey(item.rom))) found.set(fileKey(item.rom), item);
+    for (const item of items) if (!found.has(item.rom.sha256)) found.set(item.rom.sha256, item);
   }
   onProgress(worth.length, worth.length);
   return [...found.values()];
 }
 
-/** A ROM file's place in roms.json: its set and its name there. */
-const fileKey = (rom) => `${rom.set}/${rom.file}`;
-
-/** The sets of `known` whose files were all found (`found`: items of scanRoms), each as the
- * card's file: MAME's set, its files in the machine's order. */
+/** The sets of `known` whose files were all found (`found`: items of scanRoms, one for each
+ * content: a file several sets share counts for them all), each as the card's file: MAME's set,
+ * its files in the machine's order. */
 export function romSets(found, known) {
   const sets = [...new Set(known.map((k) => k.set))];
   return sets.flatMap((set) => {
     const files = known.filter((k) => k.set === set);
-    const items = files.map((k) => found.find((f) => fileKey(f.rom) === fileKey(k)));
+    const items = files.map((k) => found.find((f) => f.rom.sha256 === k.sha256));
     if (items.some((item) => !item)) return [];
     return [{
       set,
       name: files[0].name,
       path: `engines/retro/${set}.zip`,
-      bytes: zip(items.map(({ rom, bytes }) => ({ path: rom.file, bytes }))),
+      bytes: zip(items.map(({ bytes }, i) => ({ path: files[i].file, bytes }))),
     }];
   });
 }
@@ -451,16 +450,16 @@ export async function start() {
       const found = await scanFiles(files, known, (done, total) => {
         if (total > 1) romLog.textContent = `Looking… ${done} of ${total} files`;
       });
-      for (const item of found) romFound.set(fileKey(item.rom), item);
+      for (const item of found) romFound.set(item.rom.sha256, item);
       const whole = romSets([...romFound.values()], known);
       romFiles.clear();
       for (const set of whole) romFiles.set(set.set, { path: set.path, bytes: set.bytes });
       // Each machine seen: ready, or which part of its set is missing.
-      const seen = [...new Set([...romFound.values()].map((f) => f.rom.set))];
+      const seen = [...new Set(known.filter((k) => romFound.has(k.sha256)).map((k) => k.set))];
       romList.replaceChildren(
         ...seen.map((set) => {
           const files = known.filter((k) => k.set === set);
-          const have = files.filter((k) => romFound.has(fileKey(k))).length;
+          const have = files.filter((k) => romFound.has(k.sha256)).length;
           return romFiles.has(set)
             ? element("li", {}, `✓ ${files[0].name}`)
             : element("li", { class: "missing" }, `${files[0].name}: ${have} of its ${files.length} files`);

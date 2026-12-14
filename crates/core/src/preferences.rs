@@ -124,6 +124,48 @@ pub enum SoundLevel {
     All,
 }
 
+/// How a vintage machine's time goes with the wall clock's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum VintageSpeed {
+    /// In real time, and switched on during the player's turn too, as the original: it thinks
+    /// on the player's time (the machines with a permanent brain), its clock counts it.
+    #[default]
+    Live,
+    /// Its thinking in real time, the machine switched off during the player's turn.
+    Real,
+    /// As fast as the board allows: "30 s a move" answers at once, as strong.
+    Fast,
+}
+
+impl VintageSpeed {
+    /// Its name in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            VintageSpeed::Live => "live",
+            VintageSpeed::Real => "real",
+            VintageSpeed::Fast => "fast",
+        }
+    }
+
+    /// The vintage engines' `RealTime` option.
+    pub fn option(self) -> &'static str {
+        match self {
+            VintageSpeed::Live => "live",
+            VintageSpeed::Real => "real",
+            VintageSpeed::Fast => "off",
+        }
+    }
+
+    /// The next one, as the settings' row turns them.
+    pub fn next(self) -> VintageSpeed {
+        match self {
+            VintageSpeed::Live => VintageSpeed::Real,
+            VintageSpeed::Real => VintageSpeed::Fast,
+            VintageSpeed::Fast => VintageSpeed::Live,
+        }
+    }
+}
+
 /// The player's choices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
@@ -132,6 +174,8 @@ pub struct Preferences {
     pub vintage: String,
     /// Its level: 1 is the first of [`vintage_levels`].
     pub vintage_level: u8,
+    /// Its machine's time against the wall clock's.
+    pub vintage_speed: VintageSpeed,
     /// The vintage programs chosen last, the latest first: at most [`VINTAGE_RECENT`].
     pub vintage_recent: Vec<String>,
     /// The vintage programs starred in the picker, in the order they were.
@@ -2094,6 +2138,7 @@ impl Default for Preferences {
             opponent: Opponent::HumanLike,
             vintage: VINTAGE[0].to_string(),
             vintage_level: 1,
+            vintage_speed: VintageSpeed::Live,
             vintage_recent: Vec::new(),
             vintage_favourites: Vec::new(),
             elo: 1500,
@@ -2241,6 +2286,15 @@ impl Preferences {
                 _ => wrong("game", "vintage_level", &v),
             }
         }
+        if let Some(v) = value("game", "vintage_speed") {
+            match [VintageSpeed::Live, VintageSpeed::Real, VintageSpeed::Fast]
+                .into_iter()
+                .find(|speed| Some(speed.name()) == v.as_str())
+            {
+                Some(speed) => prefs.vintage_speed = speed,
+                None => wrong("game", "vintage_speed", &v),
+            }
+        }
         if let Some(v) = value("game", "vintage_recent") {
             match vintage_list(&v) {
                 Some(mut list) => {
@@ -2375,6 +2429,7 @@ impl Preferences {
              opponent = \"{}\"  # human-like | strong | vintage\n\
              vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
+             vintage_speed = \"{}\"  # live (on during your turn too, as the original) | real (real time) | fast\n\
              vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
              vintage_favourites = {}  # the vintage programs starred in the picker\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
@@ -2403,6 +2458,7 @@ impl Preferences {
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,
+            self.vintage_speed.name(),
             toml_list(&self.vintage_recent),
             toml_list(&self.vintage_favourites),
             self.elo,
@@ -2440,6 +2496,7 @@ mod tests {
             opponent: Opponent::HumanLike,
             vintage: "microchess".into(),
             vintage_level: 2,
+            vintage_speed: VintageSpeed::Real,
             vintage_recent: vec!["microchess".into(), "mm4".into(), "rebel5".into()],
             vintage_favourites: vec!["sexpertc".into()],
             elo: 1100,
@@ -2476,6 +2533,25 @@ mod tests {
         let (prefs, problems) = Preferences::from_toml("not toml [");
         assert_eq!(prefs, Preferences::default());
         assert_eq!(problems.len(), 1);
+    }
+
+    /// A vintage machine is live by default; a speed the file names, else the default kept and
+    /// reported. The settings' row turns them in turn, each with its engines' option.
+    #[test]
+    fn reads_the_vintage_speed() {
+        assert_eq!(Preferences::default().vintage_speed, VintageSpeed::Live);
+        let (prefs, problems) = Preferences::from_toml("[game]\nvintage_speed = \"fast\"\n");
+        assert_eq!(prefs.vintage_speed, VintageSpeed::Fast);
+        assert!(problems.is_empty());
+        let (prefs, problems) = Preferences::from_toml("[game]\nvintage_speed = \"slow\"\n");
+        assert_eq!(prefs.vintage_speed, VintageSpeed::Live);
+        assert_eq!(problems.len(), 1);
+        let turns = [VintageSpeed::Real, VintageSpeed::Fast, VintageSpeed::Live];
+        let mut speed = VintageSpeed::Live;
+        for (next, option) in turns.into_iter().zip(["real", "off", "live"]) {
+            speed = speed.next();
+            assert_eq!((speed, speed.option()), (next, option));
+        }
     }
 
     /// The vintage programs' lists keep the programs the catalogue has, each once, the recent

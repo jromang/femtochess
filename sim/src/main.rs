@@ -188,6 +188,21 @@ impl App {
                         gaia.cancel();
                     }
                 }
+                // Gaia thinking on the player's time: its next search finds its table full. The
+                // other engines do not keep what they found.
+                Effect::Ponder {
+                    id,
+                    position,
+                    history,
+                } => {
+                    if self.kind.0 == Opponent::Strong {
+                        let limits = Limits {
+                            infinite: true,
+                            ..Limits::default()
+                        };
+                        self.engine.search(id, position, history, limits);
+                    }
+                }
                 Effect::Hint {
                     id,
                     position,

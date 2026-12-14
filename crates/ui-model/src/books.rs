@@ -176,7 +176,9 @@ mod tests {
     fn picks_a_book_on_the_board() {
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         ui.set_books(picochess_books());
-        let applied = ui.on_board_command(BoardCommand::Book(2), Duration::from_secs(5));
+        let mut session = Session::new(Settings::default());
+        let applied =
+            ui.on_board_command(&mut session, BoardCommand::Book(2), Duration::from_secs(5));
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().book.as_deref(), Some("02.bin"));
         assert_eq!(
@@ -187,7 +189,7 @@ mod tests {
         // No book on that square: nothing changes.
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         assert!(
-            !ui.on_board_command(BoardCommand::Book(15), Duration::ZERO)
+            !ui.on_board_command(&mut session, BoardCommand::Book(15), Duration::ZERO)
                 .preferences_changed
         );
     }

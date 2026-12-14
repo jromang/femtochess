@@ -5,3 +5,4 @@ pub mod cosmac;
 pub mod f8;
 pub mod hd6301;
 pub mod mcs48;
+pub mod z80;

@@ -878,7 +878,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc10",
-        name: "Chess Challenger \"10\" (model CCX, rev. B) 1978",
+        name: "Chess Challenger 10 B 1978",
         file: "cn19053n_cc10b",
         size: 4096,
         crc32: 0xafd3_ca99,
@@ -886,7 +886,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc10a",
-        name: "Chess Challenger \"10\" (model CCX) 1978",
+        name: "Chess Challenger 10 A 1978",
         file: "cc-10",
         size: 4096,
         crc32: 0x853d_b345,
@@ -894,7 +894,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc10c",
-        name: "Chess Challenger (model UCC10, 10 levels) 1979",
+        name: "Chess Challenger 10 C 1979",
         file: "ucc_10",
         size: 8192,
         crc32: 0x2232_c1c4,
@@ -918,7 +918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc3",
-        name: "Chess Challenger (upgraded version, 3 levels) 1977",
+        name: "Chess Challenger 3 1977",
         file: "d2332c_011",
         size: 4096,
         crc32: 0x51cf_4682,
@@ -926,7 +926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc7",
-        name: "Chess Challenger \"7\" (set 1) 1980",
+        name: "Chess Challenger 7 1980",
         file: "101-32016",
         size: 4096,
         crc32: 0xb907_6c52,
@@ -934,7 +934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc7a",
-        name: "Chess Challenger \"7\" (set 2) 1979",
+        name: "Chess Challenger 7 1979",
         file: "cn19103n_bcc-revb",
         size: 4096,
         crc32: 0xa397_d471,
@@ -1126,7 +1126,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmst",
-        name: "chessmst",
+        name: "Chess-Master 1984",
         file: "bm001.d204",
         size: 8192,
         crc32: 0x6be2_8876,
@@ -1134,7 +1134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmst",
-        name: "chessmst",
+        name: "Chess-Master 1984",
         file: "bm108.d205",
         size: 2048,
         crc32: 0x2599_794f,
@@ -1142,7 +1142,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm056.d208",
         size: 1024,
         crc32: 0x2b90_e5d3,
@@ -1150,7 +1150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm057.d209",
         size: 1024,
         crc32: 0xe666_fc56,
@@ -1158,7 +1158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm058.d210",
         size: 1024,
         crc32: 0x6a17_fbec,
@@ -1166,7 +1166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm059.d211",
         size: 1024,
         crc32: 0xe96e_3d07,
@@ -1174,7 +1174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm060.d212",
         size: 1024,
         crc32: 0x0e31_f000,
@@ -1182,7 +1182,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm061.d213",
         size: 1024,
         crc32: 0x69ad_896d,
@@ -1190,7 +1190,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm062.d214",
         size: 1024,
         crc32: 0xc429_25fe,
@@ -1198,7 +1198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm063.d215",
         size: 1024,
         crc32: 0x86be_4cdb,
@@ -1206,7 +1206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm064.d216",
         size: 1024,
         crc32: 0xe82f_5480,
@@ -1214,7 +1214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmsta",
-        name: "chessmsta",
+        name: "Chess-Master G-5003-500 1984",
         file: "bm065.d217",
         size: 1024,
         crc32: 0x4ec0_e92c,
@@ -1222,7 +1222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmstdm",
-        name: "chessmstdm",
+        name: "Chess-Master Diamond 1987",
         file: "002.d224",
         size: 8192,
         crc32: 0xbed5_6fef,
@@ -1230,7 +1230,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chessmstdm",
-        name: "chessmstdm",
+        name: "Chess-Master Diamond 1987",
         file: "201.d225",
         size: 8192,
         crc32: 0xc9dc_7f29,
@@ -3134,7 +3134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc8",
-        name: "Sensory Chess Challenger \"8\" 1980",
+        name: "Sensory Chess Challenger 8 1980",
         file: "101-32017",
         size: 4096,
         crc32: 0x5340_820d,
@@ -4438,7 +4438,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "regence",
-        name: "regence",
+        name: "La Régence 1982",
         file: "arc0.ic13",
         size: 4096,
         crc32: 0xac6a_0a67,
@@ -4446,7 +4446,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "regence",
-        name: "regence",
+        name: "La Régence 1982",
         file: "arc1.ic12",
         size: 4096,
         crc32: 0x5c2f_b0c7,
@@ -4454,7 +4454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "regence",
-        name: "regence",
+        name: "La Régence 1982",
         file: "arc2.ic11",
         size: 4096,
         crc32: 0xe4c3_9dbd,
@@ -4638,7 +4638,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm008.bin",
         size: 1024,
         crc32: 0x3023_ea82,
@@ -4646,7 +4646,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm009.bin",
         size: 1024,
         crc32: 0x6a34_814e,
@@ -4654,7 +4654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm010.bin",
         size: 1024,
         crc32: 0xdeab_0373,
@@ -4662,7 +4662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm011.bin",
         size: 1024,
         crc32: 0xc828_2339,
@@ -4670,7 +4670,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm012.bin",
         size: 1024,
         crc32: 0x2e6a_4294,
@@ -4678,7 +4678,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm013.bin",
         size: 1024,
         crc32: 0x3e02_eb42,
@@ -4686,7 +4686,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm014.bin",
         size: 1024,
         crc32: 0x538d_449e,
@@ -4694,7 +4694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm015.bin",
         size: 1024,
         crc32: 0xb499_1dca,
@@ -4702,7 +4702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2",
-        name: "Schachcomputer SC 2 (rev. E) 1981",
+        name: "SC 2 E 1981",
         file: "bm037.bin",
         size: 1024,
         crc32: 0x2b67_faf1,
@@ -4710,7 +4710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm008.bin",
         size: 1024,
         crc32: 0x3023_ea82,
@@ -4718,7 +4718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm009.bin",
         size: 1024,
         crc32: 0x6a34_814e,
@@ -4726,7 +4726,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm010.bin",
         size: 1024,
         crc32: 0xdeab_0373,
@@ -4734,7 +4734,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm011.bin",
         size: 1024,
         crc32: 0xc828_2339,
@@ -4742,7 +4742,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm012.bin",
         size: 1024,
         crc32: 0x2e6a_4294,
@@ -4750,7 +4750,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm013.bin",
         size: 1024,
         crc32: 0x3e02_eb42,
@@ -4758,7 +4758,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm014.bin",
         size: 1024,
         crc32: 0x538d_449e,
@@ -4766,7 +4766,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm015.bin",
         size: 1024,
         crc32: 0xb499_1dca,
@@ -4774,7 +4774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sc2a",
-        name: "Schachcomputer SC 2 1981",
+        name: "SC 2 1981",
         file: "bm016.bin",
         size: 1024,
         crc32: 0x4fe0_853a,
@@ -5230,7 +5230,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "slc1",
-        name: "Schach- und Lerncomputer SLC 1 1989",
+        name: "SLC 1 1989",
         file: "slc1_0000.bin",
         size: 4096,
         crc32: 0x06d3_2967,
@@ -5238,7 +5238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "slc1",
-        name: "Schach- und Lerncomputer SLC 1 1989",
+        name: "SLC 1 1989",
         file: "sc1-v2.bin",
         size: 4096,
         crc32: 0x1f12_2a85,
@@ -5622,7 +5622,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcc",
-        name: "Voice Chess Challenger (set 1) 1979",
+        name: "Voice Chess Challenger 1979",
         file: "cn19256n_101-32013",
         size: 4096,
         crc32: 0x257b_b5ab,
@@ -5630,7 +5630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcc",
-        name: "Voice Chess Challenger (set 1) 1979",
+        name: "Voice Chess Challenger 1979",
         file: "cn19174n_vcc_2",
         size: 4096,
         crc32: 0xf330_95e7,
@@ -5638,7 +5638,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcc",
-        name: "Voice Chess Challenger (set 1) 1979",
+        name: "Voice Chess Challenger 1979",
         file: "cn19175n_vcc_3",
         size: 4096,
         crc32: 0x624f_0cd5,
@@ -5646,7 +5646,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcca",
-        name: "Voice Chess Challenger (set 2) 1979",
+        name: "Voice Chess Challenger A 1979",
         file: "cn19173n_vcc_1",
         size: 4096,
         crc32: 0x6fab_0464,
@@ -5654,7 +5654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcca",
-        name: "Voice Chess Challenger (set 2) 1979",
+        name: "Voice Chess Challenger A 1979",
         file: "cn19174n_vcc_2",
         size: 4096,
         crc32: 0xf330_95e7,
@@ -5662,7 +5662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "vcca",
-        name: "Voice Chess Challenger (set 2) 1979",
+        name: "Voice Chess Challenger A 1979",
         file: "cn19175n_vcc_3",
         size: 4096,
         crc32: 0x624f_0cd5,

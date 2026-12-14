@@ -89,26 +89,46 @@
 //! - [`debut`]: Vladimir Rybinkin's Mirage on Energopribor's Debut-M (1994), from the user's
 //!   ROM.
 //! - [`chessking`]: the program of I-Star's Chess King handheld (1994), from the user's ROM.
+//! - [`cc1`]: Ron Nelson's first Chess Challengers on an 8080 (1977–1979), played on their
+//!   keypads, from the user's ROMs.
+//! - [`challenger`]: Nelson's Chess Challenger 7 and 10 and Voice Chess Challengers on a Z80
+//!   (1978–1980), played on their keypads, from the user's ROMs.
+//! - [`scc`]: Nelson's Sensory Chess Challenger 8 and Voice Sensory Chess Challenger (1980), from
+//!   the user's ROMs.
+//! - [`sc2`]: the SC 2 and SLC 1 of the GDR (1981–1989), played on their keypads, from the
+//!   user's ROMs.
+//! - [`chessmst`]: the Chess-Master and Chess-Master Diamond of the GDR (1984–1987), from the
+//!   user's ROMs.
+//! - [`cyrus`]: Richard Lang's Cyrus on La Régence and the Chess 2001 (1982–1984), from the
+//!   user's ROMs.
+//! - [`savant`]: David Kittinger's MyChess on the Savant and Savant II (1981–1982), a Z80 and an
+//!   F8, from the user's ROMs.
+//! - [`robotadv`]: Kittinger's MyChess on the Chess Robot Adversary (1982), its moves made by
+//!   its robot arm, from the user's ROM.
 
 pub mod arb;
 mod board;
 pub mod boris;
 pub mod brikett;
 mod bus68k;
+pub mod cc1;
 pub mod cexpert;
+pub mod challenger;
 pub mod chessking;
 pub mod chessmate;
+pub mod chessmst;
 pub mod chesster;
 pub mod chesstrv;
 mod cmos65;
-pub mod companion2;
 pub mod companion;
+pub mod companion2;
 pub mod compuchess;
 pub mod conchess;
 pub mod conic;
 pub mod cp2000;
 pub mod cpu;
 pub mod csc;
+pub mod cyrus;
 pub mod debut;
 pub mod delta1;
 pub mod desdis;
@@ -125,27 +145,29 @@ pub mod fidelity;
 pub mod follow;
 mod hd44780;
 mod hitachi;
+mod i8255;
 pub mod im01;
 pub mod intchess;
 mod keyed;
 mod keypad;
+mod keys80;
 mod leds;
 pub mod leonardo;
 mod m6502;
 pub mod machines;
 pub mod mark5;
 pub mod mattel;
-pub mod mephisto68k;
 pub mod mephisto;
+pub mod mephisto68k;
 pub mod microchess;
 pub mod mm1;
 pub mod modular;
-pub mod mondial68k;
 pub mod mondial;
+pub mod mondial68k;
 pub mod montec;
 pub mod nmicro;
-pub mod novag6301;
 pub mod novag;
+pub mod novag6301;
 mod pcf2112;
 mod pia;
 pub mod polgar;
@@ -153,11 +175,16 @@ mod pressure;
 pub mod primo;
 pub mod prodigy;
 mod r65c02;
+pub mod robotadv;
 pub mod rom;
 pub mod roma2;
 mod run68k;
+mod run80;
+pub mod savant;
 pub mod sc12;
+pub mod sc2;
 pub mod sc9;
+pub mod scc;
 pub mod scisys;
 mod sensors;
 pub mod sensory48;
@@ -175,3 +202,4 @@ mod via;
 pub mod vip;
 pub mod y301xl;
 pub mod yeno;
+mod z80pio;

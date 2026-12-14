@@ -182,7 +182,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 322] = [
+pub const VINTAGE: [&str; 345] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -193,6 +193,13 @@ pub const VINTAGE: [&str; 322] = [
     "boris",
     "borisdpl",
     "cncchess",
+    "sc2a",
+    "sc2",
+    "regence",
+    "chessmsta",
+    "chessmst",
+    "chessmstdm",
+    "slc1",
     "sargon25",
     "prodigy",
     "gms30",
@@ -272,6 +279,9 @@ pub const VINTAGE: [&str; 322] = [
     "ssensor4",
     "nmicro",
     "nmicro2",
+    "savant",
+    "savant2",
+    "robotadv",
     "const",
     "const36",
     "const36a",
@@ -314,6 +324,7 @@ pub const VINTAGE: [&str; 322] = [
     "diablo68c",
     "scorpio68",
     "enterp",
+    "ch2001",
     "senterp",
     "senterpc",
     "sgalaxyb",
@@ -380,6 +391,18 @@ pub const VINTAGE: [&str; 322] = [
     "tking",
     "corona",
     "concvicp",
+    "cc1",
+    "cc3",
+    "cc10a",
+    "cc10",
+    "cc10c",
+    "cc7a",
+    "vcca",
+    "vcc",
+    "cc7",
+    "avcc",
+    "fscc8",
+    "vsc",
     "csc",
     "csce",
     "cscet",
@@ -1718,6 +1741,131 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("9", Moves(40, 150)),
     ];
     const CHESSKNG: [VintageLevel; 2] = [level("2", Move(5)), level("3", Move(10))];
+    const CC1: [VintageLevel; 1] = [level("1", Move(5))];
+    const CC3: [VintageLevel; 3] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(30)),
+    ];
+    const CC10: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(35)),
+        level("4", Move(80)),
+        level("5", Move(140)),
+        level("10", Move(180)),
+        level("9", Move(360)),
+        level("8", Move(660)),
+    ];
+    const CC10C: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(50)),
+        level("4", Move(80)),
+        level("5", Move(180)),
+        level("6", Move(360)),
+        level("7", Move(720)),
+        level("8", Move(1200)),
+    ];
+    const CC7: [VintageLevel; 5] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("7", Move(180)),
+        level("6", Move(360)),
+    ];
+    const VCC: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(35)),
+        level("4", Move(80)),
+        level("5", Move(140)),
+        level("6", Move(180)),
+        level("7", Move(200)),
+        level("8", Move(360)),
+        level("9", Move(660)),
+    ];
+    const SCC8: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("4", Move(130)),
+        level("8", Move(180)),
+        level("7", Move(360)),
+        level("5", Move(1200)),
+    ];
+    const SC2: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(8)),
+        level("3", Move(40)),
+        level("4", Move(60)),
+        level("5", Move(150)),
+        level("6", Move(270)),
+        level("7", Move(600)),
+    ];
+    const REGENCE: [VintageLevel; 7] = [
+        level("2", Move(5)),
+        level("3", Move(8)),
+        level("4", Move(15)),
+        level("5", Move(35)),
+        level("6", Move(120)),
+        level("7", Move(210)),
+        level("8", Move(450)),
+    ];
+    const CHESSMST: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("1", Move(12)),
+        level("2", Move(23)),
+        level("3", Move(70)),
+        level("4", Move(180)),
+        level("5", Move(315)),
+    ];
+    const CHESSMSTDM: [VintageLevel; 8] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(20)),
+        level("4", Move(30)),
+        level("5", Move(60)),
+        level("6", Move(90)),
+        level("7", Move(120)),
+        level("8", Moves(40, 120)),
+    ];
+    const SLC1: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(15)),
+        level("3", Move(80)),
+        level("4", Move(130)),
+        level("8", Move(180)),
+        level("7", Move(360)),
+        level("5", Move(1200)),
+    ];
+    const CH2001: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(6)),
+        level("3", Move(15)),
+        level("4", Move(30)),
+        level("5", Move(45)),
+        level("6", Move(60)),
+        level("7", Move(105)),
+        level("8", Move(165)),
+        level("9", Move(210)),
+    ];
+    const SAVANT: [VintageLevel; 6] = [
+        level("0", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(60)),
+        level("6", Move(900)),
+        level("4", Moves(40, 90)),
+        level("5", Moves(40, 120)),
+    ];
+    const ROBOTADV: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(60)),
+        level("6", Move(600)),
+        level("4", Moves(40, 90)),
+        level("5", Moves(40, 120)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -1857,6 +2005,21 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "im05" => &IM05,
         "debutm" => &DEBUTM,
         "chesskng" => &CHESSKNG,
+        "cc1" => &CC1,
+        "cc3" => &CC3,
+        "cc10" | "cc10a" => &CC10,
+        "cc10c" => &CC10C,
+        "cc7" | "cc7a" => &CC7,
+        "vcc" | "vcca" | "avcc" | "vsc" => &VCC,
+        "fscc8" => &SCC8,
+        "sc2" | "sc2a" => &SC2,
+        "regence" => &REGENCE,
+        "chessmst" | "chessmsta" => &CHESSMST,
+        "chessmstdm" => &CHESSMSTDM,
+        "slc1" => &SLC1,
+        "ch2001" => &CH2001,
+        "savant" | "savant2" => &SAVANT,
+        "robotadv" => &ROBOTADV,
         _ => &[],
     }
 }

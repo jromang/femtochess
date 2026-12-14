@@ -229,13 +229,6 @@ impl Squares {
         (file.wrapping_mul(0x0102_0408_1020_4080) >> 56) as u8
     }
 
-    /// The pieces of rank `rank` (0 for the first): bit n for the file n (a = 0).
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) fn pieces_of_rank(&self, rank: u32) -> u8 {
-        (self.occupied.0 >> ((rank & 7) * 8)) as u8
-    }
-
     /// The square pressed on file `file` (0 for a): bit n for the rank n + 1.
     #[inline]
     pub(crate) fn pressed_on_file(&self, file: u32) -> u8 {
@@ -247,7 +240,6 @@ impl Squares {
 
     /// The square pressed on rank `rank` (0 for the first): bit n for the file n (a = 0).
     #[inline]
-    #[allow(dead_code)]
     pub(crate) fn pressed_on_rank(&self, rank: u32) -> u8 {
         match self.pressed {
             Some(s) if u32::from(s.rank()) == rank => 1 << (u32::from(s.file()) & 7),

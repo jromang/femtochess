@@ -486,7 +486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academy",
-        name: "Academy (English, 04-10-88) 1989",
+        name: "Academy 1989",
         file: "academy_engl.16k",
         size: 32768,
         crc32: 0xebda_6674,
@@ -494,7 +494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academy",
-        name: "Academy (English, 04-10-88) 1989",
+        name: "Academy 1989",
         file: "academy_engl.32k",
         size: 32768,
         crc32: 0xa967_922b,
@@ -502,7 +502,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyd",
-        name: "Academy (Dutch, 04-10-88) 1989",
+        name: "Academy (Dutch) 1989",
         file: "academy_hollandisch_16k_4.10.88",
         size: 32768,
         crc32: 0xa8eb_dff4,
@@ -510,7 +510,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyd",
-        name: "Academy (Dutch, 04-10-88) 1989",
+        name: "Academy (Dutch) 1989",
         file: "academy_hollandisch_32k_4.10.88",
         size: 32768,
         crc32: 0xec92_358e,
@@ -518,7 +518,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyg",
-        name: "Academy (German, 06-03-89) 1989",
+        name: "Academy (German) 1989",
         file: "academy_16k_6.3.89",
         size: 32768,
         crc32: 0x463a_2106,
@@ -526,7 +526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyg",
-        name: "Academy (German, 06-03-89) 1989",
+        name: "Academy (German) 1989",
         file: "academy_32k_6.3.89",
         size: 32768,
         crc32: 0xe313_d084,
@@ -534,7 +534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyga",
-        name: "Academy (German, 04-10-88) 1989",
+        name: "Academy (German, set 2) 1989",
         file: "academy_16k_04.10.88",
         size: 32768,
         crc32: 0x85c3_b076,
@@ -542,7 +542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academyga",
-        name: "Academy (German, 04-10-88) 1989",
+        name: "Academy (German, set 2) 1989",
         file: "academy_32k_04.10.88",
         size: 32768,
         crc32: 0x4781_55db,
@@ -550,7 +550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academygb",
-        name: "Academy (German, 27-08-88) 1989",
+        name: "Academy (German, set 3) 1989",
         file: "academy_16k_27.8.88",
         size: 32768,
         crc32: 0x9530_def8,
@@ -558,7 +558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academygb",
-        name: "Academy (German, 27-08-88) 1989",
+        name: "Academy (German, set 3) 1989",
         file: "academy_32k_27.8.88",
         size: 32768,
         crc32: 0xbb9e_3dc8,
@@ -566,7 +566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academytt",
-        name: "Academy T+T (Dutch, prototype) 1989",
+        name: "Academy T+T 1989",
         file: "boek",
         size: 32768,
         crc32: 0x5503_fbb2,
@@ -574,7 +574,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "academytt",
-        name: "Academy T+T (Dutch, prototype) 1989",
+        name: "Academy T+T 1989",
         file: "v-11",
         size: 32768,
         crc32: 0x6bc1_44d5,
@@ -790,7 +790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bup",
-        name: "bup",
+        name: "B&P 1985",
         file: "bup_1.bin",
         size: 16384,
         crc32: 0xe1e9_625a,
@@ -798,7 +798,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bup",
-        name: "bup",
+        name: "B&P 1985",
         file: "bup_2.bin",
         size: 16384,
         crc32: 0x6db3_0b80,
@@ -806,7 +806,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bup25",
-        name: "bup25",
+        name: "B&P 25.2 2025",
         file: "bup_v25.2-1.bin",
         size: 16384,
         crc32: 0xf9e6_88b6,
@@ -814,7 +814,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bup25",
-        name: "bup25",
+        name: "B&P 25.2 2025",
         file: "bup_v25.2-2.bin",
         size: 16384,
         crc32: 0x0db9_0894,
@@ -822,7 +822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupa",
-        name: "bupa",
+        name: "B&P (set 2) 1985",
         file: "bupa_1.bin",
         size: 16384,
         crc32: 0xe1e9_625a,
@@ -830,7 +830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupa",
-        name: "bupa",
+        name: "B&P (set 2) 1985",
         file: "bupa_2.bin",
         size: 16384,
         crc32: 0x7083_38ea,
@@ -838,7 +838,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupb",
-        name: "bupb",
+        name: "B&P (set 3) 1985",
         file: "a1",
         size: 16384,
         crc32: 0x99c6_293d,
@@ -846,7 +846,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupb",
-        name: "bupb",
+        name: "B&P (set 3) 1985",
         file: "b1",
         size: 16384,
         crc32: 0xb446_c9be,
@@ -854,7 +854,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupp",
-        name: "bupp",
+        name: "B&P (prototype) 1985",
         file: "8-b_18.1.85",
         size: 16384,
         crc32: 0xe1e9_625a,
@@ -862,7 +862,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "bupp",
-        name: "bupp",
+        name: "B&P (prototype) 1985",
         file: "c-f_18.1.85",
         size: 16384,
         crc32: 0x8f59_ba3f,
@@ -3486,7 +3486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mega4",
-        name: "Mega IV (set 1) 1988",
+        name: "Mega IV 1988",
         file: "mega_iv.bin",
         size: 32768,
         crc32: 0xdee3_55d2,
@@ -3878,7 +3878,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "milano",
-        name: "Milano (v1.02) 1991",
+        name: "Milano 1991",
         file: "milano_b958",
         size: 65536,
         crc32: 0x0e9c_8fe1,
@@ -3886,7 +3886,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "milanoa",
-        name: "Milano (v1.01) 1991",
+        name: "Milano v1.01 1991",
         file: "milano_4af8",
         size: 65536,
         crc32: 0x22ef_c0be,
@@ -3926,7 +3926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm2",
-        name: "MM II (set 1, v4.00) 1985",
+        name: "MM II 1985",
         file: "400",
         size: 32768,
         crc32: 0xe8c1_f431,
@@ -3934,7 +3934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm2a",
-        name: "MM II (set 2, v3.00) 1985",
+        name: "MM II v3.00 1985",
         file: "300",
         size: 32768,
         crc32: 0x60c7_77d4,
@@ -3942,7 +3942,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm2b",
-        name: "MM II (set 3, v2.00) 1985",
+        name: "MM II v2.00 1985",
         file: "200",
         size: 32768,
         crc32: 0x9b69_aaab,
@@ -4014,7 +4014,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm2nona",
-        name: "MM II (Nona program, DOCCC 1985 Leiden TM) 1985",
+        name: "Nona (MM II) 1985",
         file: "l7",
         size: 16384,
         crc32: 0x9a45_e1d4,
@@ -4022,7 +4022,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm2nona",
-        name: "MM II (Nona program, DOCCC 1985 Leiden TM) 1985",
+        name: "Nona (MM II) 1985",
         file: "r7",
         size: 16384,
         crc32: 0x2285_af5e,
@@ -4030,7 +4030,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm4a",
-        name: "MM IV (v7.00) 1987",
+        name: "MM IV v7.00 1987",
         file: "700",
         size: 32768,
         crc32: 0xc97d_a840,
@@ -4038,7 +4038,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm4b",
-        name: "MM IV (v6.00) 1987",
+        name: "MM IV v6.00 1987",
         file: "600",
         size: 32768,
         crc32: 0x837d_49b9,
@@ -4046,7 +4046,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm4rebel",
-        name: "MM IV (Rebel program, WMCCC 1989 Portorose TM) 1989",
+        name: "Rebel (MM IV) 1989",
         file: "rebel_w.m.89_24_8_89",
         size: 65536,
         crc32: 0xdb63_0dcd,
@@ -4054,7 +4054,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm4tk",
-        name: "MM IV (TurboKit) 1987",
+        name: "MM IV TurboKit 1987",
         file: "mm4tk.bin",
         size: 32768,
         crc32: 0x51cb_36a4,
@@ -4062,7 +4062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm5a",
-        name: "MM V (v5.0) 1990",
+        name: "MM V v5.0 1990",
         file: "mm5a.bin",
         size: 32768,
         crc32: 0xfcfa_7e6e,
@@ -4078,7 +4078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "modena",
-        name: "Modena (set 1) 1992",
+        name: "Modena 1992",
         file: "modena_12aug1992_441d.u3",
         size: 32768,
         crc32: 0xdd7b_4920,
@@ -4134,7 +4134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "montec",
-        name: "Monte Carlo (ver. MC3) 1987",
+        name: "Monte Carlo 1987",
         file: "mc3_12.11.87",
         size: 32768,
         crc32: 0x8eb2_6043,
@@ -4150,7 +4150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "montec4le",
-        name: "Monte Carlo IV: Limited Edition 1990",
+        name: "Monte Carlo IV LE 1990",
         file: "mc4le.bin",
         size: 32768,
         crc32: 0xc488_7694,
@@ -4158,7 +4158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "monteca",
-        name: "Monte Carlo (ver. MC2) 1987",
+        name: "Monte Carlo (MC2) 1987",
         file: "mc2_20.7.87",
         size: 32768,
         crc32: 0x0552_4da9,
@@ -4302,7 +4302,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "polgar",
-        name: "Polgar (v1.50) 1990",
+        name: "Polgar 1990",
         file: "polgar_1.5_01.02.1990",
         size: 65536,
         crc32: 0x88d5_5c0f,
@@ -4310,7 +4310,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "polgar10",
-        name: "Polgar 10 MHz (v10.0) 1990",
+        name: "Polgar 10 MHz 1990",
         file: "polg.10mhz_v_10.0",
         size: 65536,
         crc32: 0x7c19_60d4,
@@ -4318,7 +4318,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "polgar101",
-        name: "Polgar 10 MHz (v10.1) 1990",
+        name: "Polgar 10 MHz v10.1 1990",
         file: "polg_101.bin",
         size: 65536,
         crc32: 0x8fb6_afa4,
@@ -4326,7 +4326,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "polgara",
-        name: "Polgar (v1.10) 1989",
+        name: "Polgar v1.10 1989",
         file: "polgar_1.10_04.08.1989",
         size: 65536,
         crc32: 0xa451_9c55,
@@ -4422,7 +4422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "rebel5a",
-        name: "Rebell 5,0 (set 2) 1986",
+        name: "Rebel 5.0 (set 2) 1986",
         file: "rebell_5.12.86",
         size: 32768,
         crc32: 0x8d02_e1ef,
@@ -4430,7 +4430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "rebel5b",
-        name: "Rebell 5,0 (set 3) 1986",
+        name: "Rebel 5.0 (set 3) 1986",
         file: "reb_18.8.86",
         size: 32768,
         crc32: 0xc8c9_5e81,
@@ -5254,7 +5254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "smondial",
-        name: "Super Mondial (ver. A) 1986",
+        name: "Super Mondial 1986",
         file: "supermondial_a.bin",
         size: 32768,
         crc32: 0xc1d7_d0a5,
@@ -5270,7 +5270,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "smondialab",
-        name: "Super Mondial (ver. AB) 1986",
+        name: "Super Mondial (AB) 1986",
         file: "supermondial_ab.bin",
         size: 32768,
         crc32: 0xa878_1685,
@@ -5278,7 +5278,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "smondialb",
-        name: "Super Mondial (ver. B) 1986",
+        name: "Super Mondial (B) 1986",
         file: "supermondial_b.bin",
         size: 32768,
         crc32: 0x6fb8_9e97,

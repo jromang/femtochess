@@ -757,7 +757,8 @@ impl Engines {
                 name => match machine_rom(&self.sd, name) {
                     // MM IV and MM V with their opening library modules if on the card.
                     Some(rom)
-                        if let Some(model) = MEPHISTO.into_iter().find(|m| m.rom().0 == name) =>
+                        if let Some(model) = Machine::of_set(name)
+                            && model.module().is_some() =>
                     {
                         (
                             Box::new(with_module(
@@ -841,9 +842,6 @@ impl Engines {
     }
 }
 
-/// The Mephisto machines.
-const MEPHISTO: [Machine; 3] = [Machine::Rebel5, Machine::Mm4, Machine::Mm5];
-
 /// The programs on ROMs, by their MAME set's name: the vintage programs but the first two.
 fn rom_programs() -> &'static [&'static str] {
     &preferences::VINTAGE[2..]
@@ -871,10 +869,8 @@ fn card_set(sd: &std::path::Path, set: &str) -> Option<Vec<u8>> {
 /// MM IV with its HG 440 opening library module, MM V with its HG 550, if on the card
 /// (`engines/retro/hg440.zip`, `hg550.zip`).
 fn with_module(machine: Mephisto, model: Machine, sd: &std::path::Path) -> Mephisto {
-    let set = match model {
-        Machine::Mm4 => "hg440",
-        Machine::Mm5 => "hg550",
-        _ => return machine,
+    let Some(set) = model.module() else {
+        return machine;
     };
     if !sd.join("engines/retro").join(format!("{set}.zip")).exists() {
         return machine;

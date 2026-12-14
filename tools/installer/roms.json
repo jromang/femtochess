@@ -499,7 +499,7 @@
     },
     {
       "set": "academy",
-      "name": "Academy (English, 04-10-88) 1989",
+      "name": "Academy 1989",
       "file": "academy_engl.16k",
       "size": 32768,
       "crc32": "ebda6674",
@@ -508,7 +508,7 @@
     },
     {
       "set": "academy",
-      "name": "Academy (English, 04-10-88) 1989",
+      "name": "Academy 1989",
       "file": "academy_engl.32k",
       "size": 32768,
       "crc32": "a967922b",
@@ -517,7 +517,7 @@
     },
     {
       "set": "academyd",
-      "name": "Academy (Dutch, 04-10-88) 1989",
+      "name": "Academy (Dutch) 1989",
       "file": "academy_hollandisch_16k_4.10.88",
       "size": 32768,
       "crc32": "a8ebdff4",
@@ -526,7 +526,7 @@
     },
     {
       "set": "academyd",
-      "name": "Academy (Dutch, 04-10-88) 1989",
+      "name": "Academy (Dutch) 1989",
       "file": "academy_hollandisch_32k_4.10.88",
       "size": 32768,
       "crc32": "ec92358e",
@@ -535,7 +535,7 @@
     },
     {
       "set": "academyg",
-      "name": "Academy (German, 06-03-89) 1989",
+      "name": "Academy (German) 1989",
       "file": "academy_16k_6.3.89",
       "size": 32768,
       "crc32": "463a2106",
@@ -544,7 +544,7 @@
     },
     {
       "set": "academyg",
-      "name": "Academy (German, 06-03-89) 1989",
+      "name": "Academy (German) 1989",
       "file": "academy_32k_6.3.89",
       "size": 32768,
       "crc32": "e313d084",
@@ -553,7 +553,7 @@
     },
     {
       "set": "academyga",
-      "name": "Academy (German, 04-10-88) 1989",
+      "name": "Academy (German, set 2) 1989",
       "file": "academy_16k_04.10.88",
       "size": 32768,
       "crc32": "85c3b076",
@@ -562,7 +562,7 @@
     },
     {
       "set": "academyga",
-      "name": "Academy (German, 04-10-88) 1989",
+      "name": "Academy (German, set 2) 1989",
       "file": "academy_32k_04.10.88",
       "size": 32768,
       "crc32": "478155db",
@@ -571,7 +571,7 @@
     },
     {
       "set": "academygb",
-      "name": "Academy (German, 27-08-88) 1989",
+      "name": "Academy (German, set 3) 1989",
       "file": "academy_16k_27.8.88",
       "size": 32768,
       "crc32": "9530def8",
@@ -580,7 +580,7 @@
     },
     {
       "set": "academygb",
-      "name": "Academy (German, 27-08-88) 1989",
+      "name": "Academy (German, set 3) 1989",
       "file": "academy_32k_27.8.88",
       "size": 32768,
       "crc32": "bb9e3dc8",
@@ -589,7 +589,7 @@
     },
     {
       "set": "academytt",
-      "name": "Academy T+T (Dutch, prototype) 1989",
+      "name": "Academy T+T 1989",
       "file": "boek",
       "size": 32768,
       "crc32": "5503fbb2",
@@ -598,7 +598,7 @@
     },
     {
       "set": "academytt",
-      "name": "Academy T+T (Dutch, prototype) 1989",
+      "name": "Academy T+T 1989",
       "file": "v-11",
       "size": 32768,
       "crc32": "6bc144d5",
@@ -841,7 +841,7 @@
     },
     {
       "set": "bup",
-      "name": "bup",
+      "name": "B&P 1985",
       "file": "bup_1.bin",
       "size": 16384,
       "crc32": "e1e9625a",
@@ -850,7 +850,7 @@
     },
     {
       "set": "bup",
-      "name": "bup",
+      "name": "B&P 1985",
       "file": "bup_2.bin",
       "size": 16384,
       "crc32": "6db30b80",
@@ -859,7 +859,7 @@
     },
     {
       "set": "bup25",
-      "name": "bup25",
+      "name": "B&P 25.2 2025",
       "file": "bup_v25.2-1.bin",
       "size": 16384,
       "crc32": "f9e688b6",
@@ -868,7 +868,7 @@
     },
     {
       "set": "bup25",
-      "name": "bup25",
+      "name": "B&P 25.2 2025",
       "file": "bup_v25.2-2.bin",
       "size": 16384,
       "crc32": "0db90894",
@@ -877,7 +877,7 @@
     },
     {
       "set": "bupa",
-      "name": "bupa",
+      "name": "B&P (set 2) 1985",
       "file": "bupa_1.bin",
       "size": 16384,
       "crc32": "e1e9625a",
@@ -886,7 +886,7 @@
     },
     {
       "set": "bupa",
-      "name": "bupa",
+      "name": "B&P (set 2) 1985",
       "file": "bupa_2.bin",
       "size": 16384,
       "crc32": "708338ea",
@@ -895,7 +895,7 @@
     },
     {
       "set": "bupb",
-      "name": "bupb",
+      "name": "B&P (set 3) 1985",
       "file": "a1",
       "size": 16384,
       "crc32": "99c6293d",
@@ -904,7 +904,7 @@
     },
     {
       "set": "bupb",
-      "name": "bupb",
+      "name": "B&P (set 3) 1985",
       "file": "b1",
       "size": 16384,
       "crc32": "b446c9be",
@@ -913,7 +913,7 @@
     },
     {
       "set": "bupp",
-      "name": "bupp",
+      "name": "B&P (prototype) 1985",
       "file": "8-b_18.1.85",
       "size": 16384,
       "crc32": "e1e9625a",
@@ -922,7 +922,7 @@
     },
     {
       "set": "bupp",
-      "name": "bupp",
+      "name": "B&P (prototype) 1985",
       "file": "c-f_18.1.85",
       "size": 16384,
       "crc32": "8f59ba3f",
@@ -3874,7 +3874,7 @@
     },
     {
       "set": "mega4",
-      "name": "Mega IV (set 1) 1988",
+      "name": "Mega IV 1988",
       "file": "mega_iv.bin",
       "size": 32768,
       "crc32": "dee355d2",
@@ -4315,7 +4315,7 @@
     },
     {
       "set": "milano",
-      "name": "Milano (v1.02) 1991",
+      "name": "Milano 1991",
       "file": "milano_b958",
       "size": 65536,
       "crc32": "0e9c8fe1",
@@ -4324,7 +4324,7 @@
     },
     {
       "set": "milanoa",
-      "name": "Milano (v1.01) 1991",
+      "name": "Milano v1.01 1991",
       "file": "milano_4af8",
       "size": 65536,
       "crc32": "22efc0be",
@@ -4369,7 +4369,7 @@
     },
     {
       "set": "mm2",
-      "name": "MM II (set 1, v4.00) 1985",
+      "name": "MM II 1985",
       "file": "400",
       "size": 32768,
       "crc32": "e8c1f431",
@@ -4378,7 +4378,7 @@
     },
     {
       "set": "mm2a",
-      "name": "MM II (set 2, v3.00) 1985",
+      "name": "MM II v3.00 1985",
       "file": "300",
       "size": 32768,
       "crc32": "60c777d4",
@@ -4387,7 +4387,7 @@
     },
     {
       "set": "mm2b",
-      "name": "MM II (set 3, v2.00) 1985",
+      "name": "MM II v2.00 1985",
       "file": "200",
       "size": 32768,
       "crc32": "9b69aaab",
@@ -4468,7 +4468,7 @@
     },
     {
       "set": "mm2nona",
-      "name": "MM II (Nona program, DOCCC 1985 Leiden TM) 1985",
+      "name": "Nona (MM II) 1985",
       "file": "l7",
       "size": 16384,
       "crc32": "9a45e1d4",
@@ -4477,7 +4477,7 @@
     },
     {
       "set": "mm2nona",
-      "name": "MM II (Nona program, DOCCC 1985 Leiden TM) 1985",
+      "name": "Nona (MM II) 1985",
       "file": "r7",
       "size": 16384,
       "crc32": "2285af5e",
@@ -4486,7 +4486,7 @@
     },
     {
       "set": "mm4a",
-      "name": "MM IV (v7.00) 1987",
+      "name": "MM IV v7.00 1987",
       "file": "700",
       "size": 32768,
       "crc32": "c97da840",
@@ -4495,7 +4495,7 @@
     },
     {
       "set": "mm4b",
-      "name": "MM IV (v6.00) 1987",
+      "name": "MM IV v6.00 1987",
       "file": "600",
       "size": 32768,
       "crc32": "837d49b9",
@@ -4504,7 +4504,7 @@
     },
     {
       "set": "mm4rebel",
-      "name": "MM IV (Rebel program, WMCCC 1989 Portorose TM) 1989",
+      "name": "Rebel (MM IV) 1989",
       "file": "rebel_w.m.89_24_8_89",
       "size": 65536,
       "crc32": "db630dcd",
@@ -4513,7 +4513,7 @@
     },
     {
       "set": "mm4tk",
-      "name": "MM IV (TurboKit) 1987",
+      "name": "MM IV TurboKit 1987",
       "file": "mm4tk.bin",
       "size": 32768,
       "crc32": "51cb36a4",
@@ -4522,7 +4522,7 @@
     },
     {
       "set": "mm5a",
-      "name": "MM V (v5.0) 1990",
+      "name": "MM V v5.0 1990",
       "file": "mm5a.bin",
       "size": 32768,
       "crc32": "fcfa7e6e",
@@ -4540,7 +4540,7 @@
     },
     {
       "set": "modena",
-      "name": "Modena (set 1) 1992",
+      "name": "Modena 1992",
       "file": "modena_12aug1992_441d.u3",
       "size": 32768,
       "crc32": "dd7b4920",
@@ -4603,7 +4603,7 @@
     },
     {
       "set": "montec",
-      "name": "Monte Carlo (ver. MC3) 1987",
+      "name": "Monte Carlo 1987",
       "file": "mc3_12.11.87",
       "size": 32768,
       "crc32": "8eb26043",
@@ -4621,7 +4621,7 @@
     },
     {
       "set": "montec4le",
-      "name": "Monte Carlo IV: Limited Edition 1990",
+      "name": "Monte Carlo IV LE 1990",
       "file": "mc4le.bin",
       "size": 32768,
       "crc32": "c4887694",
@@ -4630,7 +4630,7 @@
     },
     {
       "set": "monteca",
-      "name": "Monte Carlo (ver. MC2) 1987",
+      "name": "Monte Carlo (MC2) 1987",
       "file": "mc2_20.7.87",
       "size": 32768,
       "crc32": "05524da9",
@@ -4792,7 +4792,7 @@
     },
     {
       "set": "polgar",
-      "name": "Polgar (v1.50) 1990",
+      "name": "Polgar 1990",
       "file": "polgar_1.5_01.02.1990",
       "size": 65536,
       "crc32": "88d55c0f",
@@ -4801,7 +4801,7 @@
     },
     {
       "set": "polgar10",
-      "name": "Polgar 10 MHz (v10.0) 1990",
+      "name": "Polgar 10 MHz 1990",
       "file": "polg.10mhz_v_10.0",
       "size": 65536,
       "crc32": "7c1960d4",
@@ -4810,7 +4810,7 @@
     },
     {
       "set": "polgar101",
-      "name": "Polgar 10 MHz (v10.1) 1990",
+      "name": "Polgar 10 MHz v10.1 1990",
       "file": "polg_101.bin",
       "size": 65536,
       "crc32": "8fb6afa4",
@@ -4819,7 +4819,7 @@
     },
     {
       "set": "polgara",
-      "name": "Polgar (v1.10) 1989",
+      "name": "Polgar v1.10 1989",
       "file": "polgar_1.10_04.08.1989",
       "size": 65536,
       "crc32": "a4519c55",
@@ -4927,7 +4927,7 @@
     },
     {
       "set": "rebel5a",
-      "name": "Rebell 5,0 (set 2) 1986",
+      "name": "Rebel 5.0 (set 2) 1986",
       "file": "rebell_5.12.86",
       "size": 32768,
       "crc32": "8d02e1ef",
@@ -4936,7 +4936,7 @@
     },
     {
       "set": "rebel5b",
-      "name": "Rebell 5,0 (set 3) 1986",
+      "name": "Rebel 5.0 (set 3) 1986",
       "file": "reb_18.8.86",
       "size": 32768,
       "crc32": "c8c95e81",
@@ -5863,7 +5863,7 @@
     },
     {
       "set": "smondial",
-      "name": "Super Mondial (ver. A) 1986",
+      "name": "Super Mondial 1986",
       "file": "supermondial_a.bin",
       "size": 32768,
       "crc32": "c1d7d0a5",
@@ -5881,7 +5881,7 @@
     },
     {
       "set": "smondialab",
-      "name": "Super Mondial (ver. AB) 1986",
+      "name": "Super Mondial (AB) 1986",
       "file": "supermondial_ab.bin",
       "size": 32768,
       "crc32": "a8781685",
@@ -5890,7 +5890,7 @@
     },
     {
       "set": "smondialb",
-      "name": "Super Mondial (ver. B) 1986",
+      "name": "Super Mondial (B) 1986",
       "file": "supermondial_b.bin",
       "size": 32768,
       "crc32": "6fb89e97",

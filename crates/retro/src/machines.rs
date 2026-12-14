@@ -9,7 +9,10 @@ pub fn plays(set: &str) -> bool {
         || novag::Model::of_set(set).is_some()
         || fidelity::Model::of_set(set).is_some()
         || mephisto68k::Model::of_set(set).is_some()
-        || ["rebel5", "mm4", "mm5"].contains(&set)
+        || mephisto::Model::of_set(set).is_some()
+        || polgar::Model::of_set(set).is_some()
+        || mondial::Model::of_set(set).is_some()
+        || montec::Model::of_set(set).is_some()
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
         || dominator::Model::of_set(set).is_some()
@@ -19,7 +22,7 @@ pub fn plays(set: &str) -> bool {
 /// The engine playing the program of MAME's set `set`, from the set's ROMs in order
 /// ([`crate::rom::load_set`]), at its first level (its `Level` option sets another); `None` if
 /// no machine of the crate is this set. MM IV's and MM V's opening library modules are added
-/// apart ([`crate::mephisto::Mephisto::with_module`]).
+/// apart ([`crate::mephisto::Model::module`], [`crate::mephisto::Mephisto::with_module`]).
 pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     use crate::*;
     if let Some(model) = arb::Model::of_set(set) {
@@ -34,17 +37,21 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     if let Some(model) = mephisto68k::Model::of_set(set) {
         return Some(Box::new(mephisto68k::Mephisto68k::new(model, rom, "1")));
     }
-    let mephistos = [
-        mephisto::Model::Rebel5,
-        mephisto::Model::Mm4,
-        mephisto::Model::Mm5,
-    ];
-    if let Some(model) = mephistos.into_iter().find(|m| m.rom().0 == set) {
+    if let Some(model) = mephisto::Model::of_set(set) {
         return Some(Box::new(mephisto::Mephisto::new(
             model,
             rom,
             mephisto::Level::default(),
         )));
+    }
+    if let Some(model) = polgar::Model::of_set(set) {
+        return Some(Box::new(polgar::Polgar::new(model, rom, "")));
+    }
+    if let Some(model) = mondial::Model::of_set(set) {
+        return Some(Box::new(mondial::Mondial::new(model, rom, "")));
+    }
+    if let Some(model) = montec::Model::of_set(set) {
+        return Some(Box::new(montec::MonteCarlo::new(model, rom, "")));
     }
     if let Some(model) = sexpert::Model::of_set(set) {
         return Some(Box::new(sexpert::SuperExpert::new(model, rom, "")));

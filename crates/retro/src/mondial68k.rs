@@ -15,7 +15,8 @@
 
 use std::sync::Arc;
 
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::m68000::Cpu;
+use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 use shakmaty::{Bitboard, Square};
 
 pub use crate::follow::Halt;
@@ -227,7 +228,7 @@ impl Board68k for Io {
 /// The Mondial 68000XL, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
-    cpu: Processor,
+    cpu: Cpu,
     io: Io,
     time: Timebase,
 }
@@ -258,7 +259,7 @@ impl Machine {
             lit: Leds::default(),
             irq: false,
         };
-        let mut cpu = Processor::new(m68k::Model::M68000);
+        let mut cpu = Cpu::new();
         cpu.reset(&mut io);
         Machine {
             cpu,

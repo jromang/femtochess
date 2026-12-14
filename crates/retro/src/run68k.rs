@@ -22,6 +22,51 @@ pub(crate) trait Board68k: Bus {
     fn sample(&mut self);
 }
 
+/// A 68k CPU of either of `rc-m68k`'s engines: the bus-cycle-exact 68000 alone (a machine
+/// built on it does not carry the family engine's code), or the `Processor` of both.
+pub(crate) trait Core<B: Bus> {
+    fn set_ipl(&mut self, level: u8);
+    /// Runs one instruction; the clocks it took.
+    fn step(&mut self, bus: &mut B) -> u32;
+    /// The CPU stopped for good.
+    fn halted(&self) -> bool;
+}
+
+impl<B: Bus> Core<B> for m68k::m68000::Cpu {
+    #[inline]
+    fn set_ipl(&mut self, level: u8) {
+        m68k::m68000::Cpu::set_ipl(self, level);
+    }
+
+    #[inline]
+    fn step(&mut self, bus: &mut B) -> u32 {
+        m68k::m68000::Cpu::step(self, bus)
+    }
+
+    fn halted(&self) -> bool {
+        self.run_state() == m68k::m68000::RunState::Halted
+    }
+}
+
+impl<B: Bus> Core<B> for Processor {
+    #[inline]
+    fn set_ipl(&mut self, level: u8) {
+        Processor::set_ipl(self, level);
+    }
+
+    #[inline]
+    fn step(&mut self, bus: &mut B) -> u32 {
+        Processor::step(self, bus)
+    }
+
+    fn halted(&self) -> bool {
+        match self {
+            Processor::M68000(cpu) => cpu.run_state() == m68k::m68000::RunState::Halted,
+            Processor::M68k(cpu) => cpu.halted,
+        }
+    }
+}
+
 /// Cycles between two looks at the LEDs: a prime, never in step with the program.
 const SAMPLE: u32 = 4099;
 /// The longest run of the CPU between two looks at `stop`, in its cycles.
@@ -74,9 +119,9 @@ impl Timebase {
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub(crate) fn run<B: Board68k>(
+    pub(crate) fn run<B: Board68k, C: Core<B>>(
         &mut self,
-        cpu: &mut Processor,
+        cpu: &mut C,
         io: &mut B,
         seconds: f64,
         stop: &dyn Fn() -> bool,
@@ -119,11 +164,7 @@ impl Timebase {
                     self.carry -= self.rate;
                     self.next_tick += 1;
                 }
-                let halted = match cpu {
-                    Processor::M68000(cpu) => cpu.run_state() == m68k::m68000::RunState::Halted,
-                    Processor::M68k(cpu) => cpu.halted,
-                };
-                if halted {
+                if cpu.halted() {
                     return Err(Halt::Crashed);
                 }
                 if stop() {

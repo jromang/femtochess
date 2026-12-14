@@ -21,12 +21,22 @@
 //! - [`roma2`]: Lang's Roma program on the Mephisto Roma II and Montreal, from the user's ROMs.
 //! - [`mondial68k`]: Lang's Dallas program on the Mephisto Mondial 68000XL, from the user's
 //!   ROMs.
+//! - [`eag68k`]: Fidelity's Excel 68000, Elite Avant Garde 2265 and 2325 and Elite Premiere,
+//!   from the user's ROMs.
+//! - [`desdis`]: Fidelity's Designer 2000 and 2100 Display, Designer Mach III and Mach IV, from
+//!   the user's ROMs.
+//! - [`diablo`]: Novag's Diablo 68000 and Scorpio 68000, from the user's ROMs.
+//! - [`sphinx40`]: Cyrus 68K on the Sphinx 40, from the user's ROMs.
 
 pub mod arb;
+mod bus68k;
 pub mod cexpert;
 mod cmos65;
 pub mod cpu;
+pub mod desdis;
+pub mod diablo;
 pub mod dominator;
+pub mod eag68k;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
@@ -48,5 +58,6 @@ pub mod roma2;
 mod run68k;
 mod sensors;
 pub mod sexpert;
+pub mod sphinx40;
 pub mod turochamp;
 pub mod yeno;

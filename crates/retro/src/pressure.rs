@@ -49,6 +49,15 @@ pub(crate) trait PressureBoard {
     fn own_promotion(&mut self, _to: Square, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
     }
+    /// The piece of the machine's own promotion on `to`, asked once the move is made on its
+    /// board, when its LEDs did not show it; `None` if it cannot be asked (a queen, then).
+    fn promotion_after(
+        &mut self,
+        _to: Square,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        Ok(None)
+    }
 }
 
 /// Lets the machine run until its LEDs show the same square, one `wanted` accepts, for a few
@@ -164,6 +173,12 @@ pub(crate) fn answer<M: PressureBoard>(
     finish(machine, position, m, stop).ok()?;
     if m.is_promotion() {
         machine.own_promotion(to, stop).ok()?;
+        if promotion.is_none() {
+            let asked = machine.promotion_after(to, stop).ok()?;
+            if asked.is_some() {
+                return move_from_to(position, from, to, asked);
+            }
+        }
     }
     Some(m)
 }

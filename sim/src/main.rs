@@ -48,7 +48,8 @@ use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Mach
 use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
 use femtochess_retro::novag::SuperConstellation;
 use femtochess_ui_model::{
-    self as ui_model, Applied, Command, Ui, VOICE_LANGUAGES, View, VoiceGender, VoiceLanguage,
+    self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
+    VoiceLanguage,
 };
 use slint::ComponentHandle;
 
@@ -110,7 +111,13 @@ struct App {
     lichess: Service,
     /// Wi-Fi, off the screen's thread.
     wifi: femtochess_wifi::service::Service,
+    /// Switched off or restarted from the board, at this time: the simulator closes a moment
+    /// later, its notice read.
+    power: Option<(Power, Duration)>,
 }
+
+/// How long the switch-off or restart notice stays before the simulator closes.
+const POWER_DELAY: Duration = Duration::from_millis(1500);
 
 impl App {
     fn now(&self) -> Duration {
@@ -130,7 +137,8 @@ impl App {
                     .search(id, position, history, engine_limits(limits)),
                 Effect::CancelSearch => self.engine.cancel(),
                 Effect::Command(command) => {
-                    let applied = self.ui.on_board_command(command, self.now());
+                    let now = self.now();
+                    let applied = self.ui.on_board_command(&mut self.session, command, now);
                     if applied.preferences_changed
                         && let Some(book) = self.book.as_mut()
                     {
@@ -241,6 +249,9 @@ impl App {
 
     /// What a command or a board command changed.
     fn applied(&mut self, applied: Applied) {
+        if let Some(power) = applied.power {
+            self.power = Some((power, self.now()));
+        }
         // The preferences first: a new game's first search goes to its opponent, at its level.
         if applied.preferences_changed {
             self.apply_preferences();
@@ -1099,6 +1110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             if scripted { 0 } else { WIFI_PORT },
         ),
+        power: None,
     }));
     // Opens the voice of the preferences (or of --voice).
     app.borrow_mut().apply_preferences();
@@ -1328,6 +1340,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         timer.start(slint::TimerMode::Repeated, TICK, move || {
             let mut app = app.borrow_mut();
             app.tick();
+            if app
+                .power
+                .is_some_and(|(_, at)| app.now().saturating_sub(at) >= POWER_DELAY)
+            {
+                let _ = slint::quit_event_loop();
+            }
             let Some(device) = weak.upgrade() else {
                 return;
             };
@@ -1355,6 +1373,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = app.borrow_mut();
     if let Some(game) = app.session.game_in_progress() {
         app.save(&game);
+    }
+    // Restarted from the board: the simulator starts again, with the same arguments.
+    if let Some((Power::Restart, _)) = app.power {
+        std::process::Command::new(std::env::current_exe()?)
+            .args(std::env::args_os().skip(1))
+            .spawn()?;
     }
     Ok(())
 }

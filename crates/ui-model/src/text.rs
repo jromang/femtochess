@@ -164,7 +164,6 @@ pub const BOTH_SIDES: &str = "Both";
 pub const TRY: &str = "Try";
 pub const NO_VOICE: &str = "no voice";
 
-/// "English, a woman's voice".
 /// A book chosen on the board.
 pub fn book_chosen(name: &str, maia: bool) -> String {
     if maia {
@@ -174,6 +173,51 @@ pub fn book_chosen(name: &str, maia: bool) -> String {
     }
 }
 
+/// "Maia 1500".
+pub fn maia(elo: u32) -> String {
+    format!("Maia {elo}")
+}
+
+/// A level chosen on the board.
+pub fn level_chosen(level: &str) -> String {
+    format!("Level: {level}")
+}
+
+/// A level asked of Gaia on the board.
+pub const FULL_STRENGTH: &str = "Gaia plays at full strength";
+
+/// An engine chosen on the board.
+pub fn engine_chosen(name: &str) -> String {
+    format!("Engine: {name}")
+}
+
+/// PicoChess's modes.
+pub fn mode_name(mode: femtochess_core::commands::Mode) -> &'static str {
+    use femtochess_core::commands::Mode;
+    match mode {
+        Mode::Normal => "Normal",
+        Mode::PgnReplay => "PGN replay",
+        Mode::Analysis => "Analysis",
+        Mode::Kibitz => "Kibitz",
+        Mode::Observe => "Observe",
+        Mode::Ponder => "Ponder",
+        Mode::Training => "Training",
+        Mode::Remote => "Remote",
+    }
+}
+
+/// A mode chosen on the board: only the game against the engine for now.
+pub fn mode_chosen(mode: femtochess_core::commands::Mode) -> String {
+    match mode {
+        femtochess_core::commands::Mode::Normal => format!("Mode: {}", mode_name(mode)),
+        _ => format!("{}: not available yet", mode_name(mode)),
+    }
+}
+
+pub const SWITCHING_OFF: &str = "Switching off";
+pub const RESTARTING: &str = "Restarting";
+
+/// "English, a woman's voice".
 pub fn voice_summary(language: &str, woman: bool) -> String {
     let who = if woman { "a woman's" } else { "a man's" };
     format!("{language}, {who} voice")

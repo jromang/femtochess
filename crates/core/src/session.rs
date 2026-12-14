@@ -280,6 +280,7 @@ impl Session {
     }
 
     fn board_changed(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
+        let first = self.codes.is_none();
         self.codes = Some(*codes);
         if self.setting_up {
             self.actual = Some(board::board_from_codes(codes, self.orientation));
@@ -288,7 +289,11 @@ impl Session {
         let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
         let seen = board::board_from_codes(codes, self.orientation);
-        match commands::recognize(&seen).filter(|_| !remote_game) {
+        // Not the switch-off or the restart a board shows when it is plugged in (PicoChess).
+        let command = commands::recognize(&seen).filter(|c| {
+            !remote_game && !(first && matches!(c, BoardCommand::PowerOff | BoardCommand::Restart))
+        });
+        match command {
             Some(command) => {
                 self.actual = Some(seen);
                 if self.command == Some(command) {
@@ -299,6 +304,19 @@ impl Session {
                 return vec![Effect::Command(command)];
             }
             None => self.command = None,
+        }
+        // The two kings in the centre: the player declares the result of a game against the
+        // engine.
+        let playing = matches!(
+            self.phase,
+            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        );
+        if playing
+            && !self.remote
+            && let Some(winner) = commands::declared_result(&seen)
+        {
+            self.actual = Some(seen);
+            return self.declare(winner, now);
         }
         if let Some(orientation) = board::start_orientation(codes).filter(|_| !remote_game) {
             let fresh = self.phase != Phase::WaitingForStart
@@ -582,6 +600,22 @@ impl Session {
         self.recheck(now)
     }
 
+    /// The player declared the result on the board: `Some(winner)`, or a draw.
+    fn declare(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        self.clock.stop(now);
+        let end = match winner {
+            Some(winner) => GameEnd::Resignation { loser: !winner },
+            None => GameEnd::Draw,
+        };
+        self.mismatch = None;
+        self.paused = None;
+        self.phase = Phase::Over(end);
+        self.announce(Announcement::GameOver(end));
+        effects.push(self.finished(Some(end)));
+        effects
+    }
+
     /// An online game: the server's clocks.
     pub fn on_remote_clock(&mut self, white: Duration, black: Duration, now: Duration) {
         if self.remote {
@@ -645,6 +679,11 @@ impl Session {
 
     /// Re-reads the last snapshot after the game changed without the board moving.
     fn recheck(&mut self, now: Duration) -> Vec<Effect> {
+        // The board shows a setting (an extra piece): it is not wrong, and is read again once the
+        // piece is taken away.
+        if self.command.is_some() {
+            return Vec::new();
+        }
         match self.actual.clone() {
             Some(actual) => self.on_actual(&actual, now),
             None => Vec::new(),
@@ -973,6 +1012,78 @@ mod tests {
             [id] => *id,
             other => panic!("expected one search, got {other:?}"),
         }
+    }
+
+    /// The kings in the centre end the game with the result they declare: on d5 and e4, White
+    /// wins, whatever the rest of the board.
+    #[test]
+    fn the_kings_in_the_centre_declare_the_result() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert!(id > 0);
+        let mut board = s.expected_board();
+        let pawn = board.remove_piece_at(Square::E4).expect("the pawn on e4");
+        board.set_piece_at(Square::E3, pawn);
+        let white = board.remove_piece_at(Square::E1).expect("the white king");
+        let black = board.remove_piece_at(Square::E8).expect("the black king");
+        board.set_piece_at(Square::E4, white);
+        board.set_piece_at(Square::D5, black);
+        let effects = work(s.on_board(&codes(&board), T(2000)));
+        let end = GameEnd::Resignation {
+            loser: Color::Black,
+        };
+        assert_eq!(s.phase(), Phase::Over(end));
+        assert!(matches!(effects.first(), Some(Effect::CancelSearch)));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::GameFinished(f) if f.end == Some(end)))
+        );
+        assert!(s.clock().running().is_none());
+    }
+
+    /// A setting chosen on the board restarts a game with no move yet: the extra queen is not a
+    /// wrong board, and once taken away the game goes on.
+    #[test]
+    fn a_setting_on_the_board_is_not_a_wrong_board() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let mut asking = Board::new();
+        asking.set_piece_at(Square::H5, Color::Black.queen());
+        let effects = s.on_board(&codes(&asking), T(1000));
+        assert!(matches!(
+            effects.first(),
+            Some(Effect::Command(BoardCommand::Level(7)))
+        ));
+        // The level applies to this game, which starts again.
+        s.new_game(Color::White, T(1000));
+        s.on_tick(T(5000));
+        assert!(
+            s.corrections().is_none(),
+            "the queen is a setting, not an error"
+        );
+        s.on_board(&codes(&Board::new()), T(6000));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(s.corrections().is_none());
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(7000)));
+        assert!(id > 0, "moves count again");
+    }
+
+    /// A board plugged in on the switch-off position does not switch off; set later, it does.
+    #[test]
+    fn switch_off_is_not_the_first_board_seen() {
+        let mut off = Board::new();
+        off.set_piece_at(Square::E1, Color::White.queen());
+        let mut s = Session::new(Settings::default());
+        let first = s.on_board(&codes(&off), T(0));
+        assert!(!first.iter().any(|e| matches!(e, Effect::Command(_))));
+        s.on_board(&codes(&Board::new()), T(1000));
+        let later = s.on_board(&codes(&off), T(2000));
+        assert!(matches!(
+            later.first(),
+            Some(Effect::Command(BoardCommand::PowerOff))
+        ));
     }
 
     #[test]

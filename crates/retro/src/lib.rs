@@ -27,11 +27,28 @@
 //!   the user's ROMs.
 //! - [`diablo`]: Novag's Diablo 68000 and Scorpio 68000, from the user's ROMs.
 //! - [`sphinx40`]: Cyrus 68K on the Sphinx 40, from the user's ROMs.
+//! - [`stratos`]: Saitek's Stratos, Turbo King, Simultano, 2150 and Corona (Kaplan and Barnes).
+//! - [`superstar`]: SciSys's Superstar 28K and Turbostar 432.
+//! - [`scisys`], [`companion`]: SciSys's President Chess, Sensor Chess and Chess Companion.
+//! - [`mark5`], [`ssystem3`]: SciSys's Mark V and VI, Super System III and IV (Philidor
+//!   Software), played on their keys.
+//! - [`intchess`]: Intelligent Games' Intelligent Chess, played on its keys.
+//! - [`conchess`]: the Conchess modules (Ulf Rathsman), standard to Victoria.
+//! - [`prodigy`], [`conic`], [`chessmate`]: Applied Concepts' Destiny Prodigy, Conic's Computer
+//!   Chess, Commodore's Chessmate.
+//!
+//! These 6502 machines run on the `m6502` module's scheduler, with the chips and boards they
+//! share in `via`, `pia`, `board`, `leds` and `keypad`.
 
 pub mod arb;
+mod board;
 mod bus68k;
 pub mod cexpert;
+pub mod chessmate;
 mod cmos65;
+pub mod companion;
+pub mod conchess;
+pub mod conic;
 pub mod cpu;
 pub mod desdis;
 pub mod diablo;
@@ -40,7 +57,12 @@ pub mod eag68k;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
+pub mod intchess;
+mod keypad;
+mod leds;
+mod m6502;
 pub mod machines;
+pub mod mark5;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
@@ -50,14 +72,21 @@ pub mod mondial68k;
 pub mod montec;
 pub mod novag;
 mod pcf2112;
+mod pia;
 pub mod polgar;
 mod pressure;
+pub mod prodigy;
 mod r65c02;
 pub mod rom;
 pub mod roma2;
 mod run68k;
+pub mod scisys;
 mod sensors;
 pub mod sexpert;
 pub mod sphinx40;
+pub mod ssystem3;
+pub mod stratos;
+pub mod superstar;
 pub mod turochamp;
+mod via;
 pub mod yeno;

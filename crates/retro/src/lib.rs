@@ -49,6 +49,7 @@ mod pcf2112;
 pub mod polgar;
 mod pressure;
 mod r65c02;
+pub mod robotadv;
 pub mod rom;
 pub mod roma2;
 mod run68k;

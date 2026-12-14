@@ -163,6 +163,15 @@
       "crc32": "b083d5c4",
       "sha1": "ecac8a599bd8ea8dd549c742ec45b94fb8b11af4",
       "sha256": "fb8ab4e21c1aa66ba73fee2a04ba0aaf6cd0258b849dbcfa9d4ff415b69938cd"
+    },
+    {
+      "set": "hg440",
+      "name": "HG 440 opening library 1987",
+      "file": "hg440.rom",
+      "size": 16384,
+      "crc32": "81ffcdfd",
+      "sha1": "b0f7bcc11d1e821daf92cde31e3446c8be0bbe19",
+      "sha256": "457e54af77f73c718f1ed973add300828745cdc0d4e1c86a0be728020931f9d3"
     }
   ]
 }

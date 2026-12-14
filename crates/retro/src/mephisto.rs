@@ -471,7 +471,7 @@ impl Mephisto {
         }
     }
 
-    /// The machine with an opening library module in its slot (MM V's HG 550).
+    /// The machine with an opening library module in its slot (MM IV's HG 440, MM V's HG 550).
     pub fn with_module(mut self, module: &[u8]) -> Mephisto {
         self.fresh = self.fresh.clone().with_module(module);
         self

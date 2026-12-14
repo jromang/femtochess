@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 18] = [
+pub const KNOWN: [KnownRom; 19] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -187,6 +187,14 @@ pub const KNOWN: [KnownRom; 18] = [
         size: 16384,
         crc32: 0xb083_d5c4,
         sha256: hex32("fb8ab4e21c1aa66ba73fee2a04ba0aaf6cd0258b849dbcfa9d4ff415b69938cd"),
+    },
+    KnownRom {
+        set: "hg440",
+        name: "HG 440 opening library 1987",
+        file: "hg440.rom",
+        size: 16384,
+        crc32: 0x81ff_cdfd,
+        sha256: hex32("457e54af77f73c718f1ed973add300828745cdc0d4e1c86a0be728020931f9d3"),
     },
 ];
 

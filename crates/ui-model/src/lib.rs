@@ -11,8 +11,8 @@ use femtochess_core::commands::{self, BoardCommand};
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
-    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
-    Speak,
+    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, Frontend, ONLINE_TIMES, Opponent, Preferences,
+    SoundLevel, Speak,
 };
 use femtochess_core::preferences::{CADENCES, VINTAGE, default_vintage_level, vintage_levels};
 use femtochess_core::session::{Effect, NOTE_DURATION, Phase, Session};
@@ -116,6 +116,10 @@ pub enum Command {
     WifiForget,
     /// Says a sample move with the voice chosen.
     TryVoice,
+    /// A key of the Pico front-end.
+    Pico(PicoKey),
+    /// The touch interface, or the Pico one (the settings' row, a long press in a corner).
+    ToggleFrontend,
 }
 
 pub use femtochess_lichess::service::{
@@ -138,6 +142,9 @@ pub use wifi::WifiView;
 
 mod settings;
 use settings::SettingsScreen;
+
+mod pico;
+pub use pico::{PicoDetail, PicoKey, PicoKeyView, PicoView};
 pub use settings::{
     SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
 };
@@ -241,6 +248,8 @@ pub struct Ui {
     wifi: WifiState,
     available: Vec<Opponent>,
     rng: u64,
+    /// The Pico front-end's menu, while it is open.
+    pico_menu: Option<pico::PicoMenu>,
 }
 
 impl Ui {
@@ -272,6 +281,7 @@ impl Ui {
             wifi: WifiState::default(),
             available,
             rng: seed | 1,
+            pico_menu: None,
         }
     }
 
@@ -367,7 +377,27 @@ impl Ui {
                 text::RESTARTING.to_string()
             }
         };
-        self.notice = Some((notice, now));
+        self.settle(session, before, notice, applied.power, now)
+    }
+
+    /// After a setting (on the board, or in the Pico menu): its notice, whether the preferences
+    /// changed, and the game on the board started again if no move has been played, so that its
+    /// clock and its engine are the new ones.
+    fn settle(
+        &mut self,
+        session: &mut Session,
+        before: Preferences,
+        notice: String,
+        power: Option<Power>,
+        now: Duration,
+    ) -> Applied {
+        let mut applied = Applied {
+            power,
+            ..Applied::default()
+        };
+        if !notice.is_empty() {
+            self.notice = Some((notice, now));
+        }
         applied.preferences_changed = self.prefs != before;
         let plays = |p: &Preferences| {
             (
@@ -528,6 +558,15 @@ impl Ui {
                     d.cadence = cadence;
                     self.clock_mode = None;
                 }
+            }
+            (Command::Pico(key), _) => return self.pico_key(session, key, now),
+            (Command::ToggleFrontend, _) => {
+                self.prefs.frontend = match self.prefs.frontend {
+                    Frontend::Touch => Frontend::Pico,
+                    Frontend::Pico => Frontend::Touch,
+                };
+                self.pico_menu = None;
+                applied.preferences_changed = true;
             }
             (Command::ToggleHumanTime, _) => {
                 self.prefs.human_time = !self.prefs.human_time;
@@ -872,6 +911,8 @@ pub enum View {
     Wifi(WifiView),
     Clock(ClockView),
     PhoneApp(PhoneView),
+    /// The Pico front-end, in place of the game's screens.
+    Pico(PicoView),
     NewGame(NewGameView),
     Setup(SetupView),
     Game(GameView),
@@ -1142,6 +1183,11 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     if let Some(setup) = &ui.setup {
         return View::Setup(setup_view(session, setup));
+    }
+    if pico::shown(&ui.prefs) {
+        let online = ui.online_game(session);
+        let opponent = online.map_or(opponent, |g| g.opponent());
+        return View::Pico(pico::pico_view(session, ui, opponent, now));
     }
     if session.phase() == Phase::WaitingForStart {
         return View::SetUp(SetUpView {

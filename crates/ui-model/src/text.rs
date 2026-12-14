@@ -429,3 +429,53 @@ pub fn spoken(before: &Chess, m: Move) -> String {
     }
     text
 }
+
+// The Pico front-end: PicoChess's short texts (`dgt/translate.py`).
+pub const FEMTOCHESS: &str = "FemtoChess";
+pub const MAIA: &str = "Maia";
+pub const RESTART: &str = "Restart";
+pub const PICO_MENU: &str = "Menu";
+pub const PICO_MODE: &str = "Mode";
+pub const PICO_POSITION: &str = "Position";
+pub const PICO_TIME: &str = "Time";
+pub const PICO_BOOK: &str = "Book";
+pub const PICO_ENGINE: &str = "Engine";
+pub const PICO_SYSTEM: &str = "System";
+pub const PICO_MOVE_TIME: &str = "Move time";
+pub const PICO_GAME_TIME: &str = "Game time";
+pub const PICO_FISCHER: &str = "Fischer";
+pub const PICO_TOURNAMENT: &str = "Tournament";
+pub const PICO_DEPTH: &str = "Depth";
+pub const PICO_NODES: &str = "Nodes";
+pub const PICO_WHITE_TO_MOVE: &str = "White to move";
+pub const PICO_BLACK_TO_MOVE: &str = "Black to move";
+pub const PICO_LEVEL: &str = "Level";
+pub const PICO_SOUND: &str = "Sound";
+pub const PICO_VOICE: &str = "Voice";
+pub const PICO_TOUCH: &str = "Touch screen";
+pub const PICO_POWER: &str = "Power";
+pub const PICO_SHUT_DOWN: &str = "Shut down";
+pub const PICO_NO_MOVE: &str = "no move";
+pub const PICO_NO_SCORE: &str = "no score";
+pub const PICO_NO_FUNCTION: &str = "no function";
+pub const PICO_CLOCK_STOPPED: &str = "Clock stopped";
+pub const PICO_CLOCK_RUNS: &str = "Clock running";
+pub const PICO_THEN: &str = "then";
+pub const PICO_SET_UP: &str = "Set up";
+pub const PICO_START_POSITION: &str = "the starting position";
+// The buttons' labels.
+pub const PICO_MOVE: &str = "move";
+pub const PICO_SCORE: &str = "score";
+pub const PICO_CLOCK: &str = "clock";
+pub const PICO_NOW: &str = "now";
+pub const PICO_HINT: &str = "hint";
+pub const PICO_MENU_KEY: &str = "menu";
+pub const PICO_BACK: &str = "back";
+pub const PICO_PREV: &str = "prev";
+pub const PICO_NEXT: &str = "next";
+pub const PICO_SELECT: &str = "select";
+pub const PICO_SWITCH_SIDES: &str = "switch sides";
+pub const PICO_LEAVE_MENU: &str = "leave menu";
+// The settings' row.
+pub const INTERFACE: &str = "Interface";
+pub const PICO_INTERFACE: &str = "Pico: five buttons, like PicoChess";

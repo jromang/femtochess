@@ -82,6 +82,8 @@ pub enum Effect {
     },
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
+    /// The engine must answer now with what it found: its reply counts.
+    MoveNow,
     /// The board asks for a setting (an extra piece on the starting position).
     Command(BoardCommand),
     /// An online game: send the player's move to the server.
@@ -191,6 +193,8 @@ pub struct Session {
     remote: bool,
     /// The setting the board shows, already passed on.
     command: Option<BoardCommand>,
+    /// The player stopped their clock.
+    held: bool,
 }
 
 impl Session {
@@ -215,6 +219,7 @@ impl Session {
             announced: Vec::new(),
             remote: false,
             command: None,
+            held: false,
         }
     }
 
@@ -600,6 +605,54 @@ impl Session {
         self.recheck(now)
     }
 
+    /// The engine plays now, with what it found so far (PicoChess's `=` while it thinks). Not
+    /// online.
+    pub fn move_now(&mut self) -> Vec<Effect> {
+        if self.phase == Phase::EngineThinking && !self.remote {
+            vec![Effect::MoveNow]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// On the player's turn, stops their clock, or starts it again (PicoChess's `=`). Whether
+    /// it runs now. Not online.
+    pub fn toggle_clock(&mut self, now: Duration) -> bool {
+        if self.phase != Phase::HumanToMove || self.remote || !self.clock.timed() {
+            return self.clock.running().is_some();
+        }
+        if self.clock.running().is_some() {
+            self.clock.stop(now);
+            self.held = true;
+            false
+        } else {
+            self.clock.start(self.human, now);
+            self.held = false;
+            true
+        }
+    }
+
+    /// Whether the player stopped their clock.
+    pub fn clock_held(&self) -> bool {
+        self.held
+    }
+
+    /// The engine takes the player's side, and the player the other (PicoChess's lever): the
+    /// side to move is now the player's, or the engine's, which then searches. Not online.
+    pub fn switch_sides(&mut self, now: Duration) -> Vec<Effect> {
+        let playing = matches!(
+            self.phase,
+            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        );
+        if !playing || self.remote || self.setting_up {
+            return Vec::new();
+        }
+        let mut effects = self.cancel_search();
+        self.human = !self.human;
+        effects.extend(self.continue_play(now));
+        self.flush(effects)
+    }
+
     /// The player declared the result on the board: `Some(winner)`, or a draw.
     fn declare(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
@@ -823,6 +876,7 @@ impl Session {
     /// Hands the move to the side to move and starts its clock.
     fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
         let turn = self.game.current().turn();
+        self.held = false;
         self.clock.start(turn, now);
         if turn == self.human {
             self.phase = Phase::HumanToMove;
@@ -1068,6 +1122,46 @@ mod tests {
         assert!(s.corrections().is_none());
         let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(7000)));
         assert!(id > 0, "moves count again");
+    }
+
+    /// The lever: the engine takes the player's side and plays it at once; again, the player
+    /// has it back.
+    #[test]
+    fn switching_sides() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.switch_sides(T(1000));
+        assert_eq!(s.human(), Color::Black);
+        let id = search_id(&effects);
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        assert_eq!(s.clock().running(), Some(Color::White));
+        let effects = work(s.switch_sides(T(2000)));
+        assert!(matches!(effects.as_slice(), [Effect::CancelSearch]));
+        assert_eq!((s.human(), s.phase()), (Color::White, Phase::HumanToMove));
+        // The old search's reply no longer counts.
+        let late = mv(s.game().current(), "e2e4");
+        assert!(work(s.on_engine_move(id, late, T(2500))).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+    }
+
+    /// `=`: the player's clock stops and starts again; while the engine thinks, it plays now.
+    #[test]
+    fn holding_the_clock_and_moving_now() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        assert!(!s.toggle_clock(T(1000)));
+        assert!(s.clock_held());
+        assert_eq!(
+            s.clock().remaining(Color::White, T(9000)),
+            s.clock().remaining(Color::White, T(1000))
+        );
+        assert!(s.toggle_clock(T(9000)));
+        assert!(
+            s.move_now().is_empty(),
+            "nothing to hurry on the player's turn"
+        );
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(10_000));
+        assert!(matches!(s.move_now().as_slice(), [Effect::MoveNow]));
     }
 
     /// A board plugged in on the switch-off position does not switch off; set later, it does.

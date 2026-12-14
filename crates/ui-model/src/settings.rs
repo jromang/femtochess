@@ -1,7 +1,7 @@
 //! The settings screens: a list of rows, and the sound and voice page.
 
 use femtochess_core::books::Books;
-use femtochess_core::preferences::{Preferences, SoundLevel, Speak};
+use femtochess_core::preferences::{Frontend, Preferences, SoundLevel, Speak};
 use femtochess_lichess::service::Account;
 
 use crate::{Choice, Command, text};
@@ -154,7 +154,7 @@ pub(crate) fn set_gender(
     true
 }
 
-fn sound_name(level: SoundLevel) -> &'static str {
+pub(crate) fn sound_name(level: SoundLevel) -> &'static str {
     match level {
         SoundLevel::Off => text::OFF,
         SoundLevel::Essential => text::ESSENTIAL,
@@ -224,6 +224,15 @@ pub(crate) fn list_view(
                 label: text::LICHESS.to_string(),
                 value: lichess,
                 command: Command::OpenLichessAccount,
+            },
+            SettingsRow {
+                label: text::INTERFACE.to_string(),
+                value: match prefs.frontend {
+                    Frontend::Touch => text::PICO_TOUCH,
+                    Frontend::Pico => text::PICO_INTERFACE,
+                }
+                .to_string(),
+                command: Command::ToggleFrontend,
             },
         ],
     }

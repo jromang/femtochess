@@ -97,6 +97,15 @@ pub enum Opponent {
     Vintage,
 }
 
+/// How the screen is used: the touch interface, or PicoChess's (a clock-like text line and five
+/// buttons).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Frontend {
+    #[default]
+    Touch,
+    Pico,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ColorChoice {
     #[default]
@@ -150,6 +159,7 @@ pub struct Preferences {
     pub online_rated: bool,
     /// The Lichess AI's level, 1 to 8.
     pub ai_level: u8,
+    pub frontend: Frontend,
 }
 
 /// The quick pairings offered on Lichess: rapid and classical, which the Board API allows.
@@ -330,6 +340,7 @@ impl Default for Preferences {
             human_time: true,
             online_rated: false,
             ai_level: 3,
+            frontend: Frontend::Touch,
         }
     }
 }
@@ -465,6 +476,13 @@ impl Preferences {
                 _ => wrong("sound", "speak", &v),
             }
         }
+        if let Some(v) = value("ui", "frontend") {
+            match v.as_str() {
+                Some("touch") => prefs.frontend = Frontend::Touch,
+                Some("pico") => prefs.frontend = Frontend::Pico,
+                _ => wrong("ui", "frontend", &v),
+            }
+        }
         if let Some(v) = value("ui", "language") {
             match v.as_str() {
                 Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
@@ -499,7 +517,8 @@ impl Preferences {
              ai_level = {}  # the Lichess AI, 1 to 8\n\
              \n\
              [ui]\n\
-             language = \"{}\"\n",
+             language = \"{}\"\n\
+             frontend = \"{}\"  # touch | pico: the five buttons of PicoChess\n",
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,
@@ -517,6 +536,10 @@ impl Preferences {
             self.online_rated,
             self.ai_level,
             self.language,
+            match self.frontend {
+                Frontend::Touch => "touch",
+                Frontend::Pico => "pico",
+            },
         )
     }
 }
@@ -542,6 +565,7 @@ mod tests {
             human_time: false,
             online_rated: true,
             ai_level: 6,
+            frontend: Frontend::Pico,
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

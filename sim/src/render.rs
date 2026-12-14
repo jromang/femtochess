@@ -2,11 +2,12 @@
 
 use std::rc::Rc;
 
-use femtochess_ui_model::{BoardView, ClockTile, Mark, Qr, View};
+use femtochess_ui_model::{BoardView, ClockTile, Mark, PicoDetail, Qr, View};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, RowData, SquareData, TileData,
+    ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, PicoKeyData, RowData,
+    SquareData, TileData,
 };
 
 pub fn show(d: &DeviceWindow, view: &View) {
@@ -193,6 +194,51 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_em_spoken(e.spoken.as_str().into());
             d.set_em_undo(e.undo.as_deref().unwrap_or("").into());
             set_board(d, &e.board);
+        }
+        View::Pico(p) => {
+            d.set_screen(17);
+            d.set_pc_top(p.top.as_str().into());
+            d.set_pc_main(p.main.as_str().into());
+            d.set_pc_accent(p.accent);
+            d.set_pc_alert(p.alert);
+            d.set_pc_menu(p.menu);
+            d.set_pc_lever(p.lever.as_str().into());
+            match &p.detail {
+                PicoDetail::None => d.set_pc_detail(0),
+                PicoDetail::Clocks {
+                    white,
+                    black,
+                    running,
+                } => {
+                    d.set_pc_detail(1);
+                    d.set_pc_white(white.as_str().into());
+                    d.set_pc_black(black.as_str().into());
+                    d.set_pc_running(match running {
+                        None => 0,
+                        Some(femtochess_core::shakmaty::Color::White) => 1,
+                        Some(femtochess_core::shakmaty::Color::Black) => 2,
+                    });
+                }
+                PicoDetail::Dots { count, at } => {
+                    d.set_pc_detail(2);
+                    d.set_pc_dots(*count as i32);
+                    d.set_pc_at(*at as i32);
+                }
+                PicoDetail::Text(text) => {
+                    d.set_pc_detail(3);
+                    d.set_pc_text(text.as_str().into());
+                }
+            }
+            let keys: Vec<PicoKeyData> = p
+                .keys
+                .iter()
+                .map(|k| PicoKeyData {
+                    symbol: k.symbol.into(),
+                    label: k.label.as_str().into(),
+                    enabled: k.enabled,
+                })
+                .collect();
+            d.set_pc_keys(ModelRc::from(Rc::new(VecModel::from(keys))));
         }
         View::FixBoard(f) => {
             d.set_screen(3);

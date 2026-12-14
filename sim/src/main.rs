@@ -48,7 +48,7 @@ use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Mach
 use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
 use femtochess_retro::novag::SuperConstellation;
 use femtochess_ui_model::{
-    self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
+    self as ui_model, Applied, Command, PicoKey, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
     VoiceLanguage,
 };
 use slint::ComponentHandle;
@@ -136,6 +136,7 @@ impl App {
                     .engine
                     .search(id, position, history, engine_limits(limits)),
                 Effect::CancelSearch => self.engine.cancel(),
+                Effect::MoveNow => self.engine.move_now(),
                 Effect::Command(command) => {
                     let now = self.now();
                     let applied = self.ui.on_board_command(&mut self.session, command, now);
@@ -1162,6 +1163,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     device.on_open_settings(on(Command::OpenSettings));
     device.on_close_settings(on(Command::CloseSettings));
     device.on_try_voice(on(Command::TryVoice));
+    device.on_toggle_frontend(on(Command::ToggleFrontend));
+    {
+        let app = app.clone();
+        device.on_pico_key(move |i| {
+            let key = match i {
+                0 => PicoKey::Back,
+                1 => PicoKey::Minus,
+                2 => PicoKey::Middle,
+                3 => PicoKey::Plus,
+                4 => PicoKey::Forward,
+                _ => PicoKey::Lever,
+            };
+            app.borrow_mut().command(Command::Pico(key));
+        });
+    }
     {
         // A Wi-Fi button does what its view says.
         let app = app.clone();

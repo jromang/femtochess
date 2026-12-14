@@ -226,9 +226,44 @@ impl Demo {
                 self.since = now;
                 return true;
             }
+            // The queen taken away; the Pico front-end, from a long press in the corner.
             160 if waited > Duration::from_millis(500) => {
                 self.save(device, "15-level-from-the-board");
+                lock(&self.board).set(Orientation::WhiteBottom.field(Square::H5), PieceCode::Empty);
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_toggle_frontend());
+                self.step = 161;
+                self.since = now;
+                return true;
+            }
+            161 if device.get_screen() == 17 && waited > Duration::from_millis(3500) => {
+                self.save(device, "15-pico-game");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_pico_key(4));
+                self.step = 162;
+                self.since = now;
+                return true;
+            }
+            // Menu › Time: two entries on.
+            162 if waited > Duration::from_millis(300) => {
+                self.save(device, "15-pico-menu");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_pico_key(3);
+                    d.invoke_pico_key(3);
+                    d.invoke_pico_key(4);
+                });
+                self.step = 163;
+                self.since = now;
+                return true;
+            }
+            // Out of the menu with the lever, and back to the touch screens.
+            163 if waited > Duration::from_millis(300) => {
+                self.save(device, "15-pico-time");
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_pico_key(5);
+                    d.invoke_toggle_frontend();
                     d.invoke_open_new_game();
                     d.invoke_open_settings();
                 });

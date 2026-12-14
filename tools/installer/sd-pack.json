@@ -298,6 +298,20 @@
       ]
     },
     {
+      "id": "tree",
+      "title": "Opening tree",
+      "detail": "what players of each rating band play in the openings, from 13.5 million Lichess games (September 2025)",
+      "default": true,
+      "files": [
+        {
+          "path": "books/tree/lichess.otree",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-opening-tree/resolve/bc604bc8fa5fe98dd2b7e7f5ea090f0c8e0ed2f8/lichess-2025-09.otree",
+          "size": 39790434,
+          "sha256": "dadd9dd8245eae0f0a9c6f9a45792d27671772fb56f17d694a627503ac5a56ea"
+        }
+      ]
+    },
+    {
       "id": "voice-en",
       "title": "Voice: English",
       "detail": "a man's and a woman's voice saying the moves (rookstudio)",

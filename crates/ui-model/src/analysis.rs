@@ -7,6 +7,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Chess, Color, EnPassantMode, Move, Position};
 use femtochess_engines::{Analysis, Line, Score};
 use femtochess_lichess::analysis::{Ask, CloudEval, Explorer, Help, TablebaseAnswer, rating_group};
+use femtochess_otree::{Header as TreeHeader, Results as TreeResults, TreeMove};
 
 use crate::{Action, figurine, text};
 
@@ -117,10 +118,7 @@ fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<Li
         return None;
     }
     let (low, high) = rating_group(elo);
-    let band = match high {
-        Some(high) => format!("{low}–{high}"),
-        None => format!("{low}+"),
-    };
+    let band = band_text(low, high);
     Some(LichessSection {
         title: format!(
             "{} {band} · {} {}",
@@ -136,6 +134,69 @@ fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<Li
                 let share = m.games() as f32 / games as f32;
                 LichessRow {
                     label: figurine(&m.san, position.turn()),
+                    text: format!("{:.0}%", share * 100.0),
+                    share: Some(share),
+                }
+            })
+            .collect(),
+    })
+}
+
+/// "1400–1599", "2500+".
+fn band_text(low: u32, high: Option<u32>) -> String {
+    match high {
+        Some(high) => format!("{low}–{high}"),
+        None => format!("{low}+"),
+    }
+}
+
+/// Games of the player's band below which the tree's section counts all players.
+const BAND_GAMES: u64 = 20;
+
+/// The section of the card's opening tree: the moves players of the player's rating band
+/// played most here, and how often; all players' when that band played here too rarely.
+pub(crate) fn tree_section(
+    position: &Chess,
+    moves: &[TreeMove],
+    header: &TreeHeader,
+    rating: u32,
+) -> Option<LichessSection> {
+    let band = header.band(rating);
+    let in_band = |m: &TreeMove| m.bands.get(band).map_or(0, TreeResults::games);
+    let by_band = moves.iter().map(in_band).sum::<u64>() >= BAND_GAMES;
+    let games_of = |m: &TreeMove| {
+        if by_band {
+            in_band(m)
+        } else {
+            m.total().games()
+        }
+    };
+    let games: u64 = moves.iter().map(games_of).sum();
+    if games == 0 {
+        return None;
+    }
+    let mut ranked: Vec<&TreeMove> = moves.iter().collect();
+    ranked.sort_by_key(|m| std::cmp::Reverse(games_of(m)));
+    let who = if by_band {
+        let (low, high) = header.band_range(band);
+        format!(
+            "{} {}",
+            text::PLAYERS,
+            band_text(u32::from(low), high.map(u32::from))
+        )
+    } else {
+        text::PLAYERS.to_string()
+    };
+    Some(LichessSection {
+        title: format!("{who} · {} {}", thousands(games), text::GAMES),
+        rows: ranked
+            .iter()
+            .take(2)
+            .map(|m| {
+                let share = games_of(m) as f32 / games as f32;
+                let san = SanPlus::from_move(position.clone(), m.mv).to_string();
+                LichessRow {
+                    label: figurine(&san, position.turn()),
                     text: format!("{:.0}%", share * 100.0),
                     share: Some(share),
                 }
@@ -682,14 +743,14 @@ mod tests {
             use femtochess_lichess::analysis::{CloudLine, Help};
             let (mut s, mut ui) = started(true);
             assert!(
-                ui.lichess_ask(&s, s.analysis_id()).is_none(),
+                ui.on_analyze(&s, s.analysis_id()).is_none(),
                 "not playing against the engine"
             );
             let id = analysis_id(
                 &ui.apply(&mut s, Command::SetMode(Mode::Analysis), T(10))
                     .effects,
             );
-            let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.lichess_ask(&s, id) else {
+            let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.on_analyze(&s, id) else {
                 panic!("a question for Lichess")
             };
             assert!(
@@ -722,6 +783,69 @@ mod tests {
                 panic!("the analysis screen")
             };
             assert!(a.lichess.is_none());
+        }
+
+        /// The card's opening tree: what players of the player's band play here, in place of
+        /// Lichess's explorer, which is not asked then.
+        #[test]
+        fn the_opening_tree_shows_what_players_play() {
+            use femtochess_otree::{Builder, Tree};
+            let start = Chess::default();
+            let first = |uci: &str| {
+                UciMove::from_ascii(uci.as_bytes())
+                    .expect("UCI")
+                    .to_move(&start)
+                    .expect("legal")
+            };
+            let mut builder = Builder::new(4, 1000);
+            for (uci, games, rating) in [("e2e4", 30, 1500), ("d2d4", 10, 1450), ("c2c4", 50, 2600)]
+            {
+                for _ in 0..games {
+                    builder.add_game(&[first(uci)], rating, rating, None);
+                }
+            }
+            let mut file = Vec::new();
+            builder.write(&mut file, 1, "tests").expect("written");
+            let source: Box<dyn femtochess_platform::ReadSeek> =
+                Box::new(std::io::Cursor::new(file));
+            let (mut s, mut ui) = started(true);
+            ui.set_tree(Tree::open(source).expect("a tree"));
+            ui.on_lichess(
+                &mut s,
+                crate::LichessEvent::Account(crate::Account::SignedIn { user: "Me".into() }),
+                T(5),
+            );
+            let id = analysis_id(
+                &ui.apply(&mut s, Command::SetMode(Mode::Analysis), T(10))
+                    .effects,
+            );
+            let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.on_analyze(&s, id) else {
+                panic!("a question for Lichess")
+            };
+            assert_eq!(ask.explorer, None, "the tree knows the position");
+            let View::Analysis(a) = view(&s, &ui, "Maia", T(30)) else {
+                panic!("the analysis screen")
+            };
+            let players = a.lichess.expect("the tree's part");
+            // Maia's level stands for the player's: 1500, the 1400–1599 band.
+            assert_eq!(players.title, "Players 1400–1599 · 40 games");
+            let rows: Vec<(&str, &str)> = players
+                .rows
+                .iter()
+                .map(|r| (r.label.as_str(), r.text.as_str()))
+                .collect();
+            assert_eq!(rows, [("e4", "75%"), ("d4", "25%")]);
+            // A band that rarely played here: all players.
+            let View::Analysis(_) = view(&s, &ui, "Maia", T(40)) else {
+                panic!("the analysis screen")
+            };
+            let (moves, header) = ui.current_tree(&s).expect("the tree's moves");
+            let all = tree_section(&start, moves, header, 900).expect("a section");
+            assert_eq!(all.title, "Players · 90 games");
+            assert_eq!(all.rows[0].label, "c4");
+            // Another position: not the tree's news of the first.
+            e4(&mut s, T(1000));
+            assert!(ui.current_tree(&s).is_none());
         }
 
         #[test]

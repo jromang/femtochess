@@ -477,3 +477,6 @@ pub fn rating_summary(rating: &crate::PlayerRating) -> String {
         crate::RatingSource::Maia => "Maia's level".to_string(),
     }
 }
+
+/// The opening tree's section of the analysis: "Players 1400–1599 · 1 234 games".
+pub const PLAYERS: &str = "Players";

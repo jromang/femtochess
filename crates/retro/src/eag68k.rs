@@ -17,6 +17,11 @@
 //!   keys, three of them read through the DSR line of an 8251 USART, and EEPROM for its
 //!   settings. The V5 has a second 68000 that searches with the first, through two latches.
 //!
+//! The 68040 runs the V10's program on rc-m68k's integer unit: the program sets the transparent
+//! translation registers (its caches) and uses neither the FPU nor the MMU's instructions. The
+//! hash tables are shared by a machine's snapshots (`bus68k::Shared`): a takeback finds
+//! the entries of the line taken back, as a real machine would.
+//!
 //! The ROMs are the user's own (`engines/retro/feagv7.zip`… on the card), never in this
 //! repository.
 

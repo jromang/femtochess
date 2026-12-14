@@ -17,17 +17,7 @@ pub const GAIA: (&str, &str) = (
 pub const VINTAGE: &str = "Vintage";
 /// A vintage program's level: "Level 3 · 20 s a move".
 pub fn vintage_level(n: u8, pace: femtochess_core::preferences::Pace) -> String {
-    use femtochess_core::preferences::Pace;
-    let pace = match pace {
-        Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
-        Pace::Move(s) => format!("{} min a move", s / 60),
-        Pace::Game(m) => format!("{m} min a game"),
-        Pace::Moves(moves, minutes) if minutes % 60 == 0 => {
-            format!("{moves} moves in {} h", minutes / 60)
-        }
-        Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
-    };
-    format!("Level {n} · {pace}")
+    format!("{} · {}", level_number(n), vintage_pace(pace))
 }
 
 /// The vintage opponent's programs, by their name in the preferences: what the New game screen
@@ -1732,4 +1722,67 @@ pub fn accept_on(computer: &str) -> String {
 
 pub fn not_paired(why: &str) -> String {
     format!("Not paired: {why}")
+}
+
+// The vintage machines' picker.
+pub const RECENT: &str = "Recent";
+pub const STRENGTH: &str = "Strength";
+pub const MAKER: &str = "Maker";
+/// The Strength tab: "near 1900 Elo".
+pub const NEAR: &str = "near";
+pub const BY_YEAR: &str = "by year";
+/// The Maker tab's group of the makers of a single program, and of the programs without one.
+pub const OTHER_MAKERS: &str = "Others";
+/// At the end of the Maker tab: the brands name groups of machines, no more.
+pub const NOT_AFFILIATED: &str =
+    "Names and brands belong to their owners; FemtoChess is not affiliated with them.";
+/// The Recent tab before any machine was chosen.
+pub const NO_RECENT: &str = "The machines you choose show here; a star keeps one here.";
+/// A program's version the picker offers first: the strongest, then the newest.
+pub const RECOMMENDED: &str = "recommended";
+
+/// The picker's title line: "103 on card", the programs it offers.
+pub fn on_card(programs: usize) -> String {
+    format!("{programs} on card")
+}
+
+/// A maker's line: "41 programs · 22 on the card".
+pub fn maker_programs(programs: usize, on_card: usize) -> String {
+    let programs = match programs {
+        1 => "1 program".to_string(),
+        n => format!("{n} programs"),
+    };
+    match on_card {
+        0 => format!("{programs} · none on the card"),
+        n => format!("{programs} · {n} on the card"),
+    }
+}
+
+/// The heading of a maker's programs without their ROM: "Not on the card · 19".
+pub fn not_on_card(programs: usize) -> String {
+    format!("Not on the card · {programs}")
+}
+
+/// A program's strength, from the catalogue: "≈2040".
+pub fn about_elo(elo: u16) -> String {
+    format!("≈{elo}")
+}
+
+/// A vintage program's level, on its own: "Level 3".
+pub fn level_number(n: u8) -> String {
+    format!("Level {n}")
+}
+
+/// How long a vintage program's level thinks: "30 s a move", "40 moves in 2 h".
+pub fn vintage_pace(pace: femtochess_core::preferences::Pace) -> String {
+    use femtochess_core::preferences::Pace;
+    match pace {
+        Pace::Move(s) if s < 60 || s % 60 != 0 => format!("{s} s a move"),
+        Pace::Move(s) => format!("{} min a move", s / 60),
+        Pace::Game(m) => format!("{m} min a game"),
+        Pace::Moves(moves, minutes) if minutes % 60 == 0 => {
+            format!("{moves} moves in {} h", minutes / 60)
+        }
+        Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
+    }
 }

@@ -1,10 +1,62 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList } from "common.slint";
 
 export struct FixLine {
     verb: string,
     target: string,
+}
+
+/// A screen's title bar: back, the title, and a word at the right.
+component TitleBar inherits Rectangle {
+    in property <string> title;
+    in property <string> status;
+    callback back();
+    height: 72px;
+    HorizontalLayout {
+        spacing: 4px;
+        Rectangle {
+            width: 72px;
+            background: back-touch.pressed ? Theme.surface-pressed : transparent;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "‹";
+                font-size: 48px;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            back-touch := TouchArea {
+                clicked => {
+                    root.back();
+                }
+            }
+        }
+        Text {
+            text: root.title;
+            font-size: 32px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.status != "": Text {
+            text: root.status;
+            font-size: 24px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        if root.status != "": Rectangle {
+            width: 12px;
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
 }
 
 export component DeviceWindow inherits Window {
@@ -15,7 +67,8 @@ export component DeviceWindow inherits Window {
     default-font-family: Theme.sans;
 
     // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
-    // 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis.
+    // 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the vintage picker's
+    // tabs, 19 a maker's programs, 20 a program's versions.
     in property <int> screen;
     in property <string> link-status;
 
@@ -51,9 +104,15 @@ export component DeviceWindow inherits Window {
     // The player's rating, when it is not Maia's level: "you 1720".
     in property <string> ng-player;
     in property <float> ng-elo-fraction;
+    // Gaia, in place of the Elo.
     in property <string> ng-program;
     in property <string> ng-program-detail;
+    // A vintage opponent: its card, which opens the picker, its level and pace, else a note.
+    in property <bool> ng-vintage;
+    in property <VintageItemData> ng-machine;
     in property <string> ng-program-level;
+    in property <string> ng-program-pace;
+    in property <string> ng-program-note;
     in property <bool> ng-program-missing;
     in property <bool> ng-can-start: true;
     in property <[ChoiceData]> ng-colors;
@@ -149,6 +208,24 @@ export component DeviceWindow inherits Window {
     in property <string> su-message;
     in property <bool> su-error;
 
+    // The vintage picker's tabs (mockups "Vintage · Recent", "Strength", "Maker").
+    in property <string> vp-title;
+    in property <string> vp-status;
+    in property <[ChoiceData]> vp-tabs;
+    in property <string> vp-near;
+    in property <string> vp-elo;
+    in property <string> vp-elo-unit;
+    in property <[VintageItemData]> vp-items;
+    // Which list: another one starts at its top.
+    in property <string> vp-list;
+    // A maker's programs.
+    in property <string> vm-title;
+    in property <string> vm-status;
+    in property <[VintageItemData]> vm-items;
+    // A program's versions.
+    in property <string> vv-title;
+    in property <[VintageItemData]> vv-items;
+
     in property <string> ph-title;
     in property <string> ph-status;
     in property <string> ph-asks;
@@ -179,7 +256,14 @@ export component DeviceWindow inherits Window {
     callback weaker();
     callback stronger();
     callback set-elo-fraction(float);
-    callback next-vintage();
+    callback open-vintage-picker();
+    callback close-vintage-picker();
+    callback vintage-tab(int);
+    callback vintage-weaker();
+    callback vintage-stronger();
+    // A row of the picker's list shown, and its star.
+    callback vintage-row(int);
+    callback vintage-side(int);
     callback pick-color(int);
     callback open-clock();
     callback close-clock();
@@ -596,6 +680,7 @@ export component DeviceWindow inherits Window {
             padding-top: 8px;
             padding-bottom: 8px;
             spacing: 12px;
+            alignment: LayoutAlignment.start;
             HorizontalLayout {
                 height: 80px;
                 spacing: 8px;
@@ -611,66 +696,90 @@ export component DeviceWindow inherits Window {
             if root.ng-program != "": VerticalLayout {
                 height: 116px;
                 spacing: 6px;
-                Rectangle {
+                Text {
                     height: 48px;
-                    Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: root.ng-program;
-                        // A long name ("‹ Super Constellation 1984 ›") in a smaller size.
-                        font-size: root.ng-program.character-count > 22 ? 28px : 34px;
-                        font-weight: 700;
-                        color: root.ng-program-missing ? Theme.dim : Theme.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    // Another historical program.
-                    TouchArea {
-                        clicked => {
-                            root.next-vintage();
-                        }
-                    }
+                    text: root.ng-program;
+                    font-size: 34px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
-                if root.ng-program-level == "": Text {
+                Text {
                     text: root.ng-program-detail;
                     font-size: 20px;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;
                 }
-                // Its level, slower or quicker.
+            }
+            // A vintage opponent (mockup "New game · Vintage"): its card opens the picker; its
+            // level, quicker or slower, is its clock.
+            if root.ng-vintage: VerticalLayout {
+                spacing: 12px;
+                MachineRow {
+                    card: true;
+                    name: root.ng-machine.name;
+                    detail: root.ng-machine.detail;
+                    elo: root.ng-machine.elo;
+                    side: root.ng-machine.side;
+                    missing: root.ng-machine.missing;
+                    clicked => {
+                        root.open-vintage-picker();
+                    }
+                }
                 if root.ng-program-level != "": HorizontalLayout {
-                    height: 62px;
+                    height: 80px;
                     spacing: 12px;
                     FlatButton {
                         width: 88px;
                         border-radius: 12px;
                         text: "−";
-                        font-size: 40px;
+                        font-size: 48px;
                         clicked => {
                             root.weaker();
                         }
                     }
-                    Text {
-                        text: root.ng-program-level;
-                        font-size: 24px;
-                        color: Theme.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    VerticalLayout {
+                        alignment: center;
                         horizontal-stretch: 1;
+                        Text {
+                            text: root.ng-program-level;
+                            font-size: 32px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: root.ng-program-pace;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
                     }
                     FlatButton {
                         width: 88px;
                         border-radius: 12px;
                         text: "+";
-                        font-size: 40px;
+                        font-size: 48px;
                         clicked => {
                             root.stronger();
                         }
                     }
                 }
+                // No levels (Turochamp), or no ROM: what it is, or how to add it.
+                if root.ng-program-level == "": Text {
+                    height: 80px;
+                    text: root.ng-program-note;
+                    font-size: 24px;
+                    color: root.ng-program-missing ? Theme.coral : Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
             }
-            if root.ng-program == "": VerticalLayout {
+            if root.ng-program == "" && !root.ng-vintage: VerticalLayout {
                 height: 116px;
                 spacing: 12px;
                 HorizontalLayout {
@@ -781,7 +890,19 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                Rectangle {
+                if root.ng-vintage: FlatButton {
+                    border-radius: 12px;
+                    enabled: root.ng-can-start;
+                    base: root.ng-can-start ? Theme.blue : Theme.surface;
+                    ink: Theme.ground;
+                    text: root.ng-start;
+                    font-size: 32px;
+                    font-weight: 700;
+                    clicked => {
+                        root.start();
+                    }
+                }
+                if !root.ng-vintage: Rectangle {
                     border-radius: 12px;
                     background: time-touch.pressed ? Theme.surface-pressed : Theme.surface;
                     VerticalLayout {
@@ -807,7 +928,7 @@ export component DeviceWindow inherits Window {
                     }
                 }
             }
-            FlatButton {
+            if !root.ng-vintage: FlatButton {
                 height: 80px;
                 border-radius: 12px;
                 enabled: root.ng-can-start;
@@ -818,6 +939,160 @@ export component DeviceWindow inherits Window {
                 font-weight: 700;
                 clicked => {
                     root.start();
+                }
+            }
+        }
+    }
+
+    // The vintage machines' picker (mockups "Vintage …"): its tabs (18), a maker's programs
+    // (19), a program's versions (20). The tabs' and the maker's lists stay while the versions
+    // show, to come back where they were.
+    if root.screen >= 18 && root.screen <= 20: Rectangle {
+        VerticalLayout {
+            visible: root.screen == 18;
+            width: parent.width;
+            height: parent.height;
+            // Another tab, another Elo: the list from its top.
+            property <string> list-key: root.vp-list;
+            changed list-key => {
+                tabs-list.to-top();
+            }
+            TitleBar {
+                title: root.vp-title;
+                status: root.vp-status;
+                back => {
+                    root.close-vintage-picker();
+                }
+            }
+            Rectangle {
+                height: 72px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    for tab[i] in root.vp-tabs: SegmentButton {
+                        text: tab.label;
+                        selected: tab.selected;
+                        clicked => {
+                            root.vintage-tab(i);
+                        }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.line;
+                }
+            }
+            // The Strength tab: weaker, the Elo, stronger.
+            if root.vp-elo != "": Rectangle {
+                height: 72px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    spacing: 12px;
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "−";
+                        font-size: 48px;
+                        clicked => {
+                            root.vintage-weaker();
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Text {
+                            text: root.vp-near;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.vp-elo;
+                            font-family: Theme.mono;
+                            font-size: 48px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.vp-elo-unit;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    FlatButton {
+                        width: 88px;
+                        border-radius: 12px;
+                        text: "+";
+                        font-size: 48px;
+                        clicked => {
+                            root.vintage-stronger();
+                        }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.line;
+                }
+            }
+            tabs-list := VintageList {
+                vertical-stretch: 1;
+                items: root.vp-items;
+                row-clicked(i) => {
+                    root.vintage-row(i);
+                }
+                side-clicked(i) => {
+                    root.vintage-side(i);
+                }
+            }
+        }
+        VerticalLayout {
+            visible: root.screen == 19;
+            width: parent.width;
+            height: parent.height;
+            // Another maker: its list from the top.
+            property <string> list-key: root.vm-title;
+            changed list-key => {
+                maker-list.to-top();
+            }
+            TitleBar {
+                title: root.vm-title;
+                status: root.vm-status;
+                back => {
+                    root.close-vintage-picker();
+                }
+            }
+            maker-list := VintageList {
+                vertical-stretch: 1;
+                items: root.vm-items;
+                row-clicked(i) => {
+                    root.vintage-row(i);
+                }
+            }
+        }
+        if root.screen == 20: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            TitleBar {
+                title: root.vv-title;
+                back => {
+                    root.close-vintage-picker();
+                }
+            }
+            VintageList {
+                vertical-stretch: 1;
+                items: root.vv-items;
+                row-clicked(i) => {
+                    root.vintage-row(i);
                 }
             }
         }

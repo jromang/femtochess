@@ -569,7 +569,7 @@ const TYPING: f64 = 0.5;
 
 impl Model {
     /// The level the machine starts at, as typed after LEV.
-    fn first_level(self) -> &'static str {
+    pub(crate) fn first_level(self) -> &'static str {
         match self {
             Model::Roma | Model::Roma32 | Model::RomaG => "02",
             _ => "2",

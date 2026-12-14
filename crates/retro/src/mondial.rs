@@ -993,9 +993,17 @@ impl PressureBoard for Machine {
         (lines.square().map(|s| self.seen(s)), promotion)
     }
 
-    /// The square of its own promotion pressed again (Ronco's interfaces).
-    fn own_promotion(&mut self, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.model.board() == Board::Mondial {
+    /// The square of its own promotion pressed again (Ronco's interfaces); not on the Mondial
+    /// and the Mega IV, which stop if it is (Ronco's interface for the Mega IV presses nothing).
+    fn own_promotion(
+        &mut self,
+        to: Square,
+        _role: Role,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        if self.model.board() == Board::Mondial
+            || matches!(self.model, Model::Mega4 | Model::Mega4a)
+        {
             return Ok(());
         }
         self.run(0.5, stop)?;

@@ -52,9 +52,15 @@ pub(crate) trait PressureBoard {
     fn follows_extra_pieces(&self) -> bool {
         true
     }
-    /// What the machine wants once its own promotion's piece is put down on `to` (nothing, or
-    /// the square pressed again).
-    fn own_promotion(&mut self, _to: Square, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    /// What the machine wants once its own promotion's piece, `role`, is put down on `to`
+    /// (nothing, the square pressed again, or the piece's key: some machines wait for it before
+    /// they go on).
+    fn own_promotion(
+        &mut self,
+        _to: Square,
+        _role: Role,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         Ok(())
     }
     /// The piece of the machine's own promotion on `to`, asked once the move is made on its
@@ -195,18 +201,18 @@ pub(crate) fn answer<M: PressureBoard>(
         machine.run(LOOK, stop).ok()?;
         promotion = machine.look_squares().1;
     }
-    let m = move_from_to(position, from, to, promotion)?;
+    let mut m = move_from_to(position, from, to, promotion)?;
     machine.press_square(to, FINGER, stop).ok()?;
     finish(machine, position, m, stop).ok()?;
     if m.is_promotion() {
-        machine.own_promotion(to, stop).ok()?;
-        if promotion.is_none() {
-            let asked = machine.promotion_after(to, stop).ok()?;
-            if asked.is_some() {
-                let m = move_from_to(position, from, to, asked)?;
-                return Some(Shown { m, at });
-            }
+        // The piece shown, else asked once the move is made (some machines tell it only
+        // then), else the queen the move was read as.
+        if promotion.is_none()
+            && let Some(asked) = machine.promotion_after(to, stop).ok()?
+        {
+            m = move_from_to(position, from, to, Some(asked))?;
         }
+        machine.own_promotion(to, m.promotion()?, stop).ok()?;
     }
     Some(Shown { m, at })
 }

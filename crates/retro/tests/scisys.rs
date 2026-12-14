@@ -195,3 +195,19 @@ fn the_machines_promotion_is_read() {
         assert_eq!(uci(m), last, "{model:?}");
     }
 }
+
+/// A check lights the king's square for two seconds, the board not read meanwhile: the
+/// player's move is made once it is dark (#141; the game of a probe at level 4, the machine
+/// Black).
+#[test]
+fn the_players_move_after_a_check_is_seen() {
+    let Some(set) = set_of(Model::SensorChess) else {
+        eprintln!("no ROM for SensorChess: skipped");
+        return;
+    };
+    let (_, moves) = game(&mut SciSys::new(Model::SensorChess, &set, "4"), false, 14);
+    assert_eq!(
+        moves.join(" "),
+        "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 f6e4 h2h3 d8h4 e1e2 e4g3"
+    );
+}

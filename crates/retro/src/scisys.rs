@@ -606,7 +606,23 @@ impl Hands for Machine {
                 Machine::press_square(self, m.to(), FINGER, stop).ok()?;
             }
         }
+        self.until_dark(stop).ok()?;
         Some(Shown { m, at })
+    }
+}
+
+impl Machine {
+    /// Lets the machine run until its board's LEDs are dark, five seconds at most: a check
+    /// lights the king's square for two seconds, and a square pressed meanwhile is lost.
+    fn until_dark(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.leds();
+        for _ in 0..20 {
+            self.run(LOOK, stop)?;
+            if self.leds().squares().is_empty() {
+                break;
+            }
+        }
+        Ok(())
     }
 }
 

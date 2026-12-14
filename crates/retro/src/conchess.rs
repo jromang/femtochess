@@ -529,7 +529,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, LOOK, PressureBoard};
+use crate::pressure::{self, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// Continue, if it waits after a time limit.
@@ -568,6 +568,18 @@ impl PressureBoard for Machine {
             _ => Key::Queen,
         };
         self.press(key, 0.5, stop)
+    }
+
+    /// Its own promotion's piece told on its key, which it waits for before it goes on
+    /// (Ronco's interface).
+    fn own_promotion(
+        &mut self,
+        _to: Square,
+        role: Role,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.run(PAUSE, stop)?;
+        self.press_promotion(role, stop)
     }
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {

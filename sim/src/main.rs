@@ -44,10 +44,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
-use femtochess_retro::fidelity::{Fidelity, Model as Excellence};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
-use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
-use femtochess_retro::novag::{Model as Novag, Novag as NovagMachine};
 use femtochess_ui_model::{
     self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES, View, VoiceGender,
     VoiceLanguage,
@@ -758,24 +755,10 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    Some(rom) if let Some(model) = femtochess_retro::arb::Model::of_set(name) => (
-                        Box::new(femtochess_retro::arb::Sargon::new(model, &rom, 0)),
-                        vintage,
-                    ),
-                    Some(rom) if let Some(model) = Novag::of_set(name) => {
-                        (Box::new(NovagMachine::new(model, &rom, 1)), vintage)
-                    }
-                    Some(rom) if let Some(model) = Excellence::of_set(name) => {
-                        (Box::new(Fidelity::new(model, &rom, 6)), vintage)
-                    }
-                    Some(rom) if let Some(model) = Lang::of_set(name) => {
-                        (Box::new(Mephisto68k::new(model, &rom, "1")), vintage)
-                    }
-                    Some(rom) => {
-                        let model = MEPHISTO
-                            .into_iter()
-                            .find(|m| m.rom().0 == name)
-                            .unwrap_or(Machine::Rebel5);
+                    // MM IV and MM V with their opening library modules if on the card.
+                    Some(rom)
+                        if let Some(model) = MEPHISTO.into_iter().find(|m| m.rom().0 == name) =>
+                    {
                         (
                             Box::new(with_module(
                                 Mephisto::new(model, &rom, MephistoLevel::default()),
@@ -783,6 +766,18 @@ impl Engines {
                                 &self.sd,
                             )),
                             vintage,
+                        )
+                    }
+                    Some(rom)
+                        if let Some(engine) = femtochess_retro::machines::engine(name, &rom) =>
+                    {
+                        (engine, vintage)
+                    }
+                    Some(_) => {
+                        eprintln!("{name}: no machine plays this set, Turochamp plays");
+                        (
+                            Box::new(femtochess_retro::turochamp::Turochamp::default()),
+                            "turochamp",
                         )
                     }
                     None => {
@@ -1626,4 +1621,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .spawn()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every program offered on a ROM is played by a machine of `femtochess_retro`.
+    #[test]
+    fn every_rom_program_is_played_by_a_machine() {
+        for set in rom_programs() {
+            assert!(femtochess_retro::machines::plays(set), "{set}");
+        }
+    }
 }

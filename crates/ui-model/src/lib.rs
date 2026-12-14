@@ -2590,6 +2590,19 @@ mod tests {
         assert_eq!(ui.preferences().vintage_level, 1);
     }
 
+    /// Every vintage program has its own name and, but Turochamp, its levels.
+    #[test]
+    fn every_vintage_program_has_a_name_and_levels() {
+        let turochamp = text::vintage("turochamp");
+        for program in &VINTAGE[1..] {
+            assert_ne!(text::vintage(program), turochamp, "{program} has no name");
+            assert!(
+                !vintage_levels(program).is_empty(),
+                "{program} has no levels"
+            );
+        }
+    }
+
     #[test]
     fn a_machine_without_its_rom_is_offered_greyed_and_cannot_start() {
         let mut s = Session::new(Settings::default());

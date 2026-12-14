@@ -152,16 +152,22 @@ impl Cpu {
     /// `OUT`, `OUTS 4` to `15`), after which the next instruction always runs first. Returns the
     /// clock cycles it took: the instruction's machine cycles, the fetch of the next opcode among
     /// them, and 24 more for an interrupt.
+    ///
+    /// The opcodes are matched by exact values, not ranges: values compile to one jump table,
+    /// ranges to chains of comparisons. Always inlined: in the machine's loop, the step saves and
+    /// restores no host registers.
+    #[inline(always)]
+    #[allow(clippy::manual_range_patterns)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.immediate(bus);
         let cycles = match op {
             // LR A,KU / KL / QU / QL
-            0x00..=0x03 => {
+            0x00 | 0x01 | 0x02 | 0x03 => {
                 self.a = self.scratchpad[usize::from(op) + K];
                 SHORT
             }
             // LR KU / KL / QU / QL,A
-            0x04..=0x07 => {
+            0x04 | 0x05 | 0x06 | 0x07 => {
                 self.scratchpad[usize::from(op & 3) + K] = self.a;
                 SHORT
             }
@@ -368,40 +374,46 @@ impl Cpu {
                 2 * SHORT
             }
             // DS r: the carry is set unless the register was 0.
-            0x30..=0x3e => {
+            0x30 | 0x31 | 0x32 | 0x33 | 0x34 | 0x35 | 0x36 | 0x37 | 0x38 | 0x39 | 0x3a | 0x3b
+            | 0x3c | 0x3d | 0x3e => {
                 let r = self.register(op);
                 self.scratchpad[r] = self.add(self.scratchpad[r], 0xff, 0);
                 LONG
             }
             // LR A,r
-            0x40..=0x4e => {
+            0x40 | 0x41 | 0x42 | 0x43 | 0x44 | 0x45 | 0x46 | 0x47 | 0x48 | 0x49 | 0x4a | 0x4b
+            | 0x4c | 0x4d | 0x4e => {
                 let r = self.register(op);
                 self.a = self.scratchpad[r];
                 SHORT
             }
             // LR r,A
-            0x50..=0x5e => {
+            0x50 | 0x51 | 0x52 | 0x53 | 0x54 | 0x55 | 0x56 | 0x57 | 0x58 | 0x59 | 0x5a | 0x5b
+            | 0x5c | 0x5d | 0x5e => {
                 let r = self.register(op);
                 self.scratchpad[r] = self.a;
                 SHORT
             }
             // LISU
-            0x60..=0x67 => {
+            0x60 | 0x61 | 0x62 | 0x63 | 0x64 | 0x65 | 0x66 | 0x67 => {
                 self.isar = (self.isar & 0x07) | (op & 0x07) << 3;
                 SHORT
             }
             // LISL
-            0x68..=0x6f => {
+            0x68 | 0x69 | 0x6a | 0x6b | 0x6c | 0x6d | 0x6e | 0x6f => {
                 self.isar = (self.isar & 0x38) | (op & 0x07);
                 SHORT
             }
             // LIS
-            0x70..=0x7f => {
+            0x70 | 0x71 | 0x72 | 0x73 | 0x74 | 0x75 | 0x76 | 0x77 | 0x78 | 0x79 | 0x7a | 0x7b
+            | 0x7c | 0x7d | 0x7e | 0x7f => {
                 self.a = op & 0x0f;
                 SHORT
             }
             // BT: branches if any of the tested flags (sign, carry, zero) is set.
-            0x80..=0x87 => SHORT + self.branch(bus, (self.w & op & 0x07) != 0) + SHORT,
+            0x80 | 0x81 | 0x82 | 0x83 | 0x84 | 0x85 | 0x86 | 0x87 => {
+                SHORT + self.branch(bus, (self.w & op & 0x07) != 0) + SHORT
+            }
             // AM
             0x88 => {
                 let value = self.load(bus);
@@ -446,7 +458,10 @@ impl Cpu {
             // BR7: branches unless the ISAR's lower 3 bits are all set.
             0x8f => self.branch(bus, self.isar & 0x07 != 0x07) + SHORT,
             // BF: branches if all the tested flags (sign, carry, zero, overflow) are clear.
-            0x90..=0x9f => SHORT + self.branch(bus, (self.w & op & 0x0f) == 0) + SHORT,
+            0x90 | 0x91 | 0x92 | 0x93 | 0x94 | 0x95 | 0x96 | 0x97 | 0x98 | 0x99 | 0x9a | 0x9b
+            | 0x9c | 0x9d | 0x9e | 0x9f => {
+                SHORT + self.branch(bus, (self.w & op & 0x0f) == 0) + SHORT
+            }
             // INS 0, 1
             0xa0 | 0xa1 => {
                 let value = bus.port_read(op & 0x0f);
@@ -454,7 +469,7 @@ impl Cpu {
                 2 * SHORT
             }
             // INS 4 to 15
-            0xa4..=0xaf => {
+            0xa4 | 0xa5 | 0xa6 | 0xa7 | 0xa8 | 0xa9 | 0xaa | 0xab | 0xac | 0xad | 0xae | 0xaf => {
                 let value = bus.port_read(op & 0x0f);
                 self.a = self.logic(value);
                 2 * LONG + SHORT
@@ -465,47 +480,41 @@ impl Cpu {
                 2 * SHORT
             }
             // OUTS 4 to 15
-            0xb4..=0xbf => {
+            0xb4 | 0xb5 | 0xb6 | 0xb7 | 0xb8 | 0xb9 | 0xba | 0xbb | 0xbc | 0xbd | 0xbe | 0xbf => {
                 bus.port_write(op & 0x0f, self.a);
                 return self.privileged(2 * LONG + SHORT);
             }
             // AS r
-            0xc0..=0xce => {
+            0xc0 | 0xc1 | 0xc2 | 0xc3 | 0xc4 | 0xc5 | 0xc6 | 0xc7 | 0xc8 | 0xc9 | 0xca | 0xcb
+            | 0xcc | 0xcd | 0xce => {
                 let r = self.register(op);
                 self.a = self.add(self.a, self.scratchpad[r], 0);
                 SHORT
             }
             // ASD r
-            0xd0..=0xde => {
+            0xd0 | 0xd1 | 0xd2 | 0xd3 | 0xd4 | 0xd5 | 0xd6 | 0xd7 | 0xd8 | 0xd9 | 0xda | 0xdb
+            | 0xdc | 0xdd | 0xde => {
                 let r = self.register(op);
                 self.a = self.add_decimal(self.a, self.scratchpad[r]);
                 2 * SHORT
             }
             // XS r
-            0xe0..=0xee => {
+            0xe0 | 0xe1 | 0xe2 | 0xe3 | 0xe4 | 0xe5 | 0xe6 | 0xe7 | 0xe8 | 0xe9 | 0xea | 0xeb
+            | 0xec | 0xed | 0xee => {
                 let r = self.register(op);
                 self.a = self.logic(self.a ^ self.scratchpad[r]);
                 SHORT
             }
             // NS r
-            0xf0..=0xfe => {
+            0xf0 | 0xf1 | 0xf2 | 0xf3 | 0xf4 | 0xf5 | 0xf6 | 0xf7 | 0xf8 | 0xf9 | 0xfa | 0xfb
+            | 0xfc | 0xfd | 0xfe => {
                 let r = self.register(op);
                 self.a = self.logic(self.a & self.scratchpad[r]);
                 SHORT
             }
             // Undefined: a no-operation (the 0x3F of the DS row takes DS's long cycle).
-            0x2d..=0x2f
-            | 0x3f
-            | 0x4f
-            | 0x5f
-            | 0xa2
-            | 0xa3
-            | 0xb2
-            | 0xb3
-            | 0xcf
-            | 0xdf
-            | 0xef
-            | 0xff => {
+            0x2d | 0x2e | 0x2f | 0x3f | 0x4f | 0x5f | 0xa2 | 0xa3 | 0xb2 | 0xb3 | 0xcf | 0xdf
+            | 0xef | 0xff => {
                 self.illegal = Some(self.pc0.wrapping_sub(1));
                 if op == 0x3f { LONG } else { SHORT }
             }
@@ -662,7 +671,7 @@ const COUNTS: [u8; 256] = {
 };
 
 /// The 3853's clock cycles per timer count.
-const PRESCALER: i64 = 31;
+const PRESCALER: i32 = 31;
 
 /// The timer and interrupt logic of an F8 support chip: an interrupt control port, a timer, the
 /// interrupt vector and an external interrupt input. Its four ports are [`read`](Timer::read)
@@ -685,8 +694,10 @@ pub struct Timer {
     external: bool,
     /// The timer counts.
     running: bool,
-    /// Clock cycles to the next time-out (3851, 3853) or count (3856, 38T56).
-    until: i64,
+    /// Clock cycles to the next time-out (3851, 3853) or count (3856, 38T56): at most 255
+    /// counts of the 3853's prescaler, a 32-bit count is cheaper than a 64-bit one on a 32-bit
+    /// host.
+    until: i32,
     /// Clock cycles per count of the 3856 and 38T56.
     prescaler: u32,
     /// The 3856's and 38T56's count.
@@ -767,14 +778,14 @@ impl Timer {
                 match self.chip {
                     Chip::F3853 | Chip::F3851 { .. } => {
                         self.running = value != 0xff;
-                        self.until = PRESCALER * i64::from(COUNTS[usize::from(value)]);
+                        self.until = PRESCALER * i32::from(COUNTS[usize::from(value)]);
                     }
                     Chip::F3856 { .. } | Chip::F38T56 { .. } => {
                         if let Chip::F38T56 { .. } = self.chip {
                             self.modulo = value;
                         }
                         self.count = value;
-                        self.until = i64::from(self.prescaler);
+                        self.until = self.prescaler as i32;
                     }
                 }
             }
@@ -818,16 +829,37 @@ impl Timer {
         // Started or stopped: the count goes on from where it was, a whole count away.
         if start != self.running {
             self.running = start;
-            self.until = i64::from(self.prescaler);
+            self.until = self.prescaler as i32;
         }
     }
 
     /// Lets `cycles` CPU clock cycles go by.
+    #[inline]
     pub fn clock(&mut self, cycles: u32) {
         if !self.running {
             return;
         }
-        self.until -= i64::from(cycles);
+        // Beyond the countdown's range, in slices.
+        let mut cycles = cycles;
+        while cycles > i32::MAX as u32 {
+            self.count_down(i32::MAX);
+            cycles -= i32::MAX as u32;
+        }
+        self.count_down(cycles as i32);
+    }
+
+    /// `cycles` (0 to `i32::MAX`) of a running timer; `until` is not negative between calls, so
+    /// that the difference does not overflow.
+    #[inline]
+    fn count_down(&mut self, cycles: i32) {
+        self.until -= cycles;
+        if self.until <= 0 {
+            self.time_out();
+        }
+    }
+
+    /// The counts and time-outs the countdown has reached.
+    fn time_out(&mut self) {
         while self.until <= 0 {
             match self.chip {
                 // A time-out, then again every 255 counts.
@@ -842,7 +874,7 @@ impl Timer {
                         self.count = self.modulo;
                         self.request |= self.timer_enabled;
                     }
-                    self.until += i64::from(self.prescaler);
+                    self.until += self.prescaler as i32;
                 }
             }
         }
@@ -2082,5 +2114,25 @@ mod tests {
         );
         // The main loop goes on.
         assert!((0x12..0x15).contains(&cpu.pc0) || (0x40..0x45).contains(&cpu.pc0));
+    }
+
+    #[test]
+    fn a_clock_beyond_the_countdown_range_is_exact() {
+        // The countdown is 32-bit: a longer clock is split, the counts are the same as in steps.
+        for chip in [Chip::F3853, Chip::F3856 { vector: 0 }] {
+            let mut once = Timer::new(chip);
+            once.write(2, 0x03);
+            once.write(3, 0x37);
+            let mut steps = once.clone();
+            once.clock(u32::MAX);
+            let mut left = u32::MAX;
+            while left > 0 {
+                let slice = left.min(999_983);
+                steps.clock(slice);
+                left -= slice;
+            }
+            assert_eq!(once, steps, "{chip:?}");
+            assert!(once.requesting());
+        }
     }
 }

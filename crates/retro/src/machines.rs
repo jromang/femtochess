@@ -35,6 +35,16 @@ pub fn plays(set: &str) -> bool {
         || sc12::Model::of_set(set).is_some()
         || elegance::Model::of_set(set).is_some()
         || chesster::Model::of_set(set).is_some()
+        || leonardo::Model::of_set(set).is_some()
+        || turbo16k::Model::of_set(set).is_some()
+        || companion2::Model::of_set(set).is_some()
+        || europa::Model::of_set(set).is_some()
+        || senterprise::Model::of_set(set).is_some()
+        || y301xl::Model::of_set(set).is_some()
+        || primo::Model::of_set(set).is_some()
+        || vip::Model::of_set(set).is_some()
+        || novag6301::Model::of_set(set).is_some()
+        || triomphe::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -144,6 +154,36 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = chesster::Model::of_set(set) {
         return Some(Box::new(chesster::Chesster::new(model, rom, "")));
+    }
+    if let Some(model) = leonardo::Model::of_set(set) {
+        return Some(Box::new(leonardo::Leonardo::new(model, rom, "")));
+    }
+    if let Some(model) = turbo16k::Model::of_set(set) {
+        return Some(Box::new(turbo16k::Turbo16k::new(model, rom, "")));
+    }
+    if let Some(model) = companion2::Model::of_set(set) {
+        return Some(Box::new(companion2::Companion2::new(model, rom, "")));
+    }
+    if let Some(model) = europa::Model::of_set(set) {
+        return Some(Box::new(europa::Morsch::new(model, rom, "")));
+    }
+    if let Some(model) = senterprise::Model::of_set(set) {
+        return Some(Box::new(senterprise::SuperEnterprise::new(model, rom, "")));
+    }
+    if let Some(model) = y301xl::Model::of_set(set) {
+        return Some(Box::new(y301xl::Yeno301::new(model, rom, "")));
+    }
+    if let Some(model) = primo::Model::of_set(set) {
+        return Some(Box::new(primo::Primo::new(model, rom, "")));
+    }
+    if let Some(model) = vip::Model::of_set(set) {
+        return Some(Box::new(vip::Vip::new(model, rom, "")));
+    }
+    if let Some(model) = novag6301::Model::of_set(set) {
+        return Some(Box::new(novag6301::Novag6301::new(model, rom, "")));
+    }
+    if let Some(model) = triomphe::Model::of_set(set) {
+        return Some(Box::new(triomphe::Triomphe::new(model, rom, "")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

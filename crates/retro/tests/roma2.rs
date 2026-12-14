@@ -186,35 +186,6 @@ fn the_machines_promotion_is_read() {
     assert_eq!(uci(last), "b7a8q");
 }
 
-/// Plays White's moves `white` (UCI) against the machine as Black, as long as they are legal;
-/// the moves of the game.
-fn against(machine: &mut Roma2, white: &str) -> Vec<String> {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for w in white.split_whitespace() {
-        let Some(m) = UciMove::from_ascii(w.as_bytes())
-            .ok()
-            .and_then(|u| u.to_move(&position).ok())
-        else {
-            break;
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-        if position.is_game_over() {
-            break;
-        }
-        let m = machine
-            .find(&position, &history, &NEVER)
-            .expect("the machine's move");
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    moves
-}
-
 /// The machine's speed while it thinks, over its first moves as Black at its second level:
 /// machine seconds and instructions per second of this computer.
 #[test]
@@ -251,102 +222,6 @@ fn speed() {
             "{model:?}: {:.1}× real time, {:.1} M instructions/s ({machine:.0} s of the machine)",
             machine / host,
             instructions as f64 / host / 1e6
-        );
-    }
-}
-
-/// Plays games against the machine until it promotes, the player's move the first legal one
-/// in UCI order shifted by the ply and `$SHIFT`; prints the game.
-#[test]
-#[ignore = "exploration: MODEL, SHIFT"]
-fn hunt_promotion() {
-    let model =
-        Model::of_set(&std::env::var("MODEL").unwrap_or_else(|_| "roma2".into())).expect("a model");
-    let set = set_of(model).expect("its ROM");
-    let shift: usize = std::env::var("SHIFT").map_or(0, |s| s.parse().expect("a shift"));
-    let script = std::env::var("SCRIPT").unwrap_or_default();
-    let mut script = script.split_whitespace();
-    for white in [true, false] {
-        let mut machine = Roma2::new(model, &set, levels(model)[0]);
-        let mut position = Chess::default();
-        let mut history = vec![position.clone()];
-        let mut moves = Vec::new();
-        for ply in 0..200 {
-            if position.is_game_over() {
-                break;
-            }
-            let m = if (position.turn() == Color::White) == white {
-                machine.find(&position, &history, &NEVER).expect("a move")
-            } else {
-                script
-                    .next()
-                    .and_then(|s| UciMove::from_ascii(s.as_bytes()).ok())
-                    .and_then(|u| u.to_move(&position).ok())
-                    .unwrap_or_else(|| player_move(&position, ply + shift))
-            };
-            moves.push(uci(m));
-            position.play_unchecked(m);
-            history.push(position.clone());
-            if m.is_promotion() && (ply % 2 == 0) == white {
-                break;
-            }
-        }
-        eprintln!("white {white}: {}", moves.join(" "));
-    }
-}
-
-#[test]
-#[ignore = "exploration: MODEL, LEVEL, WHITE (the player's moves)"]
-fn explore_against() {
-    let model =
-        Model::of_set(&std::env::var("MODEL").unwrap_or_else(|_| "roma2".into())).expect("a model");
-    let set = set_of(model).expect("its ROM");
-    let level = std::env::var("LEVEL").unwrap_or_else(|_| levels(model)[0].into());
-    let white = std::env::var("WHITE").unwrap_or_default();
-    let moves = against(&mut Roma2::new(model, &set, &level), &white);
-    eprintln!("{}", moves.join(" "));
-}
-
-#[test]
-#[ignore = "exploration: MODEL, KEYS (LEV ENT CL INFO 0-9, -e2 lifts, +e4 puts, W2 waits)"]
-fn explore() {
-    use femtochess_retro::mephisto::Key;
-    let model =
-        Model::of_set(&std::env::var("MODEL").unwrap_or_else(|_| "roma2".into())).expect("a model");
-    let set = set_of(model).expect("its ROM");
-    let mut m = Machine::new(model, &model.image(&set));
-    m.run(1.0, &NEVER).expect("runs");
-    eprintln!("{:6.2} {}", m.seconds(), m.display_text());
-    for k in std::env::var("KEYS").unwrap_or_default().split_whitespace() {
-        if let Some(seconds) = k.strip_prefix('W') {
-            for _ in 0..seconds.parse::<u32>().expect("seconds") * 4 {
-                m.run(0.25, &NEVER).expect("runs");
-                let lit: Vec<String> = m.take_lit().into_iter().map(|s| s.to_string()).collect();
-                eprintln!("{:6.2} {} {}", m.seconds(), m.display_text(), lit.join(","));
-            }
-            continue;
-        }
-        if let Some(square) = k.strip_prefix(['-', '+']) {
-            let square: shakmaty::Square = square.parse().expect("a square");
-            m.set_square(square, k.starts_with('+'), 0.6, &NEVER)
-                .expect("runs");
-        } else {
-            let key = match k {
-                "LEV" => Key::Lev,
-                "ENT" => Key::Ent,
-                "CL" => Key::Cl,
-                "INFO" => Key::Info,
-                "POS" => Key::Pos,
-                "MEM" => Key::Mem,
-                d => Key::digit(d.parse().expect("a digit")),
-            };
-            m.press(key, 0.5, &NEVER).expect("runs");
-        }
-        eprintln!(
-            "{k:5} {:6.2} {} {:?}",
-            m.seconds(),
-            m.display_text(),
-            m.display()
         );
     }
 }

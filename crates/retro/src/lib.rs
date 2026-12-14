@@ -5,6 +5,11 @@
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
 //!   user's ROMs.
+//! - [`modular`]: Richard Lang's programs for the Mephisto 16 and 32 bit modules, the Genius,
+//!   the tournament machines on a 68030 and the Berlins (1989–1996), from the user's ROMs.
+//! - [`roma2`]: Lang's Roma program on the Mephisto Roma II and Montreal, from the user's ROMs.
+//! - [`mondial68k`]: Lang's Dallas program on the Mephisto Mondial 68000XL, from the user's
+//!   ROMs.
 
 pub mod arb;
 pub mod cpu;

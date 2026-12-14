@@ -2,7 +2,7 @@
 //! `$FEMTOCHESS_ROMS`, else the simulator's card (`~/.local/share/femtochess/sd/engines/retro`).
 //! Without them the tests say so and pass.
 
-use femtochess_retro::mondial68k::{self, Machine, Mondial68k};
+use femtochess_retro::mondial68k::{Machine, Model, Mondial68k};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
@@ -15,8 +15,9 @@ fn set() -> Option<Vec<u8>> {
                 std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
             })
         })?;
-    let zip = std::fs::read(dir.join("mondl68k.zip")).ok()?;
-    rom::load_set(&zip, "mondl68k")
+    let set = Model::Mondl68k.set();
+    let zip = std::fs::read(dir.join(format!("{set}.zip"))).ok()?;
+    rom::load_set(&zip, set)
 }
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first, as
@@ -77,9 +78,17 @@ fn the_machine_plays_games() {
         return;
     };
     let start = std::time::Instant::now();
-    let (_, moves) = game(&mut Mondial68k::new(&set, LEVELS[0]), false, 12);
+    let (_, moves) = game(
+        &mut Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]),
+        false,
+        12,
+    );
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(&mut Mondial68k::new(&set, LEVELS[0]), true, 8);
+    let (_, moves) = game(
+        &mut Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]),
+        true,
+        8,
+    );
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -92,7 +101,7 @@ fn every_level_is_taken() {
         eprintln!("no ROM for the Mondial 68000XL: skipped");
         return;
     };
-    let fresh = Machine::new(&mondial68k::image(&set));
+    let fresh = Machine::new(Model::Mondl68k, &Model::Mondl68k.image(&set));
     for level in LEVELS {
         let mut m = fresh.clone();
         m.run(2.0, &NEVER).expect("runs");
@@ -113,7 +122,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         eprintln!("no ROM for the Mondial 68000XL: skipped");
         return;
     };
-    let mut machine = Mondial68k::new(&set, "1");
+    let mut machine = Mondial68k::new(Model::Mondl68k, &set, "1");
     let (history, _) = game(&mut machine, false, 10);
     let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
     let mut position = back.last().expect("a position").clone();
@@ -140,7 +149,7 @@ fn the_machines_promotion_is_read() {
     };
     let game = "d2d4 d7d5 g1f3 c7c6 c2c4 g8f6 d1b3 e7e6 g2g3 d8d6 b1c3 e8d8 f3e5 b7b6 e5f7 d8e8 \
                 f7d6 e8d8 d6f7 d8e8 f7h8 f8c5 d4c5 e8f8 c5b6 a7a5 b6b7 f6g8 b3a3 f8e8";
-    let mut machine = Mondial68k::new(&set, LEVELS[0]);
+    let mut machine = Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     for (ply, expected) in game.split_whitespace().enumerate() {
@@ -175,7 +184,7 @@ fn speed() {
         eprintln!("no ROM for the Mondial 68000XL: skipped");
         return;
     };
-    let mut m = Machine::new(&mondial68k::image(&set));
+    let mut m = Machine::new(Model::Mondl68k, &Model::Mondl68k.image(&set));
     m.run(2.0, &NEVER).expect("runs");
     m.set_level(LEVELS[1], &NEVER).expect("runs");
     let mut position = Chess::default();

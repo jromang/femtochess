@@ -73,3 +73,13 @@ opt-level = 3
 
 [profile.dev.package.femtochess-retro]
 opt-level = 3
+
+# The bridge as it is handed out: small rather than fast (it only passes lines on).
+# cargo build --profile bridge -p femtochess-bridge
+[profile.bridge]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

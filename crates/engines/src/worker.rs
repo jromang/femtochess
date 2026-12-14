@@ -1,6 +1,6 @@
 //! Runs an engine on its own thread (on the board: the second core).
 
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -149,13 +149,30 @@ impl Drop for EngineWorker {
     }
 }
 
+/// Answers the requests until the worker is dropped; between two, the engine works in the
+/// background as long as it wants to ([`Engine::idle`]).
 fn serve(
     engine: &mut dyn Engine,
     inbox: &Receiver<Request>,
     replies: &Sender<Reply>,
     min_time: Duration,
 ) {
-    while let Ok(request) = inbox.recv() {
+    let mut idle = engine.idle();
+    loop {
+        let request = match idle {
+            None => inbox.recv().ok(),
+            Some(wait) => match inbox.recv_timeout(wait) {
+                Ok(request) => Some(request),
+                Err(RecvTimeoutError::Timeout) => {
+                    idle = engine.idle();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => None,
+            },
+        };
+        let Some(request) = request else {
+            return;
+        };
         match request {
             Request::NewGame => engine.new_game(),
             Request::Analyze(search, lines, infos) => {
@@ -185,19 +202,20 @@ fn serve(
                 while started.elapsed() < min_time && !limits.stop.is_stopped() {
                     thread::sleep(Duration::from_millis(10));
                 }
-                if limits.stop.is_stopped() {
-                    continue;
-                }
-                if replies.send(Reply { id, result }).is_err() {
+                if !limits.stop.is_stopped() && replies.send(Reply { id, result }).is_err() {
                     return;
                 }
             }
         }
+        idle = engine.idle();
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
     use super::*;
     use crate::provisional::Provisional;
 
@@ -215,5 +233,79 @@ mod tests {
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
         assert_eq!(reply.id, 42);
         assert!(reply.result.is_some());
+    }
+
+    /// An engine with work of its own between two requests (a vintage machine switched on):
+    /// it counts the moments it is given, and tells when it is dropped.
+    struct Busy {
+        engine: Provisional,
+        idled: Arc<AtomicUsize>,
+        dropped: Arc<AtomicBool>,
+    }
+
+    impl Engine for Busy {
+        fn name(&self) -> &str {
+            "busy"
+        }
+
+        fn idle(&mut self) -> Option<Duration> {
+            self.idled.fetch_add(1, Ordering::Relaxed);
+            Some(Duration::from_millis(1))
+        }
+
+        fn go(
+            &mut self,
+            position: &Chess,
+            history: &[Chess],
+            limits: &Limits,
+        ) -> Option<SearchResult> {
+            self.engine.go(position, history, limits)
+        }
+    }
+
+    impl Drop for Busy {
+        fn drop(&mut self) {
+            self.dropped.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Waits up to five seconds for `done`.
+    fn soon(done: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            if done() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        false
+    }
+
+    #[test]
+    fn the_engine_works_between_requests_until_the_worker_is_dropped() {
+        let (tx, rx) = mpsc::channel();
+        let idled = Arc::new(AtomicUsize::new(0));
+        let dropped = Arc::new(AtomicBool::new(false));
+        let busy = Busy {
+            engine: Provisional::new(3),
+            idled: idled.clone(),
+            dropped: dropped.clone(),
+        };
+        let mut worker = EngineWorker::spawn(Box::new(busy), tx, Duration::ZERO).expect("thread");
+        assert!(soon(|| idled.load(Ordering::Relaxed) > 10));
+        // A request still answered at once, and the engine back to its own work after it.
+        worker.search(
+            7,
+            Chess::default(),
+            vec![Chess::default()],
+            Limits::default(),
+        );
+        let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
+        assert_eq!(reply.id, 7);
+        let before = idled.load(Ordering::Relaxed);
+        assert!(soon(|| idled.load(Ordering::Relaxed) > before + 10));
+        // The worker dropped: its thread ends, and the engine with it.
+        drop(worker);
+        assert!(soon(|| dropped.load(Ordering::Relaxed)));
     }
 }

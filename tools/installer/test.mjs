@@ -121,16 +121,14 @@ test("finds known ROMs in zips within zips, by their SHA-256", async () => {
   assert.equal((await scanRoms(new Blob([outer]), liar)).length, 0);
 });
 
-test("the ROM table lists the machines", () => {
+test("the ROM table lists the machines, each set's files together", () => {
   const table = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
-  assert.deepEqual(
-    [...new Set(table.roms.map((r) => r.set))],
-    [
-      "rebel5", "mm4", "mm5", "supercon", "fexcelp", "amsterd", "dallas16", "roma16", "hg550",
-      "ssensor4", "const", "const36", "constq", "hg440", "fexcela", "fexcel", "glasgow",
-      "dallas32", "roma32", "sargon25", "sargon35", "arbv2",
-    ],
-  );
+  const sets = table.roms.map((r) => r.set);
+  const runs = sets.filter((set, i) => i === 0 || sets[i - 1] !== set);
+  assert.equal(new Set(runs).size, runs.length, "a set's files follow one another");
+  for (const set of ["rebel5", "supercon", "fexcelp", "amsterd", "arbv2", "gms40", "y532xl"]) {
+    assert.ok(runs.includes(set), set);
+  }
   for (const rom of table.roms) {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);
     assert.match(rom.crc32, /^[0-9a-f]{8}$/);

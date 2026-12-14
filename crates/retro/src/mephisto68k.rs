@@ -36,10 +36,16 @@ const EXTERNAL_WAIT: u64 = 240;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Glasgow,
+    /// Lang's programs on the Glasgow's board.
+    AmsterdamG,
+    DallasG,
+    RomaG,
     Amsterdam,
     Dallas,
     Roma,
     Dallas32,
+    /// Another dump of the Dallas 68020's ROM.
+    Dallas32b,
     Roma32,
 }
 
@@ -54,12 +60,16 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
+    pub const ALL: [Model; 10] = [
         Model::Glasgow,
+        Model::AmsterdamG,
+        Model::DallasG,
+        Model::RomaG,
         Model::Amsterdam,
         Model::Dallas,
         Model::Roma,
         Model::Dallas32,
+        Model::Dallas32b,
         Model::Roma32,
     ];
 
@@ -67,6 +77,10 @@ impl Model {
     pub fn set(self) -> &'static str {
         match self {
             Model::Glasgow => "glasgow",
+            Model::AmsterdamG => "amsterdg",
+            Model::DallasG => "dallas16g",
+            Model::RomaG => "roma16g",
+            Model::Dallas32b => "dallas32a",
             Model::Amsterdam => "amsterd",
             Model::Dallas => "dallas16",
             Model::Roma => "roma16",
@@ -79,6 +93,10 @@ impl Model {
     pub fn name(self) -> &'static str {
         match self {
             Model::Glasgow => "Glasgow 1984",
+            Model::AmsterdamG => "Amsterdam (Glasgow) 1985",
+            Model::DallasG => "Dallas (Glasgow) 1986",
+            Model::RomaG => "Roma (Glasgow) 1987",
+            Model::Dallas32b => "Dallas 68020 (2) 1986",
             Model::Amsterdam => "Amsterdam 1985",
             Model::Dallas => "Dallas 1986",
             Model::Roma => "Roma 1987",
@@ -93,8 +111,8 @@ impl Model {
 
     fn board(self) -> Board {
         match self {
-            Model::Glasgow => Board::Glasgow,
-            Model::Dallas32 | Model::Roma32 => Board::M68020,
+            Model::Glasgow | Model::AmsterdamG | Model::DallasG | Model::RomaG => Board::Glasgow,
+            Model::Dallas32 | Model::Dallas32b | Model::Roma32 => Board::M68020,
             _ => Board::Amsterdam,
         }
     }
@@ -552,7 +570,7 @@ impl Model {
     /// The level the machine starts at, as typed after LEV.
     fn first_level(self) -> &'static str {
         match self {
-            Model::Roma | Model::Roma32 => "02",
+            Model::Roma | Model::Roma32 | Model::RomaG => "02",
             _ => "2",
         }
     }
@@ -617,7 +635,7 @@ impl SensorBoard for Machine {
     /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
     /// twice on the Glasgow.
     fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some(if self.model == Model::Glasgow {
+        Some(if self.model.board() == Board::Glasgow {
             (&[Key::Info, Key::Info, Key::A1], Key::White, Key::Cl)
         } else {
             (&[Key::Info, Key::A1], Key::White, Key::Cl)
@@ -665,8 +683,13 @@ impl Hands for Machine {
         self.press(Key::Ent, FINGER, stop)
     }
 
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        sensors::answer(self, position, stop)
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        sensors::answer(self, position, longest, stop)
     }
 }
 
@@ -710,9 +733,26 @@ impl Mephisto68k {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -741,7 +781,8 @@ impl Engine for Mephisto68k {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

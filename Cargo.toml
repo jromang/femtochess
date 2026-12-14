@@ -67,7 +67,7 @@ opt-level = 3
 [profile.dev.package.opus-pure]
 opt-level = 3
 
-# The emulated 6502 runs millions of instructions a move.
+# cpu::m65's differential test runs the mos6502 crate's 6502 for millions of steps.
 [profile.dev.package.mos6502]
 opt-level = 3
 

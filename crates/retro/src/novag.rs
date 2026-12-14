@@ -1,8 +1,8 @@
 //! Novag's chess computers by David Kittinger on a 6502: Super Sensor IV (1981), Constellation
-//! (1983), Constellation 3.6 MHz (1984), Constellation Quattro (1986) and Super Constellation
-//! (1984). The hardware follows MAME's driver (`src/mame/novag/const.cpp`, BSD-3-Clause,
-//! copyright hap, thanks to Berger); the models differ in their CPU, clock, memory and IRQ
-//! ([`Model`]):
+//! (1983), Constellation 3.6 MHz (1984, and 1986 with the Quattro's program), Constellation
+//! Quattro (1986) and Super Constellation (1984). The hardware follows MAME's driver
+//! (`src/mame/novag/const.cpp`, BSD-3-Clause, copyright hap, thanks to Berger); the models
+//! differ in their CPU, clock, memory and IRQ ([`Model`]):
 //!
 //! - a 6502 (NMOS, or a CMOS 65C02 for the later ones), the program's ROM at the top of memory;
 //! - an IRQ every 0x2000 cycles (about 244 to 488 times a second), held a few µs;
@@ -18,9 +18,8 @@
 
 use std::sync::Arc;
 
-use mos6502::cpu::CPU;
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, G65sc02, M6502, R65c02};
+use crate::m6502::{self, Bus, Pins};
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -34,6 +33,8 @@ pub enum Model {
     SuperSensor4,
     Constellation,
     Constellation36,
+    /// The Constellation 3.6 MHz of 1986: the Quattro's program on an R65C02 at 3.6 MHz.
+    Constellation36a,
     Quattro,
     SuperConstellation,
 }
@@ -51,10 +52,11 @@ enum Chip {
 
 impl Model {
     /// Every model, as offered.
-    pub const ALL: [Model; 5] = [
+    pub const ALL: [Model; 6] = [
         Model::SuperSensor4,
         Model::Constellation,
         Model::Constellation36,
+        Model::Constellation36a,
         Model::Quattro,
         Model::SuperConstellation,
     ];
@@ -65,6 +67,7 @@ impl Model {
             Model::SuperSensor4 => "ssensor4",
             Model::Constellation => "const",
             Model::Constellation36 => "const36",
+            Model::Constellation36a => "const36a",
             Model::Quattro => "constq",
             Model::SuperConstellation => "supercon",
         }
@@ -76,6 +79,7 @@ impl Model {
             Model::SuperSensor4 => "Super Sensor IV 1981",
             Model::Constellation => "Constellation 1983",
             Model::Constellation36 => "Constellation 3.6 1984",
+            Model::Constellation36a => "Constellation 3.6 1986",
             Model::Quattro => "Constellation Quattro 1986",
             Model::SuperConstellation => "Super Constellation 1984",
         }
@@ -89,7 +93,7 @@ impl Model {
     fn chip(self) -> Chip {
         match self {
             Model::Constellation36 => Chip::Cmos,
-            Model::Quattro => Chip::Rockwell,
+            Model::Constellation36a | Model::Quattro => Chip::Rockwell,
             _ => Chip::Nmos,
         }
     }
@@ -98,7 +102,7 @@ impl Model {
     pub fn clock(self) -> u64 {
         match self {
             Model::SuperSensor4 | Model::Constellation => 2_000_000,
-            Model::Constellation36 => 3_600_000,
+            Model::Constellation36 | Model::Constellation36a => 3_600_000,
             Model::Quattro | Model::SuperConstellation => 4_000_000,
         }
     }
@@ -144,7 +148,7 @@ impl Model {
         match self {
             Model::SuperSensor4 => 0xe000,
             Model::Constellation => 0xa000,
-            Model::Constellation36 | Model::Quattro => 0xc000,
+            Model::Constellation36 | Model::Constellation36a | Model::Quattro => 0xc000,
             Model::SuperConstellation => 0x2000,
         }
     }
@@ -168,10 +172,11 @@ impl Model {
         image
     }
 
-    /// The level New Game leaves it at (Ronco's interfaces).
+    /// The level New Game leaves it at (Ronco's interfaces; the Quattro's program, measured:
+    /// its first Set Level shows one rank LED).
     fn first_level(self) -> u8 {
         match self {
-            Model::SuperSensor4 => 1,
+            Model::SuperSensor4 | Model::Quattro | Model::Constellation36a => 1,
             _ => 2,
         }
     }
@@ -214,7 +219,7 @@ pub enum Key {
 }
 
 impl Key {
-    fn port_bit(self) -> (usize, u8) {
+    pub(crate) fn port_bit(self) -> (usize, u8) {
         match self {
             Key::NewGame => (0, 1),
             Key::King => (0, 2),
@@ -306,7 +311,7 @@ impl Io {
 }
 
 impl Bus for Io {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         let a = usize::from(address);
         if a < self.ram.len() {
             self.ram[a]
@@ -321,7 +326,7 @@ impl Bus for Io {
         }
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         let a = usize::from(address);
         if a < self.ram.len() {
             self.ram[a] = value;
@@ -333,12 +338,10 @@ impl Bus for Io {
             self.control = value;
         }
     }
+}
 
-    fn nmi_pending(&mut self) -> bool {
-        false
-    }
-
-    fn irq_pending(&mut self) -> bool {
+impl Pins for Io {
+    fn irq(&mut self) -> bool {
         self.irq
     }
 }
@@ -393,34 +396,46 @@ impl Leds {
 }
 
 /// The CPU, of the model's kind.
-#[derive(Clone)]
-enum Core {
-    Nmos(CPU<Io, Nmos6502>),
-    Cmos(CPU<Io, Mos65C02<false, false>>),
-    Rockwell(CPU<Io, Mos65C02<true, false>>),
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Cmos(Cpu<G65sc02>),
+    Rockwell(Cpu<R65c02>),
 }
 
 macro_rules! with_cpu {
-    ($core:expr, $cpu:ident => $body:expr) => {
-        match $core {
-            Core::Nmos($cpu) => $body,
-            Core::Cmos($cpu) => $body,
-            Core::Rockwell($cpu) => $body,
+    ($kind:expr, $cpu:ident => $body:expr) => {
+        match $kind {
+            Kind::Nmos($cpu) => $body,
+            Kind::Cmos($cpu) => $body,
+            Kind::Rockwell($cpu) => $body,
         }
     };
 }
 
+/// The CPU and its bus.
+#[derive(Clone)]
+struct Core {
+    cpu: Kind,
+    io: Io,
+}
+
 impl Core {
     fn io(&mut self) -> &mut Io {
-        with_cpu!(self, cpu => &mut cpu.memory)
+        &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(self, cpu => cpu.cycles)
+        with_cpu!(&self.cpu, cpu => cpu.cycles())
     }
 
+    /// One instruction; `false` if the CPU stopped for good.
     fn step(&mut self) -> bool {
-        with_cpu!(self, cpu => cpu.single_step())
+        let io = &mut self.io;
+        with_cpu!(&mut self.cpu, cpu => {
+            m6502::step(cpu, io);
+            !m6502::halted(cpu)
+        })
     }
 }
 
@@ -464,12 +479,16 @@ impl Machine {
             since: 0,
             on: [0; 24],
         };
-        let mut cpu = match model.chip() {
-            Chip::Nmos => Core::Nmos(CPU::new(io, Nmos6502)),
-            Chip::Cmos => Core::Cmos(CPU::new(io, Mos65C02::<false, false>)),
-            Chip::Rockwell => Core::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
+        let mut cpu = Core {
+            cpu: match model.chip() {
+                Chip::Nmos => Kind::Nmos(Cpu::new()),
+                Chip::Cmos => Kind::Cmos(Cpu::new()),
+                Chip::Rockwell => Kind::Rockwell(Cpu::new()),
+            },
+            io,
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        let io = &mut cpu.io;
+        with_cpu!(&mut cpu.cpu, c => c.reset(io));
         Machine {
             model,
             cpu,
@@ -561,7 +580,7 @@ use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.
-    fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if level == self.model.first_level() {
             return Ok(());
         }
@@ -646,8 +665,13 @@ impl Hands for Machine {
         self.press(Key::Go, FINGER, stop)
     }
 
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        pressure::answer(self, position, stop)
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
+        pressure::answer(self, position, longest, stop)
     }
 }
 
@@ -690,9 +714,26 @@ impl Novag {
         history: &[Chess],
         stop: &dyn Fn() -> bool,
     ) -> Option<Move> {
+        self.find_within(position, history, crate::follow::LONGEST, stop)
+    }
+
+    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
+    /// time.
+    pub fn find_within(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Move> {
         let (fresh, level) = (&self.fresh, self.level);
-        self.follower
-            .find(|| switched_on(fresh, level, stop), position, history, stop)
+        self.follower.find(
+            || switched_on(fresh, level, stop),
+            position,
+            history,
+            longest,
+            stop,
+        )
     }
 }
 
@@ -720,7 +761,8 @@ impl Engine for Novag {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find(position, history, &stop)?;
+        let longest = crate::follow::longest(limits, position);
+        let best = self.find_within(position, history, longest, &stop)?;
         Some(SearchResult {
             best,
             ponder: None,

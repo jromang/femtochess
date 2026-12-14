@@ -21,6 +21,8 @@
 //! - [`roma2`]: Lang's Roma program on the Mephisto Roma II and Montreal, from the user's ROMs.
 //! - [`mondial68k`]: Lang's Dallas program on the Mephisto Mondial 68000XL, from the user's
 //!   ROMs.
+//! - [`im01`]: Svetlana's Elektronika IM-01, IM-01T and IM-05 (1986–1993), Soviet machines on
+//!   a PDP-11 chip, from the user's ROMs.
 
 pub mod arb;
 pub mod cexpert;
@@ -30,6 +32,7 @@ pub mod dominator;
 pub mod fidelity;
 pub mod follow;
 mod hd44780;
+pub mod im01;
 pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;

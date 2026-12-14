@@ -22,6 +22,7 @@ femtochess-gaia = { path = "crates/gaia" }
 femtochess-lichess = { path = "crates/lichess" }
 femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
+femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-retro = { path = "crates/retro" }
 femtochess-tablebase = { path = "crates/tablebase" }

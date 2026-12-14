@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 femtochess-core.workspace = true
+femtochess-engines.workspace = true
 femtochess-lichess.workspace = true
 femtochess-platform.workspace = true
 femtochess-wifi.workspace = true

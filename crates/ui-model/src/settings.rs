@@ -225,6 +225,11 @@ pub(crate) fn list_view(
                 value: lichess,
                 command: Command::OpenLichessAccount,
             },
+            SettingsRow {
+                label: text::MODE.to_string(),
+                value: text::mode_name(prefs.mode).to_string(),
+                command: Command::NextMode,
+            },
         ],
     }
 }

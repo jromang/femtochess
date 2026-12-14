@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use shakmaty::Chess;
 
-use crate::{Engine, Limits, SearchResult, StopFlag};
+use crate::{Analysis, Engine, Limits, SearchResult, StopFlag};
 
 /// A finished search.
 #[derive(Clone, Debug)]
@@ -17,8 +17,17 @@ pub struct Reply {
     pub result: Option<SearchResult>,
 }
 
+/// An analysis's news.
+#[derive(Clone, Debug)]
+pub struct Info {
+    /// The id given to [`EngineWorker::analyze`].
+    pub id: u64,
+    pub analysis: Analysis,
+}
+
 enum Request {
     Search(Box<Search>),
+    Analyze(Box<Search>, usize, Sender<Info>),
     NewGame,
     SetOption { name: String, value: String },
 }
@@ -99,6 +108,34 @@ impl EngineWorker {
         });
     }
 
+    /// Analyses `position` (until stopped, with infinite `limits`), its `lines` best lines:
+    /// the news go to `infos`, no reply comes. Cancels the previous search or analysis.
+    pub fn analyze(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: Limits,
+        lines: usize,
+        infos: Sender<Info>,
+    ) {
+        self.cancel();
+        let limits = Limits {
+            stop: StopFlag::default(),
+            ..limits
+        };
+        self.current = Some(limits.stop.clone());
+        let search = Search {
+            id,
+            position,
+            history,
+            limits,
+        };
+        let _ = self
+            .requests
+            .send(Request::Analyze(Box::new(search), lines.max(1), infos));
+    }
+
     /// Tells the engine a new game starts.
     pub fn new_game(&mut self) {
         self.cancel();
@@ -121,6 +158,20 @@ fn serve(
     while let Ok(request) = inbox.recv() {
         match request {
             Request::NewGame => engine.new_game(),
+            Request::Analyze(search, lines, infos) => {
+                let Search {
+                    id,
+                    position,
+                    history,
+                    limits,
+                } = *search;
+                let mut report = |analysis: Analysis| {
+                    if !limits.stop.is_stopped() {
+                        let _ = infos.send(Info { id, analysis });
+                    }
+                };
+                engine.analyze(&position, &history, &limits, lines, &mut report);
+            }
             Request::SetOption { name, value } => engine.set_option(&name, &value),
             Request::Search(search) => {
                 let Search {

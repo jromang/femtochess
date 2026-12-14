@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -15,7 +15,7 @@ export component DeviceWindow inherits Window {
     default-font-family: Theme.sans;
 
     // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
-    // 4 new game, 5 position setup, 6 phone app.
+    // 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis.
     in property <int> screen;
     in property <string> link-status;
 
@@ -154,6 +154,15 @@ export component DeviceWindow inherits Window {
     in property <string> ph-to;
     in property <string> ph-hint;
 
+    // Gaia's analysis (mockup "Analysis").
+    in property <string> an-eval;
+    in property <string> an-engine;
+    in property <string> an-to-move;
+    // White's share of the evaluation bar, 0 to 1.
+    in property <float> an-white-share: 0.5;
+    in property <[AnalysisLineData]> an-lines;
+    in property <[string]> an-actions;
+
     in property <[SquareData]> board;
     in property <bool> has-arrow;
     in property <string> arrow;
@@ -204,6 +213,7 @@ export component DeviceWindow inherits Window {
     callback books-page(int);
     callback wifi-action(int);
     callback pick-book(int);
+    callback analysis-action(int);
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -1945,6 +1955,108 @@ export component DeviceWindow inherits Window {
                 text: action;
                 clicked => {
                     root.wifi-action(i);
+                }
+            }
+        }
+    }
+
+    if root.screen == 17: VerticalLayout {
+        // The evaluation, the engine and its depth, the side to move.
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                text: root.an-eval;
+                font-family: Theme.mono;
+                font-size: 64px;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.an-engine;
+                    font-size: 24px;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                }
+                Text {
+                    text: root.an-to-move;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+        // The evaluation bar: White's share from the left, a mark at the middle.
+        HorizontalLayout {
+            height: 22px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 8px;
+            Rectangle {
+                border-radius: 4px;
+                background: #2B3339;
+                clip: true;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * clamp(root.an-white-share, 0, 1);
+                    height: parent.height;
+                    background: Theme.text;
+                    animate width { duration: 300ms; }
+                }
+                Rectangle {
+                    x: parent.width / 2 - 1px;
+                    width: 2px;
+                    height: parent.height;
+                    background: Theme.amber;
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        // The best lines.
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            for line[i] in root.an-lines: HorizontalLayout {
+                height: 56px;
+                spacing: 12px;
+                Text {
+                    width: 84px;
+                    text: line.score;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    font-weight: i == 0 ? 700 : 400;
+                    color: i == 0 ? Theme.text : Theme.muted;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: line.moves;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    color: i == 0 ? Theme.text : #D9D5CC;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        HorizontalLayout {
+            height: 88px;
+            spacing: 1px;
+            for action[i] in root.an-actions: FlatButton {
+                text: action;
+                clicked => {
+                    root.analysis-action(i);
                 }
             }
         }

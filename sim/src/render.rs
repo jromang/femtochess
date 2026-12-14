@@ -37,6 +37,7 @@ pub fn show(d: &DeviceWindow, view: &View) {
             d.set_ng_opponents(choices(&n.opponents));
             d.set_ng_elo(n.elo.as_str().into());
             d.set_ng_elo_unit(n.elo_unit.as_str().into());
+            d.set_ng_player(n.player.as_str().into());
             d.set_ng_elo_fraction(n.elo_fraction);
             d.set_ng_program(n.program.as_str().into());
             d.set_ng_program_detail(n.program_detail.as_str().into());

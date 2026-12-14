@@ -258,6 +258,11 @@ impl Ui {
             }
             Event::ChallengeGone(id) => self.challenges.retain(|c| c.id != id),
             Event::Analysis { id, help } => self.on_lichess_help(session, id, help),
+            // Maia's opponent rating may change with them.
+            Event::Ratings(ratings) => {
+                self.on_lichess_ratings(ratings);
+                applied.preferences_changed = true;
+            }
             Event::Problem(failure) => {
                 self.problem = Some(failure);
                 self.starting = false;

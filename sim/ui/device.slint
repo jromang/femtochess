@@ -48,6 +48,8 @@ export component DeviceWindow inherits Window {
     in property <[ChoiceData]> ng-opponents;
     in property <string> ng-elo;
     in property <string> ng-elo-unit;
+    // The player's rating, when it is not Maia's level: "you 1720".
+    in property <string> ng-player;
     in property <float> ng-elo-fraction;
     in property <string> ng-program;
     in property <string> ng-program-detail;
@@ -694,11 +696,18 @@ export component DeviceWindow inherits Window {
                             color: Theme.text;
                             vertical-alignment: center;
                         }
-                        Text {
-                            text: root.ng-elo-unit;
-                            font-size: 24px;
-                            color: Theme.muted;
-                            vertical-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: root.ng-elo-unit;
+                                font-size: 24px;
+                                color: Theme.muted;
+                            }
+                            if root.ng-player != "": Text {
+                                text: root.ng-player;
+                                font-size: 20px;
+                                color: Theme.blue;
+                            }
                         }
                     }
                     FlatButton {

@@ -12,7 +12,7 @@ use crate::mephisto::Key;
 pub(crate) const HAND: f64 = 0.6;
 pub(crate) const FINGER: f64 = 1.0;
 /// How often the machine is looked at while it thinks.
-const LOOK: f64 = 0.25;
+pub(crate) const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
 /// A move that takes longer than this (machine time) is a machine gone astray.

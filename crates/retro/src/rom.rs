@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 21] = [
+pub const KNOWN: [KnownRom; 27] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -211,6 +211,54 @@ pub const KNOWN: [KnownRom; 21] = [
         size: 32768,
         crc32: 0x846f_8e40,
         sha256: hex32("040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"),
+    },
+    KnownRom {
+        set: "glasgow",
+        name: "Glasgow 1984",
+        file: "me3_3_1u.410",
+        size: 16384,
+        crc32: 0xbc80_53ba,
+        sha256: hex32("f9522b7fa2f57485606aa76ae2e82026ed86ae26c325f05b4529f42157e021f3"),
+    },
+    KnownRom {
+        set: "glasgow",
+        name: "Glasgow 1984",
+        file: "me3_1_1l.410",
+        size: 16384,
+        crc32: 0xd526_3c39,
+        sha256: hex32("e21f55d0879d031c44e8f141806bcf3ba80b2c8073d15091763a9195e95b82de"),
+    },
+    KnownRom {
+        set: "glasgow",
+        name: "Glasgow 1984",
+        file: "me3_4_2u.410",
+        size: 16384,
+        crc32: 0x8dba_504a,
+        sha256: hex32("f1ea9d8ee23b5cc1963b97eb71635ca1aa44b206863bb195b12360b221564f79"),
+    },
+    KnownRom {
+        set: "glasgow",
+        name: "Glasgow 1984",
+        file: "me3_2_2l.410",
+        size: 16384,
+        crc32: 0xb3f2_7827,
+        sha256: hex32("3de7efcefb80e0b43f6ed6e7baa060ecf8b2eb7751a7c321f8a721a9a289bf06"),
+    },
+    KnownRom {
+        set: "dallas32",
+        name: "Dallas 68020 1986",
+        file: "dallas_68020",
+        size: 65536,
+        crc32: 0x00ab_8e11,
+        sha256: hex32("71c2a9a628ae718420ce88118204bf3e2ee3f308b67cfcf185807507927a8dc6"),
+    },
+    KnownRom {
+        set: "roma32",
+        name: "Roma 68020 1987",
+        file: "roma32.bin",
+        size: 65536,
+        crc32: 0x587d_03bf,
+        sha256: hex32("fa76d270424479ba3d6f3797c1e77142e806497557d411b94bee323c9d004079"),
     },
 ];
 

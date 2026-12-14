@@ -68,7 +68,6 @@ impl Model {
             irq_hz: 600,
             irq_ns: 15_250,
             divider: if self == Model::Sensory12 { 2 } else { 4 },
-            press_ms: 200,
         }
     }
 

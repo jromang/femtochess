@@ -25,6 +25,11 @@ use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 use crate::follow::Halt;
 use crate::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
 
+/// How long a finger holds a square of a pressure board down, in ms. MAME's sensor boards read a
+/// click for 100 to 200 ms; a Sensory 9 misses so short a press when it comes while the program
+/// is busy elsewhere (a beep), and half a second, a hand's, does not fall in such moments.
+const PRESS_MS: u64 = 500;
+
 /// Rows of the LED matrix kept.
 pub(crate) const ROWS: usize = 10;
 
@@ -248,8 +253,6 @@ pub(crate) struct Clocks {
     pub irq_ns: u32,
     /// The clock divider on A13/A14: 1 (none), 2 or 4.
     pub divider: u32,
-    /// How long a pressed square reads pressed (pressure boards), in ms.
-    pub press_ms: u32,
 }
 
 #[derive(Clone)]
@@ -311,7 +314,7 @@ pub(crate) struct Machine6502<W: Wiring> {
     pulse: u64,
     /// Cycles a slow cycle lasts more (divider − 1).
     extra: u32,
-    /// Cycles a pressed square reads pressed.
+    /// Cycles a pressed square reads pressed ([`PRESS_MS`]).
     press: u64,
     next_irq: u64,
     irq_off: u64,
@@ -342,7 +345,7 @@ impl<W: Wiring> Machine6502<W> {
             period,
             pulse: (clock * u64::from(clocks.irq_ns) / 1_000_000_000).max(1),
             extra: clocks.divider.max(1) - 1,
-            press: clock * u64::from(clocks.press_ms) / 1000,
+            press: clock * PRESS_MS / 1000,
             next_irq: period,
             irq_off: u64::MAX,
             release: u64::MAX,

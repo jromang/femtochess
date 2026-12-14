@@ -163,3 +163,47 @@ fn castlings_are_followed() {
         );
     }
 }
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
+/// one move more of each side, the machine's from the position after its last move.
+fn replay(machine: &mut Sensory9, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let ours = player_move(&position, moves.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let m = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its promotion");
+    assert!(position.is_legal(m), "{}", uci(m));
+    m
+}
+
+/// The machine's own promotion is made on its board, and the game goes on: a game found by
+/// `examples/promotion_search.rs`.
+#[test]
+fn the_machines_promotion_is_played_sensory9() {
+    let Some(set) = set_of(Model::Sensory9) else {
+        eprintln!("no ROM for Sensory9: skipped");
+        return;
+    };
+    let game = "e2e4 c7c5 b1a3 b8c6 a3c4 g7g6 c4e3 g8f6 a2a4 f6e4 d1e2 f8g7 c2c3 c6e5 b2b3 e8g8 b3b4 c5b4 e3g4 b4c3 h2h4 e5g4 e2b5 e4f2 c1b2 c3b2 f1e2 b2a1q";
+    replay(&mut Sensory9::new(Model::Sensory9, &set, "1"), game);
+}

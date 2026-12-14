@@ -25,9 +25,11 @@
 //!   a PDP-11 chip, from the user's ROMs.
 //! - [`debut`]: Vladimir Rybinkin's Mirage on Energopribor's Debut-M (1994), from the user's
 //!   ROM.
+//! - [`chessking`]: the program of I-Star's Chess King handheld (1994), from the user's ROM.
 
 pub mod arb;
 pub mod cexpert;
+pub mod chessking;
 mod cmos65;
 pub mod cpu;
 pub mod debut;

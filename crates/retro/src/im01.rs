@@ -17,7 +17,9 @@
 //! passant capture the pawn's; a promotion's piece is typed with the prefix key (the IM-05's
 //! promotion key) held. The machine shows its own move on the display (`E2-E4`; a promotion
 //! or an en passant capture shows the file it comes from, the square it goes to and the
-//! piece).
+//! piece). The IM-01 and IM-01T think with the interrupt masked: their levels' times follow
+//! the CPU's speed (MAME's T-11 cycle counts, which MAME finds 1.1 times too fast); the IM-05
+//! counts the interrupts.
 //!
 //! The ROMs are the user's own (`engines/retro/im01.zip`, `im01t.zip`, `im05.zip` on the
 //! card), never in this repository.
@@ -272,7 +274,13 @@ impl Bus for Io {
 
     #[inline]
     fn take_bus_error(&mut self) -> bool {
-        std::mem::take(&mut self.bus_error)
+        // A store only when there was one: this runs after every instruction.
+        if self.bus_error {
+            self.bus_error = false;
+            true
+        } else {
+            false
+        }
     }
 }
 

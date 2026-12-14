@@ -99,7 +99,11 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
         return Some(Box::new(fidelity::Fidelity::new(model, rom, 6)));
     }
     if let Some(model) = mephisto68k::Model::of_set(set) {
-        return Some(Box::new(mephisto68k::Mephisto68k::new(model, rom, "1")));
+        return Some(Box::new(mephisto68k::Mephisto68k::new(
+            model,
+            rom,
+            model.first_level(),
+        )));
     }
     if let Some(model) = mephisto::Model::of_set(set) {
         return Some(Box::new(mephisto::Mephisto::new(

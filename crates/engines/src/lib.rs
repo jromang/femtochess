@@ -108,6 +108,13 @@ pub trait Engine: Send {
     /// Forgets anything kept from the previous game.
     fn new_game(&mut self) {}
 
+    /// Works for a moment while no search runs (a vintage machine switched on during the
+    /// player's turn, as the original is); how long until it wants to again, or `None` when it
+    /// has nothing to do (the default). [`worker::EngineWorker`] calls it between two requests.
+    fn idle(&mut self) -> Option<Duration> {
+        None
+    }
+
     /// Searches `position`; `history` holds the game's positions, oldest first, the current one
     /// last (human-like engines need it). Returns `None` when there is no legal move.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
@@ -146,6 +153,10 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn new_game(&mut self) {
         (**self).new_game();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        (**self).idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

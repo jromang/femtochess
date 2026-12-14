@@ -29,6 +29,7 @@ pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod nmicro;
 pub mod novag;
 mod pressure;
 mod r65c02;

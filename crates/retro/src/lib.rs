@@ -53,6 +53,7 @@ pub mod rom;
 pub mod roma2;
 mod run68k;
 mod run80;
+pub mod savant;
 pub mod sc2;
 pub mod scc;
 mod sensors;

@@ -330,8 +330,8 @@ pub struct Player {
 
 impl Machine {
     /// Sets the level as Ronco's interfaces do: on the upgraded version, RE then CL once per
-    /// level above the first; on the UCC10, CL until the last digit shows it. Whether it was
-    /// shown (the others always).
+    /// level above the first; on the UCC10, CL until the last digit shows it. Whether the last
+    /// digit shows it (the Chess Challenger, with one level, always).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
         let Some(n) = level_number(self.model, level) else {
             return Ok(false);
@@ -344,7 +344,9 @@ impl Machine {
                     self.press(Key::Clear, KEY, stop)?;
                     self.run(KEY, stop)?;
                 }
-                Ok(true)
+                self.display();
+                self.run(ENTER, stop)?;
+                Ok(self.display()[3] == LEVEL_DIGITS[usize::from(n - 1)])
             }
             Model::Cc10c => {
                 let wanted = LEVEL_DIGITS[usize::from(n - 1)];

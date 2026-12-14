@@ -1177,7 +1177,8 @@ impl<const NEC: bool> Cpu<NEC> {
         self.prefix = NO_PREFIX;
         if NEC {
             self.cur_cycles = 0;
-            if let Some(rep) = self.rep.take() {
+            if let Some(rep) = self.rep {
+                self.rep = None;
                 self.ip = rep.ip;
                 self.prefix = rep.prefix;
                 self.repeat(bus, rep.kind, rep.op);
@@ -2382,11 +2383,15 @@ impl<const NEC: bool> Cpu<NEC> {
                     }
                     self.interrupt(bus, Some(0));
                 } else {
-                    let dividend = i64::from(
-                        (u32::from(self.regs[DX]) << 16 | u32::from(self.regs[AX])) as i32,
-                    );
-                    let divisor = i64::from(value as i16);
-                    let (quotient, remainder) = (dividend / divisor, dividend % divisor);
+                    // 32-bit arithmetic (a 64-bit division is a library call on the target);
+                    // the one quotient that does not fit, -2^31 / -1, overflows anyway.
+                    let dividend =
+                        (u32::from(self.regs[DX]) << 16 | u32::from(self.regs[AX])) as i32;
+                    let divisor = i32::from(value as i16);
+                    let (quotient, remainder) = match dividend.checked_div(divisor) {
+                        Some(q) => (q, dividend.wrapping_rem(divisor)),
+                        None => (i32::MIN, 0),
+                    };
                     let overflow = !(-0x7fff..=0x7fff).contains(&quotient);
                     if NEC {
                         self.carry = u32::from(!overflow);
@@ -3388,6 +3393,26 @@ mod tests {
         cpu.step(&mut bus);
         assert_eq!(cpu.reg(AX), 0x1000);
         assert_eq!(cpu.pc(), 0x800);
+    }
+
+    #[test]
+    fn signed_division_bounds() {
+        // IDIV CX: -2^31 / -1 does not fit: a divide error; -0x7fff fits, -0x8000 does not
+        // (MAME's bound for the 8086 and the V20).
+        for (dx, ax, cx, fits) in [
+            (0x8000u16, 0x0000u16, 0xffffu16, false),
+            (0xffff, 0x8001, 0x0001, true),
+            (0xffff, 0x8000, 0x0001, false),
+            (0x0000, 0x7fff, 0x0001, true),
+        ] {
+            let (mut cpu, mut bus) = machine::<false>(&[0xf7, 0xf9]);
+            bus.set_vector(0, 0x0080, 0x0000);
+            cpu.set_reg(DX, dx);
+            cpu.set_reg(AX, ax);
+            cpu.set_reg(CX, cx);
+            cpu.step(&mut bus);
+            assert_eq!(cpu.pc() == 0x800, !fits, "{dx:04x}{ax:04x} / {cx:04x}");
+        }
     }
 
     /// A shift or rotation of `bits`-wide `value` by one, by the book: result, CF, OF.

@@ -14,9 +14,10 @@
 //!
 //! The machine is played as Sandro Ronco's `mame-chessengine` interface plays it (BSD-3-Clause):
 //! a move is a press on the piece's square and one on the square it goes to (and the rook's
-//! squares of a castling, the square of a pawn taken en passant); the machine shows its own
-//! move with one rank LED and one file LED, the piece's square first, then, once it is pressed,
-//! the square it goes to. A promotion is to a queen: the program asks for no piece.
+//! squares of a castling, the square of the pawn the player takes en passant: the machine takes
+//! the pawn of its own capture itself); the machine shows its own move with one rank LED and
+//! one file LED, the piece's square first, then, once it is pressed, the square it goes to. A
+//! promotion is to a queen: the program asks for no piece.
 //!
 //! The ROM is the user's own (`engines/retro/debutm.zip` on the card), never in this
 //! repository.

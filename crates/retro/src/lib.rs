@@ -11,6 +11,8 @@
 //! - [`dominator`]: Frans Morsch's Sphinx Galaxy, Dominator and Commander (1988–1989), from the
 //!   user's ROMs.
 //! - [`yeno`]: Ulf Rathsman's 532 XL (1989), from the user's ROM.
+//! - [`leonardo`]: Kaplan and Barnes's Leonardo (1986), Galileo (1988), Renaissance (1989) and
+//!   Turbo S-24K (1986), with the OSA serial link, from the user's ROMs.
 
 pub mod arb;
 pub mod cexpert;

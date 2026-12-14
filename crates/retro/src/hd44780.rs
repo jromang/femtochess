@@ -54,6 +54,11 @@ impl Hd44780 {
         out
     }
 
+    /// The display data RAM's character at `address` (`$00`–`$7F`).
+    pub(crate) fn ddram(&self, address: u8) -> u8 {
+        self.ddram[usize::from(address & 0x7f)]
+    }
+
     /// A line as text: its printable characters, `?` for the others.
     pub(crate) fn text(&self, line: usize) -> String {
         self.line(line)

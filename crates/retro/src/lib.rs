@@ -105,8 +105,11 @@
 //!   F8, from the user's ROMs.
 //! - [`robotadv`]: Kittinger's MyChess on the Chess Robot Adversary (1982), its moves made by
 //!   its robot arm, from the user's ROM.
+//! - [`avrmax`]: H.G. Muller's micro-Max on Elektor's AVR-Max computers (2009), on an Atmel
+//!   ATmega88, played on their keys, from the user's ROMs.
 
 pub mod arb;
+pub mod avrmax;
 mod board;
 pub mod boris;
 pub mod brikett;

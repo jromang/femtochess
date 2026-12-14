@@ -410,7 +410,8 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
 
 impl Machine {
     /// Sets the level as Ronco's interfaces do: on the SC 2, L, K until the last digit shows it,
-    /// L; on the SLC 1, St, A, the level's number, St. Whether it was shown (the SLC 1 always).
+    /// L; on the SLC 1, St, A, the level's number (the last digit shows it), St. Whether it was
+    /// shown.
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
         let Some(n) = level_number(self.model, level) else {
             return Ok(false);
@@ -419,8 +420,11 @@ impl Machine {
             self.press(Key::Clear, ENTER, stop)?;
             self.press(Key::View, ENTER, stop)?;
             self.press(Key::Number(n), KEY, stop)?;
+            self.display();
+            self.run(keypad::LOOK, stop)?;
+            let shown = self.display()[3] == RANKS[usize::from(n - 1)];
             self.press(Key::Clear, ENTER, stop)?;
-            return Ok(true);
+            return Ok(shown);
         }
         let wanted = LEVEL_DIGITS[usize::from(n - 1)];
         self.press(Key::Clear, KEY, stop)?;

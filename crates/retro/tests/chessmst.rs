@@ -263,3 +263,37 @@ fn the_machines_promotion_is_read() {
         assert!(position.is_legal(next));
     }
 }
+
+/// The Chess-Master does not show its level: the quicker levels answer sooner (Randy's 0 to 3:
+/// 5, 12, 23 and 70 s a move), out of the book after 1. h3.
+#[test]
+fn the_chess_masters_levels_are_taken() {
+    use shakmaty::Square;
+    let model = Model::ChessMaster;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut times = Vec::new();
+    for level in ["0", "1", "2", "3"] {
+        let mut m = Machine::new(model, &set);
+        m.run(1.0, &NEVER).expect("runs");
+        m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+        m.run(1.0, &NEVER).expect("runs");
+        assert!(m.set_level(level, &NEVER).expect("runs"));
+        m.run(0.5, &NEVER).expect("runs");
+        m.set_square(Square::H2, false, 1.0, &NEVER).expect("runs");
+        m.set_square(Square::H3, true, 1.0, &NEVER).expect("runs");
+        m.leds();
+        let start = m.seconds();
+        while m.seconds() - start < 900.0 {
+            m.run(0.5, &NEVER).expect("runs");
+            if !m.leds().is_empty() {
+                break;
+            }
+        }
+        eprintln!("level {level}: {:.1} s", m.seconds() - start);
+        times.push(m.seconds() - start);
+    }
+    assert!(times.windows(2).all(|w| w[0] < w[1]), "{times:?}");
+}

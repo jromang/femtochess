@@ -23,11 +23,14 @@
 //!   ROMs.
 //! - [`im01`]: Svetlana's Elektronika IM-01, IM-01T and IM-05 (1986–1993), Soviet machines on
 //!   a PDP-11 chip, from the user's ROMs.
+//! - [`debut`]: Vladimir Rybinkin's Mirage on Energopribor's Debut-M (1994), from the user's
+//!   ROM.
 
 pub mod arb;
 pub mod cexpert;
 mod cmos65;
 pub mod cpu;
+pub mod debut;
 pub mod dominator;
 pub mod fidelity;
 pub mod follow;

@@ -63,6 +63,16 @@ pub(crate) trait SensorBoard {
     ) -> Result<Option<Role>, Halt> {
         Ok(None)
     }
+    /// What the machine wants once its own promotion's piece, `role`, is put down (nothing, or
+    /// the piece's key: some machines wait for it before they go on).
+    fn own_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Ok(())
+    }
+    /// What the machine needs between two looks while it thinks (a piece lifted to see where
+    /// it goes).
+    fn between_looks(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Ok(())
+    }
 }
 
 /// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
@@ -207,7 +217,8 @@ pub(crate) fn answer<M: SensorBoard>(
                 return Some(Shown { m, at: since });
             }
             // Its own promotion: the piece asked before the move is made, else after (some
-            // machines tell it only then), else a queen; the piece put down, no key pressed.
+            // machines tell it only then), else a queen; the piece put down, then its key if
+            // the machine waits for it.
             let mut piece = asked_promotion(machine, stop).ok()?;
             place(machine, position, m, stop).ok()?;
             if piece.is_none() {
@@ -218,9 +229,11 @@ pub(crate) fn answer<M: SensorBoard>(
             }
             // A machine that cannot be asked keeps the piece it showed.
             let (from, to) = (m.from()?, m.to());
-            return crate::follow::move_from_to(position, from, to, piece.or(m.promotion()))
-                .map(|m| Shown { m, at: since });
+            let m = crate::follow::move_from_to(position, from, to, piece.or(m.promotion()))?;
+            machine.own_promotion(m.promotion()?, stop).ok()?;
+            return Some(Shown { m, at: since });
         }
+        machine.between_looks(stop).ok()?;
     }
     None
 }

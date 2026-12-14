@@ -555,6 +555,11 @@ pub struct Machine {
     io: Io,
     next_tick: u64,
     next_sample: u64,
+    /// The B&P's and MM II's piece lit alone, its move not on the display, and for how many
+    /// looks.
+    alone: Option<(Square, u32)>,
+    /// That piece, lifted to see where it goes.
+    lifted: Option<Square>,
 }
 
 /// Cycles between two looks at the board's LEDs: not a divisor of the ticks, so that the
@@ -602,6 +607,8 @@ impl Machine {
             io,
             next_tick: model.tick(),
             next_sample: SAMPLE,
+            alone: None,
+            lifted: None,
         }
     }
 
@@ -990,6 +997,10 @@ fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result
     Ok(m)
 }
 
+/// Looks a piece of the B&P or MM II stays lit alone, its move not on the display, before it
+/// is lifted.
+const ALONE: u32 = 5;
+
 /// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
 fn promotion_letter(segments: u8) -> Option<Role> {
     match segments & 0x7f {
@@ -1065,7 +1076,9 @@ impl SensorBoard for Machine {
     /// Two LEDs lit: a piece of the side to move, and where it goes (a castling shows the
     /// king's move; a promotion's piece is asked once the move is shown). The B&P and MM II
     /// light the piece's square alone and show the move on the display (`E7E5`), as Ronco's
-    /// interfaces read it; their promotion lights both squares and shows its piece (`Pr d`).
+    /// interfaces read it; their promotion lights both squares and shows its piece (`Pr d`); a
+    /// move that mates may light both squares, the display left as it was; an announcement
+    /// (`MAT`, ` M 1`) lights the piece's square alone, and the piece is lifted.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         // The first machines here read every LED seen lit; the others, those lit for a while.
         let (seen, steady) = (self.take_lit(), self.take_steady());
@@ -1075,7 +1088,27 @@ impl SensorBoard for Machine {
             steady
         };
         if self.model.move_on_display() {
+            // The piece lifted: the square it goes to lights.
+            if let Some(from) = self.lifted {
+                let to = (lit & !Bitboard::from_square(from)).single_square()?;
+                return crate::follow::move_from_to(position, from, to, None);
+            }
             let digits = self.display();
+            let shown = (
+                display_square(digits[0], digits[1]),
+                display_square(digits[2], digits[3]),
+            );
+            // A piece lit alone, no move on the display: an announcement (`MAT`, ` M 1`), the
+            // piece lifted after a while ([`SensorBoard::between_looks`]).
+            let alone = (shown.0.is_none() && lit.count() == 1)
+                .then(|| (lit & position.us()).single_square())
+                .flatten();
+            self.alone = match (alone, self.alone) {
+                (Some(square), Some((before, looks))) if square == before => {
+                    Some((square, looks + 1))
+                }
+                (alone, _) => alone.map(|square| (square, 1)),
+            };
             if digits[0] & 0x7f == 0x73 && digits[1] & 0x7f == 0x50 {
                 let from = (lit & position.us()).single_square()?;
                 let to = (lit & !Bitboard::from_square(from)).single_square()?;
@@ -1083,21 +1116,47 @@ impl SensorBoard for Machine {
                     crate::follow::move_from_to(position, from, to, promotion_letter(digits[3]))?;
                 return m.is_promotion().then_some(m);
             }
-            let from = display_square(digits[0], digits[1])?;
-            let to = display_square(digits[2], digits[3])?;
-            if !lit.contains(from) || !position.us().contains(from) {
-                return None;
+            if let (Some(from), Some(to)) = shown {
+                if !lit.contains(from) || !position.us().contains(from) {
+                    return None;
+                }
+                return crate::follow::move_from_to(position, from, to, None);
             }
-            return crate::follow::move_from_to(position, from, to, None);
+            // A move that mates may light its two squares, the display left as it was.
         }
         let from = (lit & position.us()).single_square()?;
         let to = (lit & !Bitboard::from_square(from)).single_square()?;
         crate::follow::move_from_to(position, from, to, None)
     }
 
+    /// The B&P's or MM II's piece lit alone for a while, its move not on the display, is lifted
+    /// as a player would: the square it goes to lights.
+    fn between_looks(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.lifted.is_none()
+            && let Some((from, looks)) = self.alone
+            && looks >= ALONE
+        {
+            self.lifted = Some(from);
+            self.alone = None;
+            self.set_square(from, false, sensors::HAND, stop)?;
+        }
+        Ok(())
+    }
+
     /// The B&P and MM II take the piece's key alone (Ronco's interfaces).
     fn promotion_entered(&self) -> bool {
         self.promotion_pages().is_some()
+    }
+
+    /// The B&P and MM II wait for their own promotion's piece on its key, `Pr` and the piece
+    /// shown until then (Ronco's interfaces).
+    fn own_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if !self.model.move_on_display() {
+            return Ok(());
+        }
+        self.run(0.5, stop)?;
+        let key = self.promotion_key(role);
+        self.press(key, FINGER, stop)
     }
 
     /// A second, as Ronco's plugin waits once a move shows (MM IV Rebel, like the Polgar,
@@ -1154,7 +1213,10 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        sensors::answer(self, position, longest, stop)
+        (self.alone, self.lifted) = (None, None);
+        let shown = sensors::answer(self, position, longest, stop);
+        (self.alone, self.lifted) = (None, None);
+        shown
     }
 }
 

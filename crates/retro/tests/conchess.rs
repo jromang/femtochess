@@ -149,8 +149,8 @@ fn speed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its next one is returned.
+/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
+/// is returned, once the game has gone on one more move after it.
 fn replay(machine: &mut Conchess, moves: &str) -> Move {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
@@ -171,9 +171,24 @@ fn replay(machine: &mut Conchess, moves: &str) -> Move {
         position.play_unchecked(m);
         history.push(position.clone());
     }
-    machine
+    let last = machine
         .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
+        .expect("the machine's last move");
+    // The game goes on (#141), unless the move ended it: a move of the player's, and the
+    // machine's answer.
+    position.play_unchecked(last);
+    history.push(position.clone());
+    if position.is_game_over() {
+        return last;
+    }
+    let ours = player_move(&position, history.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let next = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its last one");
+    assert!(position.is_legal(next), "{}", uci(next));
+    last
 }
 
 /// The machine's own promotion, read on its status LEDs.
@@ -198,4 +213,24 @@ fn the_machines_promotion_is_read() {
         let m = replay(&mut Conchess::new(model, &set, levels(model)[0]), game);
         assert_eq!(uci(m), last, "{model:?}");
     }
+}
+
+/// The machine waits for its own promotion's piece on its key before it goes on (#141): the
+/// game of a probe at L6, the machine Black.
+#[test]
+fn the_game_goes_on_after_the_machines_promotion() {
+    let Some(set) = set_of(Model::GlasgowPlus) else {
+        eprintln!("no ROM for GlasgowPlus: skipped");
+        return;
+    };
+    let (_, moves) = game(
+        &mut Conchess::new(Model::GlasgowPlus, &set, "L6"),
+        false,
+        20,
+    );
+    assert_eq!(
+        moves.join(" "),
+        "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4g3 c2c4 f8d6 f1g2 g3h2 b1c3 \
+         h2g1q e1e2 c8g4"
+    );
 }

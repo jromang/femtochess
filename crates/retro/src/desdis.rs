@@ -751,10 +751,11 @@ impl Leds {
     }
 
     /// The LCD announces a mate found or a draw, and waits for Clear (Ronco's interface):
-    /// `?M?x` (a mate in x), `dr?3` (a threefold repetition), `dr50` (the fifty-move rule).
+    /// `?M?x` (a mate in x; the Designer 2000 shows its ` M  ` alone), `dr?3` (a threefold
+    /// repetition), `dr50` (the fifty-move rule).
     fn announcement(&self) -> bool {
         let [a, b, c, d] = self.digits;
-        ((b == 0x54 || b == 0x37) && d != 0)
+        ((b == 0x54 || b == 0x37) && (d != 0 || a == 0 && c == 0))
             || (a == 0x5e && b == 0x50 && d == 0x4f)
             || (a == 0x5e && b == 0x50 && c == 0x6d && d == 0x3f)
     }

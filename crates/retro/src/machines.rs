@@ -2,6 +2,9 @@
 
 use femtochess_engines::Engine;
 
+/// The sets of the modules that play one machine.
+const ONE_MACHINE: [&str; 5] = ["compan", "intchess", "prodigy", "cncchess2", "chmate"];
+
 /// A machine of the crate plays the program of MAME's set `set`.
 pub fn plays(set: &str) -> bool {
     use crate::*;
@@ -16,6 +19,23 @@ pub fn plays(set: &str) -> bool {
         || modular::Model::of_set(set).is_some()
         || roma2::Model::of_set(set).is_some()
         || mondial68k::Model::of_set(set).is_some()
+        || eag68k::Model::of_set(set).is_some()
+        || desdis::Model::of_set(set).is_some()
+        || diablo::Model::of_set(set).is_some()
+        || sphinx40::Model::of_set(set).is_some()
+        || stratos::Model::of_set(set).is_some()
+        || superstar::Model::of_set(set).is_some()
+        || scisys::Model::of_set(set).is_some()
+        || mark5::Model::of_set(set).is_some()
+        || ssystem3::Model::of_set(set).is_some()
+        || conchess::Model::of_set(set).is_some()
+        || elite::Model::of_set(set).is_some()
+        || csc::Model::of_set(set).is_some()
+        || sc9::Model::of_set(set).is_some()
+        || sc12::Model::of_set(set).is_some()
+        || elegance::Model::of_set(set).is_some()
+        || chesster::Model::of_set(set).is_some()
+        || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
         || dominator::Model::of_set(set).is_some()
@@ -65,6 +85,36 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     if let Some(model) = mondial68k::Model::of_set(set) {
         return Some(Box::new(mondial68k::Mondial68k::new(model, rom, "")));
     }
+    if let Some(model) = eag68k::Model::of_set(set) {
+        return Some(Box::new(eag68k::Fidelity68k::new(model, rom, "")));
+    }
+    if let Some(model) = desdis::Model::of_set(set) {
+        return Some(Box::new(desdis::Designer::new(model, rom, "")));
+    }
+    if let Some(model) = diablo::Model::of_set(set) {
+        return Some(Box::new(diablo::Diablo::new(model, rom, "")));
+    }
+    if let Some(model) = sphinx40::Model::of_set(set) {
+        return Some(Box::new(sphinx40::Sphinx40::new(model, rom, "")));
+    }
+    if let Some(model) = stratos::Model::of_set(set) {
+        return Some(Box::new(stratos::Stratos::new(model, rom, "")));
+    }
+    if let Some(model) = superstar::Model::of_set(set) {
+        return Some(Box::new(superstar::Superstar::new(model, rom, "")));
+    }
+    if let Some(model) = scisys::Model::of_set(set) {
+        return Some(Box::new(scisys::SciSys::new(model, rom, "")));
+    }
+    if let Some(model) = mark5::Model::of_set(set) {
+        return Some(Box::new(mark5::Mark5::new(model, rom, "")));
+    }
+    if let Some(model) = ssystem3::Model::of_set(set) {
+        return Some(Box::new(ssystem3::SuperSystem::new(model, rom, "")));
+    }
+    if let Some(model) = conchess::Model::of_set(set) {
+        return Some(Box::new(conchess::Conchess::new(model, rom, "")));
+    }
     if let Some(model) = sexpert::Model::of_set(set) {
         return Some(Box::new(sexpert::SuperExpert::new(model, rom, "")));
     }
@@ -77,5 +127,30 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     if let Some(model) = yeno::Model::of_set(set) {
         return Some(Box::new(yeno::Yeno::new(model, rom, "")));
     }
-    None
+    if let Some(model) = elite::Model::of_set(set) {
+        return Some(Box::new(elite::Elite::new(model, rom, "")));
+    }
+    if let Some(model) = csc::Model::of_set(set) {
+        return Some(Box::new(csc::Csc::new(model, rom, "")));
+    }
+    if let Some(model) = sc9::Model::of_set(set) {
+        return Some(Box::new(sc9::Sensory9::new(model, rom, "")));
+    }
+    if let Some(model) = sc12::Model::of_set(set) {
+        return Some(Box::new(sc12::Sensory12::new(model, rom, "")));
+    }
+    if let Some(model) = elegance::Model::of_set(set) {
+        return Some(Box::new(elegance::Elegance::new(model, rom, "")));
+    }
+    if let Some(model) = chesster::Model::of_set(set) {
+        return Some(Box::new(chesster::Chesster::new(model, rom, "")));
+    }
+    match set {
+        "compan" => Some(Box::new(companion::Companion::new(rom, ""))),
+        "intchess" => Some(Box::new(intchess::IntelligentChess::new(rom, ""))),
+        "prodigy" => Some(Box::new(prodigy::Prodigy::new(rom, ""))),
+        "cncchess2" => Some(Box::new(conic::Conic::new(rom, ""))),
+        "chmate" => Some(Box::new(chessmate::Chessmate::new(rom, ""))),
+        _ => None,
+    }
 }

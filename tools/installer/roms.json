@@ -1731,24 +1731,6 @@
       "sha256": "0da755abc1f06e20730ff7e138a2aba9f7151831bafac8933625c097205ddcdb"
     },
     {
-      "set": "cphantom",
-      "name": "Chesster Phantom (model 6126) 1991",
-      "file": "pv.u3",
-      "size": 32768,
-      "crc32": "450a9ab5",
-      "sha1": "8392c76cf18cd6f8b17c8b12fac40c5cea874941",
-      "sha256": "159f0f01bbbc5c5eeb6ea79b80ee1fdfd4d3c94a81992ee99c64d475f5c34c54"
-    },
-    {
-      "set": "cphantom",
-      "name": "Chesster Phantom (model 6126) 1991",
-      "file": "101-1091b02.u4",
-      "size": 131072,
-      "crc32": "fa370e88",
-      "sha1": "a937c8f1ec295cf9539d12466993974e40771493",
-      "sha256": "6f67fc43bacd779ee5cc06873a9b3a0b651b2817a575b7df8531913fb11dc5ad"
-    },
-    {
       "set": "csc",
       "name": "Champion Sensory Challenger 1981",
       "file": "101-64019",
@@ -3043,24 +3025,6 @@
       "crc32": "846f8e40",
       "sha1": "4e1d5b08d5ff3422192b54fa82cb3f505a69a971",
       "sha256": "040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"
-    },
-    {
-      "set": "fphantom",
-      "name": "Phantom (Fidelity) 1988",
-      "file": "u_3c_yellow.u3",
-      "size": 32768,
-      "crc32": "fb7c38ae",
-      "sha1": "a1aa7637705052cb4eec92644dc79aee7ba4d77c",
-      "sha256": "7fecef1ea03508c0ce8ba5c9421b74380c4ed65ee3b81302881e4f0cc7d6da9b"
-    },
-    {
-      "set": "fphantom",
-      "name": "Phantom (Fidelity) 1988",
-      "file": "u_4_white.u4",
-      "size": 32768,
-      "crc32": "e4181ba2",
-      "sha1": "1f77d1867c6f566be98645fc252a01108f412c96",
-      "sha256": "6c3db23f70377536edbcfcf1582c98ba8fb3b6efc1d0c2c0288d3f5c1adca618"
     },
     {
       "set": "fpres",

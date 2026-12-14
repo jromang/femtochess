@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 709] = [
+pub static KNOWN: [KnownRom; 705] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -90,7 +90,6 @@ pub static KNOWN: [KnownRom; 709] = [
         crc32: 0x6200_6320,
         sha256: hex32("a3ae8d0577e7650ac79b0cdabc17242dac7bd8ea0adea209c38c134fcf790005"),
     },
-    // Richard Lang's 68000 programs: the even bytes' ROM, then the odd bytes'.
     KnownRom {
         set: "amsterd",
         name: "Amsterdam 1985",
@@ -139,7 +138,6 @@ pub static KNOWN: [KnownRom; 709] = [
         crc32: 0x736e_1c8d,
         sha256: hex32("7c7f757dc0bc7e06e254713648416f6e662b80ac5210495698506489f99cc6fa"),
     },
-    // Not a program: MM V's opening library module (MAME's software list `mephisto_mm5`).
     KnownRom {
         set: "hg550",
         name: "HG 550 opening library 1990",
@@ -1581,22 +1579,6 @@ pub static KNOWN: [KnownRom; 709] = [
         sha256: hex32("0da755abc1f06e20730ff7e138a2aba9f7151831bafac8933625c097205ddcdb"),
     },
     KnownRom {
-        set: "cphantom",
-        name: "Chesster Phantom (model 6126) 1991",
-        file: "pv.u3",
-        size: 32768,
-        crc32: 0x450a_9ab5,
-        sha256: hex32("159f0f01bbbc5c5eeb6ea79b80ee1fdfd4d3c94a81992ee99c64d475f5c34c54"),
-    },
-    KnownRom {
-        set: "cphantom",
-        name: "Chesster Phantom (model 6126) 1991",
-        file: "101-1091b02.u4",
-        size: 131072,
-        crc32: 0xfa37_0e88,
-        sha256: hex32("6f67fc43bacd779ee5cc06873a9b3a0b651b2817a575b7df8531913fb11dc5ad"),
-    },
-    KnownRom {
         set: "csc",
         name: "Champion Sensory Challenger 1981",
         file: "101-64019",
@@ -2747,22 +2729,6 @@ pub static KNOWN: [KnownRom; 709] = [
         size: 32768,
         crc32: 0x846f_8e40,
         sha256: hex32("040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"),
-    },
-    KnownRom {
-        set: "fphantom",
-        name: "Phantom (Fidelity) 1988",
-        file: "u_3c_yellow.u3",
-        size: 32768,
-        crc32: 0xfb7c_38ae,
-        sha256: hex32("7fecef1ea03508c0ce8ba5c9421b74380c4ed65ee3b81302881e4f0cc7d6da9b"),
-    },
-    KnownRom {
-        set: "fphantom",
-        name: "Phantom (Fidelity) 1988",
-        file: "u_4_white.u4",
-        size: 32768,
-        crc32: 0xe418_1ba2,
-        sha256: hex32("6c3db23f70377536edbcfcf1582c98ba8fb3b6efc1d0c2c0288d3f5c1adca618"),
     },
     KnownRom {
         set: "fpres",

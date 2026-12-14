@@ -8,7 +8,7 @@
 //!   `$0000` (6, 8, 12, 16 or 32 KB), RAM at `$F400` (1 KB), `$F000` (1X, II, ESB II: 1 KB
 //!   more) or `$8000` (III: 4 KB);
 //! - an interrupt every 65536 cycles of a 3.579545 MHz crystal (Junior: of its 4.194304 MHz
-//!   one), about 55 a second, held until the CPU takes it: the program's clock;
+//!   one), 55 a second (the Junior: 64), held until the CPU takes it: the program's clock;
 //! - sixteen keys in four lines, read at `$FFF0`–`$FFFF` (a low address bit selects a line);
 //! - a 4-digit LCD fed through a 32-bit shift register at `$FB00`, its common driven by Q;
 //! - EF4: the piece notation (German, as MAME has it); INP 1: the speaker;
@@ -170,9 +170,7 @@ impl Model {
 
     pub(crate) fn levels(self) -> Levels {
         match self {
-            Model::Mephisto | Model::MephistoA | Model::Mephisto1x | Model::Junior => {
-                Levels::First
-            }
+            Model::Mephisto | Model::MephistoA | Model::Mephisto1x | Model::Junior => Levels::First,
             _ if self.is_third() => Levels::Third,
             _ => Levels::Second,
         }
@@ -280,24 +278,42 @@ struct Esb6000 {
     /// The 4017's count, 0 to 9.
     select: u8,
     /// The LEDs' files (a high bit each) and ranks (a low bit each).
-    files: u8,
-    ranks: u8,
-    /// The squares holding a piece.
+    led_files: u8,
+    led_ranks: u8,
+    /// The squares holding a piece, and by file (a bit per rank).
     occupied: Bitboard,
+    by_file: [u8; 8],
     lamps: Lamps,
 }
 
 impl Esb6000 {
     fn new() -> Esb6000 {
-        Esb6000 {
+        let mut esb = Esb6000 {
             select: 0,
-            files: 0,
-            ranks: 0xff,
-            occupied: Bitboard::from_rank(Rank::First)
+            led_files: 0,
+            led_ranks: 0xff,
+            occupied: Bitboard::EMPTY,
+            by_file: [0; 8],
+            lamps: Lamps::default(),
+        };
+        esb.set_occupied(
+            Bitboard::from_rank(Rank::First)
                 | Bitboard::from_rank(Rank::Second)
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
-            lamps: Lamps::default(),
+        );
+        esb
+    }
+
+    fn set_occupied(&mut self, occupied: Bitboard) {
+        self.occupied = occupied;
+        for square in Square::ALL {
+            let (file, rank) = (usize::from(square.file()), u32::from(square.rank()));
+            if occupied.contains(square) {
+                self.by_file[file] |= 1 << rank;
+            } else {
+                self.by_file[file] &= !(1 << rank);
+            }
         }
     }
 
@@ -310,12 +326,12 @@ impl Esb6000 {
             self.select + 1
         };
         match self.select {
-            1 => self.files = value,
-            2 => self.ranks = value,
+            1 => self.led_files = value,
+            2 => self.led_ranks = value,
             _ => {}
         }
         self.lamps
-            .drive(now, u16::from(!self.ranks), self.files);
+            .drive(now, u16::from(!self.led_ranks), self.led_files);
     }
 
     /// EF1: none of the selected file's squares on the selected ranks holds a piece.
@@ -324,14 +340,8 @@ impl Esb6000 {
         if self.select < 2 {
             return true;
         }
-        let file = u32::from(self.select - 2) & 7;
-        let mut squares = 0u8;
-        for rank in 0..8u32 {
-            if self.occupied.0 >> (rank * 8 + file) & 1 != 0 {
-                squares |= 1 << rank;
-            }
-        }
-        squares & !self.ranks == 0
+        let file = usize::from(self.select - 2) & 7;
+        self.by_file[file] & !self.led_ranks == 0
     }
 }
 
@@ -349,7 +359,7 @@ struct Io {
     /// Keys held down, by line (a high bit each).
     keys: [u8; 4],
     lcd: Lcd,
-    /// The ESB 6000 board, on the external port of the ESB II and III.
+    /// The III's ESB 6000 board on the external port (the ESB II's is switched off).
     esb: Option<Esb6000>,
     /// The cycle count the current slice started at.
     now: u64,
@@ -560,7 +570,9 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if let Some(esb) = &mut self.io.esb {
-            esb.occupied.set(square, occupied);
+            let mut squares = esb.occupied;
+            squares.set(square, occupied);
+            esb.set_occupied(squares);
         }
         self.run(seconds, stop)
     }
@@ -588,7 +600,10 @@ impl Machine {
 
     /// The squares holding a piece, as the board sees them.
     pub fn occupied(&self) -> Bitboard {
-        self.io.esb.as_ref().map_or(Bitboard::EMPTY, |esb| esb.occupied)
+        self.io
+            .esb
+            .as_ref()
+            .map_or(Bitboard::EMPTY, |esb| esb.occupied)
     }
 }
 
@@ -685,7 +700,12 @@ impl Machine {
     /// Types `m`, the other side's move in `position`: its squares (a castling the king's),
     /// then STA. The machine makes a promotion a queen: another piece cannot be told, and the
     /// machine cannot follow the game.
-    fn type_move(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    fn type_move(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let Some(from) = m.from() else {
             return Ok(());
         };
@@ -711,6 +731,45 @@ pub(crate) fn lcd_move(digits: [u8; 4], position: &Chess) -> Option<Move> {
     let from = square_shown(digits[0], digits[1])?;
     let to = square_shown(digits[2], digits[3])?;
     move_from_to(position, from, to, None)
+}
+
+/// Plays `m`, the other side's move in `position`, on a Mephisto board (the III's, MM I's): the
+/// pieces moved as [`sensors::play`] moves them; a promotion's piece told once the machine asks
+/// for it (`Pr` on the LCD, a second or two after the pawn is put down), then ENT.
+pub(crate) fn play_on_board<M: SensorBoard>(
+    machine: &mut M,
+    position: &Chess,
+    m: Move,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    let Move::Normal {
+        role,
+        from,
+        capture,
+        to,
+        promotion: Some(piece),
+    } = m
+    else {
+        return sensors::play(machine, position, m, stop);
+    };
+    let pawn = Move::Normal {
+        role,
+        from,
+        capture,
+        to,
+        promotion: None,
+    };
+    sensors::play(machine, position, pawn, stop)?;
+    for _ in 0..20 {
+        let d = machine.display();
+        if d[0] & 0x7f == 0x73 && d[1] & 0x7f == 0x50 {
+            break;
+        }
+        machine.run(keypad::LOOK, stop)?;
+    }
+    let key = machine.promotion_key(piece);
+    machine.press(key, TAP, stop)?;
+    machine.press(Key::Ent, TAP, stop)
 }
 
 impl Keypad for Machine {
@@ -792,7 +851,7 @@ impl SensorBoard for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.model.plays_on_board() {
-            sensors::play(self, position, m, stop)
+            play_on_board(self, position, m, stop)
         } else {
             self.type_move(position, m, stop)
         }
@@ -899,4 +958,3 @@ impl Engine for Brikett {
         })
     }
 }
-

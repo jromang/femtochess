@@ -358,9 +358,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::brikett::{
-    HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys,
-};
+use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
 use crate::follow::{Follower, Hands, target};
 use crate::keypad::{self, Keypad};
 use crate::sensors::{self, FINGER, SensorBoard};
@@ -383,7 +381,12 @@ impl Machine {
     /// Types `m`, the other side's move in `position`, on the Mirage: its squares (a castling
     /// the king's), then STA. The machine makes a promotion a queen: another piece cannot be
     /// told, and the machine cannot follow the game.
-    fn type_move(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    fn type_move(
+        &mut self,
+        position: &Chess,
+        m: Move,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let Some(from) = m.from() else {
             return Ok(());
         };
@@ -477,7 +480,7 @@ impl SensorBoard for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.model.plays_on_board() {
-            sensors::play(self, position, m, stop)
+            crate::brikett::play_on_board(self, position, m, stop)
         } else {
             self.type_move(position, m, stop)
         }
@@ -559,8 +562,7 @@ impl Engine for Mm1 {
 
     /// `Level`: as typed after LEV (`3`; the Mirage's `b8 0005`).
     fn set_option(&mut self, name: &str, value: &str) {
-        if !name.eq_ignore_ascii_case("level") || level_keys(self.model.levels(), value).is_none()
-        {
+        if !name.eq_ignore_ascii_case("level") || level_keys(self.model.levels(), value).is_none() {
             return;
         }
         let level = value.trim().to_ascii_lowercase();

@@ -23,6 +23,10 @@
 //!   user's ROM.
 //! - [`nmicro`]: Novag's Micro Chess (1981), on an F8, from the user's ROM.
 //! - [`tryom`]: Tryom's Electronic Chess (1981), on an F8, from the user's ROM.
+//! - [`brikett`]: Thomas Nitsche and Elmar Henne's first Mephistos on a CDP1802 (Mephisto I to
+//!   III, 1980–1983), from the user's ROMs.
+//! - [`mm1`]: Nitsche and Henne's Mephisto MM I (1983) and Mirage (1984) on a CDP1806, from the
+//!   user's ROMs.
 
 pub mod arb;
 pub mod boris;

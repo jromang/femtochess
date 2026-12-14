@@ -68,6 +68,9 @@ pub fn plays(set: &str) -> bool {
         || cyrus::Model::of_set(set).is_some()
         || savant::Model::of_set(set).is_some()
         || robotadv::Model::of_set(set).is_some()
+        || avrmax::Model::of_set(set).is_some()
+        || minichess::Model::of_set(set).is_some()
+        || tschess::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -280,6 +283,15 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = robotadv::Model::of_set(set) {
         return Some(Box::new(robotadv::RobotAdversary::new(model, rom, "")));
+    }
+    if let Some(model) = avrmax::Model::of_set(set) {
+        return Some(Box::new(avrmax::AvrMax::new(model, rom, "")));
+    }
+    if let Some(model) = minichess::Model::of_set(set) {
+        return Some(Box::new(minichess::MiniChess::new(model, rom, "")));
+    }
+    if let Some(model) = tschess::Model::of_set(set) {
+        return Some(Box::new(tschess::TravelSensor::new(model, rom, "")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

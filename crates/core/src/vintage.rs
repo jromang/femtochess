@@ -21,7 +21,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 345] = [
+pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -1317,6 +1317,22 @@ pub static PROGRAMS: [VintageProgram; 345] = [
         author: "Philidor Software",
         year: 1981,
         elo: Some(1185),
+    },
+    VintageProgram {
+        set: "smchess",
+        family: "smchess",
+        maker: "Saitek and SciSys",
+        author: "M. Taylor",
+        year: 1981,
+        elo: Some(730),
+    },
+    VintageProgram {
+        set: "tschess",
+        family: "tschess",
+        maker: "Saitek and SciSys",
+        author: "M. Taylor",
+        year: 1982,
+        elo: Some(845),
     },
     VintageProgram {
         set: "tchess",
@@ -2781,6 +2797,38 @@ pub static PROGRAMS: [VintageProgram; 345] = [
         author: "",
         year: 1994,
         elo: Some(500),
+    },
+    VintageProgram {
+        set: "avrmax",
+        family: "avrmax",
+        maker: "Elektor",
+        author: "H.G. Muller",
+        year: 2009,
+        elo: Some(1290),
+    },
+    VintageProgram {
+        set: "avrmaxg",
+        family: "avrmax",
+        maker: "Elektor",
+        author: "H.G. Muller",
+        year: 2009,
+        elo: Some(1290),
+    },
+    VintageProgram {
+        set: "atm18mcc",
+        family: "atm18mcc",
+        maker: "Elektor",
+        author: "H.G. Muller",
+        year: 2009,
+        elo: Some(1350),
+    },
+    VintageProgram {
+        set: "cc2schach",
+        family: "atm18mcc",
+        maker: "Elektor",
+        author: "H.G. Muller",
+        year: 2009,
+        elo: Some(1350),
     },
 ];
 

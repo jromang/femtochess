@@ -182,7 +182,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 345] = [
+pub const VINTAGE: [&str; 351] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -345,6 +345,8 @@ pub const VINTAGE: [&str; 345] = [
     "cp2000",
     "mchess",
     "exechess",
+    "smchess",
+    "tschess",
     "tchess",
     "chesstrvi",
     "intchess",
@@ -528,6 +530,10 @@ pub const VINTAGE: [&str; 345] = [
     "im05",
     "debutm",
     "chesskng",
+    "avrmax",
+    "avrmaxg",
+    "atm18mcc",
+    "cc2schach",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -1888,6 +1894,24 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("4", Moves(40, 90)),
         level("5", Moves(40, 120)),
     ];
+    const AVRMAX: [VintageLevel; 9] = [
+        level("1", Move(7)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(20)),
+        level("5", Move(30)),
+        level("6", Move(60)),
+        level("7", Move(120)),
+        level("8", Move(180)),
+        level("9", Move(360)),
+    ];
+    const SMCHESS: [VintageLevel; 2] = [level("1", Move(5)), level("2", Move(10))];
+    const TSCHESS: [VintageLevel; 4] = [
+        level("1", Move(10)),
+        level("2", Move(15)),
+        level("3", Move(20)),
+        level("4", Move(30)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2042,6 +2066,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "ch2001" => &CH2001,
         "savant" | "savant2" => &SAVANT,
         "robotadv" => &ROBOTADV,
+        "avrmax" | "avrmaxg" | "atm18mcc" | "cc2schach" => &AVRMAX,
+        "smchess" => &SMCHESS,
+        "tschess" => &TSCHESS,
         _ => &[],
     }
 }

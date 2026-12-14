@@ -1400,6 +1400,30 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Chess Robot Adversary 1982",
             "David Kittinger's MyChess for the Novag Chess Robot Adversary, its moves made by its robot arm, from your ROM",
         ),
+        "avrmax" => (
+            "AVR-Max 2009",
+            "H.G. Muller's micro-Max on Elektor's AVR-Max Chess Computer, from your ROM",
+        ),
+        "avrmaxg" => (
+            "AVR-Max-Schachzwerg 2009",
+            "H.G. Muller's micro-Max on Elektor's AVR-Max-Schachzwerg (German), from your ROM",
+        ),
+        "atm18mcc" => (
+            "ATM18 Mini Chess 2009",
+            "H.G. Muller's micro-Max on Elektor's ATM18 Mini Chess Computer, from your ROM",
+        ),
+        "cc2schach" => (
+            "CC2-Schachzwerg 2009",
+            "H.G. Muller's micro-Max on Elektor's CC2-Schachzwerg (German), from your ROM",
+        ),
+        "smchess" => (
+            "Mini Chess 1981",
+            "Mark Taylor's program for the SciSys Mini Chess, from your ROM",
+        ),
+        "tschess" => (
+            "Travel Sensor Chess 1982",
+            "Mark Taylor's program for the SciSys Travel Sensor Chess, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

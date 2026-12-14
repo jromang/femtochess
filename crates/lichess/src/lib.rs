@@ -8,6 +8,7 @@
 //! Requests go through the board's [`Http`] client. The token is a secret: it is never logged,
 //! and `Debug` output leaves it out.
 
+pub mod analysis;
 pub mod board;
 pub mod service;
 pub mod signin;

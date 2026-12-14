@@ -56,6 +56,13 @@ export struct TileData {
     sub: string,
 }
 
+// A row of Lichess's part of the analysis: a move and its share (-1: a line, `text` its moves).
+export struct LichessRowData {
+    label: string,
+    text: string,
+    share: float,
+}
+
 // One line of Gaia's analysis.
 export struct AnalysisLineData {
     score: string,

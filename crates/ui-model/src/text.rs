@@ -450,6 +450,130 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "B&P 25.2 2025",
             "Lars Hjorth's 2025 update of Ulf Rathsman's B&P module for the Mephisto modular boards, from your ROM",
         ),
+        "mondl68k" => (
+            "Mondial 68000XL 1988",
+            "Richard Lang's Dallas program for the Mephisto Mondial 68000XL, from your ROM",
+        ),
+        "alm16" => (
+            "Almeria 16 Bit 1988",
+            "Richard Lang's program for the Mephisto Almeria 16 Bit module (v0.13), from your ROM",
+        ),
+        "roma2" => (
+            "Roma II 1989",
+            "Richard Lang's Roma program for the Mephisto Roma II module, from your ROM",
+        ),
+        "port16" => (
+            "Portorose 16 Bit 1989",
+            "Richard Lang's program for the Mephisto Portorose 16 Bit module, from your ROM",
+        ),
+        "port32" => (
+            "Portorose 32 Bit 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.04), from your ROM",
+        ),
+        "port32a" => (
+            "Portorose 32 Bit (v1.03) 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.03), from your ROM",
+        ),
+        "port32b" => (
+            "Portorose 32 Bit (v1.01) 1989",
+            "Richard Lang's program for the Mephisto Portorose 32 Bit module (v1.01), from your ROM",
+        ),
+        "port32t" => (
+            "Portorose 68030 1989",
+            "Richard Lang's Portorose program on the Mephisto 68030 tournament machine (home version, 36 MHz), from your ROM",
+        ),
+        "lyon16" => (
+            "Lyon 16 Bit 1990",
+            "Richard Lang's program for the Mephisto Lyon 16 Bit module (v2.09), from your ROM",
+        ),
+        "lyon16a" => (
+            "Lyon 16 Bit (v2.07) 1990",
+            "Richard Lang's program for the Mephisto Lyon 16 Bit module (v2.07), from your ROM",
+        ),
+        "lyon32" => (
+            "Lyon 32 Bit 1990",
+            "Richard Lang's program for the Mephisto Lyon 32 Bit module, from your ROM",
+        ),
+        "lyon32t" => (
+            "Lyon 68030 1990",
+            "Richard Lang's Lyon program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "lyon32t8" => (
+            "TM Lyon 1990",
+            "Richard Lang's Lyon program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "van16" => (
+            "Vancouver 16 Bit 1991",
+            "Richard Lang's program for the Mephisto Vancouver 16 Bit module, from your ROM",
+        ),
+        "van32" => (
+            "Vancouver 32 Bit 1991",
+            "Richard Lang's program for the Mephisto Vancouver 32 Bit module, from your ROM",
+        ),
+        "van32t" => (
+            "Vancouver 68030 1991",
+            "Richard Lang's Vancouver program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "van32t8" => (
+            "TM Vancouver 1991",
+            "Richard Lang's Vancouver program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "berl32t8p" => (
+            "TM Berlin (prototype) 1991",
+            "Richard Lang's unreleased TM Berlin program for the Mephisto tournament machine, from your ROM",
+        ),
+        "berl16" => (
+            "Berlin 68000 1992",
+            "Richard Lang's program for the Mephisto Berlin 68000 (v0.03), from your ROM",
+        ),
+        "berl16a" => (
+            "Berlin 68000 (v0.02) 1992",
+            "Richard Lang's program for the Mephisto Berlin 68000 (v0.02), from your ROM",
+        ),
+        "gen32" => (
+            "Genius 68030 1993",
+            "Richard Lang's program for the Mephisto Genius 68030 module (v4.01), from your ROM",
+        ),
+        "gen32a" => (
+            "Genius 68030 (v4.00) 1993",
+            "Richard Lang's program for the Mephisto Genius 68030 module (v4.00), from your ROM",
+        ),
+        "montreal" => (
+            "Montreal 1993",
+            "Richard Lang's Roma program for the Mephisto Montreal 68000, from your ROM",
+        ),
+        "berlinp" => (
+            "Berlin Professional 1994",
+            "Richard Lang's program, the Genius's, for the Mephisto Berlin Professional 68020, from your ROM",
+        ),
+        "lond16" => (
+            "London 16 Bit 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto 16 Bit modules, from your ROM",
+        ),
+        "lond32" => (
+            "London 32 Bit 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto 32 Bit modules, from your ROM",
+        ),
+        "lond32t" => (
+            "London 68030 1996",
+            "Richard Lang's London program on the Mephisto 68030 tournament machine (home version), from your ROM",
+        ),
+        "lond32t8" => (
+            "TM London 1996",
+            "Richard Lang's London program on the Mephisto tournament machine (50 MHz, 8 MB), from your ROM",
+        ),
+        "gen32l" => (
+            "Genius 68030 (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Genius 68030 module, from your ROM",
+        ),
+        "berl16l" => (
+            "Berlin 68000 (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Berlin 68000, from your ROM",
+        ),
+        "berlinpl" => (
+            "Berlin Professional (London) 1996",
+            "Richard Lang's London program, the upgrade for the Mephisto Berlin Professional, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

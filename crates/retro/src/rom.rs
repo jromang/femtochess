@@ -590,7 +590,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "alm16",
-        name: "Almeria 16 Bit (v0.13) 1988",
+        name: "Almeria 16 Bit 1988",
         file: "almeria_16bit_v0.13_even",
         size: 65536,
         crc32: 0xee5b_6ec4,
@@ -598,7 +598,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "alm16",
-        name: "Almeria 16 Bit (v0.13) 1988",
+        name: "Almeria 16 Bit 1988",
         file: "almeria_16bit_v0.13_odd",
         size: 65536,
         crc32: 0xd0be_4ee4,
@@ -678,7 +678,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berl16",
-        name: "Berlin 68000 (v0.03) 1992",
+        name: "Berlin 68000 1992",
         file: "berlin_68000_even.bin",
         size: 65536,
         crc32: 0x3133_7f15,
@@ -686,7 +686,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berl16",
-        name: "Berlin 68000 (v0.03) 1992",
+        name: "Berlin 68000 1992",
         file: "berlin_68000_odd_b003.bin",
         size: 65536,
         crc32: 0xcc14_6819,
@@ -710,7 +710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berl16l",
-        name: "Berlin 68000 (London upgrade) 1996",
+        name: "Berlin 68000 (London) 1996",
         file: "berlin_68000_london_even.bin",
         size: 65536,
         crc32: 0x0ccd_dbc6,
@@ -718,7 +718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berl16l",
-        name: "Berlin 68000 (London upgrade) 1996",
+        name: "Berlin 68000 (London) 1996",
         file: "berlin_68000_london_odd.bin",
         size: 65536,
         crc32: 0x5eda_c658,
@@ -734,7 +734,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berlinp",
-        name: "Berlin Professional 68020 1994",
+        name: "Berlin Professional 1994",
         file: "berlin_020_v400.u2",
         size: 262144,
         crc32: 0x82fb_af6e,
@@ -742,7 +742,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "berlinpl",
-        name: "Berlin Professional 68020 (London upgrade) 1996",
+        name: "Berlin Professional (London) 1996",
         file: "berlin_020_london.u2",
         size: 262144,
         crc32: 0xd75e_170f,
@@ -3222,7 +3222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "gen32",
-        name: "Genius 68030 (v4.01) 1993",
+        name: "Genius 68030 1993",
         file: "genius_68030_version_4.01",
         size: 262144,
         crc32: 0xea99_38c0,
@@ -3238,7 +3238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "gen32l",
-        name: "Genius 68030 (London upgrade) 1996",
+        name: "Genius 68030 (London) 1996",
         file: "gen32l.bin",
         size: 262144,
         crc32: 0x853b_aa4e,
@@ -3422,7 +3422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "lyon16",
-        name: "Lyon 16 Bit (v2.09) 1990",
+        name: "Lyon 16 Bit 1990",
         file: "lyon_16bit_even_v_209",
         size: 65536,
         crc32: 0xa8b9_1d0d,
@@ -3430,7 +3430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "lyon16",
-        name: "Lyon 16 Bit (v2.09) 1990",
+        name: "Lyon 16 Bit 1990",
         file: "lyon_16bit_odd_v_209",
         size: 65536,
         crc32: 0xa335_753f,
@@ -3454,7 +3454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "lyon32",
-        name: "Lyon 32 Bit (v2.07) 1990",
+        name: "Lyon 32 Bit 1990",
         file: "lyon32.bin",
         size: 131072,
         crc32: 0x5c12_8b06,
@@ -4166,7 +4166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "montreal",
-        name: "Montreal 68000 1993",
+        name: "Montreal 1993",
         file: "montreal_even_5.01.u3",
         size: 32768,
         crc32: 0xb32a_5db4,
@@ -4174,7 +4174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "montreal",
-        name: "Montreal 68000 1993",
+        name: "Montreal 1993",
         file: "montreal_odd_5.01.u2",
         size: 32768,
         crc32: 0xa60e_2808,
@@ -4334,7 +4334,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "port16",
-        name: "Portorose 16 Bit (v1.01) 1989",
+        name: "Portorose 16 Bit 1989",
         file: "port16ev.bin",
         size: 65536,
         crc32: 0x68e4_a37d,
@@ -4342,7 +4342,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "port16",
-        name: "Portorose 16 Bit (v1.01) 1989",
+        name: "Portorose 16 Bit 1989",
         file: "port16od.bin",
         size: 65536,
         crc32: 0xcae7_7a05,
@@ -4350,7 +4350,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "port32",
-        name: "Portorose 32 Bit (v1.04) 1989",
+        name: "Portorose 32 Bit 1989",
         file: "portorose_32bit_v104",
         size: 131072,
         crc32: 0x66a6_c84c,

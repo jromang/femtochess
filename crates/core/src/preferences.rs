@@ -178,7 +178,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 105] = [
+pub const VINTAGE: [&str; 136] = [
     "turochamp",
     "microchess",
     "sargon25",
@@ -284,6 +284,37 @@ pub const VINTAGE: [&str; 105] = [
     "dallas32",
     "dallas32a",
     "roma32",
+    "mondl68k",
+    "alm16",
+    "roma2",
+    "port16",
+    "port32",
+    "port32a",
+    "port32b",
+    "port32t",
+    "lyon16",
+    "lyon16a",
+    "lyon32",
+    "lyon32t",
+    "lyon32t8",
+    "van16",
+    "van32",
+    "van32t",
+    "van32t8",
+    "berl32t8p",
+    "berl16",
+    "berl16a",
+    "gen32",
+    "gen32a",
+    "montreal",
+    "berlinp",
+    "lond16",
+    "lond32",
+    "lond32t",
+    "lond32t8",
+    "gen32l",
+    "berl16l",
+    "berlinpl",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -733,6 +764,64 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("pl 5", Move(600)),
         level("pl 3", Moves(40, 120)),
     ];
+    const LYON: [VintageLevel; 10] = [
+        level("NORML 01", Move(5)),
+        level("NORML 02", Move(10)),
+        level("NORML 04", Move(30)),
+        level("NORML 05", Move(60)),
+        level("NORML 07", Move(120)),
+        level("BLITZ 02", Game(5)),
+        level("BLITZ 04", Game(10)),
+        level("BLITZ 05", Game(15)),
+        level("BLITZ 07", Game(30)),
+        level("TURN 00", Moves(40, 120)),
+    ];
+    const PORTOROSE: [VintageLevel; 9] = [
+        level("BLITZ 00", Game(2)),
+        level("BLITZ 01", Game(3)),
+        level("BLITZ 02", Game(5)),
+        level("BLITZ 04", Game(10)),
+        level("BLITZ 05", Game(15)),
+        level("BLITZ 06", Game(20)),
+        level("BLITZ 07", Game(30)),
+        level("BLITZ 09", Game(60)),
+        level("TURN 08", Moves(40, 120)),
+    ];
+    const ROMA2: [VintageLevel; 10] = [
+        level("03", Move(5)),
+        level("04", Move(10)),
+        level("50 00:00:30", Move(30)),
+        level("50 00:01:00", Move(60)),
+        level("50 00:02:00", Move(120)),
+        level("32", Game(5)),
+        level("34", Game(10)),
+        level("35", Game(15)),
+        level("37", Game(30)),
+        level("40", Moves(40, 120)),
+    ];
+    const MONTREAL: [VintageLevel; 10] = [
+        level("nor2", Move(5)),
+        level("nor3", Move(10)),
+        level("nor5", Move(30)),
+        level("nor6", Move(60)),
+        level("nor7", Move(120)),
+        level("bli2", Game(5)),
+        level("bli4", Game(10)),
+        level("bli5", Game(15)),
+        level("bli7", Game(30)),
+        level("tou0", Moves(40, 120)),
+    ];
+    const MONDL68K: [VintageLevel; 9] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(30)),
+        level("4", Move(60)),
+        level("5", Move(120)),
+        level("7 00:05:00", Game(5)),
+        level("7 00:15:00", Game(15)),
+        level("7 00:30:00", Game(30)),
+        level("6", Moves(40, 120)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -780,6 +869,13 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "milano" | "milanoa" | "nshort" => &MILANO,
         "modena" | "modenaa" | "modenab" => &MODENA,
         "bup25" => &BUP25,
+        "lyon16" | "lyon16a" | "lyon32" | "lyon32t" | "lyon32t8" | "van16" | "van32" | "van32t"
+        | "van32t8" | "berl32t8p" | "berl16" | "berl16a" | "gen32" | "gen32a" | "berlinp"
+        | "lond16" | "lond32" | "lond32t" | "lond32t8" | "gen32l" | "berl16l" | "berlinpl" => &LYON,
+        "alm16" | "port16" | "port32" | "port32a" | "port32b" | "port32t" => &PORTOROSE,
+        "roma2" => &ROMA2,
+        "montreal" => &MONTREAL,
+        "mondl68k" => &MONDL68K,
         _ => &[],
     }
 }

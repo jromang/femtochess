@@ -13,6 +13,9 @@ pub fn plays(set: &str) -> bool {
         || polgar::Model::of_set(set).is_some()
         || mondial::Model::of_set(set).is_some()
         || montec::Model::of_set(set).is_some()
+        || modular::Model::of_set(set).is_some()
+        || roma2::Model::of_set(set).is_some()
+        || mondial68k::Model::of_set(set).is_some()
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
         || dominator::Model::of_set(set).is_some()
@@ -52,6 +55,15 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = montec::Model::of_set(set) {
         return Some(Box::new(montec::MonteCarlo::new(model, rom, "")));
+    }
+    if let Some(model) = modular::Model::of_set(set) {
+        return Some(Box::new(modular::Modular::new(model, rom, "")));
+    }
+    if let Some(model) = roma2::Model::of_set(set) {
+        return Some(Box::new(roma2::Roma2::new(model, rom, "")));
+    }
+    if let Some(model) = mondial68k::Model::of_set(set) {
+        return Some(Box::new(mondial68k::Mondial68k::new(model, rom, "")));
     }
     if let Some(model) = sexpert::Model::of_set(set) {
         return Some(Box::new(sexpert::SuperExpert::new(model, rom, "")));

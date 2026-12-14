@@ -16,6 +16,11 @@
 //! - [`mondial`]: the Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial,
 //!   Mega IV, Super Mondial II, Modena), from the user's ROMs.
 //! - [`montec`]: the Mephisto Monte Carlo and Monte Carlo IV, from the user's ROMs.
+//! - [`modular`]: Richard Lang's programs for the Mephisto 16 and 32 bit modules, the Genius,
+//!   the tournament machines on a 68030 and the Berlins (1989–1996), from the user's ROMs.
+//! - [`roma2`]: Lang's Roma program on the Mephisto Roma II and Montreal, from the user's ROMs.
+//! - [`mondial68k`]: Lang's Dallas program on the Mephisto Mondial 68000XL, from the user's
+//!   ROMs.
 
 pub mod arb;
 pub mod cexpert;
@@ -29,7 +34,9 @@ pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod modular;
 pub mod mondial;
+pub mod mondial68k;
 pub mod montec;
 pub mod novag;
 mod pcf2112;
@@ -37,6 +44,8 @@ pub mod polgar;
 mod pressure;
 mod r65c02;
 pub mod rom;
+pub mod roma2;
+mod run68k;
 mod sensors;
 pub mod sexpert;
 pub mod turochamp;

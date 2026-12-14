@@ -154,7 +154,12 @@ pub struct Preferences {
     /// Against the engine (brain: Gaia thinks on the player's time too), or Gaia watching
     /// (analysis, kibitz, observe, ponder).
     pub mode: Mode,
+    /// The player's own rating, set by hand; none: their Lichess rating, else Maia's level.
+    pub player_elo: Option<u32>,
 }
+
+/// The ratings the player can set for themselves, in turn.
+pub const PLAYER_ELOS: [u32; 9] = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400];
 
 /// The quick pairings offered on Lichess: rapid and classical, which the Board API allows.
 pub const ONLINE_TIMES: [TimeControl; 5] = [
@@ -335,6 +340,7 @@ impl Default for Preferences {
             online_rated: false,
             ai_level: 3,
             mode: Mode::Normal,
+            player_elo: None,
         }
     }
 }
@@ -445,6 +451,18 @@ impl Preferences {
                 None => wrong("game", "mode", &v),
             }
         }
+        if let Some(v) = value("game", "player_elo") {
+            match (
+                v.as_str(),
+                v.as_integer().and_then(|e| u32::try_from(e).ok()),
+            ) {
+                (Some("auto"), _) => prefs.player_elo = None,
+                (_, Some(elo)) if (ELO_MIN..=ELO_MAX).contains(&elo) => {
+                    prefs.player_elo = Some(elo)
+                }
+                _ => wrong("game", "player_elo", &v),
+            }
+        }
         if let Some(v) = value("game", "human_time") {
             match v.as_bool() {
                 Some(on) => prefs.human_time = on,
@@ -515,6 +533,7 @@ impl Preferences {
              vintage = \"{}\"  # turochamp | microchess | rebel5 | mm4 | mm5 | supercon | fexcelp | amsterd | dallas16 | roma16 (with its ROM)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
+             player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
              book = \"{}\"  # a file of books/engine/, or none\n\
@@ -536,6 +555,8 @@ impl Preferences {
             self.vintage,
             self.vintage_level,
             self.elo,
+            self.player_elo
+                .map_or("\"auto\"".to_string(), |e| e.to_string()),
             color_name(self.color),
             self.cadence.text(),
             self.book.as_deref().unwrap_or("none"),
@@ -576,6 +597,7 @@ mod tests {
             online_rated: true,
             ai_level: 6,
             mode: Mode::Kibitz,
+            player_elo: Some(1650),
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

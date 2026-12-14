@@ -460,3 +460,20 @@ pub const SYZYGY: &str = "Syzygy";
 pub const DTZ: &str = "DTZ";
 pub const LICHESS_CLOUD: &str = "Lichess cloud";
 pub const GAMES: &str = "games";
+
+// The player's rating.
+pub const YOUR_RATING: &str = "Your rating";
+
+/// Under Maia's Elo on the New game screen: "you 1720".
+pub fn you_rated(elo: u32) -> String {
+    format!("you {elo}")
+}
+
+/// The settings' row: "1600", "Lichess rapid 1720", "Maia's level".
+pub fn rating_summary(rating: &crate::PlayerRating) -> String {
+    match &rating.source {
+        crate::RatingSource::Set => rating.elo.to_string(),
+        crate::RatingSource::Lichess(pool) => format!("Lichess {pool} {}", rating.elo),
+        crate::RatingSource::Maia => "Maia's level".to_string(),
+    }
+}

@@ -364,6 +364,11 @@ pub(crate) trait Sensory {
     fn presses_taken_pawn(&self) -> bool {
         true
     }
+    /// Presses a castling's rook's squares on a button board (else the machine moves the rook
+    /// on its own, as Fidelity's sensory boards do).
+    fn presses_castling_rook(&self) -> bool {
+        true
+    }
     /// The piece of the machine's own promotion to `to`, if it shows it now (on its display or
     /// in its memory), or showed it at the last look (on its LEDs).
     fn promotion(&mut self, to: Square) -> Option<Role>;
@@ -414,6 +419,9 @@ fn finish<M: Sensory>(
 ) -> Result<(), Halt> {
     match m {
         Move::Castle { king, rook } => {
+            if !machine.magnets() && !machine.presses_castling_rook() {
+                return Ok(());
+            }
             let side = CastlingSide::from_queen_side(rook < king);
             let to = Square::from_coords(side.rook_to_file(), position.turn().backrank());
             pick(machine, rook, stop)?;

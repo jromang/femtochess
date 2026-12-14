@@ -111,3 +111,61 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its
+/// time (`cargo test --release --test companion speed -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn speed() {
+    use femtochess_retro::follow::Hands;
+    let Some(set) = set() else {
+        eprintln!("no ROM: skipped");
+        return;
+    };
+    let mut m = Machine::new(&set);
+    m.run(1.0, &NEVER).expect("runs");
+    m.go(&NEVER).expect("runs");
+    let start = std::time::Instant::now();
+    m.run(30.0, &NEVER).expect("runs");
+    let host = start.elapsed().as_secs_f64();
+    eprintln!("{:.0}× real time", 30.0 / host);
+}
+
+/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
+/// its next one is returned.
+fn replay(machine: &mut Companion, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move")
+}
+
+/// The machine's own promotion, read on its LEDs, its square pressed again.
+#[test]
+fn the_machines_promotion_is_followed() {
+    let Some(set) = set() else {
+        eprintln!("no ROM: skipped");
+        return;
+    };
+    let game = "e2e4 f7f5 e4f5 g7g6 f5g6 h7h6 d2d4 h8h7 g6h7 e7e5";
+    let m = replay(&mut Companion::new(&set, LEVELS[0]), game);
+    assert_eq!(uci(m), "h7g8q");
+}

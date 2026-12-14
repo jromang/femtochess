@@ -487,7 +487,9 @@ impl Hands for Machine {
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
         let m = pressure::answer(self, position, stop)?;
-        self.run(1.0, stop).ok()?;
+        // A while for its announcements (a check flashes and beeps): a move pressed sooner is
+        // lost.
+        self.run(3.0, stop).ok()?;
         Some(m)
     }
 }

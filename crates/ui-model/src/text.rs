@@ -706,6 +706,142 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Sphinx 40 1987",
             "Mark Taylor's Cyrus 68K, with advice from David Levy, for the CXG Sphinx 40, from your ROM",
         ),
+        "chmate" => (
+            "Chessmate 1978",
+            "Peter Jennings's MicroChess, improved, for the Commodore Chessmate, from your ROM",
+        ),
+        "prodigy" => (
+            "Destiny Prodigy 1982",
+            "Morphy, after Sargon 2.5, for the Applied Concepts Destiny Prodigy, from your ROM",
+        ),
+        "ssystem3" => (
+            "Super System III 1979",
+            "Mike Johnson's program (Philidor Software) for the SciSys Chess Champion Super System III, from your ROM",
+        ),
+        "ssystem4" => (
+            "Super System IV 1980",
+            "Mike Johnson's program (Philidor Software) for the SciSys Chess Champion Super System IV, from your ROM",
+        ),
+        "intchess" => (
+            "Intelligent Chess 1980",
+            "Intelligent Games' program for their Intelligent Chess, made by SciSys, from your ROM",
+        ),
+        "cncchess2" => (
+            "Computer Chess (Conic) 1980",
+            "The program of Conic's Computer Chess (model 7012), from your ROM",
+        ),
+        "schess" => (
+            "Sensor Chess 1981",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Sensor Chess, from your ROM",
+        ),
+        "ccmk5" => (
+            "Mark V 1981",
+            "David Broughton and Mark Taylor's program (Philidor Software) for the SciSys Chess Champion Mark V, from your ROM",
+        ),
+        "prschess" => (
+            "President Chess 1982",
+            "Julio Kaplan and Craig Barnes's program for the SciSys President Chess, from your ROM",
+        ),
+        "compan" => (
+            "Chess Companion 1982",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Chess Companion, from your ROM",
+        ),
+        "ccmk6" => (
+            "Mark VI/Philidor 1982",
+            "David Broughton and Mark Taylor's program (Philidor Software) for the SciSys Chess Champion Mark VI, from your ROM",
+        ),
+        "conc" => (
+            "Conchess 1982",
+            "Ulf Rathsman's program for the Conchess standard module, from your ROM",
+        ),
+        "conca" => (
+            "Conchess (2) 1982",
+            "Ulf Rathsman's program for the Conchess standard module, another dump, from your ROM",
+        ),
+        "sstar28k" => (
+            "Superstar 28K 1983",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Superstar 28K, from your ROM",
+        ),
+        "concgla" => (
+            "Princhess Glasgow 1984",
+            "Ulf Rathsman's Glasgow for the Conchess Princhess, from your ROM",
+        ),
+        "concglap" => (
+            "Plymate Glasgow Plus 1984",
+            "Ulf Rathsman's Glasgow Plus for the Conchess Plymate, from your ROM",
+        ),
+        "concglapa" => (
+            "Plymate Glasgow Plus (2) 1984",
+            "Ulf Rathsman's Glasgow Plus for the Conchess Plymate, another dump, from your ROM",
+        ),
+        "tstar432" => (
+            "Turbostar 432 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, from your ROM",
+        ),
+        "tstar432a" => (
+            "Turbostar 432 (2) 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, dumped from a Superstar 36K, from your ROM",
+        ),
+        "tstar432b" => (
+            "Turbostar 432 (3) 1985",
+            "Julio Kaplan and Craig Barnes's program for the SciSys Kasparov Turbostar 432, another dump, from your ROM",
+        ),
+        "concams" => (
+            "Plymate Amsterdam 1985",
+            "Ulf Rathsman's Amsterdam for the Conchess Plymate, from your ROM",
+        ),
+        "concams5" => (
+            "Plymate Amsterdam 5.5 MHz 1985",
+            "Ulf Rathsman's Amsterdam for the Conchess Plymate, its 5.5 MHz module, from your ROM",
+        ),
+        "stratos" => (
+            "Stratos 1987",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Stratos, from your ROM",
+        ),
+        "stratosa" => (
+            "Stratos (2) 1987",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Stratos, another revision, from your ROM",
+        ),
+        "tkinga" => (
+            "Turbo King 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version B), from your ROM",
+        ),
+        "tkingb" => (
+            "Turbo King (2) 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version B, another revision), from your ROM",
+        ),
+        "cc2150" => (
+            "Chess Champion 2150 1988",
+            "Julio Kaplan and Craig Barnes's program for the Chess Champion 2150, made by Saitek, from your ROM",
+        ),
+        "coronaa" => (
+            "Corona 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version C), from your ROM",
+        ),
+        "coronab" => (
+            "Corona (2) 1988",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version C, another revision), from your ROM",
+        ),
+        "simultanoa" => (
+            "Simultano B 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Simultano (version B), from your ROM",
+        ),
+        "simultano" => (
+            "Simultano 1989",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Simultano (version C), from your ROM",
+        ),
+        "tking" => (
+            "Turbo King II 1990",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Turbo King (version D), from your ROM",
+        ),
+        "corona" => (
+            "Corona II 1990",
+            "Julio Kaplan and Craig Barnes's program for the Saitek Kasparov Corona (version D+), from your ROM",
+        ),
+        "concvicp" => (
+            "Plymate Victoria 1990",
+            "Ulf Rathsman's Victoria for the Conchess Plymate (prototype), from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

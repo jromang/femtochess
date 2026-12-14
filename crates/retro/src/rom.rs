@@ -902,7 +902,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc2150",
-        name: "2150 1988",
+        name: "Chess Champion 2150 1988",
         file: "yo1g_418_u3.u3",
         size: 65536,
         crc32: 0x612d_ac24,
@@ -1342,7 +1342,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cncchess2",
-        name: "Computer Chess (Conic, model 7012) 1980",
+        name: "Computer Chess (Conic) 1980",
         file: "c11485.u2",
         size: 4096,
         crc32: 0xb179_d536,
@@ -1366,7 +1366,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.a",
         size: 4096,
         crc32: 0xfddd_155b,
@@ -1374,7 +1374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.b",
         size: 4096,
         crc32: 0x81cf_6b20,
@@ -1382,7 +1382,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.c",
         size: 4096,
         crc32: 0x151e_ca1a,
@@ -1390,7 +1390,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.d",
         size: 4096,
         crc32: 0xed5d_afeb,
@@ -1398,7 +1398,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.e",
         size: 4096,
         crc32: 0xf07b_f0e2,
@@ -1406,7 +1406,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.f",
         size: 4096,
         crc32: 0x7a04_b000,
@@ -1414,7 +1414,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87011_ccp2ab.b3",
         size: 8192,
         crc32: 0x915e_414c,
@@ -1422,7 +1422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87010_ccp2cd.b2",
         size: 8192,
         crc32: 0x088c_8737,
@@ -1430,7 +1430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87009_ccp2ef.b1",
         size: 8192,
         crc32: 0xe1c6_48e2,
@@ -1438,7 +1438,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams",
-        name: "Conchess Plymate Amsterdam 1985",
+        name: "Plymate Amsterdam 1985",
         file: "8b_4.0_133",
         size: 16384,
         crc32: 0xe021_e3d8,
@@ -1446,7 +1446,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams",
-        name: "Conchess Plymate Amsterdam 1985",
+        name: "Plymate Amsterdam 1985",
         file: "cf_4.0_134",
         size: 16384,
         crc32: 0xfc82_7c7f,
@@ -1454,7 +1454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams5",
-        name: "Conchess Plymate Amsterdam 5.5MHz 1985",
+        name: "Plymate Amsterdam 5.5 MHz 1985",
         file: "s5.a1",
         size: 32768,
         crc32: 0x9a9d_1ec1,
@@ -1462,7 +1462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concgla",
-        name: "Conchess Princhess Glasgow 1984",
+        name: "Princhess Glasgow 1984",
         file: "9128c-0133",
         size: 16384,
         crc32: 0xa6ac_88eb,
@@ -1470,7 +1470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concgla",
-        name: "Conchess Princhess Glasgow 1984",
+        name: "Princhess Glasgow 1984",
         file: "9128c-0134",
         size: 16384,
         crc32: 0xb694_a275,
@@ -1478,7 +1478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concglap",
-        name: "Conchess Plymate Glasgow Plus (set 1) 1984",
+        name: "Plymate Glasgow Plus 1984",
         file: "ccplus",
         size: 32768,
         crc32: 0xc62e_522b,
@@ -1486,7 +1486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concglapa",
-        name: "Conchess Plymate Glasgow Plus (set 2) 1984",
+        name: "Plymate Glasgow Plus (2) 1984",
         file: "ccplus",
         size: 32768,
         crc32: 0x0bf4_d2d0,
@@ -1494,7 +1494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concvicp",
-        name: "Conchess Plymate Victoria (prototype) 1990",
+        name: "Plymate Victoria 1990",
         file: "cc8-f.a2",
         size: 32768,
         crc32: 0x5b0a_1d09,
@@ -1526,7 +1526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "corona",
-        name: "Corona (ver. D+) 1990",
+        name: "Corona II 1990",
         file: "w2_708g_u2.u2",
         size: 32768,
         crc32: 0x5256_8bb4,
@@ -1534,7 +1534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "corona",
-        name: "Corona (ver. D+) 1990",
+        name: "Corona II 1990",
         file: "bw2_708a_u3.u3",
         size: 32768,
         crc32: 0x3284_8f73,
@@ -1542,7 +1542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronaa",
-        name: "Corona (ver. C, set 1) 1988",
+        name: "Corona 1988",
         file: "w2_a14c_u2.u2",
         size: 32768,
         crc32: 0xbe82_e199,
@@ -1550,7 +1550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronaa",
-        name: "Corona (ver. C, set 1) 1988",
+        name: "Corona 1988",
         file: "bw2_a14_u3.u3",
         size: 32768,
         crc32: 0xabe8_7285,
@@ -1558,7 +1558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronab",
-        name: "Corona (ver. C, set 2) 1988",
+        name: "Corona (2) 1988",
         file: "w2_a14_u2.u2",
         size: 32768,
         crc32: 0x92a4_4b92,
@@ -1566,7 +1566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronab",
-        name: "Corona (ver. C, set 2) 1988",
+        name: "Corona (2) 1988",
         file: "bw2_a14_u3.u3",
         size: 32768,
         crc32: 0xabe8_7285,
@@ -5198,7 +5198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultano",
-        name: "Simultano (ver. C) 1989",
+        name: "Simultano 1989",
         file: "yo1h_c12_u3.u3",
         size: 32768,
         crc32: 0xe7f8_bae4,
@@ -5206,7 +5206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultano",
-        name: "Simultano (ver. C) 1989",
+        name: "Simultano 1989",
         file: "byo1h_c13_u4.u4",
         size: 32768,
         crc32: 0x4f55_57bc,
@@ -5214,7 +5214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultanoa",
-        name: "Simultano (ver. B) 1989",
+        name: "Simultano B 1989",
         file: "yo1h_c12e_u3.u3",
         size: 32768,
         crc32: 0xd583_fdb4,
@@ -5222,7 +5222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultanoa",
-        name: "Simultano (ver. B) 1989",
+        name: "Simultano B 1989",
         file: "byo1h_c13b_u4.u4",
         size: 32768,
         crc32: 0xc607_b421,
@@ -5374,7 +5374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratos",
-        name: "Stratos (set 1) 1987",
+        name: "Stratos 1987",
         file: "w1yo1f_728m_u3.u3",
         size: 32768,
         crc32: 0xb58a_7256,
@@ -5382,7 +5382,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratos",
-        name: "Stratos (set 1) 1987",
+        name: "Stratos 1987",
         file: "bw1_819n_u4.u4",
         size: 32768,
         crc32: 0xcb0d_e631,
@@ -5390,7 +5390,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratosa",
-        name: "Stratos (set 2) 1987",
+        name: "Stratos (2) 1987",
         file: "w1yo1f_728l_u3.u3",
         size: 32768,
         crc32: 0x19a2_2058,
@@ -5398,7 +5398,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratosa",
-        name: "Stratos (set 2) 1987",
+        name: "Stratos (2) 1987",
         file: "bw1_819n_u4.u4",
         size: 32768,
         crc32: 0xcb0d_e631,
@@ -5462,7 +5462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tking",
-        name: "Turbo King (ver. D) 1990",
+        name: "Turbo King II 1990",
         file: "yo1f_713d_u3.u3",
         size: 32768,
         crc32: 0xb8c6_d853,
@@ -5470,7 +5470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tking",
-        name: "Turbo King (ver. D) 1990",
+        name: "Turbo King II 1990",
         file: "yo1f_712a_u4.u4",
         size: 32768,
         crc32: 0x7d3f_8f7b,
@@ -5478,7 +5478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkinga",
-        name: "Turbo King (ver. B, set 1) 1988",
+        name: "Turbo King 1988",
         file: "w1yo1f_728p_u3.u3",
         size: 32768,
         crc32: 0xad77_f83e,
@@ -5486,7 +5486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkinga",
-        name: "Turbo King (ver. B, set 1) 1988",
+        name: "Turbo King 1988",
         file: "yo1f-b_819o_u4.u4",
         size: 32768,
         crc32: 0x3360_40d4,
@@ -5494,7 +5494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkingb",
-        name: "Turbo King (ver. B, set 2) 1988",
+        name: "Turbo King (2) 1988",
         file: "w1yo1f_728l_u3.u3",
         size: 32768,
         crc32: 0x19a2_2058,
@@ -5502,7 +5502,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkingb",
-        name: "Turbo King (ver. B, set 2) 1988",
+        name: "Turbo King (2) 1988",
         file: "yo1f-b_819o_u4.u4",
         size: 32768,
         crc32: 0x3360_40d4,
@@ -5526,7 +5526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432",
-        name: "Turbostar 432 (set 1) 1985",
+        name: "Turbostar 432 1985",
         file: "yo1d-j.u6",
         size: 32768,
         crc32: 0xaa99_3096,
@@ -5534,7 +5534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432a",
-        name: "Turbostar 432 (set 2) 1985",
+        name: "Turbostar 432 (2) 1985",
         file: "yo1d.u6",
         size: 32768,
         crc32: 0x270c_9a81,
@@ -5542,7 +5542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_80.bin",
         size: 16384,
         crc32: 0x4f19_f20c,
@@ -5550,7 +5550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_c0.bin",
         size: 8192,
         crc32: 0xaae4_3b1b,
@@ -5558,7 +5558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_e0.bin",
         size: 8192,
         crc32: 0x6c50_4920,

@@ -967,7 +967,7 @@
     },
     {
       "set": "cc2150",
-      "name": "2150 1988",
+      "name": "Chess Champion 2150 1988",
       "file": "yo1g_418_u3.u3",
       "size": 65536,
       "crc32": "612dac24",
@@ -1462,7 +1462,7 @@
     },
     {
       "set": "cncchess2",
-      "name": "Computer Chess (Conic, model 7012) 1980",
+      "name": "Computer Chess (Conic) 1980",
       "file": "c11485.u2",
       "size": 4096,
       "crc32": "b179d536",
@@ -1489,7 +1489,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.a",
       "size": 4096,
       "crc32": "fddd155b",
@@ -1498,7 +1498,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.b",
       "size": 4096,
       "crc32": "81cf6b20",
@@ -1507,7 +1507,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.c",
       "size": 4096,
       "crc32": "151eca1a",
@@ -1516,7 +1516,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.d",
       "size": 4096,
       "crc32": "ed5dafeb",
@@ -1525,7 +1525,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.e",
       "size": 4096,
       "crc32": "f07bf0e2",
@@ -1534,7 +1534,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.f",
       "size": 4096,
       "crc32": "7a04b000",
@@ -1543,7 +1543,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87011_ccp2ab.b3",
       "size": 8192,
       "crc32": "915e414c",
@@ -1552,7 +1552,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87010_ccp2cd.b2",
       "size": 8192,
       "crc32": "088c8737",
@@ -1561,7 +1561,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87009_ccp2ef.b1",
       "size": 8192,
       "crc32": "e1c648e2",
@@ -1570,7 +1570,7 @@
     },
     {
       "set": "concams",
-      "name": "Conchess Plymate Amsterdam 1985",
+      "name": "Plymate Amsterdam 1985",
       "file": "8b_4.0_133",
       "size": 16384,
       "crc32": "e021e3d8",
@@ -1579,7 +1579,7 @@
     },
     {
       "set": "concams",
-      "name": "Conchess Plymate Amsterdam 1985",
+      "name": "Plymate Amsterdam 1985",
       "file": "cf_4.0_134",
       "size": 16384,
       "crc32": "fc827c7f",
@@ -1588,7 +1588,7 @@
     },
     {
       "set": "concams5",
-      "name": "Conchess Plymate Amsterdam 5.5MHz 1985",
+      "name": "Plymate Amsterdam 5.5 MHz 1985",
       "file": "s5.a1",
       "size": 32768,
       "crc32": "9a9d1ec1",
@@ -1597,7 +1597,7 @@
     },
     {
       "set": "concgla",
-      "name": "Conchess Princhess Glasgow 1984",
+      "name": "Princhess Glasgow 1984",
       "file": "9128c-0133",
       "size": 16384,
       "crc32": "a6ac88eb",
@@ -1606,7 +1606,7 @@
     },
     {
       "set": "concgla",
-      "name": "Conchess Princhess Glasgow 1984",
+      "name": "Princhess Glasgow 1984",
       "file": "9128c-0134",
       "size": 16384,
       "crc32": "b694a275",
@@ -1615,7 +1615,7 @@
     },
     {
       "set": "concglap",
-      "name": "Conchess Plymate Glasgow Plus (set 1) 1984",
+      "name": "Plymate Glasgow Plus 1984",
       "file": "ccplus",
       "size": 32768,
       "crc32": "c62e522b",
@@ -1624,7 +1624,7 @@
     },
     {
       "set": "concglapa",
-      "name": "Conchess Plymate Glasgow Plus (set 2) 1984",
+      "name": "Plymate Glasgow Plus (2) 1984",
       "file": "ccplus",
       "size": 32768,
       "crc32": "0bf4d2d0",
@@ -1633,7 +1633,7 @@
     },
     {
       "set": "concvicp",
-      "name": "Conchess Plymate Victoria (prototype) 1990",
+      "name": "Plymate Victoria 1990",
       "file": "cc8-f.a2",
       "size": 32768,
       "crc32": "5b0a1d09",
@@ -1669,7 +1669,7 @@
     },
     {
       "set": "corona",
-      "name": "Corona (ver. D+) 1990",
+      "name": "Corona II 1990",
       "file": "w2_708g_u2.u2",
       "size": 32768,
       "crc32": "52568bb4",
@@ -1678,7 +1678,7 @@
     },
     {
       "set": "corona",
-      "name": "Corona (ver. D+) 1990",
+      "name": "Corona II 1990",
       "file": "bw2_708a_u3.u3",
       "size": 32768,
       "crc32": "32848f73",
@@ -1687,7 +1687,7 @@
     },
     {
       "set": "coronaa",
-      "name": "Corona (ver. C, set 1) 1988",
+      "name": "Corona 1988",
       "file": "w2_a14c_u2.u2",
       "size": 32768,
       "crc32": "be82e199",
@@ -1696,7 +1696,7 @@
     },
     {
       "set": "coronaa",
-      "name": "Corona (ver. C, set 1) 1988",
+      "name": "Corona 1988",
       "file": "bw2_a14_u3.u3",
       "size": 32768,
       "crc32": "abe87285",
@@ -1705,7 +1705,7 @@
     },
     {
       "set": "coronab",
-      "name": "Corona (ver. C, set 2) 1988",
+      "name": "Corona (2) 1988",
       "file": "w2_a14_u2.u2",
       "size": 32768,
       "crc32": "92a44b92",
@@ -1714,7 +1714,7 @@
     },
     {
       "set": "coronab",
-      "name": "Corona (ver. C, set 2) 1988",
+      "name": "Corona (2) 1988",
       "file": "bw2_a14_u3.u3",
       "size": 32768,
       "crc32": "abe87285",
@@ -5800,7 +5800,7 @@
     },
     {
       "set": "simultano",
-      "name": "Simultano (ver. C) 1989",
+      "name": "Simultano 1989",
       "file": "yo1h_c12_u3.u3",
       "size": 32768,
       "crc32": "e7f8bae4",
@@ -5809,7 +5809,7 @@
     },
     {
       "set": "simultano",
-      "name": "Simultano (ver. C) 1989",
+      "name": "Simultano 1989",
       "file": "byo1h_c13_u4.u4",
       "size": 32768,
       "crc32": "4f5557bc",
@@ -5818,7 +5818,7 @@
     },
     {
       "set": "simultanoa",
-      "name": "Simultano (ver. B) 1989",
+      "name": "Simultano B 1989",
       "file": "yo1h_c12e_u3.u3",
       "size": 32768,
       "crc32": "d583fdb4",
@@ -5827,7 +5827,7 @@
     },
     {
       "set": "simultanoa",
-      "name": "Simultano (ver. B) 1989",
+      "name": "Simultano B 1989",
       "file": "byo1h_c13b_u4.u4",
       "size": 32768,
       "crc32": "c607b421",
@@ -5998,7 +5998,7 @@
     },
     {
       "set": "stratos",
-      "name": "Stratos (set 1) 1987",
+      "name": "Stratos 1987",
       "file": "w1yo1f_728m_u3.u3",
       "size": 32768,
       "crc32": "b58a7256",
@@ -6007,7 +6007,7 @@
     },
     {
       "set": "stratos",
-      "name": "Stratos (set 1) 1987",
+      "name": "Stratos 1987",
       "file": "bw1_819n_u4.u4",
       "size": 32768,
       "crc32": "cb0de631",
@@ -6016,7 +6016,7 @@
     },
     {
       "set": "stratosa",
-      "name": "Stratos (set 2) 1987",
+      "name": "Stratos (2) 1987",
       "file": "w1yo1f_728l_u3.u3",
       "size": 32768,
       "crc32": "19a22058",
@@ -6025,7 +6025,7 @@
     },
     {
       "set": "stratosa",
-      "name": "Stratos (set 2) 1987",
+      "name": "Stratos (2) 1987",
       "file": "bw1_819n_u4.u4",
       "size": 32768,
       "crc32": "cb0de631",
@@ -6097,7 +6097,7 @@
     },
     {
       "set": "tking",
-      "name": "Turbo King (ver. D) 1990",
+      "name": "Turbo King II 1990",
       "file": "yo1f_713d_u3.u3",
       "size": 32768,
       "crc32": "b8c6d853",
@@ -6106,7 +6106,7 @@
     },
     {
       "set": "tking",
-      "name": "Turbo King (ver. D) 1990",
+      "name": "Turbo King II 1990",
       "file": "yo1f_712a_u4.u4",
       "size": 32768,
       "crc32": "7d3f8f7b",
@@ -6115,7 +6115,7 @@
     },
     {
       "set": "tkinga",
-      "name": "Turbo King (ver. B, set 1) 1988",
+      "name": "Turbo King 1988",
       "file": "w1yo1f_728p_u3.u3",
       "size": 32768,
       "crc32": "ad77f83e",
@@ -6124,7 +6124,7 @@
     },
     {
       "set": "tkinga",
-      "name": "Turbo King (ver. B, set 1) 1988",
+      "name": "Turbo King 1988",
       "file": "yo1f-b_819o_u4.u4",
       "size": 32768,
       "crc32": "336040d4",
@@ -6133,7 +6133,7 @@
     },
     {
       "set": "tkingb",
-      "name": "Turbo King (ver. B, set 2) 1988",
+      "name": "Turbo King (2) 1988",
       "file": "w1yo1f_728l_u3.u3",
       "size": 32768,
       "crc32": "19a22058",
@@ -6142,7 +6142,7 @@
     },
     {
       "set": "tkingb",
-      "name": "Turbo King (ver. B, set 2) 1988",
+      "name": "Turbo King (2) 1988",
       "file": "yo1f-b_819o_u4.u4",
       "size": 32768,
       "crc32": "336040d4",
@@ -6169,7 +6169,7 @@
     },
     {
       "set": "tstar432",
-      "name": "Turbostar 432 (set 1) 1985",
+      "name": "Turbostar 432 1985",
       "file": "yo1d-j.u6",
       "size": 32768,
       "crc32": "aa993096",
@@ -6178,7 +6178,7 @@
     },
     {
       "set": "tstar432a",
-      "name": "Turbostar 432 (set 2) 1985",
+      "name": "Turbostar 432 (2) 1985",
       "file": "yo1d.u6",
       "size": 32768,
       "crc32": "270c9a81",
@@ -6187,7 +6187,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_80.bin",
       "size": 16384,
       "crc32": "4f19f20c",
@@ -6196,7 +6196,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_c0.bin",
       "size": 8192,
       "crc32": "aae43b1b",
@@ -6205,7 +6205,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_e0.bin",
       "size": 8192,
       "crc32": "6c504920",

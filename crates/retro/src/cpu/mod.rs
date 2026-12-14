@@ -1,5 +1,5 @@
-//! CPU cores the `mos6502` and `rc-m68k` crates do not cover, for the vintage machines built on
-//! them. Each follows MAME's core (BSD-3-Clause) and is tested on its own.
+//! The CPU cores of the vintage machines, but the 68000 family (the `rc-m68k` crate's). Each
+//! follows MAME's core (BSD-3-Clause) and is tested on its own.
 
 pub mod cosmac;
 pub mod f8;

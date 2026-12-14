@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use mos6502::memory::Bus;
+use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Buttons, Click, Magnets};
@@ -220,7 +220,7 @@ fn schess_leds(d: u8) -> u8 {
 
 impl Bus for Io {
     #[inline]
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         if self.president {
             match address {
                 0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)],
@@ -241,7 +241,7 @@ impl Bus for Io {
     }
 
     #[inline]
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         if self.president {
             match address {
                 0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)] = value,
@@ -271,9 +271,11 @@ impl Bus for Io {
             }
         }
     }
+}
 
+impl Pins for Io {
     #[inline]
-    fn nmi_pending(&mut self) -> bool {
+    fn nmi(&mut self) -> bool {
         std::mem::take(&mut self.nmi)
     }
 }

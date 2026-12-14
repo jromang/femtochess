@@ -10,7 +10,6 @@ license.workspace = true
 [dependencies]
 femtochess-engines.workspace = true
 flate2.workspace = true
-mos6502 = "0.10.1"
 # The 68000 of the Mephisto Amsterdam, Dallas and Roma (GPL-3.0-or-later).
 m68k = { package = "rc-m68k", version = "0.4.2" }
 sha2.workspace = true
@@ -20,4 +19,6 @@ shakmaty.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The 6502 core of cpu::m65's differential test.
+mos6502 = "0.10.1"
 serde_json.workspace = true

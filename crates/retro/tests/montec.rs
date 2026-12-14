@@ -161,7 +161,7 @@ fn the_machines_promotion_is_played() {
     let games = [
         (
             Model::MonteCarlo,
-            "e2e4 d7d5 e4d5 b8c6 d5c6 c8h3 g1h3 d8d3 f1d3 a7a6 c6b7 a8c8",
+            "c2c4 b7b5 c4b5 b8a6 b5a6 c8b7 a6b7 a8c8",
             "b7c8q",
         ),
         (

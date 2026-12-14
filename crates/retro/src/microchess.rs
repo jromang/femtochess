@@ -17,11 +17,9 @@
 
 use std::collections::VecDeque;
 
+use crate::cpu::m65::{Cpu, M6502};
+use crate::m6502::{self, Bus};
 use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
-use mos6502::cpu::CPU;
-use mos6502::instruction::Nmos6502;
-use mos6502::memory::Bus;
-use mos6502::registers::StackPointer;
 use shakmaty::{Board, CastlingSide, Chess, Color, File, Move, Position, Rank, Role, Square};
 
 /// The program's name, for the screens and the PGN.
@@ -91,11 +89,11 @@ impl Level {
 struct Ram(Box<[u8; 0x10000]>);
 
 impl Bus for Ram {
-    fn get_byte(&mut self, address: u16) -> u8 {
+    fn read(&mut self, address: u16) -> u8 {
         self.0[address as usize]
     }
 
-    fn set_byte(&mut self, address: u16, value: u8) {
+    fn write(&mut self, address: u16, value: u8) {
         self.0[address as usize] = value;
     }
 }
@@ -111,14 +109,15 @@ pub enum Halt {
 
 /// A KIM-1 running MicroChess, its keypad fed from a queue.
 pub struct Kim1 {
-    cpu: CPU<Ram, Nmos6502>,
+    cpu: Cpu<M6502>,
+    ram: Ram,
     keys: VecDeque<u8>,
 }
 
 impl std::fmt::Debug for Kim1 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Kim1")
-            .field("pc", &self.cpu.registers.program_counter)
+            .field("pc", &self.cpu.pc)
             .finish_non_exhaustive()
     }
 }
@@ -145,11 +144,15 @@ impl Kim1 {
                 ram.0[address as usize + i] = byte;
             }
         }
-        let mut cpu = CPU::new(ram, Nmos6502);
-        cpu.registers.program_counter = 0x0000;
-        cpu.registers.stack_pointer = StackPointer(0xFF);
+        // No reset: the program starts at $0000, the registers clear, I set.
+        let mut cpu = Cpu::new();
+        cpu.x = 0;
+        cpu.set_p(0x24);
+        cpu.pc = 0x0000;
+        cpu.s = 0xFF;
         let mut kim = Kim1 {
             cpu,
+            ram,
             keys: VecDeque::new(),
         };
         let _ = kim.run(&StopFlag::new());
@@ -157,11 +160,11 @@ impl Kim1 {
     }
 
     pub fn peek(&mut self, address: u16) -> u8 {
-        self.cpu.memory.get_byte(address)
+        self.ram.read(address)
     }
 
     pub fn poke(&mut self, address: u16, value: u8) {
-        self.cpu.memory.set_byte(address, value);
+        self.ram.write(address, value);
     }
 
     /// Presses keys: each one, then none, as a finger on the keypad (the program acts on a key
@@ -175,7 +178,7 @@ impl Kim1 {
 
     /// The 6502 cycles run so far.
     pub fn cycles(&self) -> u64 {
-        self.cpu.cycles
+        self.cpu.cycles()
     }
 
     /// The display's six digits, as three bytes: `$FB`, `$FA`, `$F9`.
@@ -187,17 +190,19 @@ impl Kim1 {
     pub fn run(&mut self, stop: &StopFlag) -> Result<(), Halt> {
         let mut count = 0u64;
         loop {
-            match self.cpu.registers.program_counter {
+            match self.cpu.pc {
                 SCANDS => self.rts(),
                 GETKEY => match self.keys.pop_front() {
                     Some(key) => {
-                        self.cpu.registers.accumulator = key;
+                        self.cpu.a = key;
                         self.rts();
                     }
                     None => return Ok(()),
                 },
                 _ => {
-                    if !self.cpu.single_step() {
+                    // No interrupts on this KIM-1.
+                    self.cpu.step(&mut self.ram);
+                    if m6502::halted(&self.cpu) {
                         return Err(Halt::Lost);
                     }
                     count += 1;
@@ -216,11 +221,11 @@ impl Kim1 {
 
     /// Returns from a monitor routine: pulls the return address the JSR left.
     fn rts(&mut self) {
-        let sp = self.cpu.registers.stack_pointer.0;
+        let sp = self.cpu.s;
         let low = self.peek(0x0100 | u16::from(sp.wrapping_add(1)));
         let high = self.peek(0x0100 | u16::from(sp.wrapping_add(2)));
-        self.cpu.registers.stack_pointer = StackPointer(sp.wrapping_add(2));
-        self.cpu.registers.program_counter = u16::from_le_bytes([low, high]).wrapping_add(1);
+        self.cpu.s = sp.wrapping_add(2);
+        self.cpu.pc = u16::from_le_bytes([low, high]).wrapping_add(1);
     }
 }
 

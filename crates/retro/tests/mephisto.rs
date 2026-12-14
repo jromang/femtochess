@@ -245,11 +245,9 @@ fn the_machines_promotion_is_read() {
         eprintln!("no ROM for MM V: skipped");
         return;
     };
-    let game = "e2e4 a7a6 b1c3 c7c5 g1h3 d8a5 h3g5 f7f6 g5f3 a5b6 c3d5 e8d8 d5b6 g8h6 b6a8 g7g6 \
-                a8b6 d7d5 b6d5 b7b5 d5f4 d8e8 f4d3 a6a5 d3c5 b8a6 f1b5 e8d8 c5a6 c8a6 b5a6 h6f5 \
-                e4f5 f8h6 f3d4 h6f8 d4c6 d8e8 c6a5 h8g8 f5g6 e7e6 g6h7 e8d8";
+    let game = "e2e4 d7d5 e4d5 b8c6 d5c6 c8h3 c6b7 a8c8 g1h3 c8a8 f1b5 d8d7";
     let last = replay(&mut Mephisto::new(Model::Mm5, &rom, Level::Normal(0)), game);
-    assert_eq!(uci(last), "h7g8q");
+    assert_eq!(uci(last), "b7a8q");
 }
 
 /// The promotion of the B&P and MM II, which show it on the display (`Pr d`) and its two
@@ -306,7 +304,9 @@ fn find_a_promotion() {
     let Some(rom) = rom_of(model) else {
         return;
     };
-    let mut machine = Mephisto::new(model, &rom, level(levels(model)[0]));
+    // The quickest level, or `LEVEL` (the MM V's game: `le 0`).
+    let text = std::env::var("LEVEL").unwrap_or_else(|_| levels(model)[0].to_string());
+    let mut machine = Mephisto::new(model, &rom, level(&text));
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();

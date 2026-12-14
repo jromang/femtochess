@@ -16,10 +16,8 @@
 
 use std::sync::Arc;
 
-use mos6502::Variant;
-use mos6502::cpu::CPU;
-use mos6502::instruction::{Mos65C02, Nmos6502};
-use mos6502::memory::Bus;
+use crate::cpu::m65::{Cpu, M6502, Model, R65c02, State};
+use crate::m6502::{self, Pins};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
@@ -230,7 +228,7 @@ impl Lines {
 }
 
 /// A board's memory and I/O, as the CPU sees them.
-pub(crate) trait Wiring: Bus + Clone {
+pub(crate) trait Wiring: Pins + Clone {
     fn lines(&mut self) -> &mut Lines;
     fn lines_ref(&self) -> &Lines;
 }
@@ -255,49 +253,49 @@ pub(crate) struct Clocks {
     pub divider: u32,
 }
 
-#[derive(Clone)]
-enum Cpu<W: Wiring> {
-    Nmos(CPU<W, Nmos6502>),
-    Rockwell(CPU<W, Mos65C02<true, false>>),
+#[derive(Clone, Debug)]
+enum Kind {
+    Nmos(Cpu<M6502>),
+    Rockwell(Cpu<R65c02>),
 }
 
 macro_rules! with_cpu {
     ($cpu:expr, $c:ident => $body:expr) => {
         match $cpu {
-            Cpu::Nmos($c) => $body,
-            Cpu::Rockwell($c) => $body,
+            Kind::Nmos($c) => $body,
+            Kind::Rockwell($c) => $body,
         }
     };
 }
 
-/// Runs the CPU until cycle `deadline`, counting its instructions in `count`; false if it met an
-/// instruction it cannot run. With the divider (`DIV`), each cycle with A13 or A14 high lasts
+/// Runs the CPU until cycle `deadline`, counting its instructions in `count`; false if it
+/// stopped for good. With the divider (`extra` not 0), each cycle with A13 or A14 high lasts
 /// `extra` cycles more: the accesses the bus counted, and the instruction's other cycles if it
 /// runs from there.
 #[inline]
-fn steps<W: Wiring, V: Variant, const DIV: bool>(
-    cpu: &mut CPU<W, V>,
+fn steps<W: Wiring, M: Model>(
+    cpu: &mut Cpu<M>,
+    io: &mut W,
     deadline: u64,
     extra: u32,
     count: &mut u32,
 ) -> bool {
-    while cpu.cycles < deadline {
+    // The IRQ changes only between two slices.
+    cpu.set_irq(io.irq());
+    while cpu.cycles() < deadline {
         *count = count.wrapping_add(1);
-        cpu.memory.lines().now = cpu.cycles;
-        if DIV {
-            let before = cpu.cycles as u32;
-            let slow_pc = cpu.registers.program_counter & 0x6000 != 0;
-            if !cpu.single_step() {
-                return false;
-            }
-            let spent = (cpu.cycles as u32).wrapping_sub(before);
-            let lines = cpu.memory.lines();
+        io.lines().now = cpu.cycles();
+        let slow_pc = cpu.pc & 0x6000 != 0;
+        let spent = cpu.step(io);
+        if extra != 0 {
+            let lines = io.lines();
             let internal = spent.saturating_sub(lines.accesses);
             let slow = lines.slow + if slow_pc { internal } else { 0 };
             lines.accesses = 0;
             lines.slow = 0;
-            cpu.cycles += u64::from(slow * extra);
-        } else if !cpu.single_step() {
+            cpu.idle(u64::from(slow * extra));
+        }
+        if cpu.state() != State::Running && m6502::halted(cpu) {
             return false;
         }
     }
@@ -307,7 +305,8 @@ fn steps<W: Wiring, V: Variant, const DIV: bool>(
 /// A Fidelity 6502 machine: its CPU, its board's wiring `W`, its time in cycles.
 #[derive(Clone)]
 pub(crate) struct Machine6502<W: Wiring> {
-    cpu: Cpu<W>,
+    cpu: Kind,
+    io: W,
     clock: u64,
     /// Cycles between two IRQs, and how long the line is held.
     period: u64,
@@ -331,16 +330,17 @@ pub(crate) struct Machine6502<W: Wiring> {
 
 impl<W: Wiring> Machine6502<W> {
     /// The machine switched on: reset, its wiring `io`.
-    pub(crate) fn new(clocks: Clocks, io: W) -> Machine6502<W> {
+    pub(crate) fn new(clocks: Clocks, mut io: W) -> Machine6502<W> {
         let mut cpu = match clocks.chip {
-            Chip::Nmos => Cpu::Nmos(CPU::new(io, Nmos6502)),
-            Chip::Rockwell => Cpu::Rockwell(CPU::new(io, Mos65C02::<true, false>)),
+            Chip::Nmos => Kind::Nmos(Cpu::new()),
+            Chip::Rockwell => Kind::Rockwell(Cpu::new()),
         };
-        with_cpu!(&mut cpu, c => c.reset());
+        with_cpu!(&mut cpu, c => c.reset(&mut io));
         let clock = u64::from(clocks.clock);
         let period = clock / u64::from(clocks.irq_hz.max(1));
         Machine6502 {
             cpu,
+            io,
             clock,
             period,
             pulse: (clock * u64::from(clocks.irq_ns) / 1_000_000_000).max(1),
@@ -358,15 +358,15 @@ impl<W: Wiring> Machine6502<W> {
     }
 
     pub(crate) fn io(&mut self) -> &mut W {
-        with_cpu!(&mut self.cpu, c => &mut c.memory)
+        &mut self.io
     }
 
     pub(crate) fn io_ref(&self) -> &W {
-        with_cpu!(&self.cpu, c => &c.memory)
+        &self.io
     }
 
     pub(crate) fn cycles(&self) -> u64 {
-        with_cpu!(&self.cpu, c => c.cycles)
+        with_cpu!(&self.cpu, c => c.cycles())
     }
 
     /// The instructions the CPU ran since it was switched on.
@@ -421,11 +421,8 @@ impl<W: Wiring> Machine6502<W> {
                 .min(self.check);
             let extra = self.extra;
             let mut count = 0;
-            let ran = with_cpu!(&mut self.cpu, c => if extra == 0 {
-                steps::<W, _, false>(c, deadline, 0, &mut count)
-            } else {
-                steps::<W, _, true>(c, deadline, extra, &mut count)
-            });
+            let io = &mut self.io;
+            let ran = with_cpu!(&mut self.cpu, c => steps(c, io, deadline, extra, &mut count));
             self.instructions += u64::from(count);
             if !ran {
                 return Err(Halt::Crashed);

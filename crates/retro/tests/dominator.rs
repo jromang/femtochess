@@ -201,16 +201,19 @@ fn replay(machine: &mut Sphinx, moves: &str) -> Move {
 #[test]
 fn the_machines_promotion_is_read() {
     let games = [
+        // Found with `examples/promotion_search.rs` (sdtor white a1, seed 8).
         (
             Model::Dominator,
-            "e2e4 c7c5 g1f3 g7g5 f3g5 d7d6 f1c4 b8a6 g5f7 a6c7 f7d8 e7e6 d1f3 h7h5 f3f7 e8d8 \
-             f7f8 c7e8 e4e5 g8h6 f8h8 d8e7 h8h6 c8d7 h6g5 e7f8 e5d6 e8c7 d6c7 a8d8",
-            "c7d8q",
+            "d2d4 b8a6 e2e4 f7f5 f1a6 g8f6 a6c4 a7a6 e4e5 f6g8 c4g8 a8a7 g8c4 d7d5 e5d6 c7c6 \
+             d6e7 c8e6",
+            "e7d8q",
         ),
+        // Found with `examples/promotion_search.rs` (sgalaxy white a1, seed 4).
         (
             Model::Galaxy,
-            "d2d4 h7h6 e2e4 g8f6 e4e5 h8h7 e5f6 e7e6 f6g7 c7c6",
-            "g7g8q",
+            "g1f3 c7c5 g2g3 c5c4 f1g2 d8b6 b1c3 b6a5 e2e4 a5a4 c3a4 d7d5 e4d5 g8f6 f3e5 c8d7 \
+             a4c3 e7e6 d5e6 f8c5 g2b7 d7b5 b7a8 b8d7 e6d7 e8f8",
+            "d7d8q",
         ),
         (
             Model::Commander,

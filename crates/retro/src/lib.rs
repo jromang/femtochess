@@ -25,6 +25,9 @@
 //!   user's ROMs.
 //! - [`vip`]: Kittinger's VIP (1987) and Super VIP (1989), keypad machines, from the user's
 //!   ROMs.
+//! - [`novag6301`]: Kittinger's Constellation Junior (1985), Accord (1987) and Mentor 16 (1989),
+//!   on Hitachi single-chip computers, from the user's ROMs.
+//! - [`triomphe`]: Intelligent Chess Software's Triomphe (1985), from the user's ROM.
 
 pub mod arb;
 pub mod cexpert;
@@ -40,6 +43,7 @@ pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
 pub mod novag;
+pub mod novag6301;
 mod pressure;
 pub mod primo;
 mod r65c02;
@@ -47,6 +51,7 @@ pub mod rom;
 mod sensors;
 pub mod senterprise;
 pub mod sexpert;
+pub mod triomphe;
 pub mod turbo16k;
 pub mod turochamp;
 pub mod vip;

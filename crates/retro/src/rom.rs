@@ -630,7 +630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "atm18mcc",
-        name: "ATM18 Mini Chess Computer (English) 2009",
+        name: "ATM18 Mini Chess 2009",
         file: "avrmax_cc2_en-v1.0.bin",
         size: 8192,
         crc32: 0x715f_4642,
@@ -654,7 +654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "avrmax",
-        name: "AVR-Max Chess Computer (English) 2009",
+        name: "AVR-Max 2009",
         file: "elektor_081101-41.ic1",
         size: 8192,
         crc32: 0x86d2_a654,
@@ -662,7 +662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "avrmaxg",
-        name: "AVR-Max-Schachzwerg (German) 2009",
+        name: "AVR-Max-Schachzwerg 2009",
         file: "elektor_081101-41_d.ic1",
         size: 8192,
         crc32: 0x18ec_7a56,
@@ -910,7 +910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc2schach",
-        name: "CC2-Schachzwerg (German) 2009",
+        name: "CC2-Schachzwerg 2009",
         file: "avrmax_cc2_de-v1.0.bin",
         size: 8192,
         crc32: 0x64cf_c646,

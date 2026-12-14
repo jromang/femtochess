@@ -661,7 +661,7 @@
     },
     {
       "set": "atm18mcc",
-      "name": "ATM18 Mini Chess Computer (English) 2009",
+      "name": "ATM18 Mini Chess 2009",
       "file": "avrmax_cc2_en-v1.0.bin",
       "size": 8192,
       "crc32": "715f4642",
@@ -688,7 +688,7 @@
     },
     {
       "set": "avrmax",
-      "name": "AVR-Max Chess Computer (English) 2009",
+      "name": "AVR-Max 2009",
       "file": "elektor_081101-41.ic1",
       "size": 8192,
       "crc32": "86d2a654",
@@ -697,7 +697,7 @@
     },
     {
       "set": "avrmaxg",
-      "name": "AVR-Max-Schachzwerg (German) 2009",
+      "name": "AVR-Max-Schachzwerg 2009",
       "file": "elektor_081101-41_d.ic1",
       "size": 8192,
       "crc32": "18ec7a56",
@@ -976,7 +976,7 @@
     },
     {
       "set": "cc2schach",
-      "name": "CC2-Schachzwerg (German) 2009",
+      "name": "CC2-Schachzwerg 2009",
       "file": "avrmax_cc2_de-v1.0.bin",
       "size": 8192,
       "crc32": "64cfc646",

@@ -276,7 +276,12 @@ impl App {
             .entry(finished.id)
             .or_insert_with(|| format!("games/{}.pgn", now.stamp()))
             .clone();
-        let you = ("Player".to_string(), None);
+        // The player's rating when it is known.
+        let rating = self.ui.player_rating();
+        let you = (
+            "Player".to_string(),
+            (rating.source != ui_model::RatingSource::Maia).then_some(rating.elo),
+        );
         let engine = (self.opponent.clone(), self.opponent_elo);
         let ((white, white_elo), (black, black_elo)) = match finished.human {
             Color::White => (you, engine),
@@ -428,8 +433,11 @@ impl App {
             let human_time = prefs.human_time && !self.scripted;
             self.engine
                 .set_option("HumanTime", if human_time { "true" } else { "false" });
-            // Both players at that level, as the reference's `Elo` option.
-            self.engine.set_option("Elo", &prefs.elo.to_string());
+            // Maia at its level; its opponent at the player's rating, or Maia's level when it is
+            // unknown (as the reference's `Elo` option).
+            self.engine.set_option("SelfElo", &prefs.elo.to_string());
+            let opponent = self.ui.player_rating().elo;
+            self.engine.set_option("OppoElo", &opponent.to_string());
             self.opponent = format!("Maia {}", prefs.elo);
             self.opponent_elo = Some(prefs.elo);
         }

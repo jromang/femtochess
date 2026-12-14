@@ -117,6 +117,8 @@ pub enum Event {
         id: u64,
         help: crate::analysis::Help,
     },
+    /// The account's ratings, once signed in.
+    Ratings(crate::Ratings),
 }
 
 /// The screen's side.
@@ -301,6 +303,7 @@ impl Worker {
                 self.say(Event::Account(Account::SignedIn {
                     user: account.username,
                 }));
+                self.say(Event::Ratings(account.perfs));
                 true
             }
             Err(Error::Unauthorized) => {
@@ -487,12 +490,14 @@ impl Worker {
             return;
         };
         self.sign_in = None;
+        let mut ratings = None;
         let account = match result {
             Ok(signed) => match self.secrets.set(TOKEN_KEY, &signed.token) {
                 Ok(()) => {
                     eprintln!("Lichess: signed in as {}", signed.account.username);
                     self.token = Some(signed.token);
                     self.user_id = Some(signed.account.id);
+                    ratings = Some(signed.account.perfs);
                     Account::SignedIn {
                         user: signed.account.username,
                     }
@@ -507,6 +512,9 @@ impl Worker {
             }
         };
         self.say(Event::Account(account));
+        if let Some(ratings) = ratings {
+            self.say(Event::Ratings(ratings));
+        }
     }
 
     /// Opens the account's event stream, if it is not open.

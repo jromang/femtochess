@@ -11,6 +11,18 @@
 //! - [`dominator`]: Frans Morsch's Sphinx Galaxy, Dominator and Commander (1988–1989), from the
 //!   user's ROMs.
 //! - [`yeno`]: Ulf Rathsman's 532 XL (1989), from the user's ROM.
+//! - [`boris`]: Applied Concepts' Boris (1978) and Boris Diplomat (1979), on a Fairchild F8,
+//!   played by their keys, from the user's ROMs.
+//! - [`compuchess`]: DataCash's CompuChess (1977) and Second Edition (1978), Novag's MK I (1978)
+//!   and Conic's Computer Chess (1979), on an F8, from the user's ROMs.
+//! - [`chesstrv`]: SciSys's Chess Traveler (1980) and Intercontinental Traveler (1982), on an
+//!   F8, from the user's ROMs.
+//! - [`delta1`]: SciSys's Delta-1 (1980), on an F8, from the user's ROM.
+//! - [`cp2000`]: SciSys's Chess Partner 2000 (1980), on an F8, from the user's ROM.
+//! - [`exechess`]: SciSys's Executive Chess (1981), on an F8, its LCD board read, from the
+//!   user's ROM.
+//! - [`nmicro`]: Novag's Micro Chess (1981), on an F8, from the user's ROM.
+//! - [`tryom`]: Tryom's Electronic Chess (1981), on an F8, from the user's ROM.
 
 pub mod arb;
 pub mod boris;

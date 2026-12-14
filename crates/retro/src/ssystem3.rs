@@ -178,6 +178,8 @@ struct Io {
     /// The 4015B's shift register: the LCD's fifth row.
     shift: u8,
     now: u64,
+    /// The end of the slice running: brought forward when the program sets a timer.
+    deadline: u64,
 }
 
 impl Io {
@@ -223,6 +225,7 @@ impl Io {
             Output::B(data) => self.control(data),
             Output::None => {}
         }
+        self.deadline = self.deadline.min(self.via.next_event());
     }
 }
 
@@ -265,6 +268,16 @@ impl Bus for Io {
 
 impl Hardware for Io {
     const CLOCKED: bool = true;
+    const RESCHEDULES: bool = true;
+
+    #[inline]
+    fn deadline(&self) -> u64 {
+        self.deadline
+    }
+
+    fn set_deadline(&mut self, at: u64) {
+        self.deadline = at;
+    }
 
     #[inline]
     fn set_now(&mut self, now: u64) {
@@ -325,6 +338,7 @@ impl Machine {
             lcd_do: false,
             shift: 0,
             now: 0,
+            deadline: 0,
         };
         Machine {
             model,

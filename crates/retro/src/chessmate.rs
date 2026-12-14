@@ -327,8 +327,8 @@ impl Display {
     pub fn squares(&self) -> Option<(Square, Square)> {
         let d = self.digits();
         Some((
-            crate::keypad::square_of(d[0], d[1])?,
-            crate::keypad::square_of(d[2], d[3])?,
+            crate::keypad::square_shown(d[0], d[1])?,
+            crate::keypad::square_shown(d[2], d[3])?,
         ))
     }
 

@@ -27,7 +27,7 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 use crate::cpu::i8080;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
-use crate::keys80::{self, ENTER, FILES, KEY, Keypad, RANKS};
+use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::run80::{Board80, Lit, Sampler, Timebase};
 
 /// The machines of this driver, by their MAME set.
@@ -302,7 +302,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use crate::follow::{Follower, Hands};
 
 /// The Chess Challenger's ranks A to H and files 1 to 8 (its 6 without a top bar).
-const CC1_RANKS: [u8; 8] = FILES;
+const CC1_RANKS: [u8; 8] = FILES_LOW_G;
 const CC1_FILES: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7c, 0x07, 0x7f];
 /// The UCC10's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
 const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
@@ -352,7 +352,7 @@ impl Machine {
                 let wanted = LEVEL_DIGITS[usize::from(n - 1)];
                 for _ in 0..12 {
                     self.display();
-                    self.run(keys80::LOOK, stop)?;
+                    self.run(keypad::LOOK, stop)?;
                     if self.display()[3] == wanted {
                         return Ok(true);
                     }
@@ -405,11 +405,53 @@ impl Keypad for Player {
         self.machine.seconds()
     }
 
+    /// A look lasts a second: the program lights a digit of the move less often than the
+    /// others, or flashes it.
+    fn look_time(&self) -> f64 {
+        1.0
+    }
+
+    /// Three looks.
+    fn steady_time(&self) -> f64 {
+        3.0
+    }
+
+    /// The move on the four digits (`000` or `00` for a castling).
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let d = self.machine.display();
+        // A castling: the king two squares towards the machine's a-file or h-file, on its
+        // board (turned round, the upgraded version's king stands on its d-file).
+        let castling = if d == QUEENSIDE {
+            Some(-2)
+        } else if d == KINGSIDE {
+            Some(2)
+        } else {
+            None
+        };
+        if let Some(step) = castling {
+            let king = position.board().king_of(position.turn())?;
+            let seen = self.seen(king);
+            let file = File::try_from(i32::from(u8::from(seen.file())) + step).ok()?;
+            let to = self.seen(Square::from_coords(file, seen.rank()));
+            return keypad::move_shown(position, Some(king), Some(to));
+        }
+        let (files, ranks) = if self.machine.model == Model::Cc1 {
+            (&CC1_FILES, &CC1_RANKS)
+        } else {
+            (&FILES_LOW_G, &RANKS)
+        };
+        let from = keypad::square_in(d[0], d[1], files, ranks).map(|s| self.seen(s));
+        let to = keypad::square_in(d[2], d[3], files, ranks).map(|s| self.seen(s));
+        keypad::move_shown(position, from, to)
+    }
+}
+
+impl Hands for Player {
     /// The piece's square, the square it goes to, EN. On the first two, a castling is DM, the
     /// king's move, then the rook's; an en passant capture is DM, the pawn taking sideways,
     /// then its step forward (Ronco's interfaces). These machines promote to a queen: another
     /// piece cannot be given to them.
-    fn enter(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
             return Err(Halt::Stopped);
         }
@@ -437,47 +479,6 @@ impl Keypad for Player {
         }
     }
 
-    /// A look lasts a second: the program lights a digit of the move less often than the
-    /// others, or flashes it.
-    fn look_time(&self) -> f64 {
-        1.0
-    }
-
-    /// The move on the four digits (`000` or `00` for a castling).
-    fn shown(&mut self, position: &Chess) -> Option<Move> {
-        let d = self.machine.display();
-        // A castling: the king two squares towards the machine's a-file or h-file, on its
-        // board (turned round, the upgraded version's king stands on its d-file).
-        let castling = if d == QUEENSIDE {
-            Some(-2)
-        } else if d == KINGSIDE {
-            Some(2)
-        } else {
-            None
-        };
-        if let Some(step) = castling {
-            let king = position.board().king_of(position.turn())?;
-            let seen = self.seen(king);
-            let file = File::try_from(i32::from(u8::from(seen.file())) + step).ok()?;
-            let to = self.seen(Square::from_coords(file, seen.rank()));
-            return keys80::move_shown(position, Some(king), Some(to));
-        }
-        let (files, ranks) = if self.machine.model == Model::Cc1 {
-            (&CC1_FILES, &CC1_RANKS)
-        } else {
-            (&FILES, &RANKS)
-        };
-        let from = keys80::square_shown(d[0], d[1], files, ranks).map(|s| self.seen(s));
-        let to = keys80::square_shown(d[2], d[3], files, ranks).map(|s| self.seen(s));
-        keys80::move_shown(position, from, to)
-    }
-}
-
-impl Hands for Player {
-    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.enter(position, m, stop)
-    }
-
     /// The machine plays White (Ronco's interfaces): the Chess Challenger is given a move from
     /// a1 to a1, the upgraded version DM twice and EN, both then play from the top; the UCC10
     /// DM and EN.
@@ -503,7 +504,7 @@ impl Hands for Player {
     }
 
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        keys80::answer(self, position, stop)
+        keypad::answer(self, position, stop)
     }
 }
 

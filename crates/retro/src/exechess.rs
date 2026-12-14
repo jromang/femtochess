@@ -437,7 +437,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Follower, Hands, target};
-use crate::keyed::{self, Keypad};
+use crate::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;
@@ -546,13 +546,13 @@ impl Hands for Machine {
     /// The move shown, once the LCD has stopped flashing it (a key pressed while it flashes is
     /// lost).
     fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
-        let m = keyed::answer(self, position, stop)?;
+        let m = keypad::answer(self, position, stop)?;
         let mut after = position.clone();
         after.play_unchecked(m);
         let shown = (after.board().white(), after.board().black());
         let mut steady = 0;
         for _ in 0..240 {
-            self.run(keyed::LOOK, stop).ok()?;
+            self.run(keypad::LOOK, stop).ok()?;
             steady = if self.screen().board() == shown {
                 steady + 1
             } else {

@@ -613,7 +613,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Follower, Hands, move_from_to, target};
-use crate::keyed::{self, Keypad, square_shown};
+use crate::keypad::{self, Keypad, square_shown};
 use crate::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key while a move or a level is typed, as Ronco's interfaces
@@ -765,7 +765,7 @@ pub(crate) fn play_on_board<M: SensorBoard>(
         if d[0] & 0x7f == 0x73 && d[1] & 0x7f == 0x50 {
             break;
         }
-        machine.run(keyed::LOOK, stop)?;
+        machine.run(keypad::LOOK, stop)?;
     }
     let key = machine.promotion_key(piece);
     machine.press(key, TAP, stop)?;
@@ -871,7 +871,7 @@ impl Hands for Machine {
         if self.model.plays_on_board() {
             sensors::answer(self, position, stop)
         } else {
-            keyed::answer(self, position, stop)
+            keypad::answer(self, position, stop)
         }
     }
 }

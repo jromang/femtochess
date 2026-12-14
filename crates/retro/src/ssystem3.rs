@@ -456,7 +456,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Follower, Hands, move_from_to, target};
-use crate::keypad::{self, Keypad, square_of};
+use crate::keypad::{self, Keypad, square_shown};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -476,8 +476,8 @@ impl Keypad for Machine {
             return None;
         }
         let d = self.digits();
-        let from = square_of(d[0], d[1])?;
-        let to = square_of(d[2], d[3])?;
+        let from = square_shown(d[0], d[1])?;
+        let to = square_shown(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

@@ -18,6 +18,7 @@ pub mod cpu;
 pub mod dominator;
 pub mod fidelity;
 pub mod follow;
+mod keypad;
 pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;

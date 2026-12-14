@@ -105,8 +105,18 @@
 //!   F8, from the user's ROMs.
 //! - [`robotadv`]: Kittinger's MyChess on the Chess Robot Adversary (1982), its moves made by
 //!   its robot arm, from the user's ROM.
+//! - [`avrmax`]: H.G. Muller's micro-Max on Elektor's AVR-Max computers (2009), on an Atmel
+//!   ATmega88, played on their keys, from the user's ROMs.
+//!
+//! The machines on a Hitachi HMCS40 run on the `hmcs` module's loop.
+//!
+//! - [`minichess`]: Mark Taylor's program on SciSys's Mini Chess (1981), played on its keys,
+//!   from the user's ROM.
+//! - [`tschess`]: Mark Taylor's program on SciSys's Travel Sensor Chess (1982), from the user's
+//!   ROM.
 
 pub mod arb;
+pub mod avrmax;
 mod board;
 pub mod boris;
 pub mod brikett;
@@ -145,6 +155,7 @@ pub mod fidelity;
 pub mod follow;
 mod hd44780;
 mod hitachi;
+mod hmcs;
 mod i8255;
 pub mod im01;
 pub mod intchess;
@@ -160,6 +171,7 @@ pub mod mattel;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod minichess;
 pub mod mm1;
 pub mod modular;
 pub mod mondial;
@@ -196,6 +208,7 @@ pub mod stratos;
 pub mod superstar;
 pub mod triomphe;
 pub mod tryom;
+pub mod tschess;
 pub mod turbo16k;
 pub mod turochamp;
 mod via;

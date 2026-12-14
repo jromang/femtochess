@@ -9,6 +9,7 @@
 //!   Short), from the user's ROMs.
 //! - [`mondial`]: the Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial,
 //!   Mega IV, Super Mondial II, Modena), from the user's ROMs.
+//! - [`montec`]: the Mephisto Monte Carlo and Monte Carlo IV, from the user's ROMs.
 
 pub mod arb;
 mod cmos65;
@@ -20,6 +21,7 @@ pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
 pub mod mondial;
+pub mod montec;
 pub mod novag;
 mod pcf2112;
 pub mod polgar;

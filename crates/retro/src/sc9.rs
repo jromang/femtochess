@@ -85,7 +85,6 @@ impl Model {
             irq_hz: 600,
             irq_ns: 41_000,
             divider: 1,
-            press_ms: 200,
         }
     }
 

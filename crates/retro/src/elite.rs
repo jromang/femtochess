@@ -189,7 +189,6 @@ impl Model {
             irq_ns: if eag { 15_250 } else { 13_700 },
             // MAME's factory setting: by two at 3 MHz, by four above.
             divider: if self.clock() == 3_000_000 { 2 } else { 4 },
-            press_ms: 100,
         }
     }
 

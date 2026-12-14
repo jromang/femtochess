@@ -88,7 +88,6 @@ impl Model {
             irq_hz: 600,
             irq_ns: if self.elite() { 10_480 } else { 42_750 },
             divider: 1,
-            press_ms: 200,
         }
     }
 

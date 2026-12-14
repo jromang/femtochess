@@ -164,3 +164,47 @@ fn castlings_are_followed() {
         );
     }
 }
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
+/// one move more of each side, the machine's from the position after its last move.
+fn replay(machine: &mut Chesster, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let ours = player_move(&position, moves.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let m = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its promotion");
+    assert!(position.is_legal(m), "{}", uci(m));
+    m
+}
+
+/// The machine's own promotion is made on its board, and the game goes on: a game found by
+/// `examples/promotion_search.rs`.
+#[test]
+fn the_machines_promotion_is_played_chesster() {
+    let Some(set) = set_of(Model::Chesster) else {
+        eprintln!("no ROM for Chesster: skipped");
+        return;
+    };
+    let game = "a2a3 g8f6 e2e3 b8c6 d2d4 d7d5 f2f4 c8f5 b1d2 e7e6 h2h4 f8d6 g2g4 f6g4 d2c4 d5c4 f1d3 c4d3 a3a4 d3c2 e1e2 c2d1q";
+    replay(&mut Chesster::new(Model::Chesster, &set, "a1"), game);
+}

@@ -110,6 +110,13 @@ pub enum Command {
     PickBook(usize),
     /// The Wi-Fi screen.
     OpenWifi,
+    /// The computers of the network, for their engines.
+    OpenComputers,
+    /// Their engine: none, the board's own; else the computer found in that place, paired with
+    /// first if need be.
+    UseComputer(Option<usize>),
+    CancelPairing,
+    FindComputers,
     /// Open the board's own network for a phone.
     WifiSetup,
     WifiCancel,
@@ -145,6 +152,9 @@ mod books;
 pub use books::BooksView;
 
 mod wifi;
+pub use femtochess_remote::service::{
+    Computer, Event as ComputerEvent, Request as ComputerRequest,
+};
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
 pub use wifi::WifiView;
 
@@ -199,6 +209,8 @@ pub struct Applied {
     pub online: Vec<OnlineRequest>,
     /// For the Wi-Fi.
     pub wifi: Vec<WifiRequest>,
+    /// For the computers of the network.
+    pub computers: Vec<ComputerRequest>,
     /// Say a sample move with the voice.
     pub try_voice: bool,
     /// The board asked to be switched off or restarted.
@@ -268,6 +280,12 @@ pub struct Ui {
     lichess_ratings: femtochess_lichess::Ratings,
     /// The card's opening tree, and what it holds.
     tree: Option<(SharedTree, femtochess_otree::Header)>,
+    /// The computers of the network heard last.
+    computers: Vec<Computer>,
+    /// A pairing under way: the computer, and its code once known.
+    pairing: Option<(String, Option<String>)>,
+    /// Why the last pairing failed.
+    pairing_problem: Option<String>,
     /// What the tree knows of the position analysed, with the analysis' id.
     tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
 }
@@ -346,6 +364,9 @@ impl Ui {
             lichess_ratings: Default::default(),
             tree: None,
             tree_moves: None,
+            computers: Vec::new(),
+            pairing: None,
+            pairing_problem: None,
         }
     }
 
@@ -474,7 +495,7 @@ impl Ui {
     /// thinking on the player's time (when it is the opponent) and Gaia watching.
     fn modes(&self) -> Vec<Mode> {
         let mut modes = vec![Mode::Normal];
-        if self.available.contains(&Opponent::Strong) {
+        if self.offers(Opponent::Strong) {
             modes.extend([
                 Mode::Brain,
                 Mode::Analysis,
@@ -546,6 +567,113 @@ impl Ui {
     /// The account's ratings, once signed in.
     pub(crate) fn on_lichess_ratings(&mut self, ratings: femtochess_lichess::Ratings) {
         self.lichess_ratings = ratings;
+    }
+
+    /// The computers of the network, as a list of the settings: the pairing under way, the
+    /// board alone, each computer heard, and a new search.
+    fn computers_view(&self) -> settings::SettingsView {
+        let chosen = self.prefs.computer.as_ref().map(|c| c.0.as_str());
+        let mut rows = Vec::new();
+        if let Some((id, code)) = &self.pairing {
+            let name = self
+                .computers
+                .iter()
+                .find(|c| c.id == *id)
+                .map_or("", |c| c.name.as_str());
+            rows.push(settings::SettingsRow {
+                label: code
+                    .as_deref()
+                    .map_or(text::PAIRING.to_string(), text::pairing_code),
+                value: text::accept_on(name),
+                command: Command::CancelPairing,
+            });
+        }
+        rows.push(settings::SettingsRow {
+            label: text::BOARD_ONLY.to_string(),
+            value: if chosen.is_none() {
+                text::IN_USE.to_string()
+            } else {
+                String::new()
+            },
+            command: Command::UseComputer(None),
+        });
+        for (i, c) in self.computers.iter().enumerate() {
+            let state = if chosen == Some(c.id.as_str()) {
+                text::IN_USE
+            } else if c.paired {
+                text::PAIRED
+            } else {
+                text::TAP_TO_PAIR
+            };
+            rows.push(settings::SettingsRow {
+                label: c.name.clone(),
+                value: format!("{state} · {}", c.engine),
+                command: Command::UseComputer(Some(i)),
+            });
+        }
+        if let Some((id, name)) = &self.prefs.computer
+            && !self.computers.iter().any(|c| c.id == *id)
+        {
+            rows.push(settings::SettingsRow {
+                label: name.clone(),
+                value: text::IN_USE_NOT_FOUND.to_string(),
+                command: Command::FindComputers,
+            });
+        }
+        rows.push(settings::SettingsRow {
+            label: text::SEARCH_AGAIN.to_string(),
+            value: match (&self.pairing_problem, self.computers.is_empty()) {
+                (Some(why), _) => text::not_paired(why),
+                (None, true) => text::NO_COMPUTER.to_string(),
+                (None, false) => String::new(),
+            },
+            command: Command::FindComputers,
+        });
+        settings::SettingsView {
+            title: text::COMPUTER_ENGINE.to_string(),
+            rows,
+        }
+    }
+
+    /// Whether `opponent` can be chosen: those the board has, and Gaia's place when a computer
+    /// of the network serves an engine.
+    fn offers(&self, opponent: Opponent) -> bool {
+        self.available.contains(&opponent)
+            || (opponent == Opponent::Strong && self.prefs.computer.is_some())
+    }
+
+    fn offered(&self) -> Vec<Opponent> {
+        [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage]
+            .into_iter()
+            .filter(|&o| self.offers(o))
+            .collect()
+    }
+
+    /// News of the computers of the network.
+    pub fn on_computers(&mut self, event: ComputerEvent) -> Applied {
+        let mut applied = Applied::default();
+        match event {
+            ComputerEvent::Found(computers) => self.computers = computers,
+            ComputerEvent::Code { id, code } => {
+                if self.pairing.as_ref().is_some_and(|(p, _)| *p == id) {
+                    self.pairing = Some((id, Some(code)));
+                }
+            }
+            ComputerEvent::Paired(id) => {
+                self.pairing = None;
+                self.pairing_problem = None;
+                if let Some(c) = self.computers.iter_mut().find(|c| c.id == id) {
+                    c.paired = true;
+                    self.prefs.computer = Some((c.id.clone(), c.name.clone()));
+                    applied.preferences_changed = true;
+                }
+            }
+            ComputerEvent::NotPaired { why, .. } => {
+                self.pairing = None;
+                self.pairing_problem = (why != "refused: cancelled").then_some(why);
+            }
+        }
+        applied
     }
 
     /// The card's opening tree, for the analysis.
@@ -638,11 +766,11 @@ impl Ui {
     fn board_engines(&self) -> Vec<(Opponent, Option<String>)> {
         let mut engines = Vec::new();
         for opponent in [Opponent::HumanLike, Opponent::Strong] {
-            if self.available.contains(&opponent) {
+            if self.offers(opponent) {
                 engines.push((opponent, None));
             }
         }
-        if self.available.contains(&Opponent::Vintage) {
+        if self.offers(Opponent::Vintage) {
             for name in VINTAGE
                 .iter()
                 .filter(|v| self.vintages.iter().any(|w| w == *v))
@@ -729,6 +857,7 @@ impl Ui {
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
         let mut applied = Applied::default();
         let confirming_resign = std::mem::take(&mut self.confirm_resign);
+        let offered = self.offered();
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
             (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
@@ -736,7 +865,7 @@ impl Ui {
                 self.draft = None;
                 self.clock_mode = None;
             }
-            (Command::Opponent(o), Some(d)) if self.available.contains(&o) => d.opponent = o,
+            (Command::Opponent(o), Some(d)) if offered.contains(&o) => d.opponent = o,
             // The vintage opponent's level, else Maia's Elo.
             (Command::Weaker, Some(d)) if d.opponent == Opponent::Vintage => {
                 d.vintage_level = d.vintage_level.saturating_sub(1).max(1);
@@ -773,7 +902,7 @@ impl Ui {
                 }
             }
             (Command::Hint, _) => {
-                if self.available.contains(&Opponent::Strong) {
+                if self.offers(Opponent::Strong) {
                     applied.effects = session.hint();
                 }
             }
@@ -1000,14 +1129,47 @@ impl Ui {
                 {
                     applied.wifi.push(WifiRequest::Cancel);
                 }
+                if self.settings == Some(SettingsScreen::Computers) && self.pairing.take().is_some()
+                {
+                    applied.computers.push(ComputerRequest::CancelPairing);
+                }
                 self.settings = match self.settings {
                     Some(
-                        SettingsScreen::Sound | SettingsScreen::Books(_) | SettingsScreen::Wifi,
+                        SettingsScreen::Sound
+                        | SettingsScreen::Books(_)
+                        | SettingsScreen::Wifi
+                        | SettingsScreen::Computers,
                     ) => Some(SettingsScreen::List),
                     _ => None,
                 }
             }
             (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
+            (Command::OpenComputers, _) => {
+                self.settings = Some(SettingsScreen::Computers);
+                self.pairing_problem = None;
+                applied.computers.push(ComputerRequest::Find);
+            }
+            (Command::FindComputers, _) => applied.computers.push(ComputerRequest::Find),
+            (Command::CancelPairing, _) => {
+                self.pairing = None;
+                applied.computers.push(ComputerRequest::CancelPairing);
+            }
+            (Command::UseComputer(None), _) => {
+                self.prefs.computer = None;
+                applied.preferences_changed = true;
+            }
+            (Command::UseComputer(Some(i)), _) if self.pairing.is_none() => {
+                if let Some(c) = self.computers.get(i) {
+                    if c.paired {
+                        self.prefs.computer = Some((c.id.clone(), c.name.clone()));
+                        applied.preferences_changed = true;
+                    } else {
+                        self.pairing = Some((c.id.clone(), None));
+                        self.pairing_problem = None;
+                        applied.computers.push(ComputerRequest::Pair(c.id.clone()));
+                    }
+                }
+            }
             (Command::WifiSetup, _) => applied.wifi.push(WifiRequest::Setup),
             (Command::WifiCancel, _) => applied.wifi.push(WifiRequest::Cancel),
             (Command::WifiForget, _) => {
@@ -1403,6 +1565,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             ));
         }
         Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(&ui.wifi)),
+        Some(SettingsScreen::Computers) => return View::Settings(ui.computers_view()),
         Some(SettingsScreen::Books(page)) => {
             return View::Books(books::books_view(&ui.books, &ui.prefs, page));
         }
@@ -1415,7 +1578,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Clock(cadence::clock_view(mode, draft.cadence));
     }
     if let Some(draft) = &ui.draft {
-        let mut view = new_game_view(draft, &ui.available, &ui.vintages);
+        let mut view = new_game_view(draft, &ui.offered(), &ui.vintages);
         let rating = ui.player_rating();
         if draft.opponent == Opponent::HumanLike
             && rating.source != RatingSource::Maia
@@ -1792,7 +1955,7 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
         ],
         None if session.watching() => watch_actions(session.mode()),
         // A hint from Gaia, never online.
-        None if ui.available.contains(&Opponent::Strong) && !over => vec![
+        None if ui.offers(Opponent::Strong) && !over => vec![
             Action::new(text::HINT, Command::Hint),
             Action::new(text::UNDO, Command::Undo),
             Action::new(text::NEW_GAME, Command::OpenNewGame),
@@ -2177,6 +2340,81 @@ mod tests {
         assert_eq!(applied.power, Some(Power::Off));
         let applied = ui.on_board_command(&mut s, BoardCommand::Restart, t(1));
         assert_eq!(applied.power, Some(Power::Restart));
+    }
+
+    /// The computers of the network: found, paired with a code, chosen; Gaia's place offered
+    /// then, even without Gaia on the board.
+    #[test]
+    fn a_computers_engine() {
+        let t = Duration::from_secs;
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let rows = |ui: &Ui, s: &Session| -> Vec<(String, String)> {
+            let View::Settings(v) = view(s, ui, "Maia", t(1)) else {
+                panic!("a list")
+            };
+            v.rows.into_iter().map(|r| (r.label, r.value)).collect()
+        };
+        ui.apply(&mut s, Command::OpenSettings, t(1));
+        let applied = ui.apply(&mut s, Command::OpenComputers, t(1));
+        assert_eq!(applied.computers, [ComputerRequest::Find]);
+        assert_eq!(
+            rows(&ui, &s),
+            [
+                ("This board only".to_string(), "In use".to_string()),
+                ("Search again".into(), text::NO_COMPUTER.into())
+            ]
+        );
+        let pc = Computer {
+            id: "b1d9e".into(),
+            name: "Jeff's PC".into(),
+            engine: "Gaia 4.5.1".into(),
+            host: "192.168.1.20".into(),
+            port: 8648,
+            paired: false,
+        };
+        ui.on_computers(ComputerEvent::Found(vec![pc.clone()]));
+        assert_eq!(rows(&ui, &s)[1].1, "Tap to pair · Gaia 4.5.1");
+        // Pairing: the code shows, then the computer is paired and in use.
+        let applied = ui.apply(&mut s, Command::UseComputer(Some(0)), t(2));
+        assert_eq!(applied.computers, [ComputerRequest::Pair("b1d9e".into())]);
+        assert_eq!(rows(&ui, &s)[0].0, "Pairing…");
+        ui.on_computers(ComputerEvent::Code {
+            id: "b1d9e".into(),
+            code: "123456".into(),
+        });
+        assert_eq!(
+            rows(&ui, &s)[0],
+            (
+                "Code 123 456".to_string(),
+                "Accept it on Jeff's PC · tap to cancel".to_string()
+            )
+        );
+        assert!(!ui.offers(Opponent::Strong));
+        let applied = ui.on_computers(ComputerEvent::Paired("b1d9e".into()));
+        assert!(applied.preferences_changed);
+        assert_eq!(
+            ui.preferences().computer,
+            Some(("b1d9e".to_string(), "Jeff's PC".to_string()))
+        );
+        assert_eq!(rows(&ui, &s)[1].1, "In use · Gaia 4.5.1");
+        assert!(ui.offers(Opponent::Strong), "Gaia's place, on the computer");
+        // Back to the board alone; a failed pairing says why, a cancelled one does not.
+        ui.apply(&mut s, Command::UseComputer(None), t(3));
+        assert_eq!(ui.preferences().computer, None);
+        ui.on_computers(ComputerEvent::Found(vec![pc]));
+        ui.apply(&mut s, Command::UseComputer(Some(0)), t(4));
+        ui.on_computers(ComputerEvent::NotPaired {
+            id: "b1d9e".into(),
+            why: "refused: not accepted".into(),
+        });
+        assert_eq!(
+            rows(&ui, &s).last().map(|r| r.1.as_str()),
+            Some("Not paired: refused: not accepted")
+        );
+        ui.apply(&mut s, Command::UseComputer(Some(0)), t(5));
+        let applied = ui.apply(&mut s, Command::CloseSettings, t(6));
+        assert_eq!(applied.computers, [ComputerRequest::CancelPairing]);
     }
 
     #[test]

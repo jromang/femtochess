@@ -1,0 +1,22 @@
+[package]
+name = "femtochess-bridge"
+description = "Serves a UCI engine of this computer to the FemtoChess boards of the local network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The bridge's side only: no chess code.
+femtochess-remote = { path = "../remote", default-features = false }
+# The window: egui, drawn with OpenGL (lighter than wgpu).
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+mdns-sd = "0.23"
+# The window's icon: the logo, decoded.
+png = "0.18"
+serde.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

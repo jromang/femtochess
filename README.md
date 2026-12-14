@@ -55,6 +55,27 @@ an extra black queen on a3 … h3 picks one of the first eight books, on a4 … 
 eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
 
+A computer of the local network can lend its engine, for deep analysis and a stronger opponent:
+`femtochess-bridge` serves a UCI engine installed there (Gaia, Stockfish…) and announces itself
+over mDNS (`_femtochess-uci._tcp`). It has no chess of its own, only a small window (egui): what
+it serves and to whom, the boards asking to pair, the engine's program and options, the paired
+boards. About 7 MB as handed out (`--profile bridge`).
+
+    cargo build --profile bridge -p femtochess-bridge
+    target/bridge/femtochess-bridge --engine /usr/bin/stockfish --option Threads=8 --option Hash=1024
+
+The options are the computer owner's: a board sets only MultiPV and the like, never a file's
+path. On the board, Settings › Computer engine lists the computers found. The first time, the
+board shows a six-digit code and the bridge's window asks to accept it if it shows the same; the
+board then keeps a token (in its encrypted secrets) and, on each connection, proves it holds it
+(an HMAC of the bridge's nonce): the token never travels again. The computer's engine plays in
+Gaia's place (strong opponent, analysis, hints, Brain); Gaia on the card takes over when the
+computer does not answer, and the computer is tried again 30 s later. Never in an online game.
+Without a display, or with `--no-gui`, the bridge asks in its terminal. `--boards` lists the
+paired boards and `--forget ID` unpairs one; its configuration is
+`~/.config/femtochess/bridge.toml`.
+`cargo run -p femtochess-remote --example ask -- HOST PORT BOARD_ID TOKEN` asks a bridge's engine.
+
 `--ble` makes the simulator a Pegasus board over Bluetooth LE (Linux, BlueZ): a phone app
 (DGT Chess for Lichess, Chess.com on Android, White Pawn…) then plays with the e-board, and the
 moves the app shows with the board's lights are drawn on the screen. `--ble-name NAME` changes the

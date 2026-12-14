@@ -9,6 +9,7 @@ mod eboard;
 mod headless;
 mod lichess_demo;
 mod links;
+mod localnet;
 mod net;
 mod render;
 mod secrets;
@@ -42,7 +43,7 @@ use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek};
+use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
 use femtochess_retro::fidelity::ParExcellence;
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_retro::mephisto68k::{Mephisto68k, Model as Lang};
@@ -116,6 +117,8 @@ struct App {
     lichess: Service,
     /// Wi-Fi, off the screen's thread.
     wifi: femtochess_wifi::service::Service,
+    /// The computers of the network, off the screen's thread.
+    computers: femtochess_remote::service::Service,
     /// Switched off or restarted from the board, at this time: the simulator closes a moment
     /// later, its notice read.
     power: Option<(Power, Duration)>,
@@ -141,16 +144,19 @@ impl App {
         if self.analyst.is_none() {
             let path = self.engines.sd.join(femtochess_gaia::NETWORK);
             let tables = self.engines.tables.clone();
-            let built = femtochess_gaia::Gaia::new(&path).and_then(|gaia| {
-                let engine: Box<dyn Engine> = match tables {
-                    Some(tables) => {
-                        Box::new(femtochess_tablebase::WithTablebases::new(gaia, tables))
-                    }
-                    None => Box::new(gaia),
-                };
-                EngineWorker::spawn(engine, self.reply_tx.clone(), Duration::ZERO)
-                    .map_err(|e| e.to_string())
-            });
+            let built = self
+                .engines
+                .strong(femtochess_gaia::Gaia::new(&path))
+                .and_then(|gaia| {
+                    let engine: Box<dyn Engine> = match tables {
+                        Some(tables) => {
+                            Box::new(femtochess_tablebase::WithTablebases::new(gaia, tables))
+                        }
+                        None => Box::new(gaia),
+                    };
+                    EngineWorker::spawn(engine, self.reply_tx.clone(), Duration::ZERO)
+                        .map_err(|e| e.to_string())
+                });
             match built {
                 Ok(worker) => self.analyst = Some(worker),
                 Err(e) => {
@@ -367,6 +373,9 @@ impl App {
         for request in applied.wifi {
             self.wifi.send(request);
         }
+        for request in applied.computers {
+            self.computers.send(request);
+        }
         if applied.try_voice {
             self.speak(&voice::sample());
         }
@@ -376,7 +385,18 @@ impl App {
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
         let wanted = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
-        if wanted != self.kind {
+        // Another computer, or none: Gaia's place is built again.
+        let computer = prefs.computer.as_ref().map(|c| c.0.clone());
+        let new_computer = computer != self.engines.computer.as_ref().map(|c| c.0.clone());
+        if new_computer {
+            self.engines.computer = computer.and_then(|id| {
+                let token =
+                    secrets::FileSecrets::new().get(&femtochess_remote::service::token_key(&id))?;
+                Some((id, token))
+            });
+            self.analyst = None;
+        }
+        if wanted != self.kind || (new_computer && self.kind.0 == Opponent::Strong) {
             // One Gaia at a time: its network and its stop flag are the process's.
             if prefs.opponent == Opponent::Strong {
                 self.analyst = None;
@@ -485,6 +505,10 @@ impl App {
         self.serve_phone();
         while let Some(state) = self.wifi.poll() {
             self.ui.on_wifi(state);
+        }
+        while let Some(event) = self.computers.poll() {
+            let applied = self.ui.on_computers(event);
+            self.applied(applied);
         }
         while let Some(event) = self.lichess.poll() {
             let now = self.now();
@@ -678,6 +702,11 @@ struct Engines {
     /// `--book`, over the preferences.
     book: Option<std::path::PathBuf>,
     seed: u64,
+    /// The computer of the network whose engine plays in Gaia's place: its bridge's id and the
+    /// board's token for it.
+    computer: Option<(String, String)>,
+    network: Arc<dyn femtochess_platform::LocalNetwork>,
+    board: femtochess_remote::client::Board,
 }
 
 /// An engine ready to play: its Elo if it is Maia, its book if it takes one.
@@ -688,6 +717,30 @@ struct Built {
 }
 
 impl Engines {
+    /// Gaia's place: the computer's engine while it answers, else Gaia on the card (`local`).
+    /// `None` with neither.
+    fn strong(
+        &self,
+        local: Result<femtochess_gaia::Gaia, String>,
+    ) -> Result<Box<dyn Engine>, String> {
+        let local = local.map(|g| Box::new(g) as Box<dyn Engine>);
+        match &self.computer {
+            Some((id, token)) => {
+                let connect = femtochess_remote::service::connector(
+                    self.network.clone(),
+                    self.board.clone(),
+                    id.clone(),
+                    token.clone(),
+                );
+                Ok(Box::new(femtochess_remote::client::RemoteOrLocal::new(
+                    connect,
+                    local.ok(),
+                )))
+            }
+            None => local,
+        }
+    }
+
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
     /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.
@@ -758,8 +811,10 @@ impl Engines {
         }
         // Gaia at full strength, its openings from the Polyglot book as the other engines'.
         if opponent == Opponent::Strong {
-            let gaia = femtochess_gaia::Gaia::new(&self.sd.join(femtochess_gaia::NETWORK))?;
-            let (engine, book) = with_book(Box::new(gaia), self.book.as_deref(), self.seed);
+            let gaia = self.strong(femtochess_gaia::Gaia::new(
+                &self.sd.join(femtochess_gaia::NETWORK),
+            ))?;
+            let (engine, book) = with_book(gaia, self.book.as_deref(), self.seed);
             // In an ending of the tables, their move.
             let engine: Box<dyn Engine> = match &self.tables {
                 Some(tables) => Box::new(femtochess_tablebase::WithTablebases::new(
@@ -1126,15 +1181,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
         None => eprintln!("endgame tables: none on the card"),
     }
+    // The computers of the network, for their engines: never in the scripted runs.
+    let network: Arc<dyn femtochess_platform::LocalNetwork> = Arc::new(localnet::PcNetwork::new());
+    let board = femtochess_remote::service::board(&mut secrets::FileSecrets::new())?;
+    if scripted {
+        prefs.computer = None;
+    }
+    let computer = prefs.computer.as_ref().and_then(|(id, _)| {
+        let token = secrets::FileSecrets::new().get(&femtochess_remote::service::token_key(id))?;
+        Some((id.clone(), token))
+    });
     let engines = Engines {
         tables: tables.map(Arc::new),
         choice,
         sd: sd.clone(),
         book,
         seed,
+        computer,
+        network: network.clone(),
+        board,
     };
-    // Gaia when its network is on the card; else the human-like opponent stands in.
-    let strong = sd.join(femtochess_gaia::NETWORK).exists();
+    // Gaia when its network is on the card, or a computer's engine in its place; else the
+    // human-like opponent stands in.
+    let strong = sd.join(femtochess_gaia::NETWORK).exists() || engines.computer.is_some();
     eprintln!(
         "strong opponent: {}",
         if strong {
@@ -1160,7 +1229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Gaia watches only with its network.
     let session = Session::new(Settings {
         cadence: prefs.cadence,
-        mode: if sd.join(femtochess_gaia::NETWORK).exists() {
+        mode: if strong {
             prefs.mode
         } else {
             femtochess_core::commands::Mode::Normal
@@ -1181,7 +1250,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let kind = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
     let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
-    if strong {
+    if sd.join(femtochess_gaia::NETWORK).exists() {
         available.insert(1, Opponent::Strong);
     }
     let mut ui = Ui::new(prefs, available, seed);
@@ -1258,6 +1327,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Arc::new(net::UreqHttp::new()),
             Box::new(secrets::FileSecrets::new()),
             femtochess_lichess::signin::PORT,
+        ),
+        computers: femtochess_remote::service::Service::start(
+            network,
+            Box::new(secrets::FileSecrets::new()),
         ),
         // The scripted runs remember no network on the PC, and take any free port.
         wifi: femtochess_wifi::service::Service::start(

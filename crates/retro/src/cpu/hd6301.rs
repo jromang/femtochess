@@ -1211,6 +1211,11 @@ impl Cpu {
                     }
                 }
                 self.trcsr = (self.trcsr & 0xe0) | (value & 0x1f);
+                // A byte written while the transmitter was off is sent once it is on (at once,
+                // unless the bits go through the pins: then the transmitter takes it).
+                if self.trcsr & TE != 0 && !self.sci.pins {
+                    self.trcsr |= TDRE;
+                }
             }
             Reg::Tdr => {
                 if self.tdre_read {

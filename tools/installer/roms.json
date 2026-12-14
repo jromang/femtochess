@@ -616,7 +616,7 @@
     },
     {
       "set": "alm16",
-      "name": "Almeria 16 Bit (v0.13) 1988",
+      "name": "Almeria 16 Bit 1988",
       "file": "almeria_16bit_v0.13_even",
       "size": 65536,
       "crc32": "ee5b6ec4",
@@ -625,7 +625,7 @@
     },
     {
       "set": "alm16",
-      "name": "Almeria 16 Bit (v0.13) 1988",
+      "name": "Almeria 16 Bit 1988",
       "file": "almeria_16bit_v0.13_odd",
       "size": 65536,
       "crc32": "d0be4ee4",
@@ -715,7 +715,7 @@
     },
     {
       "set": "berl16",
-      "name": "Berlin 68000 (v0.03) 1992",
+      "name": "Berlin 68000 1992",
       "file": "berlin_68000_even.bin",
       "size": 65536,
       "crc32": "31337f15",
@@ -724,7 +724,7 @@
     },
     {
       "set": "berl16",
-      "name": "Berlin 68000 (v0.03) 1992",
+      "name": "Berlin 68000 1992",
       "file": "berlin_68000_odd_b003.bin",
       "size": 65536,
       "crc32": "cc146819",
@@ -751,7 +751,7 @@
     },
     {
       "set": "berl16l",
-      "name": "Berlin 68000 (London upgrade) 1996",
+      "name": "Berlin 68000 (London) 1996",
       "file": "berlin_68000_london_even.bin",
       "size": 65536,
       "crc32": "0ccddbc6",
@@ -760,7 +760,7 @@
     },
     {
       "set": "berl16l",
-      "name": "Berlin 68000 (London upgrade) 1996",
+      "name": "Berlin 68000 (London) 1996",
       "file": "berlin_68000_london_odd.bin",
       "size": 65536,
       "crc32": "5edac658",
@@ -778,7 +778,7 @@
     },
     {
       "set": "berlinp",
-      "name": "Berlin Professional 68020 1994",
+      "name": "Berlin Professional 1994",
       "file": "berlin_020_v400.u2",
       "size": 262144,
       "crc32": "82fbaf6e",
@@ -787,7 +787,7 @@
     },
     {
       "set": "berlinpl",
-      "name": "Berlin Professional 68020 (London upgrade) 1996",
+      "name": "Berlin Professional (London) 1996",
       "file": "berlin_020_london.u2",
       "size": 262144,
       "crc32": "d75e170f",
@@ -3577,7 +3577,7 @@
     },
     {
       "set": "gen32",
-      "name": "Genius 68030 (v4.01) 1993",
+      "name": "Genius 68030 1993",
       "file": "genius_68030_version_4.01",
       "size": 262144,
       "crc32": "ea9938c0",
@@ -3595,7 +3595,7 @@
     },
     {
       "set": "gen32l",
-      "name": "Genius 68030 (London upgrade) 1996",
+      "name": "Genius 68030 (London) 1996",
       "file": "gen32l.bin",
       "size": 262144,
       "crc32": "853baa4e",
@@ -3802,7 +3802,7 @@
     },
     {
       "set": "lyon16",
-      "name": "Lyon 16 Bit (v2.09) 1990",
+      "name": "Lyon 16 Bit 1990",
       "file": "lyon_16bit_even_v_209",
       "size": 65536,
       "crc32": "a8b91d0d",
@@ -3811,7 +3811,7 @@
     },
     {
       "set": "lyon16",
-      "name": "Lyon 16 Bit (v2.09) 1990",
+      "name": "Lyon 16 Bit 1990",
       "file": "lyon_16bit_odd_v_209",
       "size": 65536,
       "crc32": "a335753f",
@@ -3838,7 +3838,7 @@
     },
     {
       "set": "lyon32",
-      "name": "Lyon 32 Bit (v2.07) 1990",
+      "name": "Lyon 32 Bit 1990",
       "file": "lyon32.bin",
       "size": 131072,
       "crc32": "5c128b06",
@@ -4639,7 +4639,7 @@
     },
     {
       "set": "montreal",
-      "name": "Montreal 68000 1993",
+      "name": "Montreal 1993",
       "file": "montreal_even_5.01.u3",
       "size": 32768,
       "crc32": "b32a5db4",
@@ -4648,7 +4648,7 @@
     },
     {
       "set": "montreal",
-      "name": "Montreal 68000 1993",
+      "name": "Montreal 1993",
       "file": "montreal_odd_5.01.u2",
       "size": 32768,
       "crc32": "a60e2808",
@@ -4828,7 +4828,7 @@
     },
     {
       "set": "port16",
-      "name": "Portorose 16 Bit (v1.01) 1989",
+      "name": "Portorose 16 Bit 1989",
       "file": "port16ev.bin",
       "size": 65536,
       "crc32": "68e4a37d",
@@ -4837,7 +4837,7 @@
     },
     {
       "set": "port16",
-      "name": "Portorose 16 Bit (v1.01) 1989",
+      "name": "Portorose 16 Bit 1989",
       "file": "port16od.bin",
       "size": 65536,
       "crc32": "cae77a05",
@@ -4846,7 +4846,7 @@
     },
     {
       "set": "port32",
-      "name": "Portorose 32 Bit (v1.04) 1989",
+      "name": "Portorose 32 Bit 1989",
       "file": "portorose_32bit_v104",
       "size": 131072,
       "crc32": "66a6c84c",

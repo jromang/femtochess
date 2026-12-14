@@ -340,6 +340,29 @@ mod tests {
             );
         }
 
+        /// The settings' row goes through the modes, Brain first after Normal; Brain thinks on
+        /// the player's time.
+        #[test]
+        fn the_modes_in_turn() {
+            let (mut s, mut ui) = started(true);
+            let applied = ui.apply(&mut s, Command::NextMode, T(10));
+            assert_eq!(ui.preferences().mode, Mode::Brain);
+            assert!(matches!(
+                applied.effects.as_slice(),
+                [Effect::Ponder { .. }]
+            ));
+            for mode in [
+                Mode::Analysis,
+                Mode::Kibitz,
+                Mode::Observe,
+                Mode::Ponder,
+                Mode::Normal,
+            ] {
+                ui.apply(&mut s, Command::NextMode, T(20));
+                assert_eq!(ui.preferences().mode, mode);
+            }
+        }
+
         #[test]
         fn without_gaia_no_watching() {
             let (mut s, mut ui) = started(false);

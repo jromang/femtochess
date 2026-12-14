@@ -1,8 +1,8 @@
 //! Novag's chess computers by David Kittinger on a 6502: Super Sensor IV (1981), Constellation
-//! (1983), Constellation 3.6 MHz (1984), Constellation Quattro (1986) and Super Constellation
-//! (1984). The hardware follows MAME's driver (`src/mame/novag/const.cpp`, BSD-3-Clause,
-//! copyright hap, thanks to Berger); the models differ in their CPU, clock, memory and IRQ
-//! ([`Model`]):
+//! (1983), Constellation 3.6 MHz (1984, and 1986 with the Quattro's program), Constellation
+//! Quattro (1986) and Super Constellation (1984). The hardware follows MAME's driver
+//! (`src/mame/novag/const.cpp`, BSD-3-Clause, copyright hap, thanks to Berger); the models
+//! differ in their CPU, clock, memory and IRQ ([`Model`]):
 //!
 //! - a 6502 (NMOS, or a CMOS 65C02 for the later ones), the program's ROM at the top of memory;
 //! - an IRQ every 0x2000 cycles (about 244 to 488 times a second), held a few µs;
@@ -34,6 +34,8 @@ pub enum Model {
     SuperSensor4,
     Constellation,
     Constellation36,
+    /// The Constellation 3.6 MHz of 1986: the Quattro's program on an R65C02 at 3.6 MHz.
+    Constellation36a,
     Quattro,
     SuperConstellation,
 }
@@ -51,10 +53,11 @@ enum Chip {
 
 impl Model {
     /// Every model, as offered.
-    pub const ALL: [Model; 5] = [
+    pub const ALL: [Model; 6] = [
         Model::SuperSensor4,
         Model::Constellation,
         Model::Constellation36,
+        Model::Constellation36a,
         Model::Quattro,
         Model::SuperConstellation,
     ];
@@ -65,6 +68,7 @@ impl Model {
             Model::SuperSensor4 => "ssensor4",
             Model::Constellation => "const",
             Model::Constellation36 => "const36",
+            Model::Constellation36a => "const36a",
             Model::Quattro => "constq",
             Model::SuperConstellation => "supercon",
         }
@@ -76,6 +80,7 @@ impl Model {
             Model::SuperSensor4 => "Super Sensor IV 1981",
             Model::Constellation => "Constellation 1983",
             Model::Constellation36 => "Constellation 3.6 1984",
+            Model::Constellation36a => "Constellation 3.6 1986",
             Model::Quattro => "Constellation Quattro 1986",
             Model::SuperConstellation => "Super Constellation 1984",
         }
@@ -89,7 +94,7 @@ impl Model {
     fn chip(self) -> Chip {
         match self {
             Model::Constellation36 => Chip::Cmos,
-            Model::Quattro => Chip::Rockwell,
+            Model::Constellation36a | Model::Quattro => Chip::Rockwell,
             _ => Chip::Nmos,
         }
     }
@@ -98,7 +103,7 @@ impl Model {
     pub fn clock(self) -> u64 {
         match self {
             Model::SuperSensor4 | Model::Constellation => 2_000_000,
-            Model::Constellation36 => 3_600_000,
+            Model::Constellation36 | Model::Constellation36a => 3_600_000,
             Model::Quattro | Model::SuperConstellation => 4_000_000,
         }
     }
@@ -144,7 +149,7 @@ impl Model {
         match self {
             Model::SuperSensor4 => 0xe000,
             Model::Constellation => 0xa000,
-            Model::Constellation36 | Model::Quattro => 0xc000,
+            Model::Constellation36 | Model::Constellation36a | Model::Quattro => 0xc000,
             Model::SuperConstellation => 0x2000,
         }
     }
@@ -168,10 +173,11 @@ impl Model {
         image
     }
 
-    /// The level New Game leaves it at (Ronco's interfaces).
+    /// The level New Game leaves it at (Ronco's interfaces; the Quattro's program, measured:
+    /// its first Set Level shows one rank LED).
     fn first_level(self) -> u8 {
         match self {
-            Model::SuperSensor4 => 1,
+            Model::SuperSensor4 | Model::Quattro | Model::Constellation36a => 1,
             _ => 2,
         }
     }
@@ -214,7 +220,7 @@ pub enum Key {
 }
 
 impl Key {
-    fn port_bit(self) -> (usize, u8) {
+    pub(crate) fn port_bit(self) -> (usize, u8) {
         match self {
             Key::NewGame => (0, 1),
             Key::King => (0, 2),
@@ -561,7 +567,7 @@ use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.
-    fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if level == self.model.first_level() {
             return Ok(());
         }

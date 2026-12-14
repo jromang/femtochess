@@ -1129,7 +1129,7 @@
     },
     {
       "set": "cfortea",
-      "name": "Constellation Forte (version A, set 1) 1986",
+      "name": "Constellation Forte A 1986",
       "file": "a_903_l.u3",
       "size": 32768,
       "crc32": "01e7e306",
@@ -1138,7 +1138,7 @@
     },
     {
       "set": "cfortea",
-      "name": "Constellation Forte (version A, set 1) 1986",
+      "name": "Constellation Forte A 1986",
       "file": "a_903_h.u2",
       "size": 32768,
       "crc32": "c5a5573f",
@@ -1147,7 +1147,7 @@
     },
     {
       "set": "cfortea1",
-      "name": "Constellation Forte (version A, set 2) 1986",
+      "name": "Constellation Forte A2 1986",
       "file": "903_l.u3",
       "size": 32768,
       "crc32": "19a5f1df",
@@ -1156,7 +1156,7 @@
     },
     {
       "set": "cfortea1",
-      "name": "Constellation Forte (version A, set 2) 1986",
+      "name": "Constellation Forte A2 1986",
       "file": "903_h.u2",
       "size": 32768,
       "crc32": "d90e324e",
@@ -1165,7 +1165,7 @@
     },
     {
       "set": "cforteb",
-      "name": "Constellation Forte (version B, set 1) 1987",
+      "name": "Constellation Forte B 1987",
       "file": "forte_b_l.u3",
       "size": 32768,
       "crc32": "e3d194a1",
@@ -1174,7 +1174,7 @@
     },
     {
       "set": "cforteb",
-      "name": "Constellation Forte (version B, set 1) 1987",
+      "name": "Constellation Forte B 1987",
       "file": "forte_b_h.u2",
       "size": 32768,
       "crc32": "dd824be8",
@@ -1183,7 +1183,7 @@
     },
     {
       "set": "cforteb1",
-      "name": "Constellation Forte (version B, set 2) 1987",
+      "name": "Constellation Forte B2 1987",
       "file": "617_l.u3",
       "size": 32768,
       "crc32": "c4c64094",
@@ -1192,7 +1192,7 @@
     },
     {
       "set": "cforteb1",
-      "name": "Constellation Forte (version B, set 2) 1987",
+      "name": "Constellation Forte B2 1987",
       "file": "617_h.u2",
       "size": 32768,
       "crc32": "f4144764",
@@ -1651,7 +1651,7 @@
     },
     {
       "set": "const36a",
-      "name": "Constellation 3.6MHz (set 2) 1986",
+      "name": "Constellation 3.6 1986",
       "file": "novag_854-501.u2",
       "size": 16384,
       "crc32": "b083d5c4",
@@ -5341,7 +5341,7 @@
     },
     {
       "set": "scmder",
-      "name": "Sphinx Commander (v2.00) 1989",
+      "name": "Commander 2.00 1989",
       "file": "scmder.bin",
       "size": 32768,
       "crc32": "7a3f27b4",
@@ -5386,7 +5386,7 @@
     },
     {
       "set": "sdtor",
-      "name": "Sphinx Dominator (v2.05) 1989",
+      "name": "Dominator 2.05 1989",
       "file": "22p_2.05",
       "size": 32768,
       "crc32": "9707119c",
@@ -5395,7 +5395,7 @@
     },
     {
       "set": "sdtora",
-      "name": "Sphinx Dominator (v2.04) 1989",
+      "name": "Dominator 2.04 1989",
       "file": "1988_newcrest_239_2.04",
       "size": 32768,
       "crc32": "f9548d92",
@@ -5422,7 +5422,7 @@
     },
     {
       "set": "sexperta",
-      "name": "Super Expert (version A, set 1) 1988",
+      "name": "Super Expert A 1988",
       "file": "se_lo_608.u3",
       "size": 32768,
       "crc32": "5c98264c",
@@ -5431,7 +5431,7 @@
     },
     {
       "set": "sexperta",
-      "name": "Super Expert (version A, set 1) 1988",
+      "name": "Super Expert A 1988",
       "file": "se_hi1_608.u1",
       "size": 32768,
       "crc32": "68009cb4",
@@ -5440,7 +5440,7 @@
     },
     {
       "set": "sexperta",
-      "name": "Super Expert (version A, set 1) 1988",
+      "name": "Super Expert A 1988",
       "file": "se_sf_hi0_c22.u2",
       "size": 32768,
       "crc32": "3e42cf7c",
@@ -5449,7 +5449,7 @@
     },
     {
       "set": "sexperta1",
-      "name": "Super Expert (version A, set 2) 1987",
+      "name": "Super Expert A2 1987",
       "file": "se_202_l.u3",
       "size": 32768,
       "crc32": "d51fed16",
@@ -5458,7 +5458,7 @@
     },
     {
       "set": "sexperta1",
-      "name": "Super Expert (version A, set 2) 1987",
+      "name": "Super Expert A2 1987",
       "file": "se_202_h1.u1",
       "size": 32768,
       "crc32": "933eafa8",
@@ -5467,7 +5467,7 @@
     },
     {
       "set": "sexperta1",
-      "name": "Super Expert (version A, set 2) 1987",
+      "name": "Super Expert A2 1987",
       "file": "se_c22_h0.u2",
       "size": 32768,
       "crc32": "3e42cf7c",
@@ -5476,7 +5476,7 @@
     },
     {
       "set": "sexperta2",
-      "name": "Super Expert (version A, set 3) 1987",
+      "name": "Super Expert A3 1987",
       "file": "se_lo_b15.u3",
       "size": 32768,
       "crc32": "6cc9527c",
@@ -5485,7 +5485,7 @@
     },
     {
       "set": "sexperta2",
-      "name": "Super Expert (version A, set 3) 1987",
+      "name": "Super Expert A3 1987",
       "file": "se_hi1_b15.u1",
       "size": 32768,
       "crc32": "6e57f0c0",
@@ -5494,7 +5494,7 @@
     },
     {
       "set": "sexperta2",
-      "name": "Super Expert (version A, set 3) 1987",
+      "name": "Super Expert A3 1987",
       "file": "se_sf_hi0_a23.u2",
       "size": 32768,
       "crc32": "7d4e1528",
@@ -5503,7 +5503,7 @@
     },
     {
       "set": "sexpertb",
-      "name": "Super Expert (version B) 1988",
+      "name": "Super Expert B 1988",
       "file": "se_lo_619.u3",
       "size": 32768,
       "crc32": "92002eb6",
@@ -5512,7 +5512,7 @@
     },
     {
       "set": "sexpertb",
-      "name": "Super Expert (version B) 1988",
+      "name": "Super Expert B 1988",
       "file": "se_hi1_619.u1",
       "size": 32768,
       "crc32": "814b4420",
@@ -5521,7 +5521,7 @@
     },
     {
       "set": "sexpertb",
-      "name": "Super Expert (version B) 1988",
+      "name": "Super Expert B 1988",
       "file": "se_f_hi0_605.u2",
       "size": 32768,
       "crc32": "bb07ad52",
@@ -5530,7 +5530,7 @@
     },
     {
       "set": "sexpertc",
-      "name": "Super Expert (version C, v3.6) 1990",
+      "name": "Super Expert C 3.6 1990",
       "file": "se_lo_v3.6.u3",
       "size": 32768,
       "crc32": "5a29105e",
@@ -5539,7 +5539,7 @@
     },
     {
       "set": "sexpertc",
-      "name": "Super Expert (version C, v3.6) 1990",
+      "name": "Super Expert C 3.6 1990",
       "file": "se_hi1.u1",
       "size": 32768,
       "crc32": "0085c2c4",
@@ -5548,7 +5548,7 @@
     },
     {
       "set": "sexpertc",
-      "name": "Super Expert (version C, v3.6) 1990",
+      "name": "Super Expert C 3.6 1990",
       "file": "se_hi0.u2",
       "size": 32768,
       "crc32": "2d085064",
@@ -5557,7 +5557,7 @@
     },
     {
       "set": "sexpertc1",
-      "name": "Super Expert (version C, v3.0) 1990",
+      "name": "Super Expert C 3.0 1990",
       "file": "se_c24_l.u3",
       "size": 32768,
       "crc32": "43ed7a9e",
@@ -5566,7 +5566,7 @@
     },
     {
       "set": "sexpertc1",
-      "name": "Super Expert (version C, v3.0) 1990",
+      "name": "Super Expert C 3.0 1990",
       "file": "se_c23_h1.u1",
       "size": 32768,
       "crc32": "0085c2c4",
@@ -5575,7 +5575,7 @@
     },
     {
       "set": "sexpertc1",
-      "name": "Super Expert (version C, v3.0) 1990",
+      "name": "Super Expert C 3.0 1990",
       "file": "se_c22_h0.u2",
       "size": 32768,
       "crc32": "2d085064",
@@ -5584,7 +5584,7 @@
     },
     {
       "set": "sexpertc2",
-      "name": "Super Expert (version C, v1.2) 1990",
+      "name": "Super Expert C 1.2 1990",
       "file": "e_111_black.u3",
       "size": 32768,
       "crc32": "d0f65341",
@@ -5593,7 +5593,7 @@
     },
     {
       "set": "sexpertc2",
-      "name": "Super Expert (version C, v1.2) 1990",
+      "name": "Super Expert C 1.2 1990",
       "file": "e_111_red.u1",
       "size": 32768,
       "crc32": "59dc112b",
@@ -5602,7 +5602,7 @@
     },
     {
       "set": "sexpertc2",
-      "name": "Super Expert (version C, v1.2) 1990",
+      "name": "Super Expert C 1.2 1990",
       "file": "c26_green.u2",
       "size": 32768,
       "crc32": "c6a1419a",
@@ -5611,7 +5611,7 @@
     },
     {
       "set": "sfortea",
-      "name": "Super Forte (version A, set 1) 1987",
+      "name": "Super Forte A 1987",
       "file": "sf_lo_609.u13",
       "size": 32768,
       "crc32": "88138075",
@@ -5620,7 +5620,7 @@
     },
     {
       "set": "sfortea",
-      "name": "Super Forte (version A, set 1) 1987",
+      "name": "Super Forte A 1987",
       "file": "sf_hi1_609.u11",
       "size": 32768,
       "crc32": "ccd35d09",
@@ -5629,7 +5629,7 @@
     },
     {
       "set": "sfortea",
-      "name": "Super Forte (version A, set 1) 1987",
+      "name": "Super Forte A 1987",
       "file": "se_f_hi0_c22.u12",
       "size": 32768,
       "crc32": "3e42cf7c",
@@ -5638,7 +5638,7 @@
     },
     {
       "set": "sfortea1",
-      "name": "Super Forte (version A, set 2) 1987",
+      "name": "Super Forte A2 1987",
       "file": "sfa_lo_204.u13",
       "size": 32768,
       "crc32": "78734bfd",
@@ -5647,7 +5647,7 @@
     },
     {
       "set": "sfortea1",
-      "name": "Super Forte (version A, set 2) 1987",
+      "name": "Super Forte A2 1987",
       "file": "sfa_hi1_204.u11",
       "size": 32768,
       "crc32": "e5e84580",
@@ -5656,7 +5656,7 @@
     },
     {
       "set": "sfortea1",
-      "name": "Super Forte (version A, set 2) 1987",
+      "name": "Super Forte A2 1987",
       "file": "sfa_hi0_c22.u12",
       "size": 32768,
       "crc32": "3e42cf7c",
@@ -5665,7 +5665,7 @@
     },
     {
       "set": "sfortea2",
-      "name": "Super Forte (version A, set 3) 1987",
+      "name": "Super Forte A3 1987",
       "file": "sfalo.u13",
       "size": 32768,
       "crc32": "86e0230a",
@@ -5674,7 +5674,7 @@
     },
     {
       "set": "sfortea2",
-      "name": "Super Forte (version A, set 3) 1987",
+      "name": "Super Forte A3 1987",
       "file": "sfahi.u11",
       "size": 32768,
       "crc32": "81c02746",
@@ -5683,7 +5683,7 @@
     },
     {
       "set": "sfortea2",
-      "name": "Super Forte (version A, set 3) 1987",
+      "name": "Super Forte A3 1987",
       "file": "sfabook.u12",
       "size": 32768,
       "crc32": "3e42cf7c",
@@ -5692,7 +5692,7 @@
     },
     {
       "set": "sforteb",
-      "name": "Super Forte (version B) 1988",
+      "name": "Super Forte B 1988",
       "file": "forte_b_lo.u13",
       "size": 32768,
       "crc32": "48bfe5d6",
@@ -5701,7 +5701,7 @@
     },
     {
       "set": "sforteb",
-      "name": "Super Forte (version B) 1988",
+      "name": "Super Forte B 1988",
       "file": "forte_b_hi1.u11",
       "size": 32768,
       "crc32": "9778ca2c",
@@ -5710,7 +5710,7 @@
     },
     {
       "set": "sforteb",
-      "name": "Super Forte (version B) 1988",
+      "name": "Super Forte B 1988",
       "file": "forte_b_hi0.u12",
       "size": 32768,
       "crc32": "bb07ad52",
@@ -5719,7 +5719,7 @@
     },
     {
       "set": "sfortec",
-      "name": "Super Forte (version C, v3.6) 1990",
+      "name": "Super Forte C 3.6 1990",
       "file": "sfl_124.u13",
       "size": 32768,
       "crc32": "c0cba797",
@@ -5728,7 +5728,7 @@
     },
     {
       "set": "sfortec",
-      "name": "Super Forte (version C, v3.6) 1990",
+      "name": "Super Forte C 3.6 1990",
       "file": "sfh_b15.u11",
       "size": 32768,
       "crc32": "e129ec69",
@@ -5737,7 +5737,7 @@
     },
     {
       "set": "sfortec",
-      "name": "Super Forte (version C, v3.6) 1990",
+      "name": "Super Forte C 3.6 1990",
       "file": "sef_b07.u12",
       "size": 32768,
       "crc32": "2d085064",
@@ -5746,7 +5746,7 @@
     },
     {
       "set": "sfortec1",
-      "name": "Super Forte (version C, v1.2) 1990",
+      "name": "Super Forte C 1.2 1990",
       "file": "sfl_c_111.u13",
       "size": 32768,
       "crc32": "f040cf30",
@@ -5755,7 +5755,7 @@
     },
     {
       "set": "sfortec1",
-      "name": "Super Forte (version C, v1.2) 1990",
+      "name": "Super Forte C 1.2 1990",
       "file": "sfh_c_111.u11",
       "size": 32768,
       "crc32": "0f926b32",
@@ -5764,7 +5764,7 @@
     },
     {
       "set": "sfortec1",
-      "name": "Super Forte (version C, v1.2) 1990",
+      "name": "Super Forte C 1.2 1990",
       "file": "h0_c_c26.u12",
       "size": 32768,
       "crc32": "c6a1419a",
@@ -5773,7 +5773,7 @@
     },
     {
       "set": "sgalaxy",
-      "name": "Sphinx Galaxy (v2.03) 1988",
+      "name": "Galaxy 2.03 1988",
       "file": "cxg_230_20_oct_88_ver_2.03",
       "size": 32768,
       "crc32": "b93996e3",
@@ -5782,7 +5782,7 @@
     },
     {
       "set": "sgalaxya",
-      "name": "Sphinx Galaxy (v2.00) 1988",
+      "name": "Galaxy 2.00 1988",
       "file": "sgalaxya.bin",
       "size": 32768,
       "crc32": "e373b2ef",
@@ -5791,7 +5791,7 @@
     },
     {
       "set": "sgalaxyb",
-      "name": "Sphinx Galaxy (v1.03) 1988",
+      "name": "Galaxy 1.03 1988",
       "file": "1988_newcrest_230_1.03",
       "size": 32768,
       "crc32": "30d81c4e",
@@ -6376,7 +6376,7 @@
     },
     {
       "set": "y532xl",
-      "name": "532 XL (Yeno) 1989",
+      "name": "532 XL 1989",
       "file": "532xl_00674.u9",
       "size": 32768,
       "crc32": "8ded1df6",

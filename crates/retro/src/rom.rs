@@ -1046,7 +1046,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cfortea",
-        name: "Constellation Forte (version A, set 1) 1986",
+        name: "Constellation Forte A 1986",
         file: "a_903_l.u3",
         size: 32768,
         crc32: 0x01e7_e306,
@@ -1054,7 +1054,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cfortea",
-        name: "Constellation Forte (version A, set 1) 1986",
+        name: "Constellation Forte A 1986",
         file: "a_903_h.u2",
         size: 32768,
         crc32: 0xc5a5_573f,
@@ -1062,7 +1062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cfortea1",
-        name: "Constellation Forte (version A, set 2) 1986",
+        name: "Constellation Forte A2 1986",
         file: "903_l.u3",
         size: 32768,
         crc32: 0x19a5_f1df,
@@ -1070,7 +1070,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cfortea1",
-        name: "Constellation Forte (version A, set 2) 1986",
+        name: "Constellation Forte A2 1986",
         file: "903_h.u2",
         size: 32768,
         crc32: 0xd90e_324e,
@@ -1078,7 +1078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cforteb",
-        name: "Constellation Forte (version B, set 1) 1987",
+        name: "Constellation Forte B 1987",
         file: "forte_b_l.u3",
         size: 32768,
         crc32: 0xe3d1_94a1,
@@ -1086,7 +1086,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cforteb",
-        name: "Constellation Forte (version B, set 1) 1987",
+        name: "Constellation Forte B 1987",
         file: "forte_b_h.u2",
         size: 32768,
         crc32: 0xdd82_4be8,
@@ -1094,7 +1094,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cforteb1",
-        name: "Constellation Forte (version B, set 2) 1987",
+        name: "Constellation Forte B2 1987",
         file: "617_l.u3",
         size: 32768,
         crc32: 0xc4c6_4094,
@@ -1102,7 +1102,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cforteb1",
-        name: "Constellation Forte (version B, set 2) 1987",
+        name: "Constellation Forte B2 1987",
         file: "617_h.u2",
         size: 32768,
         crc32: 0xf414_4764,
@@ -1510,7 +1510,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "const36a",
-        name: "Constellation 3.6MHz (set 2) 1986",
+        name: "Constellation 3.6 1986",
         file: "novag_854-501.u2",
         size: 16384,
         crc32: 0xb083_d5c4,
@@ -4790,7 +4790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "scmder",
-        name: "Sphinx Commander (v2.00) 1989",
+        name: "Commander 2.00 1989",
         file: "scmder.bin",
         size: 32768,
         crc32: 0x7a3f_27b4,
@@ -4830,7 +4830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sdtor",
-        name: "Sphinx Dominator (v2.05) 1989",
+        name: "Dominator 2.05 1989",
         file: "22p_2.05",
         size: 32768,
         crc32: 0x9707_119c,
@@ -4838,7 +4838,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sdtora",
-        name: "Sphinx Dominator (v2.04) 1989",
+        name: "Dominator 2.04 1989",
         file: "1988_newcrest_239_2.04",
         size: 32768,
         crc32: 0xf954_8d92,
@@ -4862,7 +4862,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta",
-        name: "Super Expert (version A, set 1) 1988",
+        name: "Super Expert A 1988",
         file: "se_lo_608.u3",
         size: 32768,
         crc32: 0x5c98_264c,
@@ -4870,7 +4870,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta",
-        name: "Super Expert (version A, set 1) 1988",
+        name: "Super Expert A 1988",
         file: "se_hi1_608.u1",
         size: 32768,
         crc32: 0x6800_9cb4,
@@ -4878,7 +4878,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta",
-        name: "Super Expert (version A, set 1) 1988",
+        name: "Super Expert A 1988",
         file: "se_sf_hi0_c22.u2",
         size: 32768,
         crc32: 0x3e42_cf7c,
@@ -4886,7 +4886,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta1",
-        name: "Super Expert (version A, set 2) 1987",
+        name: "Super Expert A2 1987",
         file: "se_202_l.u3",
         size: 32768,
         crc32: 0xd51f_ed16,
@@ -4894,7 +4894,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta1",
-        name: "Super Expert (version A, set 2) 1987",
+        name: "Super Expert A2 1987",
         file: "se_202_h1.u1",
         size: 32768,
         crc32: 0x933e_afa8,
@@ -4902,7 +4902,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta1",
-        name: "Super Expert (version A, set 2) 1987",
+        name: "Super Expert A2 1987",
         file: "se_c22_h0.u2",
         size: 32768,
         crc32: 0x3e42_cf7c,
@@ -4910,7 +4910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta2",
-        name: "Super Expert (version A, set 3) 1987",
+        name: "Super Expert A3 1987",
         file: "se_lo_b15.u3",
         size: 32768,
         crc32: 0x6cc9_527c,
@@ -4918,7 +4918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta2",
-        name: "Super Expert (version A, set 3) 1987",
+        name: "Super Expert A3 1987",
         file: "se_hi1_b15.u1",
         size: 32768,
         crc32: 0x6e57_f0c0,
@@ -4926,7 +4926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexperta2",
-        name: "Super Expert (version A, set 3) 1987",
+        name: "Super Expert A3 1987",
         file: "se_sf_hi0_a23.u2",
         size: 32768,
         crc32: 0x7d4e_1528,
@@ -4934,7 +4934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertb",
-        name: "Super Expert (version B) 1988",
+        name: "Super Expert B 1988",
         file: "se_lo_619.u3",
         size: 32768,
         crc32: 0x9200_2eb6,
@@ -4942,7 +4942,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertb",
-        name: "Super Expert (version B) 1988",
+        name: "Super Expert B 1988",
         file: "se_hi1_619.u1",
         size: 32768,
         crc32: 0x814b_4420,
@@ -4950,7 +4950,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertb",
-        name: "Super Expert (version B) 1988",
+        name: "Super Expert B 1988",
         file: "se_f_hi0_605.u2",
         size: 32768,
         crc32: 0xbb07_ad52,
@@ -4958,7 +4958,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc",
-        name: "Super Expert (version C, v3.6) 1990",
+        name: "Super Expert C 3.6 1990",
         file: "se_lo_v3.6.u3",
         size: 32768,
         crc32: 0x5a29_105e,
@@ -4966,7 +4966,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc",
-        name: "Super Expert (version C, v3.6) 1990",
+        name: "Super Expert C 3.6 1990",
         file: "se_hi1.u1",
         size: 32768,
         crc32: 0x0085_c2c4,
@@ -4974,7 +4974,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc",
-        name: "Super Expert (version C, v3.6) 1990",
+        name: "Super Expert C 3.6 1990",
         file: "se_hi0.u2",
         size: 32768,
         crc32: 0x2d08_5064,
@@ -4982,7 +4982,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc1",
-        name: "Super Expert (version C, v3.0) 1990",
+        name: "Super Expert C 3.0 1990",
         file: "se_c24_l.u3",
         size: 32768,
         crc32: 0x43ed_7a9e,
@@ -4990,7 +4990,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc1",
-        name: "Super Expert (version C, v3.0) 1990",
+        name: "Super Expert C 3.0 1990",
         file: "se_c23_h1.u1",
         size: 32768,
         crc32: 0x0085_c2c4,
@@ -4998,7 +4998,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc1",
-        name: "Super Expert (version C, v3.0) 1990",
+        name: "Super Expert C 3.0 1990",
         file: "se_c22_h0.u2",
         size: 32768,
         crc32: 0x2d08_5064,
@@ -5006,7 +5006,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc2",
-        name: "Super Expert (version C, v1.2) 1990",
+        name: "Super Expert C 1.2 1990",
         file: "e_111_black.u3",
         size: 32768,
         crc32: 0xd0f6_5341,
@@ -5014,7 +5014,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc2",
-        name: "Super Expert (version C, v1.2) 1990",
+        name: "Super Expert C 1.2 1990",
         file: "e_111_red.u1",
         size: 32768,
         crc32: 0x59dc_112b,
@@ -5022,7 +5022,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sexpertc2",
-        name: "Super Expert (version C, v1.2) 1990",
+        name: "Super Expert C 1.2 1990",
         file: "c26_green.u2",
         size: 32768,
         crc32: 0xc6a1_419a,
@@ -5030,7 +5030,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea",
-        name: "Super Forte (version A, set 1) 1987",
+        name: "Super Forte A 1987",
         file: "sf_lo_609.u13",
         size: 32768,
         crc32: 0x8813_8075,
@@ -5038,7 +5038,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea",
-        name: "Super Forte (version A, set 1) 1987",
+        name: "Super Forte A 1987",
         file: "sf_hi1_609.u11",
         size: 32768,
         crc32: 0xccd3_5d09,
@@ -5046,7 +5046,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea",
-        name: "Super Forte (version A, set 1) 1987",
+        name: "Super Forte A 1987",
         file: "se_f_hi0_c22.u12",
         size: 32768,
         crc32: 0x3e42_cf7c,
@@ -5054,7 +5054,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea1",
-        name: "Super Forte (version A, set 2) 1987",
+        name: "Super Forte A2 1987",
         file: "sfa_lo_204.u13",
         size: 32768,
         crc32: 0x7873_4bfd,
@@ -5062,7 +5062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea1",
-        name: "Super Forte (version A, set 2) 1987",
+        name: "Super Forte A2 1987",
         file: "sfa_hi1_204.u11",
         size: 32768,
         crc32: 0xe5e8_4580,
@@ -5070,7 +5070,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea1",
-        name: "Super Forte (version A, set 2) 1987",
+        name: "Super Forte A2 1987",
         file: "sfa_hi0_c22.u12",
         size: 32768,
         crc32: 0x3e42_cf7c,
@@ -5078,7 +5078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea2",
-        name: "Super Forte (version A, set 3) 1987",
+        name: "Super Forte A3 1987",
         file: "sfalo.u13",
         size: 32768,
         crc32: 0x86e0_230a,
@@ -5086,7 +5086,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea2",
-        name: "Super Forte (version A, set 3) 1987",
+        name: "Super Forte A3 1987",
         file: "sfahi.u11",
         size: 32768,
         crc32: 0x81c0_2746,
@@ -5094,7 +5094,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortea2",
-        name: "Super Forte (version A, set 3) 1987",
+        name: "Super Forte A3 1987",
         file: "sfabook.u12",
         size: 32768,
         crc32: 0x3e42_cf7c,
@@ -5102,7 +5102,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sforteb",
-        name: "Super Forte (version B) 1988",
+        name: "Super Forte B 1988",
         file: "forte_b_lo.u13",
         size: 32768,
         crc32: 0x48bf_e5d6,
@@ -5110,7 +5110,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sforteb",
-        name: "Super Forte (version B) 1988",
+        name: "Super Forte B 1988",
         file: "forte_b_hi1.u11",
         size: 32768,
         crc32: 0x9778_ca2c,
@@ -5118,7 +5118,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sforteb",
-        name: "Super Forte (version B) 1988",
+        name: "Super Forte B 1988",
         file: "forte_b_hi0.u12",
         size: 32768,
         crc32: 0xbb07_ad52,
@@ -5126,7 +5126,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec",
-        name: "Super Forte (version C, v3.6) 1990",
+        name: "Super Forte C 3.6 1990",
         file: "sfl_124.u13",
         size: 32768,
         crc32: 0xc0cb_a797,
@@ -5134,7 +5134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec",
-        name: "Super Forte (version C, v3.6) 1990",
+        name: "Super Forte C 3.6 1990",
         file: "sfh_b15.u11",
         size: 32768,
         crc32: 0xe129_ec69,
@@ -5142,7 +5142,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec",
-        name: "Super Forte (version C, v3.6) 1990",
+        name: "Super Forte C 3.6 1990",
         file: "sef_b07.u12",
         size: 32768,
         crc32: 0x2d08_5064,
@@ -5150,7 +5150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec1",
-        name: "Super Forte (version C, v1.2) 1990",
+        name: "Super Forte C 1.2 1990",
         file: "sfl_c_111.u13",
         size: 32768,
         crc32: 0xf040_cf30,
@@ -5158,7 +5158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec1",
-        name: "Super Forte (version C, v1.2) 1990",
+        name: "Super Forte C 1.2 1990",
         file: "sfh_c_111.u11",
         size: 32768,
         crc32: 0x0f92_6b32,
@@ -5166,7 +5166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sfortec1",
-        name: "Super Forte (version C, v1.2) 1990",
+        name: "Super Forte C 1.2 1990",
         file: "h0_c_c26.u12",
         size: 32768,
         crc32: 0xc6a1_419a,
@@ -5174,7 +5174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sgalaxy",
-        name: "Sphinx Galaxy (v2.03) 1988",
+        name: "Galaxy 2.03 1988",
         file: "cxg_230_20_oct_88_ver_2.03",
         size: 32768,
         crc32: 0xb939_96e3,
@@ -5182,7 +5182,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sgalaxya",
-        name: "Sphinx Galaxy (v2.00) 1988",
+        name: "Galaxy 2.00 1988",
         file: "sgalaxya.bin",
         size: 32768,
         crc32: 0xe373_b2ef,
@@ -5190,7 +5190,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "sgalaxyb",
-        name: "Sphinx Galaxy (v1.03) 1988",
+        name: "Galaxy 1.03 1988",
         file: "1988_newcrest_230_1.03",
         size: 32768,
         crc32: 0x30d8_1c4e,
@@ -5710,7 +5710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "y532xl",
-        name: "532 XL (Yeno) 1989",
+        name: "532 XL 1989",
         file: "532xl_00674.u9",
         size: 32768,
         crc32: 0x8ded_1df6,

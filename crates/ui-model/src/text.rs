@@ -154,6 +154,110 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Roma 68020 1987",
             "Richard Lang's Roma on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
         ),
+        "const36a" => (
+            "Constellation 3.6 1986",
+            "David Kittinger's Quattro program for the Novag Constellation 3.6 MHz, from your ROM",
+        ),
+        "cexpert" => (
+            "Constellation Expert 1985",
+            "David Kittinger's program for the Novag Constellation Expert, from your ROM",
+        ),
+        "cfortea" => (
+            "Constellation Forte A 1986",
+            "David Kittinger's program for the Novag Constellation Forte, version A, from your ROM",
+        ),
+        "cfortea1" => (
+            "Constellation Forte A2 1986",
+            "David Kittinger's program for the Novag Constellation Forte, version A (second set), from your ROM",
+        ),
+        "cforteb" => (
+            "Constellation Forte B 1987",
+            "David Kittinger's program for the Novag Constellation Forte, version B, from your ROM",
+        ),
+        "cforteb1" => (
+            "Constellation Forte B2 1987",
+            "David Kittinger's program for the Novag Constellation Forte, version B (second set), from your ROM",
+        ),
+        "sexperta" => (
+            "Super Expert A 1988",
+            "David Kittinger's program for the Novag Super Expert, version A, from your ROM",
+        ),
+        "sexperta1" => (
+            "Super Expert A2 1987",
+            "David Kittinger's program for the Novag Super Expert, version A (second set), from your ROM",
+        ),
+        "sexperta2" => (
+            "Super Expert A3 1987",
+            "David Kittinger's program for the Novag Super Expert, version A (third set), from your ROM",
+        ),
+        "sexpertb" => (
+            "Super Expert B 1988",
+            "David Kittinger's program for the Novag Super Expert, version B, from your ROM",
+        ),
+        "sexpertc" => (
+            "Super Expert C 3.6 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 3.6, from your ROM",
+        ),
+        "sexpertc1" => (
+            "Super Expert C 3.0 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 3.0, from your ROM",
+        ),
+        "sexpertc2" => (
+            "Super Expert C 1.2 1990",
+            "David Kittinger's program for the Novag Super Expert, version C 1.2, from your ROM",
+        ),
+        "sfortea" => (
+            "Super Forte A 1987",
+            "David Kittinger's program for the Novag Super Forte, version A, from your ROM",
+        ),
+        "sfortea1" => (
+            "Super Forte A2 1987",
+            "David Kittinger's program for the Novag Super Forte, version A (second set), from your ROM",
+        ),
+        "sfortea2" => (
+            "Super Forte A3 1987",
+            "David Kittinger's program for the Novag Super Forte, version A (third set), from your ROM",
+        ),
+        "sforteb" => (
+            "Super Forte B 1988",
+            "David Kittinger's program for the Novag Super Forte, version B, from your ROM",
+        ),
+        "sfortec" => (
+            "Super Forte C 3.6 1990",
+            "David Kittinger's program for the Novag Super Forte, version C 3.6, from your ROM",
+        ),
+        "sfortec1" => (
+            "Super Forte C 1.2 1990",
+            "David Kittinger's program for the Novag Super Forte, version C 1.2, from your ROM",
+        ),
+        "sgalaxyb" => (
+            "Galaxy 1.03 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy (version 1.03), from your ROM",
+        ),
+        "sgalaxya" => (
+            "Galaxy 2.00 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy (version 2.00), from your ROM",
+        ),
+        "sgalaxy" => (
+            "Galaxy 2.03 1988",
+            "Frans Morsch's program for the CXG Sphinx Galaxy, from your ROM",
+        ),
+        "sdtora" => (
+            "Dominator 2.04 1989",
+            "Frans Morsch's program for the CXG Sphinx Dominator (version 2.04), from your ROM",
+        ),
+        "sdtor" => (
+            "Dominator 2.05 1989",
+            "Frans Morsch's program for the CXG Sphinx Dominator, from your ROM",
+        ),
+        "scmder" => (
+            "Commander 2.00 1989",
+            "Frans Morsch's program for the CXG Sphinx Commander, from your ROM",
+        ),
+        "y532xl" => (
+            "532 XL 1989",
+            "Ulf Rathsman's program for the Yeno 532 XL, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

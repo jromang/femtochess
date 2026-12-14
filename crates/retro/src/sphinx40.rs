@@ -14,6 +14,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -494,7 +495,7 @@ const GHOST_DUTY: f32 = 0.01;
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::sensors::{self, SensorBoard};
 
@@ -630,6 +631,16 @@ impl SensorBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensors::play(self, position, m, stop)
@@ -646,7 +657,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         sensors::answer(self, position, longest, stop)
     }
 }
@@ -739,6 +750,9 @@ impl Engine for Sphinx40 {
 
     /// `Level`: `1` (5 s a move) to `16`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -752,6 +766,10 @@ impl Engine for Sphinx40 {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

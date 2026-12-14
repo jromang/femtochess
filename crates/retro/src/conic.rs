@@ -19,6 +19,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -358,7 +359,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -396,6 +397,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The move made on the board, then Enter; a castling's rook and a pawn taken en passant
     /// moved, then Enter again.
@@ -428,8 +439,8 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if let Move::EnPassant { .. } = m {
             // The pawn taken off the board, out of the hand.
             self.core.io_mut().magnets.drop_hand();
@@ -437,7 +448,7 @@ impl Hands for Machine {
         if matches!(m, Move::Castle { .. } | Move::EnPassant { .. }) {
             self.press(Key::Enter, FINGER, stop).ok()?;
         }
-        Some(m)
+        Some(Shown { m, at })
     }
 }
 
@@ -543,6 +554,9 @@ impl Engine for Conic {
 
     /// `Level`: 1 to 12.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -556,6 +570,10 @@ impl Engine for Conic {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

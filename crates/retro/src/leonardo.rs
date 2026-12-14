@@ -45,6 +45,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
@@ -826,7 +827,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::r65c02::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -1043,6 +1044,16 @@ impl Sensory for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The other side's move; a promotion's piece key pressed between lifting the pawn and
     /// putting it down (Ronco's interfaces).
@@ -1078,7 +1089,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         r65c02::answer(self, position, longest, stop)
     }
 }
@@ -1163,6 +1174,9 @@ impl Engine for Leonardo {
 
     /// `Level`: a square of the level chart, `a1` to `d8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") || level_of(value).is_none() {
             return;
         }
@@ -1175,6 +1189,10 @@ impl Engine for Leonardo {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

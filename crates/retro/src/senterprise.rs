@@ -15,6 +15,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
@@ -322,7 +323,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::r65c02::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -450,6 +451,16 @@ impl Sensory for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The other side's move; a promotion's piece key pressed between the pawn's two squares
     /// (Ronco's interface).
@@ -475,7 +486,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         r65c02::answer(self, position, longest, stop)
     }
 }
@@ -556,6 +567,9 @@ impl Engine for SuperEnterprise {
 
     /// `Level`: the square pressed after Level, `a1` to `e8` or `f1` to `f4`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -569,6 +583,10 @@ impl Engine for SuperEnterprise {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

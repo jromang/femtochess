@@ -21,6 +21,7 @@
 //! The ROMs are the user's own (`engines/retro/mm1.zip`… on the card), never in this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Bitboard, Rank, Square};
 
@@ -359,7 +360,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
-use crate::follow::{Follower, Hands, target};
+use crate::follow::{Clocked, Follower, Hands, Shown, target};
 use crate::keypad::{self, Keypad};
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -477,6 +478,16 @@ impl SensorBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.model.plays_on_board() {
@@ -501,7 +512,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         if self.model.plays_on_board() {
             sensors::answer(self, position, longest, stop)
         } else {
@@ -584,6 +595,9 @@ impl Engine for Mm1 {
 
     /// `Level`: as typed after LEV (`3`; the Mirage's `b8 0005`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") || level_keys(self.model.levels(), value).is_none() {
             return;
         }
@@ -596,6 +610,10 @@ impl Engine for Mm1 {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

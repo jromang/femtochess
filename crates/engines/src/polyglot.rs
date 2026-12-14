@@ -227,6 +227,10 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         self.engine.new_game();
     }
 
+    fn idle(&mut self) -> Option<std::time::Duration> {
+        self.engine.idle()
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 7;

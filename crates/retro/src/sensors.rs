@@ -5,7 +5,7 @@
 
 use shakmaty::{CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::Halt;
+use crate::follow::{Halt, Shown};
 use crate::mephisto::Key;
 
 /// How long a hand stays on a square, a finger on a key (seconds of the machine's time).
@@ -180,10 +180,11 @@ pub(crate) fn answer<M: SensorBoard>(
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Move> {
+) -> Option<Shown> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
+    let mut since = start;
     machine.shown_move(position);
     while machine.seconds() - start < longest {
         machine.run(machine.look(), stop).ok()?;
@@ -192,6 +193,7 @@ pub(crate) fn answer<M: SensorBoard>(
             steady += 1;
         } else {
             steady = 0;
+            since = machine.seconds();
         }
         last = shown;
         if steady >= STEADY {
@@ -202,7 +204,7 @@ pub(crate) fn answer<M: SensorBoard>(
             }
             if !m.is_promotion() {
                 place(machine, position, m, stop).ok()?;
-                return Some(m);
+                return Some(Shown { m, at: since });
             }
             // Its own promotion: the piece asked before the move is made, else after (some
             // machines tell it only then), else a queen; the piece put down, no key pressed.
@@ -216,7 +218,8 @@ pub(crate) fn answer<M: SensorBoard>(
             }
             // A machine that cannot be asked keeps the piece it showed.
             let (from, to) = (m.from()?, m.to());
-            return crate::follow::move_from_to(position, from, to, piece.or(m.promotion()));
+            return crate::follow::move_from_to(position, from, to, piece.or(m.promotion()))
+                .map(|m| Shown { m, at: since });
         }
     }
     None

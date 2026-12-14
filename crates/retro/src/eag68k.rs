@@ -26,6 +26,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -1246,7 +1247,7 @@ impl Leds {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
@@ -1473,6 +1474,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.io.kind == Kind::Excel {
@@ -1492,7 +1503,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         if self.io.kind == Kind::Excel {
             pressure::answer(self, position, longest, stop)
         } else {
@@ -1592,6 +1603,9 @@ impl Engine for Fidelity68k {
 
     /// `Level`: the square pressed after Level, `a1` to `h8`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim().to_ascii_lowercase();
         if name.eq_ignore_ascii_case("level")
             && level_square(&value).is_some()
@@ -1604,6 +1618,10 @@ impl Engine for Fidelity68k {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

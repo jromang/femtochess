@@ -412,7 +412,7 @@ impl Io {
                 data
             }
             0x2800..=0x37ff => {
-                self.ram2[usize::from(((address - 0x2800) & 0x0fff) | self.ram2_bank)]
+                self.ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)]
             }
             0x4000..=0x7fff => 0xff,
             _ => 0,
@@ -437,7 +437,8 @@ impl Io {
                 self.update_key_leds();
             }
             0x2800..=0x37ff => {
-                self.ram2[usize::from(((address - 0x2800) & 0x0fff) | self.ram2_bank)] = data;
+                self.ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)] =
+                    data;
             }
             0x3800 => self.lcd_write(data),
             _ => {}

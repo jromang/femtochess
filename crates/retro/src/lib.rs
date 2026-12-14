@@ -5,6 +5,18 @@
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
 //!   user's ROMs.
+//! - [`stratos`]: Saitek's Stratos, Turbo King, Simultano, 2150 and Corona (Kaplan and Barnes).
+//! - [`superstar`]: SciSys's Superstar 28K and Turbostar 432.
+//! - [`scisys`], [`companion`]: SciSys's President Chess, Sensor Chess and Chess Companion.
+//! - [`mark5`], [`ssystem3`]: SciSys's Mark V and VI, Super System III and IV (Philidor
+//!   Software), played on their keys.
+//! - [`intchess`]: Intelligent Games' Intelligent Chess, played on its keys.
+//! - [`conchess`]: the Conchess modules (Ulf Rathsman), standard to Victoria.
+//! - [`prodigy`], [`conic`], [`chessmate`]: Applied Concepts' Destiny Prodigy, Conic's Computer
+//!   Chess, Commodore's Chessmate.
+//!
+//! These 6502 machines run on the `m6502` module's scheduler, with the chips and boards they
+//! share in `via`, `pia`, `board`, `leds` and `keypad`.
 
 pub mod arb;
 mod board;

@@ -53,4 +53,28 @@ fn main() {
     measure!(sc12, wanted);
     measure!(elegance, wanted);
     measure!(chesster, wanted);
+    // The Excellence family: switched on, Move.
+    use femtochess_retro::fidelity::{Machine, Model};
+    for model in Model::ALL {
+        if !wanted.is_empty() && !wanted.iter().any(|w| w == model.set()) {
+            continue;
+        }
+        let Some(set) = set_bytes(model.set()) else {
+            println!("{:10} no ROM", model.set());
+            continue;
+        };
+        let mut m = Machine::new(model, &set);
+        m.run(1.0, &NEVER).expect("runs");
+        m.go(&NEVER).expect("runs");
+        let start = std::time::Instant::now();
+        let before = m.seconds();
+        m.run(SECONDS, &NEVER).expect("runs");
+        let host = start.elapsed().as_secs_f64();
+        println!(
+            "{:10} {:32} {:6.1}× real time",
+            model.set(),
+            model.name(),
+            (m.seconds() - before) / host
+        );
+    }
 }

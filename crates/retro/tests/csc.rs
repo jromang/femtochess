@@ -152,3 +152,47 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
+/// one move more of each side, the machine's from the position after its last move.
+fn replay(machine: &mut Csc, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 1 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    let ours = player_move(&position, moves.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let m = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its promotion");
+    assert!(position.is_legal(m), "{}", uci(m));
+    m
+}
+
+/// The machine's own promotion is made on its board, and the game goes on: a game found by
+/// `examples/promotion_search.rs`.
+#[test]
+fn the_machines_promotion_is_played_champion() {
+    let Some(set) = set_of(Model::Champion) else {
+        eprintln!("no ROM for Champion: skipped");
+        return;
+    };
+    let game = "a2a3 e7e5 e2e3 b8c6 d2d4 e5d4 f2f4 d8e7 b1d2 e7e3 g1e2 d4d3 a1a2 d3e2 d2f3 e3f2 e1d2 e2e1q";
+    replay(&mut Csc::new(Model::Champion, &set, "1"), game);
+}

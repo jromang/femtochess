@@ -26,6 +26,37 @@ use crate::run68k::{Board68k, Leds, Timebase, load, store};
 /// The CPU clock: 12 MHz.
 pub const CLOCK: u64 = 12_000_000;
 
+/// The machine, by its MAME set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    Mondl68k,
+}
+
+impl Model {
+    pub const ALL: [Model; 1] = [Model::Mondl68k];
+
+    /// The MAME set, the name on the card (`mondl68k.zip`).
+    pub fn set(self) -> &'static str {
+        "mondl68k"
+    }
+
+    /// The machine's name for the screens.
+    pub fn name(self) -> &'static str {
+        "Mondial 68000XL 1988"
+    }
+
+    pub fn of_set(set: &str) -> Option<Model> {
+        Model::ALL.into_iter().find(|m| m.set() == set)
+    }
+
+    /// The 64 KB the CPU reads, from the set's two ROMs in order (`rom::load_set`): the even
+    /// bytes', then the odd bytes'.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        let (even, odd) = set.split_at(set.len() / 2);
+        crate::mephisto68k::interleave(even, odd)
+    }
+}
+
 /// The keys: (row, bit), the row chosen by a low bit of the input selection.
 fn row_bit(key: Key) -> (usize, u8) {
     match key {
@@ -228,6 +259,7 @@ impl Board68k for Io {
 /// The Mondial 68000XL, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
+    model: Model,
     cpu: Cpu,
     io: Io,
     time: Timebase,
@@ -236,6 +268,7 @@ pub struct Machine {
 impl std::fmt::Debug for Machine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Machine")
+            .field("model", &self.model)
             .field("seconds", &self.seconds())
             .finish_non_exhaustive()
     }
@@ -245,8 +278,8 @@ impl std::fmt::Debug for Machine {
 const PRESSED: f64 = 0.1;
 
 impl Machine {
-    /// The machine switched on (`rom`: the 64 KB the CPU reads, [`image`]).
-    pub fn new(rom: &[u8]) -> Machine {
+    /// The machine switched on (`rom`: the 64 KB the CPU reads, [`Model::image`]).
+    pub fn new(model: Model, rom: &[u8]) -> Machine {
         let mut io = Io {
             rom: Arc::from(rom),
             ram: Box::new([0; 0x4000]),
@@ -262,10 +295,15 @@ impl Machine {
         let mut cpu = Cpu::new();
         cpu.reset(&mut io);
         Machine {
+            model,
             cpu,
             io,
             time: Timebase::new(CLOCK, 128, 6),
         }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
     }
 
     /// The machine's time since it was switched on.
@@ -335,13 +373,6 @@ impl Machine {
             .map(|&d| segment_char(d & 0x7f))
             .collect()
     }
-}
-
-/// The 64 KB the CPU reads, from the set's two ROMs in order (`rom::load_set`): the even
-/// bytes', then the odd bytes'.
-pub fn image(set: &[u8]) -> Vec<u8> {
-    let (even, odd) = set.split_at(set.len() / 2);
-    crate::mephisto68k::interleave(even, odd)
 }
 
 // ---- The machine as an engine ----
@@ -495,6 +526,7 @@ fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<
 /// The Mondial 68000XL playing the side to move, kept in step with the game.
 #[derive(Clone, Debug)]
 pub struct Mondial68k {
+    model: Model,
     fresh: Machine,
     /// As typed after LEV: `1`, `7 00:05:00`.
     level: String,
@@ -503,10 +535,11 @@ pub struct Mondial68k {
 
 impl Mondial68k {
     /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's 64 KB
-    /// by [`image`]), at `level` as typed after LEV (`1`, `7 00:05:00`).
-    pub fn new(set: &[u8], level: &str) -> Mondial68k {
+    /// by [`Model::image`]), at `level` as typed after LEV (`1`, `7 00:05:00`).
+    pub fn new(model: Model, set: &[u8], level: &str) -> Mondial68k {
         Mondial68k {
-            fresh: Machine::new(&image(set)),
+            model,
+            fresh: Machine::new(model, &model.image(set)),
             level: level.trim().to_string(),
             follower: Follower::default(),
         }
@@ -528,7 +561,7 @@ impl Mondial68k {
 
 impl Engine for Mondial68k {
     fn name(&self) -> &str {
-        "Mondial 68000XL 1988"
+        self.model.name()
     }
 
     /// `Level`: as typed after LEV, digits with spaces and colons (`1`, `7 00:05:00`).

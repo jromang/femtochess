@@ -183,7 +183,7 @@ impl Model {
             Model::Lyon32t8 => "TM Lyon 1990",
             Model::Van32t => "Vancouver 68030 1991",
             Model::Van32t8 => "TM Vancouver 1991",
-            Model::Berl32t8p => "TM Berlin 1991",
+            Model::Berl32t8p => "TM Berlin (prototype) 1991",
             Model::Lond32t => "London 68030 1996",
             Model::Lond32t8 => "TM London 1996",
             Model::Berl16 => "Berlin 68000 1992",

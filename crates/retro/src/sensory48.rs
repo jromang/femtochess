@@ -630,7 +630,7 @@ const GLIMPSE: f64 = 0.0625;
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Bitboard, Chess, Move, Position};
 
 use crate::follow::{Follower, Hands};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
@@ -761,21 +761,29 @@ impl PressureBoard for Machine {
 
 impl Hands for Machine {
     /// The move pressed as [`pressure::play`] presses it, the piece's square pressed again if the
-    /// machine does not light it: a press made while it was still busy with its own move is lost.
+    /// machine does not light it.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let Some(from) = m.from() else {
             return Ok(());
         };
+        let to = crate::follow::target(position, m);
         for _ in 0..TRIES {
             self.leds();
             self.press_square(from, FINGER, stop)?;
             if self.lights(from) {
                 break;
             }
+            // Not taken: a press that comes just as the machine starts thinking on the player's
+            // time stays pending, unseen, and the same square again counts for nothing; a press
+            // on an empty square stops its thinking (the Classic), and the piece is pressed anew.
+            let elsewhere = (!position.board().occupied() & !Bitboard::from(to)).first();
+            if let Some(square) = elsewhere {
+                self.press_square(square, FINGER, stop)?;
+            }
             self.run(FINGER, stop)?;
         }
         self.run(PAUSE, stop)?;
-        self.press_square(crate::follow::target(position, m), FINGER, stop)?;
+        self.press_square(to, FINGER, stop)?;
         if let Some(role) = m.promotion() {
             self.run(PAUSE + FINGER, stop)?;
             self.press_promotion(role, stop)?;

@@ -23,10 +23,13 @@ femtochess-maia3.workspace = true
 femtochess-nn.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
+femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-ui-model.workspace = true
 femtochess-wifi.workspace = true
 futures.workspace = true
+# mDNS, to find the bridges of the computers of the network (pure Rust).
+mdns-sd = "0.23"
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.
 pgn-reader = "0.29"
 serialport.workspace = true

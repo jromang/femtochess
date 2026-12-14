@@ -12,6 +12,7 @@ use shakmaty::{Chess, Move};
 
 pub mod polyglot;
 pub mod provisional;
+pub mod uci;
 pub mod worker;
 
 /// Asks a running search to stop; cheap to clone and share across threads.

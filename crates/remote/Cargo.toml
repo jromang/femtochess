@@ -1,0 +1,29 @@
+[package]
+name = "femtochess-remote"
+description = "An engine on a computer of the local network: the protocol, the board's side and the bridge's"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+default = ["board"]
+# The board's side (the engine over the network, its pairing). Without it, the bridge's side
+# alone: no chess code, for a light bridge.
+board = ["dep:femtochess-engines", "dep:femtochess-platform", "dep:shakmaty"]
+
+[dependencies]
+femtochess-engines = { workspace = true, optional = true }
+femtochess-platform = { workspace = true, optional = true }
+getrandom.workspace = true
+sha2.workspace = true
+shakmaty = { workspace = true, optional = true }
+
+[dev-dependencies]
+femtochess-engines.workspace = true
+femtochess-platform.workspace = true
+shakmaty.workspace = true
+
+[lints]
+workspace = true

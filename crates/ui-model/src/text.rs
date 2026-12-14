@@ -480,3 +480,28 @@ pub fn rating_summary(rating: &crate::PlayerRating) -> String {
 
 /// The opening tree's section of the analysis: "Players 1400–1599 · 1 234 games".
 pub const PLAYERS: &str = "Players";
+
+// The computers of the network, for their engines.
+pub const COMPUTER_ENGINE: &str = "Computer engine";
+pub const BOARD_ONLY: &str = "This board only";
+pub const IN_USE: &str = "In use";
+pub const IN_USE_NOT_FOUND: &str = "In use · not found now";
+pub const PAIRED: &str = "Paired";
+pub const TAP_TO_PAIR: &str = "Tap to pair";
+pub const PAIRING: &str = "Pairing…";
+pub const SEARCH_AGAIN: &str = "Search again";
+pub const NO_COMPUTER: &str = "Start femtochess-bridge on a PC";
+
+/// The pairing's code, as the computer shows it too: "Code 123 456".
+pub fn pairing_code(code: &str) -> String {
+    format!("Code {}", femtochess_remote::spaced(code))
+}
+
+/// Under the code: "Accept it on Jeff's PC · tap to cancel".
+pub fn accept_on(computer: &str) -> String {
+    format!("Accept it on {computer} · tap to cancel")
+}
+
+pub fn not_paired(why: &str) -> String {
+    format!("Not paired: {why}")
+}

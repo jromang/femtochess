@@ -97,3 +97,33 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// A mate found is announced: the c-file LED flashes and the machine waits for Clear before it
+/// plays (without Clear it would wait for ever). Here after 1.f3 e5 2.g4: ...Qh4#.
+#[test]
+fn an_announcement_is_cleared() {
+    let Some(rom) = rom() else {
+        eprintln!("no ROM for the Par Excellence: skipped");
+        return;
+    };
+    let mut machine = ParExcellence::new(&rom, 6);
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let mut replies = Vec::new();
+    for ours in ["f2f3", "g2g4"] {
+        let m = UciMove::from_ascii(ours.as_bytes())
+            .expect("UCI")
+            .to_move(&position)
+            .expect("legal");
+        position.play_unchecked(m);
+        history.push(position.clone());
+        let reply = machine
+            .find(&position, &history, &NEVER)
+            .expect("the machine's reply");
+        replies.push(uci(reply));
+        position.play_unchecked(reply);
+        history.push(position.clone());
+    }
+    assert_eq!(replies, ["e7e5", "d8h4"]);
+    assert!(position.is_checkmate());
+}

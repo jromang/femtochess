@@ -336,6 +336,8 @@ use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// The level the machine starts at.
 const FIRST_LEVEL: u8 = 6;
+/// A short look, for the LEDs that flash.
+const ANNOUNCING: f64 = 0.1;
 /// The rank LEDs of levels 1 to 12, shown after Level.
 const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 
@@ -397,6 +399,27 @@ impl PressureBoard for Machine {
     /// The machine does not show its promotion: a queen (as in Ronco's interface).
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         (self.leds().square(), None)
+    }
+
+    /// An announcement (a mate found, a draw…) flashes the c- or g-file LED and holds the game
+    /// until Clear, which Ronco's interface presses when either changes within a moment. Here,
+    /// over six short looks, the LED must go on and off at least twice: an LED that lights up
+    /// to show the machine's move changes once, and is left alone.
+    fn between_looks(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.leds();
+        let mut seen = [[false; 2]; 6];
+        for look in &mut seen {
+            self.run(ANNOUNCING, stop)?;
+            let leds = self.leds();
+            *look = [leds.lit(1, 2), leds.lit(1, 6)];
+        }
+        let flashing =
+            (0..2).any(|led| seen.windows(2).filter(|w| w[0][led] != w[1][led]).count() >= 2);
+        if flashing {
+            self.press(Key::Clear, FINGER, stop)?;
+            self.run(1.0, stop)?;
+        }
+        Ok(())
     }
 }
 

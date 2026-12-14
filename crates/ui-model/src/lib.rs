@@ -40,8 +40,22 @@ pub enum Command {
     Stronger,
     /// An Elo picked on the slider (rounded to 50).
     SetElo(u32),
-    /// The vintage opponent's next program.
-    NextVintage,
+    /// The vintage machines' picker, from New game's machine card.
+    OpenVintagePicker,
+    /// Back in the picker: from a program's versions, from a maker's programs, else to New game.
+    CloseVintagePicker,
+    VintageTab(VintageTab),
+    /// The picker's Strength tab: the machines near an Elo a step weaker or stronger.
+    VintageWeaker,
+    VintageStronger,
+    /// The vintage opponent: a program of [`femtochess_core::vintage::PROGRAMS`], by its place.
+    PickVintage(usize),
+    /// A program's versions on the card: its family's parent, by its place in `PROGRAMS`.
+    OpenVintageVersions(usize),
+    /// A maker's programs: the maker's place in the picker's Maker tab.
+    OpenVintageMaker(usize),
+    /// Stars a program of `PROGRAMS`, or takes its star away: the Recent tab keeps the starred.
+    ToggleFavourite(usize),
     Color(ColorChoice),
     /// The clock screen, from the New game screen.
     OpenClock,
@@ -167,6 +181,9 @@ pub use settings::{
     SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
 };
 
+mod vintage;
+pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
+
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
 struct SetupDraft {
@@ -262,6 +279,8 @@ pub struct Ui {
     books: Books,
     /// The historical programs offered (names of [`VINTAGE`]).
     vintages: Vec<String>,
+    /// The vintage machines' picker is open, over the New game screen.
+    vintage_picker: Option<vintage::Picker>,
     /// Short news of the screens' own (a book chosen on the board), and since when.
     notice: Option<(String, Duration)>,
     /// Where the board stands with Wi-Fi.
@@ -353,6 +372,7 @@ impl Ui {
             voices: Vec::new(),
             books: Books::default(),
             vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
+            vintage_picker: None,
             notice: None,
             wifi: WifiState::default(),
             available,
@@ -439,11 +459,12 @@ impl Ui {
                     return applied;
                 };
                 self.prefs.opponent = opponent;
-                if let Some(vintage) = vintage
-                    && vintage != self.prefs.vintage
-                {
-                    self.prefs.vintage_level = default_vintage_level(&vintage);
-                    self.prefs.vintage = vintage;
+                if let Some(vintage) = vintage {
+                    self.prefs.chose_vintage(&vintage);
+                    if vintage != self.prefs.vintage {
+                        self.prefs.vintage_level = default_vintage_level(&vintage);
+                        self.prefs.vintage = vintage;
+                    }
                 }
                 text::engine_chosen(&self.opponent_name(&self.prefs))
             }
@@ -810,8 +831,8 @@ impl Ui {
     }
 
     /// The historical programs this board can play: Turochamp and MicroChess, and the machines
-    /// whose ROMs are on the card. The New game screen offers the others too, greyed, saying
-    /// how to add their ROM.
+    /// whose ROMs are on the card. The picker lists only these, but on a maker's list, where the
+    /// others follow, greyed; chosen, New game says how to add their ROM.
     pub fn set_vintages(&mut self, vintages: Vec<String>) {
         self.vintages = vintages;
     }
@@ -828,6 +849,7 @@ impl Ui {
     /// A phone app connected: the local game is suspended while the app uses the board.
     pub fn phone_connected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
         self.draft = None;
+        self.vintage_picker = None;
         self.setup = None;
         self.phone = Some(Vec::new());
         session.suspend(now)
@@ -864,6 +886,7 @@ impl Ui {
             (Command::CloseNewGame, _) => {
                 self.draft = None;
                 self.clock_mode = None;
+                self.vintage_picker = None;
             }
             (Command::Opponent(o), Some(d)) if offered.contains(&o) => d.opponent = o,
             // The vintage opponent's level, else Maia's Elo.
@@ -880,11 +903,53 @@ impl Ui {
             (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
             (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
             (Command::Color(c), Some(d)) => d.color = c,
-            // Every program, those without their ROM too.
-            (Command::NextVintage, Some(d)) if d.opponent == Opponent::Vintage => {
-                let at = VINTAGE.iter().position(|v| *v == d.vintage);
-                d.vintage = VINTAGE[at.map_or(0, |i| (i + 1) % VINTAGE.len())].to_string();
-                d.vintage_level = default_vintage_level(&d.vintage);
+            (Command::OpenVintagePicker, Some(d)) if d.opponent == Opponent::Vintage => {
+                self.vintage_picker = Some(vintage::Picker::open(d, &self.vintages));
+            }
+            (Command::CloseVintagePicker, _) => {
+                if let Some(picker) = self.vintage_picker.as_mut()
+                    && !picker.back()
+                {
+                    self.vintage_picker = None;
+                }
+            }
+            (Command::VintageTab(tab), Some(d)) => {
+                if let Some(picker) = self.vintage_picker.as_mut() {
+                    picker.tab(tab, d, &self.vintages);
+                }
+            }
+            (Command::VintageWeaker | Command::VintageStronger, _) => {
+                if let Some(picker) = self.vintage_picker.as_mut() {
+                    picker.step(command == Command::VintageStronger);
+                }
+            }
+            (Command::OpenVintageMaker(maker), _) => {
+                if let Some(picker) = self.vintage_picker.as_mut() {
+                    picker.open_maker(maker);
+                }
+            }
+            (Command::OpenVintageVersions(parent), _) => {
+                if let Some(picker) = self.vintage_picker.as_mut() {
+                    picker.open_versions(parent, &self.vintages);
+                }
+            }
+            // Those without their ROM too: New game says how to add it.
+            (Command::PickVintage(i), Some(d)) if self.vintage_picker.is_some() => {
+                let recent = self.prefs.vintage_recent.clone();
+                if vintage::choose(d, &mut self.prefs, i, &self.vintages) {
+                    self.vintage_picker = None;
+                }
+                applied.preferences_changed = self.prefs.vintage_recent != recent;
+            }
+            // Kept at once, whether the game starts or not.
+            (Command::ToggleFavourite(i), draft) => {
+                if let Some(program) = femtochess_core::vintage::PROGRAMS.get(i) {
+                    self.prefs.toggle_favourite(program.set);
+                    if let Some(d) = draft {
+                        d.vintage_favourites = self.prefs.vintage_favourites.clone();
+                    }
+                    applied.preferences_changed = true;
+                }
             }
             (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
             (Command::CloseClock, _) => self.clock_mode = None,
@@ -1260,7 +1325,12 @@ impl Ui {
             (Command::Start, Some(d))
                 if d.opponent == Opponent::Vintage && !self.vintages.contains(&d.vintage) => {}
             (Command::Start, Some(_)) => {
-                if let Some(draft) = self.draft.take() {
+                self.vintage_picker = None;
+                if let Some(mut draft) = self.draft.take() {
+                    if draft.opponent == Opponent::Vintage {
+                        let vintage = draft.vintage.clone();
+                        draft.chose_vintage(&vintage);
+                    }
                     let human = match draft.color {
                         ColorChoice::White => Color::White,
                         ColorChoice::Black => Color::Black,
@@ -1305,6 +1375,8 @@ pub enum View {
     Books(BooksView),
     Wifi(WifiView),
     Clock(ClockView),
+    /// The vintage machines' picker, from the New game screen.
+    Vintage(VintageView),
     PhoneApp(PhoneView),
     /// Gaia's analysis: in analysis mode, or asked for while it observes.
     Analysis(AnalysisView),
@@ -1332,11 +1404,18 @@ pub struct NewGameView {
     pub elo_unit: String,
     /// Position of the Elo on the slider, 0 to 1.
     pub elo_fraction: f32,
-    /// A historical program, in place of the Elo: its name and what it is; empty for Maia.
+    /// Gaia, in place of the Elo: its name and what it is; empty for the others.
     pub program: String,
     pub program_detail: String,
-    /// Its level and pace, changed with − and +; empty for a program without levels.
+    /// The vintage opponent's program, in place of the Elo and of the clock (its level is its
+    /// clock): a card that opens the picker.
+    pub machine: Option<Box<VintageRow>>,
+    /// Its level ("Level 3") and pace ("30 s a move"), changed with − and +; empty for a program
+    /// without levels.
     pub program_level: String,
+    pub program_pace: String,
+    /// In place of the level: what a program without levels is, or how to add a missing ROM.
+    pub program_note: String,
     /// The program's ROM is not on the card: greyed, and no game.
     pub program_missing: bool,
     pub colors: Vec<Choice>,
@@ -1577,6 +1656,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
         return View::Clock(cadence::clock_view(mode, draft.cadence));
     }
+    if let (Some(draft), Some(picker)) = (&ui.draft, &ui.vintage_picker) {
+        return View::Vintage(vintage::picker_view(picker, draft, &ui.vintages));
+    }
     if let Some(draft) = &ui.draft {
         let mut view = new_game_view(draft, &ui.offered(), &ui.vintages);
         let rating = ui.player_rating();
@@ -1733,7 +1815,12 @@ fn setup_view(session: &Session, setup: &SetupDraft) -> SetupView {
 }
 
 fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String]) -> NewGameView {
-    let missing = draft.opponent == Opponent::Vintage && !vintages.contains(&draft.vintage);
+    let vintage = draft.opponent == Opponent::Vintage;
+    let missing = vintage && !vintages.contains(&draft.vintage);
+    let level = vintage
+        .then(|| vintage::level(draft))
+        .flatten()
+        .filter(|_| !missing);
     let opponents = [
         (Opponent::HumanLike, text::HUMAN_LIKE),
         (Opponent::Strong, text::STRONG),
@@ -1759,26 +1846,23 @@ fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String
         elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
         program: if draft.opponent == Opponent::Strong {
             text::GAIA.0.to_string()
-        } else if draft.opponent == Opponent::Vintage {
-            format!("‹ {} ›", text::vintage(&draft.vintage).0)
         } else {
             String::new()
         },
         program_detail: if draft.opponent == Opponent::Strong {
             text::GAIA.1.to_string()
-        } else if missing {
-            text::ROM_MISSING.to_string()
-        } else if draft.opponent == Opponent::Vintage {
-            text::vintage(&draft.vintage).1.to_string()
         } else {
             String::new()
         },
-        program_level: match vintage_levels(&draft.vintage) {
-            levels if draft.opponent == Opponent::Vintage && !missing && !levels.is_empty() => {
-                let n = draft.vintage_level.clamp(1, levels.len() as u8);
-                text::vintage_level(n, levels[usize::from(n - 1)].pace)
-            }
-            _ => String::new(),
+        machine: vintage.then(|| Box::new(vintage::card(draft, vintages))),
+        program_level: level.clone().map(|l| l.0).unwrap_or_default(),
+        program_pace: level.map(|l| l.1).unwrap_or_default(),
+        program_note: if missing {
+            text::ROM_MISSING.to_string()
+        } else if vintage && vintage_levels(&draft.vintage).is_empty() {
+            text::vintage(&draft.vintage).1.to_string()
+        } else {
+            String::new()
         },
         colors: colors
             .iter()
@@ -2550,8 +2634,33 @@ mod tests {
         );
     }
 
+    fn new_game(s: &Session, ui: &Ui) -> NewGameView {
+        match view(s, ui, "Maia", Duration::ZERO) {
+            View::NewGame(v) => v,
+            other => panic!("not the New game screen: {other:?}"),
+        }
+    }
+
+    fn picker(s: &Session, ui: &Ui) -> VintageView {
+        match view(s, ui, "Maia", Duration::ZERO) {
+            View::Vintage(v) => v,
+            other => panic!("not the picker: {other:?}"),
+        }
+    }
+
+    /// The command of the picker's row named `name`.
+    fn row_command(v: &VintageView, name: &str) -> Command {
+        v.items
+            .iter()
+            .find_map(|item| match item {
+                VintageItem::Row(row) if row.name == name => Some(row.command),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no row {name} in {v:?}"))
+    }
+
     #[test]
-    fn the_vintage_opponent_shows_its_program_instead_of_an_elo() {
+    fn the_vintage_opponent_shows_its_program_on_a_card_that_opens_the_picker() {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(
             Preferences::default(),
@@ -2560,34 +2669,128 @@ mod tests {
         );
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "");
+        let v = new_game(&s, &ui);
+        assert_eq!((v.program.as_str(), v.machine.is_none()), ("", true));
         assert!(v.opponents[2].enabled && !v.opponents[1].enabled);
         ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ Turochamp 1948 ›");
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ MicroChess 1976 ›");
-        assert_eq!(v.program_level, "Level 3 · 100 s a move");
-        ui.apply(&mut s, Command::Weaker, t);
-        ui.apply(&mut s, Command::Weaker, t);
-        ui.apply(&mut s, Command::Weaker, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program_level, "Level 1 · 3 s a move");
+        let v = new_game(&s, &ui);
+        let card = v.machine.expect("the machine's card");
+        assert_eq!(
+            (card.name.as_str(), card.detail.as_str(), card.elo.as_str()),
+            ("Turochamp", "1948 · A. Turing, D. Champernowne", "")
+        );
+        assert_eq!(
+            (card.side, card.command),
+            (RowSide::More, Command::OpenVintagePicker)
+        );
+        assert_eq!(v.program_level, "", "Turochamp has no levels");
+        assert_eq!(v.program_note, text::vintage("turochamp").1);
+
+        // Nothing chosen yet: the picker opens on the Strength tab; the Recent tab says why.
+        ui.apply(&mut s, Command::OpenVintagePicker, t);
+        let p = picker(&s, &ui);
+        assert!(p.tabs[1].selected);
+        assert_eq!(
+            (p.title.as_str(), p.status.as_str()),
+            ("Vintage", "2 on card")
+        );
+        ui.apply(&mut s, Command::VintageTab(VintageTab::Recent), t);
+        assert_eq!(
+            picker(&s, &ui).items,
+            [VintageItem::Note(text::NO_RECENT.to_string())]
+        );
+        ui.apply(&mut s, Command::VintageTab(VintageTab::Strength), t);
+        let command = row_command(&picker(&s, &ui), "MicroChess");
+        let applied = ui.apply(&mut s, command, t);
+        assert!(
+            applied.preferences_changed,
+            "the recent ones are kept at once"
+        );
+        let v = new_game(&s, &ui);
+        assert_eq!(v.machine.map(|m| m.name), Some("MicroChess".to_string()));
+        assert_eq!(
+            (v.program_level.as_str(), v.program_pace.as_str()),
+            ("Level 3", "100 s a move")
+        );
+        for _ in 0..3 {
+            ui.apply(&mut s, Command::Weaker, t);
+        }
+        let v = new_game(&s, &ui);
+        assert_eq!(
+            (v.program_level.as_str(), v.program_pace.as_str()),
+            ("Level 1", "3 s a move")
+        );
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(applied.preferences_changed);
-        assert_eq!(ui.preferences().opponent, Opponent::Vintage);
-        assert_eq!(ui.preferences().vintage, "microchess");
-        assert_eq!(ui.preferences().vintage_level, 1);
+        let prefs = ui.preferences();
+        assert_eq!(prefs.opponent, Opponent::Vintage);
+        assert_eq!(
+            (prefs.vintage.as_str(), prefs.vintage_level),
+            ("microchess", 1)
+        );
+        assert_eq!(prefs.vintage_recent, ["microchess"]);
+    }
+
+    /// Back goes up a level: a program's versions, a maker's programs, the tabs, New game.
+    /// A star is kept even when no game starts.
+    #[test]
+    fn the_picker_goes_back_a_level_at_a_time() {
+        let mut s = Session::new(Settings::default());
+        let prefs = Preferences {
+            opponent: Opponent::Vintage,
+            vintage: "mm4".into(),
+            vintage_recent: vec!["mm4".into()],
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::Vintage], 1);
+        ui.set_vintages(VINTAGE.iter().map(|v| v.to_string()).collect());
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        ui.apply(&mut s, Command::OpenVintagePicker, t);
+        let p = picker(&s, &ui);
+        assert!(p.tabs[0].selected, "on the Recent tab");
+        let mm4 = femtochess_core::vintage::PROGRAMS
+            .iter()
+            .position(|p| p.set == "mm4")
+            .expect("MM IV");
+        let applied = ui.apply(&mut s, Command::ToggleFavourite(mm4), t);
+        assert!(applied.preferences_changed);
+        assert_eq!(ui.preferences().vintage_favourites, ["mm4"]);
+
+        ui.apply(&mut s, Command::VintageTab(VintageTab::Maker), t);
+        let command = row_command(&picker(&s, &ui), "Mephisto");
+        ui.apply(&mut s, command, t);
+        let p = picker(&s, &ui);
+        assert_eq!(
+            (p.screen, p.title.as_str()),
+            (VintageScreen::Maker, "Mephisto")
+        );
+        let command = row_command(&p, "MM IV TurboKit");
+        ui.apply(&mut s, command, t);
+        let p = picker(&s, &ui);
+        assert_eq!(
+            (p.screen, p.title.as_str()),
+            (VintageScreen::Versions, "MM IV")
+        );
+        ui.apply(&mut s, Command::CloseVintagePicker, t);
+        assert_eq!(picker(&s, &ui).screen, VintageScreen::Maker);
+        ui.apply(&mut s, Command::CloseVintagePicker, t);
+        let p = picker(&s, &ui);
+        assert!(p.screen == VintageScreen::Tabs && p.tabs[2].selected);
+        ui.apply(&mut s, Command::CloseVintagePicker, t);
+        new_game(&s, &ui);
+
+        // A version chosen: back on New game with it.
+        ui.apply(&mut s, Command::OpenVintagePicker, t);
+        ui.apply(&mut s, Command::VintageTab(VintageTab::Strength), t);
+        let p = picker(&s, &ui);
+        ui.apply(&mut s, row_command(&p, "MM IV TurboKit"), t);
+        let command = row_command(&picker(&s, &ui), "MM IV");
+        ui.apply(&mut s, command, t);
+        let v = new_game(&s, &ui);
+        assert_eq!(v.machine.map(|m| m.name), Some("MM IV".to_string()));
+        ui.apply(&mut s, Command::CloseNewGame, t);
+        assert_eq!(ui.preferences().vintage_favourites, ["mm4"], "kept");
     }
 
     /// Every vintage program has its own name and, but Turochamp, its levels.
@@ -2620,36 +2823,36 @@ mod tests {
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
-        ui.apply(&mut s, Command::NextVintage, t);
-        // Every program after MicroChess in the preferences' order: greyed, but MM V.
-        for program in &VINTAGE[2..] {
-            ui.apply(&mut s, Command::NextVintage, t);
-            let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-                panic!("new game")
-            };
-            assert_eq!(v.program, format!("‹ {} ›", text::vintage(program).0));
-            if *program == "mm5" {
-                assert!(!v.program_missing && v.can_start);
-                assert_eq!(v.program_level, "Level 1 · 5 s a move");
-                continue;
-            }
-            assert!(v.program_missing && !v.can_start, "{program}");
-            assert_eq!(v.program_detail, text::ROM_MISSING);
-            assert_eq!(v.program_level, "", "no level without the program");
-            if *program == "rebel5" {
-                let applied = ui.apply(&mut s, Command::Start, t);
-                assert!(!applied.preferences_changed && applied.effects.is_empty());
-                assert!(
-                    matches!(view(&s, &ui, "Maia", t), View::NewGame(_)),
-                    "still there"
-                );
-            }
-        }
-        ui.apply(&mut s, Command::NextVintage, t);
-        let View::NewGame(v) = view(&s, &ui, "Maia", t) else {
-            panic!("new game")
-        };
-        assert_eq!(v.program, "‹ Turochamp 1948 ›", "round again");
+        ui.apply(&mut s, Command::OpenVintagePicker, t);
+        ui.apply(&mut s, Command::VintageTab(VintageTab::Maker), t);
+        let command = row_command(&picker(&s, &ui), "Mephisto");
+        ui.apply(&mut s, command, t);
+        // MM V, then the others greyed.
+        let p = picker(&s, &ui);
+        let rows: Vec<&VintageRow> = p
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                VintageItem::Row(row) => Some(row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!((rows[0].name.as_str(), rows[0].missing), ("MM V", false));
+        assert!(rows[1..].iter().all(|r| r.missing));
+        ui.apply(&mut s, row_command(&p, "Rebel 5.0"), t);
+        let v = new_game(&s, &ui);
+        let card = v.machine.expect("the machine's card");
+        assert_eq!((card.name.as_str(), card.missing), ("Rebel 5.0", true));
+        assert!(v.program_missing && !v.can_start);
+        assert_eq!(v.program_note, text::ROM_MISSING);
+        assert_eq!(v.program_level, "", "no level without the program");
+        let applied = ui.apply(&mut s, Command::Start, t);
+        assert!(!applied.preferences_changed && applied.effects.is_empty());
+        new_game(&s, &ui);
+        assert!(
+            ui.preferences().vintage_recent.is_empty(),
+            "not among the recent ones"
+        );
     }
 
     #[test]
@@ -2665,7 +2868,11 @@ mod tests {
         ui.apply(&mut s, Command::Opponent(Opponent::Strong), t);
         let before = ui.draft.clone();
         // Nothing to change: no level, no Elo, no other program.
-        for c in [Command::Weaker, Command::Stronger, Command::NextVintage] {
+        for c in [
+            Command::Weaker,
+            Command::Stronger,
+            Command::OpenVintagePicker,
+        ] {
             ui.apply(&mut s, c, t);
         }
         assert_eq!(ui.draft, before);
@@ -2675,7 +2882,7 @@ mod tests {
         assert!(v.opponents[1].selected && v.opponents[1].enabled);
         assert_eq!(v.program, "Gaia");
         assert_eq!(v.program_detail, text::GAIA.1);
-        assert_eq!(v.program_level, "");
+        assert_eq!((v.program_level.as_str(), v.machine), ("", None));
         assert!(v.can_start);
     }
 

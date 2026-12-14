@@ -132,6 +132,10 @@ pub struct Preferences {
     pub vintage: String,
     /// Its level: 1 is the first of [`vintage_levels`].
     pub vintage_level: u8,
+    /// The vintage programs chosen last, the latest first: at most [`VINTAGE_RECENT`].
+    pub vintage_recent: Vec<String>,
+    /// The vintage programs starred in the picker, in the order they were.
+    pub vintage_favourites: Vec<String>,
     pub elo: u32,
     pub color: ColorChoice,
     /// The time control of games against the engine.
@@ -1824,12 +1828,17 @@ pub fn default_vintage_level(program: &str) -> u8 {
 /// The Lichess AI's levels.
 pub const AI_LEVELS: std::ops::RangeInclusive<u8> = 1..=8;
 
+/// How many of the vintage programs chosen last the picker keeps.
+pub const VINTAGE_RECENT: usize = 6;
+
 impl Default for Preferences {
     fn default() -> Preferences {
         Preferences {
             opponent: Opponent::HumanLike,
             vintage: VINTAGE[0].to_string(),
             vintage_level: 1,
+            vintage_recent: Vec::new(),
+            vintage_favourites: Vec::new(),
             elo: 1500,
             color: ColorChoice::White,
             cadence: game(15, 10),
@@ -1889,7 +1898,44 @@ fn sound_name(s: SoundLevel) -> &'static str {
     }
 }
 
+/// A list of vintage programs in the file: the programs of [`VINTAGE`] it names, each once, in
+/// its order (a name the catalogue no longer has is left out); `None` if it is not a list of
+/// names.
+fn vintage_list(value: &toml::Value) -> Option<Vec<String>> {
+    let mut list: Vec<String> = Vec::new();
+    for name in value.as_array()? {
+        let name = name.as_str()?;
+        if VINTAGE.contains(&name) && !list.iter().any(|n| n == name) {
+            list.push(name.to_string());
+        }
+    }
+    Some(list)
+}
+
+/// A list of names as the file writes it: `["rebel5", "mm4"]`.
+fn toml_list(names: &[String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    format!("[{}]", quoted.join(", "))
+}
+
 impl Preferences {
+    /// The vintage program `name` was chosen: first of the recent ones.
+    pub fn chose_vintage(&mut self, name: &str) {
+        self.vintage_recent.retain(|n| n != name);
+        self.vintage_recent.insert(0, name.to_string());
+        self.vintage_recent.truncate(VINTAGE_RECENT);
+    }
+
+    /// Stars the vintage program `name`, or takes its star away.
+    pub fn toggle_favourite(&mut self, name: &str) {
+        match self.vintage_favourites.iter().position(|n| n == name) {
+            Some(at) => {
+                self.vintage_favourites.remove(at);
+            }
+            None => self.vintage_favourites.push(name.to_string()),
+        }
+    }
+
     /// Reads the file's text. Returns the preferences and the problems found, if any.
     pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
         let mut prefs = Preferences::default();
@@ -1923,6 +1969,21 @@ impl Preferences {
             match v.as_integer().and_then(|n| u8::try_from(n).ok()) {
                 Some(n) if n >= 1 => prefs.vintage_level = n,
                 _ => wrong("game", "vintage_level", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_recent") {
+            match vintage_list(&v) {
+                Some(mut list) => {
+                    list.truncate(VINTAGE_RECENT);
+                    prefs.vintage_recent = list;
+                }
+                None => wrong("game", "vintage_recent", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_favourites") {
+            match vintage_list(&v) {
+                Some(list) => prefs.vintage_favourites = list,
+                None => wrong("game", "vintage_favourites", &v),
             }
         }
         if let Some(v) = value("game", "elo") {
@@ -2044,6 +2105,8 @@ impl Preferences {
              opponent = \"{}\"  # human-like | strong | vintage\n\
              vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
+             vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
+             vintage_favourites = {}  # the vintage programs starred in the picker\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\
              color = \"{}\"  # white | black | random\n\
@@ -2070,6 +2133,8 @@ impl Preferences {
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,
+            toml_list(&self.vintage_recent),
+            toml_list(&self.vintage_favourites),
             self.elo,
             self.player_elo
                 .map_or("\"auto\"".to_string(), |e| e.to_string()),
@@ -2105,6 +2170,8 @@ mod tests {
             opponent: Opponent::HumanLike,
             vintage: "microchess".into(),
             vintage_level: 2,
+            vintage_recent: vec!["microchess".into(), "mm4".into(), "rebel5".into()],
+            vintage_favourites: vec!["sexpertc".into()],
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),
@@ -2139,5 +2206,46 @@ mod tests {
         let (prefs, problems) = Preferences::from_toml("not toml [");
         assert_eq!(prefs, Preferences::default());
         assert_eq!(problems.len(), 1);
+    }
+
+    /// The vintage programs' lists keep the programs the catalogue has, each once, the recent
+    /// ones six at most; a value that is not a list of names is reported.
+    #[test]
+    fn reads_the_vintage_lists() {
+        let text = "[game]\n\
+                    vintage_recent = [\"mm4\", \"nonesuch\", \"mm4\", \"rebel5\", \"mm5\", \
+                    \"supercon\", \"amsterd\", \"roma16\", \"dallas16\"]\n\
+                    vintage_favourites = \"mm4\"\n";
+        let (prefs, problems) = Preferences::from_toml(text);
+        assert_eq!(
+            prefs.vintage_recent,
+            ["mm4", "rebel5", "mm5", "supercon", "amsterd", "roma16"]
+        );
+        assert!(prefs.vintage_favourites.is_empty());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+
+    #[test]
+    fn keeps_the_vintage_programs_chosen_last_and_the_stars() {
+        let mut prefs = Preferences::default();
+        for name in [
+            "mm4", "rebel5", "mm5", "supercon", "amsterd", "roma16", "dallas16",
+        ] {
+            prefs.chose_vintage(name);
+        }
+        assert_eq!(
+            prefs.vintage_recent,
+            ["dallas16", "roma16", "amsterd", "supercon", "mm5", "rebel5"]
+        );
+        prefs.chose_vintage("mm5");
+        assert_eq!(
+            prefs.vintage_recent,
+            ["mm5", "dallas16", "roma16", "amsterd", "supercon", "rebel5"]
+        );
+        prefs.toggle_favourite("mm4");
+        prefs.toggle_favourite("rebel5");
+        assert_eq!(prefs.vintage_favourites, ["mm4", "rebel5"]);
+        prefs.toggle_favourite("mm4");
+        assert_eq!(prefs.vintage_favourites, ["rebel5"]);
     }
 }

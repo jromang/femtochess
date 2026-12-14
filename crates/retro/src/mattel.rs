@@ -627,8 +627,9 @@ mod tests {
         let mut lcd = Hlcd0569::default();
         lcd.set_cs(true);
         lcd.set_cs(false);
-        // Write row 5: 0b10100 then 24 columns, the first written going to column 0.
-        let mut bits = vec![false, true, false, true, false];
+        // Write row 5: the command 0b10100 (the row, then write mode), then 24 columns, the
+        // first written going to column 0.
+        let mut bits = vec![true, false, true, false, false];
         bits.extend((0..24).map(|c| c == 3 || c == 23));
         for bit in bits {
             lcd.data = bit;

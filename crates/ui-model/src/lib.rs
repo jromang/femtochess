@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::books::Books;
-use femtochess_core::commands::BoardCommand;
+use femtochess_core::commands::{self, BoardCommand};
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
@@ -186,6 +186,15 @@ pub struct Applied {
     pub wifi: Vec<WifiRequest>,
     /// Say a sample move with the voice.
     pub try_voice: bool,
+    /// The board asked to be switched off or restarted.
+    pub power: Option<Power>,
+}
+
+/// What the board asks of its power.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Power {
+    Off,
+    Restart,
 }
 
 /// The screens' own state: the player's preferences and the New game screen while it is open.
@@ -292,22 +301,122 @@ impl Ui {
             .map(|(text, _)| text.as_str())
     }
 
-    /// A setting asked on the board ([`Effect::Command`]).
-    pub fn on_board_command(&mut self, command: BoardCommand, now: Duration) -> Applied {
+    /// A setting asked on the board ([`Effect::Command`]), as PicoChess applies it: for the
+    /// games to come, and for the game on the board if no move has been played yet (its clock and
+    /// its engine start again).
+    pub fn on_board_command(
+        &mut self,
+        session: &mut Session,
+        command: BoardCommand,
+        now: Duration,
+    ) -> Applied {
         let mut applied = Applied::default();
-        match command {
+        let before = self.prefs.clone();
+        let notice = match command {
             BoardCommand::Book(index) => {
                 let Some(book) = self.books.get(index) else {
                     return applied;
                 };
-                applied.preferences_changed =
-                    self.prefs.book.as_deref() != Some(book.file.as_str());
                 self.prefs.book = Some(book.file.clone());
                 let maia = self.prefs.opponent == Opponent::HumanLike;
-                self.notice = Some((text::book_chosen(&book.name, maia), now));
+                text::book_chosen(&book.name, maia)
             }
+            BoardCommand::Level(index) => match self.prefs.opponent {
+                Opponent::HumanLike => {
+                    let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
+                    self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
+                    text::level_chosen(&text::maia(self.prefs.elo))
+                }
+                Opponent::Vintage => {
+                    let levels = vintage_levels(&self.prefs.vintage);
+                    if levels.is_empty() {
+                        return applied;
+                    }
+                    let level = commands::spread(index, levels.len());
+                    self.prefs.vintage_level = level as u8 + 1;
+                    text::vintage_level(level as u8 + 1, levels[level].pace)
+                }
+                Opponent::Strong => text::FULL_STRENGTH.to_string(),
+            },
+            BoardCommand::Engine(index) => {
+                let Some((opponent, vintage)) = self.board_engines().into_iter().nth(index) else {
+                    return applied;
+                };
+                self.prefs.opponent = opponent;
+                if let Some(vintage) = vintage
+                    && vintage != self.prefs.vintage
+                {
+                    self.prefs.vintage_level = default_vintage_level(&vintage);
+                    self.prefs.vintage = vintage;
+                }
+                text::engine_chosen(&self.opponent_name(&self.prefs))
+            }
+            BoardCommand::Mode(mode) => text::mode_chosen(mode),
+            BoardCommand::Time(cadence) => {
+                self.prefs.cadence = cadence;
+                session.set_cadence(cadence);
+                let (name, value) = cadence::summary(cadence);
+                format!("{name}: {value}")
+            }
+            BoardCommand::PowerOff => {
+                applied.power = Some(Power::Off);
+                text::SWITCHING_OFF.to_string()
+            }
+            BoardCommand::Restart => {
+                applied.power = Some(Power::Restart);
+                text::RESTARTING.to_string()
+            }
+        };
+        self.notice = Some((notice, now));
+        applied.preferences_changed = self.prefs != before;
+        let plays = |p: &Preferences| {
+            (
+                p.opponent,
+                p.vintage.clone(),
+                p.vintage_level,
+                p.elo,
+                p.cadence,
+            )
+        };
+        let unplayed = matches!(
+            session.phase(),
+            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        ) && !session.remote()
+            && session.game().ply_count() == 0
+            && session.game().positions()[0].board() == &Board::new();
+        if unplayed && plays(&self.prefs) != plays(&before) {
+            applied.effects = session.new_game(session.human(), now);
         }
         applied
+    }
+
+    /// The engines the board picks from, black queen on a6 … h6: Maia, Gaia, then the historical
+    /// programs this board can play, as far as each is there.
+    fn board_engines(&self) -> Vec<(Opponent, Option<String>)> {
+        let mut engines = Vec::new();
+        for opponent in [Opponent::HumanLike, Opponent::Strong] {
+            if self.available.contains(&opponent) {
+                engines.push((opponent, None));
+            }
+        }
+        if self.available.contains(&Opponent::Vintage) {
+            for name in VINTAGE
+                .iter()
+                .filter(|v| self.vintages.iter().any(|w| w == *v))
+            {
+                engines.push((Opponent::Vintage, Some(name.to_string())));
+            }
+        }
+        engines
+    }
+
+    /// "Maia 1500", "Gaia", "MicroChess 1976".
+    fn opponent_name(&self, prefs: &Preferences) -> String {
+        match prefs.opponent {
+            Opponent::HumanLike => text::maia(prefs.elo),
+            Opponent::Strong => text::GAIA.0.to_string(),
+            Opponent::Vintage => text::vintage(&prefs.vintage).0.to_string(),
+        }
     }
 
     pub fn preferences(&self) -> &Preferences {
@@ -1571,7 +1680,143 @@ pub fn format_clock(left: Duration) -> String {
 mod tests {
     use super::*;
     use femtochess_core::board::{Orientation, codes_from_board};
+    use femtochess_core::clock::{Cadence, TimeControl};
+    use femtochess_core::commands::Mode;
     use femtochess_core::session::Settings;
+
+    /// A session whose game has just started, the human with `color`.
+    fn started(color: Color) -> (Session, Vec<Effect>) {
+        let mut s = Session::new(Settings::default());
+        let orientation = match color {
+            Color::White => Orientation::WhiteBottom,
+            Color::Black => Orientation::BlackBottom,
+        };
+        let effects = s.on_board(
+            &codes_from_board(&Board::new(), orientation),
+            Duration::ZERO,
+        );
+        (s, effects)
+    }
+
+    fn searches(effects: &[Effect]) -> usize {
+        effects
+            .iter()
+            .filter(|e| matches!(e, Effect::Search { .. }))
+            .count()
+    }
+
+    /// A black queen on the 5th rank: Maia's Elo from 600 (a5) to 2600 (h5), a vintage
+    /// program's levels spread the same way, and Gaia's full strength left alone.
+    #[test]
+    fn levels_on_the_board() {
+        let t = Duration::from_secs;
+        let (mut s, _) = started(Color::White);
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let applied = ui.on_board_command(&mut s, BoardCommand::Level(2), t(1));
+        assert!(applied.preferences_changed);
+        assert_eq!(ui.preferences().elo, 1200);
+        assert_eq!(ui.notice(t(2)), Some("Level: Maia 1200"));
+        ui.on_board_command(&mut s, BoardCommand::Level(7), t(1));
+        assert_eq!(ui.preferences().elo, 2600);
+
+        let prefs = Preferences {
+            opponent: Opponent::Vintage,
+            vintage: "microchess".into(),
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::Vintage], 1);
+        ui.on_board_command(&mut s, BoardCommand::Level(7), t(1));
+        assert_eq!(ui.preferences().vintage_level, 3, "MicroChess's strongest");
+        ui.on_board_command(&mut s, BoardCommand::Level(0), t(1));
+        assert_eq!(ui.preferences().vintage_level, 1);
+
+        let prefs = Preferences {
+            opponent: Opponent::Strong,
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::Strong], 1);
+        let applied = ui.on_board_command(&mut s, BoardCommand::Level(3), t(1));
+        assert!(!applied.preferences_changed);
+        assert_eq!(ui.notice(t(2)), Some(text::FULL_STRENGTH));
+    }
+
+    /// A black queen on the 6th rank: the engines this board has, Maia, Gaia, then the
+    /// historical programs it can play. The engine playing White, already thinking at the
+    /// first move, starts again: the new one plays it.
+    #[test]
+    fn engines_on_the_board() {
+        let t = Duration::from_secs;
+        let (mut s, effects) = started(Color::Black);
+        assert_eq!(searches(&effects), 1, "the engine plays White");
+        let mut ui = Ui::new(
+            Preferences::default(),
+            vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage],
+            1,
+        );
+        ui.set_vintages(vec!["turochamp".into(), "microchess".into()]);
+        let applied = ui.on_board_command(&mut s, BoardCommand::Engine(1), t(1));
+        assert_eq!(ui.preferences().opponent, Opponent::Strong);
+        assert_eq!(ui.notice(t(2)), Some("Engine: Gaia"));
+        assert!(matches!(
+            applied.effects.first(),
+            Some(Effect::CancelSearch)
+        ));
+        assert_eq!(searches(&applied.effects), 1, "a new search, for Gaia");
+
+        ui.on_board_command(&mut s, BoardCommand::Engine(3), t(1));
+        assert_eq!(
+            (ui.preferences().opponent, ui.preferences().vintage.as_str()),
+            (Opponent::Vintage, "microchess")
+        );
+        // No fifth engine: nothing changes.
+        let applied = ui.on_board_command(&mut s, BoardCommand::Engine(4), t(1));
+        assert!(!applied.preferences_changed);
+        assert_eq!(ui.preferences().vintage, "microchess");
+    }
+
+    /// A white queen on the 3rd, 4th or 6th rank, or the kings alone on the 4th: the time
+    /// control, for this game if no move has been played, else for the next.
+    #[test]
+    fn time_controls_on_the_board() {
+        let t = Duration::from_secs;
+        let (mut s, _) = started(Color::White);
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let blitz = Cadence::Game(TimeControl::fischer(3, 2));
+        ui.on_board_command(&mut s, BoardCommand::Time(blitz), t(1));
+        assert_eq!(ui.preferences().cadence, blitz);
+        assert_eq!(ui.notice(t(2)), Some("Clock: 3+2"));
+        assert_eq!(
+            s.clock().remaining(Color::White, t(1)),
+            Duration::from_secs(180)
+        );
+
+        // A move played: the game keeps its clock, the next one takes the new control.
+        let mut board = Board::new();
+        let pawn = board.remove_piece_at(Square::E2).expect("pawn");
+        board.set_piece_at(Square::E4, pawn);
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(3));
+        let per_move = Cadence::MoveTime(Duration::from_secs(10));
+        let applied = ui.on_board_command(&mut s, BoardCommand::Time(per_move), t(4));
+        assert!(applied.effects.is_empty());
+        assert_eq!(s.settings().cadence, per_move);
+        assert_eq!(ui.notice(t(5)), Some("Per move: 10 s"));
+    }
+
+    #[test]
+    fn modes_and_power_on_the_board() {
+        let t = Duration::from_secs;
+        let (mut s, _) = started(Color::White);
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(1));
+        assert!(!applied.preferences_changed);
+        assert_eq!(ui.notice(t(2)), Some("Analysis: not available yet"));
+        ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Normal), t(1));
+        assert_eq!(ui.notice(t(2)), Some("Mode: Normal"));
+        let applied = ui.on_board_command(&mut s, BoardCommand::PowerOff, t(1));
+        assert_eq!(applied.power, Some(Power::Off));
+        let applied = ui.on_board_command(&mut s, BoardCommand::Restart, t(1));
+        assert_eq!(applied.power, Some(Power::Restart));
+    }
 
     #[test]
     fn figurines_and_clocks() {

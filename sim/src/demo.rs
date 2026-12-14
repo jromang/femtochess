@@ -213,13 +213,28 @@ impl Demo {
                 );
                 true
             }
+            // The queen on h5: Maia's strongest level, for this game, which has no move yet.
             16 if waited > Duration::from_millis(500) => {
                 self.save(device, "15-book-from-the-board");
+                let mut board = lock(&self.board);
+                board.set(Orientation::WhiteBottom.field(Square::A4), PieceCode::Empty);
+                board.set(
+                    Orientation::WhiteBottom.field(Square::H5),
+                    PieceCode::BlackQueen,
+                );
+                self.step = 160;
+                self.since = now;
+                return true;
+            }
+            160 if waited > Duration::from_millis(500) => {
+                self.save(device, "15-level-from-the-board");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_open_new_game();
                     d.invoke_open_settings();
                 });
-                true
+                self.step = 17;
+                self.since = now;
+                return true;
             }
             // Wi-Fi, from the settings' fourth row.
             17 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {

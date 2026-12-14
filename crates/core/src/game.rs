@@ -14,11 +14,13 @@ pub enum GameEnd {
     Timeout {
         loser: Color,
     },
-    /// An online game: a side resigned.
+    /// A side resigned: online, a historical program giving up, or the result declared on the
+    /// board with the kings.
     Resignation {
         loser: Color,
     },
-    /// An online game: drawn by agreement or by a claim (repetition, fifty moves).
+    /// Drawn by agreement or by a claim (repetition, fifty moves): online, or declared on the
+    /// board with the kings.
     Draw,
     /// An online game: cancelled before it really started; no result.
     Aborted,

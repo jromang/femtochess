@@ -633,33 +633,6 @@
       "sha256": "1c018f0c892e60e70ae4e4ea0a21ebfee57e8823b780584cd6d8390b11af4fd7"
     },
     {
-      "set": "alm16a",
-      "name": "Almeria 16 Bit (v0.121) 1988",
-      "file": "almeria_16bit_v0.121_even",
-      "size": 65536,
-      "crc32": "3ab8fd3b",
-      "sha1": "0147f2f7aa57a5afab656d05be77bda2d35deb92",
-      "sha256": "cc0826cab6e5181548a3c87c1092087434a4826aee9eee7e2f42dc5694e652ba"
-    },
-    {
-      "set": "alm16a",
-      "name": "Almeria 16 Bit (v0.121) 1988",
-      "file": "almeria_16bit_v0.121_odd",
-      "size": 65536,
-      "crc32": "436c1d85",
-      "sha1": "b141789c2be0a22bab58532d7fb8e57131811547",
-      "sha256": "96d2ed40d46ea8d3453eafd5dc4f8acff4ac4de40392707d08c1a575ee91a7b0"
-    },
-    {
-      "set": "alm32",
-      "name": "Almeria 32 Bit (v0.12?) 1988",
-      "file": "alm32.bin",
-      "size": 131072,
-      "crc32": "38f4b305",
-      "sha1": "43459a057ff29248c74d656a036ac325202b9c15",
-      "sha256": "9b69ae3c533806317c8c0c6b8233fc688295b956b8929d027afb9d6e6b25da61"
-    },
-    {
       "set": "atm18mcc",
       "name": "ATM18 Mini Chess 2009",
       "file": "avrmax_cc2_en-v1.0.bin",

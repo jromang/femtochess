@@ -179,6 +179,10 @@ impl App {
                     position,
                     history,
                 } => {
+                    // Lichess too: its tablebase, its players, its cloud.
+                    if let Some(request) = self.ui.lichess_ask(&self.session, id) {
+                        self.lichess.send(request);
+                    }
                     let infos = self.infos_tx.clone();
                     if let Some(gaia) = self.analyst() {
                         let limits = Limits {

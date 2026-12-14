@@ -458,3 +458,5 @@ pub fn needs_gaia(mode: femtochess_core::commands::Mode) -> String {
 /// The endgame tables, and their distance to zeroing (the next capture or pawn move).
 pub const SYZYGY: &str = "Syzygy";
 pub const DTZ: &str = "DTZ";
+pub const LICHESS_CLOUD: &str = "Lichess cloud";
+pub const GAMES: &str = "games";

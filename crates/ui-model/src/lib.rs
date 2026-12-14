@@ -260,6 +260,8 @@ pub struct Ui {
     hint: Option<(u64, String)>,
     /// Observing: the analysis asked for is on screen.
     show_analysis: bool,
+    /// Lichess's help to the analysis, with the id of the position it is for.
+    lichess_help: Option<(u64, femtochess_lichess::analysis::Help)>,
 }
 
 impl Ui {
@@ -294,6 +296,7 @@ impl Ui {
             analysis: None,
             hint: None,
             show_analysis: false,
+            lichess_help: None,
         }
     }
 
@@ -459,6 +462,37 @@ impl Ui {
         if id != 0 && id == session.analysis_id() {
             self.analysis = Some((id, analysis));
         }
+    }
+
+    /// What to ask Lichess about the position Gaia now analyses (never online: the session
+    /// analyses nothing there).
+    pub fn lichess_ask(&self, session: &Session, id: u64) -> Option<OnlineRequest> {
+        (id != 0 && id == session.analysis_id() && session.watching()).then(|| {
+            OnlineRequest::Analyse {
+                id,
+                ask: analysis::ask(session.game().current(), self.signed_in(), self.prefs.elo),
+            }
+        })
+    }
+
+    /// Lichess's help to the analysis `id`: kept while it is the session's.
+    pub(crate) fn on_lichess_help(
+        &mut self,
+        session: &Session,
+        id: u64,
+        help: femtochess_lichess::analysis::Help,
+    ) {
+        if id != 0 && id == session.analysis_id() {
+            self.lichess_help = Some((id, help));
+        }
+    }
+
+    /// Lichess's help, if it is of the position on the board.
+    fn current_help(&self, session: &Session) -> Option<&femtochess_lichess::analysis::Help> {
+        self.lichess_help
+            .as_ref()
+            .filter(|(id, _)| *id == session.analysis_id())
+            .map(|(_, h)| h)
     }
 
     /// The hint asked with `id`: kept while it is the session's.
@@ -1280,11 +1314,23 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         } else {
             watch_actions(session.mode())
         };
-        return View::Analysis(analysis::analysis_view(
-            session.game().current(),
-            ui.current_analysis(session),
-            actions,
-        ));
+        let position = session.game().current();
+        let help = ui.current_help(session);
+        // The tables on the card first, then Lichess's (6 and 7 pieces), then Gaia's search.
+        let gaia = ui.current_analysis(session);
+        let local_tables = gaia
+            .and_then(|a| a.lines.first())
+            .is_some_and(|l| matches!(l.score, Some(femtochess_engines::Score::Tablebase { .. })));
+        let online_tables = help
+            .and_then(|h| h.tablebase.as_ref())
+            .and_then(|t| analysis::tablebase_analysis(position, t));
+        let shown = if local_tables {
+            gaia
+        } else {
+            online_tables.as_ref().or(gaia)
+        };
+        let lichess = help.and_then(|h| analysis::lichess_section(position, h, ui.prefs.elo));
+        return View::Analysis(analysis::analysis_view(position, shown, lichess, actions));
     }
     let online = ui.online_game(session);
     let opponent = online.map_or(opponent, |g| g.opponent());

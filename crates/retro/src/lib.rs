@@ -84,6 +84,11 @@
 //! - [`mattel`]: Julio Kaplan's Computer Chess for Mattel (1980), from the user's ROM.
 //! - [`sensory48`]: Ron Nelson's Classic, Gambit Voice, Mini Sensory II and Eldorado (1982–1990),
 //!   and Novag's Micro II (1982), on an MCS-48, from the user's ROMs.
+//! - [`im01`]: Svetlana's Elektronika IM-01, IM-01T and IM-05 (1986–1993), Soviet machines on
+//!   a PDP-11 chip, from the user's ROMs.
+//! - [`debut`]: Vladimir Rybinkin's Mirage on Energopribor's Debut-M (1994), from the user's
+//!   ROM.
+//! - [`chessking`]: the program of I-Star's Chess King handheld (1994), from the user's ROM.
 
 pub mod arb;
 mod board;
@@ -91,18 +96,20 @@ pub mod boris;
 pub mod brikett;
 mod bus68k;
 pub mod cexpert;
+pub mod chessking;
 pub mod chessmate;
 pub mod chesster;
 pub mod chesstrv;
 mod cmos65;
-pub mod companion;
 pub mod companion2;
+pub mod companion;
 pub mod compuchess;
 pub mod conchess;
 pub mod conic;
 pub mod cp2000;
 pub mod cpu;
 pub mod csc;
+pub mod debut;
 pub mod delta1;
 pub mod desdis;
 pub mod diablo;
@@ -118,6 +125,7 @@ pub mod fidelity;
 pub mod follow;
 mod hd44780;
 mod hitachi;
+pub mod im01;
 pub mod intchess;
 mod keyed;
 mod keypad;
@@ -127,17 +135,17 @@ mod m6502;
 pub mod machines;
 pub mod mark5;
 pub mod mattel;
-pub mod mephisto;
 pub mod mephisto68k;
+pub mod mephisto;
 pub mod microchess;
 pub mod mm1;
 pub mod modular;
-pub mod mondial;
 pub mod mondial68k;
+pub mod mondial;
 pub mod montec;
 pub mod nmicro;
-pub mod novag;
 pub mod novag6301;
+pub mod novag;
 mod pcf2112;
 mod pia;
 pub mod polgar;

@@ -57,6 +57,9 @@ pub fn plays(set: &str) -> bool {
         || mm1::Model::of_set(set).is_some()
         || sensory48::Model::of_set(set).is_some()
         || mattel::Model::of_set(set).is_some()
+        || im01::Model::of_set(set).is_some()
+        || debut::Model::of_set(set).is_some()
+        || chessking::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -236,6 +239,15 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = mattel::Model::of_set(set) {
         return Some(Box::new(mattel::Mattel::new(model, rom, "")));
+    }
+    if let Some(model) = im01::Model::of_set(set) {
+        return Some(Box::new(im01::Im01::new(model, rom, "1")));
+    }
+    if let Some(model) = debut::Model::of_set(set) {
+        return Some(Box::new(debut::Debut::new(model, rom, "0")));
+    }
+    if let Some(model) = chessking::Model::of_set(set) {
+        return Some(Box::new(chessking::ChessKing::new(model, rom, "2")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

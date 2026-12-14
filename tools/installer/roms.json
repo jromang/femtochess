@@ -1210,7 +1210,7 @@
     },
     {
       "set": "chesskng",
-      "name": "Chess King (model ET-6) 1994",
+      "name": "Chess King 1994",
       "file": "etmate-cch.u6",
       "size": 262144,
       "crc32": "a4d1764b",
@@ -1930,7 +1930,7 @@
     },
     {
       "set": "debutm",
-      "name": "Debut-M 1994",
+      "name": "Mirage (Debut-M) 1994",
       "file": "dd12",
       "size": 8192,
       "crc32": "0f64ebab",
@@ -1939,7 +1939,7 @@
     },
     {
       "set": "debutm",
-      "name": "Debut-M 1994",
+      "name": "Mirage (Debut-M) 1994",
       "file": "dd13",
       "size": 8192,
       "crc32": "c171f5ac",
@@ -3604,7 +3604,7 @@
     },
     {
       "set": "im01",
-      "name": "Elektronika IM-01 1986",
+      "name": "IM-01 1986",
       "file": "0000107",
       "size": 8192,
       "crc32": "2318e85b",
@@ -3613,7 +3613,7 @@
     },
     {
       "set": "im01",
-      "name": "Elektronika IM-01 1986",
+      "name": "IM-01 1986",
       "file": "0000106",
       "size": 8192,
       "crc32": "b0ab8808",
@@ -3622,7 +3622,7 @@
     },
     {
       "set": "im01t",
-      "name": "Elektronika IM-01T 1991",
+      "name": "IM-01T 1991",
       "file": "0000148",
       "size": 8192,
       "crc32": "327c6055",
@@ -3631,7 +3631,7 @@
     },
     {
       "set": "im01t",
-      "name": "Elektronika IM-01T 1991",
+      "name": "IM-01T 1991",
       "file": "0000149",
       "size": 8192,
       "crc32": "43b14589",
@@ -3640,7 +3640,7 @@
     },
     {
       "set": "im05",
-      "name": "Elektronika IM-05 1993",
+      "name": "IM-05 1993",
       "file": "0000205",
       "size": 8192,
       "crc32": "8aa51bcb",
@@ -3649,7 +3649,7 @@
     },
     {
       "set": "im05",
-      "name": "Elektronika IM-05 1993",
+      "name": "IM-05 1993",
       "file": "0000206",
       "size": 8192,
       "crc32": "3d3ecea6",
@@ -3658,7 +3658,7 @@
     },
     {
       "set": "im05",
-      "name": "Elektronika IM-05 1993",
+      "name": "IM-05 1993",
       "file": "0000207",
       "size": 8192,
       "crc32": "3323378a",

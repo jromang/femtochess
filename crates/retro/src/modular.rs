@@ -34,6 +34,7 @@
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
@@ -917,7 +918,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
@@ -1118,10 +1119,11 @@ impl Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let start = self.seconds();
         let mut steady = 0;
         let mut last = None;
+        let mut since = start;
         self.led_move(position);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -1133,10 +1135,11 @@ impl Machine {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.seconds();
             }
             last = shown;
             if steady >= STEADY {
-                return shown;
+                return shown.map(|m| Shown { m, at: since });
             }
         }
         None
@@ -1224,6 +1227,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The pieces moved on the magnet board, or their squares pressed on the board of
     /// buttons; a promotion's piece told on the display.
@@ -1252,15 +1265,16 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = self.steady_move(position, longest, stop)?;
+    ) -> Option<Shown> {
+        let shown = self.steady_move(position, longest, stop)?;
+        let m = shown.m;
         let made = if self.model.buttons() {
             pressure::play(self, position, plain(m), stop)
         } else {
             sensors::play(self, position, plain(m), stop)
         };
         made.ok()?;
-        Some(m)
+        Some(shown)
     }
 }
 
@@ -1338,6 +1352,9 @@ impl Engine for Modular {
 
     /// `Level`: as the menu shows it, a kind and a number (`NORML 01`, `BLITZ 02`, `TURN 00`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         if name.eq_ignore_ascii_case("level")
             && parse_level(value).is_some()
@@ -1350,6 +1367,10 @@ impl Engine for Modular {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

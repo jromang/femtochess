@@ -82,6 +82,11 @@ pub fn plays(set: &str) -> bool {
 /// ([`crate::rom::load_set`]), at its first level (its `Level` option sets another); `None` if
 /// no machine of the crate is this set. MM IV's and MM V's opening library modules are added
 /// apart ([`crate::mephisto::Model::module`], [`crate::mephisto::Mephisto::with_module`]).
+///
+/// Its `RealTime` option ([`crate::follow::REAL_TIME`]) sets how its machine's time goes with
+/// the wall clock's: `off` (as fast as the host allows, the default), `real` or `live`
+/// ([`crate::follow::Speed`]); a live machine runs on in the engine's idle time
+/// (`Engine::idle`).
 pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     use crate::*;
     if let Some(model) = arb::Model::of_set(set) {

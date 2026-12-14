@@ -17,7 +17,7 @@
 
 use shakmaty::{Chess, File, Move, Rank, Square};
 
-use crate::follow::{Halt, move_from_to};
+use crate::follow::{Halt, Shown, move_from_to};
 
 /// How long a finger stays on a key, and on Enter (seconds of the machine's time), for the
 /// machines typed as Ronco's Z80 and 8080 interfaces type them.
@@ -90,19 +90,20 @@ pub(crate) trait Keypad {
 }
 
 /// Lets the machine think until its display shows the same move at every look for a while: the
-/// machine's move in `position`, or `None` if it shows none within `longest` seconds of its
-/// time, or was stopped.
+/// machine's move in `position`, shown since the first of those looks, or `None` if it shows
+/// none within `longest` seconds of its time, or was stopped.
 pub(crate) fn answer<M: Keypad>(
     machine: &mut M,
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Move> {
+) -> Option<Shown> {
     let start = machine.seconds();
     let look = machine.look_time();
     let looks = (machine.steady_time() / look).ceil().max(1.0) as u32;
     let mut steady = 0;
     let mut last = None;
+    let mut since = start;
     machine.shown_move(position);
     while machine.seconds() - start < longest {
         machine.run(look, stop).ok()?;
@@ -111,10 +112,11 @@ pub(crate) fn answer<M: Keypad>(
             steady += 1;
         } else {
             steady = 0;
+            since = machine.seconds();
         }
         last = shown;
         if steady >= looks {
-            return shown;
+            return shown.map(|m| Shown { m, at: since });
         }
         machine.between_looks(stop).ok()?;
     }

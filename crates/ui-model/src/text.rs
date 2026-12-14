@@ -1447,6 +1447,21 @@ pub const CLOCK_MODES: [&str; 5] = ["Game", "Tourn.", "Move", "Depth", "Nodes"];
 pub const MAIAS_TIME: &str = "Maia's thinking time";
 pub const HUMAN_TIME: &str = "As a human would, from the clock";
 pub const INSTANT: &str = "At once";
+/// The settings' row of the vintage machines' speed, and its values.
+pub const VINTAGE_TIME: &str = "Vintage machines";
+pub const VINTAGE_LIVE: &str = "Always on, thinking on your time";
+pub const VINTAGE_REAL: &str = "Real time, off on your time";
+pub const VINTAGE_FAST: &str = "As fast as possible";
+
+/// The vintage machines' speed, as the settings' row shows it.
+pub fn vintage_speed(speed: femtochess_core::preferences::VintageSpeed) -> &'static str {
+    use femtochess_core::preferences::VintageSpeed;
+    match speed {
+        VintageSpeed::Live => VINTAGE_LIVE,
+        VintageSpeed::Real => VINTAGE_REAL,
+        VintageSpeed::Fast => VINTAGE_FAST,
+    }
+}
 pub const OPENING_BOOK: &str = "Opening book";
 pub const NO_BOOK: &str = "No book";
 pub const NOT_FOR_MAIA: &str = "not used by Maia";

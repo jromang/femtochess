@@ -194,6 +194,10 @@ impl<E: Engine> Engine for WithTablebases<E> {
         self.engine.new_game();
     }
 
+    fn idle(&mut self) -> Option<std::time::Duration> {
+        self.engine.idle()
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         match self.tables.best(position) {
             Some((best, verdict)) => Some(SearchResult {

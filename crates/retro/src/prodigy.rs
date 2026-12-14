@@ -18,6 +18,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -391,7 +392,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -422,6 +423,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)
@@ -436,7 +447,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         pressure::answer(self, position, longest, stop)
     }
 }
@@ -510,6 +521,9 @@ impl Engine for Prodigy {
 
     /// `Level`: 0 to 8.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -523,6 +537,10 @@ impl Engine for Prodigy {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

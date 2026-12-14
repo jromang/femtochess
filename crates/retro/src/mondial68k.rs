@@ -14,6 +14,7 @@
 //! The ROMs come from MAME's set (`engines/retro/mondl68k.zip`), never from this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use m68k::m68000::Cpu;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
@@ -380,7 +381,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role};
 
-use crate::follow::{Follower, Hands, move_from_to};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
@@ -492,6 +493,16 @@ impl PressureBoard for Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)
@@ -508,13 +519,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if !m.is_promotion() {
-            return Some(m);
+            return Some(Shown { m, at });
         }
         let piece = self.asked_promotion(stop).ok()?;
-        move_from_to(position, m.from()?, m.to(), piece.or(m.promotion()))
+        move_from_to(position, m.from()?, m.to(), piece.or(m.promotion())).map(|m| Shown { m, at })
     }
 }
 
@@ -592,6 +603,9 @@ impl Engine for Mondial68k {
 
     /// `Level`: as typed after LEV, digits with spaces and colons (`1`, `7 00:05:00`).
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         let value = value.trim();
         if name.eq_ignore_ascii_case("level") && valid_level(value) && value != self.level {
             self.level = value.to_string();
@@ -601,6 +615,10 @@ impl Engine for Mondial68k {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

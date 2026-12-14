@@ -15,6 +15,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
@@ -347,7 +348,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands, move_from_to, target};
+use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
 use crate::primo::{DIGITS, level_number, level_shown, promotion_piece};
 
 /// A key press, as Ronco's interfaces press them.
@@ -442,6 +443,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// The other side's move typed in: its squares' keys (a castling as the king's move), then a
     /// promotion's piece.
@@ -473,11 +484,12 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let start = self.seconds();
         let quiet = self.speaker();
         let mut steady = 0;
         let mut last = None;
+        let mut since = start;
         self.lcd();
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -490,12 +502,13 @@ impl Hands for Machine {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.seconds();
             }
             last = shown;
             if steady >= STEADY {
                 let (m, told) = shown?;
                 if !m.is_promotion() || told {
-                    return Some(m);
+                    return Some(Shown { m, at: since });
                 }
                 // The piece may follow on the LCD; else Verify tells it.
                 for _ in 0..8 {
@@ -503,12 +516,12 @@ impl Hands for Machine {
                     if let Some((p, true)) = move_shown(position, self.lcd())
                         && p.from() == m.from()
                     {
-                        return Some(p);
+                        return Some(Shown { m: p, at: since });
                     }
                 }
                 let piece = self.verified_piece(m.to(), stop).ok()?;
                 let (from, to) = (m.from()?, m.to());
-                return move_from_to(position, from, to, piece);
+                return move_from_to(position, from, to, piece).map(|m| Shown { m, at: since });
             }
         }
         None
@@ -587,6 +600,9 @@ impl Engine for Vip {
 
     /// `Level`: a group and a number (`FT 2`), or a number from 1 to 48.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -600,6 +616,10 @@ impl Engine for Vip {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

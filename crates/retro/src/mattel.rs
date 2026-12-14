@@ -14,6 +14,7 @@
 //! The ROM is the user's own (`engines/retro/mchess.zip` on the card), never in this repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Board, Color, Role, Square};
 
@@ -367,7 +368,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface).
@@ -500,6 +501,16 @@ impl Keypad for Player {
     }
 }
 
+impl Clocked for Player {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.machine.seconds()
+    }
+}
+
 impl Hands for Player {
     /// The move typed as Ronco's interface types it: Left, the cursor to the piece, Move; the
     /// cursor to where it goes (the king's square for a castling), Enter Move.
@@ -525,11 +536,11 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = keypad::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = keypad::answer(self, position, longest, stop)?;
         self.cursor = crate::follow::target(position, m);
         self.machine.run(2.0, stop).ok()?;
-        Some(m)
+        Some(Shown { m, at })
     }
 }
 
@@ -606,6 +617,9 @@ impl Engine for Mattel {
 
     /// `Level`: `1` to `4`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -619,6 +633,10 @@ impl Engine for Mattel {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

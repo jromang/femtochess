@@ -20,6 +20,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::m6502::{Bus, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -499,7 +500,7 @@ impl Machine {
 use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -560,6 +561,16 @@ impl Machine {
     }
 }
 
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::run(self, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        Machine::seconds(self)
+    }
+}
+
 impl Hands for Machine {
     /// A move pressed (or lifted and put); a promotion's piece told after it, then the piece
     /// changed on the President Chess's board: lifted and put back.
@@ -585,8 +596,8 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let m = pressure::answer(self, position, longest, stop)?;
+    ) -> Option<Shown> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
         if m.is_promotion() {
             self.run(PAUSE, stop).ok()?;
@@ -595,7 +606,7 @@ impl Hands for Machine {
                 Machine::press_square(self, m.to(), FINGER, stop).ok()?;
             }
         }
-        Some(m)
+        Some(Shown { m, at })
     }
 }
 
@@ -676,6 +687,9 @@ impl Engine for SciSys {
 
     /// `Level`: 1 to 8.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -689,6 +703,10 @@ impl Engine for SciSys {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

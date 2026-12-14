@@ -26,6 +26,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
@@ -603,7 +604,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// How long a finger stays on a key or a square, and the pause after a move (Ronco's
 /// interface).
@@ -745,6 +746,16 @@ impl Player {
     }
 }
 
+impl Clocked for Player {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.machine.seconds()
+    }
+}
+
 impl Hands for Player {
     /// The piece's square touched, then the square it goes to (a castling as the king's move:
     /// the machine moves the rook, and takes a pawn en passant, itself); a promotion's piece,
@@ -782,7 +793,7 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         let moves: Vec<(Move, [Option<Color>; 64])> = position
             .legal_moves()
             .into_iter()
@@ -796,6 +807,7 @@ impl Hands for Player {
         let start = self.machine.seconds();
         let mut steady = 0;
         let mut last = None;
+        let mut since = start;
         self.machine.lcd();
         while self.machine.seconds() - start < longest {
             self.machine.run(LOOK, stop).ok()?;
@@ -805,15 +817,17 @@ impl Hands for Player {
                 steady += 1;
             } else {
                 steady = 0;
+                since = self.machine.seconds();
             }
             last = shown;
             if steady >= STEADY {
                 let m = shown?;
                 if !m.is_promotion() {
-                    return Some(m);
+                    return Some(Shown { m, at: since });
                 }
                 let piece = self.piece(m.to()).unwrap_or(Role::Queen);
-                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(piece));
+                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(piece))
+                    .map(|m| Shown { m, at: since });
             }
         }
         None
@@ -895,6 +909,9 @@ impl Engine for Savant {
 
     /// `Level`: `0` to `9`.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -909,6 +926,10 @@ impl Engine for Savant {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

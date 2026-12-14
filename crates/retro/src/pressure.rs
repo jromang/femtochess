@@ -6,7 +6,7 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Halt, move_from_to, target};
+use crate::follow::{Halt, Shown, move_from_to, target};
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
 /// of the machine's time).
@@ -79,17 +79,19 @@ pub(crate) trait PressureBoard {
 }
 
 /// Lets the machine run until its LEDs show the same square, the one `wanted` accepts among
-/// those lit, for a few looks; with the promotion piece shown at the last look. `None` if none
-/// shows within `longest` seconds of the machine's time, or it was stopped.
+/// those lit, for a few looks; with the promotion piece shown at the last look, and the
+/// machine's time at the first of those looks. `None` if none shows within `longest` seconds of
+/// the machine's time, or it was stopped.
 fn shown<M: PressureBoard>(
     machine: &mut M,
     wanted: impl Fn(Square) -> bool,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<(Square, Option<Role>)> {
+) -> Option<(Square, Option<Role>, f64)> {
     let start = machine.seconds();
     let mut steady = 0;
     let mut last = None;
+    let mut since = start;
     machine.look_squares();
     while machine.seconds() - start < longest {
         machine.run(LOOK, stop).ok()?;
@@ -103,10 +105,11 @@ fn shown<M: PressureBoard>(
             steady += 1;
         } else {
             steady = 0;
+            since = machine.seconds();
         }
         last = square;
         if steady >= STEADY {
-            return square.map(|s| (s, promotion));
+            return square.map(|s| (s, promotion, since));
         }
         machine.between_looks(stop).ok()?;
     }
@@ -161,16 +164,17 @@ pub(crate) fn play<M: PressureBoard>(
 }
 
 /// The machine's move in `position`: the square of the piece it moves, pressed, then the
-/// square it goes to, pressed; the move completed on its board. `None` if a square does not
-/// show within `longest` seconds of the machine's time, or it was stopped.
+/// square it goes to, pressed; the move completed on its board, shown since its piece's square
+/// was. `None` if a square does not show within `longest` seconds of the machine's time, or it
+/// was stopped.
 pub(crate) fn answer<M: PressureBoard>(
     machine: &mut M,
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Move> {
+) -> Option<Shown> {
     let ours = position.us();
-    let (from, _) = shown(machine, |s| ours.contains(s), longest, stop)?;
+    let (from, _, at) = shown(machine, |s| ours.contains(s), longest, stop)?;
     machine.press_square(from, FINGER, stop).ok()?;
     machine.run(PAUSE, stop).ok()?;
     let moves: Vec<Move> = position
@@ -179,7 +183,7 @@ pub(crate) fn answer<M: PressureBoard>(
         .filter(|m| m.from() == Some(from))
         .collect();
     let goes_to = |s: Square| moves.iter().any(|&m| target(position, m) == s);
-    let (to, mut promotion) = shown(machine, |s| s != from && goes_to(s), longest, stop)?;
+    let (to, mut promotion, _) = shown(machine, |s| s != from && goes_to(s), longest, stop)?;
     // A promotion's piece, on LEDs that flash: a few more looks if need be.
     let promotes = moves
         .iter()
@@ -199,9 +203,10 @@ pub(crate) fn answer<M: PressureBoard>(
         if promotion.is_none() {
             let asked = machine.promotion_after(to, stop).ok()?;
             if asked.is_some() {
-                return move_from_to(position, from, to, asked);
+                let m = move_from_to(position, from, to, asked)?;
+                return Some(Shown { m, at });
             }
         }
     }
-    Some(m)
+    Some(Shown { m, at })
 }

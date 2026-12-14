@@ -21,6 +21,7 @@
 //! repository.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 
@@ -299,7 +300,7 @@ impl Machine {
 
 use femtochess_engines::{Engine, Limits, SearchResult};
 
-use crate::follow::{Follower, Hands};
+use crate::follow::{Clocked, Follower, Hands, Shown};
 
 /// The Chess Challenger's ranks A to H and files 1 to 8 (its 6 without a top bar).
 const CC1_RANKS: [u8; 8] = FILES_LOW_G;
@@ -446,6 +447,16 @@ impl Keypad for Player {
     }
 }
 
+impl Clocked for Player {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.machine.seconds()
+    }
+}
+
 impl Hands for Player {
     /// The piece's square, the square it goes to, EN. On the first two, a castling is DM, the
     /// king's move, then the rook's; an en passant capture is DM, the pawn taking sideways,
@@ -508,7 +519,7 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Option<Shown> {
         keypad::answer(self, position, longest, stop)
     }
 }
@@ -588,6 +599,9 @@ impl Engine for FirstChallenger {
 
     /// `Level`: `1` to `3` on the upgraded version, `1` to `10` on the UCC10.
     fn set_option(&mut self, name: &str, value: &str) {
+        if self.follower.set_option(name, value) {
+            return;
+        }
         if !name.eq_ignore_ascii_case("level") {
             return;
         }
@@ -602,6 +616,10 @@ impl Engine for FirstChallenger {
 
     fn new_game(&mut self) {
         self.follower.clear();
+    }
+
+    fn idle(&mut self) -> Option<Duration> {
+        self.follower.idle()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

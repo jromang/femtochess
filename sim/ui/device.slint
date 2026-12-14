@@ -1863,47 +1863,64 @@ export component DeviceWindow inherits Window {
                 background: Theme.line;
             }
         }
-        for row[i] in root.st-rows: Rectangle {
-            height: 80px;
-            background: row-touch.pressed ? Theme.surface-pressed : transparent;
-            HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 16px;
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: row.label;
-                        font-size: 32px;
-                        color: Theme.text;
-                    }
-                    Text {
-                        text: row.value;
-                        font-size: 24px;
-                        color: Theme.muted;
-                        overflow: elide;
-                    }
-                }
-                Text {
-                    text: "›";
-                    font-size: 40px;
-                    color: Theme.dim;
-                    vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.line;
-            }
-            row-touch := TouchArea {
-                clicked => {
-                    root.settings-row(i);
-                }
-            }
-        }
+        // More rows than the screen holds: they scroll by finger, a thin bar for the position.
         Rectangle {
             vertical-stretch: 1;
+            settings-list := Flickable {
+                content-height: settings-column.preferred-height;
+                settings-column := VerticalLayout {
+                    width: settings-list.width;
+                    for row[i] in root.st-rows: Rectangle {
+                        height: 80px;
+                        background: row-touch.pressed ? Theme.surface-pressed : transparent;
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: row.label;
+                                    font-size: 32px;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: row.value;
+                                    font-size: 24px;
+                                    color: Theme.muted;
+                                    overflow: elide;
+                                }
+                            }
+                            Text {
+                                text: "›";
+                                font-size: 40px;
+                                color: Theme.dim;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: Theme.line;
+                        }
+                        row-touch := TouchArea {
+                            clicked => {
+                                root.settings-row(i);
+                            }
+                        }
+                    }
+                }
+            }
+            if settings-list.content-height > settings-list.height: Rectangle {
+                property <length> track: settings-list.height - 16px;
+                property <length> bar: max(32px, self.track * settings-list.height / settings-list.content-height);
+                x: parent.width - 8px;
+                y: 8px + (self.track - self.bar) * (-settings-list.content-y) / (settings-list.content-height - settings-list.height);
+                width: 4px;
+                height: self.bar;
+                border-radius: 2px;
+                background: #3A4248;
+            }
         }
     }
 

@@ -325,7 +325,48 @@ impl Demo {
                 self.save(device, "19-wifi-connected");
                 true
             }
+            // An ending of the tables: king and rook against king, set up on the board, then Gaia
+            // analysing (the settings' Mode row, twice: Brain, then Analysis).
             22 if waited > Duration::from_millis(300) => {
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_close_settings();
+                    d.invoke_close_settings();
+                    d.invoke_close_new_game();
+                    d.invoke_open_setup();
+                });
+                // King on d1: no castling right, which the tables do not cover.
+                let ending: Board = "8/8/8/4k3/8/8/8/R2K4"
+                    .parse()
+                    .unwrap_or_else(|_| Board::empty());
+                lock(&self.board).set_all(&codes_from_board(&ending, Orientation::WhiteBottom));
+                self.step = 220;
+                self.since = now;
+                return true;
+            }
+            220 if waited > Duration::from_millis(500) => {
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_setup_turn(0);
+                    d.invoke_start_setup();
+                    d.invoke_open_new_game();
+                    d.invoke_open_settings();
+                });
+                self.step = 221;
+                self.since = now;
+                return true;
+            }
+            221 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.invoke_settings_row(5);
+                    d.invoke_settings_row(5);
+                    d.invoke_close_settings();
+                    d.invoke_close_new_game();
+                });
+                self.step = 222;
+                self.since = now;
+                return true;
+            }
+            222 if device.get_screen() == 17 && waited > Duration::from_millis(1500) => {
+                self.save(device, "20-endgame-analysis");
                 self.step = usize::MAX;
                 return false;
             }

@@ -455,3 +455,6 @@ pub fn hint(san: &str) -> String {
 pub fn needs_gaia(mode: femtochess_core::commands::Mode) -> String {
     format!("{}: needs Gaia's network", mode_name(mode))
 }
+/// The endgame tables, and their distance to zeroing (the next capture or pawn move).
+pub const SYZYGY: &str = "Syzygy";
+pub const DTZ: &str = "DTZ";

@@ -66,6 +66,12 @@ pub enum Score {
     Centipawns(i32),
     /// Mate in this many moves (negative: being mated).
     Mate(i32),
+    /// The endgame tables' verdict: `wdl` 2 a win, 1 a win the fifty-move rule spoils, 0 a
+    /// draw, −1 a loss it saves, −2 a loss; `dtz` the plies to the next capture or pawn move.
+    Tablebase {
+        wdl: i8,
+        dtz: Option<u32>,
+    },
 }
 
 /// One line of an analysis: its score and its moves from the analysed position.

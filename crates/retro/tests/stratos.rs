@@ -1,11 +1,11 @@
-//! Saitek's Stratos family (Stratos, Turbo King, Simultano, 2150, Corona) with the user's ROMs:
-//! `$FEMTOCHESS_ROMS`, else the simulator's card (`~/.local/share/femtochess/sd/engines/retro`).
-//! Without them the tests say so and pass.
+//! Saitek's Stratos family (Stratos, Turbo King, Simultano, 2150, Corona) with the user's ROMs: `$FEMTOCHESS_ROMS`, else the
+//! simulator's card (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so
+//! and pass.
 
 use femtochess_retro::rom;
-use femtochess_retro::stratos::{Key, Machine, Model, Stratos};
+use femtochess_retro::stratos::{Key, Machine, Model, Stratos, parse_level};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Square};
+use shakmaty::{Chess, Color, Move, Position};
 
 fn set_of(model: Model) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
@@ -56,123 +56,6 @@ fn game(machine: &mut Stratos, machine_white: bool, plies: usize) -> (Vec<Chess>
     (history, moves)
 }
 
-#[test]
-#[ignore]
-fn explore_game() {
-    let want = std::env::var("MODEL").unwrap_or_default();
-    let model = Model::ALL
-        .into_iter()
-        .find(|m| m.set() == want)
-        .unwrap_or(Model::Stratos);
-    let set = set_of(model).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let stop = move || std::time::Instant::now() > deadline;
-    let mut machine = Stratos::new(model, &set, "a3");
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let white = std::env::var("WHITE").is_ok();
-    for ply in 0..12 {
-        let m = if (position.turn() == Color::White) == white {
-            let Some(m) = machine.find(&position, &history, &stop) else {
-                eprintln!("no move at ply {ply}");
-                return;
-            };
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        eprintln!("{ply}: {}", uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-}
-
-#[test]
-#[ignore]
-fn boot() {
-    for model in Model::ALL {
-        let Some(set) = set_of(model) else {
-            continue;
-        };
-        let mut m = Machine::new(model, &set);
-        let mut seen = String::new();
-        for _ in 0..60 {
-            m.leds();
-            m.run(0.25, &NEVER).unwrap();
-            let l = m.leds();
-            seen.push(if (l.ranks() | l.files() | l.squares()).any() {
-                '*'
-            } else {
-                '.'
-            });
-        }
-        eprintln!("{model:?} {seen}");
-    }
-}
-
-#[test]
-#[ignore]
-fn explore() {
-    let want = std::env::var("MODEL").unwrap_or_default();
-    let model = Model::ALL
-        .into_iter()
-        .find(|m| m.set() == want)
-        .unwrap_or(Model::Stratos);
-    let Some(set) = set_of(model) else {
-        return;
-    };
-    let mut m = Machine::new(model, &set);
-    m.run(10.0, &NEVER).unwrap();
-    m.press(Key::NewGame, 1.0, &NEVER).unwrap();
-    m.run(1.0, &NEVER).unwrap();
-    m.press(Key::Level, 0.5, &NEVER).unwrap();
-    m.run(0.5, &NEVER).unwrap();
-    for key in [Key::Plus, Key::Plus, Key::Tab, Key::Minus] {
-        m.leds();
-        m.run(0.5, &NEVER).unwrap();
-        let l = m.leds();
-        eprintln!(
-            "shown {:?} ranks {:x} files {:x}",
-            l.square(),
-            l.ranks().0,
-            l.files().0
-        );
-        m.press(key, 0.5, &NEVER).unwrap();
-    }
-    m.leds();
-    m.run(0.5, &NEVER).unwrap();
-    let l = m.leds();
-    eprintln!(
-        "shown {:?} ranks {:x} files {:x}",
-        l.square(),
-        l.ranks().0,
-        l.files().0
-    );
-    m.press(Key::Normal, 1.0, &NEVER).unwrap();
-    m.press(Key::Level, 0.5, &NEVER).unwrap();
-    for _ in 0..4 {
-        m.leds();
-        m.run(0.25, &NEVER).unwrap();
-        let l = m.leds();
-        eprintln!("level: {:?} {:?}", l.square(), l.squares());
-    }
-    m.press(Key::Normal, 1.0, &NEVER).unwrap();
-    m.press_square(Square::A2, 1.0, &NEVER).unwrap();
-    m.run(0.5, &NEVER).unwrap();
-    m.press_square(Square::A3, 1.0, &NEVER).unwrap();
-    for i in 0..40 {
-        m.leds();
-        m.run(0.25, &NEVER).unwrap();
-        let l = m.leds();
-        eprintln!(
-            "{i}: ranks {:x} files {:x} sq {:?}",
-            l.ranks().0,
-            l.files().0,
-            l.square()
-        );
-    }
-}
-
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): squares of the board,
 /// quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -201,4 +84,52 @@ fn the_machines_play_games() {
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
+}
+
+/// Every level of Randy's table is taken: Level shows its square (one rank and one file lit, or
+/// the square's LED) once set.
+#[test]
+fn every_level_is_taken() {
+    for model in Model::ALL {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut booted = Machine::new(model, &set);
+        booted.run(25.0, &NEVER).expect("runs");
+        booted.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+        booted.run(1.0, &NEVER).expect("runs");
+        for level in levels(model) {
+            let square = parse_level(level).expect("a square");
+            let mut m = booted.clone();
+            assert!(
+                m.set_level(square, &NEVER).expect("runs"),
+                "{model:?} level {level}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_takeback_goes_back_to_the_machine_as_it_was() {
+    let model = Model::Stratos;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = Stratos::new(model, &set, levels(model)[0]);
+    let (history, _) = game(&mut machine, false, 10);
+    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+    let mut position = back.last().expect("a position").clone();
+    let other = position
+        .legal_moves()
+        .into_iter()
+        .next_back()
+        .expect("a move");
+    position.play_unchecked(other);
+    back.push(position.clone());
+    let m = machine
+        .find(&position, &back, &NEVER)
+        .expect("a move after the takeback");
+    assert!(position.is_legal(m));
 }

@@ -424,6 +424,11 @@ impl Machine {
         self.press(Key::Enter, FINGER, stop)
     }
 
+    /// The level in the machine's memory (at `$89`, less one).
+    pub fn level(&self) -> u8 {
+        self.core.io().ram[0x89] + 1
+    }
+
     /// Types `squares`: each square's letter and digit.
     fn type_squares(&mut self, squares: &[Square], stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         for &square in squares {

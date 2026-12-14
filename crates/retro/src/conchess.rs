@@ -456,6 +456,28 @@ impl Machine {
     }
 }
 
+impl Machine {
+    /// The level the machine shows after Level (its digit's status LED, flashing for P and A,
+    /// steady for T and M), Stop pressed to close.
+    pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Level>, Halt> {
+        self.press(Key::Level, 0.5, stop)?;
+        let leds = self.look_leds(stop)?;
+        let shown = (0..6u32).find(|&col| leds.status(9, col)).map(|col| {
+            let digit = col as u8 + 1;
+            // A steady LED is on for a tenth of the time, a flashing one for half of that.
+            let steady = leds.duty.share(9, col) > 0.07;
+            match (digit, steady) {
+                (6, false) => Level::Analysis,
+                (6, true) => Level::Mate,
+                (n, false) => Level::Practice(n),
+                (n, true) => Level::Tournament(n),
+            }
+        });
+        self.press(Key::Stop, 0.5, stop)?;
+        Ok(shown)
+    }
+}
+
 /// A level: practice (P1 to P5), tournament (T1 to T5), analysis, mate search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {

@@ -369,6 +369,21 @@ impl Machine {
     }
 }
 
+impl Machine {
+    /// The level the display shows after Level (`L` and its number), Enter pressed to close.
+    pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+        const DIGITS: [u8; 9] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
+        self.press(Key::Level, FINGER, stop)?;
+        let d = self.look_leds(stop)?.digits();
+        let shown = (d[0] & 0x7f == 0x38)
+            .then(|| DIGITS.iter().position(|&p| p == d[3] & 0x7f))
+            .flatten()
+            .map(|n| n as u8);
+        self.press(Key::Enter, FINGER, stop)?;
+        Ok(shown)
+    }
+}
+
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};

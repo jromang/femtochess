@@ -65,34 +65,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-#[test]
-#[ignore]
-fn explore_game() {
-    let want = std::env::var("MODEL").unwrap_or_default();
-    let model = Model::of_set(&want).unwrap_or(Model::Turbostar432);
-    let set = set_of(model).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let stop = move || std::time::Instant::now() > deadline;
-    let mut machine = Superstar::new(model, &set, levels(model)[0]);
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let white = std::env::var("WHITE").is_ok();
-    for ply in 0..12 {
-        let m = if (position.turn() == Color::White) == white {
-            let Some(m) = machine.find(&position, &history, &stop) else {
-                eprintln!("no move at ply {ply}");
-                return;
-            };
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        eprintln!("{ply}: {}", uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-}
-
 /// Every model plays both sides, at its quickest level.
 #[test]
 fn the_machines_play_games() {
@@ -111,7 +83,7 @@ fn the_machines_play_games() {
     }
 }
 
-/// Every level of Randy's table is taken: Level shows it afterwards.
+/// Every level of Randy's table is taken: Level shows its square afterwards.
 #[test]
 fn every_level_is_taken() {
     for model in Model::ALL {
@@ -119,17 +91,40 @@ fn every_level_is_taken() {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
         };
-        let fresh = Machine::new(model, &set);
+        let mut booted = Machine::new(model, &set);
+        booted.run(10.0, &NEVER).expect("runs");
+        booted.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+        booted.run(1.0, &NEVER).expect("runs");
         for level in levels(model) {
             let square = parse_level(level).expect("a square");
-            let mut m = fresh.clone();
-            m.run(10.0, &NEVER).expect("runs");
-            m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
-            m.run(1.0, &NEVER).expect("runs");
+            let mut m = booted.clone();
             m.set_level(square, &NEVER).expect("runs");
             let shown = m.shown_level(&NEVER).expect("runs");
-            eprintln!("{model:?} level {level} → {shown:?}");
             assert_eq!(shown, Some(square), "{model:?} level {level}");
         }
     }
+}
+
+#[test]
+fn a_takeback_goes_back_to_the_machine_as_it_was() {
+    let model = Model::Turbostar432;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = Superstar::new(model, &set, levels(model)[0]);
+    let (history, _) = game(&mut machine, false, 10);
+    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+    let mut position = back.last().expect("a position").clone();
+    let other = position
+        .legal_moves()
+        .into_iter()
+        .next_back()
+        .expect("a move");
+    position.play_unchecked(other);
+    back.push(position.clone());
+    let m = machine
+        .find(&position, &back, &NEVER)
+        .expect("a move after the takeback");
+    assert!(position.is_legal(m));
 }

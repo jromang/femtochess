@@ -23,6 +23,7 @@
 //!   ROMs.
 
 pub mod arb;
+pub mod cc1;
 pub mod cexpert;
 pub mod challenger;
 pub mod chessmst;
@@ -52,6 +53,7 @@ pub mod rom;
 pub mod roma2;
 mod run68k;
 mod run80;
+pub mod sc2;
 pub mod scc;
 mod sensors;
 pub mod sexpert;

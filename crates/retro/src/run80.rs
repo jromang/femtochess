@@ -89,7 +89,12 @@ impl<B: i8080::Bus> Cpu80<B> for i8080::Cpu {
 
 /// The board around the CPU, as the run loop drives it.
 pub(crate) trait Board80 {
-    /// The cycle count the next slice starts at (for the devices that keep time).
+    /// The board's devices keep time to the instruction (a monostable the program polls):
+    /// [`Board80::set_now`] is told the cycle count before each instruction, else before each
+    /// slice.
+    const CLOCKED: bool = false;
+    /// The cycle count the next slice (or instruction) starts at, for the devices that keep
+    /// time.
     #[inline]
     fn set_now(&mut self, _now: u64) {}
     /// A look at the LEDs and displays.
@@ -267,6 +272,9 @@ impl Timebase {
                 }
             }
             while done < budget {
+                if B::CLOCKED {
+                    board.set_now(self.now + u64::from(done));
+                }
                 done += cpu.step(board);
             }
             self.now += u64::from(done);

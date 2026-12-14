@@ -17,9 +17,10 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
 | `engines/maia3/maia3-5m.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3) (CSSLab's Maia-3 5M, converted by `tools/maia3/convert.py`) |
 | `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
+| `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
 | `voices/{en,fr,de}-{m,f}.{opus,json}` | [rookstudio](https://github.com/jromang/rookstudio)'s `gui/assets/voices/` |
 
-About 108 MB in all, 84 MB of them books.
+About 148 MB in all, 84 MB of them books and 40 MB the opening tree.
 
 ## Use it
 

@@ -70,6 +70,21 @@ The game screen and the PGN name the opening (ECO code and name), from the CC0 l
 lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
 card as `books/openings.tsv`.
 
+In analysis, the moves players of your rating band played most from the position, and their
+share, come from the card's opening tree, `books/tree/lichess.otree` (else from Lichess's
+explorer when signed in). `femtochess-otree` builds it from PGN games, such as a monthly file of
+the Lichess database (database.lichess.org, CC0): rapid and classical games by default, their
+first 24 plies, the moves played 10 times or more, each with its wins, draws and losses by rating
+band and its players' mean rating.
+
+    zstdcat lichess_db_standard_rated_2026-11.pgn.zst |
+        cargo run --release -p femtochess-sim --bin femtochess-otree -- -
+
+The tool reads about 120,000 games a second and holds about 20 million moves while it counts
+(`--max-entries`, 3 to 5 GB): past that, the rarest are dropped and the tool says how short their
+counts may be. `--plies`, `--min-games`, `--speeds blitz,rapid,classical`, `--out FILE` or
+`--sd DIR` change the rest.
+
 Sounds are synthesised in code (`crates/audio`).
 
 The moves are said aloud by the voices of [rookstudio](https://github.com/jromang/fastchess-gui)

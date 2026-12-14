@@ -1,0 +1,15 @@
+[package]
+name = "femtochess-otree"
+description = "The opening tree: what players of each rating band played from each position, read from the card"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-engines.workspace = true
+shakmaty.workspace = true
+
+[lints]
+workspace = true

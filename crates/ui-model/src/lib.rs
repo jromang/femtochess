@@ -266,7 +266,16 @@ pub struct Ui {
     lichess_help: Option<(u64, femtochess_lichess::analysis::Help)>,
     /// The signed-in account's ratings, by pool.
     lichess_ratings: femtochess_lichess::Ratings,
+    /// The card's opening tree, and what it holds.
+    tree: Option<(SharedTree, femtochess_otree::Header)>,
+    /// What the tree knows of the position analysed, with the analysis' id.
+    tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
 }
+
+/// The card's opening tree, read a position at a time.
+pub type SharedTree = std::sync::Arc<
+    std::sync::Mutex<femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>>,
+>;
 
 /// The player's rating: as they set it, from their Lichess account, else Maia's level.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -335,6 +344,8 @@ impl Ui {
             show_analysis: false,
             lichess_help: None,
             lichess_ratings: Default::default(),
+            tree: None,
+            tree_moves: None,
         }
     }
 
@@ -537,19 +548,44 @@ impl Ui {
         self.lichess_ratings = ratings;
     }
 
-    /// What to ask Lichess about the position Gaia now analyses (never online: the session
-    /// analyses nothing there).
-    pub fn lichess_ask(&self, session: &Session, id: u64) -> Option<OnlineRequest> {
-        (id != 0 && id == session.analysis_id() && session.watching()).then(|| {
-            OnlineRequest::Analyse {
-                id,
-                ask: analysis::ask(
-                    session.game().current(),
-                    self.signed_in(),
-                    self.player_rating().elo,
-                ),
-            }
-        })
+    /// The card's opening tree, for the analysis.
+    pub fn set_tree(
+        &mut self,
+        tree: femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>,
+    ) {
+        let header = tree.header().clone();
+        self.tree = Some((std::sync::Arc::new(std::sync::Mutex::new(tree)), header));
+    }
+
+    /// Gaia analyses a new position (`id`): what the card's opening tree knows of it, and what
+    /// to ask Lichess (never online: the session asks no analysis there). Lichess's explorer is
+    /// not asked about a position the tree knows.
+    pub fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
+        if id == 0 || id != session.analysis_id() || !session.watching() {
+            return None;
+        }
+        let position = session.game().current();
+        let known = self
+            .tree
+            .as_ref()
+            .and_then(|(tree, _)| tree.lock().ok()?.moves(position).ok())
+            .unwrap_or_default();
+        let mut ask = analysis::ask(position, self.signed_in(), self.player_rating().elo);
+        if !known.is_empty() {
+            ask.explorer = None;
+        }
+        self.tree_moves = Some((id, known));
+        Some(OnlineRequest::Analyse { id, ask })
+    }
+
+    /// What the opening tree knows of the position on the board, with what the tree holds.
+    fn current_tree(
+        &self,
+        session: &Session,
+    ) -> Option<(&[femtochess_otree::TreeMove], &femtochess_otree::Header)> {
+        let (id, moves) = self.tree_moves.as_ref()?;
+        let (_, header) = self.tree.as_ref()?;
+        (*id == session.analysis_id() && !moves.is_empty()).then_some((moves.as_slice(), header))
     }
 
     /// Lichess's help to the analysis `id`: kept while it is the session's.
@@ -1425,8 +1461,12 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         } else {
             online_tables.as_ref().or(gaia)
         };
-        let lichess =
-            help.and_then(|h| analysis::lichess_section(position, h, ui.player_rating().elo));
+        // What players do here: the card's opening tree, else Lichess's explorer or cloud.
+        let rating = ui.player_rating().elo;
+        let lichess = ui
+            .current_tree(session)
+            .and_then(|(moves, header)| analysis::tree_section(position, moves, header, rating))
+            .or_else(|| help.and_then(|h| analysis::lichess_section(position, h, rating)));
         return View::Analysis(analysis::analysis_view(position, shown, lichess, actions));
     }
     let online = ui.online_game(session);

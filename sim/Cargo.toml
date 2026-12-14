@@ -21,11 +21,14 @@ femtochess-tablebase.workspace = true
 femtochess-lichess.workspace = true
 femtochess-maia3.workspace = true
 femtochess-nn.workspace = true
+femtochess-otree.workspace = true
 femtochess-platform.workspace = true
 femtochess-retro.workspace = true
 femtochess-ui-model.workspace = true
 femtochess-wifi.workspace = true
 futures.workspace = true
+# Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.
+pgn-reader = "0.29"
 serialport.workspace = true
 slint.workspace = true
 tokio.workspace = true
@@ -51,6 +54,10 @@ path = "src/bin/sounds.rs"
 [[bin]]
 name = "femtochess-roms"
 path = "src/bin/roms.rs"
+
+[[bin]]
+name = "femtochess-otree"
+path = "src/bin/otree.rs"
 
 [build-dependencies]
 slint-build.workspace = true

@@ -21,6 +21,7 @@ pub mod cp2000;
 pub mod cpu;
 pub mod delta1;
 pub mod dominator;
+pub mod exechess;
 mod fairchild;
 pub mod fidelity;
 pub mod follow;

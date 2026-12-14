@@ -39,6 +39,11 @@ pub(crate) trait PressureBoard {
     fn between_looks(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
     }
+    /// The machine follows a castling's rook and a pawn taken en passant on its board: their
+    /// squares are pressed too.
+    fn follows_extra_pieces(&self) -> bool {
+        true
+    }
 }
 
 /// Lets the machine run until its LEDs show the same square, one `wanted` accepts, for a few
@@ -78,6 +83,9 @@ fn finish<M: PressureBoard>(
     m: Move,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Halt> {
+    if !machine.follows_extra_pieces() {
+        return Ok(());
+    }
     match m {
         Move::Castle { king, rook } => {
             let side = CastlingSide::from_queen_side(rook < king);

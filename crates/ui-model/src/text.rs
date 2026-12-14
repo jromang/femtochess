@@ -38,6 +38,18 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "MicroChess 1976",
             "Peter Jennings's KIM-1 program, the first sold for a home computer",
         ),
+        "sargon25" => (
+            "Sargon 2.5 1980",
+            "Dan and Kathe Spracklen's Sargon on AVE's Auto Response Board, from your ROM",
+        ),
+        "sargon35" => (
+            "Sargon 3.5 1983",
+            "The Spracklens' Sargon 3.5, a module for the Auto Response Board, from your ROM",
+        ),
+        "arbv2" => (
+            "Sargon 4.0",
+            "The Spracklens' Sargon 4.0 on Steve Braid's ARB V2 (2012), from your ROM",
+        ),
         "rebel5" => (
             "Rebel 5.0 1986",
             "Ed Schröder's program for the Mephisto modular board, from your ROM",
@@ -50,13 +62,41 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "MM V 1990",
             "Ed Schröder's program for the Mephisto modular board, from your ROM",
         ),
+        "ssensor4" => (
+            "Super Sensor IV 1981",
+            "David Kittinger's first program for Novag's pressure board, from your ROM",
+        ),
+        "const" => (
+            "Constellation 1983",
+            "David Kittinger's new program for Novag's pressure board, from your ROM",
+        ),
+        "const36" => (
+            "Constellation 3.6 1984",
+            "The Constellation's program improved, on a 3.6 MHz 65C02, from your ROM",
+        ),
+        "constq" => (
+            "Constellation Quattro 1986",
+            "The last Constellation, on a 4 MHz 65C02, from your ROM",
+        ),
         "supercon" => (
             "Super Constellation 1984",
             "David Kittinger's tactical program for Novag's pressure board, from your ROM",
         ),
+        "fexcela" => (
+            "Excellence 1985",
+            "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
+        ),
+        "fexcel" => (
+            "Excellence 1987",
+            "The Excellence's later program, the Voice Excellence's too, from your ROM",
+        ),
         "fexcelp" => (
             "Par Excellence 1986",
             "Dan and Kathe Spracklen's program for Fidelity's pressure board, from your ROM",
+        ),
+        "glasgow" => (
+            "Glasgow 1984",
+            "Thomas Nitsche and Elmar Henne's world microcomputer champion of 1984, a 68000 Mephisto, from your ROM",
         ),
         "amsterd" => (
             "Amsterdam 1985",
@@ -69,6 +109,14 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
         "roma16" => (
             "Roma 1987",
             "Richard Lang's world microcomputer champion of 1987, a 68000 Mephisto, from your ROM",
+        ),
+        "dallas32" => (
+            "Dallas 68020 1986",
+            "Richard Lang's Dallas on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
+        ),
+        "roma32" => (
+            "Roma 68020 1987",
+            "Richard Lang's Roma on a 68020 at 14 MHz, a 32-bit Mephisto, from your ROM",
         ),
         _ => (
             "Turochamp 1948",

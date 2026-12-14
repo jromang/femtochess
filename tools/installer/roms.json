@@ -118,6 +118,186 @@
       "crc32": "0359f13d",
       "sha1": "833cef8302ad8d283d3f95b1d325353c7e3b8614",
       "sha256": "b29979058d09dc765563292bb7eed5507438791707a9568e2764dbc17810f0d7"
+    },
+    {
+      "set": "ssensor4",
+      "name": "Super Sensor IV 1981",
+      "file": "5611_1i_orange.u4",
+      "size": 8192,
+      "crc32": "f4ee99d1",
+      "sha1": "f44144a26b92c51f4350da85858470e6c3b66fc1",
+      "sha256": "8c4fe99ddf13af30cc2627bba0c360f22c46735610a82ebda7b401e212298534"
+    },
+    {
+      "set": "const",
+      "name": "Constellation 1983",
+      "file": "8315_white",
+      "size": 8192,
+      "crc32": "76e6c97b",
+      "sha1": "55645e08f9f1258366c29a4ea2033bb86d860227",
+      "sha256": "197b95f7cd3365eec09d6db9bbbc32d42b061c3296a084865c436bd252c5ae9f"
+    },
+    {
+      "set": "const",
+      "name": "Constellation 1983",
+      "file": "8314_orange",
+      "size": 8192,
+      "crc32": "89395a86",
+      "sha1": "4807f196fec70abdaabff5bfc479a64d5cf2b0ad",
+      "sha256": "c8c50bb5ae0db092f26cd7196f594f1e89d11cf934dd2fef8993bfc231762af0"
+    },
+    {
+      "set": "const36",
+      "name": "Constellation 3.6 1984",
+      "file": "novag-831a_6133-8316.u2",
+      "size": 16384,
+      "crc32": "7da760f3",
+      "sha1": "6172e0fa03377e911141a86747849bf25f20613f",
+      "sha256": "f4ebb4af7d8f21cedf47b80bb757b08b48378cb2543b4b294a226173d4b57758"
+    },
+    {
+      "set": "constq",
+      "name": "Constellation Quattro 1986",
+      "file": "novag_854-501.u2",
+      "size": 16384,
+      "crc32": "b083d5c4",
+      "sha1": "ecac8a599bd8ea8dd549c742ec45b94fb8b11af4",
+      "sha256": "fb8ab4e21c1aa66ba73fee2a04ba0aaf6cd0258b849dbcfa9d4ff415b69938cd"
+    },
+    {
+      "set": "hg440",
+      "name": "HG 440 opening library 1987",
+      "file": "hg440.rom",
+      "size": 16384,
+      "crc32": "81ffcdfd",
+      "sha1": "b0f7bcc11d1e821daf92cde31e3446c8be0bbe19",
+      "sha256": "457e54af77f73c718f1ed973add300828745cdc0d4e1c86a0be728020931f9d3"
+    },
+    {
+      "set": "fexcela",
+      "name": "Excellence 1985",
+      "file": "101-1072b01.ic5",
+      "size": 16384,
+      "crc32": "fd2f6064",
+      "sha1": "f84bb98bdb9565a04891eb6820597d7aecc90c21",
+      "sha256": "06c643befa7ed652e75a99b29f2cbf493c3ecd3d61c7a98038e10fd75d250425"
+    },
+    {
+      "set": "fexcel",
+      "name": "Excellence 1987",
+      "file": "101-1080a01.ic5",
+      "size": 32768,
+      "crc32": "846f8e40",
+      "sha1": "4e1d5b08d5ff3422192b54fa82cb3f505a69a971",
+      "sha256": "040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_3_1u.410",
+      "size": 16384,
+      "crc32": "bc8053ba",
+      "sha1": "57ea2d5652bfdd77b17d52ab1914de974bd6be12",
+      "sha256": "f9522b7fa2f57485606aa76ae2e82026ed86ae26c325f05b4529f42157e021f3"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_1_1l.410",
+      "size": 16384,
+      "crc32": "d5263c39",
+      "sha1": "1bef1cf3fd96221eb19faecb6ec921e26ac10ac4",
+      "sha256": "e21f55d0879d031c44e8f141806bcf3ba80b2c8073d15091763a9195e95b82de"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_4_2u.410",
+      "size": 16384,
+      "crc32": "8dba504a",
+      "sha1": "6bfab03af835cdb6c98773164d32c76520937efe",
+      "sha256": "f1ea9d8ee23b5cc1963b97eb71635ca1aa44b206863bb195b12360b221564f79"
+    },
+    {
+      "set": "glasgow",
+      "name": "Glasgow 1984",
+      "file": "me3_2_2l.410",
+      "size": 16384,
+      "crc32": "b3f27827",
+      "sha1": "864ba897d24024592d08c4ae090aa70a2cc5f213",
+      "sha256": "3de7efcefb80e0b43f6ed6e7baa060ecf8b2eb7751a7c321f8a721a9a289bf06"
+    },
+    {
+      "set": "dallas32",
+      "name": "Dallas 68020 1986",
+      "file": "dallas_68020",
+      "size": 65536,
+      "crc32": "00ab8e11",
+      "sha1": "5e0a2f5e6b5a65d4997d6a999f23f9c30460f2e3",
+      "sha256": "71c2a9a628ae718420ce88118204bf3e2ee3f308b67cfcf185807507927a8dc6"
+    },
+    {
+      "set": "roma32",
+      "name": "Roma 68020 1987",
+      "file": "roma32.bin",
+      "size": 65536,
+      "crc32": "587d03bf",
+      "sha1": "504e9ff958084700076d633f9c306fc7baf64ffd",
+      "sha256": "fa76d270424479ba3d6f3797c1e77142e806497557d411b94bee323c9d004079"
+    },
+    {
+      "set": "sargon25",
+      "name": "Sargon 2.5 1980",
+      "file": "4000-4800_ea_8332a161-1",
+      "size": 4096,
+      "crc32": "00460848",
+      "sha1": "ac4fe2232028bd42506a24457882296e7d3a8f54",
+      "sha256": "a8cdca9a948f626e39a214a67bd6c34fe14ef037fc342937442e60de04ed1872"
+    },
+    {
+      "set": "sargon25",
+      "name": "Sargon 2.5 1980",
+      "file": "5000-5800_ea_8332a160-1",
+      "size": 4096,
+      "crc32": "aac1dff2",
+      "sha1": "9a7fc6dc98e53120e511d266304ad07f248f415a",
+      "sha256": "b997a0c559d8d7d06dab1d0f859561ae6edfcc8e3f0006b56a98eda2d6dacfe1"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "1.bin",
+      "size": 4096,
+      "crc32": "45013729",
+      "sha1": "4318e3a6ff16bd7f57e685e36bdd8a5985d5f770",
+      "sha256": "e54a21caa5fd3e241e2da2271e9239065c075a9a92a4fdb3c55131aa317716a4"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "2.bin",
+      "size": 4096,
+      "crc32": "7cbe3f6f",
+      "sha1": "14e00a766d22688fe0a8d546e5ffdb55a9b2b687",
+      "sha256": "d3d360985f5b306e858f0ce63295ccbe34f221269fde6f4580a2289be691b137"
+    },
+    {
+      "set": "sargon35",
+      "name": "Sargon 3.5 1983",
+      "file": "3.bin",
+      "size": 4096,
+      "crc32": "7e5b01eb",
+      "sha1": "13327fb6d77187170571be67a4f633c5996c5280",
+      "sha256": "19f7b9eff09e109f6e0bd0c02190422e330d34239cc2efc9bae41c97726fe10e"
+    },
+    {
+      "set": "arbv2",
+      "name": "Sargon 4.0",
+      "file": "sargon_4.0",
+      "size": 65536,
+      "crc32": "c519c9e8",
+      "sha1": "d7597d50c0f4f9aa6d990c8d3b485e39cb44ff06",
+      "sha256": "23eb78060c4a18ed617dbc10ddc7aec57dc2e07b39edcbabb99f9ca126191d42"
     }
   ]
 }

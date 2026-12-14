@@ -6,6 +6,7 @@
 //! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
 //!   user's ROMs.
 
+pub mod arb;
 pub mod fidelity;
 pub mod follow;
 pub mod mephisto;

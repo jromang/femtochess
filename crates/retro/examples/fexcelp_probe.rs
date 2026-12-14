@@ -23,7 +23,7 @@ fn show(leds: &Leds) -> String {
 fn main() {
     let rom = std::fs::read(std::env::args().nth(1).expect("the ROM")).expect("the ROM");
     let never = || false;
-    let mut m = Machine::new(&rom);
+    let mut m = Machine::new(femtochess_retro::fidelity::Model::ParExcellence, &rom);
     m.run(1.0, &never).expect("runs");
     println!("on:        {}", show(&m.leds()));
     for i in 1..=13 {

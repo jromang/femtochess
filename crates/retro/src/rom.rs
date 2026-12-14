@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub const KNOWN: [KnownRom; 19] = [
+pub const KNOWN: [KnownRom; 21] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -195,6 +195,22 @@ pub const KNOWN: [KnownRom; 19] = [
         size: 16384,
         crc32: 0x81ff_cdfd,
         sha256: hex32("457e54af77f73c718f1ed973add300828745cdc0d4e1c86a0be728020931f9d3"),
+    },
+    KnownRom {
+        set: "fexcela",
+        name: "Excellence 1985",
+        file: "101-1072b01.ic5",
+        size: 16384,
+        crc32: 0xfd2f_6064,
+        sha256: hex32("06c643befa7ed652e75a99b29f2cbf493c3ecd3d61c7a98038e10fd75d250425"),
+    },
+    KnownRom {
+        set: "fexcel",
+        name: "Excellence 1987",
+        file: "101-1080a01.ic5",
+        size: 32768,
+        crc32: 0x846f_8e40,
+        sha256: hex32("040ac73b23991777094372f7cd328884ae801fd3e4a5ffdfcf3bdb59fcdc335b"),
     },
 ];
 

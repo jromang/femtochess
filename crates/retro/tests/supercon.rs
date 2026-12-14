@@ -1,7 +1,7 @@
 //! The Novag machines with the user's ROMs: `$FEMTOCHESS_ROMS`, else the simulator's card
 //! (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so and pass.
 
-use femtochess_retro::novag::{Model, Novag};
+use femtochess_retro::novag::{Key, Machine, Model, Novag};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
@@ -114,6 +114,54 @@ fn every_model_plays() {
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
+}
+
+/// Every level of the Constellation 3.6 (1986)'s table (Randy's for PicoChess,
+/// RandyR99/mame_for_picochess, GPL-3.0: 5 s a move to 40 moves in 2 hours) is taken: Set Level
+/// then lights as many rank LEDs.
+#[test]
+fn every_level_of_the_constellation_36a_is_taken() {
+    let model = Model::Constellation36a;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let fresh = Machine::new(model, &set);
+    for level in 1..=7u8 {
+        let mut m = fresh.clone();
+        m.run(1.0, &NEVER).expect("runs");
+        m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+        m.run(1.0, &NEVER).expect("runs");
+        m.set_level(level, &NEVER).expect("runs");
+        m.run(1.0, &NEVER).expect("runs");
+        m.press(Key::SetLevel, 0.5, &NEVER).expect("runs");
+        m.leds();
+        m.run(0.5, &NEVER).expect("runs");
+        assert_eq!(m.leds().ranks().len(), usize::from(level), "level {level}");
+    }
+}
+
+/// The machine's speed: machine seconds per host second, thinking at 5 s a move.
+#[test]
+fn the_constellation_36as_speed() {
+    let model = Model::Constellation36a;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = Machine::new(model, &set);
+    let start = std::time::Instant::now();
+    machine.run(1.0, &NEVER).expect("runs");
+    machine.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+    machine.set_level(1, &NEVER).expect("runs");
+    machine.press(Key::Go, 1.0, &NEVER).expect("runs");
+    machine.run(60.0, &NEVER).expect("runs");
+    let host = start.elapsed().as_secs_f64();
+    eprintln!(
+        "{model:?}: {:.0} machine seconds in {host:.2} s: {:.1}× real time",
+        machine.seconds(),
+        machine.seconds() / host
+    );
 }
 
 /// Super Sensor IV moves a castling's rook by itself: only the king's squares are pressed,

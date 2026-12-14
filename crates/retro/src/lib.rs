@@ -21,6 +21,10 @@
 //!   the Sphinx Chess Professor (1989) and the Yeno 416 XL (1989), from the user's ROMs.
 //! - [`senterprise`]: Kaare Danielsen's Super Enterprise (1986), from the user's ROMs.
 //! - [`y301xl`]: Yeno's 301 XL (1988), from the user's ROM.
+//! - [`primo`]: Kittinger's Primo (1987), Supremo (1988), Beluga and Super Nova (1990), from the
+//!   user's ROMs.
+//! - [`vip`]: Kittinger's VIP (1987) and Super VIP (1989), keypad machines, from the user's
+//!   ROMs.
 
 pub mod arb;
 pub mod cexpert;
@@ -37,6 +41,7 @@ pub mod mephisto68k;
 pub mod microchess;
 pub mod novag;
 mod pressure;
+pub mod primo;
 mod r65c02;
 pub mod rom;
 mod sensors;
@@ -44,5 +49,6 @@ pub mod senterprise;
 pub mod sexpert;
 pub mod turbo16k;
 pub mod turochamp;
+pub mod vip;
 pub mod y301xl;
 pub mod yeno;

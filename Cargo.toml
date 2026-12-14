@@ -24,9 +24,11 @@ femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"
+shakmaty-syzygy = "0.28"
 serialport = { version = "4.10", default-features = false }
 cpal = "0.18"
 toml = "1"

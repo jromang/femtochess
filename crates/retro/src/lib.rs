@@ -34,5 +34,6 @@ mod r65c02;
 pub mod rom;
 mod sensors;
 pub mod sexpert;
+pub mod tryom;
 pub mod turochamp;
 pub mod yeno;

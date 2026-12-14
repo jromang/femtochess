@@ -3,8 +3,8 @@
 //!
 //! - [`turochamp`]: Turing and Champernowne's paper machine (1948), ported from PyTuroChamp.
 //! - [`microchess`]: Peter Jennings's MicroChess for the KIM-1 (1976), its 6502 binary emulated.
-//! - [`mephisto`]: the Mephisto modular machines on a 65C02 (Rebel 5.0, MM IV, MM V), from the
-//!   user's ROMs.
+//! - [`mephisto`]: the Mephisto modular machines on a 65C02 (B&P, MM II, Rebel 5.0, MM IV,
+//!   MM V), from the user's ROMs.
 //! - [`polgar`]: the Mephisto machines with a two-line LCD (Polgar, Academy, Milano, Nigel
 //!   Short), from the user's ROMs.
 //! - [`mondial`]: the Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial,

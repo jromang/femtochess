@@ -1,6 +1,6 @@
-//! Hegener + Glaser's Mephisto machines with the two-line LCD: Ed Schröder's Polgar (1989–90,
-//! also at 10 MHz), Milano (1991) and Nigel Short (1993), and Frans Morsch's Academy (1989, and
-//! the Polgar program on its board, the T+T prototype). The hardware follows MAME's drivers
+//! Hegener + Glaser's Mephisto machines with the two-line LCD, Ed Schröder's programs: Polgar
+//! (1989–90, also at 10 MHz), Academy (1989, and the Polgar program on its board, the T+T
+//! prototype), Milano (1991) and Nigel Short (1993). The hardware follows MAME's drivers
 //! (`src/mame/hegenerglaser/polgar.cpp`, `academy.cpp`, `milano.cpp`, `mboard.cpp`,
 //! `mdisplay2.cpp`; BSD-3-Clause, copyright Sandro Ronco, hap, thanks to Berger):
 //!

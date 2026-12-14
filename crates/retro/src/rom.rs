@@ -902,7 +902,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cc2150",
-        name: "2150 1988",
+        name: "Chess Champion 2150 1988",
         file: "yo1g_418_u3.u3",
         size: 65536,
         crc32: 0x612d_ac24,
@@ -1238,7 +1238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesster",
-        name: "Chesster Challenger (v1.3) 1990",
+        name: "Chesster 1.3 1990",
         file: "ch_1.3.ic9",
         size: 32768,
         crc32: 0x8b42_d1ad,
@@ -1246,7 +1246,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesster",
-        name: "Chesster Challenger (v1.3) 1990",
+        name: "Chesster 1.3 1990",
         file: "101-1091b02.ic10",
         size: 131072,
         crc32: 0xfa37_0e88,
@@ -1254,7 +1254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesstera",
-        name: "Chesster Challenger 1990",
+        name: "Chesster 1990",
         file: "chesster.ic9",
         size: 32768,
         crc32: 0x29f9_a698,
@@ -1262,7 +1262,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesstera",
-        name: "Chesster Challenger 1990",
+        name: "Chesster 1990",
         file: "101-1091a02.ic10",
         size: 131072,
         crc32: 0x2b4d_243c,
@@ -1342,7 +1342,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cncchess2",
-        name: "Computer Chess (Conic, model 7012) 1980",
+        name: "Computer Chess (Conic) 1980",
         file: "c11485.u2",
         size: 4096,
         crc32: 0xb179_d536,
@@ -1366,7 +1366,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.a",
         size: 4096,
         crc32: 0xfddd_155b,
@@ -1374,7 +1374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.b",
         size: 4096,
         crc32: 0x81cf_6b20,
@@ -1382,7 +1382,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.c",
         size: 4096,
         crc32: 0x151e_ca1a,
@@ -1390,7 +1390,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.d",
         size: 4096,
         crc32: 0xed5d_afeb,
@@ -1398,7 +1398,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.e",
         size: 4096,
         crc32: 0xf07b_f0e2,
@@ -1406,7 +1406,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conc",
-        name: "Conchess (standard, set 1) 1982",
+        name: "Conchess 1982",
         file: "ccp2.f",
         size: 4096,
         crc32: 0x7a04_b000,
@@ -1414,7 +1414,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87011_ccp2ab.b3",
         size: 8192,
         crc32: 0x915e_414c,
@@ -1422,7 +1422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87010_ccp2cd.b2",
         size: 8192,
         crc32: 0x088c_8737,
@@ -1430,7 +1430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "conca",
-        name: "Conchess (standard, set 2) 1982",
+        name: "Conchess (2) 1982",
         file: "c87009_ccp2ef.b1",
         size: 8192,
         crc32: 0xe1c6_48e2,
@@ -1438,7 +1438,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams",
-        name: "Conchess Plymate Amsterdam 1985",
+        name: "Plymate Amsterdam 1985",
         file: "8b_4.0_133",
         size: 16384,
         crc32: 0xe021_e3d8,
@@ -1446,7 +1446,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams",
-        name: "Conchess Plymate Amsterdam 1985",
+        name: "Plymate Amsterdam 1985",
         file: "cf_4.0_134",
         size: 16384,
         crc32: 0xfc82_7c7f,
@@ -1454,7 +1454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concams5",
-        name: "Conchess Plymate Amsterdam 5.5MHz 1985",
+        name: "Plymate Amsterdam 5.5 MHz 1985",
         file: "s5.a1",
         size: 32768,
         crc32: 0x9a9d_1ec1,
@@ -1462,7 +1462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concgla",
-        name: "Conchess Princhess Glasgow 1984",
+        name: "Princhess Glasgow 1984",
         file: "9128c-0133",
         size: 16384,
         crc32: 0xa6ac_88eb,
@@ -1470,7 +1470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concgla",
-        name: "Conchess Princhess Glasgow 1984",
+        name: "Princhess Glasgow 1984",
         file: "9128c-0134",
         size: 16384,
         crc32: 0xb694_a275,
@@ -1478,7 +1478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concglap",
-        name: "Conchess Plymate Glasgow Plus (set 1) 1984",
+        name: "Plymate Glasgow Plus 1984",
         file: "ccplus",
         size: 32768,
         crc32: 0xc62e_522b,
@@ -1486,7 +1486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concglapa",
-        name: "Conchess Plymate Glasgow Plus (set 2) 1984",
+        name: "Plymate Glasgow Plus (2) 1984",
         file: "ccplus",
         size: 32768,
         crc32: 0x0bf4_d2d0,
@@ -1494,7 +1494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "concvicp",
-        name: "Conchess Plymate Victoria (prototype) 1990",
+        name: "Plymate Victoria 1990",
         file: "cc8-f.a2",
         size: 32768,
         crc32: 0x5b0a_1d09,
@@ -1526,7 +1526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "corona",
-        name: "Corona (ver. D+) 1990",
+        name: "Corona II 1990",
         file: "w2_708g_u2.u2",
         size: 32768,
         crc32: 0x5256_8bb4,
@@ -1534,7 +1534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "corona",
-        name: "Corona (ver. D+) 1990",
+        name: "Corona II 1990",
         file: "bw2_708a_u3.u3",
         size: 32768,
         crc32: 0x3284_8f73,
@@ -1542,7 +1542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronaa",
-        name: "Corona (ver. C, set 1) 1988",
+        name: "Corona 1988",
         file: "w2_a14c_u2.u2",
         size: 32768,
         crc32: 0xbe82_e199,
@@ -1550,7 +1550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronaa",
-        name: "Corona (ver. C, set 1) 1988",
+        name: "Corona 1988",
         file: "bw2_a14_u3.u3",
         size: 32768,
         crc32: 0xabe8_7285,
@@ -1558,7 +1558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronab",
-        name: "Corona (ver. C, set 2) 1988",
+        name: "Corona (2) 1988",
         file: "w2_a14_u2.u2",
         size: 32768,
         crc32: 0x92a4_4b92,
@@ -1566,7 +1566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "coronab",
-        name: "Corona (ver. C, set 2) 1988",
+        name: "Corona (2) 1988",
         file: "bw2_a14_u3.u3",
         size: 32768,
         crc32: 0xabe8_7285,
@@ -1598,7 +1598,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "csc",
-        name: "Champion Sensory Chess Challenger 1981",
+        name: "Champion Sensory Challenger 1981",
         file: "101-64019",
         size: 8192,
         crc32: 0x08a3_577c,
@@ -1606,7 +1606,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "csc",
-        name: "Champion Sensory Chess Challenger 1981",
+        name: "Champion Sensory Challenger 1981",
         file: "101-1025a03",
         size: 8192,
         crc32: 0x6398_2c07,
@@ -1614,7 +1614,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "csc",
-        name: "Champion Sensory Chess Challenger 1981",
+        name: "Champion Sensory Challenger 1981",
         file: "101-1025a02",
         size: 8192,
         crc32: 0x9e6e_7c69,
@@ -1622,7 +1622,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "csc",
-        name: "Champion Sensory Chess Challenger 1981",
+        name: "Champion Sensory Challenger 1981",
         file: "101-1025a01",
         size: 8192,
         crc32: 0x57f0_68c3,
@@ -1630,7 +1630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "csc",
-        name: "Champion Sensory Chess Challenger 1981",
+        name: "Champion Sensory Challenger 1981",
         file: "74s474",
         size: 512,
         crc32: 0x4511_ba31,
@@ -1694,7 +1694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "03",
         size: 8192,
         crc32: 0x22e4_3531,
@@ -1702,7 +1702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "02",
         size: 8192,
         crc32: 0xe593_f114,
@@ -1710,7 +1710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "06",
         size: 2048,
         crc32: 0x5d41_b1e5,
@@ -1718,7 +1718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "07",
         size: 2048,
         crc32: 0x9078_d40a,
@@ -1726,7 +1726,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "08",
         size: 2048,
         crc32: 0xc947_2cc1,
@@ -1734,7 +1734,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "09",
         size: 2048,
         crc32: 0x255c_94a0,
@@ -1742,7 +1742,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "04",
         size: 4096,
         crc32: 0x0988_73bd,
@@ -1750,7 +1750,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cscet",
-        name: "cscet",
+        name: "Elite Champion Travemünde 1981",
         file: "05",
         size: 4096,
         crc32: 0x1a51_6bfe,
@@ -1774,7 +1774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1782,7 +1782,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "d_c18.u2",
         size: 32768,
         crc32: 0x7a95_7540,
@@ -1790,7 +1790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1798,7 +1798,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1806,7 +1806,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "d_a09.u2",
         size: 32768,
         crc32: 0xbcd2_7647,
@@ -1814,7 +1814,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1822,7 +1822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1830,7 +1830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "d_924.u2",
         size: 32768,
         crc32: 0xe182_dbdd,
@@ -1838,7 +1838,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1846,7 +1846,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "d_evn_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1854,7 +1854,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "d_odd_904.u2",
         size: 32768,
         crc32: 0xd46f_cc7a,
@@ -1862,7 +1862,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "ds_bk.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1910,7 +1910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100d",
-        name: "Designer 2100 Display (set 1) 1988",
+        name: "Designer 2100 Display 1988",
         file: "i9_orange.ic9",
         size: 32768,
         crc32: 0x83fe_c02a,
@@ -1918,7 +1918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100d",
-        name: "Designer 2100 Display (set 1) 1988",
+        name: "Designer 2100 Display 1988",
         file: "bk_3_white.ic10",
         size: 32768,
         crc32: 0x3857_cc35,
@@ -1926,7 +1926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100da",
-        name: "Designer 2100 Display (set 2) 1988",
+        name: "Designer 2100 Display (2) 1988",
         file: "i9_orange.ic9",
         size: 32768,
         crc32: 0x83fe_c02a,
@@ -1934,7 +1934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100da",
-        name: "Designer 2100 Display (set 2) 1988",
+        name: "Designer 2100 Display (2) 1988",
         file: "bk_white.ic10",
         size: 32768,
         crc32: 0x10de_bf37,
@@ -1942,7 +1942,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265",
-        name: "Designer Mach III Master 2265 (set 1) 1989",
+        name: "Designer Mach III 1989",
         file: "13_e3_red.ic11",
         size: 32768,
         crc32: 0xfc35_2636,
@@ -1950,7 +1950,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265",
-        name: "Designer Mach III Master 2265 (set 1) 1989",
+        name: "Designer Mach III 1989",
         file: "13_o3_blue.ic10",
         size: 32768,
         crc32: 0xf335_a2d5,
@@ -1958,7 +1958,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265a",
-        name: "Designer Mach III Master 2265 (set 2) 1989",
+        name: "Designer Mach III (2) 1989",
         file: "13_e_red.ic11",
         size: 32768,
         crc32: 0x15a3_5628,
@@ -1966,7 +1966,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265a",
-        name: "Designer Mach III Master 2265 (set 2) 1989",
+        name: "Designer Mach III (2) 1989",
         file: "13_o_blue.ic10",
         size: 32768,
         crc32: 0x81ce_7ab2,
@@ -1974,7 +1974,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2325",
-        name: "Designer Mach IV 68020 Master 2325 1991",
+        name: "Designer Mach IV 1991",
         file: "61_29_white.ic10",
         size: 65536,
         crc32: 0xf741_57e1,
@@ -1982,7 +1982,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag",
-        name: "Elite Avant Garde (model 6081) 1986",
+        name: "Elite Avant Garde 1986",
         file: "eg_orange.ic9",
         size: 8192,
         crc32: 0xdf9e_7e74,
@@ -1990,7 +1990,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag",
-        name: "Elite Avant Garde (model 6081) 1986",
+        name: "Elite Avant Garde 1986",
         file: "eg_black.ic5",
         size: 8192,
         crc32: 0xa5f6_f295,
@@ -1998,7 +1998,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag",
-        name: "Elite Avant Garde (model 6081) 1986",
+        name: "Elite Avant Garde 1986",
         file: "eg_green.ic4",
         size: 8192,
         crc32: 0x1dc6_508a,
@@ -2006,7 +2006,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag2100",
-        name: "Elite Avant Garde 2100 (set 1) 1986",
+        name: "Elite Avant Garde 2100 1986",
         file: "2100_c_black.ic5",
         size: 8192,
         crc32: 0x454e_b839,
@@ -2014,7 +2014,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag2100",
-        name: "Elite Avant Garde 2100 (set 1) 1986",
+        name: "Elite Avant Garde 2100 1986",
         file: "2100_c_green.ic4",
         size: 8192,
         crc32: 0xf1f7_6a63,
@@ -2022,7 +2022,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feag2100",
-        name: "Elite Avant Garde 2100 (set 1) 1986",
+        name: "Elite Avant Garde 2100 1986",
         file: "2100_c_orange.ic9",
         size: 32768,
         crc32: 0xfeef_f71c,
@@ -2054,7 +2054,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagpriv",
-        name: "Elite Private Line (EAG 6081 conversion) 1986",
+        name: "Elite Private Line 1986",
         file: "e86_2_umbau",
         size: 32768,
         crc32: 0x511c_2203,
@@ -2062,7 +2062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "16",
         size: 32768,
         crc32: 0x8375_d61f,
@@ -2070,7 +2070,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "17",
         size: 32768,
         crc32: 0xbfd1_4916,
@@ -2078,7 +2078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "18",
         size: 32768,
         crc32: 0x9341_dcaf,
@@ -2086,7 +2086,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "19",
         size: 32768,
         crc32: 0xa70c_5468,
@@ -2094,7 +2094,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "16",
         size: 32768,
         crc32: 0x8375_d61f,
@@ -2102,7 +2102,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "17",
         size: 32768,
         crc32: 0xbfd1_4916,
@@ -2110,7 +2110,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "18",
         size: 32768,
         crc32: 0x9341_dcaf,
@@ -2118,7 +2118,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "19",
         size: 32768,
         crc32: 0xa70c_5468,
@@ -2126,7 +2126,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+        name: "Elite Avant Garde 2265 1989",
         file: "elite_1.6_e.u22",
         size: 65536,
         crc32: 0xc8b8_9ccc,
@@ -2134,7 +2134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+        name: "Elite Avant Garde 2265 1989",
         file: "elite_1.6_o.u19",
         size: 65536,
         crc32: 0x904c_7061,
@@ -2142,7 +2142,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4a",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+        name: "Elite Avant Garde 2265 (2) 1989",
         file: "6114_e5_yellow.u22",
         size: 65536,
         crc32: 0xf9c7_bada,
@@ -2150,7 +2150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4a",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+        name: "Elite Avant Garde 2265 (2) 1989",
         file: "6114_o5_green.u19",
         size: 65536,
         crc32: 0x04f9_7b22,
@@ -2158,7 +2158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4b",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+        name: "Elite Avant Garde 2265 (3) 1989",
         file: "6114_e_yellow.u22",
         size: 65536,
         crc32: 0x70f6_6709,
@@ -2166,7 +2166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4b",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+        name: "Elite Avant Garde 2265 (3) 1989",
         file: "6114_o1_green.u19",
         size: 65536,
         crc32: 0xbd92_58ac,
@@ -2174,7 +2174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "master_e",
         size: 65536,
         crc32: 0xe424_bddc,
@@ -2182,7 +2182,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "master_o",
         size: 65536,
         crc32: 0x33a0_0894,
@@ -2190,7 +2190,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "slave_e",
         size: 32768,
         crc32: 0xeea4_de52,
@@ -2198,7 +2198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "slave_o",
         size: 32768,
         crc32: 0x35fe_2fdf,
@@ -2206,7 +2206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+        name: "Elite Avant Garde 2325 1989",
         file: "6117_e3_yellow.u22",
         size: 65536,
         crc32: 0x6052_3199,
@@ -2214,7 +2214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+        name: "Elite Avant Garde 2325 1989",
         file: "6117_o3_red.u19",
         size: 65536,
         crc32: 0x44fb_b3b0,
@@ -2222,7 +2222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7a",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+        name: "Elite Avant Garde 2325 (2) 1989",
         file: "eag-v7b",
         size: 65536,
         crc32: 0xf2f6_8b63,
@@ -2230,7 +2230,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7a",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+        name: "Elite Avant Garde 2325 (2) 1989",
         file: "eag-v7a",
         size: 65536,
         crc32: 0x506b_688f,
@@ -2238,7 +2238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7b",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+        name: "Elite Avant Garde 2325 (3) 1989",
         file: "e1_yellow.u22",
         size: 65536,
         crc32: 0x2fa6_92a9,
@@ -2246,7 +2246,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7b",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+        name: "Elite Avant Garde 2325 (3) 1989",
         file: "o1_red.u19",
         size: 65536,
         crc32: 0xbceb_99f0,
@@ -2254,7 +2254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7c",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+        name: "Elite Avant Garde 2325 (4) 1989",
         file: "e1_yellow.u22",
         size: 65536,
         crc32: 0x44ba_efbf,
@@ -2262,7 +2262,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7c",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+        name: "Elite Avant Garde 2325 (4) 1989",
         file: "o1_red.u19",
         size: 65536,
         crc32: 0x951a_7857,
@@ -2270,7 +2270,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feas",
-        name: "Elite A/S Challenger (original program) 1983",
+        name: "Elite A/S 1983",
         file: "elite",
         size: 8192,
         crc32: 0xcc90_4af9,
@@ -2278,7 +2278,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feas",
-        name: "Elite A/S Challenger (original program) 1983",
+        name: "Elite A/S 1983",
         file: "101-1052a02",
         size: 8192,
         crc32: 0xfee4_2863,
@@ -2286,7 +2286,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feas",
-        name: "Elite A/S Challenger (original program) 1983",
+        name: "Elite A/S 1983",
         file: "101-1052a01",
         size: 8192,
         crc32: 0x4126_1e1b,
@@ -2294,7 +2294,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbu",
-        name: "Elite A/S Challenger (Budapest program, model EAS) 1983",
+        name: "Elite A/S Budapest 1983",
         file: "eli_bu3",
         size: 8192,
         crc32: 0x93dc_c23b,
@@ -2302,7 +2302,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbu",
-        name: "Elite A/S Challenger (Budapest program, model EAS) 1983",
+        name: "Elite A/S Budapest 1983",
         file: "eli_bu1",
         size: 8192,
         crc32: 0x859d_69f1,
@@ -2310,7 +2310,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbu",
-        name: "Elite A/S Challenger (Budapest program, model EAS) 1983",
+        name: "Elite A/S Budapest 1983",
         file: "eli_bu2",
         size: 8192,
         crc32: 0x571a_33a7,
@@ -2318,7 +2318,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbua",
-        name: "Elite A/S Challenger (Budapest program, model EWC) 1983",
+        name: "Elite A/S Budapest EWC 1983",
         file: "white_a",
         size: 8192,
         crc32: 0x93dc_c23b,
@@ -2326,7 +2326,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbua",
-        name: "Elite A/S Challenger (Budapest program, model EWC) 1983",
+        name: "Elite A/S Budapest EWC 1983",
         file: "black",
         size: 8192,
         crc32: 0x132b_7f68,
@@ -2334,7 +2334,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasbua",
-        name: "Elite A/S Challenger (Budapest program, model EWC) 1983",
+        name: "Elite A/S Budapest EWC 1983",
         file: "green",
         size: 8192,
         crc32: 0xc7bb_fbbe,
@@ -2342,7 +2342,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasgla",
-        name: "Elite A/S Challenger (Glasgow program, set 1) 1984",
+        name: "Elite A/S Glasgow 1984",
         file: "4.0_8_6",
         size: 8192,
         crc32: 0x3278_4e2d,
@@ -2350,7 +2350,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasgla",
-        name: "Elite A/S Challenger (Glasgow program, set 1) 1984",
+        name: "Elite A/S Glasgow 1984",
         file: "4.0_c_5",
         size: 8192,
         crc32: 0xddb8_0412,
@@ -2358,7 +2358,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasgla",
-        name: "Elite A/S Challenger (Glasgow program, set 1) 1984",
+        name: "Elite A/S Glasgow 1984",
         file: "4.0_e_4",
         size: 8192,
         crc32: 0x62a5_305a,
@@ -2366,7 +2366,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglaa",
-        name: "Elite A/S Challenger (Glasgow program, set 2) 1984",
+        name: "Elite A/S Glasgow (set 2) 1984",
         file: "orange",
         size: 8192,
         crc32: 0x3278_4e2d,
@@ -2374,7 +2374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglaa",
-        name: "Elite A/S Challenger (Glasgow program, set 2) 1984",
+        name: "Elite A/S Glasgow (set 2) 1984",
         file: "black",
         size: 8192,
         crc32: 0x3f0b_01b6,
@@ -2382,7 +2382,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglaa",
-        name: "Elite A/S Challenger (Glasgow program, set 2) 1984",
+        name: "Elite A/S Glasgow (set 2) 1984",
         file: "green",
         size: 8192,
         crc32: 0x62a5_305a,
@@ -2390,7 +2390,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglab",
-        name: "Elite A/S Challenger (Glasgow program, set 3) 1984",
+        name: "Elite A/S Glasgow (set 3) 1984",
         file: "6a",
         size: 8192,
         crc32: 0x2fdd_db4f,
@@ -2398,7 +2398,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglab",
-        name: "Elite A/S Challenger (Glasgow program, set 3) 1984",
+        name: "Elite A/S Glasgow (set 3) 1984",
         file: "5a",
         size: 8192,
         crc32: 0xf094_e625,
@@ -2406,7 +2406,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasglab",
-        name: "Elite A/S Challenger (Glasgow program, set 3) 1984",
+        name: "Elite A/S Glasgow (set 3) 1984",
         file: "4a",
         size: 8192,
         crc32: 0x5f68_45d1,
@@ -2414,7 +2414,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasx",
-        name: "Elite A/S Challenger (experimental) 1985",
+        name: "Elite A/S Experimental 1985",
         file: "exp_8000_6",
         size: 8192,
         crc32: 0xb555_c5ab,
@@ -2422,7 +2422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasx",
-        name: "Elite A/S Challenger (experimental) 1985",
+        name: "Elite A/S Experimental 1985",
         file: "exp_c000_5",
         size: 8192,
         crc32: 0xfd84_71e3,
@@ -2430,7 +2430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feasx",
-        name: "Elite A/S Challenger (experimental) 1985",
+        name: "Elite A/S Experimental 1985",
         file: "exp_e000_4",
         size: 8192,
         crc32: 0x19c3_6d83,
@@ -2446,7 +2446,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feleg",
-        name: "Elegance Chess Challenger (model 6085) 1986",
+        name: "Elegance 1986",
         file: "feleg.8000",
         size: 8192,
         crc32: 0xe9df_31e8,
@@ -2454,7 +2454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feleg",
-        name: "Elegance Chess Challenger (model 6085) 1986",
+        name: "Elegance 1986",
         file: "feleg.c000",
         size: 8192,
         crc32: 0xbed9_c84b,
@@ -2462,7 +2462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feleg",
-        name: "Elegance Chess Challenger (model 6085) 1986",
+        name: "Elegance 1986",
         file: "feleg.e000",
         size: 8192,
         crc32: 0xb1fb_49aa,
@@ -2470,7 +2470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega",
-        name: "Elegance Chess Challenger (model AS12, set 1) 1984",
+        name: "Elegance AS12 1984",
         file: "blue.8000",
         size: 8192,
         crc32: 0xe864_53ed,
@@ -2478,7 +2478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega",
-        name: "Elegance Chess Challenger (model AS12, set 1) 1984",
+        name: "Elegance AS12 1984",
         file: "green.c000",
         size: 4096,
         crc32: 0x4a2b_6946,
@@ -2486,7 +2486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega",
-        name: "Elegance Chess Challenger (model AS12, set 1) 1984",
+        name: "Elegance AS12 1984",
         file: "black.e000",
         size: 8192,
         crc32: 0x8230_83ad,
@@ -2494,7 +2494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega1",
-        name: "Elegance Chess Challenger (model AS12, set 2) 1984",
+        name: "Elegance AS12 (set 2) 1984",
         file: "felega1.8000",
         size: 8192,
         crc32: 0x8ddd_71fb,
@@ -2502,7 +2502,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega1",
-        name: "Elegance Chess Challenger (model AS12, set 2) 1984",
+        name: "Elegance AS12 (set 2) 1984",
         file: "felega1.c000",
         size: 4096,
         crc32: 0xfcc4_8302,
@@ -2510,7 +2510,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega1",
-        name: "Elegance Chess Challenger (model AS12, set 2) 1984",
+        name: "Elegance AS12 (set 2) 1984",
         file: "felega1.e000",
         size: 8192,
         crc32: 0xb7c5_5d19,
@@ -2518,7 +2518,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega2",
-        name: "Elegance Chess Challenger (model AS12, set 3) 1984",
+        name: "Elegance AS12 (set 3) 1984",
         file: "blue.8000",
         size: 8192,
         crc32: 0x2e07_e657,
@@ -2526,7 +2526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega2",
-        name: "Elegance Chess Challenger (model AS12, set 3) 1984",
+        name: "Elegance AS12 (set 3) 1984",
         file: "green.c000",
         size: 4096,
         crc32: 0xfcc4_8302,
@@ -2534,7 +2534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega2",
-        name: "Elegance Chess Challenger (model AS12, set 3) 1984",
+        name: "Elegance AS12 (set 3) 1984",
         file: "black.e000",
         size: 8192,
         crc32: 0xb7c5_5d19,
@@ -2542,7 +2542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega3",
-        name: "Elegance Chess Challenger (model AS12, set 4) 1984",
+        name: "Elegance AS12 (set 4) 1984",
         file: "blue.8000",
         size: 8192,
         crc32: 0x2e07_e657,
@@ -2550,7 +2550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega3",
-        name: "Elegance Chess Challenger (model AS12, set 4) 1984",
+        name: "Elegance AS12 (set 4) 1984",
         file: "green.c000",
         size: 4096,
         crc32: 0xfcc4_8302,
@@ -2558,7 +2558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "felega3",
-        name: "Elegance Chess Challenger (model AS12, set 4) 1984",
+        name: "Elegance AS12 (set 4) 1984",
         file: "black.e000",
         size: 8192,
         crc32: 0x9142_121b,
@@ -2566,7 +2566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68k",
-        name: "Excel 68000 (set 1) 1987",
+        name: "Excel 68000 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0xa8a2_7714,
@@ -2574,7 +2574,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68k",
-        name: "Excel 68000 (set 1) 1987",
+        name: "Excel 68000 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x560a_14b7,
@@ -2582,7 +2582,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68ka",
-        name: "Excel 68000 (set 2) 1987",
+        name: "Excel 68000 (2) 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0x7dc6_0d05,
@@ -2590,7 +2590,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68ka",
-        name: "Excel 68000 (set 2) 1987",
+        name: "Excel 68000 (2) 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x4b73_8583,
@@ -2598,7 +2598,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68kb",
-        name: "Excel 68000 (set 3) 1987",
+        name: "Excel 68000 (3) 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0xd9f2_52f5,
@@ -2606,7 +2606,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68kb",
-        name: "Excel 68000 (set 3) 1987",
+        name: "Excel 68000 (3) 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x3bf8_b3d7,
@@ -2614,7 +2614,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2",
-        name: "Excel 68000 Mach II (rev. C+, set 1) 1988",
+        name: "Excel Mach II 1988",
         file: "e6_yellow.u6",
         size: 32768,
         crc32: 0x2e65_e7ad,
@@ -2622,7 +2622,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2",
-        name: "Excel 68000 Mach II (rev. C+, set 1) 1988",
+        name: "Excel Mach II 1988",
         file: "o7_red.u7",
         size: 32768,
         crc32: 0x4c20_334a,
@@ -2630,7 +2630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2a",
-        name: "Excel 68000 Mach II (rev. C+, set 2) 1988",
+        name: "Excel Mach II (2) 1988",
         file: "e7_yellow.u6",
         size: 32768,
         crc32: 0x7c88_f53b,
@@ -2638,7 +2638,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2a",
-        name: "Excel 68000 Mach II (rev. C+, set 2) 1988",
+        name: "Excel Mach II (2) 1988",
         file: "o8_red.u7",
         size: 32768,
         crc32: 0x26da_3424,
@@ -2646,7 +2646,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3",
-        name: "Excel 68000 Mach III Master 2265 (set 1) 1988",
+        name: "Excel Mach III 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x4b14_cd9f,
@@ -2654,7 +2654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3",
-        name: "Excel 68000 Mach III Master 2265 (set 1) 1988",
+        name: "Excel Mach III 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0xb96b_0b5f,
@@ -2662,7 +2662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3a",
-        name: "Excel 68000 Mach III Master 2265 (set 2) 1988",
+        name: "Excel Mach III (2) 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x434b_68ec,
@@ -2670,7 +2670,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3a",
-        name: "Excel 68000 Mach III Master 2265 (set 2) 1988",
+        name: "Excel Mach III (2) 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0x5e78_ee99,
@@ -2678,7 +2678,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3b",
-        name: "Excel 68000 Mach III Master 2265 (set 3) 1988",
+        name: "Excel Mach III (3) 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x39e1_7293,
@@ -2686,7 +2686,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3b",
-        name: "Excel 68000 Mach III Master 2265 (set 3) 1988",
+        name: "Excel Mach III (3) 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0x572b_208a,
@@ -2694,7 +2694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+        name: "Excel Mach IV 1989",
         file: "68020_mach_iv_v1.3a_even_11_30_88.u6",
         size: 32768,
         crc32: 0xea47_a712,
@@ -2702,7 +2702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+        name: "Excel Mach IV 1989",
         file: "68020_mach_iv_v1.3a_odd_11_30_88.u7",
         size: 32768,
         crc32: 0x41b5_860d,
@@ -2710,7 +2710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4a",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+        name: "Excel Mach IV (2) 1989",
         file: "68020_even_master_2325.u6",
         size: 32768,
         crc32: 0x13ea_816c,
@@ -2718,7 +2718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4a",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+        name: "Excel Mach IV (2) 1989",
         file: "68020_odd_master_2325.u7",
         size: 32768,
         crc32: 0xd24c_7b54,
@@ -2734,7 +2734,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fexcelpa",
-        name: "The Par Excellence (set 2) 1986",
+        name: "Par Excellence (set 2) 1986",
         file: "white.ic5",
         size: 32768,
         crc32: 0x0d17_b0f0,
@@ -2766,7 +2766,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpres",
-        name: "Prestige Challenger (original program, set 1) 1982",
+        name: "Prestige 1982",
         file: "u09_yellow",
         size: 4096,
         crc32: 0x03fa_c294,
@@ -2774,7 +2774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpres",
-        name: "Prestige Challenger (original program, set 1) 1982",
+        name: "Prestige 1982",
         file: "u10_green",
         size: 4096,
         crc32: 0x9772_7bd2,
@@ -2782,7 +2782,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpres",
-        name: "Prestige Challenger (original program, set 1) 1982",
+        name: "Prestige 1982",
         file: "u11_black",
         size: 4096,
         crc32: 0x98bd_01b7,
@@ -2790,7 +2790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpres",
-        name: "Prestige Challenger (original program, set 1) 1982",
+        name: "Prestige 1982",
         file: "u12_blue",
         size: 4096,
         crc32: 0xf6f1_e21c,
@@ -2798,7 +2798,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpres",
-        name: "Prestige Challenger (original program, set 1) 1982",
+        name: "Prestige 1982",
         file: "u13_red",
         size: 4096,
         crc32: 0xd507_6ebd,
@@ -2806,7 +2806,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresa",
-        name: "Prestige Challenger (original program, set 2) 1982",
+        name: "Prestige (set 2) 1982",
         file: "u09_yellow",
         size: 4096,
         crc32: 0x03fa_c294,
@@ -2814,7 +2814,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresa",
-        name: "Prestige Challenger (original program, set 2) 1982",
+        name: "Prestige (set 2) 1982",
         file: "u10_green",
         size: 4096,
         crc32: 0x9772_7bd2,
@@ -2822,7 +2822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresa",
-        name: "Prestige Challenger (original program, set 2) 1982",
+        name: "Prestige (set 2) 1982",
         file: "u11_black",
         size: 4096,
         crc32: 0x98bd_01b7,
@@ -2830,7 +2830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresa",
-        name: "Prestige Challenger (original program, set 2) 1982",
+        name: "Prestige (set 2) 1982",
         file: "u12_blue",
         size: 4096,
         crc32: 0x6f18_115f,
@@ -2838,7 +2838,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresa",
-        name: "Prestige Challenger (original program, set 2) 1982",
+        name: "Prestige (set 2) 1982",
         file: "u13_red",
         size: 4096,
         crc32: 0x1e04_4d0c,
@@ -2846,7 +2846,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresb",
-        name: "Prestige Challenger (original program, set 3) 1982",
+        name: "Prestige (set 3) 1982",
         file: "u09_yellow",
         size: 4096,
         crc32: 0x03fa_c294,
@@ -2854,7 +2854,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresb",
-        name: "Prestige Challenger (original program, set 3) 1982",
+        name: "Prestige (set 3) 1982",
         file: "u10_green",
         size: 4096,
         crc32: 0x5d04_9d5e,
@@ -2862,7 +2862,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresb",
-        name: "Prestige Challenger (original program, set 3) 1982",
+        name: "Prestige (set 3) 1982",
         file: "u11_black",
         size: 4096,
         crc32: 0x98bd_01b7,
@@ -2870,7 +2870,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresb",
-        name: "Prestige Challenger (original program, set 3) 1982",
+        name: "Prestige (set 3) 1982",
         file: "u12_blue",
         size: 4096,
         crc32: 0x6f18_115f,
@@ -2878,7 +2878,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresb",
-        name: "Prestige Challenger (original program, set 3) 1982",
+        name: "Prestige (set 3) 1982",
         file: "u13_red",
         size: 4096,
         crc32: 0xdea8_091d,
@@ -2886,7 +2886,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresbu",
-        name: "Prestige Challenger (Budapest program) 1983",
+        name: "Prestige Budapest 1983",
         file: "u09_yellow",
         size: 4096,
         crc32: 0xbb1c_b486,
@@ -2894,7 +2894,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresbu",
-        name: "Prestige Challenger (Budapest program) 1983",
+        name: "Prestige Budapest 1983",
         file: "u10_green",
         size: 4096,
         crc32: 0xaf0a_ec0e,
@@ -2902,7 +2902,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresbu",
-        name: "Prestige Challenger (Budapest program) 1983",
+        name: "Prestige Budapest 1983",
         file: "u11_black",
         size: 4096,
         crc32: 0x214a_91cc,
@@ -2910,7 +2910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresbu",
-        name: "Prestige Challenger (Budapest program) 1983",
+        name: "Prestige Budapest 1983",
         file: "u12_blue",
         size: 4096,
         crc32: 0xdae4_d8e4,
@@ -2918,7 +2918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresbu",
-        name: "Prestige Challenger (Budapest program) 1983",
+        name: "Prestige Budapest 1983",
         file: "u13_red",
         size: 4096,
         crc32: 0x5fb6_7708,
@@ -2926,7 +2926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresc",
-        name: "Prestige Challenger (original program, set 4) 1982",
+        name: "Prestige (set 4) 1982",
         file: "u09",
         size: 4096,
         crc32: 0x0782_e41e,
@@ -2934,7 +2934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresc",
-        name: "Prestige Challenger (original program, set 4) 1982",
+        name: "Prestige (set 4) 1982",
         file: "u10",
         size: 4096,
         crc32: 0x6fe6_871e,
@@ -2942,7 +2942,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresc",
-        name: "Prestige Challenger (original program, set 4) 1982",
+        name: "Prestige (set 4) 1982",
         file: "u11",
         size: 4096,
         crc32: 0x92eb_49b5,
@@ -2950,7 +2950,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresc",
-        name: "Prestige Challenger (original program, set 4) 1982",
+        name: "Prestige (set 4) 1982",
         file: "u12",
         size: 4096,
         crc32: 0x4916_bdfd,
@@ -2958,7 +2958,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresc",
-        name: "Prestige Challenger (original program, set 4) 1982",
+        name: "Prestige (set 4) 1982",
         file: "u13",
         size: 4096,
         crc32: 0x87ef_02f4,
@@ -2966,7 +2966,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresd",
-        name: "Prestige Challenger (original program, set 5) 1982",
+        name: "Prestige (set 5) 1982",
         file: "u09_yellow",
         size: 4096,
         crc32: 0x4d60_84fb,
@@ -2974,7 +2974,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresd",
-        name: "Prestige Challenger (original program, set 5) 1982",
+        name: "Prestige (set 5) 1982",
         file: "u10_green",
         size: 4096,
         crc32: 0x6fe6_871e,
@@ -2982,7 +2982,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresd",
-        name: "Prestige Challenger (original program, set 5) 1982",
+        name: "Prestige (set 5) 1982",
         file: "u11_black",
         size: 4096,
         crc32: 0x92eb_49b5,
@@ -2990,7 +2990,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresd",
-        name: "Prestige Challenger (original program, set 5) 1982",
+        name: "Prestige (set 5) 1982",
         file: "u12_blue",
         size: 4096,
         crc32: 0x84cd_e5ca,
@@ -2998,7 +2998,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresd",
-        name: "Prestige Challenger (original program, set 5) 1982",
+        name: "Prestige (set 5) 1982",
         file: "u13_red",
         size: 4096,
         crc32: 0x4666_8eb1,
@@ -3006,7 +3006,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fprese",
-        name: "Prestige Challenger (original program, set 6) 1982",
+        name: "Prestige (set 6) 1982",
         file: "u09_yellow",
         size: 4096,
         crc32: 0x4d60_84fb,
@@ -3014,7 +3014,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fprese",
-        name: "Prestige Challenger (original program, set 6) 1982",
+        name: "Prestige (set 6) 1982",
         file: "u10_green",
         size: 4096,
         crc32: 0x6fe6_871e,
@@ -3022,7 +3022,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fprese",
-        name: "Prestige Challenger (original program, set 6) 1982",
+        name: "Prestige (set 6) 1982",
         file: "u11_black",
         size: 4096,
         crc32: 0x6316_adc5,
@@ -3030,7 +3030,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fprese",
-        name: "Prestige Challenger (original program, set 6) 1982",
+        name: "Prestige (set 6) 1982",
         file: "u12_blue",
         size: 4096,
         crc32: 0x7c6e_d6cc,
@@ -3038,7 +3038,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fprese",
-        name: "Prestige Challenger (original program, set 6) 1982",
+        name: "Prestige (set 6) 1982",
         file: "u13_red",
         size: 4096,
         crc32: 0x4666_8eb1,
@@ -3046,7 +3046,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresgla",
-        name: "Prestige Challenger (Glasgow program) 1984",
+        name: "Prestige Glasgow 1984",
         file: "u09_yellow",
         size: 4096,
         crc32: 0xb0a7_e8f1,
@@ -3054,7 +3054,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresgla",
-        name: "Prestige Challenger (Glasgow program) 1984",
+        name: "Prestige Glasgow 1984",
         file: "u10_green",
         size: 4096,
         crc32: 0x3260_6946,
@@ -3062,7 +3062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresgla",
-        name: "Prestige Challenger (Glasgow program) 1984",
+        name: "Prestige Glasgow 1984",
         file: "u11_black",
         size: 4096,
         crc32: 0xcecc_2094,
@@ -3070,7 +3070,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresgla",
-        name: "Prestige Challenger (Glasgow program) 1984",
+        name: "Prestige Glasgow 1984",
         file: "u12_blue",
         size: 4096,
         crc32: 0xfe1f_25f1,
@@ -3078,7 +3078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fpresgla",
-        name: "Prestige Challenger (Glasgow program) 1984",
+        name: "Prestige Glasgow 1984",
         file: "u13_red",
         size: 4096,
         crc32: 0x64d3_37d2,
@@ -3086,7 +3086,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12",
-        name: "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+        name: "Sensory 12 B 1986",
         file: "101-1068a01.ic15",
         size: 8192,
         crc32: 0x63c7_6cdd,
@@ -3094,7 +3094,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12",
-        name: "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+        name: "Sensory 12 B 1986",
         file: "orange.ic13",
         size: 4096,
         crc32: 0x4507_0a71,
@@ -3102,7 +3102,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12",
-        name: "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+        name: "Sensory 12 B 1986",
         file: "red.ic14",
         size: 8192,
         crc32: 0x183d_3edc,
@@ -3110,7 +3110,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12a",
-        name: "Sensory Chess Challenger \"12\" (model SC12) 1984",
+        name: "Sensory 12 1984",
         file: "101-1068a01.ic15",
         size: 8192,
         crc32: 0x63c7_6cdd,
@@ -3118,7 +3118,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12a",
-        name: "Sensory Chess Challenger \"12\" (model SC12) 1984",
+        name: "Sensory 12 1984",
         file: "orange.ic13",
         size: 4096,
         crc32: 0xed52_89b2,
@@ -3126,7 +3126,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc12a",
-        name: "Sensory Chess Challenger \"12\" (model SC12) 1984",
+        name: "Sensory 12 1984",
         file: "red.ic14",
         size: 8192,
         crc32: 0x0c49_68c4,
@@ -3142,7 +3142,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9",
-        name: "Sensory Chess Challenger \"9\" (rev. D) 1982",
+        name: "Sensory 9 1982",
         file: "101-1034b01",
         size: 8192,
         crc32: 0x6528_8753,
@@ -3150,7 +3150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9",
-        name: "Sensory Chess Challenger \"9\" (rev. D) 1982",
+        name: "Sensory 9 1982",
         file: "101-1034c02",
         size: 8192,
         crc32: 0x238b_092f,
@@ -3158,7 +3158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9b",
-        name: "Sensory Chess Challenger \"9\" (rev. B) 1982",
+        name: "Sensory 9 (rev. B) 1982",
         file: "101-1034a01",
         size: 8192,
         crc32: 0xb845_c458,
@@ -3166,7 +3166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9b",
-        name: "Sensory Chess Challenger \"9\" (rev. B) 1982",
+        name: "Sensory 9 (rev. B) 1982",
         file: "101-1034a02",
         size: 8192,
         crc32: 0xecfa_0a4c,
@@ -3174,7 +3174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9c",
-        name: "Sensory Chess Challenger \"9\" (rev. C) 1982",
+        name: "Sensory 9 (rev. C) 1982",
         file: "101-1034a01",
         size: 8192,
         crc32: 0xb845_c458,
@@ -3182,7 +3182,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fscc9c",
-        name: "Sensory Chess Challenger \"9\" (rev. C) 1982",
+        name: "Sensory 9 (rev. C) 1982",
         file: "101-1034b02",
         size: 8192,
         crc32: 0xcbaf_97d7,
@@ -3326,7 +3326,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "kishon",
-        name: "Kishon Chesster (v2.3) 1991",
+        name: "Kishon Chesster 2.3 1991",
         file: "gc_2.3.ic9",
         size: 32768,
         crc32: 0x121c_007f,
@@ -3334,7 +3334,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "kishon",
-        name: "Kishon Chesster (v2.3) 1991",
+        name: "Kishon Chesster 2.3 1991",
         file: "kishon_chesster_v2.6.ic10",
         size: 524288,
         crc32: 0x5059_8869,
@@ -3342,7 +3342,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "kishona",
-        name: "Kishon Chesster (v2.2) 1991",
+        name: "Kishon Chesster 2.2 1991",
         file: "german_chesster_v2.2.ic9",
         size: 32768,
         crc32: 0x43e0_cfcd,
@@ -3350,7 +3350,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "kishona",
-        name: "Kishon Chesster (v2.2) 1991",
+        name: "Kishon Chesster 2.2 1991",
         file: "kishon_chesster_v2.6.ic10",
         size: 524288,
         crc32: 0x5059_8869,
@@ -5198,7 +5198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultano",
-        name: "Simultano (ver. C) 1989",
+        name: "Simultano 1989",
         file: "yo1h_c12_u3.u3",
         size: 32768,
         crc32: 0xe7f8_bae4,
@@ -5206,7 +5206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultano",
-        name: "Simultano (ver. C) 1989",
+        name: "Simultano 1989",
         file: "byo1h_c13_u4.u4",
         size: 32768,
         crc32: 0x4f55_57bc,
@@ -5214,7 +5214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultanoa",
-        name: "Simultano (ver. B) 1989",
+        name: "Simultano B 1989",
         file: "yo1h_c12e_u3.u3",
         size: 32768,
         crc32: 0xd583_fdb4,
@@ -5222,7 +5222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "simultanoa",
-        name: "Simultano (ver. B) 1989",
+        name: "Simultano B 1989",
         file: "byo1h_c13b_u4.u4",
         size: 32768,
         crc32: 0xc607_b421,
@@ -5374,7 +5374,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratos",
-        name: "Stratos (set 1) 1987",
+        name: "Stratos 1987",
         file: "w1yo1f_728m_u3.u3",
         size: 32768,
         crc32: 0xb58a_7256,
@@ -5382,7 +5382,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratos",
-        name: "Stratos (set 1) 1987",
+        name: "Stratos 1987",
         file: "bw1_819n_u4.u4",
         size: 32768,
         crc32: 0xcb0d_e631,
@@ -5390,7 +5390,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratosa",
-        name: "Stratos (set 2) 1987",
+        name: "Stratos (2) 1987",
         file: "w1yo1f_728l_u3.u3",
         size: 32768,
         crc32: 0x19a2_2058,
@@ -5398,7 +5398,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "stratosa",
-        name: "Stratos (set 2) 1987",
+        name: "Stratos (2) 1987",
         file: "bw1_819n_u4.u4",
         size: 32768,
         crc32: 0xcb0d_e631,
@@ -5406,7 +5406,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "super9cc",
-        name: "Super \"9\" Sensory Chess Challenger 1983",
+        name: "Super 9 Sensory Challenger 1983",
         file: "101-1050a01",
         size: 8192,
         crc32: 0x4211_47e8,
@@ -5414,7 +5414,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "super9cc",
-        name: "Super \"9\" Sensory Chess Challenger 1983",
+        name: "Super 9 Sensory Challenger 1983",
         file: "101-1024b03",
         size: 2048,
         crc32: 0xe8c9_7455,
@@ -5422,7 +5422,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "super9cc",
-        name: "Super \"9\" Sensory Chess Challenger 1983",
+        name: "Super 9 Sensory Challenger 1983",
         file: "101-1024b02",
         size: 8192,
         crc32: 0x9500_4699,
@@ -5430,7 +5430,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "super9cc",
-        name: "Super \"9\" Sensory Chess Challenger 1983",
+        name: "Super 9 Sensory Challenger 1983",
         file: "101-1024c01",
         size: 8192,
         crc32: 0x0390_4e86,
@@ -5462,7 +5462,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tking",
-        name: "Turbo King (ver. D) 1990",
+        name: "Turbo King II 1990",
         file: "yo1f_713d_u3.u3",
         size: 32768,
         crc32: 0xb8c6_d853,
@@ -5470,7 +5470,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tking",
-        name: "Turbo King (ver. D) 1990",
+        name: "Turbo King II 1990",
         file: "yo1f_712a_u4.u4",
         size: 32768,
         crc32: 0x7d3f_8f7b,
@@ -5478,7 +5478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkinga",
-        name: "Turbo King (ver. B, set 1) 1988",
+        name: "Turbo King 1988",
         file: "w1yo1f_728p_u3.u3",
         size: 32768,
         crc32: 0xad77_f83e,
@@ -5486,7 +5486,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkinga",
-        name: "Turbo King (ver. B, set 1) 1988",
+        name: "Turbo King 1988",
         file: "yo1f-b_819o_u4.u4",
         size: 32768,
         crc32: 0x3360_40d4,
@@ -5494,7 +5494,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkingb",
-        name: "Turbo King (ver. B, set 2) 1988",
+        name: "Turbo King (2) 1988",
         file: "w1yo1f_728l_u3.u3",
         size: 32768,
         crc32: 0x19a2_2058,
@@ -5502,7 +5502,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tkingb",
-        name: "Turbo King (ver. B, set 2) 1988",
+        name: "Turbo King (2) 1988",
         file: "yo1f-b_819o_u4.u4",
         size: 32768,
         crc32: 0x3360_40d4,
@@ -5526,7 +5526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432",
-        name: "Turbostar 432 (set 1) 1985",
+        name: "Turbostar 432 1985",
         file: "yo1d-j.u6",
         size: 32768,
         crc32: 0xaa99_3096,
@@ -5534,7 +5534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432a",
-        name: "Turbostar 432 (set 2) 1985",
+        name: "Turbostar 432 (2) 1985",
         file: "yo1d.u6",
         size: 32768,
         crc32: 0x270c_9a81,
@@ -5542,7 +5542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_80.bin",
         size: 16384,
         crc32: 0x4f19_f20c,
@@ -5550,7 +5550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_c0.bin",
         size: 8192,
         crc32: 0xaae4_3b1b,
@@ -5558,7 +5558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tstar432b",
-        name: "Turbostar 432 (set 3) 1985",
+        name: "Turbostar 432 (3) 1985",
         file: "tstar432a_e0.bin",
         size: 8192,
         crc32: 0x6c50_4920,

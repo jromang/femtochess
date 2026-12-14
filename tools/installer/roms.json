@@ -967,7 +967,7 @@
     },
     {
       "set": "cc2150",
-      "name": "2150 1988",
+      "name": "Chess Champion 2150 1988",
       "file": "yo1g_418_u3.u3",
       "size": 65536,
       "crc32": "612dac24",
@@ -1345,7 +1345,7 @@
     },
     {
       "set": "chesster",
-      "name": "Chesster Challenger (v1.3) 1990",
+      "name": "Chesster 1.3 1990",
       "file": "ch_1.3.ic9",
       "size": 32768,
       "crc32": "8b42d1ad",
@@ -1354,7 +1354,7 @@
     },
     {
       "set": "chesster",
-      "name": "Chesster Challenger (v1.3) 1990",
+      "name": "Chesster 1.3 1990",
       "file": "101-1091b02.ic10",
       "size": 131072,
       "crc32": "fa370e88",
@@ -1363,7 +1363,7 @@
     },
     {
       "set": "chesstera",
-      "name": "Chesster Challenger 1990",
+      "name": "Chesster 1990",
       "file": "chesster.ic9",
       "size": 32768,
       "crc32": "29f9a698",
@@ -1372,7 +1372,7 @@
     },
     {
       "set": "chesstera",
-      "name": "Chesster Challenger 1990",
+      "name": "Chesster 1990",
       "file": "101-1091a02.ic10",
       "size": 131072,
       "crc32": "2b4d243c",
@@ -1462,7 +1462,7 @@
     },
     {
       "set": "cncchess2",
-      "name": "Computer Chess (Conic, model 7012) 1980",
+      "name": "Computer Chess (Conic) 1980",
       "file": "c11485.u2",
       "size": 4096,
       "crc32": "b179d536",
@@ -1489,7 +1489,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.a",
       "size": 4096,
       "crc32": "fddd155b",
@@ -1498,7 +1498,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.b",
       "size": 4096,
       "crc32": "81cf6b20",
@@ -1507,7 +1507,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.c",
       "size": 4096,
       "crc32": "151eca1a",
@@ -1516,7 +1516,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.d",
       "size": 4096,
       "crc32": "ed5dafeb",
@@ -1525,7 +1525,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.e",
       "size": 4096,
       "crc32": "f07bf0e2",
@@ -1534,7 +1534,7 @@
     },
     {
       "set": "conc",
-      "name": "Conchess (standard, set 1) 1982",
+      "name": "Conchess 1982",
       "file": "ccp2.f",
       "size": 4096,
       "crc32": "7a04b000",
@@ -1543,7 +1543,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87011_ccp2ab.b3",
       "size": 8192,
       "crc32": "915e414c",
@@ -1552,7 +1552,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87010_ccp2cd.b2",
       "size": 8192,
       "crc32": "088c8737",
@@ -1561,7 +1561,7 @@
     },
     {
       "set": "conca",
-      "name": "Conchess (standard, set 2) 1982",
+      "name": "Conchess (2) 1982",
       "file": "c87009_ccp2ef.b1",
       "size": 8192,
       "crc32": "e1c648e2",
@@ -1570,7 +1570,7 @@
     },
     {
       "set": "concams",
-      "name": "Conchess Plymate Amsterdam 1985",
+      "name": "Plymate Amsterdam 1985",
       "file": "8b_4.0_133",
       "size": 16384,
       "crc32": "e021e3d8",
@@ -1579,7 +1579,7 @@
     },
     {
       "set": "concams",
-      "name": "Conchess Plymate Amsterdam 1985",
+      "name": "Plymate Amsterdam 1985",
       "file": "cf_4.0_134",
       "size": 16384,
       "crc32": "fc827c7f",
@@ -1588,7 +1588,7 @@
     },
     {
       "set": "concams5",
-      "name": "Conchess Plymate Amsterdam 5.5MHz 1985",
+      "name": "Plymate Amsterdam 5.5 MHz 1985",
       "file": "s5.a1",
       "size": 32768,
       "crc32": "9a9d1ec1",
@@ -1597,7 +1597,7 @@
     },
     {
       "set": "concgla",
-      "name": "Conchess Princhess Glasgow 1984",
+      "name": "Princhess Glasgow 1984",
       "file": "9128c-0133",
       "size": 16384,
       "crc32": "a6ac88eb",
@@ -1606,7 +1606,7 @@
     },
     {
       "set": "concgla",
-      "name": "Conchess Princhess Glasgow 1984",
+      "name": "Princhess Glasgow 1984",
       "file": "9128c-0134",
       "size": 16384,
       "crc32": "b694a275",
@@ -1615,7 +1615,7 @@
     },
     {
       "set": "concglap",
-      "name": "Conchess Plymate Glasgow Plus (set 1) 1984",
+      "name": "Plymate Glasgow Plus 1984",
       "file": "ccplus",
       "size": 32768,
       "crc32": "c62e522b",
@@ -1624,7 +1624,7 @@
     },
     {
       "set": "concglapa",
-      "name": "Conchess Plymate Glasgow Plus (set 2) 1984",
+      "name": "Plymate Glasgow Plus (2) 1984",
       "file": "ccplus",
       "size": 32768,
       "crc32": "0bf4d2d0",
@@ -1633,7 +1633,7 @@
     },
     {
       "set": "concvicp",
-      "name": "Conchess Plymate Victoria (prototype) 1990",
+      "name": "Plymate Victoria 1990",
       "file": "cc8-f.a2",
       "size": 32768,
       "crc32": "5b0a1d09",
@@ -1669,7 +1669,7 @@
     },
     {
       "set": "corona",
-      "name": "Corona (ver. D+) 1990",
+      "name": "Corona II 1990",
       "file": "w2_708g_u2.u2",
       "size": 32768,
       "crc32": "52568bb4",
@@ -1678,7 +1678,7 @@
     },
     {
       "set": "corona",
-      "name": "Corona (ver. D+) 1990",
+      "name": "Corona II 1990",
       "file": "bw2_708a_u3.u3",
       "size": 32768,
       "crc32": "32848f73",
@@ -1687,7 +1687,7 @@
     },
     {
       "set": "coronaa",
-      "name": "Corona (ver. C, set 1) 1988",
+      "name": "Corona 1988",
       "file": "w2_a14c_u2.u2",
       "size": 32768,
       "crc32": "be82e199",
@@ -1696,7 +1696,7 @@
     },
     {
       "set": "coronaa",
-      "name": "Corona (ver. C, set 1) 1988",
+      "name": "Corona 1988",
       "file": "bw2_a14_u3.u3",
       "size": 32768,
       "crc32": "abe87285",
@@ -1705,7 +1705,7 @@
     },
     {
       "set": "coronab",
-      "name": "Corona (ver. C, set 2) 1988",
+      "name": "Corona (2) 1988",
       "file": "w2_a14_u2.u2",
       "size": 32768,
       "crc32": "92a44b92",
@@ -1714,7 +1714,7 @@
     },
     {
       "set": "coronab",
-      "name": "Corona (ver. C, set 2) 1988",
+      "name": "Corona (2) 1988",
       "file": "bw2_a14_u3.u3",
       "size": 32768,
       "crc32": "abe87285",
@@ -1750,7 +1750,7 @@
     },
     {
       "set": "csc",
-      "name": "Champion Sensory Chess Challenger 1981",
+      "name": "Champion Sensory Challenger 1981",
       "file": "101-64019",
       "size": 8192,
       "crc32": "08a3577c",
@@ -1759,7 +1759,7 @@
     },
     {
       "set": "csc",
-      "name": "Champion Sensory Chess Challenger 1981",
+      "name": "Champion Sensory Challenger 1981",
       "file": "101-1025a03",
       "size": 8192,
       "crc32": "63982c07",
@@ -1768,7 +1768,7 @@
     },
     {
       "set": "csc",
-      "name": "Champion Sensory Chess Challenger 1981",
+      "name": "Champion Sensory Challenger 1981",
       "file": "101-1025a02",
       "size": 8192,
       "crc32": "9e6e7c69",
@@ -1777,7 +1777,7 @@
     },
     {
       "set": "csc",
-      "name": "Champion Sensory Chess Challenger 1981",
+      "name": "Champion Sensory Challenger 1981",
       "file": "101-1025a01",
       "size": 8192,
       "crc32": "57f068c3",
@@ -1786,7 +1786,7 @@
     },
     {
       "set": "csc",
-      "name": "Champion Sensory Chess Challenger 1981",
+      "name": "Champion Sensory Challenger 1981",
       "file": "74s474",
       "size": 512,
       "crc32": "4511ba31",
@@ -1858,7 +1858,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "03",
       "size": 8192,
       "crc32": "22e43531",
@@ -1867,7 +1867,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "02",
       "size": 8192,
       "crc32": "e593f114",
@@ -1876,7 +1876,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "06",
       "size": 2048,
       "crc32": "5d41b1e5",
@@ -1885,7 +1885,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "07",
       "size": 2048,
       "crc32": "9078d40a",
@@ -1894,7 +1894,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "08",
       "size": 2048,
       "crc32": "c9472cc1",
@@ -1903,7 +1903,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "09",
       "size": 2048,
       "crc32": "255c94a0",
@@ -1912,7 +1912,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "04",
       "size": 4096,
       "crc32": "098873bd",
@@ -1921,7 +1921,7 @@
     },
     {
       "set": "cscet",
-      "name": "cscet",
+      "name": "Elite Champion Travemünde 1981",
       "file": "05",
       "size": 4096,
       "crc32": "1a516bfe",
@@ -1948,7 +1948,7 @@
     },
     {
       "set": "diablo68",
-      "name": "Diablo 68000 (set 1) 1991",
+      "name": "Diablo 68000 1991",
       "file": "d_904.u3",
       "size": 32768,
       "crc32": "03477746",
@@ -1957,7 +1957,7 @@
     },
     {
       "set": "diablo68",
-      "name": "Diablo 68000 (set 1) 1991",
+      "name": "Diablo 68000 1991",
       "file": "d_c18.u2",
       "size": 32768,
       "crc32": "7a957540",
@@ -1966,7 +1966,7 @@
     },
     {
       "set": "diablo68",
-      "name": "Diablo 68000 (set 1) 1991",
+      "name": "Diablo 68000 1991",
       "file": "502.u4",
       "size": 32768,
       "crc32": "553a5c8c",
@@ -1975,7 +1975,7 @@
     },
     {
       "set": "diablo68a",
-      "name": "Diablo 68000 (set 2) 1991",
+      "name": "Diablo 68000 (2) 1991",
       "file": "d_904.u3",
       "size": 32768,
       "crc32": "03477746",
@@ -1984,7 +1984,7 @@
     },
     {
       "set": "diablo68a",
-      "name": "Diablo 68000 (set 2) 1991",
+      "name": "Diablo 68000 (2) 1991",
       "file": "d_a09.u2",
       "size": 32768,
       "crc32": "bcd27647",
@@ -1993,7 +1993,7 @@
     },
     {
       "set": "diablo68a",
-      "name": "Diablo 68000 (set 2) 1991",
+      "name": "Diablo 68000 (2) 1991",
       "file": "502.u4",
       "size": 32768,
       "crc32": "553a5c8c",
@@ -2002,7 +2002,7 @@
     },
     {
       "set": "diablo68b",
-      "name": "Diablo 68000 (set 3) 1991",
+      "name": "Diablo 68000 (3) 1991",
       "file": "d_904.u3",
       "size": 32768,
       "crc32": "03477746",
@@ -2011,7 +2011,7 @@
     },
     {
       "set": "diablo68b",
-      "name": "Diablo 68000 (set 3) 1991",
+      "name": "Diablo 68000 (3) 1991",
       "file": "d_924.u2",
       "size": 32768,
       "crc32": "e182dbdd",
@@ -2020,7 +2020,7 @@
     },
     {
       "set": "diablo68b",
-      "name": "Diablo 68000 (set 3) 1991",
+      "name": "Diablo 68000 (3) 1991",
       "file": "502.u4",
       "size": 32768,
       "crc32": "553a5c8c",
@@ -2029,7 +2029,7 @@
     },
     {
       "set": "diablo68c",
-      "name": "Diablo 68000 (set 4) 1991",
+      "name": "Diablo 68000 (4) 1991",
       "file": "d_evn_904.u3",
       "size": 32768,
       "crc32": "03477746",
@@ -2038,7 +2038,7 @@
     },
     {
       "set": "diablo68c",
-      "name": "Diablo 68000 (set 4) 1991",
+      "name": "Diablo 68000 (4) 1991",
       "file": "d_odd_904.u2",
       "size": 32768,
       "crc32": "d46fcc7a",
@@ -2047,7 +2047,7 @@
     },
     {
       "set": "diablo68c",
-      "name": "Diablo 68000 (set 4) 1991",
+      "name": "Diablo 68000 (4) 1991",
       "file": "ds_bk.u4",
       "size": 32768,
       "crc32": "553a5c8c",
@@ -2101,7 +2101,7 @@
     },
     {
       "set": "fdes2100d",
-      "name": "Designer 2100 Display (set 1) 1988",
+      "name": "Designer 2100 Display 1988",
       "file": "i9_orange.ic9",
       "size": 32768,
       "crc32": "83fec02a",
@@ -2110,7 +2110,7 @@
     },
     {
       "set": "fdes2100d",
-      "name": "Designer 2100 Display (set 1) 1988",
+      "name": "Designer 2100 Display 1988",
       "file": "bk_3_white.ic10",
       "size": 32768,
       "crc32": "3857cc35",
@@ -2119,7 +2119,7 @@
     },
     {
       "set": "fdes2100da",
-      "name": "Designer 2100 Display (set 2) 1988",
+      "name": "Designer 2100 Display (2) 1988",
       "file": "i9_orange.ic9",
       "size": 32768,
       "crc32": "83fec02a",
@@ -2128,7 +2128,7 @@
     },
     {
       "set": "fdes2100da",
-      "name": "Designer 2100 Display (set 2) 1988",
+      "name": "Designer 2100 Display (2) 1988",
       "file": "bk_white.ic10",
       "size": 32768,
       "crc32": "10debf37",
@@ -2137,7 +2137,7 @@
     },
     {
       "set": "fdes2265",
-      "name": "Designer Mach III Master 2265 (set 1) 1989",
+      "name": "Designer Mach III 1989",
       "file": "13_e3_red.ic11",
       "size": 32768,
       "crc32": "fc352636",
@@ -2146,7 +2146,7 @@
     },
     {
       "set": "fdes2265",
-      "name": "Designer Mach III Master 2265 (set 1) 1989",
+      "name": "Designer Mach III 1989",
       "file": "13_o3_blue.ic10",
       "size": 32768,
       "crc32": "f335a2d5",
@@ -2155,7 +2155,7 @@
     },
     {
       "set": "fdes2265a",
-      "name": "Designer Mach III Master 2265 (set 2) 1989",
+      "name": "Designer Mach III (2) 1989",
       "file": "13_e_red.ic11",
       "size": 32768,
       "crc32": "15a35628",
@@ -2164,7 +2164,7 @@
     },
     {
       "set": "fdes2265a",
-      "name": "Designer Mach III Master 2265 (set 2) 1989",
+      "name": "Designer Mach III (2) 1989",
       "file": "13_o_blue.ic10",
       "size": 32768,
       "crc32": "81ce7ab2",
@@ -2173,7 +2173,7 @@
     },
     {
       "set": "fdes2325",
-      "name": "Designer Mach IV 68020 Master 2325 1991",
+      "name": "Designer Mach IV 1991",
       "file": "61_29_white.ic10",
       "size": 65536,
       "crc32": "f74157e1",
@@ -2182,7 +2182,7 @@
     },
     {
       "set": "feag",
-      "name": "Elite Avant Garde (model 6081) 1986",
+      "name": "Elite Avant Garde 1986",
       "file": "eg_orange.ic9",
       "size": 8192,
       "crc32": "df9e7e74",
@@ -2191,7 +2191,7 @@
     },
     {
       "set": "feag",
-      "name": "Elite Avant Garde (model 6081) 1986",
+      "name": "Elite Avant Garde 1986",
       "file": "eg_black.ic5",
       "size": 8192,
       "crc32": "a5f6f295",
@@ -2200,7 +2200,7 @@
     },
     {
       "set": "feag",
-      "name": "Elite Avant Garde (model 6081) 1986",
+      "name": "Elite Avant Garde 1986",
       "file": "eg_green.ic4",
       "size": 8192,
       "crc32": "1dc6508a",
@@ -2209,7 +2209,7 @@
     },
     {
       "set": "feag2100",
-      "name": "Elite Avant Garde 2100 (set 1) 1986",
+      "name": "Elite Avant Garde 2100 1986",
       "file": "2100_c_black.ic5",
       "size": 8192,
       "crc32": "454eb839",
@@ -2218,7 +2218,7 @@
     },
     {
       "set": "feag2100",
-      "name": "Elite Avant Garde 2100 (set 1) 1986",
+      "name": "Elite Avant Garde 2100 1986",
       "file": "2100_c_green.ic4",
       "size": 8192,
       "crc32": "f1f76a63",
@@ -2227,7 +2227,7 @@
     },
     {
       "set": "feag2100",
-      "name": "Elite Avant Garde 2100 (set 1) 1986",
+      "name": "Elite Avant Garde 2100 1986",
       "file": "2100_c_orange.ic9",
       "size": 32768,
       "crc32": "feeff71c",
@@ -2263,7 +2263,7 @@
     },
     {
       "set": "feagpriv",
-      "name": "Elite Private Line (EAG 6081 conversion) 1986",
+      "name": "Elite Private Line 1986",
       "file": "e86_2_umbau",
       "size": 32768,
       "crc32": "511c2203",
@@ -2272,7 +2272,7 @@
     },
     {
       "set": "feagv10",
-      "name": "Elite Avant Garde 2325 (model 6117-10) 1990",
+      "name": "Elite Avant Garde V10 1990",
       "file": "16",
       "size": 32768,
       "crc32": "8375d61f",
@@ -2281,7 +2281,7 @@
     },
     {
       "set": "feagv10",
-      "name": "Elite Avant Garde 2325 (model 6117-10) 1990",
+      "name": "Elite Avant Garde V10 1990",
       "file": "17",
       "size": 32768,
       "crc32": "bfd14916",
@@ -2290,7 +2290,7 @@
     },
     {
       "set": "feagv10",
-      "name": "Elite Avant Garde 2325 (model 6117-10) 1990",
+      "name": "Elite Avant Garde V10 1990",
       "file": "18",
       "size": 32768,
       "crc32": "9341dcaf",
@@ -2299,7 +2299,7 @@
     },
     {
       "set": "feagv10",
-      "name": "Elite Avant Garde 2325 (model 6117-10) 1990",
+      "name": "Elite Avant Garde V10 1990",
       "file": "19",
       "size": 32768,
       "crc32": "a70c5468",
@@ -2308,7 +2308,7 @@
     },
     {
       "set": "feagv11",
-      "name": "Elite Avant Garde 2325 (model 6117-11) 2001",
+      "name": "Elite Avant Garde V11 2001",
       "file": "16",
       "size": 32768,
       "crc32": "8375d61f",
@@ -2317,7 +2317,7 @@
     },
     {
       "set": "feagv11",
-      "name": "Elite Avant Garde 2325 (model 6117-11) 2001",
+      "name": "Elite Avant Garde V11 2001",
       "file": "17",
       "size": 32768,
       "crc32": "bfd14916",
@@ -2326,7 +2326,7 @@
     },
     {
       "set": "feagv11",
-      "name": "Elite Avant Garde 2325 (model 6117-11) 2001",
+      "name": "Elite Avant Garde V11 2001",
       "file": "18",
       "size": 32768,
       "crc32": "9341dcaf",
@@ -2335,7 +2335,7 @@
     },
     {
       "set": "feagv11",
-      "name": "Elite Avant Garde 2325 (model 6117-11) 2001",
+      "name": "Elite Avant Garde V11 2001",
       "file": "19",
       "size": 32768,
       "crc32": "a70c5468",
@@ -2344,7 +2344,7 @@
     },
     {
       "set": "feagv4",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+      "name": "Elite Avant Garde 2265 1989",
       "file": "elite_1.6_e.u22",
       "size": 65536,
       "crc32": "c8b89ccc",
@@ -2353,7 +2353,7 @@
     },
     {
       "set": "feagv4",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+      "name": "Elite Avant Garde 2265 1989",
       "file": "elite_1.6_o.u19",
       "size": 65536,
       "crc32": "904c7061",
@@ -2362,7 +2362,7 @@
     },
     {
       "set": "feagv4a",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+      "name": "Elite Avant Garde 2265 (2) 1989",
       "file": "6114_e5_yellow.u22",
       "size": 65536,
       "crc32": "f9c7bada",
@@ -2371,7 +2371,7 @@
     },
     {
       "set": "feagv4a",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+      "name": "Elite Avant Garde 2265 (2) 1989",
       "file": "6114_o5_green.u19",
       "size": 65536,
       "crc32": "04f97b22",
@@ -2380,7 +2380,7 @@
     },
     {
       "set": "feagv4b",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+      "name": "Elite Avant Garde 2265 (3) 1989",
       "file": "6114_e_yellow.u22",
       "size": 65536,
       "crc32": "70f66709",
@@ -2389,7 +2389,7 @@
     },
     {
       "set": "feagv4b",
-      "name": "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+      "name": "Elite Avant Garde 2265 (3) 1989",
       "file": "6114_o1_green.u19",
       "size": 65536,
       "crc32": "bd9258ac",
@@ -2398,7 +2398,7 @@
     },
     {
       "set": "feagv5",
-      "name": "Elite Avant Garde 2265 (model 6114-5) 1989",
+      "name": "Elite Avant Garde V5 1989",
       "file": "master_e",
       "size": 65536,
       "crc32": "e424bddc",
@@ -2407,7 +2407,7 @@
     },
     {
       "set": "feagv5",
-      "name": "Elite Avant Garde 2265 (model 6114-5) 1989",
+      "name": "Elite Avant Garde V5 1989",
       "file": "master_o",
       "size": 65536,
       "crc32": "33a00894",
@@ -2416,7 +2416,7 @@
     },
     {
       "set": "feagv5",
-      "name": "Elite Avant Garde 2265 (model 6114-5) 1989",
+      "name": "Elite Avant Garde V5 1989",
       "file": "slave_e",
       "size": 32768,
       "crc32": "eea4de52",
@@ -2425,7 +2425,7 @@
     },
     {
       "set": "feagv5",
-      "name": "Elite Avant Garde 2265 (model 6114-5) 1989",
+      "name": "Elite Avant Garde V5 1989",
       "file": "slave_o",
       "size": 32768,
       "crc32": "35fe2fdf",
@@ -2434,7 +2434,7 @@
     },
     {
       "set": "feagv7",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+      "name": "Elite Avant Garde 2325 1989",
       "file": "6117_e3_yellow.u22",
       "size": 65536,
       "crc32": "60523199",
@@ -2443,7 +2443,7 @@
     },
     {
       "set": "feagv7",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+      "name": "Elite Avant Garde 2325 1989",
       "file": "6117_o3_red.u19",
       "size": 65536,
       "crc32": "44fbb3b0",
@@ -2452,7 +2452,7 @@
     },
     {
       "set": "feagv7a",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+      "name": "Elite Avant Garde 2325 (2) 1989",
       "file": "eag-v7b",
       "size": 65536,
       "crc32": "f2f68b63",
@@ -2461,7 +2461,7 @@
     },
     {
       "set": "feagv7a",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+      "name": "Elite Avant Garde 2325 (2) 1989",
       "file": "eag-v7a",
       "size": 65536,
       "crc32": "506b688f",
@@ -2470,7 +2470,7 @@
     },
     {
       "set": "feagv7b",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+      "name": "Elite Avant Garde 2325 (3) 1989",
       "file": "e1_yellow.u22",
       "size": 65536,
       "crc32": "2fa692a9",
@@ -2479,7 +2479,7 @@
     },
     {
       "set": "feagv7b",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+      "name": "Elite Avant Garde 2325 (3) 1989",
       "file": "o1_red.u19",
       "size": 65536,
       "crc32": "bceb99f0",
@@ -2488,7 +2488,7 @@
     },
     {
       "set": "feagv7c",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+      "name": "Elite Avant Garde 2325 (4) 1989",
       "file": "e1_yellow.u22",
       "size": 65536,
       "crc32": "44baefbf",
@@ -2497,7 +2497,7 @@
     },
     {
       "set": "feagv7c",
-      "name": "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+      "name": "Elite Avant Garde 2325 (4) 1989",
       "file": "o1_red.u19",
       "size": 65536,
       "crc32": "951a7857",
@@ -2506,7 +2506,7 @@
     },
     {
       "set": "feas",
-      "name": "Elite A/S Challenger (original program) 1983",
+      "name": "Elite A/S 1983",
       "file": "elite",
       "size": 8192,
       "crc32": "cc904af9",
@@ -2515,7 +2515,7 @@
     },
     {
       "set": "feas",
-      "name": "Elite A/S Challenger (original program) 1983",
+      "name": "Elite A/S 1983",
       "file": "101-1052a02",
       "size": 8192,
       "crc32": "fee42863",
@@ -2524,7 +2524,7 @@
     },
     {
       "set": "feas",
-      "name": "Elite A/S Challenger (original program) 1983",
+      "name": "Elite A/S 1983",
       "file": "101-1052a01",
       "size": 8192,
       "crc32": "41261e1b",
@@ -2533,7 +2533,7 @@
     },
     {
       "set": "feasbu",
-      "name": "Elite A/S Challenger (Budapest program, model EAS) 1983",
+      "name": "Elite A/S Budapest 1983",
       "file": "eli_bu3",
       "size": 8192,
       "crc32": "93dcc23b",
@@ -2542,7 +2542,7 @@
     },
     {
       "set": "feasbu",
-      "name": "Elite A/S Challenger (Budapest program, model EAS) 1983",
+      "name": "Elite A/S Budapest 1983",
       "file": "eli_bu1",
       "size": 8192,
       "crc32": "859d69f1",
@@ -2551,7 +2551,7 @@
     },
     {
       "set": "feasbu",
-      "name": "Elite A/S Challenger (Budapest program, model EAS) 1983",
+      "name": "Elite A/S Budapest 1983",
       "file": "eli_bu2",
       "size": 8192,
       "crc32": "571a33a7",
@@ -2560,7 +2560,7 @@
     },
     {
       "set": "feasbua",
-      "name": "Elite A/S Challenger (Budapest program, model EWC) 1983",
+      "name": "Elite A/S Budapest EWC 1983",
       "file": "white_a",
       "size": 8192,
       "crc32": "93dcc23b",
@@ -2569,7 +2569,7 @@
     },
     {
       "set": "feasbua",
-      "name": "Elite A/S Challenger (Budapest program, model EWC) 1983",
+      "name": "Elite A/S Budapest EWC 1983",
       "file": "black",
       "size": 8192,
       "crc32": "132b7f68",
@@ -2578,7 +2578,7 @@
     },
     {
       "set": "feasbua",
-      "name": "Elite A/S Challenger (Budapest program, model EWC) 1983",
+      "name": "Elite A/S Budapest EWC 1983",
       "file": "green",
       "size": 8192,
       "crc32": "c7bbfbbe",
@@ -2587,7 +2587,7 @@
     },
     {
       "set": "feasgla",
-      "name": "Elite A/S Challenger (Glasgow program, set 1) 1984",
+      "name": "Elite A/S Glasgow 1984",
       "file": "4.0_8_6",
       "size": 8192,
       "crc32": "32784e2d",
@@ -2596,7 +2596,7 @@
     },
     {
       "set": "feasgla",
-      "name": "Elite A/S Challenger (Glasgow program, set 1) 1984",
+      "name": "Elite A/S Glasgow 1984",
       "file": "4.0_c_5",
       "size": 8192,
       "crc32": "ddb80412",
@@ -2605,7 +2605,7 @@
     },
     {
       "set": "feasgla",
-      "name": "Elite A/S Challenger (Glasgow program, set 1) 1984",
+      "name": "Elite A/S Glasgow 1984",
       "file": "4.0_e_4",
       "size": 8192,
       "crc32": "62a5305a",
@@ -2614,7 +2614,7 @@
     },
     {
       "set": "feasglaa",
-      "name": "Elite A/S Challenger (Glasgow program, set 2) 1984",
+      "name": "Elite A/S Glasgow (set 2) 1984",
       "file": "orange",
       "size": 8192,
       "crc32": "32784e2d",
@@ -2623,7 +2623,7 @@
     },
     {
       "set": "feasglaa",
-      "name": "Elite A/S Challenger (Glasgow program, set 2) 1984",
+      "name": "Elite A/S Glasgow (set 2) 1984",
       "file": "black",
       "size": 8192,
       "crc32": "3f0b01b6",
@@ -2632,7 +2632,7 @@
     },
     {
       "set": "feasglaa",
-      "name": "Elite A/S Challenger (Glasgow program, set 2) 1984",
+      "name": "Elite A/S Glasgow (set 2) 1984",
       "file": "green",
       "size": 8192,
       "crc32": "62a5305a",
@@ -2641,7 +2641,7 @@
     },
     {
       "set": "feasglab",
-      "name": "Elite A/S Challenger (Glasgow program, set 3) 1984",
+      "name": "Elite A/S Glasgow (set 3) 1984",
       "file": "6a",
       "size": 8192,
       "crc32": "2fdddb4f",
@@ -2650,7 +2650,7 @@
     },
     {
       "set": "feasglab",
-      "name": "Elite A/S Challenger (Glasgow program, set 3) 1984",
+      "name": "Elite A/S Glasgow (set 3) 1984",
       "file": "5a",
       "size": 8192,
       "crc32": "f094e625",
@@ -2659,7 +2659,7 @@
     },
     {
       "set": "feasglab",
-      "name": "Elite A/S Challenger (Glasgow program, set 3) 1984",
+      "name": "Elite A/S Glasgow (set 3) 1984",
       "file": "4a",
       "size": 8192,
       "crc32": "5f6845d1",
@@ -2668,7 +2668,7 @@
     },
     {
       "set": "feasx",
-      "name": "Elite A/S Challenger (experimental) 1985",
+      "name": "Elite A/S Experimental 1985",
       "file": "exp_8000_6",
       "size": 8192,
       "crc32": "b555c5ab",
@@ -2677,7 +2677,7 @@
     },
     {
       "set": "feasx",
-      "name": "Elite A/S Challenger (experimental) 1985",
+      "name": "Elite A/S Experimental 1985",
       "file": "exp_c000_5",
       "size": 8192,
       "crc32": "fd8471e3",
@@ -2686,7 +2686,7 @@
     },
     {
       "set": "feasx",
-      "name": "Elite A/S Challenger (experimental) 1985",
+      "name": "Elite A/S Experimental 1985",
       "file": "exp_e000_4",
       "size": 8192,
       "crc32": "19c36d83",
@@ -2704,7 +2704,7 @@
     },
     {
       "set": "feleg",
-      "name": "Elegance Chess Challenger (model 6085) 1986",
+      "name": "Elegance 1986",
       "file": "feleg.8000",
       "size": 8192,
       "crc32": "e9df31e8",
@@ -2713,7 +2713,7 @@
     },
     {
       "set": "feleg",
-      "name": "Elegance Chess Challenger (model 6085) 1986",
+      "name": "Elegance 1986",
       "file": "feleg.c000",
       "size": 8192,
       "crc32": "bed9c84b",
@@ -2722,7 +2722,7 @@
     },
     {
       "set": "feleg",
-      "name": "Elegance Chess Challenger (model 6085) 1986",
+      "name": "Elegance 1986",
       "file": "feleg.e000",
       "size": 8192,
       "crc32": "b1fb49aa",
@@ -2731,7 +2731,7 @@
     },
     {
       "set": "felega",
-      "name": "Elegance Chess Challenger (model AS12, set 1) 1984",
+      "name": "Elegance AS12 1984",
       "file": "blue.8000",
       "size": 8192,
       "crc32": "e86453ed",
@@ -2740,7 +2740,7 @@
     },
     {
       "set": "felega",
-      "name": "Elegance Chess Challenger (model AS12, set 1) 1984",
+      "name": "Elegance AS12 1984",
       "file": "green.c000",
       "size": 4096,
       "crc32": "4a2b6946",
@@ -2749,7 +2749,7 @@
     },
     {
       "set": "felega",
-      "name": "Elegance Chess Challenger (model AS12, set 1) 1984",
+      "name": "Elegance AS12 1984",
       "file": "black.e000",
       "size": 8192,
       "crc32": "823083ad",
@@ -2758,7 +2758,7 @@
     },
     {
       "set": "felega1",
-      "name": "Elegance Chess Challenger (model AS12, set 2) 1984",
+      "name": "Elegance AS12 (set 2) 1984",
       "file": "felega1.8000",
       "size": 8192,
       "crc32": "8ddd71fb",
@@ -2767,7 +2767,7 @@
     },
     {
       "set": "felega1",
-      "name": "Elegance Chess Challenger (model AS12, set 2) 1984",
+      "name": "Elegance AS12 (set 2) 1984",
       "file": "felega1.c000",
       "size": 4096,
       "crc32": "fcc48302",
@@ -2776,7 +2776,7 @@
     },
     {
       "set": "felega1",
-      "name": "Elegance Chess Challenger (model AS12, set 2) 1984",
+      "name": "Elegance AS12 (set 2) 1984",
       "file": "felega1.e000",
       "size": 8192,
       "crc32": "b7c55d19",
@@ -2785,7 +2785,7 @@
     },
     {
       "set": "felega2",
-      "name": "Elegance Chess Challenger (model AS12, set 3) 1984",
+      "name": "Elegance AS12 (set 3) 1984",
       "file": "blue.8000",
       "size": 8192,
       "crc32": "2e07e657",
@@ -2794,7 +2794,7 @@
     },
     {
       "set": "felega2",
-      "name": "Elegance Chess Challenger (model AS12, set 3) 1984",
+      "name": "Elegance AS12 (set 3) 1984",
       "file": "green.c000",
       "size": 4096,
       "crc32": "fcc48302",
@@ -2803,7 +2803,7 @@
     },
     {
       "set": "felega2",
-      "name": "Elegance Chess Challenger (model AS12, set 3) 1984",
+      "name": "Elegance AS12 (set 3) 1984",
       "file": "black.e000",
       "size": 8192,
       "crc32": "b7c55d19",
@@ -2812,7 +2812,7 @@
     },
     {
       "set": "felega3",
-      "name": "Elegance Chess Challenger (model AS12, set 4) 1984",
+      "name": "Elegance AS12 (set 4) 1984",
       "file": "blue.8000",
       "size": 8192,
       "crc32": "2e07e657",
@@ -2821,7 +2821,7 @@
     },
     {
       "set": "felega3",
-      "name": "Elegance Chess Challenger (model AS12, set 4) 1984",
+      "name": "Elegance AS12 (set 4) 1984",
       "file": "green.c000",
       "size": 4096,
       "crc32": "fcc48302",
@@ -2830,7 +2830,7 @@
     },
     {
       "set": "felega3",
-      "name": "Elegance Chess Challenger (model AS12, set 4) 1984",
+      "name": "Elegance AS12 (set 4) 1984",
       "file": "black.e000",
       "size": 8192,
       "crc32": "9142121b",
@@ -2839,7 +2839,7 @@
     },
     {
       "set": "fex68k",
-      "name": "Excel 68000 (set 1) 1987",
+      "name": "Excel 68000 1987",
       "file": "e3_yellow.u6",
       "size": 32768,
       "crc32": "a8a27714",
@@ -2848,7 +2848,7 @@
     },
     {
       "set": "fex68k",
-      "name": "Excel 68000 (set 1) 1987",
+      "name": "Excel 68000 1987",
       "file": "o4_red.u7",
       "size": 32768,
       "crc32": "560a14b7",
@@ -2857,7 +2857,7 @@
     },
     {
       "set": "fex68ka",
-      "name": "Excel 68000 (set 2) 1987",
+      "name": "Excel 68000 (2) 1987",
       "file": "e3_yellow.u6",
       "size": 32768,
       "crc32": "7dc60d05",
@@ -2866,7 +2866,7 @@
     },
     {
       "set": "fex68ka",
-      "name": "Excel 68000 (set 2) 1987",
+      "name": "Excel 68000 (2) 1987",
       "file": "o4_red.u7",
       "size": 32768,
       "crc32": "4b738583",
@@ -2875,7 +2875,7 @@
     },
     {
       "set": "fex68kb",
-      "name": "Excel 68000 (set 3) 1987",
+      "name": "Excel 68000 (3) 1987",
       "file": "e3_yellow.u6",
       "size": 32768,
       "crc32": "d9f252f5",
@@ -2884,7 +2884,7 @@
     },
     {
       "set": "fex68kb",
-      "name": "Excel 68000 (set 3) 1987",
+      "name": "Excel 68000 (3) 1987",
       "file": "o4_red.u7",
       "size": 32768,
       "crc32": "3bf8b3d7",
@@ -2893,7 +2893,7 @@
     },
     {
       "set": "fex68km2",
-      "name": "Excel 68000 Mach II (rev. C+, set 1) 1988",
+      "name": "Excel Mach II 1988",
       "file": "e6_yellow.u6",
       "size": 32768,
       "crc32": "2e65e7ad",
@@ -2902,7 +2902,7 @@
     },
     {
       "set": "fex68km2",
-      "name": "Excel 68000 Mach II (rev. C+, set 1) 1988",
+      "name": "Excel Mach II 1988",
       "file": "o7_red.u7",
       "size": 32768,
       "crc32": "4c20334a",
@@ -2911,7 +2911,7 @@
     },
     {
       "set": "fex68km2a",
-      "name": "Excel 68000 Mach II (rev. C+, set 2) 1988",
+      "name": "Excel Mach II (2) 1988",
       "file": "e7_yellow.u6",
       "size": 32768,
       "crc32": "7c88f53b",
@@ -2920,7 +2920,7 @@
     },
     {
       "set": "fex68km2a",
-      "name": "Excel 68000 Mach II (rev. C+, set 2) 1988",
+      "name": "Excel Mach II (2) 1988",
       "file": "o8_red.u7",
       "size": 32768,
       "crc32": "26da3424",
@@ -2929,7 +2929,7 @@
     },
     {
       "set": "fex68km3",
-      "name": "Excel 68000 Mach III Master 2265 (set 1) 1988",
+      "name": "Excel Mach III 1988",
       "file": "me_white.u6",
       "size": 32768,
       "crc32": "4b14cd9f",
@@ -2938,7 +2938,7 @@
     },
     {
       "set": "fex68km3",
-      "name": "Excel 68000 Mach III Master 2265 (set 1) 1988",
+      "name": "Excel Mach III 1988",
       "file": "mo_yellow.u7",
       "size": 32768,
       "crc32": "b96b0b5f",
@@ -2947,7 +2947,7 @@
     },
     {
       "set": "fex68km3a",
-      "name": "Excel 68000 Mach III Master 2265 (set 2) 1988",
+      "name": "Excel Mach III (2) 1988",
       "file": "me_white.u6",
       "size": 32768,
       "crc32": "434b68ec",
@@ -2956,7 +2956,7 @@
     },
     {
       "set": "fex68km3a",
-      "name": "Excel 68000 Mach III Master 2265 (set 2) 1988",
+      "name": "Excel Mach III (2) 1988",
       "file": "mo_yellow.u7",
       "size": 32768,
       "crc32": "5e78ee99",
@@ -2965,7 +2965,7 @@
     },
     {
       "set": "fex68km3b",
-      "name": "Excel 68000 Mach III Master 2265 (set 3) 1988",
+      "name": "Excel Mach III (3) 1988",
       "file": "me_white.u6",
       "size": 32768,
       "crc32": "39e17293",
@@ -2974,7 +2974,7 @@
     },
     {
       "set": "fex68km3b",
-      "name": "Excel 68000 Mach III Master 2265 (set 3) 1988",
+      "name": "Excel Mach III (3) 1988",
       "file": "mo_yellow.u7",
       "size": 32768,
       "crc32": "572b208a",
@@ -2983,7 +2983,7 @@
     },
     {
       "set": "fex68km4",
-      "name": "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+      "name": "Excel Mach IV 1989",
       "file": "68020_mach_iv_v1.3a_even_11_30_88.u6",
       "size": 32768,
       "crc32": "ea47a712",
@@ -2992,7 +2992,7 @@
     },
     {
       "set": "fex68km4",
-      "name": "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+      "name": "Excel Mach IV 1989",
       "file": "68020_mach_iv_v1.3a_odd_11_30_88.u7",
       "size": 32768,
       "crc32": "41b5860d",
@@ -3001,7 +3001,7 @@
     },
     {
       "set": "fex68km4a",
-      "name": "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+      "name": "Excel Mach IV (2) 1989",
       "file": "68020_even_master_2325.u6",
       "size": 32768,
       "crc32": "13ea816c",
@@ -3010,7 +3010,7 @@
     },
     {
       "set": "fex68km4a",
-      "name": "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+      "name": "Excel Mach IV (2) 1989",
       "file": "68020_odd_master_2325.u7",
       "size": 32768,
       "crc32": "d24c7b54",
@@ -3028,7 +3028,7 @@
     },
     {
       "set": "fexcelpa",
-      "name": "The Par Excellence (set 2) 1986",
+      "name": "Par Excellence (set 2) 1986",
       "file": "white.ic5",
       "size": 32768,
       "crc32": "0d17b0f0",
@@ -3064,7 +3064,7 @@
     },
     {
       "set": "fpres",
-      "name": "Prestige Challenger (original program, set 1) 1982",
+      "name": "Prestige 1982",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "03fac294",
@@ -3073,7 +3073,7 @@
     },
     {
       "set": "fpres",
-      "name": "Prestige Challenger (original program, set 1) 1982",
+      "name": "Prestige 1982",
       "file": "u10_green",
       "size": 4096,
       "crc32": "97727bd2",
@@ -3082,7 +3082,7 @@
     },
     {
       "set": "fpres",
-      "name": "Prestige Challenger (original program, set 1) 1982",
+      "name": "Prestige 1982",
       "file": "u11_black",
       "size": 4096,
       "crc32": "98bd01b7",
@@ -3091,7 +3091,7 @@
     },
     {
       "set": "fpres",
-      "name": "Prestige Challenger (original program, set 1) 1982",
+      "name": "Prestige 1982",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "f6f1e21c",
@@ -3100,7 +3100,7 @@
     },
     {
       "set": "fpres",
-      "name": "Prestige Challenger (original program, set 1) 1982",
+      "name": "Prestige 1982",
       "file": "u13_red",
       "size": 4096,
       "crc32": "d5076ebd",
@@ -3109,7 +3109,7 @@
     },
     {
       "set": "fpresa",
-      "name": "Prestige Challenger (original program, set 2) 1982",
+      "name": "Prestige (set 2) 1982",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "03fac294",
@@ -3118,7 +3118,7 @@
     },
     {
       "set": "fpresa",
-      "name": "Prestige Challenger (original program, set 2) 1982",
+      "name": "Prestige (set 2) 1982",
       "file": "u10_green",
       "size": 4096,
       "crc32": "97727bd2",
@@ -3127,7 +3127,7 @@
     },
     {
       "set": "fpresa",
-      "name": "Prestige Challenger (original program, set 2) 1982",
+      "name": "Prestige (set 2) 1982",
       "file": "u11_black",
       "size": 4096,
       "crc32": "98bd01b7",
@@ -3136,7 +3136,7 @@
     },
     {
       "set": "fpresa",
-      "name": "Prestige Challenger (original program, set 2) 1982",
+      "name": "Prestige (set 2) 1982",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "6f18115f",
@@ -3145,7 +3145,7 @@
     },
     {
       "set": "fpresa",
-      "name": "Prestige Challenger (original program, set 2) 1982",
+      "name": "Prestige (set 2) 1982",
       "file": "u13_red",
       "size": 4096,
       "crc32": "1e044d0c",
@@ -3154,7 +3154,7 @@
     },
     {
       "set": "fpresb",
-      "name": "Prestige Challenger (original program, set 3) 1982",
+      "name": "Prestige (set 3) 1982",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "03fac294",
@@ -3163,7 +3163,7 @@
     },
     {
       "set": "fpresb",
-      "name": "Prestige Challenger (original program, set 3) 1982",
+      "name": "Prestige (set 3) 1982",
       "file": "u10_green",
       "size": 4096,
       "crc32": "5d049d5e",
@@ -3172,7 +3172,7 @@
     },
     {
       "set": "fpresb",
-      "name": "Prestige Challenger (original program, set 3) 1982",
+      "name": "Prestige (set 3) 1982",
       "file": "u11_black",
       "size": 4096,
       "crc32": "98bd01b7",
@@ -3181,7 +3181,7 @@
     },
     {
       "set": "fpresb",
-      "name": "Prestige Challenger (original program, set 3) 1982",
+      "name": "Prestige (set 3) 1982",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "6f18115f",
@@ -3190,7 +3190,7 @@
     },
     {
       "set": "fpresb",
-      "name": "Prestige Challenger (original program, set 3) 1982",
+      "name": "Prestige (set 3) 1982",
       "file": "u13_red",
       "size": 4096,
       "crc32": "dea8091d",
@@ -3199,7 +3199,7 @@
     },
     {
       "set": "fpresbu",
-      "name": "Prestige Challenger (Budapest program) 1983",
+      "name": "Prestige Budapest 1983",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "bb1cb486",
@@ -3208,7 +3208,7 @@
     },
     {
       "set": "fpresbu",
-      "name": "Prestige Challenger (Budapest program) 1983",
+      "name": "Prestige Budapest 1983",
       "file": "u10_green",
       "size": 4096,
       "crc32": "af0aec0e",
@@ -3217,7 +3217,7 @@
     },
     {
       "set": "fpresbu",
-      "name": "Prestige Challenger (Budapest program) 1983",
+      "name": "Prestige Budapest 1983",
       "file": "u11_black",
       "size": 4096,
       "crc32": "214a91cc",
@@ -3226,7 +3226,7 @@
     },
     {
       "set": "fpresbu",
-      "name": "Prestige Challenger (Budapest program) 1983",
+      "name": "Prestige Budapest 1983",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "dae4d8e4",
@@ -3235,7 +3235,7 @@
     },
     {
       "set": "fpresbu",
-      "name": "Prestige Challenger (Budapest program) 1983",
+      "name": "Prestige Budapest 1983",
       "file": "u13_red",
       "size": 4096,
       "crc32": "5fb67708",
@@ -3244,7 +3244,7 @@
     },
     {
       "set": "fpresc",
-      "name": "Prestige Challenger (original program, set 4) 1982",
+      "name": "Prestige (set 4) 1982",
       "file": "u09",
       "size": 4096,
       "crc32": "0782e41e",
@@ -3253,7 +3253,7 @@
     },
     {
       "set": "fpresc",
-      "name": "Prestige Challenger (original program, set 4) 1982",
+      "name": "Prestige (set 4) 1982",
       "file": "u10",
       "size": 4096,
       "crc32": "6fe6871e",
@@ -3262,7 +3262,7 @@
     },
     {
       "set": "fpresc",
-      "name": "Prestige Challenger (original program, set 4) 1982",
+      "name": "Prestige (set 4) 1982",
       "file": "u11",
       "size": 4096,
       "crc32": "92eb49b5",
@@ -3271,7 +3271,7 @@
     },
     {
       "set": "fpresc",
-      "name": "Prestige Challenger (original program, set 4) 1982",
+      "name": "Prestige (set 4) 1982",
       "file": "u12",
       "size": 4096,
       "crc32": "4916bdfd",
@@ -3280,7 +3280,7 @@
     },
     {
       "set": "fpresc",
-      "name": "Prestige Challenger (original program, set 4) 1982",
+      "name": "Prestige (set 4) 1982",
       "file": "u13",
       "size": 4096,
       "crc32": "87ef02f4",
@@ -3289,7 +3289,7 @@
     },
     {
       "set": "fpresd",
-      "name": "Prestige Challenger (original program, set 5) 1982",
+      "name": "Prestige (set 5) 1982",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "4d6084fb",
@@ -3298,7 +3298,7 @@
     },
     {
       "set": "fpresd",
-      "name": "Prestige Challenger (original program, set 5) 1982",
+      "name": "Prestige (set 5) 1982",
       "file": "u10_green",
       "size": 4096,
       "crc32": "6fe6871e",
@@ -3307,7 +3307,7 @@
     },
     {
       "set": "fpresd",
-      "name": "Prestige Challenger (original program, set 5) 1982",
+      "name": "Prestige (set 5) 1982",
       "file": "u11_black",
       "size": 4096,
       "crc32": "92eb49b5",
@@ -3316,7 +3316,7 @@
     },
     {
       "set": "fpresd",
-      "name": "Prestige Challenger (original program, set 5) 1982",
+      "name": "Prestige (set 5) 1982",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "84cde5ca",
@@ -3325,7 +3325,7 @@
     },
     {
       "set": "fpresd",
-      "name": "Prestige Challenger (original program, set 5) 1982",
+      "name": "Prestige (set 5) 1982",
       "file": "u13_red",
       "size": 4096,
       "crc32": "46668eb1",
@@ -3334,7 +3334,7 @@
     },
     {
       "set": "fprese",
-      "name": "Prestige Challenger (original program, set 6) 1982",
+      "name": "Prestige (set 6) 1982",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "4d6084fb",
@@ -3343,7 +3343,7 @@
     },
     {
       "set": "fprese",
-      "name": "Prestige Challenger (original program, set 6) 1982",
+      "name": "Prestige (set 6) 1982",
       "file": "u10_green",
       "size": 4096,
       "crc32": "6fe6871e",
@@ -3352,7 +3352,7 @@
     },
     {
       "set": "fprese",
-      "name": "Prestige Challenger (original program, set 6) 1982",
+      "name": "Prestige (set 6) 1982",
       "file": "u11_black",
       "size": 4096,
       "crc32": "6316adc5",
@@ -3361,7 +3361,7 @@
     },
     {
       "set": "fprese",
-      "name": "Prestige Challenger (original program, set 6) 1982",
+      "name": "Prestige (set 6) 1982",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "7c6ed6cc",
@@ -3370,7 +3370,7 @@
     },
     {
       "set": "fprese",
-      "name": "Prestige Challenger (original program, set 6) 1982",
+      "name": "Prestige (set 6) 1982",
       "file": "u13_red",
       "size": 4096,
       "crc32": "46668eb1",
@@ -3379,7 +3379,7 @@
     },
     {
       "set": "fpresgla",
-      "name": "Prestige Challenger (Glasgow program) 1984",
+      "name": "Prestige Glasgow 1984",
       "file": "u09_yellow",
       "size": 4096,
       "crc32": "b0a7e8f1",
@@ -3388,7 +3388,7 @@
     },
     {
       "set": "fpresgla",
-      "name": "Prestige Challenger (Glasgow program) 1984",
+      "name": "Prestige Glasgow 1984",
       "file": "u10_green",
       "size": 4096,
       "crc32": "32606946",
@@ -3397,7 +3397,7 @@
     },
     {
       "set": "fpresgla",
-      "name": "Prestige Challenger (Glasgow program) 1984",
+      "name": "Prestige Glasgow 1984",
       "file": "u11_black",
       "size": 4096,
       "crc32": "cecc2094",
@@ -3406,7 +3406,7 @@
     },
     {
       "set": "fpresgla",
-      "name": "Prestige Challenger (Glasgow program) 1984",
+      "name": "Prestige Glasgow 1984",
       "file": "u12_blue",
       "size": 4096,
       "crc32": "fe1f25f1",
@@ -3415,7 +3415,7 @@
     },
     {
       "set": "fpresgla",
-      "name": "Prestige Challenger (Glasgow program) 1984",
+      "name": "Prestige Glasgow 1984",
       "file": "u13_red",
       "size": 4096,
       "crc32": "64d337d2",
@@ -3424,7 +3424,7 @@
     },
     {
       "set": "fscc12",
-      "name": "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+      "name": "Sensory 12 B 1986",
       "file": "101-1068a01.ic15",
       "size": 8192,
       "crc32": "63c76cdd",
@@ -3433,7 +3433,7 @@
     },
     {
       "set": "fscc12",
-      "name": "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+      "name": "Sensory 12 B 1986",
       "file": "orange.ic13",
       "size": 4096,
       "crc32": "45070a71",
@@ -3442,7 +3442,7 @@
     },
     {
       "set": "fscc12",
-      "name": "Sensory Chess Challenger \"12 B\" (model 6086) 1986",
+      "name": "Sensory 12 B 1986",
       "file": "red.ic14",
       "size": 8192,
       "crc32": "183d3edc",
@@ -3451,7 +3451,7 @@
     },
     {
       "set": "fscc12a",
-      "name": "Sensory Chess Challenger \"12\" (model SC12) 1984",
+      "name": "Sensory 12 1984",
       "file": "101-1068a01.ic15",
       "size": 8192,
       "crc32": "63c76cdd",
@@ -3460,7 +3460,7 @@
     },
     {
       "set": "fscc12a",
-      "name": "Sensory Chess Challenger \"12\" (model SC12) 1984",
+      "name": "Sensory 12 1984",
       "file": "orange.ic13",
       "size": 4096,
       "crc32": "ed5289b2",
@@ -3469,7 +3469,7 @@
     },
     {
       "set": "fscc12a",
-      "name": "Sensory Chess Challenger \"12\" (model SC12) 1984",
+      "name": "Sensory 12 1984",
       "file": "red.ic14",
       "size": 8192,
       "crc32": "0c4968c4",
@@ -3487,7 +3487,7 @@
     },
     {
       "set": "fscc9",
-      "name": "Sensory Chess Challenger \"9\" (rev. D) 1982",
+      "name": "Sensory 9 1982",
       "file": "101-1034b01",
       "size": 8192,
       "crc32": "65288753",
@@ -3496,7 +3496,7 @@
     },
     {
       "set": "fscc9",
-      "name": "Sensory Chess Challenger \"9\" (rev. D) 1982",
+      "name": "Sensory 9 1982",
       "file": "101-1034c02",
       "size": 8192,
       "crc32": "238b092f",
@@ -3505,7 +3505,7 @@
     },
     {
       "set": "fscc9b",
-      "name": "Sensory Chess Challenger \"9\" (rev. B) 1982",
+      "name": "Sensory 9 (rev. B) 1982",
       "file": "101-1034a01",
       "size": 8192,
       "crc32": "b845c458",
@@ -3514,7 +3514,7 @@
     },
     {
       "set": "fscc9b",
-      "name": "Sensory Chess Challenger \"9\" (rev. B) 1982",
+      "name": "Sensory 9 (rev. B) 1982",
       "file": "101-1034a02",
       "size": 8192,
       "crc32": "ecfa0a4c",
@@ -3523,7 +3523,7 @@
     },
     {
       "set": "fscc9c",
-      "name": "Sensory Chess Challenger \"9\" (rev. C) 1982",
+      "name": "Sensory 9 (rev. C) 1982",
       "file": "101-1034a01",
       "size": 8192,
       "crc32": "b845c458",
@@ -3532,7 +3532,7 @@
     },
     {
       "set": "fscc9c",
-      "name": "Sensory Chess Challenger \"9\" (rev. C) 1982",
+      "name": "Sensory 9 (rev. C) 1982",
       "file": "101-1034b02",
       "size": 8192,
       "crc32": "cbaf97d7",
@@ -3694,7 +3694,7 @@
     },
     {
       "set": "kishon",
-      "name": "Kishon Chesster (v2.3) 1991",
+      "name": "Kishon Chesster 2.3 1991",
       "file": "gc_2.3.ic9",
       "size": 32768,
       "crc32": "121c007f",
@@ -3703,7 +3703,7 @@
     },
     {
       "set": "kishon",
-      "name": "Kishon Chesster (v2.3) 1991",
+      "name": "Kishon Chesster 2.3 1991",
       "file": "kishon_chesster_v2.6.ic10",
       "size": 524288,
       "crc32": "50598869",
@@ -3712,7 +3712,7 @@
     },
     {
       "set": "kishona",
-      "name": "Kishon Chesster (v2.2) 1991",
+      "name": "Kishon Chesster 2.2 1991",
       "file": "german_chesster_v2.2.ic9",
       "size": 32768,
       "crc32": "43e0cfcd",
@@ -3721,7 +3721,7 @@
     },
     {
       "set": "kishona",
-      "name": "Kishon Chesster (v2.2) 1991",
+      "name": "Kishon Chesster 2.2 1991",
       "file": "kishon_chesster_v2.6.ic10",
       "size": 524288,
       "crc32": "50598869",
@@ -5800,7 +5800,7 @@
     },
     {
       "set": "simultano",
-      "name": "Simultano (ver. C) 1989",
+      "name": "Simultano 1989",
       "file": "yo1h_c12_u3.u3",
       "size": 32768,
       "crc32": "e7f8bae4",
@@ -5809,7 +5809,7 @@
     },
     {
       "set": "simultano",
-      "name": "Simultano (ver. C) 1989",
+      "name": "Simultano 1989",
       "file": "byo1h_c13_u4.u4",
       "size": 32768,
       "crc32": "4f5557bc",
@@ -5818,7 +5818,7 @@
     },
     {
       "set": "simultanoa",
-      "name": "Simultano (ver. B) 1989",
+      "name": "Simultano B 1989",
       "file": "yo1h_c12e_u3.u3",
       "size": 32768,
       "crc32": "d583fdb4",
@@ -5827,7 +5827,7 @@
     },
     {
       "set": "simultanoa",
-      "name": "Simultano (ver. B) 1989",
+      "name": "Simultano B 1989",
       "file": "byo1h_c13b_u4.u4",
       "size": 32768,
       "crc32": "c607b421",
@@ -5998,7 +5998,7 @@
     },
     {
       "set": "stratos",
-      "name": "Stratos (set 1) 1987",
+      "name": "Stratos 1987",
       "file": "w1yo1f_728m_u3.u3",
       "size": 32768,
       "crc32": "b58a7256",
@@ -6007,7 +6007,7 @@
     },
     {
       "set": "stratos",
-      "name": "Stratos (set 1) 1987",
+      "name": "Stratos 1987",
       "file": "bw1_819n_u4.u4",
       "size": 32768,
       "crc32": "cb0de631",
@@ -6016,7 +6016,7 @@
     },
     {
       "set": "stratosa",
-      "name": "Stratos (set 2) 1987",
+      "name": "Stratos (2) 1987",
       "file": "w1yo1f_728l_u3.u3",
       "size": 32768,
       "crc32": "19a22058",
@@ -6025,7 +6025,7 @@
     },
     {
       "set": "stratosa",
-      "name": "Stratos (set 2) 1987",
+      "name": "Stratos (2) 1987",
       "file": "bw1_819n_u4.u4",
       "size": 32768,
       "crc32": "cb0de631",
@@ -6034,7 +6034,7 @@
     },
     {
       "set": "super9cc",
-      "name": "Super \"9\" Sensory Chess Challenger 1983",
+      "name": "Super 9 Sensory Challenger 1983",
       "file": "101-1050a01",
       "size": 8192,
       "crc32": "421147e8",
@@ -6043,7 +6043,7 @@
     },
     {
       "set": "super9cc",
-      "name": "Super \"9\" Sensory Chess Challenger 1983",
+      "name": "Super 9 Sensory Challenger 1983",
       "file": "101-1024b03",
       "size": 2048,
       "crc32": "e8c97455",
@@ -6052,7 +6052,7 @@
     },
     {
       "set": "super9cc",
-      "name": "Super \"9\" Sensory Chess Challenger 1983",
+      "name": "Super 9 Sensory Challenger 1983",
       "file": "101-1024b02",
       "size": 8192,
       "crc32": "95004699",
@@ -6061,7 +6061,7 @@
     },
     {
       "set": "super9cc",
-      "name": "Super \"9\" Sensory Chess Challenger 1983",
+      "name": "Super 9 Sensory Challenger 1983",
       "file": "101-1024c01",
       "size": 8192,
       "crc32": "03904e86",
@@ -6097,7 +6097,7 @@
     },
     {
       "set": "tking",
-      "name": "Turbo King (ver. D) 1990",
+      "name": "Turbo King II 1990",
       "file": "yo1f_713d_u3.u3",
       "size": 32768,
       "crc32": "b8c6d853",
@@ -6106,7 +6106,7 @@
     },
     {
       "set": "tking",
-      "name": "Turbo King (ver. D) 1990",
+      "name": "Turbo King II 1990",
       "file": "yo1f_712a_u4.u4",
       "size": 32768,
       "crc32": "7d3f8f7b",
@@ -6115,7 +6115,7 @@
     },
     {
       "set": "tkinga",
-      "name": "Turbo King (ver. B, set 1) 1988",
+      "name": "Turbo King 1988",
       "file": "w1yo1f_728p_u3.u3",
       "size": 32768,
       "crc32": "ad77f83e",
@@ -6124,7 +6124,7 @@
     },
     {
       "set": "tkinga",
-      "name": "Turbo King (ver. B, set 1) 1988",
+      "name": "Turbo King 1988",
       "file": "yo1f-b_819o_u4.u4",
       "size": 32768,
       "crc32": "336040d4",
@@ -6133,7 +6133,7 @@
     },
     {
       "set": "tkingb",
-      "name": "Turbo King (ver. B, set 2) 1988",
+      "name": "Turbo King (2) 1988",
       "file": "w1yo1f_728l_u3.u3",
       "size": 32768,
       "crc32": "19a22058",
@@ -6142,7 +6142,7 @@
     },
     {
       "set": "tkingb",
-      "name": "Turbo King (ver. B, set 2) 1988",
+      "name": "Turbo King (2) 1988",
       "file": "yo1f-b_819o_u4.u4",
       "size": 32768,
       "crc32": "336040d4",
@@ -6169,7 +6169,7 @@
     },
     {
       "set": "tstar432",
-      "name": "Turbostar 432 (set 1) 1985",
+      "name": "Turbostar 432 1985",
       "file": "yo1d-j.u6",
       "size": 32768,
       "crc32": "aa993096",
@@ -6178,7 +6178,7 @@
     },
     {
       "set": "tstar432a",
-      "name": "Turbostar 432 (set 2) 1985",
+      "name": "Turbostar 432 (2) 1985",
       "file": "yo1d.u6",
       "size": 32768,
       "crc32": "270c9a81",
@@ -6187,7 +6187,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_80.bin",
       "size": 16384,
       "crc32": "4f19f20c",
@@ -6196,7 +6196,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_c0.bin",
       "size": 8192,
       "crc32": "aae43b1b",
@@ -6205,7 +6205,7 @@
     },
     {
       "set": "tstar432b",
-      "name": "Turbostar 432 (set 3) 1985",
+      "name": "Turbostar 432 (3) 1985",
       "file": "tstar432a_e0.bin",
       "size": 8192,
       "crc32": "6c504920",

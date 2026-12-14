@@ -1,5 +1,6 @@
 //! Fidelity's Excellence family, Dan and Kathe Spracklen's programs on a 65C02: The Excellence
-//! (1985, and its 1987 program) and The Par Excellence (1986). The hardware follows MAME's
+//! (1985, and its 1987 program, also in the Excel Display and the Voice Excellence) and The Par
+//! Excellence (1986). The hardware follows MAME's
 //! driver (`src/mame/fidelity/excel.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
 //! yoyo_chessboard); the models differ in their CPU, clock and memory ([`Model`]):
 //!
@@ -36,19 +37,28 @@ pub enum Model {
     ExcellenceEp12,
     /// The Excellence (model 6080B), its 1987 program.
     Excellence87,
+    /// The Excel Display (model 6093): the 1987 program, a display of four digits more.
+    ExcelDisplay,
+    /// The Voice Excellence (model 6092): the 1987 program and a speech board.
+    VoiceExcellence,
     ParExcellence,
+    /// The Par Excellence's other known ROM.
+    ParExcellence2,
     /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
     /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
     GranitS,
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
+    pub const ALL: [Model; 9] = [
         Model::ExcellenceEp12a,
         Model::ExcellenceEp12,
         Model::Excellence,
         Model::Excellence87,
+        Model::ExcelDisplay,
+        Model::VoiceExcellence,
         Model::ParExcellence,
+        Model::ParExcellence2,
         Model::GranitS,
     ];
 
@@ -59,7 +69,10 @@ impl Model {
             Model::ExcellenceEp12a => "fexcel12a",
             Model::ExcellenceEp12 => "fexcel12",
             Model::Excellence87 => "fexcel",
+            Model::ExcelDisplay => "fexceld",
+            Model::VoiceExcellence => "fexcelv",
             Model::ParExcellence => "fexcelp",
+            Model::ParExcellence2 => "fexcelpa",
             Model::GranitS => "granits",
         }
     }
@@ -71,7 +84,10 @@ impl Model {
             Model::ExcellenceEp12a => "Excellence EP12a 1985",
             Model::ExcellenceEp12 => "Excellence EP12 1985",
             Model::Excellence87 => "Excellence 1987",
+            Model::ExcelDisplay => "Excel Display 1987",
+            Model::VoiceExcellence => "Voice Excellence 1987",
             Model::ParExcellence => "Par Excellence 1986",
+            Model::ParExcellence2 => "Par Excellence (set 2) 1986",
             Model::GranitS => "Granit S 1986",
         }
     }
@@ -83,7 +99,7 @@ impl Model {
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         match self {
-            Model::ParExcellence => 5_000_000,
+            Model::ParExcellence | Model::ParExcellence2 => 5_000_000,
             Model::GranitS => 8_000_000,
             Model::ExcellenceEp12 => 4_000_000,
             _ => 3_000_000,
@@ -94,7 +110,7 @@ impl Model {
     fn rockwell(self) -> bool {
         matches!(
             self,
-            Model::ParExcellence | Model::GranitS | Model::ExcellenceEp12
+            Model::ParExcellence | Model::ParExcellence2 | Model::GranitS | Model::ExcellenceEp12
         )
     }
 
@@ -182,6 +198,9 @@ struct Io {
     ram_mask: u16,
     /// The Granit S's board lines, inverted.
     board_invert: u8,
+    /// The Voice Excellence's speech board, read on D6: its language switches (English) and
+    /// its speech chip, idle.
+    voice: bool,
     /// The 32 KB from `$8000`.
     rom: Arc<[u8]>,
     /// The 74259 latch.
@@ -206,7 +225,8 @@ impl Io {
     }
 
     /// The latch read a bit at a time: bit 7 low for a pressed square of the selected file at
-    /// rank `offset`, or a held key; bit 6 high (no speech board).
+    /// rank `offset`, or a held key; bit 6 high (no speech board; on the Voice Excellence, the
+    /// speech chip idle at `offset` 7, its other lines low).
     fn read(&self, offset: u8) -> u8 {
         let line = self.line();
         // Latch bit 7 low with line 0 reads the battery: normal.
@@ -230,7 +250,8 @@ impl Io {
             _ => 0,
         };
         let bit7 = if (data >> offset) & 1 != 0 { 0 } else { d7 };
-        bit7 | 0x40 | 0x3f
+        let d6 = if self.voice && offset != 7 { 0 } else { 0x40 };
+        bit7 | d6 | 0x3f
     }
 
     /// Adds the time since the last change to the LEDs that were on.
@@ -388,6 +409,7 @@ impl Machine {
             ram: [0; 0x2000],
             ram_mask: model.ram_mask(),
             board_invert: if model == Model::GranitS { 0xff } else { 0 },
+            voice: model == Model::VoiceExcellence,
             rom: Arc::from(model.image(rom)),
             select: 0,
             keys: 0,

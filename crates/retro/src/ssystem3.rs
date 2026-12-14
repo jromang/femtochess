@@ -401,11 +401,14 @@ impl Machine {
         self.model == Model::SuperSystem4 && self.core.io().lcd >> 25 & 1 != 0
     }
 
-    /// The machine's board in memory: the piece on `square` (2 knight, 3 bishop, 4 rook,
-    /// 5 queen; Ronco's interface).
-    pub fn piece_at(&self, square: Square) -> u8 {
+    /// The machine's board in memory (from `$67`, a rank every 16 bytes; Ronco's interface):
+    /// the piece on `square`, if one of `side`'s (1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen,
+    /// 6 king).
+    pub fn piece_at(&self, square: Square, side: Color) -> Option<u8> {
         let at = 0x67 + 16 * usize::from(square.rank()) + usize::from(square.file());
-        self.core.io().ram[at & 0x3ff] & 7
+        let piece = self.core.io().ram[at & 0x3ff];
+        let colour = if side == Color::White { 0x40 } else { 0x80 };
+        (piece & 0xc0 == colour).then_some(piece & 7)
     }
 
     /// The level in the machine's memory: hours, minutes and seconds a move, in BCD (seconds at
@@ -448,7 +451,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Role};
+use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Follower, Hands, move_from_to, target};
 use crate::keypad::{self, Keypad, square_of};
@@ -515,11 +518,19 @@ impl Hands for Machine {
         if !m.is_promotion() {
             return Some(m);
         }
-        self.run(0.5, stop).ok()?;
-        let role = match self.piece_at(m.to()) {
-            4 => Role::Rook,
-            3 => Role::Bishop,
-            2 => Role::Knight,
+        // The piece on its board once it has made the move there.
+        let mut piece = None;
+        for _ in 0..12 {
+            self.run(0.25, stop).ok()?;
+            piece = self.piece_at(m.to(), position.turn());
+            if piece.is_some() {
+                break;
+            }
+        }
+        let role = match piece {
+            Some(4) => Role::Rook,
+            Some(3) => Role::Bishop,
+            Some(2) => Role::Knight,
             _ => Role::Queen,
         };
         move_from_to(position, m.from()?, m.to(), Some(role))

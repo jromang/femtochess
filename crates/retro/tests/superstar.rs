@@ -128,3 +128,77 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its
+/// time (`cargo test --release --test superstar speed -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn speed() {
+    use femtochess_retro::follow::Hands;
+    for model in Model::ALL {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut m = Machine::new(model, &set);
+        m.run(10.0, &NEVER).expect("runs");
+        m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
+        m.run(1.0, &NEVER).expect("runs");
+        m.go(&NEVER).expect("runs");
+        let start = std::time::Instant::now();
+        m.run(30.0, &NEVER).expect("runs");
+        let host = start.elapsed().as_secs_f64();
+        eprintln!("{model:?}: {:.0}× real time", 30.0 / host);
+    }
+}
+
+/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
+/// its next one is returned.
+fn replay(machine: &mut Superstar, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move")
+}
+
+/// The machine's own promotion, read on its status LEDs (a queen when they show none), after a check it announces.
+#[test]
+fn the_machines_promotion_is_read() {
+    for (model, game, last) in [
+        (
+            Model::Superstar28k,
+            "e2e4 f7f5 e4f5 g7g6 f1d3 e7e6 f5g6 f8a3 g6g7 a3f8 d1h5 e8e7",
+            "g7h8q",
+        ),
+        (
+            Model::Turbostar432,
+            "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
+            "e7d8q",
+        ),
+    ] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let m = replay(&mut Superstar::new(model, &set, levels(model)[0]), game);
+        assert_eq!(uci(m), last, "{model:?}");
+    }
+}

@@ -123,3 +123,75 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         .expect("a move after the takeback");
     assert!(position.is_legal(m));
 }
+
+/// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its
+/// time (`cargo test --release --test scisys speed -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn speed() {
+    use femtochess_retro::follow::Hands;
+    for model in Model::ALL {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut m = Machine::new(model, &set);
+        m.run(3.0, &NEVER).expect("runs");
+        m.go(&NEVER).expect("runs");
+        let start = std::time::Instant::now();
+        m.run(30.0, &NEVER).expect("runs");
+        let host = start.elapsed().as_secs_f64();
+        eprintln!("{model:?}: {:.0}× real time", 30.0 / host);
+    }
+}
+
+/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
+/// its next one is returned.
+fn replay(machine: &mut SciSys, moves: &str) -> Move {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let moves: Vec<&str> = moves.split_whitespace().collect();
+    for (ply, &expected) in moves.iter().enumerate() {
+        let m = if ply % 2 == 0 {
+            let m = machine
+                .find(&position, &history, &NEVER)
+                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+            assert_eq!(uci(m), expected, "ply {ply}");
+            m
+        } else {
+            UciMove::from_ascii(expected.as_bytes())
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal")
+        };
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's last move")
+}
+
+/// The machine's own promotion, read on its status LEDs or its keys' LEDs.
+#[test]
+fn the_machines_promotion_is_read() {
+    for (model, game, last) in [
+        (
+            Model::PresidentChess,
+            "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 h8f8",
+            "e7d8q",
+        ),
+        (
+            Model::SensorChess,
+            "e2e4 f7f5 e4f5 g7g6 f5g6 h7h6 d2d4 h8h7 g6h7 e7e5",
+            "h7g8q",
+        ),
+    ] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let m = replay(&mut SciSys::new(model, &set, levels(model)[0]), game);
+        assert_eq!(uci(m), last, "{model:?}");
+    }
+}

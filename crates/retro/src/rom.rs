@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 705] = [
+pub static KNOWN: [KnownRom; 702] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -601,30 +601,6 @@ pub static KNOWN: [KnownRom; 705] = [
         size: 65536,
         crc32: 0xd0be_4ee4,
         sha256: hex32("1c018f0c892e60e70ae4e4ea0a21ebfee57e8823b780584cd6d8390b11af4fd7"),
-    },
-    KnownRom {
-        set: "alm16a",
-        name: "Almeria 16 Bit (v0.121) 1988",
-        file: "almeria_16bit_v0.121_even",
-        size: 65536,
-        crc32: 0x3ab8_fd3b,
-        sha256: hex32("cc0826cab6e5181548a3c87c1092087434a4826aee9eee7e2f42dc5694e652ba"),
-    },
-    KnownRom {
-        set: "alm16a",
-        name: "Almeria 16 Bit (v0.121) 1988",
-        file: "almeria_16bit_v0.121_odd",
-        size: 65536,
-        crc32: 0x436c_1d85,
-        sha256: hex32("96d2ed40d46ea8d3453eafd5dc4f8acff4ac4de40392707d08c1a575ee91a7b0"),
-    },
-    KnownRom {
-        set: "alm32",
-        name: "Almeria 32 Bit (v0.12?) 1988",
-        file: "alm32.bin",
-        size: 131072,
-        crc32: 0x38f4_b305,
-        sha256: hex32("9b69ae3c533806317c8c0c6b8233fc688295b956b8929d027afb9d6e6b25da61"),
     },
     KnownRom {
         set: "atm18mcc",

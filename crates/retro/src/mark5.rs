@@ -380,6 +380,12 @@ impl Machine {
             .map_or(1, |(mode, _)| mode)
     }
 
+    /// The level's time a move in the machine's memory (seconds, at `$A9`).
+    pub fn seconds_a_move(&self) -> u16 {
+        let ram = &self.core.io().ram;
+        u16::from(ram[0xa9]) | u16::from(ram[0xaa]) << 8
+    }
+
     /// The text the program writes for its LCD (16 characters at `$3E70`).
     pub fn text(&self) -> [u8; 16] {
         let ram = &self.core.io().ram;

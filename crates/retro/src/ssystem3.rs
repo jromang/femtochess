@@ -408,6 +408,18 @@ impl Machine {
         self.core.io().ram[at & 0x3ff] & 7
     }
 
+    /// The level in the machine's memory: hours, minutes and seconds a move, in BCD (seconds at
+    /// `$38` on the Super System III, `$37` on the IV, then minutes and hours).
+    pub fn level_bcd(&self) -> [u8; 3] {
+        let ram = &self.core.io().ram;
+        let at = if self.model == Model::SuperSystem3 {
+            0x38
+        } else {
+            0x37
+        };
+        [ram[at + 2], ram[at + 1], ram[at]]
+    }
+
     /// Sets the level: the clock key, Enter, then six digits (`HHMMSS` a move), Enter after
     /// each pair (Ronco's interface).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

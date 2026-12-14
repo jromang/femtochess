@@ -291,11 +291,12 @@ impl Machine {
     pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
-        let ranks = self.leds().ranks();
-        Ok(ranks
-            .single_square()
-            .map(|s| u8::from(s.rank()) + 1)
-            .filter(|_| ranks.count() == 8))
+        let leds = self.leds();
+        let mut lit = (0..8u32).filter(|&rank| leds.duty.lit(rank, 1, LIT));
+        Ok(match (lit.next(), lit.next()) {
+            (Some(rank), None) => Some(rank as u8 + 1),
+            _ => None,
+        })
     }
 
     /// Change Level until the level's rank LED is lit.

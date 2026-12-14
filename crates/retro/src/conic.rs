@@ -345,9 +345,9 @@ impl Machine {
         self.press(Key::Clear, FINGER, stop)
     }
 
-    /// The machine's memory at `address` (its level is at `$0E`).
-    pub fn ram(&self, address: u16) -> u8 {
-        self.core.io().ram[usize::from(address & 0x3ff)]
+    /// The level in the machine's memory (at `$6D`).
+    pub fn level(&self) -> u8 {
+        self.core.io().ram[0x6d]
     }
 }
 

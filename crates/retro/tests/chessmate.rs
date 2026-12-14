@@ -1,7 +1,8 @@
-//! Commodore's Chessmate with the user's ROM: `$FEMTOCHESS_ROMS`, else the simulator's card
-//! (`~/.local/share/femtochess/sd/engines/retro`). Without it the tests say so and pass.
+//! Commodore's Chessmate with the user's ROM: `$FEMTOCHESS_ROMS`, else the
+//! simulator's card (`~/.local/share/femtochess/sd/engines/retro`). Without it the tests say so
+//! and pass.
 
-use femtochess_retro::chessmate::{Chessmate, SET};
+use femtochess_retro::chessmate::{Chessmate, Machine, SET};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
@@ -57,37 +58,11 @@ fn game(machine: &mut Chessmate, machine_white: bool, plies: usize) -> (Vec<Ches
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 7] = ["2", "3", "4", "5", "6", "7", "8"];
 
-#[test]
-#[ignore]
-fn explore_game() {
-    let set = set().unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let stop = move || std::time::Instant::now() > deadline;
-    let mut machine = Chessmate::new(&set, LEVELS[0]);
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let white = std::env::var("WHITE").is_ok();
-    for ply in 0..12 {
-        let m = if (position.turn() == Color::White) == white {
-            let Some(m) = machine.find(&position, &history, &stop) else {
-                eprintln!("no move at ply {ply}");
-                return;
-            };
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        eprintln!("{ply}: {}", uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-}
-
 /// It plays both sides, at its quickest level.
 #[test]
 fn the_machine_plays_games() {
     let Some(set) = set() else {
-        eprintln!("no ROM for the Chess Chessmate: skipped");
+        eprintln!("no ROM for the Chessmate: skipped");
         return;
     };
     let start = std::time::Instant::now();
@@ -96,4 +71,45 @@ fn the_machine_plays_games() {
     let (_, moves) = game(&mut Chessmate::new(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
+}
+
+/// Every level of Randy's table is taken: the machine keeps it in its memory (its display shows
+/// `F` and the level's digit meanwhile).
+#[test]
+fn every_level_is_taken() {
+    let Some(set) = set() else {
+        eprintln!("no ROM for the Chessmate: skipped");
+        return;
+    };
+    let mut fresh = Machine::new(&set);
+    fresh.run(1.0, &NEVER).expect("runs");
+    for level in LEVELS {
+        let mut m = fresh.clone();
+        let n = level.parse().expect("a number");
+        m.set_level(n, &NEVER).expect("runs");
+        assert_eq!(m.level(), n, "level {level}");
+    }
+}
+
+#[test]
+fn a_takeback_goes_back_to_the_machine_as_it_was() {
+    let Some(set) = set() else {
+        eprintln!("no ROM for the Chessmate: skipped");
+        return;
+    };
+    let mut machine = Chessmate::new(&set, LEVELS[0]);
+    let (history, _) = game(&mut machine, false, 10);
+    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+    let mut position = back.last().expect("a position").clone();
+    let other = position
+        .legal_moves()
+        .into_iter()
+        .next_back()
+        .expect("a move");
+    position.play_unchecked(other);
+    back.push(position.clone());
+    let m = machine
+        .find(&position, &back, &NEVER)
+        .expect("a move after the takeback");
+    assert!(position.is_legal(m));
 }

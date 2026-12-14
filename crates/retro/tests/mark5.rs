@@ -2,7 +2,7 @@
 //! simulator's card (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so
 //! and pass.
 
-use femtochess_retro::mark5::{Machine, Mark5, Model};
+use femtochess_retro::mark5::{Key, Level, Machine, Mark5, Model};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
@@ -56,38 +56,10 @@ fn game(machine: &mut Mark5, machine_white: bool, plies: usize) -> (Vec<Chess>, 
     (history, moves)
 }
 
-/// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
-fn levels(model: Model) -> &'static [&'static str] {
-    let _ = model;
+/// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): seconds a move, then a
+/// tournament level, quickest first.
+fn levels(_model: Model) -> &'static [&'static str] {
     &["5", "10", "30", "60", "180", "300", "600", "TOURN 40/90"]
-}
-
-#[test]
-#[ignore]
-fn explore_game() {
-    let want = std::env::var("MODEL").unwrap_or_default();
-    let model = Model::of_set(&want).unwrap_or(Model::Mark5);
-    let set = set_of(model).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let stop = move || std::time::Instant::now() > deadline;
-    let mut machine = Mark5::new(model, &set, levels(model)[0]);
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let white = std::env::var("WHITE").is_ok();
-    for ply in 0..12 {
-        let m = if (position.turn() == Color::White) == white {
-            let Some(m) = machine.find(&position, &history, &stop) else {
-                eprintln!("no move at ply {ply}");
-                return;
-            };
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        eprintln!("{ply}: {}", uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
 }
 
 /// Every model plays both sides, at its quickest level.
@@ -106,4 +78,59 @@ fn the_machines_play_games() {
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
+}
+
+/// Every level of Randy's table is taken: the LCD shows its mode, the machine keeps its time a
+/// move in its memory.
+#[test]
+fn every_level_is_taken() {
+    for model in Model::ALL {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut fresh = Machine::new(model, &set);
+        fresh.run(2.0, &NEVER).expect("runs");
+        fresh.press(Key::NewGame, 0.5, &NEVER).expect("runs");
+        fresh.run(0.5, &NEVER).expect("runs");
+        fresh.press(Key::Yes, 0.5, &NEVER).expect("runs");
+        fresh.run(0.5, &NEVER).expect("runs");
+        for text in levels(model) {
+            let level = Level::parse(text).expect("a level");
+            let mut m = fresh.clone();
+            m.set_level(&level, &NEVER).expect("runs");
+            m.run(0.5, &NEVER).expect("runs");
+            match text.parse::<u16>() {
+                Ok(seconds) => {
+                    assert_eq!(m.level_mode(), 1, "{model:?} level {text}");
+                    assert_eq!(m.seconds_a_move(), seconds, "{model:?} level {text}");
+                }
+                Err(_) => assert_eq!(m.level_mode(), 4, "{model:?} level {text}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_takeback_goes_back_to_the_machine_as_it_was() {
+    let model = Model::Mark5;
+    let Some(set) = set_of(model) else {
+        eprintln!("no ROM for {model:?}: skipped");
+        return;
+    };
+    let mut machine = Mark5::new(model, &set, levels(model)[0]);
+    let (history, _) = game(&mut machine, false, 10);
+    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+    let mut position = back.last().expect("a position").clone();
+    let other = position
+        .legal_moves()
+        .into_iter()
+        .next_back()
+        .expect("a move");
+    position.play_unchecked(other);
+    back.push(position.clone());
+    let m = machine
+        .find(&position, &back, &NEVER)
+        .expect("a move after the takeback");
+    assert!(position.is_legal(m));
 }

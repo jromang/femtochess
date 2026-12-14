@@ -796,7 +796,7 @@
     },
     {
       "set": "boris",
-      "name": "Boris (rev. 01) 1978",
+      "name": "Boris 1978",
       "file": "007-7020-01_c10617",
       "size": 2048,
       "crc32": "dadf1693",
@@ -805,7 +805,7 @@
     },
     {
       "set": "boris",
-      "name": "Boris (rev. 01) 1978",
+      "name": "Boris 1978",
       "file": "007-7021-01_c10618",
       "size": 2048,
       "crc32": "89b10faa",
@@ -814,7 +814,7 @@
     },
     {
       "set": "borisa",
-      "name": "Boris (rev. 00) 1978",
+      "name": "Boris rev. 00 1978",
       "file": "007-7020-00_c10502",
       "size": 2048,
       "crc32": "18182870",
@@ -823,7 +823,7 @@
     },
     {
       "set": "borisa",
-      "name": "Boris (rev. 00) 1978",
+      "name": "Boris rev. 00 1978",
       "file": "007-7021-00_c10503",
       "size": 2048,
       "crc32": "4185d183",
@@ -1390,7 +1390,7 @@
     },
     {
       "set": "chesstrvi",
-      "name": "Chess Intercontinental Traveler 1982",
+      "name": "Intercontinental Traveler 1982",
       "file": "sl90594.u3",
       "size": 2048,
       "crc32": "9162e89a",
@@ -1417,7 +1417,7 @@
     },
     {
       "set": "classic",
-      "name": "The Classic (model 6079) 1986",
+      "name": "Classic 1986",
       "file": "tmp80c50ap-6-9311_100-1020b02.ic1",
       "size": 4096,
       "crc32": "ba41b5ba",
@@ -1426,7 +1426,7 @@
     },
     {
       "set": "classica",
-      "name": "The Classic (model CC8) 1985",
+      "name": "Classic CC8 1985",
       "file": "tmp80c50ap-6_9517.ic1",
       "size": 4096,
       "crc32": "dfd30755",
@@ -1444,7 +1444,7 @@
     },
     {
       "set": "cmpchess2",
-      "name": "CompuChess: The Second Edition 1978",
+      "name": "CompuChess Second Edition 1978",
       "file": "8316a-4952_cmc2_staid.u3",
       "size": 2048,
       "crc32": "aee49c5f",
@@ -1453,7 +1453,7 @@
     },
     {
       "set": "cncchess",
-      "name": "Computer Chess (Conic, model 7011) 1979",
+      "name": "Computer Chess 7011 1979",
       "file": "c48170.u1",
       "size": 2048,
       "crc32": "5beace32",
@@ -2695,7 +2695,7 @@
     },
     {
       "set": "feldo",
-      "name": "Eldorado Chess Challenger 1990",
+      "name": "Eldorado 1990",
       "file": "tmp80c49ap6-6744_100-1027a01",
       "size": 2048,
       "crc32": "3b93b6d2",
@@ -3865,7 +3865,7 @@
     },
     {
       "set": "mchess",
-      "name": "Computer Chess (Mattel) 1980",
+      "name": "Computer Chess (Teletape) 1980",
       "file": "ins8050-6hwu_n",
       "size": 4096,
       "crc32": "de272323",
@@ -3901,7 +3901,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91143",
       "size": 1024,
       "crc32": "6816be9e",
@@ -3910,7 +3910,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91144",
       "size": 1024,
       "crc32": "15febc73",
@@ -3919,7 +3919,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91145",
       "size": 1024,
       "crc32": "5e45eb65",
@@ -3928,7 +3928,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91146",
       "size": 1024,
       "crc32": "62da3d89",
@@ -3937,7 +3937,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91184",
       "size": 1024,
       "crc32": "5f0b22c1",
@@ -3946,7 +3946,7 @@
     },
     {
       "set": "mephisto",
-      "name": "(set 1) 1980",
+      "name": "Nitsche-Henne I 1980",
       "file": "91147",
       "size": 1024,
       "crc32": "072e0b01",
@@ -3955,7 +3955,7 @@
     },
     {
       "set": "mephisto1x",
-      "name": "1X 1981",
+      "name": "Nitsche-Henne 1X 1981",
       "file": "3-2911_adi.1",
       "size": 4096,
       "crc32": "0d62fa67",
@@ -3964,7 +3964,7 @@
     },
     {
       "set": "mephisto1x",
-      "name": "1X 1981",
+      "name": "Nitsche-Henne 1X 1981",
       "file": "3-2501_adj.2",
       "size": 4096,
       "crc32": "4e1b67ae",
@@ -3973,7 +3973,7 @@
     },
     {
       "set": "mephisto1x",
-      "name": "1X 1981",
+      "name": "Nitsche-Henne 1X 1981",
       "file": "3-2841_adk.3",
       "size": 4096,
       "crc32": "5dd05a5d",
@@ -3982,7 +3982,7 @@
     },
     {
       "set": "mephisto2",
-      "name": "II (set 1) 1981",
+      "name": "Nitsche-Henne II 1981",
       "file": "4005_02_351_02.1",
       "size": 4096,
       "crc32": "5b13d7bf",
@@ -3991,7 +3991,7 @@
     },
     {
       "set": "mephisto2",
-      "name": "II (set 1) 1981",
+      "name": "Nitsche-Henne II 1981",
       "file": "4005_02_352_02.2",
       "size": 4096,
       "crc32": "e93bf521",
@@ -4000,7 +4000,7 @@
     },
     {
       "set": "mephisto2",
-      "name": "II (set 1) 1981",
+      "name": "Nitsche-Henne II 1981",
       "file": "4005_02_353_02.3",
       "size": 4096,
       "crc32": "430dac62",
@@ -4009,7 +4009,7 @@
     },
     {
       "set": "mephisto2a",
-      "name": "II (set 2) 1981",
+      "name": "Nitsche-Henne II (2) 1981",
       "file": "4005_02_351_01.1",
       "size": 4096,
       "crc32": "5b13d7bf",
@@ -4018,7 +4018,7 @@
     },
     {
       "set": "mephisto2a",
-      "name": "II (set 2) 1981",
+      "name": "Nitsche-Henne II (2) 1981",
       "file": "4005_02_352_01.2",
       "size": 4096,
       "crc32": "da88b62f",
@@ -4027,7 +4027,7 @@
     },
     {
       "set": "mephisto2a",
-      "name": "II (set 2) 1981",
+      "name": "Nitsche-Henne II (2) 1981",
       "file": "4005_02_353_01.3",
       "size": 4096,
       "crc32": "1f933d33",
@@ -4036,7 +4036,7 @@
     },
     {
       "set": "mephisto2b",
-      "name": "II (set 3) 1981",
+      "name": "Nitsche-Henne II (3) 1981",
       "file": "4005_02_351_00.1",
       "size": 4096,
       "crc32": "5b13d7bf",
@@ -4045,7 +4045,7 @@
     },
     {
       "set": "mephisto2b",
-      "name": "II (set 3) 1981",
+      "name": "Nitsche-Henne II (3) 1981",
       "file": "4005_02_352_00.2",
       "size": 4096,
       "crc32": "da88b62f",
@@ -4054,7 +4054,7 @@
     },
     {
       "set": "mephisto2b",
-      "name": "II (set 3) 1981",
+      "name": "Nitsche-Henne II (3) 1981",
       "file": "4005_02_353_00.3",
       "size": 4096,
       "crc32": "23f9eee4",
@@ -4063,7 +4063,7 @@
     },
     {
       "set": "mephisto3",
-      "name": "III (set 1) 1983",
+      "name": "Nitsche-Henne III 1983",
       "file": "g81",
       "size": 32768,
       "crc32": "7b49475d",
@@ -4072,7 +4072,7 @@
     },
     {
       "set": "mephisto3a",
-      "name": "III (set 2) 1983",
+      "name": "Nitsche-Henne III (2) 1983",
       "file": "109",
       "size": 16384,
       "crc32": "02f9e37d",
@@ -4081,7 +4081,7 @@
     },
     {
       "set": "mephisto3a",
-      "name": "III (set 2) 1983",
+      "name": "Nitsche-Henne III (2) 1983",
       "file": "209",
       "size": 16384,
       "crc32": "0f217caf",
@@ -4090,7 +4090,7 @@
     },
     {
       "set": "mephisto3b",
-      "name": "III (set 3) 1983",
+      "name": "Nitsche-Henne III (3) 1983",
       "file": "107",
       "size": 16384,
       "crc32": "52c072b8",
@@ -4099,7 +4099,7 @@
     },
     {
       "set": "mephisto3b",
-      "name": "III (set 3) 1983",
+      "name": "Nitsche-Henne III (3) 1983",
       "file": "207",
       "size": 16384,
       "crc32": "9b45c350",
@@ -4108,7 +4108,7 @@
     },
     {
       "set": "mephisto3c",
-      "name": "III (set 4) 1983",
+      "name": "Nitsche-Henne III (4) 1983",
       "file": "103",
       "size": 16384,
       "crc32": "c9fc143a",
@@ -4117,7 +4117,7 @@
     },
     {
       "set": "mephisto3c",
-      "name": "III (set 4) 1983",
+      "name": "Nitsche-Henne III (4) 1983",
       "file": "203",
       "size": 16384,
       "crc32": "d565d4b2",
@@ -4126,7 +4126,7 @@
     },
     {
       "set": "mephisto3d",
-      "name": "III (set 5) 1983",
+      "name": "Nitsche-Henne III (5) 1983",
       "file": "101",
       "size": 16384,
       "crc32": "923de04f",
@@ -4135,7 +4135,7 @@
     },
     {
       "set": "mephisto3d",
-      "name": "III (set 5) 1983",
+      "name": "Nitsche-Henne III (5) 1983",
       "file": "201",
       "size": 16384,
       "crc32": "0c3cb8fa",
@@ -4144,7 +4144,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91143",
       "size": 1024,
       "crc32": "6816be9e",
@@ -4153,7 +4153,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91144",
       "size": 1024,
       "crc32": "15febc73",
@@ -4162,7 +4162,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91145",
       "size": 1024,
       "crc32": "5e45eb65",
@@ -4171,7 +4171,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91146",
       "size": 1024,
       "crc32": "62da3d89",
@@ -4180,7 +4180,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91163",
       "size": 1024,
       "crc32": "8e212d9c",
@@ -4189,7 +4189,7 @@
     },
     {
       "set": "mephistoa",
-      "name": "(set 2) 1980",
+      "name": "Nitsche-Henne I (2) 1980",
       "file": "91147",
       "size": 1024,
       "crc32": "072e0b01",
@@ -4198,7 +4198,7 @@
     },
     {
       "set": "mephistoe2",
-      "name": "ESB II (ESB 6000 board, set 1) 1981",
+      "name": "ESB II 1981",
       "file": "251-11.1",
       "size": 4096,
       "crc32": "3c8e2631",
@@ -4207,7 +4207,7 @@
     },
     {
       "set": "mephistoe2",
-      "name": "ESB II (ESB 6000 board, set 1) 1981",
+      "name": "ESB II 1981",
       "file": "252-10.2",
       "size": 4096,
       "crc32": "832b053e",
@@ -4216,7 +4216,7 @@
     },
     {
       "set": "mephistoe2",
-      "name": "ESB II (ESB 6000 board, set 1) 1981",
+      "name": "ESB II 1981",
       "file": "253-09.3",
       "size": 4096,
       "crc32": "00788b63",
@@ -4225,7 +4225,7 @@
     },
     {
       "set": "mephistoe2",
-      "name": "ESB II (ESB 6000 board, set 1) 1981",
+      "name": "ESB II 1981",
       "file": "254-09.4",
       "size": 4096,
       "crc32": "d6be47a6",
@@ -4234,7 +4234,7 @@
     },
     {
       "set": "mephistoe2a",
-      "name": "ESB II (ESB 6000 board, set 2) 1981",
+      "name": "ESB II (2) 1981",
       "file": "4005_02_251_06.1",
       "size": 4096,
       "crc32": "5578b0d8",
@@ -4243,7 +4243,7 @@
     },
     {
       "set": "mephistoe2a",
-      "name": "ESB II (ESB 6000 board, set 2) 1981",
+      "name": "ESB II (2) 1981",
       "file": "4005_02_252_06.2",
       "size": 4096,
       "crc32": "be951673",
@@ -4252,7 +4252,7 @@
     },
     {
       "set": "mephistoe2a",
-      "name": "ESB II (ESB 6000 board, set 2) 1981",
+      "name": "ESB II (2) 1981",
       "file": "4005_02_253_06.3",
       "size": 4096,
       "crc32": "98a2143e",
@@ -4261,7 +4261,7 @@
     },
     {
       "set": "mephistoe2a",
-      "name": "ESB II (ESB 6000 board, set 2) 1981",
+      "name": "ESB II (2) 1981",
       "file": "4005_02_254_06.4",
       "size": 4096,
       "crc32": "77e06382",
@@ -4306,7 +4306,7 @@
     },
     {
       "set": "mephistoj",
-      "name": "Junior (1982 version) 1982",
+      "name": "Junior 1982",
       "file": "smm2365c.7",
       "size": 8192,
       "crc32": "f2f46583",
@@ -4333,7 +4333,7 @@
     },
     {
       "set": "miniscc",
-      "name": "Mini Sensory Chess Challenger (MCS-48 version) 1982",
+      "name": "Mini Sensory II 1982",
       "file": "p8049h_7203_100-1012b01.ic1",
       "size": 2048,
       "crc32": "ea3261f7",
@@ -4342,7 +4342,7 @@
     },
     {
       "set": "mm1",
-      "name": "MM I (ver. B) 1983",
+      "name": "MM I 1983",
       "file": "mm1b.bin",
       "size": 32768,
       "crc32": "90bf840e",
@@ -4351,7 +4351,7 @@
     },
     {
       "set": "mm1a",
-      "name": "MM I (ver. A) 1983",
+      "name": "MM I (A) 1983",
       "file": "114",
       "size": 16384,
       "crc32": "208b4c43",
@@ -4360,7 +4360,7 @@
     },
     {
       "set": "mm1a",
-      "name": "MM I (ver. A) 1983",
+      "name": "MM I (A) 1983",
       "file": "214",
       "size": 16384,
       "crc32": "93734e49",
@@ -4666,7 +4666,7 @@
     },
     {
       "set": "nmicro2",
-      "name": "Micro II (Novag) 1982",
+      "name": "Micro II 1982",
       "file": "8049_8210.u1",
       "size": 2048,
       "crc32": "29a0eb4c",
@@ -6088,7 +6088,7 @@
     },
     {
       "set": "tchess",
-      "name": "Electronic Chess (Tryom) 1981",
+      "name": "Electronic Chess 1981",
       "file": "sl90453",
       "size": 2048,
       "crc32": "f7fbe9b0",

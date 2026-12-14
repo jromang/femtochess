@@ -1142,6 +1142,162 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Triomphe 1985",
             "Intelligent Chess Software's program for the Chess King Triomphe, from your ROM",
         ),
+        "cmpchess" => (
+            "CompuChess 1977",
+            "DataCash Systems' program for the CompuChess, played by its keys, from your ROM",
+        ),
+        "ccmk1" => (
+            "MK I 1978",
+            "CompuChess's program in Novag's Chess Champion MK I, from your ROM",
+        ),
+        "cmpchess2" => (
+            "CompuChess Second Edition 1978",
+            "DataCash Systems' program for the CompuChess Second Edition, from your ROM",
+        ),
+        "borisa" => (
+            "Boris rev. 00 1978",
+            "Applied Concepts' first program for Boris, played by its keys, from your ROM",
+        ),
+        "boris" => (
+            "Boris 1978",
+            "Applied Concepts' program for Boris (rev. 01), played by its keys, from your ROM",
+        ),
+        "borisdpl" => (
+            "Boris Diplomat 1979",
+            "Applied Concepts' program for the Boris Diplomat, played by its keys, from your ROM",
+        ),
+        "cncchess" => (
+            "Computer Chess 7011 1979",
+            "Conic's reworked CompuChess Second Edition for its Computer Chess (model 7011), from your ROM",
+        ),
+        "chesstrv" => (
+            "Chess Traveler 1980",
+            "Philidor Software's program for SciSys's Chess Traveler (Novag Pocket Chess), from your ROM",
+        ),
+        "ccdelta1" => (
+            "Delta-1 1980",
+            "SciSys's rework of Boris Master for the Chess Champion Delta-1, from your ROM",
+        ),
+        "cp2000" => (
+            "Chess Partner 2000 1980",
+            "Philidor Software's program for SciSys's Chess Partner 2000, from your ROM",
+        ),
+        "mchess" => (
+            "Computer Chess (Teletape) 1980",
+            "Julio Kaplan's Teletape Productions program for Mattel's Computer Chess, from your ROM",
+        ),
+        "exechess" => (
+            "Executive Chess 1981",
+            "Philidor Software's program for SciSys's Executive Chess, from your ROM",
+        ),
+        "tchess" => (
+            "Electronic Chess 1981",
+            "Tryom's Electronic Chess program, from your ROM",
+        ),
+        "chesstrvi" => (
+            "Intercontinental Traveler 1982",
+            "Philidor Software's program for SciSys's Chess Intercontinental Traveler, from your ROM",
+        ),
+        "nmicro" => (
+            "Micro Chess 1981",
+            "Novag's Micro Chess program, from your ROM",
+        ),
+        "nmicro2" => (
+            "Micro II 1982",
+            "Heuristic Software's program for the Novag Micro II, from your ROM",
+        ),
+        "mephisto" => (
+            "Nitsche-Henne I 1980",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto, from your ROM",
+        ),
+        "mephistoa" => (
+            "Nitsche-Henne I (2) 1980",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto, second ROM set, from your ROM",
+        ),
+        "mephisto1x" => (
+            "Nitsche-Henne 1X 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto 1X, from your ROM",
+        ),
+        "mephisto2" => (
+            "Nitsche-Henne II 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, from your ROM",
+        ),
+        "mephisto2a" => (
+            "Nitsche-Henne II (2) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, set 2, from your ROM",
+        ),
+        "mephisto2b" => (
+            "Nitsche-Henne II (3) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto II, set 3, from your ROM",
+        ),
+        "mephistoe2o" => (
+            "ESB II (ESB II board) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the first Mephisto ESB II, from your ROM",
+        ),
+        "mephistoe2" => (
+            "ESB II 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto ESB II (ESB 6000 board), from your ROM",
+        ),
+        "mephistoe2a" => (
+            "ESB II (2) 1981",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto ESB II, set 2, from your ROM",
+        ),
+        "mephistoj" => (
+            "Junior 1982",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto Junior, from your ROM",
+        ),
+        "mephisto3" => (
+            "Nitsche-Henne III 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, on its ESB 6000 board, from your ROM",
+        ),
+        "mephisto3a" => (
+            "Nitsche-Henne III (2) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 2, from your ROM",
+        ),
+        "mephisto3b" => (
+            "Nitsche-Henne III (3) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 3, from your ROM",
+        ),
+        "mephisto3c" => (
+            "Nitsche-Henne III (4) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 4, from your ROM",
+        ),
+        "mephisto3d" => (
+            "Nitsche-Henne III (5) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto III, set 5, from your ROM",
+        ),
+        "mm1" => (
+            "MM I 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto MM I modular, from your ROM",
+        ),
+        "mm1a" => (
+            "MM I (A) 1983",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto MM I modular, version A, from your ROM",
+        ),
+        "mmirage" => (
+            "Mirage 1984",
+            "Thomas Nitsche and Elmar Henne's program for the Mephisto Mirage, from your ROM",
+        ),
+        "miniscc" => (
+            "Mini Sensory II 1982",
+            "Ron Nelson's program for the Fidelity Mini Sensory Chess Challenger (MCS-48 version), from your ROM",
+        ),
+        "classica" => (
+            "Classic CC8 1985",
+            "Ron Nelson's program for the Fidelity Classic (model CC8), from your ROM",
+        ),
+        "classic" => (
+            "Classic 1986",
+            "Ron Nelson's program for the Fidelity Classic (model 6079), also the Gambit's, from your ROM",
+        ),
+        "gambitv" => (
+            "Gambit Voice 1987",
+            "Ron Nelson's program for the Fidelity Gambit Voice, from your ROM",
+        ),
+        "feldo" => (
+            "Eldorado 1990",
+            "Ron Nelson's program for the Fidelity Eldorado Chess Challenger, made by CXG, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

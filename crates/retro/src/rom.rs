@@ -750,7 +750,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "boris",
-        name: "Boris (rev. 01) 1978",
+        name: "Boris 1978",
         file: "007-7020-01_c10617",
         size: 2048,
         crc32: 0xdadf_1693,
@@ -758,7 +758,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "boris",
-        name: "Boris (rev. 01) 1978",
+        name: "Boris 1978",
         file: "007-7021-01_c10618",
         size: 2048,
         crc32: 0x89b1_0faa,
@@ -766,7 +766,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "borisa",
-        name: "Boris (rev. 00) 1978",
+        name: "Boris rev. 00 1978",
         file: "007-7020-00_c10502",
         size: 2048,
         crc32: 0x1818_2870,
@@ -774,7 +774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "borisa",
-        name: "Boris (rev. 00) 1978",
+        name: "Boris rev. 00 1978",
         file: "007-7021-00_c10503",
         size: 2048,
         crc32: 0x4185_d183,
@@ -1278,7 +1278,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "chesstrvi",
-        name: "Chess Intercontinental Traveler 1982",
+        name: "Intercontinental Traveler 1982",
         file: "sl90594.u3",
         size: 2048,
         crc32: 0x9162_e89a,
@@ -1302,7 +1302,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "classic",
-        name: "The Classic (model 6079) 1986",
+        name: "Classic 1986",
         file: "tmp80c50ap-6-9311_100-1020b02.ic1",
         size: 4096,
         crc32: 0xba41_b5ba,
@@ -1310,7 +1310,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "classica",
-        name: "The Classic (model CC8) 1985",
+        name: "Classic CC8 1985",
         file: "tmp80c50ap-6_9517.ic1",
         size: 4096,
         crc32: 0xdfd3_0755,
@@ -1326,7 +1326,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cmpchess2",
-        name: "CompuChess: The Second Edition 1978",
+        name: "CompuChess Second Edition 1978",
         file: "8316a-4952_cmc2_staid.u3",
         size: 2048,
         crc32: 0xaee4_9c5f,
@@ -1334,7 +1334,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "cncchess",
-        name: "Computer Chess (Conic, model 7011) 1979",
+        name: "Computer Chess 7011 1979",
         file: "c48170.u1",
         size: 2048,
         crc32: 0x5bea_ce32,
@@ -2438,7 +2438,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feldo",
-        name: "Eldorado Chess Challenger 1990",
+        name: "Eldorado 1990",
         file: "tmp80c49ap6-6744_100-1027a01",
         size: 2048,
         crc32: 0x3b93_b6d2,
@@ -3478,7 +3478,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mchess",
-        name: "Computer Chess (Mattel) 1980",
+        name: "Computer Chess (Teletape) 1980",
         file: "ins8050-6hwu_n",
         size: 4096,
         crc32: 0xde27_2323,
@@ -3510,7 +3510,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91143",
         size: 1024,
         crc32: 0x6816_be9e,
@@ -3518,7 +3518,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91144",
         size: 1024,
         crc32: 0x15fe_bc73,
@@ -3526,7 +3526,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91145",
         size: 1024,
         crc32: 0x5e45_eb65,
@@ -3534,7 +3534,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91146",
         size: 1024,
         crc32: 0x62da_3d89,
@@ -3542,7 +3542,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91184",
         size: 1024,
         crc32: 0x5f0b_22c1,
@@ -3550,7 +3550,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto",
-        name: "(set 1) 1980",
+        name: "Nitsche-Henne I 1980",
         file: "91147",
         size: 1024,
         crc32: 0x072e_0b01,
@@ -3558,7 +3558,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto1x",
-        name: "1X 1981",
+        name: "Nitsche-Henne 1X 1981",
         file: "3-2911_adi.1",
         size: 4096,
         crc32: 0x0d62_fa67,
@@ -3566,7 +3566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto1x",
-        name: "1X 1981",
+        name: "Nitsche-Henne 1X 1981",
         file: "3-2501_adj.2",
         size: 4096,
         crc32: 0x4e1b_67ae,
@@ -3574,7 +3574,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto1x",
-        name: "1X 1981",
+        name: "Nitsche-Henne 1X 1981",
         file: "3-2841_adk.3",
         size: 4096,
         crc32: 0x5dd0_5a5d,
@@ -3582,7 +3582,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2",
-        name: "II (set 1) 1981",
+        name: "Nitsche-Henne II 1981",
         file: "4005_02_351_02.1",
         size: 4096,
         crc32: 0x5b13_d7bf,
@@ -3590,7 +3590,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2",
-        name: "II (set 1) 1981",
+        name: "Nitsche-Henne II 1981",
         file: "4005_02_352_02.2",
         size: 4096,
         crc32: 0xe93b_f521,
@@ -3598,7 +3598,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2",
-        name: "II (set 1) 1981",
+        name: "Nitsche-Henne II 1981",
         file: "4005_02_353_02.3",
         size: 4096,
         crc32: 0x430d_ac62,
@@ -3606,7 +3606,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2a",
-        name: "II (set 2) 1981",
+        name: "Nitsche-Henne II (2) 1981",
         file: "4005_02_351_01.1",
         size: 4096,
         crc32: 0x5b13_d7bf,
@@ -3614,7 +3614,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2a",
-        name: "II (set 2) 1981",
+        name: "Nitsche-Henne II (2) 1981",
         file: "4005_02_352_01.2",
         size: 4096,
         crc32: 0xda88_b62f,
@@ -3622,7 +3622,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2a",
-        name: "II (set 2) 1981",
+        name: "Nitsche-Henne II (2) 1981",
         file: "4005_02_353_01.3",
         size: 4096,
         crc32: 0x1f93_3d33,
@@ -3630,7 +3630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2b",
-        name: "II (set 3) 1981",
+        name: "Nitsche-Henne II (3) 1981",
         file: "4005_02_351_00.1",
         size: 4096,
         crc32: 0x5b13_d7bf,
@@ -3638,7 +3638,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2b",
-        name: "II (set 3) 1981",
+        name: "Nitsche-Henne II (3) 1981",
         file: "4005_02_352_00.2",
         size: 4096,
         crc32: 0xda88_b62f,
@@ -3646,7 +3646,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto2b",
-        name: "II (set 3) 1981",
+        name: "Nitsche-Henne II (3) 1981",
         file: "4005_02_353_00.3",
         size: 4096,
         crc32: 0x23f9_eee4,
@@ -3654,7 +3654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3",
-        name: "III (set 1) 1983",
+        name: "Nitsche-Henne III 1983",
         file: "g81",
         size: 32768,
         crc32: 0x7b49_475d,
@@ -3662,7 +3662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3a",
-        name: "III (set 2) 1983",
+        name: "Nitsche-Henne III (2) 1983",
         file: "109",
         size: 16384,
         crc32: 0x02f9_e37d,
@@ -3670,7 +3670,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3a",
-        name: "III (set 2) 1983",
+        name: "Nitsche-Henne III (2) 1983",
         file: "209",
         size: 16384,
         crc32: 0x0f21_7caf,
@@ -3678,7 +3678,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3b",
-        name: "III (set 3) 1983",
+        name: "Nitsche-Henne III (3) 1983",
         file: "107",
         size: 16384,
         crc32: 0x52c0_72b8,
@@ -3686,7 +3686,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3b",
-        name: "III (set 3) 1983",
+        name: "Nitsche-Henne III (3) 1983",
         file: "207",
         size: 16384,
         crc32: 0x9b45_c350,
@@ -3694,7 +3694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3c",
-        name: "III (set 4) 1983",
+        name: "Nitsche-Henne III (4) 1983",
         file: "103",
         size: 16384,
         crc32: 0xc9fc_143a,
@@ -3702,7 +3702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3c",
-        name: "III (set 4) 1983",
+        name: "Nitsche-Henne III (4) 1983",
         file: "203",
         size: 16384,
         crc32: 0xd565_d4b2,
@@ -3710,7 +3710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3d",
-        name: "III (set 5) 1983",
+        name: "Nitsche-Henne III (5) 1983",
         file: "101",
         size: 16384,
         crc32: 0x923d_e04f,
@@ -3718,7 +3718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephisto3d",
-        name: "III (set 5) 1983",
+        name: "Nitsche-Henne III (5) 1983",
         file: "201",
         size: 16384,
         crc32: 0x0c3c_b8fa,
@@ -3726,7 +3726,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91143",
         size: 1024,
         crc32: 0x6816_be9e,
@@ -3734,7 +3734,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91144",
         size: 1024,
         crc32: 0x15fe_bc73,
@@ -3742,7 +3742,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91145",
         size: 1024,
         crc32: 0x5e45_eb65,
@@ -3750,7 +3750,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91146",
         size: 1024,
         crc32: 0x62da_3d89,
@@ -3758,7 +3758,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91163",
         size: 1024,
         crc32: 0x8e21_2d9c,
@@ -3766,7 +3766,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoa",
-        name: "(set 2) 1980",
+        name: "Nitsche-Henne I (2) 1980",
         file: "91147",
         size: 1024,
         crc32: 0x072e_0b01,
@@ -3774,7 +3774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2",
-        name: "ESB II (ESB 6000 board, set 1) 1981",
+        name: "ESB II 1981",
         file: "251-11.1",
         size: 4096,
         crc32: 0x3c8e_2631,
@@ -3782,7 +3782,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2",
-        name: "ESB II (ESB 6000 board, set 1) 1981",
+        name: "ESB II 1981",
         file: "252-10.2",
         size: 4096,
         crc32: 0x832b_053e,
@@ -3790,7 +3790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2",
-        name: "ESB II (ESB 6000 board, set 1) 1981",
+        name: "ESB II 1981",
         file: "253-09.3",
         size: 4096,
         crc32: 0x0078_8b63,
@@ -3798,7 +3798,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2",
-        name: "ESB II (ESB 6000 board, set 1) 1981",
+        name: "ESB II 1981",
         file: "254-09.4",
         size: 4096,
         crc32: 0xd6be_47a6,
@@ -3806,7 +3806,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2a",
-        name: "ESB II (ESB 6000 board, set 2) 1981",
+        name: "ESB II (2) 1981",
         file: "4005_02_251_06.1",
         size: 4096,
         crc32: 0x5578_b0d8,
@@ -3814,7 +3814,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2a",
-        name: "ESB II (ESB 6000 board, set 2) 1981",
+        name: "ESB II (2) 1981",
         file: "4005_02_252_06.2",
         size: 4096,
         crc32: 0xbe95_1673,
@@ -3822,7 +3822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2a",
-        name: "ESB II (ESB 6000 board, set 2) 1981",
+        name: "ESB II (2) 1981",
         file: "4005_02_253_06.3",
         size: 4096,
         crc32: 0x98a2_143e,
@@ -3830,7 +3830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoe2a",
-        name: "ESB II (ESB 6000 board, set 2) 1981",
+        name: "ESB II (2) 1981",
         file: "4005_02_254_06.4",
         size: 4096,
         crc32: 0x77e0_6382,
@@ -3870,7 +3870,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mephistoj",
-        name: "Junior (1982 version) 1982",
+        name: "Junior 1982",
         file: "smm2365c.7",
         size: 8192,
         crc32: 0xf2f4_6583,
@@ -3894,7 +3894,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "miniscc",
-        name: "Mini Sensory Chess Challenger (MCS-48 version) 1982",
+        name: "Mini Sensory II 1982",
         file: "p8049h_7203_100-1012b01.ic1",
         size: 2048,
         crc32: 0xea32_61f7,
@@ -3902,7 +3902,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm1",
-        name: "MM I (ver. B) 1983",
+        name: "MM I 1983",
         file: "mm1b.bin",
         size: 32768,
         crc32: 0x90bf_840e,
@@ -3910,7 +3910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm1a",
-        name: "MM I (ver. A) 1983",
+        name: "MM I (A) 1983",
         file: "114",
         size: 16384,
         crc32: 0x208b_4c43,
@@ -3918,7 +3918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "mm1a",
-        name: "MM I (ver. A) 1983",
+        name: "MM I (A) 1983",
         file: "214",
         size: 16384,
         crc32: 0x9373_4e49,
@@ -4190,7 +4190,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "nmicro2",
-        name: "Micro II (Novag) 1982",
+        name: "Micro II 1982",
         file: "8049_8210.u1",
         size: 2048,
         crc32: 0x29a0_eb4c,
@@ -5454,7 +5454,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "tchess",
-        name: "Electronic Chess (Tryom) 1981",
+        name: "Electronic Chess 1981",
         file: "sl90453",
         size: 2048,
         crc32: 0xf7fb_e9b0,

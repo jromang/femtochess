@@ -45,6 +45,18 @@ pub fn plays(set: &str) -> bool {
         || vip::Model::of_set(set).is_some()
         || novag6301::Model::of_set(set).is_some()
         || triomphe::Model::of_set(set).is_some()
+        || boris::Model::of_set(set).is_some()
+        || compuchess::Model::of_set(set).is_some()
+        || chesstrv::Model::of_set(set).is_some()
+        || delta1::Model::of_set(set).is_some()
+        || tryom::Model::of_set(set).is_some()
+        || cp2000::Model::of_set(set).is_some()
+        || nmicro::Model::of_set(set).is_some()
+        || exechess::Model::of_set(set).is_some()
+        || brikett::Model::of_set(set).is_some()
+        || mm1::Model::of_set(set).is_some()
+        || sensory48::Model::of_set(set).is_some()
+        || mattel::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
@@ -184,6 +196,46 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = triomphe::Model::of_set(set) {
         return Some(Box::new(triomphe::Triomphe::new(model, rom, "")));
+    }
+    if let Some(model) = boris::Model::of_set(set) {
+        return Some(Box::new(boris::Boris::new(model, rom, "")));
+    }
+    if let Some(model) = compuchess::Model::of_set(set) {
+        return Some(Box::new(compuchess::CompuChess::new(model, rom, "")));
+    }
+    if let Some(model) = chesstrv::Model::of_set(set) {
+        return Some(Box::new(chesstrv::ChessTraveler::new(model, rom, "")));
+    }
+    if let Some(model) = delta1::Model::of_set(set) {
+        return Some(Box::new(delta1::Delta1::new(model, rom, "")));
+    }
+    if let Some(model) = tryom::Model::of_set(set) {
+        return Some(Box::new(tryom::Tryom::new(model, rom, "")));
+    }
+    if let Some(model) = cp2000::Model::of_set(set) {
+        return Some(Box::new(cp2000::ChessPartner::new(model, rom, "")));
+    }
+    if let Some(model) = nmicro::Model::of_set(set) {
+        return Some(Box::new(nmicro::MicroChess::new(model, rom, "")));
+    }
+    if let Some(model) = exechess::Model::of_set(set) {
+        return Some(Box::new(exechess::ExecutiveChess::new(model, rom, "")));
+    }
+    if let Some(model) = brikett::Model::of_set(set) {
+        return Some(Box::new(brikett::Brikett::new(model, rom, "")));
+    }
+    if let Some(model) = mm1::Model::of_set(set) {
+        return Some(Box::new(mm1::Mm1::new(model, rom, "")));
+    }
+    if let Some(model) = sensory48::Model::of_set(set) {
+        return Some(Box::new(sensory48::Sensory48::new(
+            model,
+            rom,
+            if set == "nmicro2" { "2" } else { "" },
+        )));
+    }
+    if let Some(model) = mattel::Model::of_set(set) {
+        return Some(Box::new(mattel::Mattel::new(model, rom, "")));
     }
     match set {
         "compan" => Some(Box::new(companion::Companion::new(rom, ""))),

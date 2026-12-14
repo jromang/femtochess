@@ -135,93 +135,54 @@ network and its own build (#81–#83).
 
 ### Vintage opponents
 
-The New game screen's *Vintage* opponent is a historical program (`crates/retro`); tapping its
-name goes to the next one (a machine whose ROM is not on the card is greyed, saying how to add
-it), and − and + choose its level, shown with its pace on the
-original machine ("Level 3 · 20 s a move"; the Mephisto machines' levels follow Randy's
-catalogue for PicoChess; the others were measured on the emulator). `--engine` with a program's
-name (`turochamp`, `microchess`, or a machine's MAME set: `sargon25`, `mm5`, `supercon`…) starts
-with it.
+The New game screen's *Vintage* opponent is one of about 350 historical chess programs
+(`crates/retro`): Turochamp (1948) and MicroChess (1976) built in, and the dedicated chess
+computers of 1977–2009 from **your own ROMs**. A card opens the picker: *Recent* (the last
+machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)
+and *Maker*; one row per program, its versions a level down. − and + choose the level, shown with
+its pace on the original machine ("Level 3 · 30 s a move"), and the clocks follow that pace, as
+on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) starts with it;
+`--vintage-demo DIR` walks through the picker.
 
-- **Turochamp 1948**, the program Alan Turing and David Champernowne wrote on paper: a port of
-  PyTuroChamp's reconstruction (public domain) that plays the same moves.
-  `crates/retro/tests/turochamp.tsv` holds the reconstruction's choices on 150 positions, made by
-  `tools/turochamp/golden.py`. No opening book, as the original had none.
-- **MicroChess 1976**, Peter Jennings's program for the KIM-1: its original 6502 binary
-  (`crates/retro/src/microchess/`, MIT licence, Copyright 1976 Peter Jennings, benlo.com) runs on
-  an emulated KIM-1 (the `mos6502` crate), with its own opening book (a Giuoco Piano). The tests
-  play games through the KIM's keypad, as the manual says, and check that FemtoChess's adapter
-  makes the same moves. `cargo run --release -p femtochess-retro --example microchess_speed`
-  measures it: here about 0.1 s a move at its strongest level, which took about 100 s on the
-  1 MHz KIM-1.
-- **Sargon 2.5 1980, Sargon 3.5 1983, Sargon 4.0**, Dan and Kathe Spracklen's Sargon on AVE
-  Micro Systems' Auto Response Board, the first board to see its pieces by magnets, from **your
-  own ROMs**: the modules `sargon25.zip` and `sargon35.zip`, and Steve Braid's ARB V2 with
-  Sargon 4.0, `arbv2.zip`. MAME's driver (`chess/ave_arb.cpp`, BSD-3-Clause): a 6502 at 2 MHz
-  (a W65C02S at 16 MHz on the V2) with a 6522 VIA whose timers give the interrupts, the module's
-  ROM mirrored, the magnets read a file at a time, 8 × 8 LEDs and a row of status LEDs. Played
-  as Ronco's interfaces play it: pieces lifted and put down, the move read on the squares' LEDs;
-  Sargon 4.0 is started with Options, d8 and Clear, and its announcements (both long diagonals
-  lit) cleared. Sargon 2.5 and 3.5 always take a queen for the player's promotion. `cargo test
-  -p femtochess-retro --test sargon` plays games with the ROMs.
-- **Rebel 5.0 1986, MM IV 1987, MM V 1990**, Ed Schröder's programs for Hegener + Glaser's
-  Mephisto modular board, from **your own ROMs**: MAME's sets `rebel5.zip`, `mm4.zip`, `mm5.zip`
-  in `engines/retro/` on the card (each program is found by its CRC-32). The installer and
+- **The machines**: Mephisto (Hegener + Glaser: the first Mephistos, MM I to MM V, B&P, Rebel,
+  Mondial, Polgar, Academy, Milano, Monte Carlo, Europa, Lang's Amsterdam to London on the
+  modular boards, Berlin, Genius and the tournament machines), Fidelity (Chess Challenger 1 to
+  10, Sensory 8 to 12, Champion, Prestige, Elite, Excellence, Par Excellence, Designer, Elegance,
+  Excel 68000, Elite Avant Garde up to the V11, Chesster), Novag (Super Sensor IV,
+  Constellations, Super Expert and Forte, Savant, Primo, VIP, Diablo, Scorpio, the Robot
+  Adversary), SciSys and Saitek (Boris Master's Delta-1, Chess Traveler, Mark V and VI, Super
+  System, Superstar, Turbostar, Leonardo, Galileo, Renaissance, Stratos, Turbo King, Simultano,
+  Corona), CXG and Newcrest (Sphinx, Galaxy, Dominator, Commander, Chess 2001), Applied
+  Concepts' Boris and Prodigy, AVE's ARB with Sargon 2.5 to 4.0, Conchess, the GDR's
+  Chess-Master and SC 2, the Soviet Elektronika IM-01 to IM-05 and Debut-M, Elektor's AVR-Max,
+  and more. `preferences::VINTAGE` lists them all; `femtochess_core::vintage` gives each one's
+  maker, author, year and Elo (Randy's catalogue for PicoChess).
+- **Your ROMs**: MAME's sets in `engines/retro/` on the card. The web installer and
   `cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
-  there from whatever you have, a file, a folder or a link: a MAME set, a collection of sets, zips within zips.
-  Only the programs FemtoChess knows are kept, each checked by its SHA-256
-  ([`tools/installer/roms.json`](tools/installer/roms.json)). An R65C02 at
-  4.9152 MHz with its 600 Hz tick, the sensor board, LEDs, keys and LCD follow MAME's drivers
-  (BSD-3-Clause); moves are played on the emulated sensors and read from its LEDs, as Sandro
-  Ronco's `mame-chessengine` does. A snapshot of the machine at each ply takes back moves.
-  MM IV and MM V also play from their HG 440 and HG 550 opening library modules when
-  `hg440.zip` and `hg550.zip` are on the card (16 KB at `$4000`, as MAME maps the slot). Their
-  own promotions are read on the display after INFO 1 (`Pr` and the piece), as Ronco's interface
-  reads them.
-  `cargo run --release -p femtochess-retro --example mephisto_probe -- mm5 ROM.bin` shows it at
-  work: here about 38 times the real machine's speed. With the ROMs, `cargo test -p
-  femtochess-retro --test mephisto` plays games against them (`$FEMTOCHESS_ROMS` points
-  elsewhere).
-- **Super Sensor IV 1981, Constellation 1983, Constellation 3.6 1984, Constellation Quattro
-  1986, Super Constellation 1984**, David Kittinger's programs for Novag, from **your own ROMs**:
-  MAME's sets `ssensor4.zip`, `const.zip`, `const36.zip`, `constq.zip`, `supercon.zip`. The
-  Super Constellation: a 6502 at 4 MHz with its 488 Hz interrupt,
-  the pressure-sensory board, 16 keys and 24 multiplexed LEDs follow MAME's driver
-  (`novag/const.cpp`, BSD-3-Clause). As on the real board, a move is two presses, on the
-  piece's square and on its target; the machine shows its own move square by square with the
-  LEDs beside and below the board. Its levels are Randy's catalogue for PicoChess, from 5 s a
-  move to 40 moves in 2 h. The others differ in their CPU (NMOS 6502, G65SC02, R65C02), clock
-  (2 to 4 MHz), memory and interrupt, as MAME's driver says; their levels are taken as the Super
-  Constellation's. Super Sensor IV always promotes to a queen and moves a castling's rook by
-  itself. `cargo test -p femtochess-retro --test supercon` plays games with the ROMs.
+  there from whatever you have (a set, a collection, zips within zips); only the files FemtoChess
+  knows are kept, each checked by its SHA-256 ([`tools/installer/roms.json`](tools/installer/roms.json)).
+  No ROM is in this repository.
+- **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
+  Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
+  pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
+  snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro/src/cpu/`,
+  follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
+  Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303 and HMCS40, DEC T-11, Atmel
+  AVR; the 68000 family runs on `rc-m68k` (GPL-3.0-or-later). They are written for the
+  ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
+  instruction); `femtochess_retro::machines` builds any machine from its set.
+- **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured
+  on the emulator where it has none.
+- **Tests**: `cargo test --release -p femtochess-retro` plays games with every machine whose ROMs
+  are on the card (`$FEMTOCHESS_ROMS` points elsewhere): both sides, every level, takebacks,
+  promotions; `--test machines` builds each one from its set and asks it a move.
+- **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
+  moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
+  1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,
+  benlo.com) on an emulated KIM-1.
 
-- **Excellence 1985, Excellence 1987, Par Excellence 1986**, Dan and Kathe Spracklen's programs
-  for Fidelity, from **your own ROMs**: MAME's sets `fexcela.zip`, `fexcel.zip`, `fexcelp.zip`
-  (the Excellences on a G65SC102 at 3 MHz). The Par Excellence: An R65C02 at 5 MHz with its 600 Hz interrupt, a 74259 latch
-  driving a 7442 decoder for the board, keys and 16 LEDs, follows MAME's driver
-  (`fidelity/excel.cpp`, BSD-3-Clause); it is played like the Super Constellation, a move as two
-  presses (`retro::pressure`). Its levels are Randy's catalogue, the machine's 6 to 11: 5 s a move
-  to 40 moves in 2 h; the 1987 Excellence's follow them, the 1985 one's run from 5 s a move
-  (level 1) to 3 minutes (level 7). An announcement (a mate found) flashes the c- or g-file LED
-  and waits for Clear, which is pressed. `cargo test -p femtochess-retro --test fexcelp` plays
-  games with the ROMs.
-
-- **Glasgow 1984**, Thomas Nitsche and Elmar Henne's world microcomputer champion, `glasgow.zip`:
-  MAME's `hegenerglaser/glasgow.cpp`, its four ROMs, the I/O at `$10000`, the keys read through a
-  mux, the wait states that bring it to about 9.5 MHz. Its promotion is asked with INFO INFO 1.
-- **Dallas 68020 1986, Roma 68020 1987**, `dallas32.zip`, `roma32.zip`: a 68020 at 14 MHz on
-  `rc-m68k`'s family engine, 64 KB of RAM, the interrupt at level 4.
-- **Amsterdam 1985, Dallas 1986, Roma 1987**, Richard Lang's world microcomputer champions, on
-  the Mephisto modular board with a 68000 at 12 MHz, from **your own ROMs**: MAME's sets
-  `amsterd.zip`, `dallas16.zip`, `roma16.zip`. MAME's driver (`hegenerglaser/amsterdam.cpp`,
-  BSD-3-Clause) on the `rc-m68k` 68000 core (GPL-3.0-or-later): the two ROMs interleaved, the 50 Hz
-  interrupt at level 5, the sensor board and the LCD of the 6502 machines (`retro::sensors`
-  plays them all). The machine's move is read on its display (`C2C4`), as Ronco's interface
-  does; levels are typed after LEV as it does (`8 00:05:00`). Randy's catalogue gives 10 levels,
-  5 s a move to 40 moves in 2 h. About 48 times the real machine's speed here. `cargo test -p
-  femtochess-retro --test lang` plays games with the ROMs and types every level.
-
-FemtoChess is not affiliated with the owners of the Mephisto, Novag and Fidelity names.
+Names and brands (Mephisto, Fidelity, Novag, Saitek, SciSys, CXG and the others) belong to their
+owners; FemtoChess is not affiliated with them.
 
 ### Maia-3 weights
 

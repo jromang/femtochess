@@ -26,6 +26,7 @@
 
 pub mod arb;
 pub mod boris;
+pub mod brikett;
 pub mod cexpert;
 pub mod chesstrv;
 pub mod compuchess;
@@ -42,6 +43,7 @@ pub mod machines;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
+pub mod mm1;
 pub mod nmicro;
 pub mod novag;
 mod pressure;

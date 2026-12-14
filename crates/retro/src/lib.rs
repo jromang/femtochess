@@ -18,6 +18,7 @@ pub mod cexpert;
 pub mod chesstrv;
 pub mod compuchess;
 pub mod cpu;
+pub mod delta1;
 pub mod dominator;
 mod fairchild;
 pub mod fidelity;

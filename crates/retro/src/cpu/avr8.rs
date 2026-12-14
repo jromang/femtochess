@@ -36,6 +36,8 @@ use std::sync::Arc;
 
 /// Words of flash: 8 KB.
 pub const FLASH_WORDS: usize = 0x1000;
+/// The program counter's mask: a word address in the flash.
+const PC_MASK: u32 = FLASH_WORDS as u32 - 1;
 /// The data space: registers, I/O and SRAM, `$000`–`$4FF`.
 const DATA_SIZE: usize = 0x500;
 /// The longest slice of time a step lets go by while the CPU sleeps, in cycles.
@@ -93,6 +95,8 @@ const T2_PRESCALE: [u16; 8] = [STOPPED, 1, 8, 32, 64, 128, 256, 1024];
 const T2_SHIFT: [u8; 8] = [0, 0, 3, 5, 6, 7, 8, 10];
 /// An event far away: looked at again when it comes.
 const FAR: i32 = 1 << 30;
+/// [`Cpu`]'s attention bit: the CPU sleeps.
+const SLEEPING: u8 = 0x80;
 
 /// The ATmega88's ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,13 +140,14 @@ pub struct Cpu {
     /// Registers, I/O and SRAM.
     mem: [u8; DATA_SIZE],
     flash: Arc<[u16; FLASH_WORDS]>,
-    /// A word address.
-    pc: u16,
-    sp: u16,
+    /// A word address. The PC and the stack pointer are kept in 32 bits: the host loads and
+    /// stores them whole.
+    pc: u32,
+    sp: u32,
     sreg: u8,
-    sleeping: bool,
-    /// The interrupts pending and enabled (TIFR2 & TIMSK2).
-    pending: u8,
+    /// Bits 0–2: the interrupts pending and enabled (TIFR2 & TIMSK2); [`SLEEPING`]. Zero in
+    /// the usual case: a step looks at it once.
+    attention: u8,
     timer: Timer2,
     powered: bool,
 }
@@ -154,7 +159,7 @@ impl std::fmt::Debug for Cpu {
             .field("sp", &self.sp)
             .field("sreg", &self.sreg)
             .field("registers", &&self.mem[..32])
-            .field("sleeping", &self.sleeping)
+            .field("attention", &self.attention)
             .finish_non_exhaustive()
     }
 }
@@ -209,8 +214,8 @@ fn is_long(op: u16) -> bool {
 /// N, S (with V clear) and Z of a result.
 #[inline(always)]
 fn nsz(res: u8) -> u8 {
-    let n = if res & 0x80 != 0 { N | S } else { 0 };
-    n | if res == 0 { Z } else { 0 }
+    let n = res >> 7;
+    n << 2 | n << 4 | u8::from(res == 0) << 1
 }
 
 impl Cpu {
@@ -222,8 +227,7 @@ impl Cpu {
             pc: 0,
             sp: 0,
             sreg: 0,
-            sleeping: false,
-            pending: 0,
+            attention: 0,
             timer: Timer2 {
                 event: FAR,
                 synced: FAR,
@@ -253,8 +257,7 @@ impl Cpu {
         self.pc = 0;
         self.sp = 0;
         self.sreg = 0;
-        self.sleeping = false;
-        self.pending = 0;
+        self.attention = 0;
         self.timer = Timer2 {
             event: FAR,
             synced: FAR,
@@ -267,15 +270,15 @@ impl Cpu {
 
     /// The program counter, a word address.
     pub fn pc(&self) -> u16 {
-        self.pc
+        self.pc as u16
     }
 
     pub fn set_pc(&mut self, pc: u16) {
-        self.pc = pc & (FLASH_WORDS as u16 - 1);
+        self.pc = u32::from(pc) & PC_MASK;
     }
 
     pub fn sp(&self) -> u16 {
-        self.sp
+        self.sp as u16
     }
 
     pub fn sreg(&self) -> u8 {
@@ -313,7 +316,7 @@ impl Cpu {
 
     /// The CPU sleeps, waiting for an interrupt.
     pub fn sleeping(&self) -> bool {
-        self.sleeping
+        self.attention & SLEEPING != 0
     }
 
     /// Runs one instruction, after an interrupt's entry if one is due, or lets time go by while
@@ -322,15 +325,13 @@ impl Cpu {
     /// a machine calls it from its loop only.
     #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
-        if self.pending != 0 && self.sreg & I != 0 {
-            self.interrupt(bus);
+        let mut cycles = 0;
+        if self.attention != 0 {
+            cycles = self.attend(bus);
         }
-        let cycles = if self.sleeping {
-            // Up to the timer's next event: an interrupt may come then.
-            self.timer.event.clamp(1, IDLE_SLICE as i32) as u32
-        } else {
-            self.execute(bus)
-        };
+        if cycles == 0 {
+            cycles = self.execute(bus);
+        }
         self.timer.event -= cycles as i32;
         if self.timer.event <= 0 {
             self.timer_due();
@@ -340,13 +341,27 @@ impl Cpu {
 
     // ---- Interrupts ----
 
+    /// An interrupt pending, or the CPU asleep: the interrupt taken if it may be, then the
+    /// idle time if the CPU still sleeps (up to the timer's next event, when an interrupt may
+    /// come), or 0 for the instruction to run.
+    fn attend<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        if self.attention & 7 != 0 && self.sreg & I != 0 {
+            self.interrupt(bus);
+        }
+        if self.attention & SLEEPING != 0 {
+            self.timer.event.clamp(1, IDLE_SLICE as i32) as u32
+        } else {
+            0
+        }
+    }
+
     /// Takes the pending interrupt with the lowest vector, if it is still pending: its flag
     /// cleared, the PC pushed, the interrupts disabled.
     #[cold]
     fn interrupt<B: Bus>(&mut self, bus: &mut B) {
         self.sync_timer();
         self.update_pending();
-        let pending = self.pending;
+        let pending = self.attention;
         let (flag, vector) = if pending & OCF2A != 0 {
             (OCF2A, VECTOR_T2COMPA)
         } else if pending & OCF2B != 0 {
@@ -363,12 +378,13 @@ impl Cpu {
         let pc = self.pc;
         self.push(bus, pc as u8);
         self.push(bus, (pc >> 8) as u8);
-        self.pc = vector;
-        self.sleeping = false;
+        self.pc = u32::from(vector);
+        self.attention &= !SLEEPING;
     }
 
     fn update_pending(&mut self) {
-        self.pending = self.mem[usize::from(TIFR2)] & self.mem[usize::from(TIMSK2)] & 7;
+        let pending = self.mem[usize::from(TIFR2)] & self.mem[usize::from(TIMSK2)] & 7;
+        self.attention = (self.attention & SLEEPING) | pending;
     }
 
     // ---- Timer 2 ----
@@ -546,8 +562,8 @@ impl Cpu {
                     self.schedule_timer();
                 }
             }
-            SPL => self.sp = (self.sp & 0xff00) | u16::from(value),
-            SPH => self.sp = (self.sp & 0x00ff) | u16::from(value) << 8,
+            SPL => self.sp = (self.sp & 0xff00) | u32::from(value),
+            SPH => self.sp = (self.sp & 0x00ff) | u32::from(value) << 8,
             SREG => self.sreg = value,
             TIMSK2 => {
                 self.sync_timer();
@@ -572,36 +588,36 @@ impl Cpu {
     #[inline(always)]
     fn push<B: Bus>(&mut self, bus: &mut B, value: u8) {
         let sp = self.sp;
-        self.write(bus, sp, value);
-        self.sp = sp.wrapping_sub(1);
+        self.write(bus, sp as u16, value);
+        self.sp = sp.wrapping_sub(1) & 0xffff;
     }
 
     #[inline(always)]
     fn pop<B: Bus>(&mut self, bus: &mut B) -> u8 {
-        self.sp = self.sp.wrapping_add(1);
-        let sp = self.sp;
+        self.sp = (self.sp + 1) & 0xffff;
+        let sp = self.sp as u16;
         self.read(bus, sp)
     }
 
     /// Pushes a return address (a word address), low byte first.
     #[inline(always)]
-    fn push_pc<B: Bus>(&mut self, bus: &mut B, pc: u16) {
+    fn push_pc<B: Bus>(&mut self, bus: &mut B, pc: u32) {
         self.push(bus, pc as u8);
         self.push(bus, (pc >> 8) as u8);
     }
 
     #[inline(always)]
-    fn pop_pc<B: Bus>(&mut self, bus: &mut B) -> u16 {
+    fn pop_pc<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let high = self.pop(bus);
         let low = self.pop(bus);
-        (u16::from(high) << 8 | u16::from(low)) & (FLASH_WORDS as u16 - 1)
+        (u32::from(high) << 8 | u32::from(low)) & PC_MASK
     }
 
     /// The word at the PC; the PC moves on.
     #[inline(always)]
     fn fetch(&mut self) -> u16 {
-        let word = self.flash[usize::from(self.pc) & (FLASH_WORDS - 1)];
-        self.pc = (self.pc + 1) & (FLASH_WORDS as u16 - 1);
+        let word = self.flash[self.pc as usize & (FLASH_WORDS - 1)];
+        self.pc = (self.pc + 1) & PC_MASK;
         word
     }
 
@@ -626,10 +642,10 @@ impl Cpu {
     /// Skips the next instruction: the cycles it takes (1, or 2 over a two-word one).
     #[inline(always)]
     fn skip(&mut self) -> u32 {
-        let next = self.flash[usize::from(self.pc) & (FLASH_WORDS - 1)];
+        let next = self.flash[self.pc as usize & (FLASH_WORDS - 1)];
         let words = if is_long(next) { 2 } else { 1 };
-        self.pc = (self.pc + words) & (FLASH_WORDS as u16 - 1);
-        u32::from(words)
+        self.pc = (self.pc + words) & PC_MASK;
+        words
     }
 
     // ---- Flags ----
@@ -639,36 +655,38 @@ impl Cpu {
         self.sreg = (self.sreg & !mask) | flags;
     }
 
-    /// H, V, N, S, Z, C of `rd + rr (+ carry)` = `sum` (9 bits).
+    /// H, V, N, S, Z, C of an addition of `rd` and `rr` (and the carry): `sum`, its 9 bits.
     #[inline(always)]
     fn add_flags(&mut self, rd: u8, rr: u8, sum: u32) {
         let (rd, rr) = (u32::from(rd), u32::from(rr));
-        let res = sum & 0xff;
-        let carries = (rd & rr) | (rr & !res) | (!res & rd);
-        let v = (((rd & rr & !res) | (!rd & !rr & res)) >> 7 & 1) as u8;
-        let n = (res >> 7 & 1) as u8;
-        let mut f = (carries >> 7 & 1) as u8 | ((carries >> 3 & 1) as u8) << 5;
-        f |= v << 3 | n << 2 | (n ^ v) << 4;
-        if res == 0 {
-            f |= Z;
+        // Bit 4: the carry from bit 3; bit 7: the overflow.
+        let carries = rd ^ rr ^ sum;
+        let overflow = !(rd ^ rr) & (rd ^ sum);
+        let mut f = (sum >> 8 & 1) | (carries << 1 & 0x20) | (overflow >> 4 & 0x08);
+        f |= sum >> 5 & 0x04;
+        // S = N ^ V.
+        f |= ((f << 2) ^ (f << 1)) & 0x10;
+        if sum & 0xff == 0 {
+            f |= u32::from(Z);
         }
-        self.set_flags(H | V | N | S | Z | C, f);
+        self.set_flags(H | V | N | S | Z | C, f as u8);
     }
 
-    /// H, V, N, S, Z, C of `rd - rr (- carry)` = `res`; with `keep_z`, Z stays set only if it
-    /// was (SBC, SBCI, CPC).
+    /// H, V, N, S, Z, C of a subtraction of `rr` (and the carry) from `rd`: `diff`, wrapped in
+    /// 32 bits (bit 8 the borrow). With `keep_z`, Z stays set only if it was (SBC, SBCI, CPC).
     #[inline(always)]
-    fn sub_flags(&mut self, rd: u8, rr: u8, res: u8, keep_z: bool) {
-        let (rd, rr, r) = (u32::from(rd), u32::from(rr), u32::from(res));
-        let borrows = (!rd & rr) | (rr & r) | (r & !rd);
-        let v = (((rd & !rr & !r) | (!rd & rr & r)) >> 7 & 1) as u8;
-        let n = (r >> 7 & 1) as u8;
-        let mut f = (borrows >> 7 & 1) as u8 | ((borrows >> 3 & 1) as u8) << 5;
-        f |= v << 3 | n << 2 | (n ^ v) << 4;
-        if res == 0 && (!keep_z || self.sreg & Z != 0) {
-            f |= Z;
+    fn sub_flags(&mut self, rd: u8, rr: u8, diff: u32, keep_z: bool) {
+        let (rd, rr) = (u32::from(rd), u32::from(rr));
+        // Bit 4: the borrow from bit 3; bit 8: the borrow out; bit 7: the overflow.
+        let borrows = rd ^ rr ^ diff;
+        let overflow = (rd ^ rr) & (rd ^ diff);
+        let mut f = (borrows >> 8 & 1) | (borrows << 1 & 0x20) | (overflow >> 4 & 0x08);
+        f |= diff >> 5 & 0x04;
+        f |= ((f << 2) ^ (f << 1)) & 0x10;
+        if diff & 0xff == 0 && (!keep_z || self.sreg & Z != 0) {
+            f |= u32::from(Z);
         }
-        self.set_flags(H | V | N | S | Z | C, f);
+        self.set_flags(H | V | N | S | Z | C, f as u8);
     }
 
     /// The flags of AND, OR, EOR: V clear, N, S, Z.
@@ -702,150 +720,15 @@ impl Cpu {
 
     // ---- Instructions ----
 
-    /// Runs the instruction at the PC: its cycles.
+    /// Runs the instruction at the PC: its cycles. One jump table on the opcode's high byte.
     #[inline(always)]
     fn execute<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.fetch();
-        match op >> 12 {
-            0x0 => self.op_0(op),
-            0x1 => {
-                let (d, r) = (rd5(op), rr5(op));
-                let (rd, rr) = (self.mem[d], self.mem[r]);
-                match (op >> 10) & 3 {
-                    // CPSE
-                    0 => {
-                        if rd == rr {
-                            return 1 + self.skip();
-                        }
-                    }
-                    // CP
-                    1 => self.sub_flags(rd, rr, rd.wrapping_sub(rr), false),
-                    // SUB
-                    2 => {
-                        let res = rd.wrapping_sub(rr);
-                        self.mem[d] = res;
-                        self.sub_flags(rd, rr, res, false);
-                    }
-                    // ADC
-                    _ => {
-                        let sum = u32::from(rd) + u32::from(rr) + u32::from(self.sreg & C);
-                        self.mem[d] = sum as u8;
-                        self.add_flags(rd, rr, sum);
-                    }
-                }
-                1
-            }
-            0x2 => {
-                let (d, r) = (rd5(op), rr5(op));
-                let (rd, rr) = (self.mem[d], self.mem[r]);
-                let res = match (op >> 10) & 3 {
-                    0 => rd & rr,
-                    1 => rd ^ rr,
-                    2 => rd | rr,
-                    // MOV
-                    _ => {
-                        self.mem[d] = rr;
-                        return 1;
-                    }
-                };
-                self.mem[d] = res;
-                self.logic_flags(res);
-                1
-            }
-            // CPI
-            0x3 => {
-                let (rd, k) = (self.mem[rd4(op)], k8(op));
-                self.sub_flags(rd, k, rd.wrapping_sub(k), false);
-                1
-            }
-            // SBCI
-            0x4 => {
-                let d = rd4(op);
-                let (rd, k) = (self.mem[d], k8(op));
-                let res = rd.wrapping_sub(k).wrapping_sub(self.sreg & C);
-                self.mem[d] = res;
-                self.sub_flags(rd, k, res, true);
-                1
-            }
-            // SUBI
-            0x5 => {
-                let d = rd4(op);
-                let (rd, k) = (self.mem[d], k8(op));
-                let res = rd.wrapping_sub(k);
-                self.mem[d] = res;
-                self.sub_flags(rd, k, res, false);
-                1
-            }
-            // ORI
-            0x6 => {
-                let d = rd4(op);
-                let res = self.mem[d] | k8(op);
-                self.mem[d] = res;
-                self.logic_flags(res);
-                1
-            }
-            // ANDI
-            0x7 => {
-                let d = rd4(op);
-                let res = self.mem[d] & k8(op);
-                self.mem[d] = res;
-                self.logic_flags(res);
-                1
-            }
-            // LDD, STD (Y or Z plus a displacement)
-            0x8 | 0xa => {
-                let base = if op & 0x08 != 0 { 28 } else { 30 };
-                let address = self.pair(base).wrapping_add(q6(op));
-                let d = rd5(op);
-                if op & 0x0200 != 0 {
-                    let value = self.mem[d];
-                    self.write(bus, address, value);
-                } else {
-                    self.mem[d] = self.read(bus, address);
-                }
-                2
-            }
-            0x9 => self.op_9(bus, op),
-            // IN, OUT
-            0xb => {
-                let address = 0x20 + (((op >> 5) & 0x30) | (op & 0x0f));
-                let d = rd5(op);
-                if op & 0x0800 != 0 {
-                    let value = self.mem[d];
-                    self.write_io(bus, address, value);
-                } else {
-                    self.mem[d] = self.read_io(bus, address);
-                }
-                1
-            }
-            // RJMP
-            0xc => {
-                self.pc = self.pc.wrapping_add(sext12(op)) & (FLASH_WORDS as u16 - 1);
-                2
-            }
-            // RCALL
-            0xd => {
-                let pc = self.pc;
-                self.push_pc(bus, pc);
-                self.pc = pc.wrapping_add(sext12(op)) & (FLASH_WORDS as u16 - 1);
-                3
-            }
-            // LDI
-            0xe => {
-                self.mem[rd4(op)] = k8(op);
-                1
-            }
-            _ => self.op_f(op),
-        }
-    }
-
-    /// `$0xxx`: NOP, MOVW, the multiplications, CPC, SBC, ADD.
-    #[inline(always)]
-    fn op_0(&mut self, op: u16) -> u32 {
-        match (op >> 8) & 0x0f {
-            0x0 => 1,
+        match op >> 8 {
+            // NOP
+            0x00 => 1,
             // MOVW
-            0x1 => {
+            0x01 => {
                 let d = usize::from((op >> 4) & 0x0f) * 2;
                 let r = usize::from(op & 0x0f) * 2;
                 let value = self.pair(r);
@@ -853,7 +736,7 @@ impl Cpu {
                 1
             }
             // MULS (R16–R31)
-            0x2 => {
+            0x02 => {
                 let rd = self.mem[rd4(op)] as i8;
                 let rr = self.mem[16 + usize::from(op & 0x0f)] as i8;
                 let product = (i16::from(rd) * i16::from(rr)) as u16;
@@ -862,39 +745,38 @@ impl Cpu {
                 2
             }
             // MULSU, FMUL, FMULS, FMULSU (R16–R23)
-            0x3 => {
+            0x03 => {
                 let a = self.mem[16 + usize::from((op >> 4) & 7)];
                 let b = self.mem[16 + usize::from(op & 7)];
-                let raw = match ((op >> 6) & 2) | ((op >> 3) & 1) {
-                    0 => i32::from(a as i8) * i32::from(b),
+                let kind = ((op >> 6) & 2) | ((op >> 3) & 1);
+                let raw = match kind {
                     1 => i32::from(a) * i32::from(b),
                     2 => i32::from(a as i8) * i32::from(b as i8),
                     _ => i32::from(a as i8) * i32::from(b),
                 } as u16;
-                let fractional = ((op >> 3) & 1) | ((op >> 6) & 2) != 0;
-                let product = if fractional { raw << 1 } else { raw };
+                let product = if kind != 0 { raw << 1 } else { raw };
                 self.set_pair(0, product);
                 self.mul_flags(product, raw);
                 2
             }
             // CPC
-            0x4..=0x7 => {
+            0x04..=0x07 => {
                 let (rd, rr) = (self.mem[rd5(op)], self.mem[rr5(op)]);
-                let res = rd.wrapping_sub(rr).wrapping_sub(self.sreg & C);
-                self.sub_flags(rd, rr, res, true);
+                let diff = sub(rd, rr, self.sreg & C);
+                self.sub_flags(rd, rr, diff, true);
                 1
             }
             // SBC
-            0x8..=0xb => {
+            0x08..=0x0b => {
                 let d = rd5(op);
                 let (rd, rr) = (self.mem[d], self.mem[rr5(op)]);
-                let res = rd.wrapping_sub(rr).wrapping_sub(self.sreg & C);
-                self.mem[d] = res;
-                self.sub_flags(rd, rr, res, true);
+                let diff = sub(rd, rr, self.sreg & C);
+                self.mem[d] = diff as u8;
+                self.sub_flags(rd, rr, diff, true);
                 1
             }
             // ADD
-            _ => {
+            0x0c..=0x0f => {
                 let d = rd5(op);
                 let (rd, rr) = (self.mem[d], self.mem[rr5(op)]);
                 let sum = u32::from(rd) + u32::from(rr);
@@ -902,158 +784,395 @@ impl Cpu {
                 self.add_flags(rd, rr, sum);
                 1
             }
-        }
-    }
-
-    /// `$9xxx`: loads and stores, one-operand instructions, jumps and calls, ADIW and SBIW,
-    /// the I/O bit instructions, MUL.
-    #[inline(always)]
-    fn op_9<B: Bus>(&mut self, bus: &mut B, op: u16) -> u32 {
-        let d = rd5(op);
-        match (op >> 8) & 0x0f {
-            // Loads
-            0x0 | 0x1 => match op & 0x0f {
-                // LDS
-                0x0 => {
-                    let address = self.fetch();
-                    self.mem[d] = self.read(bus, address);
-                    2
-                }
-                0x1 | 0x2 | 0x9 | 0xa | 0xc | 0xd | 0xe => {
-                    let (base, step) = pointer(op);
-                    let mut address = self.pair(base);
-                    if step < 0 {
-                        address = address.wrapping_sub(1);
-                    }
-                    self.mem[d] = self.read(bus, address);
-                    if step > 0 {
-                        address = address.wrapping_add(1);
-                    }
-                    if step != 0 {
-                        self.set_pair(base, address);
-                    }
-                    2
-                }
-                // LPM Rd,Z and LPM Rd,Z+
-                0x4 | 0x5 => {
-                    let z = self.pair(30);
-                    self.mem[d] = self.flash_byte(u32::from(z));
-                    if op & 1 != 0 {
-                        self.set_pair(30, z.wrapping_add(1));
-                    }
-                    3
-                }
-                // ELPM Rd,Z and ELPM Rd,Z+ (RAMPZ:Z)
-                0x6 | 0x7 => {
-                    let rampz = self.mem[usize::from(RAMPZ)];
-                    let address = u32::from(rampz) << 16 | u32::from(self.pair(30));
-                    self.mem[d] = self.flash_byte(address);
-                    if op & 1 != 0 {
-                        let next = address.wrapping_add(1);
-                        self.set_pair(30, next as u16);
-                        self.mem[usize::from(RAMPZ)] = (next >> 16) as u8;
-                    }
-                    3
-                }
-                // POP
-                0xf => {
-                    self.mem[d] = self.pop(bus);
-                    2
-                }
-                _ => 1,
-            },
-            // Stores
-            0x2 | 0x3 => match op & 0x0f {
-                // STS
-                0x0 => {
-                    let address = self.fetch();
-                    let value = self.mem[d];
-                    self.write(bus, address, value);
-                    2
-                }
-                0x1 | 0x2 | 0x9 | 0xa | 0xc | 0xd | 0xe => {
-                    let (base, step) = pointer(op);
-                    let value = self.mem[d];
-                    let mut address = self.pair(base);
-                    if step < 0 {
-                        address = address.wrapping_sub(1);
-                    }
-                    self.write(bus, address, value);
-                    if step > 0 {
-                        address = address.wrapping_add(1);
-                    }
-                    if step != 0 {
-                        self.set_pair(base, address);
-                    }
-                    // ST X takes one cycle in MAME.
-                    if op & 0x0f == 0x0c { 1 } else { 2 }
-                }
-                // PUSH
-                0xf => {
-                    let value = self.mem[d];
-                    self.push(bus, value);
-                    2
-                }
-                _ => 1,
-            },
-            0x4 | 0x5 => self.op_94(bus, op),
-            // ADIW, SBIW
-            0x6 | 0x7 => {
-                let low = 24 + usize::from((op >> 4) & 3) * 2;
-                let k = ((op >> 2) & 0x30) | (op & 0x0f);
-                let value = self.pair(low);
-                let high = (value >> 8) as u8;
-                let (res, f) = if op & 0x0100 == 0 {
-                    let res = value.wrapping_add(k);
-                    let r15 = (res >> 15) as u8;
-                    let h7 = high >> 7;
-                    let v = !h7 & r15 & 1;
-                    let c = h7 & !r15 & 1;
-                    (res, c | v << 3 | r15 << 2 | (r15 ^ v) << 4)
+            // CPSE
+            0x10..=0x13 => {
+                if self.mem[rd5(op)] == self.mem[rr5(op)] {
+                    1 + self.skip()
                 } else {
-                    let res = value.wrapping_sub(k);
-                    let r15 = (res >> 15) as u8;
-                    let h7 = high >> 7;
-                    let v = h7 & !r15 & 1;
-                    let c = r15 & !h7 & 1;
-                    (res, c | v << 3 | r15 << 2 | (r15 ^ v) << 4)
-                };
-                self.set_pair(low, res);
-                self.set_flags(V | N | S | Z | C, f | if res == 0 { Z } else { 0 });
+                    1
+                }
+            }
+            // CP
+            0x14..=0x17 => {
+                let (rd, rr) = (self.mem[rd5(op)], self.mem[rr5(op)]);
+                self.sub_flags(rd, rr, sub(rd, rr, 0), false);
+                1
+            }
+            // SUB
+            0x18..=0x1b => {
+                let d = rd5(op);
+                let (rd, rr) = (self.mem[d], self.mem[rr5(op)]);
+                let diff = sub(rd, rr, 0);
+                self.mem[d] = diff as u8;
+                self.sub_flags(rd, rr, diff, false);
+                1
+            }
+            // ADC
+            0x1c..=0x1f => {
+                let d = rd5(op);
+                let (rd, rr) = (self.mem[d], self.mem[rr5(op)]);
+                let sum = u32::from(rd) + u32::from(rr) + u32::from(self.sreg & C);
+                self.mem[d] = sum as u8;
+                self.add_flags(rd, rr, sum);
+                1
+            }
+            // AND
+            0x20..=0x23 => {
+                let d = rd5(op);
+                let res = self.mem[d] & self.mem[rr5(op)];
+                self.mem[d] = res;
+                self.logic_flags(res);
+                1
+            }
+            // EOR
+            0x24..=0x27 => {
+                let d = rd5(op);
+                let res = self.mem[d] ^ self.mem[rr5(op)];
+                self.mem[d] = res;
+                self.logic_flags(res);
+                1
+            }
+            // OR
+            0x28..=0x2b => {
+                let d = rd5(op);
+                let res = self.mem[d] | self.mem[rr5(op)];
+                self.mem[d] = res;
+                self.logic_flags(res);
+                1
+            }
+            // MOV
+            0x2c..=0x2f => {
+                self.mem[rd5(op)] = self.mem[rr5(op)];
+                1
+            }
+            // CPI
+            0x30..=0x3f => {
+                let (rd, k) = (self.mem[rd4(op)], k8(op));
+                self.sub_flags(rd, k, sub(rd, k, 0), false);
+                1
+            }
+            // SBCI
+            0x40..=0x4f => {
+                let d = rd4(op);
+                let (rd, k) = (self.mem[d], k8(op));
+                let diff = sub(rd, k, self.sreg & C);
+                self.mem[d] = diff as u8;
+                self.sub_flags(rd, k, diff, true);
+                1
+            }
+            // SUBI
+            0x50..=0x5f => {
+                let d = rd4(op);
+                let (rd, k) = (self.mem[d], k8(op));
+                let diff = sub(rd, k, 0);
+                self.mem[d] = diff as u8;
+                self.sub_flags(rd, k, diff, false);
+                1
+            }
+            // ORI
+            0x60..=0x6f => {
+                let d = rd4(op);
+                let res = self.mem[d] | k8(op);
+                self.mem[d] = res;
+                self.logic_flags(res);
+                1
+            }
+            // ANDI
+            0x70..=0x7f => {
+                let d = rd4(op);
+                let res = self.mem[d] & k8(op);
+                self.mem[d] = res;
+                self.logic_flags(res);
+                1
+            }
+            // LDD Rd,Z+q and LDD Rd,Y+q (LD Rd,Z and LD Rd,Y with q = 0)
+            0x80 | 0x81 | 0x84 | 0x85 | 0x88 | 0x89 | 0x8c | 0x8d | 0xa0 | 0xa1 | 0xa4 | 0xa5
+            | 0xa8 | 0xa9 | 0xac | 0xad => {
+                let address = self.displaced(op);
+                self.mem[rd5(op)] = self.read(bus, address);
                 2
             }
-            // CBI, SBIC, SBI, SBIS
-            0x8..=0xb => {
+            // STD Z+q,Rr and STD Y+q,Rr
+            0x82 | 0x83 | 0x86 | 0x87 | 0x8a | 0x8b | 0x8e | 0x8f | 0xa2 | 0xa3 | 0xa6 | 0xa7
+            | 0xaa | 0xab | 0xae | 0xaf => {
+                let address = self.displaced(op);
+                let value = self.mem[rd5(op)];
+                self.write(bus, address, value);
+                2
+            }
+            0x90 | 0x91 => self.load(bus, op),
+            0x92 | 0x93 => self.store(bus, op),
+            0x94 | 0x95 => self.op_94(bus, op),
+            // ADIW
+            0x96 => {
+                let low = 24 + usize::from((op >> 4) & 3) * 2;
+                let value = self.pair(low);
+                let res = value.wrapping_add(((op >> 2) & 0x30) | (op & 0x0f));
+                let (r15, h7) = ((res >> 15) as u8, (value >> 15) as u8);
+                let v = !h7 & r15 & 1;
+                let c = h7 & !r15 & 1;
+                self.set_pair(low, res);
+                self.word_flags(res, c | v << 3 | r15 << 2 | (r15 ^ v) << 4);
+                2
+            }
+            // SBIW
+            0x97 => {
+                let low = 24 + usize::from((op >> 4) & 3) * 2;
+                let value = self.pair(low);
+                let res = value.wrapping_sub(((op >> 2) & 0x30) | (op & 0x0f));
+                let (r15, h7) = ((res >> 15) as u8, (value >> 15) as u8);
+                let v = h7 & !r15 & 1;
+                let c = r15 & !h7 & 1;
+                self.set_pair(low, res);
+                self.word_flags(res, c | v << 3 | r15 << 2 | (r15 ^ v) << 4);
+                2
+            }
+            // CBI
+            0x98 => {
                 let address = 0x20 + ((op >> 3) & 0x1f);
-                let bit = 1u8 << (op & 7);
-                match (op >> 8) & 3 {
-                    0 => {
-                        let value = self.read_io(bus, address) & !bit;
-                        self.write_io(bus, address, value);
-                        2
-                    }
-                    2 => {
-                        let value = self.read_io(bus, address) | bit;
-                        self.write_io(bus, address, value);
-                        2
-                    }
-                    which => {
-                        let set = self.read_io(bus, address) & bit != 0;
-                        if set == (which == 3) {
-                            1 + self.skip()
-                        } else {
-                            1
-                        }
-                    }
+                let value = self.read_io(bus, address) & !(1 << (op & 7));
+                self.write_io(bus, address, value);
+                2
+            }
+            // SBIC
+            0x99 => {
+                let address = 0x20 + ((op >> 3) & 0x1f);
+                if self.read_io(bus, address) & (1 << (op & 7)) == 0 {
+                    1 + self.skip()
+                } else {
+                    1
+                }
+            }
+            // SBI
+            0x9a => {
+                let address = 0x20 + ((op >> 3) & 0x1f);
+                let value = self.read_io(bus, address) | 1 << (op & 7);
+                self.write_io(bus, address, value);
+                2
+            }
+            // SBIS
+            0x9b => {
+                let address = 0x20 + ((op >> 3) & 0x1f);
+                if self.read_io(bus, address) & (1 << (op & 7)) != 0 {
+                    1 + self.skip()
+                } else {
+                    1
                 }
             }
             // MUL
-            _ => {
-                let product = u16::from(self.mem[d]) * u16::from(self.mem[rr5(op)]);
+            0x9c..=0x9f => {
+                let product = u16::from(self.mem[rd5(op)]) * u16::from(self.mem[rr5(op)]);
                 self.set_pair(0, product);
                 self.mul_flags(product, product);
                 2
             }
+            // IN
+            0xb0..=0xb7 => {
+                let address = 0x20 + (((op >> 5) & 0x30) | (op & 0x0f));
+                self.mem[rd5(op)] = self.read_io(bus, address);
+                1
+            }
+            // OUT
+            0xb8..=0xbf => {
+                let address = 0x20 + (((op >> 5) & 0x30) | (op & 0x0f));
+                let value = self.mem[rd5(op)];
+                self.write_io(bus, address, value);
+                1
+            }
+            // RJMP
+            0xc0..=0xcf => {
+                self.pc = self.pc.wrapping_add(sext12(op)) & PC_MASK;
+                2
+            }
+            // RCALL
+            0xd0..=0xdf => {
+                let pc = self.pc;
+                self.push_pc(bus, pc);
+                self.pc = pc.wrapping_add(sext12(op)) & PC_MASK;
+                3
+            }
+            // LDI
+            0xe0..=0xef => {
+                self.mem[rd4(op)] = k8(op);
+                1
+            }
+            // BRBS
+            0xf0..=0xf3 => {
+                if self.sreg & (1 << (op & 7)) != 0 {
+                    self.branch(op)
+                } else {
+                    1
+                }
+            }
+            // BRBC
+            0xf4..=0xf7 => {
+                if self.sreg & (1 << (op & 7)) == 0 {
+                    self.branch(op)
+                } else {
+                    1
+                }
+            }
+            // BLD
+            0xf8 | 0xf9 => {
+                let d = rd5(op);
+                let bit = 1u8 << (op & 7);
+                if self.sreg & T != 0 {
+                    self.mem[d] |= bit;
+                } else {
+                    self.mem[d] &= !bit;
+                }
+                1
+            }
+            // BST
+            0xfa | 0xfb => {
+                let set = self.mem[rd5(op)] >> (op & 7) & 1;
+                self.set_flags(T, set << 6);
+                1
+            }
+            // SBRC
+            0xfc | 0xfd => {
+                if self.mem[rd5(op)] & (1 << (op & 7)) == 0 {
+                    1 + self.skip()
+                } else {
+                    1
+                }
+            }
+            // SBRS
+            _ => {
+                if self.mem[rd5(op)] & (1 << (op & 7)) != 0 {
+                    1 + self.skip()
+                } else {
+                    1
+                }
+            }
+        }
+    }
+
+    /// The address of LDD and STD: Y or Z (bit 3) plus the displacement.
+    #[inline(always)]
+    fn displaced(&self, op: u16) -> u16 {
+        let base = 30 - usize::from((op >> 2) & 2);
+        self.pair(base).wrapping_add(q6(op))
+    }
+
+    /// A branch taken: its offset added, two cycles.
+    #[inline(always)]
+    fn branch(&mut self, op: u16) -> u32 {
+        let k = ((op >> 3) & 0x7f) as u8;
+        let k = ((k << 1) as i8 >> 1) as u32;
+        self.pc = self.pc.wrapping_add(k) & PC_MASK;
+        2
+    }
+
+    /// ADIW's and SBIW's flags, Z from the word.
+    #[inline(always)]
+    fn word_flags(&mut self, res: u16, f: u8) {
+        let z = if res == 0 { Z } else { 0 };
+        self.set_flags(V | N | S | Z | C, f | z);
+    }
+
+    /// `$90xx`–`$91xx`: LDS, LD through X, Y or Z, LPM, ELPM, POP.
+    #[inline(always)]
+    fn load<B: Bus>(&mut self, bus: &mut B, op: u16) -> u32 {
+        let d = rd5(op);
+        match op & 0x0f {
+            // LDS
+            0x0 => {
+                let address = self.fetch();
+                self.mem[d] = self.read(bus, address);
+                2
+            }
+            // LD Rd,Z+ and LD Rd,Y+, LD Rd,X+
+            0x1 | 0x9 | 0xd => {
+                let base = pointer(op);
+                let address = self.pair(base);
+                self.mem[d] = self.read(bus, address);
+                self.set_pair(base, address.wrapping_add(1));
+                2
+            }
+            // LD Rd,-Z, LD Rd,-Y, LD Rd,-X
+            0x2 | 0xa | 0xe => {
+                let base = pointer(op);
+                let address = self.pair(base).wrapping_sub(1);
+                self.mem[d] = self.read(bus, address);
+                self.set_pair(base, address);
+                2
+            }
+            // LD Rd,X
+            0xc => {
+                let address = self.pair(26);
+                self.mem[d] = self.read(bus, address);
+                2
+            }
+            // LPM Rd,Z and LPM Rd,Z+
+            0x4 | 0x5 => {
+                let z = self.pair(30);
+                self.mem[d] = self.flash_byte(u32::from(z));
+                if op & 1 != 0 {
+                    self.set_pair(30, z.wrapping_add(1));
+                }
+                3
+            }
+            // ELPM Rd,Z and ELPM Rd,Z+ (RAMPZ:Z)
+            0x6 | 0x7 => {
+                let rampz = self.mem[usize::from(RAMPZ)];
+                let address = u32::from(rampz) << 16 | u32::from(self.pair(30));
+                self.mem[d] = self.flash_byte(address);
+                if op & 1 != 0 {
+                    let next = address.wrapping_add(1);
+                    self.set_pair(30, next as u16);
+                    self.mem[usize::from(RAMPZ)] = (next >> 16) as u8;
+                }
+                3
+            }
+            // POP
+            0xf => {
+                self.mem[d] = self.pop(bus);
+                2
+            }
+            _ => 1,
+        }
+    }
+
+    /// `$92xx`–`$93xx`: STS, ST through X, Y or Z, PUSH.
+    #[inline(always)]
+    fn store<B: Bus>(&mut self, bus: &mut B, op: u16) -> u32 {
+        let value = self.mem[rd5(op)];
+        match op & 0x0f {
+            // STS
+            0x0 => {
+                let address = self.fetch();
+                self.write(bus, address, value);
+                2
+            }
+            // ST Z+,Rr, ST Y+,Rr, ST X+,Rr
+            0x1 | 0x9 | 0xd => {
+                let base = pointer(op);
+                let address = self.pair(base);
+                self.write(bus, address, value);
+                self.set_pair(base, address.wrapping_add(1));
+                2
+            }
+            // ST -Z,Rr, ST -Y,Rr, ST -X,Rr
+            0x2 | 0xa | 0xe => {
+                let base = pointer(op);
+                let address = self.pair(base).wrapping_sub(1);
+                self.write(bus, address, value);
+                self.set_pair(base, address);
+                2
+            }
+            // ST X,Rr: one cycle in MAME
+            0xc => {
+                let address = self.pair(26);
+                self.write(bus, address, value);
+                1
+            }
+            // PUSH
+            0xf => {
+                self.push(bus, value);
+                2
+            }
+            _ => 1,
         }
     }
 
@@ -1072,18 +1191,9 @@ impl Cpu {
             }
             // NEG
             0x1 => {
-                let res = rd.wrapping_neg();
-                self.mem[d] = res;
-                let mut f = if res != 0 { C } else { Z };
-                if res == 0x80 {
-                    f |= N | V;
-                } else if res & 0x80 != 0 {
-                    f |= N | S;
-                }
-                if (rd | res) & 0x08 != 0 {
-                    f |= H;
-                }
-                self.set_flags(H | V | N | S | Z | C, f);
+                let diff = sub(0, rd, 0);
+                self.mem[d] = diff as u8;
+                self.sub_flags(0, rd, diff, false);
                 1
             }
             // SWAP
@@ -1146,7 +1256,7 @@ impl Cpu {
                     // SLEEP
                     0x9588 => {
                         if self.mem[usize::from(SMCR)] & 1 != 0 {
-                            self.sleeping = true;
+                            self.attention |= SLEEPING;
                         }
                         1
                     }
@@ -1163,14 +1273,14 @@ impl Cpu {
             0x9 => match op {
                 // IJMP
                 0x9409 => {
-                    self.pc = self.pair(30) & (FLASH_WORDS as u16 - 1);
+                    self.pc = u32::from(self.pair(30)) & PC_MASK;
                     2
                 }
                 // ICALL
                 0x9509 => {
                     let pc = self.pc;
                     self.push_pc(bus, pc);
-                    self.pc = self.pair(30) & (FLASH_WORDS as u16 - 1);
+                    self.pc = u32::from(self.pair(30)) & PC_MASK;
                     3
                 }
                 // EIJMP, EICALL: not on this chip
@@ -1186,7 +1296,7 @@ impl Cpu {
             }
             // JMP
             0xc | 0xd => {
-                self.pc = self.fetch() & (FLASH_WORDS as u16 - 1);
+                self.pc = u32::from(self.fetch()) & PC_MASK;
                 3
             }
             // CALL
@@ -1194,77 +1304,35 @@ impl Cpu {
                 let target = self.fetch();
                 let pc = self.pc;
                 self.push_pc(bus, pc);
-                self.pc = target & (FLASH_WORDS as u16 - 1);
+                self.pc = u32::from(target) & PC_MASK;
                 4
             }
             _ => 1,
         }
     }
+}
 
-    /// `$Fxxx`: the branches, BLD, BST, SBRC, SBRS.
-    #[inline(always)]
-    fn op_f(&mut self, op: u16) -> u32 {
-        let bit = 1u8 << (op & 7);
-        match (op >> 9) & 7 {
-            // BRBS, BRBC
-            0..=3 => {
-                let set = self.sreg & bit != 0;
-                if set == (op & 0x0400 == 0) {
-                    let k = ((op >> 3) & 0x7f) as u8;
-                    let k = ((k << 1) as i8 >> 1) as u16;
-                    self.pc = self.pc.wrapping_add(k) & (FLASH_WORDS as u16 - 1);
-                    2
-                } else {
-                    1
-                }
-            }
-            // BLD
-            4 => {
-                let d = rd5(op);
-                if self.sreg & T != 0 {
-                    self.mem[d] |= bit;
-                } else {
-                    self.mem[d] &= !bit;
-                }
-                1
-            }
-            // BST
-            5 => {
-                let set = self.mem[rd5(op)] & bit != 0;
-                self.set_flags(T, if set { T } else { 0 });
-                1
-            }
-            // SBRC, SBRS
-            which => {
-                let set = self.mem[rd5(op)] & bit != 0;
-                if set == (which == 7) {
-                    1 + self.skip()
-                } else {
-                    1
-                }
-            }
-        }
-    }
+/// `rd - rr - carry`, wrapped in 32 bits: bit 8 is the borrow.
+#[inline(always)]
+fn sub(rd: u8, rr: u8, carry: u8) -> u32 {
+    u32::from(rd)
+        .wrapping_sub(u32::from(rr))
+        .wrapping_sub(u32::from(carry))
 }
 
 /// A 12-bit relative jump, sign-extended.
 #[inline(always)]
-fn sext12(op: u16) -> u16 {
-    (((op << 4) as i16) >> 4) as u16
+fn sext12(op: u16) -> u32 {
+    (((op << 4) as i16) >> 4) as u32
 }
 
-/// The pointer register (26 X, 28 Y, 30 Z) of an indirect load or store, and its change:
-/// 1 after, -1 before, 0 none.
+/// The pointer register of an indirect load or store: 30 (Z), 28 (Y) or 26 (X).
 #[inline(always)]
-fn pointer(op: u16) -> (usize, i8) {
-    match op & 0x0f {
-        0x1 => (30, 1),
-        0x2 => (30, -1),
-        0x9 => (28, 1),
-        0xa => (28, -1),
-        0xc => (26, 0),
-        0xd => (26, 1),
-        _ => (26, -1),
+fn pointer(op: u16) -> usize {
+    match op & 0x0c {
+        0x00 => 30,
+        0x08 => 28,
+        _ => 26,
     }
 }
 
@@ -1785,7 +1853,7 @@ mod tests {
         let mut bus = TestBus::default();
         cpu.step(&mut bus);
         assert_eq!(cpu.peek(TIFR2), 0);
-        assert_eq!(cpu.pending, 0);
+        assert_eq!(cpu.attention, 0);
     }
 
     #[test]

@@ -17,12 +17,17 @@
 //!   Conquistador (1988), on an HD6301Y0, from the user's ROMs.
 //! - [`companion2`]: Kaare Danielsen's LogiChess on the Chess Companion II, the Explorer Chess
 //!   (1983) and the Enterprise "S" (1984), on an HD6301V1, from the user's ROMs.
+//! - [`europa`]: Frans Morsch's single-chip program on an HD6301Y0: the Mephisto Europa (1988),
+//!   the Sphinx Chess Professor (1989) and the Yeno 416 XL (1989), from the user's ROMs.
+//! - [`senterprise`]: Kaare Danielsen's Super Enterprise (1986), from the user's ROMs.
+//! - [`y301xl`]: Yeno's 301 XL (1988), from the user's ROM.
 
 pub mod arb;
 pub mod cexpert;
 pub mod companion2;
 pub mod cpu;
 pub mod dominator;
+pub mod europa;
 pub mod fidelity;
 pub mod follow;
 mod hitachi;
@@ -35,7 +40,9 @@ mod pressure;
 mod r65c02;
 pub mod rom;
 mod sensors;
+pub mod senterprise;
 pub mod sexpert;
 pub mod turbo16k;
 pub mod turochamp;
+pub mod y301xl;
 pub mod yeno;

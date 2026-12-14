@@ -88,8 +88,8 @@ impl Model {
         if self.turbostar() { 0x8000 } else { 0xa000 }
     }
 
-    /// The 64 KB its addresses read, from its set's ROMs in order (`rom::load_set`), from
-    /// [`Model::rom_start`] up.
+    /// The 64 KB its addresses read, from its set's ROMs in order (`rom::load_set`): the program
+    /// at `$A000` (Superstar 28K) or `$8000` (Turbostar 432) and up.
     pub fn image(self, set: &[u8]) -> Vec<u8> {
         let mut image = vec![0xff; 0x10000];
         let start = usize::from(self.rom_start());

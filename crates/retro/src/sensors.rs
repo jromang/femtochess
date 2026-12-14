@@ -47,6 +47,15 @@ pub(crate) trait SensorBoard {
     fn look(&self) -> f64 {
         LOOK
     }
+    /// The piece of the machine's own promotion on `to`, asked once the move is made on its
+    /// board, when neither its display nor its LEDs told it; `None` if it cannot be asked.
+    fn promotion_after(
+        &mut self,
+        _to: Square,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        Ok(None)
+    }
 }
 
 /// The squares a hand touches for a move, in order: `false` lifts, `true` puts.
@@ -187,6 +196,9 @@ pub(crate) fn answer<M: SensorBoard>(
             place(machine, position, m, stop).ok()?;
             if piece.is_none() {
                 piece = asked_promotion(machine, stop).ok()?;
+            }
+            if piece.is_none() {
+                piece = machine.promotion_after(m.to(), stop).ok()?;
             }
             // A machine that cannot be asked keeps the piece it showed.
             let (from, to) = (m.from()?, m.to());

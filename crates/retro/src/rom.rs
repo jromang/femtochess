@@ -1774,7 +1774,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1782,7 +1782,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "d_c18.u2",
         size: 32768,
         crc32: 0x7a95_7540,
@@ -1790,7 +1790,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68",
-        name: "Diablo 68000 (set 1) 1991",
+        name: "Diablo 68000 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1798,7 +1798,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1806,7 +1806,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "d_a09.u2",
         size: 32768,
         crc32: 0xbcd2_7647,
@@ -1814,7 +1814,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68a",
-        name: "Diablo 68000 (set 2) 1991",
+        name: "Diablo 68000 (2) 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1822,7 +1822,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "d_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1830,7 +1830,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "d_924.u2",
         size: 32768,
         crc32: 0xe182_dbdd,
@@ -1838,7 +1838,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68b",
-        name: "Diablo 68000 (set 3) 1991",
+        name: "Diablo 68000 (3) 1991",
         file: "502.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1846,7 +1846,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "d_evn_904.u3",
         size: 32768,
         crc32: 0x0347_7746,
@@ -1854,7 +1854,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "d_odd_904.u2",
         size: 32768,
         crc32: 0xd46f_cc7a,
@@ -1862,7 +1862,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "diablo68c",
-        name: "Diablo 68000 (set 4) 1991",
+        name: "Diablo 68000 (4) 1991",
         file: "ds_bk.u4",
         size: 32768,
         crc32: 0x553a_5c8c,
@@ -1910,7 +1910,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100d",
-        name: "Designer 2100 Display (set 1) 1988",
+        name: "Designer 2100 Display 1988",
         file: "i9_orange.ic9",
         size: 32768,
         crc32: 0x83fe_c02a,
@@ -1918,7 +1918,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100d",
-        name: "Designer 2100 Display (set 1) 1988",
+        name: "Designer 2100 Display 1988",
         file: "bk_3_white.ic10",
         size: 32768,
         crc32: 0x3857_cc35,
@@ -1926,7 +1926,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100da",
-        name: "Designer 2100 Display (set 2) 1988",
+        name: "Designer 2100 Display (2) 1988",
         file: "i9_orange.ic9",
         size: 32768,
         crc32: 0x83fe_c02a,
@@ -1934,7 +1934,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2100da",
-        name: "Designer 2100 Display (set 2) 1988",
+        name: "Designer 2100 Display (2) 1988",
         file: "bk_white.ic10",
         size: 32768,
         crc32: 0x10de_bf37,
@@ -1942,7 +1942,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265",
-        name: "Designer Mach III Master 2265 (set 1) 1989",
+        name: "Designer Mach III 1989",
         file: "13_e3_red.ic11",
         size: 32768,
         crc32: 0xfc35_2636,
@@ -1950,7 +1950,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265",
-        name: "Designer Mach III Master 2265 (set 1) 1989",
+        name: "Designer Mach III 1989",
         file: "13_o3_blue.ic10",
         size: 32768,
         crc32: 0xf335_a2d5,
@@ -1958,7 +1958,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265a",
-        name: "Designer Mach III Master 2265 (set 2) 1989",
+        name: "Designer Mach III (2) 1989",
         file: "13_e_red.ic11",
         size: 32768,
         crc32: 0x15a3_5628,
@@ -1966,7 +1966,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2265a",
-        name: "Designer Mach III Master 2265 (set 2) 1989",
+        name: "Designer Mach III (2) 1989",
         file: "13_o_blue.ic10",
         size: 32768,
         crc32: 0x81ce_7ab2,
@@ -1974,7 +1974,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fdes2325",
-        name: "Designer Mach IV 68020 Master 2325 1991",
+        name: "Designer Mach IV 1991",
         file: "61_29_white.ic10",
         size: 65536,
         crc32: 0xf741_57e1,
@@ -2062,7 +2062,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "16",
         size: 32768,
         crc32: 0x8375_d61f,
@@ -2070,7 +2070,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "17",
         size: 32768,
         crc32: 0xbfd1_4916,
@@ -2078,7 +2078,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "18",
         size: 32768,
         crc32: 0x9341_dcaf,
@@ -2086,7 +2086,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv10",
-        name: "Elite Avant Garde 2325 (model 6117-10) 1990",
+        name: "Elite Avant Garde V10 1990",
         file: "19",
         size: 32768,
         crc32: 0xa70c_5468,
@@ -2094,7 +2094,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "16",
         size: 32768,
         crc32: 0x8375_d61f,
@@ -2102,7 +2102,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "17",
         size: 32768,
         crc32: 0xbfd1_4916,
@@ -2110,7 +2110,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "18",
         size: 32768,
         crc32: 0x9341_dcaf,
@@ -2118,7 +2118,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv11",
-        name: "Elite Avant Garde 2325 (model 6117-11) 2001",
+        name: "Elite Avant Garde V11 2001",
         file: "19",
         size: 32768,
         crc32: 0xa70c_5468,
@@ -2126,7 +2126,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+        name: "Elite Avant Garde 2265 1989",
         file: "elite_1.6_e.u22",
         size: 65536,
         crc32: 0xc8b8_9ccc,
@@ -2134,7 +2134,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 1) 1989",
+        name: "Elite Avant Garde 2265 1989",
         file: "elite_1.6_o.u19",
         size: 65536,
         crc32: 0x904c_7061,
@@ -2142,7 +2142,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4a",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+        name: "Elite Avant Garde 2265 (2) 1989",
         file: "6114_e5_yellow.u22",
         size: 65536,
         crc32: 0xf9c7_bada,
@@ -2150,7 +2150,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4a",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 2) 1989",
+        name: "Elite Avant Garde 2265 (2) 1989",
         file: "6114_o5_green.u19",
         size: 65536,
         crc32: 0x04f9_7b22,
@@ -2158,7 +2158,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4b",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+        name: "Elite Avant Garde 2265 (3) 1989",
         file: "6114_e_yellow.u22",
         size: 65536,
         crc32: 0x70f6_6709,
@@ -2166,7 +2166,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv4b",
-        name: "Elite Avant Garde 2265 (model 6114-2/3/4, set 3) 1989",
+        name: "Elite Avant Garde 2265 (3) 1989",
         file: "6114_o1_green.u19",
         size: 65536,
         crc32: 0xbd92_58ac,
@@ -2174,7 +2174,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "master_e",
         size: 65536,
         crc32: 0xe424_bddc,
@@ -2182,7 +2182,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "master_o",
         size: 65536,
         crc32: 0x33a0_0894,
@@ -2190,7 +2190,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "slave_e",
         size: 32768,
         crc32: 0xeea4_de52,
@@ -2198,7 +2198,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv5",
-        name: "Elite Avant Garde 2265 (model 6114-5) 1989",
+        name: "Elite Avant Garde V5 1989",
         file: "slave_o",
         size: 32768,
         crc32: 0x35fe_2fdf,
@@ -2206,7 +2206,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+        name: "Elite Avant Garde 2325 1989",
         file: "6117_e3_yellow.u22",
         size: 65536,
         crc32: 0x6052_3199,
@@ -2214,7 +2214,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 1) 1989",
+        name: "Elite Avant Garde 2325 1989",
         file: "6117_o3_red.u19",
         size: 65536,
         crc32: 0x44fb_b3b0,
@@ -2222,7 +2222,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7a",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+        name: "Elite Avant Garde 2325 (2) 1989",
         file: "eag-v7b",
         size: 65536,
         crc32: 0xf2f6_8b63,
@@ -2230,7 +2230,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7a",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 2) 1989",
+        name: "Elite Avant Garde 2325 (2) 1989",
         file: "eag-v7a",
         size: 65536,
         crc32: 0x506b_688f,
@@ -2238,7 +2238,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7b",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+        name: "Elite Avant Garde 2325 (3) 1989",
         file: "e1_yellow.u22",
         size: 65536,
         crc32: 0x2fa6_92a9,
@@ -2246,7 +2246,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7b",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 3) 1989",
+        name: "Elite Avant Garde 2325 (3) 1989",
         file: "o1_red.u19",
         size: 65536,
         crc32: 0xbceb_99f0,
@@ -2254,7 +2254,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7c",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+        name: "Elite Avant Garde 2325 (4) 1989",
         file: "e1_yellow.u22",
         size: 65536,
         crc32: 0x44ba_efbf,
@@ -2262,7 +2262,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "feagv7c",
-        name: "Elite Avant Garde 2325 (model 6117-6/7, set 4) 1989",
+        name: "Elite Avant Garde 2325 (4) 1989",
         file: "o1_red.u19",
         size: 65536,
         crc32: 0x951a_7857,
@@ -2566,7 +2566,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68k",
-        name: "Excel 68000 (set 1) 1987",
+        name: "Excel 68000 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0xa8a2_7714,
@@ -2574,7 +2574,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68k",
-        name: "Excel 68000 (set 1) 1987",
+        name: "Excel 68000 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x560a_14b7,
@@ -2582,7 +2582,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68ka",
-        name: "Excel 68000 (set 2) 1987",
+        name: "Excel 68000 (2) 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0x7dc6_0d05,
@@ -2590,7 +2590,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68ka",
-        name: "Excel 68000 (set 2) 1987",
+        name: "Excel 68000 (2) 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x4b73_8583,
@@ -2598,7 +2598,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68kb",
-        name: "Excel 68000 (set 3) 1987",
+        name: "Excel 68000 (3) 1987",
         file: "e3_yellow.u6",
         size: 32768,
         crc32: 0xd9f2_52f5,
@@ -2606,7 +2606,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68kb",
-        name: "Excel 68000 (set 3) 1987",
+        name: "Excel 68000 (3) 1987",
         file: "o4_red.u7",
         size: 32768,
         crc32: 0x3bf8_b3d7,
@@ -2614,7 +2614,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2",
-        name: "Excel 68000 Mach II (rev. C+, set 1) 1988",
+        name: "Excel Mach II 1988",
         file: "e6_yellow.u6",
         size: 32768,
         crc32: 0x2e65_e7ad,
@@ -2622,7 +2622,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2",
-        name: "Excel 68000 Mach II (rev. C+, set 1) 1988",
+        name: "Excel Mach II 1988",
         file: "o7_red.u7",
         size: 32768,
         crc32: 0x4c20_334a,
@@ -2630,7 +2630,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2a",
-        name: "Excel 68000 Mach II (rev. C+, set 2) 1988",
+        name: "Excel Mach II (2) 1988",
         file: "e7_yellow.u6",
         size: 32768,
         crc32: 0x7c88_f53b,
@@ -2638,7 +2638,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km2a",
-        name: "Excel 68000 Mach II (rev. C+, set 2) 1988",
+        name: "Excel Mach II (2) 1988",
         file: "o8_red.u7",
         size: 32768,
         crc32: 0x26da_3424,
@@ -2646,7 +2646,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3",
-        name: "Excel 68000 Mach III Master 2265 (set 1) 1988",
+        name: "Excel Mach III 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x4b14_cd9f,
@@ -2654,7 +2654,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3",
-        name: "Excel 68000 Mach III Master 2265 (set 1) 1988",
+        name: "Excel Mach III 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0xb96b_0b5f,
@@ -2662,7 +2662,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3a",
-        name: "Excel 68000 Mach III Master 2265 (set 2) 1988",
+        name: "Excel Mach III (2) 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x434b_68ec,
@@ -2670,7 +2670,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3a",
-        name: "Excel 68000 Mach III Master 2265 (set 2) 1988",
+        name: "Excel Mach III (2) 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0x5e78_ee99,
@@ -2678,7 +2678,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3b",
-        name: "Excel 68000 Mach III Master 2265 (set 3) 1988",
+        name: "Excel Mach III (3) 1988",
         file: "me_white.u6",
         size: 32768,
         crc32: 0x39e1_7293,
@@ -2686,7 +2686,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km3b",
-        name: "Excel 68000 Mach III Master 2265 (set 3) 1988",
+        name: "Excel Mach III (3) 1988",
         file: "mo_yellow.u7",
         size: 32768,
         crc32: 0x572b_208a,
@@ -2694,7 +2694,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+        name: "Excel Mach IV 1989",
         file: "68020_mach_iv_v1.3a_even_11_30_88.u6",
         size: 32768,
         crc32: 0xea47_a712,
@@ -2702,7 +2702,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 1) 1989",
+        name: "Excel Mach IV 1989",
         file: "68020_mach_iv_v1.3a_odd_11_30_88.u7",
         size: 32768,
         crc32: 0x41b5_860d,
@@ -2710,7 +2710,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4a",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+        name: "Excel Mach IV (2) 1989",
         file: "68020_even_master_2325.u6",
         size: 32768,
         crc32: 0x13ea_816c,
@@ -2718,7 +2718,7 @@ pub static KNOWN: [KnownRom; 709] = [
     },
     KnownRom {
         set: "fex68km4a",
-        name: "Excel 68000 Mach IV 68020 Master 2325 (set 2) 1989",
+        name: "Excel Mach IV (2) 1989",
         file: "68020_odd_master_2325.u7",
         size: 32768,
         crc32: 0xd24c_7b54,

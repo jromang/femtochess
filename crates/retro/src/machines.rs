@@ -16,6 +16,10 @@ pub fn plays(set: &str) -> bool {
         || modular::Model::of_set(set).is_some()
         || roma2::Model::of_set(set).is_some()
         || mondial68k::Model::of_set(set).is_some()
+        || eag68k::Model::of_set(set).is_some()
+        || desdis::Model::of_set(set).is_some()
+        || diablo::Model::of_set(set).is_some()
+        || sphinx40::Model::of_set(set).is_some()
         || sexpert::Model::of_set(set).is_some()
         || cexpert::Model::of_set(set).is_some()
         || dominator::Model::of_set(set).is_some()
@@ -64,6 +68,18 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = mondial68k::Model::of_set(set) {
         return Some(Box::new(mondial68k::Mondial68k::new(model, rom, "")));
+    }
+    if let Some(model) = eag68k::Model::of_set(set) {
+        return Some(Box::new(eag68k::Fidelity68k::new(model, rom, "")));
+    }
+    if let Some(model) = desdis::Model::of_set(set) {
+        return Some(Box::new(desdis::Designer::new(model, rom, "")));
+    }
+    if let Some(model) = diablo::Model::of_set(set) {
+        return Some(Box::new(diablo::Diablo::new(model, rom, "")));
+    }
+    if let Some(model) = sphinx40::Model::of_set(set) {
+        return Some(Box::new(sphinx40::Sphinx40::new(model, rom, "")));
     }
     if let Some(model) = sexpert::Model::of_set(set) {
         return Some(Box::new(sexpert::SuperExpert::new(model, rom, "")));

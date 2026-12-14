@@ -574,6 +574,138 @@ pub fn vintage(name: &str) -> (&'static str, &'static str) {
             "Berlin Professional (London) 1996",
             "Richard Lang's London program, the upgrade for the Mephisto Berlin Professional, from your ROM",
         ),
+        "fex68k" => (
+            "Excel 68000 1987",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fex68ka" => (
+            "Excel 68000 (2) 1987",
+            "Another dump of the Spracklens' program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fex68kb" => (
+            "Excel 68000 (3) 1987",
+            "A third dump of the Spracklens' program for the Fidelity Excel 68000, from your ROM",
+        ),
+        "fdes2000d" => (
+            "Designer 2000 Display 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2000 Display, from your ROM",
+        ),
+        "fdes2100d" => (
+            "Designer 2100 Display 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2100 Display, with its opening book, from your ROM",
+        ),
+        "fdes2100da" => (
+            "Designer 2100 Display (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer 2100 Display, with another book ROM, from your ROM",
+        ),
+        "fex68km2" => (
+            "Excel Mach II 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach II, from your ROM",
+        ),
+        "fex68km2a" => (
+            "Excel Mach II (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach II, another dump, from your ROM",
+        ),
+        "fex68km3" => (
+            "Excel Mach III 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, from your ROM",
+        ),
+        "fex68km3a" => (
+            "Excel Mach III (2) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, another dump, from your ROM",
+        ),
+        "fex68km3b" => (
+            "Excel Mach III (3) 1988",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68000 Mach III Master 2265, a third dump, from your ROM",
+        ),
+        "feagv4" => (
+            "Elite Avant Garde 2265 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, from your ROM",
+        ),
+        "feagv4a" => (
+            "Elite Avant Garde 2265 (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, another dump, from your ROM",
+        ),
+        "feagv4b" => (
+            "Elite Avant Garde 2265 (3) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2265, a third dump, from your ROM",
+        ),
+        "feagv5" => (
+            "Elite Avant Garde V5 1989",
+            "The Spracklens' program on the Fidelity Elite Avant Garde V5's two 68000s, from your ROM",
+        ),
+        "feagv7" => (
+            "Elite Avant Garde 2325 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325 on a 68020, from your ROM",
+        ),
+        "feagv7a" => (
+            "Elite Avant Garde 2325 (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, another dump, from your ROM",
+        ),
+        "feagv7b" => (
+            "Elite Avant Garde 2325 (3) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, a third dump, from your ROM",
+        ),
+        "feagv7c" => (
+            "Elite Avant Garde 2325 (4) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Elite Avant Garde 2325, a fourth dump, from your ROM",
+        ),
+        "fdes2265" => (
+            "Designer Mach III 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach III Master 2265, from your ROM",
+        ),
+        "fdes2265a" => (
+            "Designer Mach III (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach III Master 2265, another dump, from your ROM",
+        ),
+        "fex68km4" => (
+            "Excel Mach IV 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68020 Mach IV Master 2325, from your ROM",
+        ),
+        "fex68km4a" => (
+            "Excel Mach IV (2) 1989",
+            "Dan and Kathe Spracklen's program for the Fidelity Excel 68020 Mach IV Master 2325, another dump, from your ROM",
+        ),
+        "feagv10" => (
+            "Elite Avant Garde V10 1990",
+            "The Spracklens' program for the Fidelity Elite Avant Garde V10 on a 68040, from your ROM",
+        ),
+        "fdes2325" => (
+            "Designer Mach IV 1991",
+            "Dan and Kathe Spracklen's program for the Fidelity Designer Mach IV 68020 Master 2325, from your ROM",
+        ),
+        "premiere" => (
+            "Elite Premiere 1992",
+            "Richard Lang's Vancouver program for the Fidelity Elite Premiere, from your ROM",
+        ),
+        "feagv11" => (
+            "Elite Avant Garde V11 2001",
+            "Wilfried Bucke's 68060 Fidelity Elite Avant Garde, with the Spracklens' V10 program, from your ROM",
+        ),
+        "diablo68" => (
+            "Diablo 68000 1991",
+            "David Kittinger's program for the Novag Diablo 68000, from your ROM",
+        ),
+        "diablo68a" => (
+            "Diablo 68000 (2) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, another dump, from your ROM",
+        ),
+        "diablo68b" => (
+            "Diablo 68000 (3) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, a third dump, from your ROM",
+        ),
+        "diablo68c" => (
+            "Diablo 68000 (4) 1991",
+            "David Kittinger's program for the Novag Diablo 68000, a fourth dump, from your ROM",
+        ),
+        "scorpio68" => (
+            "Scorpio 68000 1991",
+            "David Kittinger's program for the Novag Scorpio 68000, from your ROM",
+        ),
+        "sphinx40" => (
+            "Sphinx 40 1987",
+            "Mark Taylor's Cyrus 68K, with advice from David Levy, for the CXG Sphinx 40, from your ROM",
+        ),
         _ => (
             "Turochamp 1948",
             "Turing and Champernowne's paper machine: for beginners",

@@ -15,6 +15,7 @@
 pub mod arb;
 pub mod boris;
 pub mod cexpert;
+pub mod compuchess;
 pub mod cpu;
 pub mod dominator;
 mod fairchild;

@@ -209,6 +209,54 @@ pub trait Http: Send + Sync {
     fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse>;
 }
 
+/// A connection to a computer of the local network: bytes both ways.
+pub trait Connection: std::io::Read + std::io::Write + Send {
+    /// Reads give up after `timeout` (none: they wait as long as it takes).
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()>;
+}
+
+impl Connection for std::net::TcpStream {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        std::net::TcpStream::set_read_timeout(self, timeout)
+    }
+}
+
+/// A service a computer announces on the local network (mDNS).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    /// Its instance's name, as its owner gave it ("Jeff's PC").
+    pub name: String,
+    /// Its address.
+    pub host: String,
+    pub port: u16,
+    /// Its TXT record.
+    pub txt: Vec<(String, String)>,
+}
+
+impl Found {
+    /// The value of `key` in its TXT record.
+    pub fn txt(&self, key: &str) -> Option<&str> {
+        self.txt
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// The local network: TCP connections, and the services computers announce over mDNS
+/// (`esp_mdns` on a board).
+pub trait LocalNetwork: Send + Sync {
+    fn connect(
+        &self,
+        host: &str,
+        port: u16,
+        timeout: Duration,
+    ) -> std::io::Result<Box<dyn Connection>>;
+
+    /// The services of `service` (`_femtochess-uci._tcp`) heard within `wait`.
+    fn browse(&self, service: &str, wait: Duration) -> Vec<Found>;
+}
+
 /// Small secrets (the Lichess token, Wi-Fi passwords): the encrypted NVS on a board, a private
 /// file on the PC. Never on the SD card, never in logs.
 pub trait Secrets: Send {

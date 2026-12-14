@@ -14,6 +14,8 @@ pub(crate) enum SettingsScreen {
     /// The opening books, on this page.
     Books(usize),
     Wifi,
+    /// The computers of the network, for their engines.
+    Computers,
 }
 
 /// The voices' languages, in the order of the screen; the voices' names start with their code.
@@ -235,6 +237,14 @@ pub(crate) fn list_view(
                 label: text::YOUR_RATING.to_string(),
                 value: text::rating_summary(rating),
                 command: Command::NextPlayerElo,
+            },
+            SettingsRow {
+                label: text::COMPUTER_ENGINE.to_string(),
+                value: prefs
+                    .computer
+                    .as_ref()
+                    .map_or(text::BOARD_ONLY.to_string(), |c| c.1.clone()),
+                command: Command::OpenComputers,
             },
         ],
     }

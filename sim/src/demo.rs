@@ -195,15 +195,35 @@ impl Demo {
                 if device.get_screen() == 15 {
                     self.save(device, "14-opening-book");
                 }
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                self.step = 140;
+                self.since = now;
+                return true;
+            }
+            // The computers of the network, for their engines (none in a scripted run).
+            140 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(7));
+                self.step = 141;
+                self.since = now;
+                return true;
+            }
+            141 if waited > Duration::from_millis(2000) => {
+                self.save(device, "14b-computer-engine");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_close_settings();
                     d.invoke_close_settings();
                     d.invoke_close_new_game();
                 });
+                self.step = 15;
+                self.since = now;
                 // The starting position: a new game.
                 let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
                 lock(&self.board).set_all(&codes);
-                true
+                return true;
             }
             // An extra black queen on a4 picks the fourth rank's first book.
             15 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {

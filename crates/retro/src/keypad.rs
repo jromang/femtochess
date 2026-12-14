@@ -8,7 +8,7 @@
 //! read: its display looked at every quarter of a second until it shows the same legal move of
 //! the side to move a few times running.
 
-use shakmaty::{Chess, File, Move, Position, Rank, Square};
+use shakmaty::{Chess, File, Move, Rank, Square};
 
 use crate::follow::Halt;
 

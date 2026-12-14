@@ -240,3 +240,19 @@ fn castlings_are_followed() {
         );
     }
 }
+
+/// The Elite Champion promotes to a knight here: its own promotion's piece is asked on its
+/// piece keys, and the game goes on (#141; the game of a probe at level 3, the machine Black).
+#[test]
+fn the_machines_underpromotion_is_read() {
+    let Some(set) = set_of(Model::EliteChampion) else {
+        eprintln!("no ROM for EliteChampion: skipped");
+        return;
+    };
+    let (_, moves) = game(&mut Csc::new(Model::EliteChampion, &set, "3"), false, 20);
+    assert_eq!(
+        moves.join(" "),
+        "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4g3 c2c4 f8d6 f1g2 g3h2 b1c3 \
+         h2g1n d2d3 c8g4"
+    );
+}

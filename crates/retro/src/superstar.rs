@@ -416,7 +416,7 @@ use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Level, its square pressed (and Level again on the
@@ -467,6 +467,18 @@ impl PressureBoard for Machine {
             _ => Key::Queen,
         };
         self.press(key, FINGER, stop)
+    }
+
+    /// Its own promotion's piece told on its key, which it waits for before it goes on
+    /// (Ronco's interface).
+    fn own_promotion(
+        &mut self,
+        _to: Square,
+        role: Role,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.run(PAUSE, stop)?;
+        self.press_promotion(role, stop)
     }
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {

@@ -135,8 +135,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its last one is returned.
+/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
+/// is returned, once the game has gone on one more move after it.
 fn replay(machine: &mut Mondial, moves: &str) -> Move {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
@@ -156,9 +156,24 @@ fn replay(machine: &mut Mondial, moves: &str) -> Move {
         position.play_unchecked(m);
         history.push(position.clone());
     }
-    machine
+    let last = machine
         .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
+        .expect("the machine's last move");
+    // The game goes on (#141), unless the move ended it: a move of the player's, and the
+    // machine's answer.
+    position.play_unchecked(last);
+    history.push(position.clone());
+    if position.is_game_over() {
+        return last;
+    }
+    let ours = player_move(&position, history.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let next = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its last one");
+    assert!(position.is_legal(next), "{}", uci(next));
+    last
 }
 
 /// The machine's own promotion, against a player who gives his pieces away

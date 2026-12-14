@@ -848,16 +848,35 @@ impl PressureBoard for Machine {
 
     /// The piece's key, a moment after the pawn is put down (Ronco's interfaces).
     fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let key = match (self.model == Model::Super9, role) {
-            (false, Role::Rook) => Key::Rook,
-            (false, Role::Bishop) => Key::Bishop,
-            (false, Role::Knight) => Key::Knight,
-            (true, Role::Rook) => Key::Bishop,
-            (true, Role::Bishop) => Key::Knight,
-            (true, Role::Knight) => Key::Rook,
-            _ => Key::Queen,
-        };
-        self.press(key, FINGER, stop)
+        self.press(self.piece_key(role), FINGER, stop)
+    }
+
+    /// Its own promotion's piece, asked on the piece keys as Ronco's interfaces ask it (the
+    /// Elite Champion sometimes promotes to a knight): each key lights the squares of its
+    /// pieces, queen, knight, bishop, rook, until the promotion's square is among them; then
+    /// CL. The Super 9 is cleared first.
+    fn promotion_after(
+        &mut self,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        if self.model == Model::Super9 {
+            self.press(Key::Cl, TYPING, stop)?;
+        }
+        let mut found = None;
+        'pieces: for role in [Role::Queen, Role::Knight, Role::Bishop, Role::Rook] {
+            self.leds();
+            self.press(self.piece_key(role), TYPING, stop)?;
+            for _ in 0..5 {
+                if Machine::squares(&self.leds()).contains(to) {
+                    found = Some(role);
+                    break 'pieces;
+                }
+                self.run(0.1, stop)?;
+            }
+        }
+        self.press(Key::Cl, TYPING, stop)?;
+        Ok(found)
     }
 
     /// The rook of a castling and the pawn taken en passant are pressed once the machine
@@ -872,8 +891,8 @@ impl PressureBoard for Machine {
     }
 
     /// The squares lit in the last four looks (the square a move goes to flashes); the
-    /// machine does not show its promotion's piece (a queen, then). A mate or a draw announced
-    /// lights the Super 9's whole first rank, until CL (Ronco's interface).
+    /// machine does not show its promotion's piece (it is asked after). A mate or a draw
+    /// announced lights the Super 9's whole first rank, until CL (Ronco's interface).
     fn look_squares(&mut self) -> (Bitboard, Option<Role>) {
         let lit = self.seen();
         let first = Bitboard::from_rank(shakmaty::Rank::First);
@@ -924,6 +943,21 @@ impl Hands for Machine {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         fidel::extra_pieces(self, position, m, stop).ok()?;
         Some(Shown { m, at })
+    }
+}
+
+impl Machine {
+    /// The key of a piece: the Super 9's keys are labelled otherwise.
+    fn piece_key(&self, role: Role) -> Key {
+        match (self.model == Model::Super9, role) {
+            (false, Role::Rook) => Key::Rook,
+            (false, Role::Bishop) => Key::Bishop,
+            (false, Role::Knight) => Key::Knight,
+            (true, Role::Rook) => Key::Bishop,
+            (true, Role::Bishop) => Key::Knight,
+            (true, Role::Knight) => Key::Rook,
+            _ => Key::Queen,
+        }
     }
 }
 

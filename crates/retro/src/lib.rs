@@ -7,6 +7,7 @@
 //!   user's ROMs.
 
 pub mod arb;
+pub mod cpu;
 pub mod fidelity;
 pub mod follow;
 pub mod mephisto;

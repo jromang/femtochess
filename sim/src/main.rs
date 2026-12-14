@@ -15,6 +15,7 @@ mod render;
 mod secrets;
 mod speaker;
 mod storage;
+mod vintage_demo;
 mod wifi;
 
 use std::cell::RefCell;
@@ -621,6 +622,8 @@ enum Mode {
     Snapshots(std::path::PathBuf),
     /// A short casual game against the Lichess AI on the emulated board.
     LichessDemo(std::path::PathBuf),
+    /// The vintage opponent's picker, walked through.
+    VintageDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -640,7 +643,7 @@ struct Args {
     ble: Option<String>,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR] \
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR | --vintage-demo DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -663,6 +666,7 @@ fn parse_args() -> Result<Args, String> {
             "--port" => parsed.mode = Mode::Serial(value()?),
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
+            "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -1074,7 +1078,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let level_override = sounds.or(match mode {
-        Mode::Snapshots(_) | Mode::LichessDemo(_) => Some(Level::Off),
+        Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => Some(Level::Off),
         _ => None,
     });
     let level = level_override.unwrap_or(sound_level(prefs.sound));
@@ -1095,7 +1099,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_default();
     // The board's renderer: headless at scale 1 into RGB565 for the scripted runs, whose snapshots
     // are then the board's pixels; in windows on the desktop otherwise.
-    let scripted = matches!(mode, Mode::Snapshots(_) | Mode::LichessDemo(_));
+    let scripted = matches!(
+        mode,
+        Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_)
+    );
     if scripted {
         headless::Headless::install()?;
     } else if let Err(e) = slint::BackendSelector::new()
@@ -1112,12 +1119,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (board_tx, board_events) = mpsc::channel();
     let mut demo = None;
     let mut lichess_demo = None;
+    let mut vintage_demo = None;
     let eboard_window = match &mode {
         Mode::Serial(path) => {
             reader::spawn(Box::new(links::SerialLink::open(path)?), board_tx)?;
             None
         }
-        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) => {
+        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             reader::spawn(
                 Box::new(links::EmulatedLink::new(emulator.clone())),
@@ -1126,6 +1134,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Mode::Snapshots(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
                 demo = Some(demo::Demo::new(dir.clone(), emulator.clone()));
+            }
+            if let Mode::VintageDemo(dir) = &mode {
+                std::fs::create_dir_all(dir)?;
+                vintage_demo = Some(vintage_demo::VintageDemo::new(dir.clone()));
             }
             if let Mode::LichessDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -1634,6 +1646,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(script) = lichess_demo.as_mut()
                 && !script.advance(&app.session, app.now(), &device)
+            {
+                let _ = slint::quit_event_loop();
+            }
+            if let Some(script) = vintage_demo.as_mut()
+                && !script.advance(app.now(), &device)
             {
                 let _ = slint::quit_event_loop();
             }

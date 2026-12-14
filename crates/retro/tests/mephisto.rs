@@ -211,8 +211,8 @@ fn the_machines_play_from_their_opening_library_modules() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its last one is returned.
+/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
+/// is returned, once the game has gone on one more move after it.
 fn replay(machine: &mut Mephisto, moves: &str) -> Move {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
@@ -232,9 +232,24 @@ fn replay(machine: &mut Mephisto, moves: &str) -> Move {
         position.play_unchecked(m);
         history.push(position.clone());
     }
-    machine
+    let last = machine
         .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
+        .expect("the machine's last move");
+    // The game goes on (#141), unless the move ended it: a move of the player's, and the
+    // machine's answer.
+    position.play_unchecked(last);
+    history.push(position.clone());
+    if position.is_game_over() {
+        return last;
+    }
+    let ours = player_move(&position, history.len());
+    position.play_unchecked(ours);
+    history.push(position.clone());
+    let next = machine
+        .find(&position, &history, &NEVER)
+        .expect("the machine's move after its last one");
+    assert!(position.is_legal(next), "{}", uci(next));
+    last
 }
 
 /// The machine's own promotion, read on its display after INFO 1 (`Pr d`), as Ronco's
@@ -326,5 +341,69 @@ fn find_a_promotion() {
         if m.is_promotion() {
             break;
         }
+    }
+}
+
+/// The B&P waits for its own promotion's piece on its key, then shows a move that mates on its
+/// two squares (the prototype: `MAT` on the display and the piece's square) (#141; games of a
+/// probe at pl 1, the machine Black).
+#[test]
+fn the_bup_promotes_and_mates() {
+    for (model, moves) in [
+        (
+            Model::Bup,
+            "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4g3 c2c4 f8d6 f1g2 g3h2 \
+             b1c3 h2g1q e1e2 c8g4 g2f3 g4f3",
+        ),
+        (
+            Model::BupP,
+            "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 f6e4 h2h3 d8h4 e1e2 e4g3 e2f2 g3h1 \
+             f2e2 h4e7 e2d3 e7e5 d1g4 h1f2",
+        ),
+    ] {
+        let Some(rom) = rom_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let (history, played) = game(&mut Mephisto::new(model, &rom, level("pl 1")), false, 30);
+        assert_eq!(played.join(" "), moves, "{model:?}");
+        assert!(
+            history.last().is_some_and(|p| p.is_checkmate()),
+            "{model:?}"
+        );
+    }
+}
+
+/// The MM II announces a mate (` M 1`) and lights its piece alone, the move not on the display:
+/// the piece is lifted, and the square it goes to lights (#141; a mate in one at its first level,
+/// as Black then as White).
+#[test]
+fn the_mm2_mates_after_its_announcement() {
+    let Some(rom) = rom_of(Model::Mm2) else {
+        eprintln!("no ROM for Mm2: skipped");
+        return;
+    };
+    for game in ["f2f3 e7e5 g2g4 d8h4", "c2c4 f7f6 e2e4 g7g5 d1h5"] {
+        let machine_white = game.split_whitespace().count() % 2 == 1;
+        let mut machine = Mephisto::new(Model::Mm2, &rom, Level::default());
+        let mut position = Chess::default();
+        let mut history = vec![position.clone()];
+        for (ply, expected) in game.split_whitespace().enumerate() {
+            let m = if (ply % 2 == 0) == machine_white {
+                let m = machine
+                    .find(&position, &history, &NEVER)
+                    .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
+                assert_eq!(uci(m), expected, "ply {ply}");
+                m
+            } else {
+                UciMove::from_ascii(expected.as_bytes())
+                    .expect("UCI")
+                    .to_move(&position)
+                    .expect("legal")
+            };
+            position.play_unchecked(m);
+            history.push(position.clone());
+        }
+        assert!(position.is_checkmate(), "{game}");
     }
 }

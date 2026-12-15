@@ -1,8 +1,12 @@
-//! What the 68000-family machines share: their memories as fixed-size arrays read and written
-//! big-endian through a mask, a CPU run for a slice of cycles, a hash table shared by a
-//! machine's snapshots, and the on-time of multiplexed LEDs.
+//! What the 68000-family machines share: their one bus ([`Bus68k`]), their memories as
+//! fixed-size arrays read and written big-endian through a mask, a CPU run for a slice of
+//! cycles, a hash table shared by a machine's snapshots, and the on-time of multiplexed LEDs.
 
 use std::sync::{Arc, Mutex};
+
+mod bus;
+
+pub(crate) use bus::{Bus68k, Io68k, Pins};
 
 use m68k::m68000::RunState;
 use m68k::{Bus, Processor, Size};
@@ -59,6 +63,18 @@ pub(crate) trait Lines: Bus {
     fn ipl(&self) -> u8;
     /// The cycles run in the slice so far, before the instruction about to run.
     fn set_elapsed(&mut self, cycles: u32);
+}
+
+impl Lines for Bus68k<'_> {
+    #[inline(always)]
+    fn ipl(&self) -> u8 {
+        self.pins.ipl
+    }
+
+    #[inline(always)]
+    fn set_elapsed(&mut self, cycles: u32) {
+        self.pins.elapsed = cycles;
+    }
 }
 
 /// Runs `cpu` on `bus` for at least `cycles` of its clocks; the clocks it ran.

@@ -16,13 +16,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::m68000::Cpu;
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
+use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
+use crate::bus68k::{Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
-use crate::run68k::{Board68k, Leds, Timebase, load, store};
+use crate::run68k::{Leds, Timebase};
 
 /// The CPU clock: 12 MHz.
 pub const CLOCK: u64 = 12_000_000;
@@ -116,12 +116,25 @@ impl Pcf2112 {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The memories: the program's two ROMs, interleaved, and the RAM.
 #[derive(Clone)]
-struct Io {
-    /// The program's two ROMs, interleaved.
+struct Memory {
     rom: Arc<[u8]>,
     ram: Box<[u8; 0x4000]>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM at 0, the RAM at `$C00000`, the I/O.
+    fn bus<'a>(&'a mut self, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+        Bus68k::new(0xff_ffff, pins, io)
+            .rom(0, &self.rom, 0)
+            .ram(0xc0_0000, &mut self.ram[..], 0)
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
     /// The 74HC259 latch's outputs (bits 0 to 2: the LCD driver's clock, data and DLEN).
     latch: u8,
     lcd: Pcf2112,
@@ -135,8 +148,6 @@ struct Io {
     keys: [u8; 4],
     /// LEDs seen at the looks: the files' in the first byte, the ranks' in the second.
     lit: Leds,
-    /// The interrupt, until acknowledged.
-    irq: bool,
 }
 
 impl Io {
@@ -189,39 +200,15 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = address & 0xff_ffff;
-        if let Some(v) = load(&self.rom, a as usize, size) {
-            return Ok(v);
-        }
-        if let Some(v) = load(&self.ram[..], a.wrapping_sub(0xc0_0000) as usize, size) {
-            return Ok(v);
-        }
-        Ok(match size {
+impl Io68k for Io {
+    fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
+        match size {
             Size::Byte => u32::from(self.read_io(a)),
             _ => u32::from(self.read_io(a)) << 8 | u32::from(self.read_io(a + 1)),
-        })
+        }
     }
 
-    #[inline]
-    fn write(
-        &mut self,
-        address: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = address & 0xff_ffff;
-        if store(
-            &mut self.ram[..],
-            a.wrapping_sub(0xc0_0000) as usize,
-            size,
-            value,
-        ) {
-            return Ok(());
-        }
+    fn write(&mut self, _pins: &mut Pins, a: u32, size: Size, value: u32) {
         match size {
             Size::Byte => self.write_io(a, value as u8),
             _ => {
@@ -229,23 +216,12 @@ impl Bus for Io {
                 self.write_io(a + 1, value as u8);
             }
         }
-        Ok(())
     }
 
     /// The interrupt is acknowledged: the line drops (MAME's `irq6_line_hold`).
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        self.irq = false;
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
+        pins.ipl = 0;
         IackResponse::Autovector
-    }
-}
-
-impl Board68k for Io {
-    fn irq(&self) -> bool {
-        self.irq
-    }
-
-    fn raise_irq(&mut self) {
-        self.irq = true;
     }
 
     /// The LEDs lit now: the row bits of the input selection, a low bit of the board's.
@@ -261,7 +237,9 @@ impl Board68k for Io {
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
-    cpu: Cpu,
+    cpu: Processor,
+    mem: Memory,
+    pins: Pins,
     io: Io,
     time: Timebase,
 }
@@ -281,9 +259,12 @@ const PRESSED: f64 = 0.1;
 impl Machine {
     /// The machine switched on (`rom`: the 64 KB the CPU reads, [`Model::image`]).
     pub fn new(model: Model, rom: &[u8]) -> Machine {
-        let mut io = Io {
+        let mut mem = Memory {
             rom: Arc::from(rom),
             ram: Box::new([0; 0x4000]),
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
             latch: 0,
             lcd: Pcf2112::default(),
             input_mux: 0xff,
@@ -291,13 +272,14 @@ impl Machine {
             pressed: Bitboard::EMPTY,
             keys: [0; 4],
             lit: Leds::default(),
-            irq: false,
         };
-        let mut cpu = Cpu::new();
-        cpu.reset(&mut io);
+        let mut cpu = Processor::new(m68k::Model::M68000);
+        cpu.reset(&mut mem.bus(&mut pins, &mut io));
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             time: Timebase::new(CLOCK, 128, 6),
         }
@@ -319,7 +301,8 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.time.run(&mut self.cpu, &mut self.io, seconds, stop)
+        let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+        self.time.run(&mut self.cpu, bus, seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.

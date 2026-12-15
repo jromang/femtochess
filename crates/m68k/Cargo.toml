@@ -1,0 +1,23 @@
+[package]
+name = "femtochess-m68k"
+description = "The Motorola 68k family's integer units (rc-m68k 0.4.2, modified for FemtoChess)"
+version = "0.4.2"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# As rc-m68k: `use m68k::...`.
+name = "m68k"
+
+[dev-dependencies]
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The differential tests' oracle (MIT), never a dependency of the core.
+m68k_oracle = { package = "m68k", version = "=0.14.6" }
+# The crate as it was brought in: what is made faster here must still do what it did.
+m68k_ref = { package = "rc-m68k", version = "=0.4.2" }
+
+[lints]
+workspace = true

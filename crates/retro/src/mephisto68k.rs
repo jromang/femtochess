@@ -23,15 +23,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::m68000::RunState;
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
+use crate::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
 
 /// Cycles a Glasgow's access to its I/O waits: 20 µs at 12 MHz.
-const EXTERNAL_WAIT: u64 = 240;
+const EXTERNAL_WAIT: u32 = 240;
 
 /// The machines of this family, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,17 +197,46 @@ fn bank_bit(board: Board, key: Key) -> (usize, u8) {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The memories: the 64 KB the program's addresses read (both ROMs, interleaved), the RAM.
+#[derive(Clone)]
+struct Memory {
+    rom: Arc<[u8; 0x1_0000]>,
+    ram: Vec<u8>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM at 0, the RAM, the I/O; the Glasgow's address lines and its wait
+    /// state on each access.
+    fn bus<'a>(&'a mut self, board: Board, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+        let (mask, wait) = match board {
+            Board::Glasgow => (0x1_ffff, 1),
+            _ => (0xff_ffff, 0),
+        };
+        Bus68k::new(mask, pins, io).rom(0, &self.rom[..], wait).ram(
+            board.ram_start(),
+            &mut self.ram,
+            wait,
+        )
+    }
+}
+
+impl Board {
+    /// The RAM's first address.
+    fn ram_start(self) -> u32 {
+        match self {
+            Board::Amsterdam => 0xff_c000,
+            Board::M68020 => 0x01_0000,
+            Board::Glasgow => 0x01_c000,
+        }
+    }
+}
+
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     board: Board,
     /// The Glasgow's keys' mux (a high bit selects).
     key_mux: u8,
-    /// Wait cycles since the CPU last stepped (the Glasgow's).
-    waits: u64,
-    /// Both ROMs, interleaved: the 64 KB the program's addresses read.
-    rom: Arc<[u8]>,
-    ram: Vec<u8>,
     /// The board's rank selection (a low bit selects).
     mux: u8,
     /// The board LEDs' byte.
@@ -222,8 +251,6 @@ struct Io {
     keys: [u8; 2],
     /// Board LEDs seen lit since the last look.
     lit: Bitboard,
-    /// The interrupt, until acknowledged.
-    irq: bool,
 }
 
 impl Io {
@@ -252,59 +279,44 @@ impl Io {
         }
     }
 
-    /// The RAM's first address.
-    fn ram_start(&self) -> u32 {
-        match self.board {
-            Board::Amsterdam => 0xff_c000,
-            Board::M68020 => 0x01_0000,
-            Board::Glasgow => 0x01_c000,
-        }
-    }
-
-    fn ram_index(&self, address: u32) -> Option<usize> {
-        let at = address.checked_sub(self.ram_start())? as usize;
-        (at < self.ram.len()).then_some(at)
-    }
-
     /// The Glasgow's keys: the two banks' keys of the selected columns, low when held; reading
     /// them also clears the interrupt.
-    fn glasgow_keys(&mut self) -> u8 {
+    fn glasgow_keys(&mut self, pins: &mut Pins) -> u8 {
         let mut data = 0;
         for (bank, keys) in self.keys.iter().enumerate() {
             if self.key_mux & keys != 0 {
                 data |= 1 << bank;
             }
         }
-        self.irq = false;
+        pins.ipl = 0;
         !data
     }
 
-    fn read8(&mut self, address: u32) -> u8 {
+    /// A byte of the I/O (the ROM and the RAM are the bus's); 0 where nothing answers.
+    fn read8(&mut self, pins: &mut Pins, address: u32) -> u8 {
         if self.board == Board::Glasgow {
             let address = address & 0x1_ffff;
             return match address {
-                0x0_0000..=0x0_ffff => self.rom.get(address as usize).copied().unwrap_or(0),
                 0x1_0000..=0x1_7fff => match address & 0xf {
-                    2 => self.glasgow_keys(),
+                    2 => self.glasgow_keys(pins),
                     6 => self.sensors(),
                     _ => 0xff,
                 },
-                _ => self.ram_index(address).map_or(0, |i| self.ram[i]),
+                _ => 0,
             };
         }
         match address {
-            0x00_0000..=0x00_ffff => self.rom.get(address as usize).copied().unwrap_or(0),
             0x80_0020 => self.sensors(),
             0x80_0040 => self.keys[usize::from(self.common)],
-            _ => self.ram_index(address).map_or(0, |i| self.ram[i]),
+            _ => 0,
         }
     }
 
     fn write8(&mut self, address: u32, value: u8) {
         if self.board == Board::Glasgow {
             let address = address & 0x1_ffff;
-            match address {
-                0x1_0000..=0x1_7fff => match address & 0xf {
+            if let 0x1_0000..=0x1_7fff = address {
+                match address & 0xf {
                     0 => self.lcd = (self.lcd >> 8) | (u32::from(value) << 24),
                     2 => self.key_mux = !value,
                     4 => self.common = value & 0x80 != 0,
@@ -317,11 +329,6 @@ impl Io {
                         self.note_leds();
                     }
                     _ => {}
-                },
-                _ => {
-                    if let Some(i) = self.ram_index(address) {
-                        self.ram[i] = value;
-                    }
                 }
             }
             return;
@@ -337,31 +344,28 @@ impl Io {
                 self.mux = value;
                 self.note_leds();
             }
-            _ => {
-                if let Some(i) = self.ram_index(address) {
-                    self.ram[i] = value;
-                }
-            }
+            _ => {}
         }
     }
 
-    /// The Glasgow's wait states for an access: one per bus cycle, 20 µs more on its I/O.
-    fn wait(&mut self, address: u32, size: Size) {
+    /// The Glasgow's wait states for an access to its I/O: the bus cycle's (those of its ROM and
+    /// RAM are the bus's), and 20 µs more on its I/O.
+    fn wait(&mut self, pins: &mut Pins, address: u32, size: Size) {
         if self.board != Board::Glasgow {
             return;
         }
-        self.waits += if size == Size::Long { 2 } else { 1 };
+        pins.waits += if size == Size::Long { 2 } else { 1 };
         if (0x1_0000..=0x1_7fff).contains(&(address & 0x1_ffff)) {
-            self.waits += EXTERNAL_WAIT;
+            pins.waits += EXTERNAL_WAIT;
         }
     }
 }
 
-impl Bus for Io {
-    fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        self.wait(address, size);
-        let mut byte = |a: u32| u32::from(self.read8(a & 0xff_ffff));
-        Ok(match size {
+impl Io68k for Io {
+    fn read(&mut self, pins: &mut Pins, address: u32, size: Size) -> u32 {
+        self.wait(pins, address, size);
+        let mut byte = |a: u32| u32::from(self.read8(pins, a & 0xff_ffff));
+        match size {
             Size::Byte => byte(address),
             Size::Word => byte(address) << 8 | byte(address + 1),
             Size::Long => {
@@ -370,30 +374,23 @@ impl Bus for Io {
                     | byte(address + 2) << 8
                     | byte(address + 3)
             }
-        })
+        }
     }
 
-    fn write(
-        &mut self,
-        address: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        self.wait(address, size);
+    fn write(&mut self, pins: &mut Pins, address: u32, size: Size, value: u32) {
+        self.wait(pins, address, size);
         let count = size.bytes();
         for i in 0..count {
             let shift = 8 * (count - 1 - i);
             self.write8((address + i) & 0xff_ffff, (value >> shift) as u8);
         }
-        Ok(())
     }
 
     /// The interrupt is acknowledged: the line drops (MAME's `irq5_line_hold`), except the
     /// Glasgow's, which reading the keys clears.
-    fn iack(&mut self, _level: u8) -> IackResponse {
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
         if self.board != Board::Glasgow {
-            self.irq = false;
+            pins.ipl = 0;
         }
         IackResponse::Autovector
     }
@@ -404,6 +401,8 @@ impl Bus for Io {
 pub struct Machine {
     model: Model,
     cpu: Processor,
+    mem: Memory,
+    pins: Pins,
     io: Io,
     cycles: u64,
     next_tick: u64,
@@ -423,11 +422,8 @@ impl Machine {
     /// reads, [`Model::image`]).
     pub fn new(model: Model, rom: &[u8]) -> Machine {
         let board = model.board();
-        let mut io = Io {
-            board,
-            key_mux: 0,
-            waits: 0,
-            rom: Arc::from(rom),
+        let mut mem = Memory {
+            rom: bus68k::rom(rom, 0),
             ram: vec![
                 0;
                 if board == Board::M68020 {
@@ -436,6 +432,11 @@ impl Machine {
                     0x4000
                 }
             ],
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
+            board,
+            key_mux: 0,
             mux: 0xff,
             leds: 0,
             lcd: 0,
@@ -446,28 +447,21 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             keys: [0; 2],
             lit: Bitboard::EMPTY,
-            irq: false,
         };
         let mut cpu = Processor::new(if board == Board::M68020 {
             m68k::Model::M68020
         } else {
             m68k::Model::M68000
         });
-        cpu.reset(&mut io);
+        cpu.reset(&mut mem.bus(board, &mut pins, &mut io));
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             cycles: 0,
             next_tick: model.clock() / 50,
-        }
-    }
-
-    /// The CPU stopped for good.
-    fn halted(&self) -> bool {
-        match &self.cpu {
-            Processor::M68000(cpu) => cpu.run_state() == RunState::Halted,
-            Processor::M68k(cpu) => cpu.halted,
         }
     }
 
@@ -486,15 +480,18 @@ impl Machine {
         let (tick, level) = (clock / 50, self.model.irq_level());
         let end = self.cycles + (seconds * clock as f64) as u64;
         let mut count = 0u32;
+        let bus = &mut self
+            .mem
+            .bus(self.model.board(), &mut self.pins, &mut self.io);
         while self.cycles < end {
             if self.cycles >= self.next_tick {
                 self.next_tick += tick;
-                self.io.irq = true;
+                bus.pins.ipl = level;
             }
-            self.cpu.set_ipl(if self.io.irq { level } else { 0 });
-            self.cycles += u64::from(self.cpu.step(&mut self.io));
-            self.cycles += std::mem::take(&mut self.io.waits);
-            if self.halted() {
+            self.cpu.set_ipl(bus.pins.ipl);
+            self.cycles += u64::from(bus68k::step(&mut self.cpu, bus));
+            self.cycles += u64::from(std::mem::take(&mut bus.pins.waits));
+            if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);
             }
             count = count.wrapping_add(1);

@@ -1,0 +1,308 @@
+//! The one bus of all the 68k machines. The CPU engines are built for each type of bus they
+//! drive (the 68000's is a table of some 600 handlers, each with the bus's code inlined), so
+//! every machine drives the same type, [`Bus68k`]: its memory map is data, its I/O is code
+//! behind a call.
+//!
+//! - The ROM at 0 (where the 68k's reset vectors are) and a RAM are read and written inline,
+//!   without a call: on most machines the program runs from the one and keeps its stack and
+//!   variables in the other. The ROM's reads and the RAM's accesses can wait a number of cycles.
+//! - A few more memories (a hash table, a second RAM, an opening book, a mirrored bank, a ROM
+//!   elsewhere than at 0) are looked at out of line, in the order given, before the I/O.
+//! - The rest goes to the machine's own code ([`Io68k`]).
+//!
+//! The address lines are applied out of line: a machine's memories lie within them, so an
+//! address beyond them misses the ROM and the RAM inline, and is looked at again masked.
+//!
+//! The engines only make aligned accesses (a word at an even address, a long at a multiple of
+//! four), so an access that starts in a memory lies all inside it when the memory starts and
+//! ends on such boundaries (every machine's do). One that does not fit is passed on, as each
+//! machine's own bus did, to the next memory or to the I/O.
+//!
+//! This file needs only `core` and `m68k`: the RISC-V bench builds it as it is.
+
+use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
+
+/// What a machine's run loop, its I/O and the bus share on every step.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Pins {
+    /// The interrupt level the machine drives on the CPU's pins (0: none).
+    pub(crate) ipl: u8,
+    /// The cycles run in the slice so far, before the instruction about to run.
+    pub(crate) elapsed: u32,
+    /// Wait cycles of the accesses since the run loop last took them.
+    pub(crate) waits: u32,
+}
+
+/// A machine's I/O: the accesses its memories do not answer (`a` within its address lines).
+pub(crate) trait Io68k {
+    fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32;
+    fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32);
+    /// The interrupt-acknowledge cycle for `level`.
+    fn iack(&mut self, pins: &mut Pins, level: u8) -> IackResponse {
+        let _ = (pins, level);
+        IackResponse::Autovector
+    }
+    /// A look at the LEDs (the run loop's, now and then).
+    fn sample(&mut self) {}
+}
+
+/// The bytes of a memory looked at out of line.
+enum Bytes<'a> {
+    Rom(&'a [u8]),
+    Ram(&'a mut [u8]),
+}
+
+/// A memory looked at out of line: `len` addresses from `base`, `bytes` repeated through them.
+struct Region<'a> {
+    base: u32,
+    len: u32,
+    mask: u32,
+    bytes: Bytes<'a>,
+}
+
+impl Default for Region<'_> {
+    fn default() -> Self {
+        Region {
+            base: 0,
+            len: 0,
+            mask: 0,
+            bytes: Bytes::Rom(&[]),
+        }
+    }
+}
+
+/// The memories looked at out of line, at most.
+const MORE: usize = 3;
+
+/// The bus a 68k machine's CPU drives, for the time of a run: its memories and its I/O.
+pub(crate) struct Bus68k<'a> {
+    /// The address lines.
+    mask: u32,
+    /// The ROM at 0, and the cycles each read of it waits.
+    rom: &'a [u8],
+    rom_wait: u32,
+    /// The RAM at `ram_base`, and the cycles each access to it waits.
+    ram_base: u32,
+    ram: &'a mut [u8],
+    ram_wait: u32,
+    more: [Region<'a>; MORE],
+    /// The memories in `more`.
+    count: usize,
+    pub(crate) pins: &'a mut Pins,
+    io: &'a mut dyn Io68k,
+}
+
+impl<'a> Bus68k<'a> {
+    /// A bus of the address lines in `mask`, without memory yet: everything goes to `io`.
+    pub(crate) fn new(mask: u32, pins: &'a mut Pins, io: &'a mut dyn Io68k) -> Self {
+        Bus68k {
+            mask,
+            rom: &[],
+            rom_wait: 0,
+            ram_base: 0,
+            ram: &mut [],
+            ram_wait: 0,
+            more: Default::default(),
+            count: 0,
+            pins,
+            io,
+        }
+    }
+
+    /// A ROM at `base` (none if empty): the first at 0 is read inline, each read waiting `wait`
+    /// cycles; the others out of line (without waits).
+    pub(crate) fn rom(mut self, base: u32, bytes: &'a [u8], wait: u32) -> Self {
+        if bytes.is_empty() {
+            return self;
+        }
+        if base == 0 && self.rom.is_empty() {
+            (self.rom, self.rom_wait) = (bytes, wait);
+            return self;
+        }
+        debug_assert_eq!(wait, 0, "waits only on the ROM read inline");
+        self.add(base, bytes.len() as u32, Bytes::Rom(bytes))
+    }
+
+    /// A RAM at `base` (none if empty): the first is read and written inline, each access
+    /// waiting `wait` cycles; the others out of line (without waits), in the order given.
+    pub(crate) fn ram(mut self, base: u32, bytes: &'a mut [u8], wait: u32) -> Self {
+        if bytes.is_empty() {
+            return self;
+        }
+        if self.ram.is_empty() {
+            (self.ram_base, self.ram, self.ram_wait) = (base, bytes, wait);
+            return self;
+        }
+        debug_assert_eq!(wait, 0, "waits only on the RAM read inline");
+        self.add(base, bytes.len() as u32, Bytes::Ram(bytes))
+    }
+
+    /// A RAM looked at out of line: `len` addresses from `base`, `bytes` (a power of two of
+    /// them) repeated through them.
+    pub(crate) fn mirror(self, base: u32, len: u32, bytes: &'a mut [u8]) -> Self {
+        self.add(base, len, Bytes::Ram(bytes))
+    }
+
+    fn add(mut self, base: u32, len: u32, bytes: Bytes<'a>) -> Self {
+        let size = match &bytes {
+            Bytes::Rom(b) => b.len(),
+            Bytes::Ram(b) => b.len(),
+        } as u32;
+        // Unmirrored, the bytes need no mask; mirrored, they are a power of two.
+        debug_assert!(len <= size || size.is_power_of_two());
+        let mask = if len <= size { u32::MAX } else { size - 1 };
+        self.more[self.count] = Region {
+            base,
+            len,
+            mask,
+            bytes,
+        };
+        self.count += 1;
+        self
+    }
+
+    /// A look at the machine's LEDs.
+    pub(crate) fn sample(&mut self) {
+        self.io.sample();
+    }
+
+    /// A read of the ROM or the RAM.
+    #[inline(always)]
+    fn read_inline(&mut self, a: u32, size: Size) -> Option<u32> {
+        if let Some(v) = load(self.rom, a, size) {
+            if self.rom_wait != 0 {
+                self.pins.waits += self.rom_wait;
+            }
+            return Some(v);
+        }
+        let v = load(self.ram, a.wrapping_sub(self.ram_base), size)?;
+        if self.ram_wait != 0 {
+            self.pins.waits += self.ram_wait;
+        }
+        Some(v)
+    }
+
+    /// A write to the RAM.
+    #[inline(always)]
+    fn write_inline(&mut self, a: u32, size: Size, value: u32) -> bool {
+        if !store(self.ram, a.wrapping_sub(self.ram_base), size, value) {
+            return false;
+        }
+        if self.ram_wait != 0 {
+            self.pins.waits += self.ram_wait;
+        }
+        true
+    }
+
+    /// A read the ROM and the RAM did not answer at `address`: at the address the lines see,
+    /// the ROM and the RAM again, the other memories, else the I/O.
+    #[cold]
+    #[inline(never)]
+    fn read_more(&mut self, address: u32, size: Size) -> u32 {
+        let a = address & self.mask;
+        if a != address
+            && let Some(v) = self.read_inline(a, size)
+        {
+            return v;
+        }
+        for r in &self.more[..self.count] {
+            let off = a.wrapping_sub(r.base);
+            if off < r.len {
+                let bytes: &[u8] = match &r.bytes {
+                    Bytes::Rom(b) => b,
+                    Bytes::Ram(b) => b,
+                };
+                if let Some(v) = load(bytes, off & r.mask, size) {
+                    return v;
+                }
+            }
+        }
+        self.io.read(self.pins, a, size)
+    }
+
+    /// A write the RAM did not take at `address`: at the address the lines see, the RAM again,
+    /// the other RAMs, else the I/O.
+    #[cold]
+    #[inline(never)]
+    fn write_more(&mut self, address: u32, size: Size, value: u32) {
+        let a = address & self.mask;
+        if a != address && self.write_inline(a, size, value) {
+            return;
+        }
+        for r in &mut self.more[..self.count] {
+            let off = a.wrapping_sub(r.base);
+            if off < r.len
+                && let Bytes::Ram(bytes) = &mut r.bytes
+                && store(bytes, off & r.mask, size, value)
+            {
+                return;
+            }
+        }
+        self.io.write(self.pins, a, size, value);
+    }
+}
+
+impl Bus for Bus68k<'_> {
+    #[inline]
+    fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
+        Ok(match self.read_inline(address, size) {
+            Some(v) => v,
+            None => self.read_more(address, size),
+        })
+    }
+
+    #[inline]
+    fn write(
+        &mut self,
+        address: u32,
+        size: Size,
+        value: u32,
+        _fc: FunctionCode,
+    ) -> Result<(), BusFault> {
+        if !self.write_inline(address, size, value) {
+            self.write_more(address, size, value);
+        }
+        Ok(())
+    }
+
+    fn iack(&mut self, level: u8) -> IackResponse {
+        self.io.iack(self.pins, level)
+    }
+}
+
+/// Reads `size` big-endian bytes at `i` of `mem`, if they are all there.
+#[inline(always)]
+fn load(mem: &[u8], i: u32, size: Size) -> Option<u32> {
+    // From `i` first: `i` is then within the length, and the size after it cannot wrap.
+    let rest = mem.get(i as usize..)?;
+    match size {
+        Size::Byte => rest.first().map(|&b| u32::from(b)),
+        Size::Word => rest
+            .first_chunk()
+            .map(|&w| u32::from(u16::from_be_bytes(w))),
+        Size::Long => rest.first_chunk().map(|&l| u32::from_be_bytes(l)),
+    }
+}
+
+/// Writes `size` big-endian bytes of `value` at `i` of `mem`, if they are all there.
+#[inline(always)]
+fn store(mem: &mut [u8], i: u32, size: Size, value: u32) -> bool {
+    let Some(rest) = mem.get_mut(i as usize..) else {
+        return false;
+    };
+    match size {
+        Size::Byte => match rest.first_mut() {
+            Some(b) => *b = value as u8,
+            None => return false,
+        },
+        Size::Word => match rest.first_chunk_mut() {
+            Some(w) => *w = (value as u16).to_be_bytes(),
+            None => return false,
+        },
+        Size::Long => match rest.first_chunk_mut() {
+            Some(l) => *l = value.to_be_bytes(),
+            None => return false,
+        },
+    }
+    true
+}

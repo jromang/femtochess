@@ -3,17 +3,24 @@
 //! a look at its LEDs, the end of the run), where the board is serviced. Nothing is polled per
 //! instruction. Time is kept in integer cycles; seconds only at the edges.
 //!
+//! Every machine drives its CPU through the same bus, [`Bus80`]: its memory map as data
+//! ([`Memories`]), its own code ([`Io80`]) behind a call. Each core and the run loop are built
+//! once.
+//!
 //! The LEDs and displays are looked at every few thousand cycles, a prime number of them, never
 //! in step with the program's multiplexing: a [`Sampler`] counts how often each lamp of a
 //! matrix was lit, and a lamp lit at enough looks is lit ([`Lit`]).
 
+use std::sync::Arc;
+
+use crate::bus8::{Bus80, Io80, Map, Pins80};
 use crate::cpu::{i8080, z80};
 use crate::follow::Halt;
 
 /// A CPU of the 8080 family as the run loop drives it.
-pub(crate) trait Cpu80<B>: Clone {
+pub(crate) trait Cpu80: Clone {
     /// Runs one instruction (or takes an interrupt); the clock cycles it took.
-    fn step(&mut self, bus: &mut B) -> u32;
+    fn step(&mut self, bus: &mut Bus80<'_>) -> u32;
     /// The CPU idles in HALT until an interrupt.
     fn halted(&self) -> bool;
     /// Lets `cycles` go by while halted (the cycles HALT would have run).
@@ -26,9 +33,9 @@ pub(crate) trait Cpu80<B>: Clone {
     fn set_nmi(&mut self, asserted: bool);
 }
 
-impl<B: z80::Bus> Cpu80<B> for z80::Cpu {
+impl Cpu80 for z80::Cpu {
     #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> u32 {
+    fn step(&mut self, bus: &mut Bus80<'_>) -> u32 {
         z80::Cpu::step(self, bus)
     }
 
@@ -60,9 +67,9 @@ impl<B: z80::Bus> Cpu80<B> for z80::Cpu {
     }
 }
 
-impl<B: i8080::Bus> Cpu80<B> for i8080::Cpu {
+impl Cpu80 for i8080::Cpu {
     #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> u32 {
+    fn step(&mut self, bus: &mut Bus80<'_>) -> u32 {
         i8080::Cpu::step(self, bus)
     }
 
@@ -87,32 +94,30 @@ impl<B: i8080::Bus> Cpu80<B> for i8080::Cpu {
     fn set_nmi(&mut self, _asserted: bool) {}
 }
 
-/// The board around the CPU, as the run loop drives it.
-pub(crate) trait Board80 {
-    /// The board's devices keep time to the instruction (a monostable the program polls):
-    /// [`Board80::set_now`] is told the cycle count before each instruction, else before each
-    /// slice.
-    const CLOCKED: bool = false;
-    /// The cycle count the next slice (or instruction) starts at, for the devices that keep
-    /// time.
-    #[inline]
-    fn set_now(&mut self, _now: u64) {}
-    /// A look at the LEDs and displays.
-    fn sample(&mut self);
-    /// When the board next changes by itself (a pressed square let go); `u64::MAX` if never.
-    #[inline]
-    fn next_event(&self) -> u64 {
-        u64::MAX
+/// A machine's memories, kept with it: what serves each page, its ROM image (the map and the ROM
+/// shared by the machine's snapshots), its RAM (all its chips in one array, battery-backed ones
+/// included), and the pins its bus shares with the run loop.
+#[derive(Clone)]
+pub(crate) struct Memories {
+    map: Arc<Map>,
+    rom: Arc<[u8]>,
+    pub(crate) ram: Box<[u8]>,
+    pins: Pins80,
+}
+
+impl Memories {
+    pub(crate) fn new(map: Map, rom: Arc<[u8]>, ram: Vec<u8>) -> Memories {
+        Memories {
+            map: Arc::new(map),
+            rom,
+            ram: ram.into_boxed_slice(),
+            pins: Pins80::default(),
+        }
     }
-    /// The change due at `now`.
-    fn service(&mut self, _now: u64) {}
-    /// An edge of the periodic signal, for a board it drives ([`Line::Board`]).
-    fn signal(&mut self, _high: bool) {}
-    /// A request of the board's devices for an interrupt (a Z80 PIO's), looked at the end of
-    /// each slice: `Some(true)` asserts INT until the CPU acknowledges it (the device then drops
-    /// it), `Some(false)` withdraws it.
-    fn take_int(&mut self) -> Option<bool> {
-        None
+
+    /// The bus to the memories and `io`, for the time of a run.
+    pub(crate) fn bus<'a>(&'a mut self, io: &'a mut dyn Io80) -> Bus80<'a> {
+        Bus80::new(&self.map, &self.rom, &mut self.ram, &mut self.pins, io)
     }
 }
 
@@ -125,7 +130,7 @@ pub(crate) enum Line {
     HoldIrq,
     /// The NMI line, high while the signal is: its rising edge interrupts.
     Nmi,
-    /// A device of the board ([`Board80::signal`]).
+    /// A device of the board ([`Io80::signal`]).
     Board,
 }
 
@@ -237,49 +242,51 @@ impl Timebase {
     }
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub(crate) fn run<B: Board80, C: Cpu80<B>>(
+    pub(crate) fn run<C: Cpu80>(
         &mut self,
         cpu: &mut C,
-        board: &mut B,
+        bus: &mut Bus80<'_>,
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let end = self.now + self.cycles_in(seconds);
-        self.run_until(cpu, board, end, stop)
+        self.run_until(cpu, bus, end, stop)
     }
 
-    /// Runs the machine until its cycle count reaches `end`.
-    pub(crate) fn run_until<B: Board80, C: Cpu80<B>>(
+    /// Runs the machine until its cycle count reaches `end`: the one run loop of all the
+    /// machines (one for each CPU).
+    #[inline(never)]
+    pub(crate) fn run_until<C: Cpu80>(
         &mut self,
         cpu: &mut C,
-        board: &mut B,
+        bus: &mut Bus80<'_>,
         end: u64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         while self.now < end {
             let signal = self.signal.map_or(u64::MAX, |s| s.deadline());
-            let deadline = end.min(signal).min(board.next_event().max(self.now + 1));
+            let deadline = end.min(signal).min(bus.io.next_event().max(self.now + 1));
             let budget = (deadline - self.now).min(u64::from(self.to_sample)) as u32;
-            board.set_now(self.now);
+            // The board is told the cycle count of each instruction.
+            bus.pins.start = self.now;
+            bus.pins.elapsed = 0;
             let mut done = 0u32;
             if cpu.halted() {
                 // A step takes an interrupt waiting; else nothing runs until one comes, and
                 // the time goes by at once.
-                done = cpu.step(board);
+                done = cpu.step(bus);
                 if cpu.halted() && done < budget {
                     cpu.idle(budget - done);
                     done = budget;
                 }
             }
             while done < budget {
-                if B::CLOCKED {
-                    board.set_now(self.now + u64::from(done));
-                }
-                done += cpu.step(board);
+                bus.pins.elapsed = done;
+                done += cpu.step(bus);
             }
             self.now += u64::from(done);
             if done >= self.to_sample {
-                board.sample();
+                bus.io.sample();
                 self.to_sample = SAMPLE;
             } else {
                 self.to_sample -= done;
@@ -295,13 +302,13 @@ impl Timebase {
                         }
                     }
                     Line::Nmi => cpu.set_nmi(high),
-                    Line::Board => board.signal(high),
+                    Line::Board => bus.io.signal(high),
                 }
             }
-            if self.now >= board.next_event() {
-                board.service(self.now);
+            if self.now >= bus.io.next_event() {
+                bus.io.service(self.now);
             }
-            match board.take_int() {
+            match bus.io.take_int() {
                 Some(true) => cpu.hold_irq(),
                 Some(false) => cpu.set_irq(false),
                 None => {}

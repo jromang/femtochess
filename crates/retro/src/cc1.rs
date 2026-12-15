@@ -25,11 +25,12 @@ use std::time::Duration;
 
 use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 
+use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
-use crate::run80::{Board80, Lit, Sampler, Timebase};
+use crate::run80::{Lit, Memories, Sampler, Timebase};
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,13 +104,29 @@ pub enum Key {
     Clear,
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// What serves each page: A12 high the RAM (512 bytes, mirrored), low the ROM, mirrored every
+/// 8 KB; the UCC10's every 16 KB, its second 4 KB at `$2000`.
+fn map(ucc10: bool) -> Map {
+    let mut map = Map::new().window(0x0000..0x1000, 0);
+    let block = if ucc10 { 0x4000 } else { 0x2000 };
+    for base in (0..0x1_0000).step_by(block) {
+        map = map
+            .rom(base..base + 0x1000, 0, 0xfff)
+            .ram(base + 0x1000..base + 0x2000, 0, 0x1ff);
+        if ucc10 {
+            map = map.rom(base + 0x2000..base + 0x3000, 0x2000, 0xfff).ram(
+                base + 0x3000..base + 0x4000,
+                0,
+                0x1ff,
+            );
+        }
+    }
+    map
+}
+
+/// Everything the CPU sees beyond its memory.
 #[derive(Clone)]
 struct Io {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x200],
-    /// The UCC10's memory map (8 KB of ROM).
-    ucc10: bool,
     ppi: I8255,
     /// Port C: the digits selected (bits 0 to 3), the 555's trigger (bit 6).
     select: u8,
@@ -147,34 +164,9 @@ impl Io {
     }
 }
 
-impl i8080::Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if self.ucc10 {
-            let address = address & 0x3fff;
-            if address & 0x1000 != 0 {
-                self.ram[usize::from(address & 0x1ff)]
-            } else {
-                self.rom[usize::from(address)]
-            }
-        } else {
-            let address = address & 0x1fff;
-            if address & 0x1000 != 0 {
-                self.ram[usize::from(address & 0x1ff)]
-            } else {
-                self.rom[usize::from(address)]
-            }
-        }
-    }
-
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0x1000 != 0 {
-            self.ram[usize::from(address & 0x1ff)] = value;
-        }
-    }
-
-    fn input(&mut self, port: u16) -> u8 {
+impl Io80 for Io {
+    fn input(&mut self, pins: &mut Pins80, port: u16) -> u8 {
+        self.now = pins.now();
         if port & 0x08 != 0 {
             return 0xff;
         }
@@ -183,7 +175,8 @@ impl i8080::Bus for Io {
         self.ppi.read(offset, input)
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, pins: &mut Pins80, port: u16, value: u8) {
+        self.now = pins.now();
         if port & 0x08 != 0 {
             return;
         }
@@ -195,15 +188,6 @@ impl i8080::Bus for Io {
             let data = self.ppi.pins(2);
             self.port_c(data);
         }
-    }
-}
-
-impl Board80 for Io {
-    const CLOCKED: bool = true;
-
-    #[inline(always)]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn sample(&mut self) {
@@ -219,6 +203,7 @@ impl Board80 for Io {
 pub struct Machine {
     model: Model,
     cpu: i8080::Cpu,
+    memories: Memories,
     io: Box<Io>,
     time: Timebase,
 }
@@ -238,10 +223,8 @@ impl Machine {
         Machine {
             model,
             cpu: i8080::Cpu::new(),
+            memories: Memories::new(map(model == Model::Cc10c), model.image(set), vec![0; 0x200]),
             io: Box::new(Io {
-                rom: model.image(set),
-                ram: [0; 0x200],
-                ucc10: model == Model::Cc10c,
                 ppi: I8255::new([0xff, 0, 0]),
                 select: 0,
                 segments: 0,
@@ -262,7 +245,8 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.time.run(&mut self.cpu, &mut *self.io, seconds, stop)
+        let mut bus = self.memories.bus(&mut *self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.

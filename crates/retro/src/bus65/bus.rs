@@ -43,23 +43,13 @@ pub(crate) struct Pins {
 }
 
 impl Pins {
-    /// The IRQ line's level (or a request not yet handed over).
-    #[inline]
-    pub(crate) fn irq(&self) -> bool {
-        self.lines & IRQ != 0
-    }
-
+    /// Sets the IRQ line's level (or raises a request, when it is held).
     #[inline]
     pub(crate) fn set_irq(&mut self, on: bool) {
         self.lines = (self.lines & !IRQ) | if on { IRQ } else { 0 };
     }
 
-    /// The NMI line's level.
-    #[inline]
-    pub(crate) fn nmi(&self) -> bool {
-        self.lines & NMI != 0
-    }
-
+    /// Sets the NMI line's level (or a pulse's).
     #[inline]
     pub(crate) fn set_nmi(&mut self, on: bool) {
         self.lines = (self.lines & !NMI) | if on { NMI } else { 0 };
@@ -96,12 +86,10 @@ const KIND: u32 = 0x0f00_0000;
 const IO: u32 = 0;
 const ROM_OUT: u32 = 0x0100_0000;
 const RAM_OUT: u32 = 0x0200_0000;
-const ROM2: u32 = 0x0300_0000;
 const RAM2: u32 = 0x0400_0000;
 /// The pages out of line, by what they are.
 const OUT_ROM: u32 = OUT | ROM_OUT;
 const OUT_RAM: u32 = OUT | RAM_OUT;
-const OUT_ROM2: u32 = OUT | ROM2;
 const OUT_RAM2: u32 = OUT | RAM2;
 /// The page's offset in its memory.
 const OFFSET: u32 = 0x00ff_ffff;
@@ -147,11 +135,6 @@ impl Map {
         self.set(first, last, RAM, offset);
     }
 
-    /// The pages read from the second ROM (out of line).
-    pub(crate) fn rom2(&mut self, first: u16, last: u16, offset: impl Fn(u16) -> usize) {
-        self.set(first, last, OUT | ROM2, offset);
-    }
-
     /// The pages read and written in the second RAM (out of line).
     pub(crate) fn ram2(&mut self, first: u16, last: u16, offset: impl Fn(u16) -> usize) {
         self.set(first, last, OUT | RAM2, offset);
@@ -182,7 +165,6 @@ pub(crate) struct Mem<'a> {
     pub(crate) map: &'a mut Map,
     pub(crate) rom: &'a [u8],
     pub(crate) ram: &'a mut [u8],
-    pub(crate) rom2: &'a [u8],
     pub(crate) ram2: &'a mut [u8],
     pub(crate) pins: &'a mut Pins,
 }
@@ -222,7 +204,6 @@ impl<'a> Bus65<'a> {
         let memory: &[u8] = match entry & (OUT | KIND) {
             OUT_ROM => self.mem.rom,
             OUT_RAM => self.mem.ram,
-            OUT_ROM2 => self.mem.rom2,
             OUT_RAM2 => self.mem.ram2,
             _ => &[],
         };
@@ -435,20 +416,5 @@ impl Cpu65 {
     #[inline]
     pub(crate) fn cycles(&self) -> u64 {
         with_cpu!(self, c => c.cycles())
-    }
-
-    /// Lets `cycles` go by without running.
-    pub(crate) fn idle(&mut self, cycles: u64) {
-        with_cpu!(self, c => c.idle(cycles));
-    }
-
-    /// What the CPU is doing.
-    pub(crate) fn state(&self) -> State {
-        with_cpu!(self, c => c.state())
-    }
-
-    /// The program counter.
-    pub(crate) fn pc(&self) -> u16 {
-        with_cpu!(self, c => c.pc)
     }
 }

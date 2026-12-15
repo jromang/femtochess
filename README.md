@@ -38,11 +38,16 @@ a board that drops: the game's clock waits until it is plugged back in, and the 
 what the board then shows (a move made meanwhile is played). A real e-board unplugged is looked
 for again every second.
 
-The simulator draws with Slint's software renderer, as the board does, and with the fonts the
-board bundles (`sim/ui/fonts/`, made by `uv run tools/fonts/subset.py`). The scripted runs
-(`--snapshots`, `--lichess-demo`, `--vintage-demo`) draw with no window, at 480 × 480 into a
-16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the
-card as they found it.
+The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI,
+the model's views drawn on it, its touches turned into commands, and the drawing into memory with
+Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles
+(`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
+fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
+the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`) draw
+with no window, at 480 × 480 into a 16-bit RGB565 buffer like the board's: their snapshots are
+the board's pixels. They leave the card as they found it.
+`cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
+prints its time and checksum.
 
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
@@ -224,7 +229,7 @@ What FemtoChess uses from others keeps its own terms:
 |---|---|---|
 | Maia-3 weights | CSSLab, University of Toronto | as published by the authors |
 | Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
-| Screen fonts (`sim/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
+| Screen fonts (`crates/ui/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
 | Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
 | Opening names | lichess-org/chess-openings | CC0 |
 | Opening books | PicoChess | as distributed by PicoChess |

@@ -11,7 +11,7 @@ use femtochess_eboard_proto::{BoardEmulator, Field, PieceCode};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::links::lock;
-use crate::{EboardWindow, SquareData};
+use femtochess_ui::{EboardWindow, SquareData};
 
 struct Hand {
     board: Arc<Mutex<BoardEmulator>>,

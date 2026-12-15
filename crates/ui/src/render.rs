@@ -1,4 +1,4 @@
-//! Draws a `View` on the device window. Presentation only: no game logic here.
+//! Draws a `View` on the device's window. Presentation only: no game logic here.
 
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ use crate::{
     LichessRowData, RowData, SquareData, TileData, VintageItemData,
 };
 
-pub fn show(d: &DeviceWindow, view: &View) {
+pub(crate) fn show(d: &DeviceWindow, view: &View) {
     match view {
         View::SetUp(v) => {
             d.set_screen(0);

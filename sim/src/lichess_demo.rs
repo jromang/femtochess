@@ -13,9 +13,9 @@ use femtochess_core::shakmaty::{Move, Position};
 use femtochess_eboard_proto::BoardEmulator;
 use slint::ComponentHandle;
 
-use crate::DeviceWindow;
 use crate::demo::snapshot;
 use crate::links::lock;
+use femtochess_ui::DeviceWindow;
 
 /// Our moves, in this order when legal.
 const OPENING: [&str; 8] = [

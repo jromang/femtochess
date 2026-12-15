@@ -406,7 +406,14 @@ const fn line4(op: u16, mode: u8, reg: u8) -> H {
         return H::Ext;
     }
     if op & 0xFB80 == 0x4880 && mode != 0 {
-        return H::Movem;
+        // the forms `Cpu::movem` accepts: loads from the control modes and (An)+, stores to (An), -(An), (d16,An),
+        // (d8,An,Xn) and the absolute addresses
+        let legal = if op & 0x0400 != 0 {
+            ea::control(mode, reg) || mode == 3
+        } else {
+            matches!(mode, 2 | 4 | 5 | 6) || mode == 7 && reg <= 1
+        };
+        return if legal { H::Movem } else { H::General };
     }
     if op & 0xFFC0 == 0x4840 {
         return if ea::control(mode, reg) {
@@ -595,7 +602,7 @@ impl Cpu {
                 self.f_ext(op);
                 Ok(())
             }
-            H::Movem => self.movem_saved(bus, op as u16),
+            H::Movem => self.f_movem(bus, op),
             H::Pea => match self.ea_addr::<B, LONG>(bus, (op >> 3) & 7, (op & 7) as usize) {
                 Ok(a) => self.f_push(bus, a),
                 Err(f) => Err(f),
@@ -736,17 +743,6 @@ impl Cpu {
         self.done(r)
     }
 
-    /// MOVEM, by the general code: the registers loaded from memory change one by one, so a load keeps every register;
-    /// a store changes none before its last write.
-    #[inline(never)]
-    fn movem_saved<B: Bus>(&mut self, bus: &mut B, op: u16) -> F {
-        if op & 0x0400 != 0 && self.snap != SNAP_NONE {
-            self.snapshot_all();
-        }
-        let r = self.movem(bus, op);
-        self.done(r)
-    }
-
     #[inline(always)]
     fn fail<T>(&mut self, e: Exc) -> F<T> {
         self.exc = e;
@@ -810,9 +806,15 @@ impl Cpu {
         }
     }
 
-    /// A data read of size `S` (`rd`).
+    /// A data read of size `S` (`rd`), out of line.
     #[inline(never)]
     fn f_rd<B: Bus, const S: u8>(&mut self, bus: &mut B, addr: u32) -> F<u32> {
+        self.read_at::<B, S>(bus, addr)
+    }
+
+    /// A data read of size `S` (`rd`).
+    #[inline(always)]
+    fn read_at<B: Bus, const S: u8>(&mut self, bus: &mut B, addr: u32) -> F<u32> {
         if S != BYTE && (addr & 1 != 0 || S == LONG && addr & 2 != 0) {
             return self.rd_split::<B, S>(bus, addr);
         }
@@ -845,9 +847,15 @@ impl Cpu {
         }
     }
 
-    /// A data write of size `S` (`wr`).
+    /// A data write of size `S` (`wr`), out of line.
     #[inline(never)]
     fn f_wr<B: Bus, const S: u8>(&mut self, bus: &mut B, addr: u32, value: u32) -> F {
+        self.write_at::<B, S>(bus, addr, value)
+    }
+
+    /// A data write of size `S` (`wr`).
+    #[inline(always)]
+    fn write_at<B: Bus, const S: u8>(&mut self, bus: &mut B, addr: u32, value: u32) -> F {
         if S != BYTE && (addr & 1 != 0 || S == LONG && addr & 2 != 0) {
             return self.wr_split::<B, S>(bus, addr, value);
         }
@@ -1452,8 +1460,139 @@ impl Cpu {
         let left = op & 0x100 != 0;
         let (mode, r) = ((op >> 3) & 7, (op & 7) as usize);
         let (d, a) = self.rmw_read::<B, WORD>(bus, mode, r)?;
-        let v = self.shift(kind, left, 1, d, Size::Word);
+        let v = self.shift_bits::<16>(kind, left, 1, d);
         self.rmw_write::<B, WORD>(bus, mode, r, a, v)
+    }
+
+    /// MOVEM (`Cpu::movem`), a legal form. The registers loaded from memory change one by one, so a load keeps every
+    /// register for a refused access to restore; a store changes none before its last write.
+    #[inline(never)]
+    fn f_movem<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
+        let (mode, reg) = ((op >> 3) & 7, (op & 7) as usize);
+        let mask = self.fetch(bus)?;
+        if op & 0x0400 != 0 {
+            if self.snap != SNAP_NONE {
+                self.snapshot_all();
+            }
+            let addr = if mode == 3 {
+                self.a[reg]
+            } else {
+                self.ea_addr::<B, LONG>(bus, mode, reg)?
+            };
+            // D0 to D7 in bits 0 to 7, A0 to A7 in bits 8 to 15
+            let addr = if op & 0x40 != 0 {
+                self.movem_load::<B, LONG>(bus, addr, mask)?
+            } else {
+                self.movem_load::<B, WORD>(bus, addr, mask)?
+            };
+            if mode == 3 {
+                self.a[reg] = addr;
+            }
+            return Ok(());
+        }
+        if op & 0x40 != 0 {
+            self.movem_store::<B, LONG>(bus, mode, reg, mask)
+        } else {
+            self.movem_store::<B, WORD>(bus, mode, reg, mask)
+        }
+    }
+
+    /// Loads the registers of `mask` from `addr` on; the address after them.
+    #[inline(always)]
+    fn movem_load<B: Bus, const S: u8>(&mut self, bus: &mut B, mut addr: u32, mask: u32) -> F<u32> {
+        let mut bits = mask & 0xFF;
+        let mut i = 0;
+        while bits != 0 {
+            if bits & 1 != 0 {
+                self.d[i & 7] = sext(S, self.read_at::<B, S>(bus, addr)?);
+                addr = addr.wrapping_add(1 << S);
+            }
+            bits >>= 1;
+            i += 1;
+        }
+        let mut bits = mask >> 8;
+        let mut i = 0;
+        while bits != 0 {
+            if bits & 1 != 0 {
+                self.a[i & 7] = sext(S, self.read_at::<B, S>(bus, addr)?);
+                addr = addr.wrapping_add(1 << S);
+            }
+            bits >>= 1;
+            i += 1;
+        }
+        Ok(addr)
+    }
+
+    /// Stores the registers of `mask` to the memory operand `mode`/`reg`.
+    #[inline(always)]
+    fn movem_store<B: Bus, const S: u8>(
+        &mut self,
+        bus: &mut B,
+        mode: u32,
+        reg: usize,
+        mask: u32,
+    ) -> F {
+        let step = 1 << S;
+        if mode == 4 {
+            // A7 to A0 in bits 0 to 7, D7 to D0 in bits 8 to 15, stored downwards; the address register itself as it will
+            // be at the end
+            let start = self.a[reg];
+            let mut addr = start;
+            let mut bits = mask & 0xFF;
+            let mut i = 0;
+            while bits != 0 {
+                if bits & 1 != 0 {
+                    let r = 7 - i;
+                    let v = if r == reg {
+                        start.wrapping_sub(mask.count_ones() * step)
+                    } else {
+                        self.a[r & 7]
+                    };
+                    addr = addr.wrapping_sub(step);
+                    self.write_at::<B, S>(bus, addr, v)?;
+                }
+                bits >>= 1;
+                i += 1;
+            }
+            let mut bits = mask >> 8;
+            let mut i = 0;
+            while bits != 0 {
+                if bits & 1 != 0 {
+                    addr = addr.wrapping_sub(step);
+                    let v = self.d[(7 - i) & 7];
+                    self.write_at::<B, S>(bus, addr, v)?;
+                }
+                bits >>= 1;
+                i += 1;
+            }
+            self.a[reg] = addr;
+            return Ok(());
+        }
+        let mut addr = self.ea_addr::<B, LONG>(bus, mode, reg)?;
+        // D0 to D7 in bits 0 to 7, A0 to A7 in bits 8 to 15
+        let mut bits = mask & 0xFF;
+        let mut i = 0;
+        while bits != 0 {
+            if bits & 1 != 0 {
+                let v = self.d[i & 7];
+                self.write_at::<B, S>(bus, addr, v)?;
+                addr = addr.wrapping_add(step);
+            }
+            bits >>= 1;
+            i += 1;
+        }
+        let mut bits = mask >> 8;
+        let mut i = 0;
+        while bits != 0 {
+            if bits & 1 != 0 {
+                let v = self.a[i & 7];
+                self.write_at::<B, S>(bus, addr, v)?;
+                addr = addr.wrapping_add(step);
+            }
+            bits >>= 1;
+            i += 1;
+        }
+        Ok(())
     }
 
     /// MULU.W and MULS.W.
@@ -1485,7 +1624,11 @@ impl Cpu {
         };
         let r = (op & 7) as usize;
         let v = self.d[r];
-        let res = self.shift(kind, left, count, v, size(S));
+        let res = match S {
+            BYTE => self.shift_bits::<8>(kind, left, count, v),
+            WORD => self.shift_bits::<16>(kind, left, count, v),
+            _ => self.shift_bits::<32>(kind, left, count, v),
+        };
         self.d[r] = (self.d[r] & !mask(S)) | res;
     }
 }

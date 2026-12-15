@@ -1014,7 +1014,7 @@ impl Cpu {
         Ok(())
     }
 
-    pub(crate) fn movem<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
+    fn movem<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         let (mode, reg) = (((op >> 3) & 7) as u8, (op & 7) as u8);
         let size = if op & 0x40 != 0 {
             Size::Long

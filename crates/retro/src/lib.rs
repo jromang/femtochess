@@ -124,6 +124,7 @@ pub mod avrmax;
 mod board;
 pub mod boris;
 pub mod brikett;
+mod bus65;
 mod bus68k;
 mod bus8;
 pub mod cc1;

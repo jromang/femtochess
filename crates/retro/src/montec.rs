@@ -17,7 +17,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -155,11 +155,9 @@ impl Key {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The I/O the CPU sees.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x2000],
-    rom: Arc<[u8; 0x10000]>,
     /// The board's rank selection (a low bit selects).
     mux: u8,
     /// The board LEDs' byte.
@@ -170,7 +168,6 @@ struct Io {
     occupied: Bitboard,
     /// Keys held down, by bank.
     keys: [u8; 2],
-    irq: bool,
     /// How many looks found each board LED lit, and the looks.
     samples: [u16; 64],
     sampled: u16,
@@ -240,14 +237,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         match address {
-            0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
-            0x8000..=0xffff => self.rom[usize::from(address)],
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+            0x8000..=0xffff => mem.rom[usize::from(address)],
             0x2000 => {
-                self.irq = false;
+                mem.pins.set_irq(false);
                 0
             }
             0x2400 => self.input(),
@@ -255,23 +251,15 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         match address {
-            0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
-            0x2000 => self.irq = false,
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
+            0x2000 => mem.pins.set_irq(false),
             0x2800 => self.mux = value,
             0x2c00 => self.leds = value,
             0x3000..=0x3007 => self.set_lcd_latch(address, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
     }
 }
 
@@ -300,9 +288,11 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROM (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+        let mut mem = Memory::new(rom, 0x2000);
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, usize::from);
         let io = Io {
-            ram: [0; 0x2000],
-            rom: Arc::from(model.image(set)),
             mux: 0xff,
             leds: 0,
             lcd_latch: 0,
@@ -312,7 +302,6 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             keys: [0; 2],
-            irq: false,
             samples: [0; 64],
             sampled: 0,
         };
@@ -323,7 +312,7 @@ impl Machine {
         };
         Machine {
             model,
-            cpu: Core::new(chip, io),
+            cpu: Core::new(chip, mem, io),
             next_tick: model.tick(),
             next_sample: SAMPLE,
             turned: false,
@@ -347,7 +336,7 @@ impl Machine {
             let now = self.cpu.cycles();
             if now >= self.next_tick {
                 self.next_tick += tick;
-                self.cpu.bus().irq = true;
+                self.cpu.mem().pins.set_irq(true);
                 if stop() {
                     return Err(Halt::Stopped);
                 }

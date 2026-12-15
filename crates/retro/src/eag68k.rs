@@ -28,10 +28,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Lines, Matrix, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
 pub use crate::follow::Halt;
 
 /// The hash table's largest size.
@@ -510,7 +510,8 @@ struct Sub {
     cpu: Processor,
     rom: Arc<[u8; 0x1_0000]>,
     ram: Box<[u8; 0x4000]>,
-    irq: bool,
+    /// Its interrupt at level 2, held until acknowledged.
+    pins: Pins,
     port: Port,
     /// Held in reset until this cycle.
     reset_until: u64,
@@ -526,17 +527,51 @@ struct Sub {
 /// (`tests/eag68k.rs` checks 16 against 64).
 pub const LINK_SLICE: u32 = 64;
 
-/// Everything the CPU sees but the hash table: memory and the I/O.
+/// The memories but the hash table.
 #[derive(Clone)]
-struct Io {
-    kind: Kind,
-    map: Map,
+struct Memory {
     rom: Arc<[u8; 0x2_0000]>,
     /// The memories a model has: 16 KB for the program, 32 KB more, 16 KB of EEPROM (the
     /// Premiere's battery-backed bank: 32 KB).
     ram: Option<Box<[u8; 0x4000]>>,
     fast: Option<Box<[u8; 0x8000]>>,
     nvram: Option<Box<[u8; 0x8000]>>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM at 0; the fast RAM (where the 68020 and 68040 programs keep their
+    /// stack and variables, the Premiere's state inside its hash table's addresses) and the
+    /// program's RAM (the 68000's), read inline, the first of them there is; the hash table and
+    /// the EEPROM; the I/O.
+    fn bus<'a>(
+        &'a mut self,
+        pins: &'a mut Pins,
+        io: &'a mut Io,
+        hash: &'a mut [u8; HASH],
+    ) -> Bus68k<'a> {
+        let m = io.map;
+        let rom = &self.rom[..m.rom_end as usize];
+        let mut bus = Bus68k::new(m.address_mask, pins, io).rom(0, rom, 0);
+        if let Some(fast) = &mut self.fast {
+            bus = bus.ram(m.fast_base, &mut fast[..m.fast_len as usize], 0);
+        }
+        if let Some(ram) = &mut self.ram {
+            bus = bus.ram(m.ram_base, &mut ram[..m.ram_len as usize], 0);
+        }
+        bus = bus.ram(m.hash_base, &mut hash[..m.hash_len as usize], 0);
+        if let Some(nvram) = &mut self.nvram {
+            let bank = (m.nvram_mask + 1) as usize;
+            bus = bus.mirror(m.nvram_base, m.nvram_len, &mut nvram[..bank]);
+        }
+        bus
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
+    kind: Kind,
+    map: Map,
     /// The 74259 latch.
     select: u8,
     /// The digits' segments and the LEDs, as written a bit at a time.
@@ -561,6 +596,11 @@ struct Io {
 impl Io {
     fn now(&self) -> u64 {
         self.base + u64::from(self.elapsed)
+    }
+
+    /// The interrupt level on the CPU's pins: IPL1 from the timer, IPL0 from the V5's latch.
+    fn ipl(&self) -> u8 {
+        u8::from(self.irq) << 1 | u8::from(self.port.view.to_main.1)
     }
 
     /// The 74145's output: a line of the board (0 to 7), the keys (8), the beeper (9).
@@ -681,118 +721,25 @@ impl Io {
     }
 }
 
-/// The CPU's bus: the I/O and the hash table.
-struct Board<'a> {
-    io: &'a mut Io,
-    hash: &'a mut [u8; HASH],
-}
-
-impl Board<'_> {
-    /// Reads memory: the ROM, the program's RAM, the fast RAM (the Premiere's state, inside its
-    /// hash table's addresses), the hash table, the EEPROM; else the I/O.
-    #[inline(always)]
-    fn read_at(&mut self, a: u32, size: Size) -> u32 {
-        let io = &mut *self.io;
-        let m = &io.map;
-        if a < m.rom_end {
-            return bus68k::read(&io.rom, a, size);
-        }
-        let at = a.wrapping_sub(m.ram_base);
-        if at < m.ram_len
-            && let Some(ram) = &io.ram
-        {
-            return bus68k::read(ram, at, size);
-        }
-        let at = a.wrapping_sub(m.fast_base);
-        if at < m.fast_len
-            && let Some(fast) = &io.fast
-        {
-            return bus68k::read(fast, at, size);
-        }
-        let at = a.wrapping_sub(m.hash_base);
-        if at < m.hash_len {
-            return bus68k::read(self.hash, at, size);
-        }
-        let at = a.wrapping_sub(m.nvram_base);
-        if at < m.nvram_len
-            && let Some(nvram) = &io.nvram
-        {
-            return bus68k::read(nvram, at & m.nvram_mask, size);
-        }
+impl Io68k for Io {
+    fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32 {
+        self.elapsed = pins.elapsed;
         let mut value = 0;
         for k in 0..size.bytes() {
-            value = value << 8 | u32::from(io.read_io(a.wrapping_add(k)));
+            value = value << 8 | u32::from(self.read_io(a.wrapping_add(k)));
         }
+        // A read of the V5's latch from the second CPU drops IPL0.
+        pins.ipl = self.ipl();
         value
     }
 
-    #[inline(always)]
-    fn write_at(&mut self, a: u32, size: Size, value: u32) {
-        let io = &mut *self.io;
-        let m = &io.map;
-        let at = a.wrapping_sub(m.ram_base);
-        if at < m.ram_len
-            && let Some(ram) = &mut io.ram
-        {
-            return bus68k::write(ram, at, size, value);
-        }
-        let at = a.wrapping_sub(m.fast_base);
-        if at < m.fast_len
-            && let Some(fast) = &mut io.fast
-        {
-            return bus68k::write(fast, at, size, value);
-        }
-        let at = a.wrapping_sub(m.hash_base);
-        if at < m.hash_len {
-            return bus68k::write(self.hash, at, size, value);
-        }
-        let at = a.wrapping_sub(m.nvram_base);
-        if at < m.nvram_len
-            && let Some(nvram) = &mut io.nvram
-        {
-            return bus68k::write(nvram, at & m.nvram_mask, size, value);
-        }
+    fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32) {
+        self.elapsed = pins.elapsed;
         let n = size.bytes();
         for k in 0..n {
-            io.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
+            self.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
         }
-    }
-}
-
-impl Bus for Board<'_> {
-    #[inline]
-    fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        Ok(self.read_at(addr & self.io.map.address_mask, size))
-    }
-
-    #[inline]
-    fn write(
-        &mut self,
-        addr: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = addr & self.io.map.address_mask;
-        self.write_at(a, size, value);
-        Ok(())
-    }
-
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        IackResponse::Autovector
-    }
-}
-
-impl Lines for Board<'_> {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        // IPL1 from the timer, IPL0 from the V5's latch.
-        u8::from(self.io.irq) << 1 | u8::from(self.io.port.view.to_main.1)
-    }
-
-    #[inline(always)]
-    fn set_elapsed(&mut self, cycles: u32) {
-        self.io.elapsed = cycles;
+        pins.ipl = self.ipl();
     }
 }
 
@@ -801,6 +748,8 @@ impl Lines for Board<'_> {
 pub struct Machine {
     model: Model,
     cpu: Processor,
+    mem: Memory,
+    pins: Pins,
     io: Io,
     hash: Shared<HASH>,
     /// The V5's second CPU, the link between them as of the last slice, and the slice.
@@ -834,13 +783,16 @@ impl Machine {
     pub fn new(model: Model, image: &[u8]) -> Machine {
         let kind = model.kind();
         let map = Map::of(model);
-        let mut io = Io {
-            kind,
-            map,
+        let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             ram: (map.ram_len > 0).then(bus68k::zeroed),
             fast: (map.fast_len > 0).then(bus68k::zeroed),
             nvram: (map.nvram_len > 0).then(|| bus68k::filled(0xff)),
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
+            kind,
+            map,
             select: 0,
             seg: 0,
             leds: 0,
@@ -858,17 +810,13 @@ impl Machine {
         };
         let hash = Shared::new();
         let mut cpu = model.cpu();
-        {
-            let mut guard = hash.lock();
-            cpu.reset(&mut Board {
-                io: &mut io,
-                hash: &mut guard,
-            });
-        }
+        cpu.reset(&mut mem.bus(&mut pins, &mut io, &mut hash.lock()));
         let sub = (model == Model::EagV5).then(|| Box::new(Sub::new(image)));
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             hash,
             sub,
@@ -924,12 +872,10 @@ impl Machine {
             }
             let slice = (deadline - now).max(1) as u32;
             self.io.base = now;
+            self.pins.ipl = self.io.ipl();
             let used = bus68k::run_slice(
                 &mut self.cpu,
-                &mut Board {
-                    io: &mut self.io,
-                    hash: &mut hash,
-                },
+                &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash),
                 slice,
             );
             self.cycles += u64::from(used);
@@ -1029,7 +975,7 @@ impl Sub {
             cpu: Processor::new(m68k::Model::M68000),
             rom,
             ram: bus68k::zeroed(),
-            irq: false,
+            pins: Pins::default(),
             port: Port::default(),
             reset_until: 0,
             cycles: 0,
@@ -1039,14 +985,21 @@ impl Sub {
         sub
     }
 
+    /// Its bus: the ROM at 0, the RAM at `$44000`, the latches.
+    fn bus<'a>(
+        rom: &'a [u8; 0x1_0000],
+        ram: &'a mut [u8; 0x4000],
+        pins: &'a mut Pins,
+        port: &'a mut Port,
+    ) -> Bus68k<'a> {
+        Bus68k::new(0xff_ffff, pins, port)
+            .rom(0, &rom[..], 0)
+            .ram(0x4_4000, &mut ram[..], 0)
+    }
+
     fn reset(&mut self) {
-        let mut bus = SubBus {
-            rom: &self.rom,
-            ram: &mut self.ram,
-            port: &mut self.port,
-            irq: &mut self.irq,
-        };
-        self.cpu.reset(&mut bus);
+        let bus = &mut Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port);
+        self.cpu.reset(bus);
     }
 
     /// Runs the CPU up to `cycles`, on its own: what it does to the link stays in its port.
@@ -1061,91 +1014,50 @@ impl Sub {
             }
             if self.cycles >= self.next_tick {
                 // Its timer ran through its reset too.
-                self.irq = true;
+                self.pins.ipl = 2;
                 while self.next_tick <= self.cycles {
                     self.next_tick += 0x4000;
                 }
             }
             let slice = (cycles.min(self.next_tick) - self.cycles).max(1) as u32;
-            let mut bus = SubBus {
-                rom: &self.rom,
-                ram: &mut self.ram,
-                port: &mut self.port,
-                irq: &mut self.irq,
-            };
-            self.cycles += u64::from(bus68k::run_slice(&mut self.cpu, &mut bus, slice));
+            let bus = &mut Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port);
+            self.cycles += u64::from(bus68k::run_slice(&mut self.cpu, bus, slice));
         }
     }
 }
 
-/// The V5's second CPU's bus.
-struct SubBus<'a> {
-    rom: &'a [u8; 0x1_0000],
-    ram: &'a mut [u8; 0x4000],
-    port: &'a mut Port,
-    irq: &'a mut bool,
-}
-
-impl Bus for SubBus<'_> {
-    fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = addr & 0xff_ffff;
-        if a < 0x1_0000 {
-            return Ok(bus68k::read(self.rom, a, size));
-        }
-        if a.wrapping_sub(0x4_4000) < 0x4000 {
-            return Ok(bus68k::read(self.ram, a, size));
-        }
+/// The V5's second CPU's I/O: its side of the latches.
+impl Io68k for Port {
+    fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         let mut value = 0;
         for k in 0..size.bytes() {
-            let port = &mut *self.port;
             let byte = match a + k {
                 // Bit 1: its own latch read; bit 0: the main CPU's written.
                 0x14_0000 => {
-                    let waits = port.view.to_main.1 || port.wrote.is_some();
-                    u8::from(!waits) << 1 | u8::from(port.view.to_sub.1)
+                    let waits = self.view.to_main.1 || self.wrote.is_some();
+                    u8::from(!waits) << 1 | u8::from(self.view.to_sub.1)
                 }
-                0x14_0001 => port.read(|l| &mut l.to_sub),
+                0x14_0001 => Port::read(self, |l| &mut l.to_sub),
                 _ => 0,
             };
             value = value << 8 | u32::from(byte);
         }
-        Ok(value)
+        value
     }
 
-    fn write(
-        &mut self,
-        addr: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = addr & 0xff_ffff;
-        if a.wrapping_sub(0x4_4000) < 0x4000 {
-            bus68k::write(self.ram, a, size, value);
-            return Ok(());
-        }
+    fn write(&mut self, _pins: &mut Pins, a: u32, size: Size, value: u32) {
         let n = size.bytes();
         for k in 0..n {
             if (a + k) < 0x1_0000 && (a + k) & 1 != 0 {
-                self.port.write((value >> (8 * (n - 1 - k))) as u8);
+                Port::write(self, (value >> (8 * (n - 1 - k))) as u8);
             }
         }
-        Ok(())
     }
 
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        *self.irq = false;
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
+        pins.ipl = 0;
         IackResponse::Autovector
     }
-}
-
-impl Lines for SubBus<'_> {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        u8::from(*self.irq) << 1
-    }
-
-    fn set_elapsed(&mut self, _cycles: u32) {}
 }
 
 /// The LEDs and digits over a look.

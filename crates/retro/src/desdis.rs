@@ -24,10 +24,10 @@ use std::time::Duration;
 
 use crate::cpu::m65::{Cpu, R65c02, W65c02s};
 use crate::m6502::{self, Bus as Bus6502, Pins};
-use m68k::{Bus as Bus68k, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{Processor, Size};
 use shakmaty::{File, Rank, Square};
 
-use crate::bus68k::{self, Lines, Matrix, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins as Pins68k, Shared};
 pub use crate::follow::Halt;
 
 /// The Mach IV's hash table.
@@ -336,28 +336,50 @@ impl Pins for Io8 {
     }
 }
 
-/// The 68000's and 68020's memory and I/O but the hash table.
+/// The 68000's and 68020's memories but the hash table.
 #[derive(Clone)]
-struct Io16 {
-    mach4: bool,
+struct Memory16 {
     rom: Arc<[u8; 0x1_0000]>,
     /// The Mach III's 16 KB at `$44000`, the Mach IV's 32 KB at `$500000`.
     ram: Box<[u8; 0x8000]>,
     /// The Mach III's 64 KB at `$100000`.
     ram2: Option<Box<[u8; 0x1_0000]>>,
+}
+
+impl Memory16 {
+    /// The CPU's bus: the ROM at 0, the RAMs (the Mach IV's hash table at `$300000`), the I/O.
+    fn bus<'a>(
+        &'a mut self,
+        pins: &'a mut Pins68k,
+        io: &'a mut Io16,
+        hash: &'a mut [u8; HASH],
+    ) -> Bus68k<'a> {
+        let mach4 = io.mach4;
+        let bus = Bus68k::new(0xff_ffff, pins, io).rom(0, &self.rom[..], 0);
+        if mach4 {
+            return bus
+                .ram(0x50_0000, &mut self.ram[..], 0)
+                .ram(0x30_0000, &mut hash[..], 0);
+        }
+        let bus = bus.ram(0x4_4000, &mut self.ram[..0x4000], 0);
+        match &mut self.ram2 {
+            Some(ram2) => bus.ram(0x10_0000, &mut ram2[..], 0),
+            None => bus,
+        }
+    }
+}
+
+/// The 68000's and 68020's I/O.
+#[derive(Clone)]
+struct Io16 {
+    mach4: bool,
     panel: Panel,
 }
 
-/// The 68000's and 68020's bus.
-struct Board16<'a> {
-    io: &'a mut Io16,
-    hash: &'a mut [u8; HASH],
-}
-
-impl Board16<'_> {
+impl Io16 {
     fn read_io(&mut self, a: u32) -> u8 {
-        let panel = &mut self.io.panel;
-        let input = if self.io.mach4 { 0x18_0000 } else { 0x14_0000 };
+        let panel = &mut self.panel;
+        let input = if self.mach4 { 0x18_0000 } else { 0x14_0000 };
         if a & !0xf == input && a & 1 == 0 {
             return panel.input(a >> 1);
         }
@@ -366,8 +388,8 @@ impl Board16<'_> {
     }
 
     fn write_io(&mut self, a: u32, value: u8) {
-        let panel = &mut self.io.panel;
-        let lcd = if self.io.mach4 { 0x10_0000 } else { 0 };
+        let panel = &mut self.panel;
+        let lcd = if self.mach4 { 0x10_0000 } else { 0 };
         if a & 1 == 0 {
             return;
         }
@@ -379,90 +401,22 @@ impl Board16<'_> {
     }
 }
 
-impl Bus68k for Board16<'_> {
-    #[inline]
-    fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = addr & 0xff_ffff;
-        let io = &mut *self.io;
-        if a < 0x1_0000 {
-            return Ok(bus68k::read(&io.rom, a, size));
-        }
-        if io.mach4 {
-            if a.wrapping_sub(0x30_0000) < 0x8_0000 {
-                return Ok(bus68k::read(self.hash, a, size));
-            }
-            if a.wrapping_sub(0x50_0000) < 0x8000 {
-                return Ok(bus68k::read(&io.ram, a, size));
-            }
-        } else {
-            if a.wrapping_sub(0x10_0000) < 0x1_0000
-                && let Some(ram2) = &io.ram2
-            {
-                return Ok(bus68k::read(ram2, a, size));
-            }
-            if a.wrapping_sub(0x4_4000) < 0x4000 {
-                return Ok(bus68k::read(&io.ram, a & 0x3fff, size));
-            }
-        }
+impl Io68k for Io16 {
+    fn read(&mut self, pins: &mut Pins68k, a: u32, size: Size) -> u32 {
+        self.panel.elapsed = pins.elapsed;
         let mut value = 0;
         for k in 0..size.bytes() {
             value = value << 8 | u32::from(self.read_io(a.wrapping_add(k)));
         }
-        Ok(value)
+        value
     }
 
-    #[inline]
-    fn write(
-        &mut self,
-        addr: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = addr & 0xff_ffff;
-        let io = &mut *self.io;
-        if io.mach4 {
-            if a.wrapping_sub(0x30_0000) < 0x8_0000 {
-                bus68k::write(self.hash, a, size, value);
-                return Ok(());
-            }
-            if a.wrapping_sub(0x50_0000) < 0x8000 {
-                bus68k::write(&mut io.ram, a, size, value);
-                return Ok(());
-            }
-        } else {
-            if a.wrapping_sub(0x10_0000) < 0x1_0000
-                && let Some(ram2) = &mut io.ram2
-            {
-                bus68k::write(ram2, a, size, value);
-                return Ok(());
-            }
-            if a.wrapping_sub(0x4_4000) < 0x4000 {
-                bus68k::write(&mut io.ram, a & 0x3fff, size, value);
-                return Ok(());
-            }
-        }
+    fn write(&mut self, pins: &mut Pins68k, a: u32, size: Size, value: u32) {
+        self.panel.elapsed = pins.elapsed;
         let n = size.bytes();
         for k in 0..n {
             self.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
         }
-        Ok(())
-    }
-
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        IackResponse::Autovector
-    }
-}
-
-impl Lines for Board16<'_> {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        if self.io.panel.irq { 4 } else { 0 }
-    }
-
-    #[inline(always)]
-    fn set_elapsed(&mut self, cycles: u32) {
-        self.io.panel.elapsed = cycles;
     }
 }
 
@@ -475,6 +429,9 @@ enum Core {
     Wdc { cpu: Cpu<W65c02s>, io: Io8 },
     M68k {
         cpu: Processor,
+        mem: Memory16,
+        /// The interrupt at level 4, for the time of its pulse.
+        pins: Pins68k,
         io: Box<Io16>,
         hash: Shared<HASH>,
     },
@@ -551,11 +508,14 @@ impl Machine {
             }
             core
         } else {
-            let mut io = Box::new(Io16 {
-                mach4: model == Model::MachIV,
+            let mut mem = Memory16 {
                 rom: bus68k::rom(image, 0xff),
                 ram: bus68k::zeroed(),
                 ram2: (model != Model::MachIV).then(bus68k::zeroed),
+            };
+            let mut pins = Pins68k::default();
+            let mut io = Box::new(Io16 {
+                mach4: model == Model::MachIV,
                 panel,
             });
             let hash = Shared::new();
@@ -564,14 +524,14 @@ impl Machine {
             } else {
                 Processor::new(m68k::Model::M68000)
             };
-            {
-                let mut guard = hash.lock();
-                cpu.reset(&mut Board16 {
-                    io: &mut io,
-                    hash: &mut guard,
-                });
+            cpu.reset(&mut mem.bus(&mut pins, &mut io, &mut hash.lock()));
+            Core::M68k {
+                cpu,
+                mem,
+                pins,
+                io,
+                hash,
             }
-            Core::M68k { cpu, io, hash }
         };
         Machine {
             model,
@@ -622,17 +582,17 @@ impl Machine {
         match &mut self.core {
             Core::Rockwell { cpu, io } => run6502!(cpu, io),
             Core::Wdc { cpu, io } => run6502!(cpu, io),
-            Core::M68k { cpu, io, hash } => {
+            Core::M68k {
+                cpu,
+                mem,
+                pins,
+                io,
+                hash,
+            } => {
                 io.panel.base = start;
+                pins.ipl = if io.panel.irq { 4 } else { 0 };
                 let mut hash = hash.lock();
-                let used = bus68k::run_slice(
-                    cpu,
-                    &mut Board16 {
-                        io,
-                        hash: &mut hash,
-                    },
-                    cycles,
-                );
+                let used = bus68k::run_slice(cpu, &mut mem.bus(pins, io, &mut hash), cycles);
                 if bus68k::halted(cpu) {
                     return Err(Halt::Crashed);
                 }

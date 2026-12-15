@@ -1736,6 +1736,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-m68k"
+version = "0.4.2"
+dependencies = [
+ "flate2",
+ "m68k",
+ "rc-m68k",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "femtochess-maia3"
 version = "0.1.0"
 dependencies = [
@@ -1781,9 +1792,9 @@ name = "femtochess-retro"
 version = "0.1.0"
 dependencies = [
  "femtochess-engines",
+ "femtochess-m68k",
  "flate2",
  "mos6502",
- "rc-m68k",
  "serde_json",
  "sha2",
  "shakmaty",
@@ -3434,6 +3445,12 @@ dependencies = [
  "lyon_geom",
  "num-traits",
 ]
+
+[[package]]
+name = "m68k"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6e4f48ab35e05ea00285865cd57f8346657100655e4bd54c69725c32bfabe12"
 
 [[package]]
 name = "macaddr"

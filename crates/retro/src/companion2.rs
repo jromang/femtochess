@@ -20,9 +20,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,11 +171,10 @@ impl Key {
     }
 }
 
-/// Everything the CPU sees beyond its own memory: the board, the keys, the LEDs.
+/// Everything the CPU sees beyond its memory: the board, the keys, the LEDs.
 #[derive(Clone)]
 struct Io {
     model: Model,
-    rom: Arc<[u8; 0x1000]>,
     /// The lines port 3 selects (a high bit each): the LEDs' columns too.
     mux: u8,
     /// The LEDs' rows port 4 selects (a high bit each, P41 first).
@@ -219,19 +219,8 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= 0xf000 {
-            return self.rom[usize::from(address) & 0x0fff];
-        }
-        0
-    }
-
-    #[inline]
-    fn write(&mut self, _address: u16, _value: u8) {}
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         match port {
             1 => !self.board(),
             // The keys on P20 and P21, the power switch on (P24 low).
@@ -243,7 +232,8 @@ impl Bus for Io {
         }
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match port {
             3 => {
                 self.mux = !value;
@@ -255,13 +245,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn next_event(&self) -> u64 {
@@ -303,7 +286,6 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let io = Io {
             model,
-            rom: model.image(set),
             mux: 0,
             rows: 0,
             keys: [0; 2],
@@ -311,9 +293,15 @@ impl Machine {
             lamps: Lamps::default(),
             now: 0,
         };
+        // The mask ROM at $F000.
+        let memories = Memories {
+            map: Map::new().window(0xf000..0x1_0000, 0),
+            rom: model.image(set),
+            ram: 0,
+        };
         Machine {
             model,
-            core: Core::new(Variant::Hd6301V1, io, model.crystal()),
+            core: Core::new(Variant::Hd6301V1, io, model.crystal(), memories),
             looked: 0,
             turned: false,
             rook: UnseenRook::default(),

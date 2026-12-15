@@ -125,6 +125,7 @@ mod board;
 pub mod boris;
 pub mod brikett;
 mod bus68k;
+mod bus8;
 pub mod cc1;
 pub mod cexpert;
 pub mod challenger;

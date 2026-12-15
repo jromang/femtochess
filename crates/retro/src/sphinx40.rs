@@ -16,10 +16,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Lines, Matrix};
+use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins};
 pub use crate::follow::Halt;
 
 /// The machines of the driver, by their MAME set.
@@ -124,11 +124,25 @@ impl Pia {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The memories: the ROM, the RAM.
 #[derive(Clone)]
-struct Io {
+struct Memory {
     rom: Arc<[u8; 0x1_0000]>,
     ram: Box<[u8; 0x2_0000]>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM at 0, the RAM at `$100000`, the I/O.
+    fn bus<'a>(&'a mut self, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+        Bus68k::new(0xff_ffff, pins, io)
+            .rom(0, &self.rom[..], 0)
+            .ram(0x10_0000, &mut self.ram[..], 0)
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
     /// The battery-backed RAM: the odd bytes of `$400000` to `$400FFF`.
     nvram: Box<[u8; 0x800]>,
     pia: Pia,
@@ -142,7 +156,7 @@ struct Io {
     lcd: u64,
     lcd_blank: bool,
     matrix: Matrix,
-    irq: bool,
+    /// The cycle the slice started at, and the cycles run in it.
     base: u64,
     elapsed: u32,
 }
@@ -243,16 +257,9 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = addr & 0xff_ffff;
-        if a < 0x1_0000 {
-            return Ok(bus68k::read(&self.rom, a, size));
-        }
-        if a.wrapping_sub(0x10_0000) < 0x2_0000 {
-            return Ok(bus68k::read(&self.ram, a, size));
-        }
+impl Io68k for Io {
+    fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32 {
+        self.elapsed = pins.elapsed;
         let mut value = 0;
         for k in 0..size.bytes() {
             let a = a.wrapping_add(k);
@@ -267,22 +274,11 @@ impl Bus for Io {
             };
             value = value << 8 | u32::from(byte);
         }
-        Ok(value)
+        value
     }
 
-    #[inline]
-    fn write(
-        &mut self,
-        addr: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = addr & 0xff_ffff;
-        if a.wrapping_sub(0x10_0000) < 0x2_0000 {
-            bus68k::write(&mut self.ram, a, size, value);
-            return Ok(());
-        }
+    fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32) {
+        self.elapsed = pins.elapsed;
         let n = size.bytes();
         for k in 0..n {
             let a = a.wrapping_add(k);
@@ -295,25 +291,12 @@ impl Bus for Io {
                 self.write_io(a, byte);
             }
         }
-        Ok(())
     }
 
     /// The interrupt is held until acknowledged (MAME's `irq4_line_hold`).
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        self.irq = false;
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
+        pins.ipl = 0;
         IackResponse::Autovector
-    }
-}
-
-impl Lines for Io {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        if self.irq { 4 } else { 0 }
-    }
-
-    #[inline(always)]
-    fn set_elapsed(&mut self, cycles: u32) {
-        self.elapsed = cycles;
     }
 }
 
@@ -322,6 +305,9 @@ impl Lines for Io {
 pub struct Machine {
     model: Model,
     cpu: Processor,
+    mem: Memory,
+    /// The interrupt at level 4, held until acknowledged.
+    pins: Pins,
     io: Io,
     cycles: u64,
     next_tick: u64,
@@ -345,9 +331,12 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position (`image`: [`Model::image`]).
     pub fn new(model: Model, image: &[u8]) -> Machine {
-        let mut io = Io {
+        let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             ram: bus68k::zeroed(),
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
             nvram: bus68k::zeroed(),
             pia: Pia::default(),
             key_mux: 0,
@@ -361,15 +350,16 @@ impl Machine {
             lcd: 0,
             lcd_blank: false,
             matrix: Matrix::new(model.clock() * GAP_MS / 1000),
-            irq: false,
             base: 0,
             elapsed: 0,
         };
         let mut cpu = Processor::new(m68k::Model::M68000);
-        cpu.reset(&mut io);
+        cpu.reset(&mut mem.bus(&mut pins, &mut io));
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             cycles: 0,
             next_tick: TICK,
@@ -387,13 +377,13 @@ impl Machine {
         while self.cycles < end {
             let now = self.cycles;
             if now >= self.next_tick {
-                self.io.irq = true;
+                self.pins.ipl = 4;
                 self.next_tick += TICK;
             }
             let deadline = end.min(self.next_tick);
             self.io.base = now;
-            let used =
-                bus68k::run_slice(&mut self.cpu, &mut self.io, (deadline - now).max(1) as u32);
+            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
             self.cycles += u64::from(used);
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);

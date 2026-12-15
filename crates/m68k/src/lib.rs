@@ -37,6 +37,7 @@ mod cpu;
 pub mod disassemble;
 mod ea;
 mod exec;
+mod fast;
 mod fields;
 pub mod m68000;
 mod processor;

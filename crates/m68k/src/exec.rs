@@ -46,6 +46,11 @@ impl Cpu {
 
     pub(crate) fn execute<B: Bus>(&mut self, bus: &mut B) -> R {
         let op = self.fetch_word(bus)?;
+        self.execute_op(bus, op)
+    }
+
+    /// Runs the instruction whose opcode word `op` was just fetched.
+    pub(crate) fn execute_op<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         match op >> 12 {
             0 => self.line0(bus, op),
             1..=3 => self.op_move(bus, op),
@@ -874,7 +879,7 @@ impl Cpu {
         self.usp = v;
     }
 
-    fn rte<B: Bus>(&mut self, bus: &mut B) -> R {
+    pub(crate) fn rte<B: Bus>(&mut self, bus: &mut B) -> R {
         self.privileged()?;
         let sr = self.pop_word(bus)?;
         let pc = self.pop_long(bus)?;

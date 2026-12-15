@@ -95,7 +95,28 @@ impl Cpu {
 
     /// Shifts and rotates. `kind`: 0 AS, 1 LS, 2 ROX, 3 RO. Returns the result with the flags set.
     pub(crate) fn shift(&mut self, kind: u8, left: bool, count: u32, val: u32, size: Size) -> u32 {
-        let bits = size.bytes() * 8;
+        match size {
+            Size::Byte => self.shift_bits::<8>(kind, left, count, val),
+            Size::Word => self.shift_bits::<16>(kind, left, count, val),
+            Size::Long => self.shift_bits::<32>(kind, left, count, val),
+        }
+    }
+
+    /// `shift` on an operand of `BITS` bits (8, 16 or 32).
+    #[inline(always)]
+    pub(crate) fn shift_bits<const BITS: u32>(
+        &mut self,
+        kind: u8,
+        left: bool,
+        count: u32,
+        val: u32,
+    ) -> u32 {
+        let size = match BITS {
+            8 => Size::Byte,
+            16 => Size::Word,
+            _ => Size::Long,
+        };
+        let bits = BITS;
         let m = size.mask();
         let val = val & m;
         let ms = size.msb();

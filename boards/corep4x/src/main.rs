@@ -1,9 +1,12 @@
 //! FemtoChess on the M5Stack CoreP4X: the first firmware (phase 0).
 //!
 //! No driver of the board yet (screen, e-board, SD card, sound, Wi-Fi: issues #46–#52); it runs
-//! the logic crates as the device will, so that the image's size is the real one, and times
-//! the blocked matrix product for when the board is there (#52). Files are looked for where
-//! the SD card will be mounted; without a card, their loading fails and says so.
+//! the logic crates as the device will, so that the image's size is the real one, draws the
+//! start screen into memory and times it, and times the blocked matrix product for when the
+//! board is there (#52). Files are looked for where the SD card will be mounted; without a card,
+//! their loading fails and says so.
+
+mod display;
 
 use std::fs::File;
 use std::io::BufReader;
@@ -32,6 +35,9 @@ fn main() {
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
 
+    if let Err(e) = display::show_start_screen() {
+        warn!("the screen: {e}");
+    }
     time_matrix_product();
     let effects = play_a_move();
     info!("a move on the board: {} effects", effects.len());

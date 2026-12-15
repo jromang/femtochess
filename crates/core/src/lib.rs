@@ -17,6 +17,7 @@ pub mod books;
 pub mod clock;
 pub mod commands;
 pub mod game;
+pub mod interrupted;
 pub mod movedetect;
 pub mod openings;
 pub mod pgn;

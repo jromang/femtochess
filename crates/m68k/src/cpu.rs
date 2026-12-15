@@ -732,6 +732,13 @@ impl Cpu {
         }
     }
 
+    /// `step` in a function of its own, for a caller that runs either engine (`Processor`): `step` is meant to be inlined
+    /// into the caller's loop, and so large it would keep `Processor::step` from being inlined too.
+    #[inline(never)]
+    pub(crate) fn step_out_of_line<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        self.step(bus)
+    }
+
     /// `step` for the 68000 to 68010, and the 68020 with timing on.
     #[inline(never)]
     fn step_general<B: Bus>(&mut self, bus: &mut B) -> u32 {

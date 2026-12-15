@@ -19,10 +19,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Lines, Matrix, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
 pub use crate::follow::Halt;
 
 /// The hash table's RAM (MAME's `hashtable` RAM): a cache of the program's searches, shared
@@ -270,12 +270,36 @@ impl Hd44780 {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The memories but the hash table: the ROMs (the program's 64 KB, then the book's), the
+/// battery-backed RAM (the program's).
+#[derive(Clone)]
+struct Memory {
+    rom: Arc<[u8; 0x2_0000]>,
+    nvram: Box<[u8; 0x4000]>,
+}
+
+impl Memory {
+    /// The CPU's bus: the program's ROM at 0, the battery-backed RAM at `$FF8000`, the hash
+    /// table at `$280000`, the book at `$200000`, the I/O.
+    fn bus<'a>(
+        &'a mut self,
+        pins: &'a mut Pins,
+        io: &'a mut Io,
+        hash: &'a mut [u8; HASH],
+    ) -> Bus68k<'a> {
+        let (program, book) = self.rom.split_at(0x1_0000);
+        Bus68k::new(0xff_ffff, pins, io)
+            .rom(0, program, 0)
+            .ram(0xff_8000, &mut self.nvram[..], 0)
+            .ram(0x28_0000, &mut hash[..], 0)
+            .rom(0x20_0000, book, 0)
+    }
+}
+
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     scorpio: bool,
-    rom: Arc<[u8; 0x2_0000]>,
-    nvram: Box<[u8; 0x4000]>,
     /// The line selected (rank, LEDs, keys).
     mux: u8,
     /// The LCD's E and RS lines as last written, its data byte.
@@ -288,7 +312,7 @@ struct Io {
     occupied: Bitboard,
     pressed: Option<Square>,
     matrix: Matrix,
-    irq: bool,
+    /// The cycle the slice started at, and the cycles run in it.
     base: u64,
     elapsed: u32,
 }
@@ -355,75 +379,22 @@ impl Io {
     }
 }
 
-/// The CPU's bus: the I/O and the hash table.
-struct Board<'a> {
-    io: &'a mut Io,
-    hash: &'a mut [u8; HASH],
-}
-
-impl Bus for Board<'_> {
-    #[inline]
-    fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = addr & 0xff_ffff;
-        let io = &mut *self.io;
-        if a < 0x1_0000 {
-            return Ok(bus68k::read(&io.rom, a, size));
-        }
-        if a.wrapping_sub(0x28_0000) < 0x1_0000 {
-            return Ok(bus68k::read(self.hash, a, size));
-        }
-        if a.wrapping_sub(0xff_8000) < 0x4000 {
-            return Ok(bus68k::read(&io.nvram, a, size));
-        }
-        if a.wrapping_sub(0x20_0000) < 0x1_0000 {
-            return Ok(bus68k::read(&io.rom, a - 0x1f_0000, size));
-        }
+impl Io68k for Io {
+    fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32 {
+        self.elapsed = pins.elapsed;
         let mut value = 0;
         for k in 0..size.bytes() {
-            value = value << 8 | u32::from(io.read_io(a.wrapping_add(k)));
+            value = value << 8 | u32::from(self.read_io(a.wrapping_add(k)));
         }
-        Ok(value)
+        value
     }
 
-    #[inline]
-    fn write(
-        &mut self,
-        addr: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = addr & 0xff_ffff;
-        let io = &mut *self.io;
-        if a.wrapping_sub(0x28_0000) < 0x1_0000 {
-            bus68k::write(self.hash, a, size, value);
-            return Ok(());
-        }
-        if a.wrapping_sub(0xff_8000) < 0x4000 {
-            bus68k::write(&mut io.nvram, a, size, value);
-            return Ok(());
-        }
+    fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32) {
+        self.elapsed = pins.elapsed;
         let n = size.bytes();
         for k in 0..n {
-            io.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
+            self.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
         }
-        Ok(())
-    }
-
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        IackResponse::Autovector
-    }
-}
-
-impl Lines for Board<'_> {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        u8::from(self.io.irq) << 1
-    }
-
-    #[inline(always)]
-    fn set_elapsed(&mut self, cycles: u32) {
-        self.io.elapsed = cycles;
     }
 }
 
@@ -432,6 +403,9 @@ impl Lines for Board<'_> {
 pub struct Machine {
     model: Model,
     cpu: Processor,
+    mem: Memory,
+    /// The interrupt at level 2, for the time of its pulse.
+    pins: Pins,
     io: Io,
     /// The hash table's 64 KB, which the machine's snapshots share ([`Shared`]).
     hash: Shared<HASH>,
@@ -463,10 +437,13 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position (`image`: [`Model::image`]).
     pub fn new(model: Model, image: &[u8]) -> Machine {
-        let mut io = Io {
-            scorpio: model.scorpio(),
+        let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             nvram: bus68k::filled(0xff),
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
+            scorpio: model.scorpio(),
             mux: 0,
             lcd_control: 0,
             lcd_data: 0,
@@ -479,19 +456,17 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: None,
             matrix: Matrix::new(model.clock() * GAP_MS / 1000),
-            irq: false,
             base: 0,
             elapsed: 0,
         };
         let mut cpu = Processor::new(m68k::Model::M68000);
         let hash = Shared::new();
-        cpu.reset(&mut Board {
-            io: &mut io,
-            hash: &mut hash.lock(),
-        });
+        cpu.reset(&mut mem.bus(&mut pins, &mut io, &mut hash.lock()));
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             hash,
             cycles: 0,
@@ -521,33 +496,27 @@ impl Machine {
         while self.cycles < end {
             let now = self.cycles;
             if now >= self.next_tick {
-                self.io.irq = true;
+                self.pins.ipl = 2;
                 self.irq_until = self.next_tick + pulse;
                 self.ticks += 1;
                 self.next_tick = (self.ticks + 1) * clock / TICKS;
             }
-            if self.io.irq && now >= self.irq_until {
-                self.io.irq = false;
+            if self.pins.ipl != 0 && now >= self.irq_until {
+                self.pins.ipl = 0;
             }
             if self.io.pressed.is_some() && now >= self.pressed_until {
                 self.io.pressed = None;
             }
             let mut deadline = end.min(self.next_tick);
-            if self.io.irq {
+            if self.pins.ipl != 0 {
                 deadline = deadline.min(self.irq_until);
             }
             if self.io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }
             self.io.base = now;
-            let used = bus68k::run_slice(
-                &mut self.cpu,
-                &mut Board {
-                    io: &mut self.io,
-                    hash: &mut hash,
-                },
-                (deadline - now).max(1) as u32,
-            );
+            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
+            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
             self.cycles += u64::from(used);
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);

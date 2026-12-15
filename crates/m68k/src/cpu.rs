@@ -112,10 +112,25 @@ pub struct Cpu {
     pub(crate) fault: Option<(u32, bool)>,
     /// The data and size of the last write started (the 68040's access fault frame holds them).
     pub(crate) last_write: (u32, u8),
-    snapshot: Option<Snapshot>,
+    /// What a refused access on the 68030 and 68040 restores (`bus_error`): nothing (`SNAP_NONE`), the registers as
+    /// `snapshot` holds them (`SNAP_FULL`), or the status register `undo_sr` and the address registers the instruction
+    /// changed so far, as `undo` logged them (`SNAP_UNDO`: the fast path's instructions change no other register before
+    /// their last access).
+    pub(crate) snap: u8,
+    snapshot: Snapshot,
+    pub(crate) undo_sr: u16,
+    pub(crate) undo_len: u8,
+    pub(crate) undo_reg: [u8; 4],
+    pub(crate) undo_val: [u32; 4],
+    /// The exception a fast-path access stopped the instruction with (see `fast::Fault`).
+    pub(crate) exc: Exc,
 }
 
-#[derive(Clone, Debug)]
+pub(crate) const SNAP_NONE: u8 = 0;
+pub(crate) const SNAP_FULL: u8 = 1;
+pub(crate) const SNAP_UNDO: u8 = 2;
+
+#[derive(Clone, Debug, Default)]
 struct Snapshot {
     d: [u32; 8],
     a: [u32; 8],
@@ -162,7 +177,13 @@ impl Cpu {
             data_clocks: 0,
             fault: None,
             last_write: (0, 1),
-            snapshot: None,
+            snap: SNAP_NONE,
+            snapshot: Snapshot::default(),
+            undo_sr: 0,
+            undo_len: 0,
+            undo_reg: [0; 4],
+            undo_val: [0; 4],
+            exc: Exc::Stop,
         }
     }
 
@@ -482,6 +503,7 @@ impl Cpu {
         old
     }
 
+    #[inline(never)]
     pub(crate) fn process(&mut self, bus: &mut impl Bus, e: Exc) {
         self.clocks += 34;
         match e {
@@ -559,14 +581,7 @@ impl Cpu {
     fn bus_error<B: Bus>(&mut self, bus: &mut B, addr: u32, write: bool, fc: u8) {
         self.fault = Some((addr, write));
         let after = self.sr;
-        if let Some(s) = self.snapshot.take() {
-            self.d = s.d;
-            self.a = s.a;
-            self.sr = s.sr;
-            self.usp = s.usp;
-            self.isp = s.isp;
-            self.msp = s.msp;
-        }
+        self.restore_snapshot();
         let mut old = self.enter_supervisor();
         let mut pc = self.insn_pc;
         if self.model == Model::M68040 {
@@ -646,6 +661,46 @@ impl Cpu {
         self.pc = self.vector_address(bus, 2);
     }
 
+    /// Remembers every register a refused access restores (the 68030 and 68040, for an instruction the fast path leaves
+    /// to the general one).
+    #[inline(never)]
+    pub(crate) fn snapshot_all(&mut self) {
+        self.snapshot = Snapshot {
+            d: self.d,
+            a: self.a,
+            sr: self.sr,
+            usp: self.usp,
+            isp: self.isp,
+            msp: self.msp,
+        };
+        self.snap = SNAP_FULL;
+    }
+
+    /// The registers back to the start of the instruction, as far as `snap` says (see `bus_error`).
+    fn restore_snapshot(&mut self) {
+        match self.snap {
+            SNAP_FULL => {
+                let s = &self.snapshot;
+                self.d = s.d;
+                self.a = s.a;
+                self.sr = s.sr;
+                self.usp = s.usp;
+                self.isp = s.isp;
+                self.msp = s.msp;
+            }
+            SNAP_UNDO => {
+                while self.undo_len != 0 {
+                    self.undo_len -= 1;
+                    let i = usize::from(self.undo_len & 3);
+                    self.a[usize::from(self.undo_reg[i] & 7)] = self.undo_val[i];
+                }
+                self.sr = self.undo_sr;
+            }
+            _ => {}
+        }
+        self.snap = SNAP_NONE;
+    }
+
     /// RESET: the stack pointer and the program counter from the vector table.
     pub fn reset<B: Bus>(&mut self, bus: &mut B) {
         self.sr = SR_S | SR_I;
@@ -662,45 +717,39 @@ impl Cpu {
     }
 
     /// Runs one instruction (or takes one interrupt) and returns an estimate of the clocks it took.
+    #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        // The 68020 and later with timing off (the machines' case) take the fast path (`fast`); timing is the 68020's.
+        let fast = if self.timing {
+            self.model.at_least_030()
+        } else {
+            self.model.at_least_020()
+        };
+        if fast {
+            self.step_fast(bus)
+        } else {
+            self.step_general(bus)
+        }
+    }
+
+    /// `step` for the 68000 to 68010, and the 68020 with timing on.
+    #[inline(never)]
+    fn step_general<B: Bus>(&mut self, bus: &mut B) -> u32 {
         self.clocks = 0;
         self.fetch_clocks = 0;
         self.data_clocks = 0;
         if self.halted {
             return 4;
         }
-        // interrupts
-        let level = self.ipl;
-        let mask = ((self.sr & SR_I) >> 8) as u8;
-        let edge = level == 7 && !self.nmi_seen;
-        if level != 7 {
-            self.nmi_seen = false;
-        }
-        if level > mask || edge {
-            if level == 7 {
-                self.nmi_seen = true;
-            }
-            self.stopped = false;
-            self.interrupt(bus, level);
+        if self.interrupt_due(bus) {
             return self.clocks.max(44);
         }
         if self.stopped {
             return 4;
         }
         self.insn_pc = self.pc;
-        // the 68030's PMMU can refuse an access half way through an instruction: remember the registers
-        self.snapshot = if self.model.at_least_030() {
-            Some(Snapshot {
-                d: self.d,
-                a: self.a,
-                sr: self.sr,
-                usp: self.usp,
-                isp: self.isp,
-                msp: self.msp,
-            })
-        } else {
-            None
-        };
+        // only the 68030 and later restore registers after a refused access
+        self.snap = SNAP_NONE;
         let trace = self.sr & SR_T1 != 0;
         let result = self.execute(bus);
         match result {
@@ -723,7 +772,27 @@ impl Cpu {
         }
     }
 
-    fn trace_exception<B: Bus>(&mut self, bus: &mut B) {
+    /// Takes the interrupt the pins ask for if the mask lets it through (or a new level 7): whether it did.
+    #[inline(always)]
+    pub(crate) fn interrupt_due<B: Bus>(&mut self, bus: &mut B) -> bool {
+        let level = self.ipl;
+        let mask = ((self.sr & SR_I) >> 8) as u8;
+        let edge = level == 7 && !self.nmi_seen;
+        if level != 7 {
+            self.nmi_seen = false;
+        }
+        if level > mask || edge {
+            if level == 7 {
+                self.nmi_seen = true;
+            }
+            self.stopped = false;
+            self.interrupt(bus, level);
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn trace_exception<B: Bus>(&mut self, bus: &mut B) {
         let old = self.enter_supervisor();
         let pc = self.pc;
         let ipc = self.insn_pc;

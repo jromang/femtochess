@@ -10,7 +10,7 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
 use crate::demo::snapshot;
-use crate::{DeviceWindow, VintageItemData};
+use femtochess_ui::{DeviceWindow, VintageItemData};
 
 /// The screens' numbers in `device.slint`.
 const NEW_GAME: i32 = 4;

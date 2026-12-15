@@ -14,7 +14,8 @@ use slint::ComponentHandle;
 use femtochess_ui_model::{Ui, WifiState};
 
 use crate::links::lock;
-use crate::{DeviceWindow, EboardWindow};
+use femtochess_ui::platform::{self, Rgb565Pixel};
+use femtochess_ui::{DeviceWindow, EboardWindow};
 
 #[derive(Debug)]
 pub struct Demo {
@@ -447,7 +448,7 @@ impl Demo {
 /// Saves a window as `DIR/NAME.ppm`: as the board draws it (RGB565, scale 1) when headless.
 pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str) {
     let path = dir.join(format!("{name}.ppm"));
-    let pixels = match crate::headless::render(window.window()) {
+    let pixels = match board_pixels(window.window()) {
         Some(pixels) => Ok(pixels),
         None => window
             .window()
@@ -467,6 +468,19 @@ pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str
         Ok(()) => println!("saved {}", path.display()),
         Err(e) => eprintln!("could not save {}: {e}", path.display()),
     }
+}
+
+/// The window as the board draws it (RGB565, scale 1), widened to 8 bits a channel; `None` when
+/// it is not drawn headless.
+fn board_pixels(window: &slint::Window) -> Option<(u32, u32, Vec<[u8; 3]>)> {
+    let size = window.size();
+    let mut frame = vec![Rgb565Pixel::default(); size.width as usize * size.height as usize];
+    platform::render(window, &mut frame)?;
+    Some((
+        size.width,
+        size.height,
+        frame.into_iter().map(platform::rgb888).collect(),
+    ))
 }
 
 /// What a phone on the board's network sends: the page, or the form; the page in reply.

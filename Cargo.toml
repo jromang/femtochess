@@ -29,6 +29,7 @@ femtochess-platform = { path = "crates/platform" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
 femtochess-tablebase = { path = "crates/tablebase" }
+femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"
@@ -39,7 +40,8 @@ toml = "1"
 bluer = { version = "0.17", features = ["bluetoothd"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 futures = "0.3"
-slint = "1.19"
+# Without its desktop back-ends, which only the simulator takes.
+slint = { version = "1.19", default-features = false }
 slint-build = "1.19"
 libm = "0.2"
 flate2 = "1"

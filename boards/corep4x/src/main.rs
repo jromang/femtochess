@@ -1,51 +1,184 @@
-//! FemtoChess on the M5Stack CoreP4X: the first firmware (phase 0).
+//! FemtoChess on the M5Stack CoreP4X: the whole application (`femtochess-app`, the simulator's)
+//! but the drivers.
 //!
-//! No driver of the board yet (screen, e-board, SD card, sound, Wi-Fi: issues #46–#52); it runs
-//! the logic crates as the device will, so that the image's size is the real one, draws the
-//! start screen into memory and times it, and times the blocked matrix product for when the
-//! board is there (#52). Files are looked for where the SD card will be mounted; without a card,
-//! their loading fails and says so.
+//! At boot: the free heap; the network's blocked matrix product timed (#52); the screen's drawing
+//! checked (`display.rs`); then the application, on its own thread ([`tasks`]): the card read,
+//! the engine of the preferences built, the game in progress from the NVS. Its loop then feeds
+//! the session, draws the screen when it changed and logs the memory and the stacks every
+//! [`REPORT_EVERY`].
+//!
+//! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
+//! does without: no e-board link (#47: the board is lost from the start), no card mounted (#48:
+//! the provisional engine plays, the preferences are the defaults), no sound (#49), no Wi-Fi
+//! (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus), no LCD nor
+//! touch (#46: the screen is drawn into memory).
 
 mod display;
+mod nvs;
+mod tasks;
 
-use std::fs::File;
-use std::io::BufReader;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use femtochess_audio::voice::{self, Pack};
-use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::openings::{self, Openings};
-use femtochess_core::pgn;
-use femtochess_core::preferences::{Opponent, Preferences};
-use femtochess_core::session::{Effect, Session, Settings};
-use femtochess_core::shakmaty::Board;
-use femtochess_eboard_proto::codec::Decoder;
-use femtochess_engines::polyglot::Book;
-use femtochess_engines::{Engine, Limits};
-use femtochess_maia3::{Maia3, Model};
+use esp_idf_svc::hal::cpu::Core;
+use esp_idf_svc::nvs::EspDefaultNvsPartition;
+use femtochess_app::{App, Config, Parts};
 use femtochess_nn::Packed;
-use femtochess_ui_model::{self as ui_model, Ui};
-use log::{info, warn};
+use femtochess_platform::{Capabilities, Screen, Secrets};
+use femtochess_ui::slint::{self, ComponentHandle};
+use femtochess_ui_model::Power;
+use log::{error, info, warn};
 
-/// Where the SD card will be mounted.
+/// Where the SD card is mounted.
 const SD: &str = "/sdcard";
+/// How often the memory and the stacks are logged.
+const REPORT_EVERY: Duration = Duration::from_secs(60);
+
+type Error = Box<dyn std::error::Error>;
 
 fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
-
-    if let Err(e) = display::show_start_screen() {
-        warn!("the screen: {e}");
+    tasks::report("boot");
+    // The application on the first core, with a stack of its own size (the main task's is set
+    // by ESP-IDF's configuration).
+    let app = tasks::spawn(
+        c"app",
+        Core::Core0,
+        5,
+        tasks::APP_STACK,
+        Box::new(|| {
+            if let Err(e) = run() {
+                error!("the application stopped: {e}");
+            }
+        }),
+    );
+    match app {
+        Ok(thread) => {
+            let _ = thread.join();
+        }
+        Err(e) => error!("no thread for the application: {e}"),
     }
-    time_matrix_product();
-    let effects = play_a_move();
-    info!("a move on the board: {} effects", effects.len());
-    load_from_card();
-    info!("done");
 }
 
-/// The blocked product of the network's layers: 64 tokens × 256 inputs × 256 outputs.
+/// What the board offers today: a screen (drawn into memory until the LCD's driver, #46), two
+/// cores, the PSRAM left; no driver yet for the rest.
+fn capabilities() -> Capabilities {
+    Capabilities {
+        screen: Some(Screen {
+            width: femtochess_ui::WIDTH as u16,
+            height: femtochess_ui::HEIGHT as u16,
+            pixel_pitch_um: 99,
+            // The CST3530's driver: #46.
+            touch: false,
+        }),
+        // USB host and the e-board's CDC-ACM: #47.
+        eboard: false,
+        // NimBLE through ESP-Hosted: #51.
+        ble: false,
+        // The C6 module through ESP-Hosted: #50.
+        wifi: false,
+        // The ES8311 and its amplifier: #49.
+        audio_out: false,
+        microphone: false,
+        engine_memory: tasks::free_psram(),
+        cores: 2,
+    }
+}
+
+/// The application and its loop, on the application's thread.
+fn run() -> Result<(), Error> {
+    time_matrix_product();
+    // #48: mount the SD card at `SD` here (SPI: CS 50, MOSI LP7, MISO LP8, SCK LP10; its power
+    // and card detect on the M5IOE1 expander), before the application reads it. Until then
+    // nothing is there: the application finds no file and plays without the card.
+    if !std::path::Path::new(SD).exists() {
+        warn!("no SD card at {SD} (#48): no Maia, no Gaia, no books, voices nor ROMs");
+    }
+    let partition = EspDefaultNvsPartition::take()?;
+    let store = nvs::NvsStore::open(partition.clone())?;
+    let (mut display, window) =
+        display::Display::start().map_err(|e| format!("the screen: {e}"))?;
+    let capabilities = capabilities();
+    info!("capabilities: {capabilities:?}");
+    let config = Config {
+        seed: getrandom::u64()?,
+        ..Config::default()
+    };
+    let parts = Parts {
+        capabilities,
+        card: PathBuf::from(SD),
+        store: Box::new(store),
+        secrets: Box::new(move || {
+            Box::new(nvs::NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
+        }),
+        threads: Arc::new(tasks::EngineThreads),
+        board: None,
+        speaker: None,
+        phone: None,
+        network: None,
+    };
+    let app = Rc::new(RefCell::new(App::new(config, parts)?));
+    let timings = app.borrow().timings();
+    info!(
+        "the application started in {:?}, its engine built in {:?}",
+        timings.start, timings.engine
+    );
+    tasks::report("started");
+    let screen = femtochess_app::screen(&app, window);
+
+    let mut first = true;
+    let mut reported = Instant::now();
+    loop {
+        let tick = Instant::now();
+        slint::platform::update_timers_and_animations();
+        // #46: the touch panel's touches go to the window here
+        // (`screen.window().window().dispatch_event(…)`), outside any borrow of the application.
+        app.borrow_mut().tick();
+        let due = app.borrow().power_due();
+        if let Some(power) = due {
+            app.borrow_mut().close();
+            power_off(power);
+        }
+        app.borrow().draw(&screen);
+        if let Some(took) = display.refresh(screen.window().window())
+            && first
+        {
+            first = false;
+            info!("the first screen drawn in {took:?}");
+            tasks::report("first screen");
+        }
+        if reported.elapsed() >= REPORT_EVERY {
+            reported = Instant::now();
+            tasks::report("running");
+        }
+        std::thread::sleep(femtochess_app::TICK.saturating_sub(tick.elapsed()));
+    }
+}
+
+/// Switches the board off or restarts it.
+fn power_off(power: Power) -> ! {
+    match power {
+        Power::Restart => {
+            info!("restarting");
+            esp_idf_svc::hal::reset::restart()
+        }
+        // The M5PM1 power management chip would cut the power (its driver is to come); until
+        // then the board sleeps, with no way to wake up but its reset button.
+        Power::Off => {
+            info!("switching off");
+            // SAFETY: ESP-IDF's deep sleep, from a task, with no wake-up source set: it does not
+            // return.
+            unsafe { esp_idf_svc::sys::esp_deep_sleep_start() }
+        }
+    }
+}
+
+/// The blocked product of the network's layers: 64 tokens × 256 inputs × 256 outputs (#52).
 fn time_matrix_product() {
     let (rows, inputs, out) = (64, 256, 256);
     let weights: Vec<f32> = (0..out * inputs).map(|i| (i % 7) as f32 * 0.01).collect();
@@ -63,106 +196,4 @@ fn time_matrix_product() {
         "GEMM {rows}×{inputs}×{out}: {each:?} ({:.2} multiply-adds per cycle at 400 MHz)",
         macs / (each.as_secs_f64() * 400e6)
     );
-}
-
-/// The session and the screens, as a game starts and the player moves.
-fn play_a_move() -> Vec<Effect> {
-    let mut session = Session::new(Settings::default());
-    let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-    let mut board = Board::new();
-    session.on_board(
-        &codes_from_board(&board, Orientation::WhiteBottom),
-        Duration::ZERO,
-    );
-    if let Some(pawn) = board.remove_piece_at(femtochess_core::shakmaty::Square::E2) {
-        board.set_piece_at(femtochess_core::shakmaty::Square::E4, pawn);
-    }
-    let effects = session.on_board(
-        &codes_from_board(&board, Orientation::WhiteBottom),
-        Duration::from_secs(1),
-    );
-    let view = ui_model::view(&session, &ui, "Maia", Duration::from_secs(1));
-    info!("screen: {view:?}");
-    let mut decoder = Decoder::new();
-    info!("e-board messages: {:?}", decoder.feed(&[0x86, 0, 3]));
-    info!(
-        "{}",
-        pgn::write(session.game(), &pgn::Tags::default(), None)
-    );
-    effects
-}
-
-/// Maia, Gaia, a voice, the opening names and a book, from the card.
-fn load_from_card() {
-    match File::open(format!("{SD}/engines/maia3/maia3-5m.safetensors")) {
-        Ok(file) => match Model::read_from(&mut BufReader::new(file)) {
-            Ok(model) => {
-                info!("Maia-3: {} MB of weights", model.weight_bytes() / 1_000_000);
-                let mut maia = Maia3::new(model, 1);
-                maia.set_human_time(false);
-                let start = Instant::now();
-                let position = femtochess_core::shakmaty::Chess::default();
-                let result = maia.go(
-                    &position,
-                    std::slice::from_ref(&position),
-                    &Limits::default(),
-                );
-                info!("Maia-3 move: {result:?} in {:?}", start.elapsed());
-            }
-            Err(e) => warn!("Maia-3: {e}"),
-        },
-        Err(e) => warn!("no Maia-3 weights on the card: {e}"),
-    }
-    // Gaia, never in memory with Maia: its network from the card (the board's own, #82).
-    let network = format!("{SD}/{}", femtochess_gaia::NETWORK);
-    match femtochess_gaia::Gaia::new(std::path::Path::new(&network)) {
-        Ok(mut gaia) => {
-            let start = Instant::now();
-            let position = femtochess_core::shakmaty::Chess::default();
-            let limits = Limits {
-                depth: Some(6),
-                ..Limits::default()
-            };
-            let result = gaia.go(&position, std::slice::from_ref(&position), &limits);
-            info!("Gaia move: {result:?} in {:?}", start.elapsed());
-        }
-        Err(e) => warn!("Gaia: {e}"),
-    }
-    let (sound, index) = voice::paths("en-m");
-    match (
-        File::open(format!("{SD}/{sound}")),
-        std::fs::read_to_string(format!("{SD}/{index}")),
-    ) {
-        (Ok(file), Ok(index)) => match Pack::open(BufReader::new(file), &index) {
-            Ok(mut pack) => {
-                let start = Instant::now();
-                let said = pack.sentence(&voice::sample(), 24_000);
-                info!(
-                    "a sentence: {:?} in {:?}",
-                    said.map(|s| s.map(|s| s.len())),
-                    start.elapsed()
-                );
-            }
-            Err(e) => warn!("voice: {e}"),
-        },
-        _ => warn!("no voice on the card"),
-    }
-    match std::fs::read_to_string(format!("{SD}/{}", openings::PATH)) {
-        Ok(text) => info!("opening names: {}", Openings::from_tsv(&text).0.len()),
-        Err(e) => warn!("no opening names on the card: {e}"),
-    }
-    match File::open(format!("{SD}/books/engine/h-varied.bin")).map(Book::new) {
-        Ok(Ok(mut book)) => {
-            let position = femtochess_core::shakmaty::Chess::default();
-            info!("book moves: {:?}", book.moves(&position).map(|m| m.len()));
-        }
-        _ => warn!("no book on the card"),
-    }
-    match femtochess_lichess::signin::Pkce::random() {
-        Ok(pkce) => info!(
-            "Lichess sign-in ready ({} characters)",
-            pkce.challenge.len()
-        ),
-        Err(e) => warn!("no randomness: {e}"),
-    }
 }

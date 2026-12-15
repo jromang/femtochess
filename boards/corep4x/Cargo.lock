@@ -1448,6 +1448,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-app"
+version = "0.1.0"
+dependencies = [
+ "femtochess-audio",
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-engines",
+ "femtochess-gaia",
+ "femtochess-lichess",
+ "femtochess-maia3",
+ "femtochess-otree",
+ "femtochess-platform",
+ "femtochess-remote",
+ "femtochess-retro",
+ "femtochess-tablebase",
+ "femtochess-ui",
+ "femtochess-ui-model",
+ "femtochess-wifi",
+ "log",
+]
+
+[[package]]
 name = "femtochess-audio"
 version = "0.1.0"
 dependencies = [
@@ -1473,17 +1495,12 @@ version = "0.1.0"
 dependencies = [
  "embuild",
  "esp-idf-svc",
- "femtochess-audio",
- "femtochess-core",
- "femtochess-eboard-proto",
- "femtochess-engines",
- "femtochess-gaia",
- "femtochess-lichess",
- "femtochess-maia3",
+ "femtochess-app",
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui",
  "femtochess-ui-model",
+ "getrandom",
  "log",
  "slint",
 ]
@@ -1518,6 +1535,10 @@ dependencies = [
  "serde_json",
  "sha2",
 ]
+
+[[package]]
+name = "femtochess-m68k"
+version = "0.4.2"
 
 [[package]]
 name = "femtochess-maia3"
@@ -1557,6 +1578,26 @@ dependencies = [
  "getrandom",
  "sha2",
  "shakmaty",
+]
+
+[[package]]
+name = "femtochess-retro"
+version = "0.1.0"
+dependencies = [
+ "femtochess-engines",
+ "femtochess-m68k",
+ "flate2",
+ "sha2",
+ "shakmaty",
+]
+
+[[package]]
+name = "femtochess-tablebase"
+version = "0.1.0"
+dependencies = [
+ "femtochess-engines",
+ "shakmaty",
+ "shakmaty-syzygy",
 ]
 
 [[package]]
@@ -4583,6 +4624,22 @@ dependencies = [
  "btoi",
  "nohash-hasher",
  "serde",
+]
+
+[[package]]
+name = "shakmaty-syzygy"
+version = "0.28.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24b16b1750dfcbbdee863037af8bebdc37e8f66fbb988e48c6e3e1576b2934fb"
+dependencies = [
+ "arrayvec",
+ "bitflags 2.13.2",
+ "byteorder",
+ "libc",
+ "once_cell",
+ "rustc-hash 2.1.4",
+ "shakmaty",
+ "tracing",
 ]
 
 [[package]]

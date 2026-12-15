@@ -22,9 +22,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
+use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
-use crate::run80::{Board80, Line, Lit, Sampler, Signal, Timebase};
+use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,11 +135,9 @@ impl Key {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io<const CHESS2001: bool> {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x800],
     /// The line selected: 0 to 7 a file of the board and a row of LEDs, 8 and 9 the keys.
     mux: u8,
     led_data: u8,
@@ -158,53 +157,54 @@ impl<const CHESS2001: bool> Io<CHESS2001> {
             _ => 0,
         }
     }
+
+    /// What serves each page: La Régence's three ROMs at `$0000`, `$4000` and `$8000`, its RAM
+    /// at `$D000`; the Chess 2001's ROM at `$0000`, its RAM at `$4000` (mirrored to `$7FFF`).
+    fn map() -> Map {
+        if CHESS2001 {
+            Map::new()
+                .window(0x0000..0x4000, 0)
+                .ram(0x4000..0x8000, 0, 0x7ff)
+        } else {
+            Map::new()
+                .window(0x0000..0x1000, 0)
+                .rom(0x4000..0x5000, 0x1000, u32::MAX)
+                .rom(0x8000..0x9000, 0x2000, u32::MAX)
+                .ram(0xd000..0xd800, 0, u32::MAX)
+        }
+    }
 }
 
-impl<const CHESS2001: bool> z80::Bus for Io<CHESS2001> {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl<const CHESS2001: bool> Io80 for Io<CHESS2001> {
+    fn read(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16) -> u8 {
         if CHESS2001 {
             match address >> 14 {
-                0 => self.rom[usize::from(address)],
-                1 => self.ram[usize::from(address & 0x7ff)],
                 2 => !self.line(),
                 _ => 0,
             }
         } else {
             match address {
-                0x0000..=0x0fff | 0x4000..=0x4fff | 0x8000..=0x8fff => {
-                    self.rom[usize::from(address >> 2 & 0x3000 | address & 0x0fff)]
-                }
-                0xd000..=0xd7ff => self.ram[usize::from(address & 0x7ff)],
                 0xf000 => self.line(),
                 _ => 0,
             }
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16, value: u8) {
         if CHESS2001 {
-            match address >> 14 {
-                1 => self.ram[usize::from(address & 0x7ff)] = value,
-                2 => {
-                    self.mux = value & 0x0f;
-                    self.led_data = (1u16 << (value >> 4)) as u8;
-                }
-                _ => {}
+            if address >> 14 == 2 {
+                self.mux = value & 0x0f;
+                self.led_data = (1u16 << (value >> 4)) as u8;
             }
         } else {
             match address {
-                0xd000..=0xd7ff => self.ram[usize::from(address & 0x7ff)] = value,
                 0xf000 => self.mux = value & 0x0f,
                 0xf800 => self.led_data = value,
                 _ => {}
             }
         }
     }
-}
 
-impl<const CHESS2001: bool> Board80 for Io<CHESS2001> {
     fn sample(&mut self) {
         self.leds
             .sample(1u16 << (self.mux & 15), u32::from(self.led_data));
@@ -215,8 +215,16 @@ impl<const CHESS2001: bool> Board80 for Io<CHESS2001> {
 #[derive(Clone)]
 struct Run<B> {
     cpu: z80::Cpu,
+    memories: Memories,
     io: B,
     time: Timebase,
+}
+
+impl<B: Io80> Run<B> {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
 }
 
 /// The machine's board, of its model's kind.
@@ -256,32 +264,31 @@ impl std::fmt::Debug for Machine {
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
-        fn io<const C: bool>(rom: Arc<[u8; 0x4000]>) -> Io<C> {
-            Io {
-                rom,
-                ram: [0; 0x800],
-                mux: 0,
-                led_data: 0,
-                // The pieces at the start: the first two ranks and the last two.
-                files: [0xc3; 8],
-                keys: [0; 2],
-                leds: Sampler::default(),
-            }
+        fn run<const C: bool>(rom: Arc<[u8; 0x4000]>, signal: Signal) -> Box<Run<Io<C>>> {
+            Box::new(Run {
+                cpu: z80::Cpu::new(),
+                memories: Memories::new(Io::<C>::map(), rom, vec![0; 0x800]),
+                io: Io {
+                    mux: 0,
+                    led_data: 0,
+                    // The pieces at the start: the first two ranks and the last two.
+                    files: [0xc3; 8],
+                    keys: [0; 2],
+                    leds: Sampler::default(),
+                },
+                time: Timebase::new(CLOCK, Some(signal)),
+            })
         }
         let rom = model.image(set);
         let hw = match model {
             // The IRQ: 448 times a second, held until taken.
-            Model::Regence => Hardware::Regence(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: io(rom),
-                time: Timebase::new(CLOCK, Some(Signal::new(Line::HoldIrq, CLOCK, 448, 1))),
-            })),
+            Model::Regence => {
+                Hardware::Regence(run(rom, Signal::new(Line::HoldIrq, CLOCK, 448, 1)))
+            }
             // The IRQ: 568 times a second, 16.6 µs.
-            Model::Chess2001 => Hardware::Chess2001(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: io(rom),
-                time: Timebase::new(CLOCK, Some(Signal::new(Line::Irq, CLOCK, 568, 66))),
-            })),
+            Model::Chess2001 => {
+                Hardware::Chess2001(run(rom, Signal::new(Line::Irq, CLOCK, 568, 66)))
+            }
         };
         Machine {
             model,
@@ -297,7 +304,7 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.time.run(&mut r.cpu, &mut r.io, seconds, stop))
+        with_run!(&mut self.hw, r => r.run(seconds, stop))
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.

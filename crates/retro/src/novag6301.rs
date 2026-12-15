@@ -28,9 +28,10 @@ use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,13 +171,10 @@ impl Key {
     }
 }
 
-/// Everything the CPU sees: the mask ROM and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     model: Model,
-    rom: Arc<[u8; 0x4000]>,
-    /// Where the mask ROM starts.
-    rom_base: u16,
     /// The board's ranks selected (a high bit each), and the keys' line (bit 8).
     mux: u16,
     keys: [u8; 2],
@@ -261,19 +259,9 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= self.rom_base {
-            return self.rom[usize::from(address) & 0x3fff];
-        }
-        0
-    }
-
-    #[inline]
-    fn write(&mut self, _address: u16, _value: u8) {}
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, now: u64, port: u8) -> u8 {
+        self.now = now;
         match (self.model, port) {
             (Model::ConstellationJr, 4) | (Model::Accord, 3) => self.inputs(),
             (Model::Mentor16, 5) => !self.board(),
@@ -288,7 +276,8 @@ impl Bus for Io {
         }
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match (self.model, port) {
             (Model::ConstellationJr, 1) | (Model::Accord, 6) | (Model::Mentor16, 2) => {
                 self.mux = (self.mux & 0x100) | u16::from(!value);
@@ -333,13 +322,6 @@ impl Bus for Io {
             _ => {}
         }
     }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
 
     fn next_event(&self) -> u64 {
         self.squares.next_event()
@@ -374,8 +356,6 @@ impl Machine {
         let variant = model.variant();
         let io = Io {
             model,
-            rom: model.image(set),
-            rom_base: variant.rom_base().unwrap_or(0xc000),
             mux: 0,
             keys: [0; 2],
             squares: Squares::default(),
@@ -391,7 +371,14 @@ impl Machine {
             piezo_at: u64::MAX,
             now: 0,
         };
-        let mut core = Core::new(variant, io, model.crystal());
+        // The mask ROM, at the end of the image.
+        let rom_base = u32::from(variant.rom_base().unwrap_or(0xc000));
+        let memories = Memories {
+            map: Map::new().window(rom_base..0x1_0000, rom_base & 0x3fff),
+            rom: model.image(set),
+            ram: 0,
+        };
+        let mut core = Core::new(variant, io, model.crystal(), memories);
         if model == Model::Mentor16 {
             // P62 and P63 read the piezo, outputs as they are.
             core.cpu.set_input_override(6, 0x0c);

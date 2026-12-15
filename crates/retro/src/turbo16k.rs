@@ -21,9 +21,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,11 +193,10 @@ fn bitswap(x: u8, order: [u8; 8]) -> u8 {
     r
 }
 
-/// Everything the CPU sees beyond its own memory: the board, the keys, the LEDs.
+/// Everything the CPU sees beyond its memory: the board, the keys, the LEDs.
 #[derive(Clone)]
 struct Io {
     model: Model,
-    rom: Arc<[u8; 0x4000]>,
     /// The lines port 3 selects (a high bit each, unscrambled).
     mux: u8,
     /// The LEDs' columns from ports 1 (bits 0 to 7) and 4 (8 to 15).
@@ -236,19 +236,8 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= 0xc000 {
-            return self.rom[usize::from(address) & 0x3fff];
-        }
-        0
-    }
-
-    #[inline]
-    fn write(&mut self, _address: u16, _value: u8) {}
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         match (port, self.model) {
             (2, _) => self.freq,
             (5, Model::Conquistador) => {
@@ -265,7 +254,8 @@ impl Bus for Io {
         }
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match port {
             1 => {
                 self.led_data = (self.led_data & 0xff00) | u16::from(!value);
@@ -288,13 +278,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn next_event(&self) -> u64 {
@@ -338,7 +321,6 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let io = Io {
             model,
-            rom: model.image(set),
             mux: 0,
             led_data: 0,
             led_select: 0,
@@ -349,7 +331,13 @@ impl Machine {
             freq: if model == Model::T1850 { 0x7f } else { 0xf7 },
             now: 0,
         };
-        let mut core = Core::new(Variant::Hd6301Y0, io, model.crystal());
+        // The mask ROM at $C000.
+        let memories = Memories {
+            map: Map::new().window(0xc000..0x1_0000, 0),
+            rom: model.image(set),
+            ram: 0,
+        };
+        let mut core = Core::new(Variant::Hd6301Y0, io, model.crystal(), memories);
         // The frequency lines are read even as outputs.
         core.cpu.set_input_override(2, 0x88);
         Machine {

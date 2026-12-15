@@ -26,7 +26,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -159,9 +159,7 @@ impl Key {
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
-    ram: Box<[u8; 0x4000]>,
     nvram: [u8; 0x100],
-    rom: Arc<[u8; 0x8000]>,
     /// The keys, by port (IN.0 to IN.4), then the diodes (IN.5, IN.6).
     keys: [u8; 7],
     /// The next interrupt, and when the one raised lets go.
@@ -174,8 +172,6 @@ struct Io {
     lcd_shift: u64,
     row7: u32,
     now: u64,
-    /// The end of the slice running: brought forward when the program resets the counter.
-    deadline: u64,
 }
 
 impl Io {
@@ -201,23 +197,24 @@ impl Io {
         self.lcd_frame = state;
     }
 
-    /// The counter reset: the next interrupt in half a period, the LCD's frame line low.
-    fn reset_counter(&mut self) {
+    /// The counter reset: the next interrupt in half a period (the slice ends there), the LCD's
+    /// frame line low.
+    fn reset_counter(&mut self, pins: &mut Pins) {
         self.next_irq = self.now + TICK / 2;
-        self.deadline = self.deadline.min(self.next_irq);
+        pins.set_deadline(pins.deadline.min(self.next_irq));
         self.lcd_frame(false);
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & 0x3fff)],
-            0x8000..=0xffff => self.rom[usize::from(address & 0x7fff)],
+            0x0000..=0x3fff => mem.ram[usize::from(address & 0x3fff)],
+            0x8000..=0xffff => mem.rom[usize::from(address & 0x7fff)],
             0x4000..=0x43ff => self.input(address & 0x7f),
             0x4c00..=0x4fff => {
-                self.reset_counter();
+                self.reset_counter(mem.pins);
                 0xff
             }
             0x5000..=0x5fff => self.nvram[usize::from(address & 0xff)] & 0x0f,
@@ -225,46 +222,22 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & 0x3fff)] = value,
+            0x0000..=0x3fff => mem.ram[usize::from(address & 0x3fff)] = value,
             // The LCD drivers' data, a bit each (the first's in d0), clocked in.
             0x4400..=0x47ff => {
                 self.lcd_shift = (self.lcd_shift << 1 | u64::from(value & 1)) & 0x3_ffff_ffff;
             }
-            0x4c00..=0x4fff => self.reset_counter(),
+            0x4c00..=0x4fff => self.reset_counter(mem.pins),
             0x5000..=0x5fff => self.nvram[usize::from(address & 0xff)] = value & 0x0f,
             _ => {}
         }
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
-    }
-}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-    const RESCHEDULES: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
-    #[inline]
-    fn deadline(&self) -> u64 {
-        self.deadline
-    }
-
-    fn set_deadline(&mut self, at: u64) {
-        self.deadline = at;
-    }
-
     fn next_event(&self) -> u64 {
         if self.irq {
             self.irq_until.min(self.next_irq)
@@ -273,7 +246,7 @@ impl Hardware for Io {
         }
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         if self.irq && now >= self.irq_until {
             self.irq = false;
@@ -285,6 +258,10 @@ impl Hardware for Io {
             let frame = !self.lcd_frame;
             self.lcd_frame(frame);
         }
+    }
+
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(self.irq);
     }
 }
 
@@ -313,17 +290,14 @@ impl Machine {
             .into_boxed_slice()
             .try_into()
             .unwrap_or_else(|_| Box::new([0xff; 0x8000]));
-        let ram: Box<[u8; 0x4000]> = vec![0; 0x4000]
-            .into_boxed_slice()
-            .try_into()
-            .unwrap_or_else(|_| Box::new([0; 0x4000]));
+        let mut mem = Memory::new(Arc::<[u8; 0x8000]>::from(image), 0x4000);
+        mem.map.ram(0x0000, 0x3fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
         let mut keys = [0; 7];
         // The diodes: the speed's (1M/3M/4M), English, no peripheral in the slots.
         keys[6] = 0x03;
         let io = Io {
-            ram,
             nvram: [0; 0x100],
-            rom: Arc::from(image),
             keys,
             next_irq: TICK / 2,
             irq_until: 0,
@@ -332,11 +306,10 @@ impl Machine {
             lcd_shift: 0,
             row7: 0,
             now: 0,
-            deadline: 0,
         };
         Machine {
             model,
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 
@@ -385,13 +358,13 @@ impl Machine {
 
     /// The level's time a move in the machine's memory (seconds, at `$A9`).
     pub fn seconds_a_move(&self) -> u16 {
-        let ram = &self.core.io().ram;
+        let ram = &self.core.mem().ram;
         u16::from(ram[0xa9]) | u16::from(ram[0xaa]) << 8
     }
 
     /// The text the program writes for its LCD (16 characters at `$3E70`).
     pub fn text(&self) -> [u8; 16] {
-        let ram = &self.core.io().ram;
+        let ram = &self.core.mem().ram;
         std::array::from_fn(|i| ram[0x3e70 + i])
     }
 

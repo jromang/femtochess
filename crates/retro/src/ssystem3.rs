@@ -25,7 +25,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::Square;
 
 pub use crate::follow::Halt;
@@ -162,8 +162,6 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     model: Model,
-    ram: [u8; 0x400],
-    rom: Arc<[u8; 0x4000]>,
     via: Via,
     /// The keys' columns driven (port A inverted).
     mux: u8,
@@ -179,8 +177,6 @@ struct Io {
     /// The 4015B's shift register: the LCD's fifth row.
     shift: u8,
     now: u64,
-    /// The end of the slice running: brought forward when the program sets a timer.
-    deadline: u64,
 }
 
 impl Io {
@@ -220,78 +216,60 @@ impl Io {
         self.via.read(reg, self.now, keys, 0xff)
     }
 
-    fn via_write(&mut self, reg: u16, value: u8) {
+    /// A write to the VIA: the slice ends at its next event (a timer set).
+    fn via_write(&mut self, pins: &mut Pins, reg: u16, value: u8) {
         match self.via.write(reg, value, self.now) {
             Output::A(data) => self.mux = !data,
             Output::B(data) => self.control(data),
             Output::None => {}
         }
-        self.deadline = self.deadline.min(self.via.next_event());
+        pins.set_deadline(pins.deadline.min(self.via.next_event()));
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         match self.model {
             Model::SuperSystem3 => match address {
-                0x0000..=0x3fff => self.ram[usize::from(address & 0x3ff)],
-                0x8000..=0xffff => self.rom[usize::from(address & 0x3fff)],
+                0x0000..=0x3fff => mem.ram[usize::from(address & 0x3ff)],
+                0x8000..=0xffff => mem.rom[usize::from(address & 0x3fff)],
                 // The memory unit, left out.
                 0x4000..=0x5fff => 0,
                 _ => self.via_read(address),
             },
             Model::SuperSystem4 => match address {
-                0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)],
-                0xc000..=0xffff => self.rom[usize::from(address & 0x3fff)],
+                0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
+                0xc000..=0xffff => mem.rom[usize::from(address & 0x3fff)],
                 0x4400..=0x440f => self.via_read(address),
                 _ => 0,
             },
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         match self.model {
             Model::SuperSystem3 => match address {
-                0x0000..=0x3fff => self.ram[usize::from(address & 0x3ff)] = value,
-                0x6000..=0x7fff => self.via_write(address, value),
+                0x0000..=0x3fff => mem.ram[usize::from(address & 0x3ff)] = value,
+                0x6000..=0x7fff => self.via_write(mem.pins, address, value),
                 _ => {}
             },
             Model::SuperSystem4 => match address {
-                0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)] = value,
-                0x4400..=0x440f => self.via_write(address, value),
+                0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
+                0x4400..=0x440f => self.via_write(mem.pins, address, value),
                 _ => {}
             },
         }
     }
 }
 
-impl Pins for Io {}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-    const RESCHEDULES: bool = true;
-
-    #[inline]
-    fn deadline(&self) -> u64 {
-        self.deadline
-    }
-
-    fn set_deadline(&mut self, at: u64) {
-        self.deadline = at;
-    }
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         self.via.next_event()
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         if let Output::B(data) = self.via.advance(now) {
             self.control(data);
@@ -323,10 +301,16 @@ impl Machine {
             .into_boxed_slice()
             .try_into()
             .unwrap_or_else(|_| Box::new([0xff; 0x4000]));
+        let mut mem = Memory::new(Arc::<[u8; 0x4000]>::from(image), 0x400);
+        if model == Model::SuperSystem3 {
+            mem.map.ram(0x0000, 0x3fff, |a| usize::from(a & 0x3ff));
+            mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x3fff));
+        } else {
+            mem.map.ram(0x0000, 0x03ff, usize::from);
+            mem.map.rom(0xc000, 0xffff, |a| usize::from(a & 0x3fff));
+        }
         let io = Io {
             model,
-            ram: [0; 0x400],
-            rom: Arc::from(image),
             via: Via::default(),
             mux: 0,
             keys: [0; 4],
@@ -341,11 +325,10 @@ impl Machine {
             lcd_do: false,
             shift: 0,
             now: 0,
-            deadline: 0,
         };
         Machine {
             model,
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 
@@ -409,7 +392,7 @@ impl Machine {
     /// 6 king).
     pub fn piece_at(&self, square: Square, side: Color) -> Option<u8> {
         let at = 0x67 + 16 * usize::from(square.rank()) + usize::from(square.file());
-        let piece = self.core.io().ram[at & 0x3ff];
+        let piece = self.core.mem().ram[at & 0x3ff];
         let colour = if side == Color::White { 0x40 } else { 0x80 };
         (piece & 0xc0 == colour).then_some(piece & 7)
     }
@@ -417,7 +400,7 @@ impl Machine {
     /// The level in the machine's memory: hours, minutes and seconds a move, in BCD (seconds at
     /// `$38` on the Super System III, `$37` on the IV, then minutes and hours).
     pub fn level_bcd(&self) -> [u8; 3] {
-        let ram = &self.core.io().ram;
+        let ram = &self.core.mem().ram;
         let at = if self.model == Model::SuperSystem3 {
             0x38
         } else {

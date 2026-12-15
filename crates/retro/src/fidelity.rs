@@ -20,8 +20,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cpu::m65::{Cpu, G65sc02, R65c02};
-use crate::m6502::{self, Bus, Pins};
+use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::m6502;
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -194,22 +194,18 @@ impl Key {
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x2000],
     ram_mask: u16,
     /// The Granit S's board lines, inverted.
     board_invert: u8,
     /// The Voice Excellence's speech board, read on D6: its language switches (English) and
     /// its speech chip, idle.
     voice: bool,
-    /// The 32 KB from `$8000`.
-    rom: Arc<[u8]>,
     /// The 74259 latch.
     select: u8,
     /// Keys held down.
     keys: u8,
     /// The square pressed now.
     pressed: Option<Square>,
-    irq: bool,
     /// The CPU's cycle count at the instruction running.
     now: u64,
     /// When the LEDs' on-times were last brought up to date.
@@ -270,12 +266,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)],
+            0x0000..=0x3fff => mem.ram[usize::from(address & self.ram_mask)],
             0x4000..=0x7fff => self.read_port((address & 7) as u8),
-            _ => self
+            _ => mem
                 .rom
                 .get(usize::from(address - 0x8000))
                 .copied()
@@ -283,9 +280,10 @@ impl Bus for Io {
         }
     }
 
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x3fff => self.ram[usize::from(address & self.ram_mask)] = value,
+            0x0000..=0x3fff => mem.ram[usize::from(address & self.ram_mask)] = value,
             0x4000..=0x7fff => {
                 self.settle();
                 let bit = 1 << (address & 7);
@@ -297,12 +295,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    fn irq(&mut self) -> bool {
-        self.irq
     }
 }
 
@@ -348,46 +340,41 @@ impl Leds {
     }
 }
 
-/// The CPU, of the model's kind.
-#[derive(Clone, Debug)]
-enum Kind {
-    /// GTE's G65SC102: a CMOS 65C02 without Rockwell's bit instructions.
-    Cmos(Cpu<G65sc02>),
-    Rockwell(Cpu<R65c02>),
-}
-
-macro_rules! with_cpu {
-    ($kind:expr, $cpu:ident => $body:expr) => {
-        match $kind {
-            Kind::Cmos($cpu) => $body,
-            Kind::Rockwell($cpu) => $body,
-        }
-    };
-}
-
-/// The CPU and its bus.
+/// The CPU, its memory and its I/O, on the shared bus.
 #[derive(Clone)]
 struct Core {
-    cpu: Kind,
+    cpu: Cpu65,
+    mem: Memory,
     io: Io,
 }
 
 impl Core {
+    /// The CPU on `mem` and `io`, reset. A CPU that waits (WAI) steps a cycle at a time.
+    fn new(chip: bus65::Chip, mut mem: Memory, io: Io) -> Core {
+        mem.pins.idle_on_wait = false;
+        let mut core = Core {
+            cpu: Cpu65::new(chip),
+            mem,
+            io,
+        };
+        core.cpu.reset(&mut core.mem.bus(&mut core.io));
+        core
+    }
+
     fn io(&mut self) -> &mut Io {
         &mut self.io
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(&self.cpu, cpu => cpu.cycles())
+        self.cpu.cycles()
     }
 
-    /// One instruction; `false` if the CPU stopped for good.
-    fn step(&mut self) -> bool {
-        let io = &mut self.io;
-        with_cpu!(&mut self.cpu, cpu => {
-            m6502::step(cpu, io);
-            !m6502::halted(cpu)
-        })
+    /// Runs until cycle `deadline`, the IRQ line at `irq`; `false` if the CPU stopped for
+    /// good.
+    fn run_until(&mut self, deadline: u64, irq: bool) -> bool {
+        self.mem.pins.set_irq(irq);
+        self.mem.pins.deadline = deadline;
+        self.cpu.run(&mut self.mem.bus(&mut self.io))
     }
 }
 
@@ -415,30 +402,31 @@ impl std::fmt::Debug for Machine {
 impl Machine {
     /// The machine switched on, from its program's ROM.
     pub fn new(model: Model, rom: &[u8]) -> Machine {
+        // The 32 KB from `$8000`.
+        let mut mem = Memory::new(Arc::from(model.image(rom)), 0x2000);
+        let ram_mask = model.ram_mask();
+        mem.map.ram(0x0000, 0x3fff, |a| usize::from(a & ram_mask));
+        mem.map.rom(0x8000, 0xffff, |a| usize::from(a - 0x8000));
         let io = Io {
-            ram: [0; 0x2000],
             ram_mask: model.ram_mask(),
             board_invert: if model == Model::GranitS { 0xff } else { 0 },
             voice: model == Model::VoiceExcellence,
-            rom: Arc::from(model.image(rom)),
             select: 0,
             keys: 0,
             pressed: None,
-            irq: false,
             now: 0,
             since: 0,
             on: [0; 16],
         };
-        let mut cpu = Core {
-            cpu: if model.rockwell() {
-                Kind::Rockwell(Cpu::new())
+        let cpu = Core::new(
+            if model.rockwell() {
+                bus65::Chip::R65c02
             } else {
-                Kind::Cmos(Cpu::new())
+                bus65::Chip::G65sc02
             },
+            mem,
             io,
-        };
-        let io = &mut cpu.io;
-        with_cpu!(&mut cpu.cpu, c => c.reset(io));
+        );
         Machine {
             model,
             cpu,
@@ -458,7 +446,8 @@ impl Machine {
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
         let (tick, pulse) = (self.model.tick(), self.model.pulse());
-        let mut count = 0u32;
+        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
         while self.cpu.cycles() < end {
             let now = self.cpu.cycles();
             if now >= self.next_tick {
@@ -467,17 +456,24 @@ impl Machine {
             }
             let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
             let io = self.cpu.io();
-            io.now = now;
-            io.irq = now < irq_until;
             if io.pressed.is_some() && now >= pressed_until {
                 io.pressed = None;
             }
-            if !self.cpu.step() {
-                return Err(Halt::Crashed);
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
             }
-            count = count.wrapping_add(1);
-            if count.is_multiple_of(50_000) && stop() {
-                return Err(Halt::Stopped);
+            let mut deadline = end.min(self.next_tick).min(check);
+            if now < irq_until {
+                deadline = deadline.min(irq_until);
+            }
+            if self.cpu.io().pressed.is_some() {
+                deadline = deadline.min(pressed_until);
+            }
+            if !self.cpu.run_until(deadline, now < irq_until) {
+                return Err(Halt::Crashed);
             }
         }
         Ok(())

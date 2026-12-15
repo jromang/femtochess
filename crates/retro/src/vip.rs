@@ -19,9 +19,10 @@ use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::Variant;
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lights};
+use crate::hitachi::{Core, Lights, Memories};
 use crate::primo::{Lcd, SEGMENT, lcd_digits};
 
 /// The machines of this driver, by their MAME set.
@@ -174,14 +175,10 @@ impl Key {
     }
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     super_vip: bool,
-    ram: [u8; 0x800],
-    ram_start: u16,
-    ram_end: u16,
-    rom: Arc<[u8; 0x10000]>,
     /// Port 5: the LCD's commons and two of its segments.
     select: u8,
     /// Port 6, inverted: the keypad's lines, the LCD's segments.
@@ -194,23 +191,8 @@ struct Io {
     now: u64,
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if (self.ram_start..self.ram_end).contains(&address) {
-            return self.ram[usize::from(address) & 0x7ff];
-        }
-        self.rom[usize::from(address)]
-    }
-
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if (self.ram_start..self.ram_end).contains(&address) {
-            self.ram[usize::from(address) & 0x7ff] = value;
-        }
-    }
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         if port != 2 {
             return 0xff;
         }
@@ -225,7 +207,8 @@ impl Bus for Io {
         !data
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match port {
             2 => {
                 if self.lcd_strobe && value & 2 == 0 {
@@ -244,13 +227,6 @@ impl Bus for Io {
             6 => self.inp_mux = !value,
             _ => {}
         }
-    }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 }
 
@@ -275,13 +251,8 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
-        let (ram_start, ram_end) = model.ram();
         let io = Io {
             super_vip: model.super_vip(),
-            ram: [0; 0x800],
-            ram_start,
-            ram_end,
-            rom: model.image(set),
             select: 0,
             inp_mux: 0,
             lcd_strobe: false,
@@ -290,9 +261,20 @@ impl Machine {
             speaker: 0,
             now: 0,
         };
+        // The ROMs everywhere but the RAM's window; the program above it.
+        let (ram_start, ram_end) = model.ram();
+        let (ram_start, ram_end) = (u32::from(ram_start), u32::from(ram_end));
+        let memories = Memories {
+            map: Map::new()
+                .rom(0..ram_start, 0, u32::MAX)
+                .ram(ram_start..ram_end, 0, 0x7ff)
+                .window(ram_end..0x1_0000, ram_end),
+            rom: model.image(set),
+            ram: 0x800,
+        };
         Machine {
             model,
-            core: Core::new(Variant::Hd6301Y0, io, model.crystal()),
+            core: Core::new(Variant::Hd6301Y0, io, model.crystal(), memories),
             looked: 0,
         }
     }

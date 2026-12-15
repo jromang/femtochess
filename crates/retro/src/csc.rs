@@ -17,10 +17,9 @@
 //! The ROMs are the user's own (`engines/retro/csc.zip`… on the card), never in this
 //! repository.
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{Bitboard, Square};
 
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
@@ -352,9 +351,7 @@ impl Pia {
 #[derive(Clone)]
 struct Io {
     lines: Lines,
-    ram: [u8; 0x1000],
     elite: bool,
-    rom: Arc<[u8; 0x1_0000]>,
     /// PIA 0 (keys, board, LEDs) and PIA 1 (digits, speech).
     pia0: Pia,
     pia1: Pia,
@@ -459,35 +456,35 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.lines.now = mem.pins.now();
         if self.elite {
             return match address {
-                0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)],
+                0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)],
                 0x1000..=0x1003 => self.read_pia1(address),
                 0x1800..=0x1803 => self.read_pia0(address),
-                _ => self.rom[usize::from(address)],
+                _ => mem.rom[usize::from(address)],
             };
         }
         if address >= 0x8000 {
-            return self.rom[usize::from(address)];
+            return mem.rom[usize::from(address)];
         }
         let a = address & 0x3fff;
         match a {
-            0x0000..=0x07ff => self.ram[usize::from(a & 0x07ff)],
-            0x0800..=0x0fff => self.ram[usize::from(0x800 | (a & 0x03ff))],
+            0x0000..=0x07ff => mem.ram[usize::from(a & 0x07ff)],
+            0x0800..=0x0fff => mem.ram[usize::from(0x800 | (a & 0x03ff))],
             0x1000..=0x17ff => self.read_pia1(a),
             0x1800..=0x1fff => self.read_pia0(a),
-            _ => self.rom[usize::from(address)],
+            _ => mem.rom[usize::from(address)],
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.lines.now = mem.pins.now();
         if self.elite {
             match address {
-                0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)] = value,
+                0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)] = value,
                 0x1000..=0x1003 => self.write_pia1(address, value),
                 0x1800..=0x1803 => self.write_pia0(address, value),
                 _ => {}
@@ -499,19 +496,12 @@ impl Bus for Io {
         }
         let a = address & 0x3fff;
         match a {
-            0x0000..=0x07ff => self.ram[usize::from(a & 0x07ff)] = value,
-            0x0800..=0x0fff => self.ram[usize::from(0x800 | (a & 0x03ff))] = value,
+            0x0000..=0x07ff => mem.ram[usize::from(a & 0x07ff)] = value,
+            0x0800..=0x0fff => mem.ram[usize::from(0x800 | (a & 0x03ff))] = value,
             0x1000..=0x17ff => self.write_pia1(a, value),
             0x1800..=0x1fff => self.write_pia0(a, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.lines.irq
     }
 }
 
@@ -550,14 +540,29 @@ impl std::fmt::Debug for Machine {
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(fidel::rom64(&model.image(set)), 0x1000);
+        mem.map.rom(0x0000, 0xffff, usize::from);
+        if model.elite() {
+            mem.map.ram(0x0000, 0x0fff, usize::from);
+            mem.map.io(0x1000, 0x10ff);
+            mem.map.io(0x1800, 0x18ff);
+        } else {
+            // 14 address lines below $8000: 16 KB seen twice.
+            for base in [0x0000, 0x4000] {
+                mem.map
+                    .ram(base, base + 0x07ff, |a| usize::from(a & 0x07ff));
+                mem.map.ram(base + 0x0800, base + 0x0fff, |a| {
+                    usize::from(0x800 | (a & 0x03ff))
+                });
+                mem.map.io(base + 0x1000, base + 0x1fff);
+            }
+        }
         let mut io = Io {
             lines: Lines {
                 board: Squares::default(),
                 ..Lines::default()
             },
-            ram: [0; 0x1000],
             elite: model.elite(),
-            rom: fidel::rom64(&model.image(set)),
             pia0: Pia::default(),
             pia1: Pia::default(),
             mux: 0,
@@ -570,7 +575,7 @@ impl Machine {
         io.mux = 0x0b;
         Machine {
             model,
-            m: Machine6502::new(model.clocks(), io),
+            m: Machine6502::new(model.clocks(), mem, io),
             recent: Recent::default(),
         }
     }

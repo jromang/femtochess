@@ -23,10 +23,11 @@ use std::time::Duration;
 
 use shakmaty::{Chess, Move, Role, Square};
 
+use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
-use crate::run80::{Board80, Lit, Sampler, Timebase};
+use crate::run80::{Lit, Memories, Sampler, Timebase};
 use crate::z80pio::Z80Pio;
 
 /// The machines of these drivers, by their MAME set.
@@ -159,8 +160,6 @@ struct Panel {
 /// The SC 2's board: a PIO.
 #[derive(Clone)]
 struct Sc2Io {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x400],
     pio: Z80Pio,
     /// Port B's low half: the keypad's lines (a set bit each) and the digits (a clear bit).
     mux: u8,
@@ -168,25 +167,19 @@ struct Sc2Io {
     panel: Panel,
 }
 
-impl z80::Bus for Sc2Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        match address {
-            0x0000..=0x0fff | 0x2000..=0x33ff => self.rom[usize::from(address)],
-            0x1000..=0x13ff => self.ram[usize::from(address & 0x3ff)],
-            _ => 0xff,
-        }
+impl Sc2Io {
+    /// What serves each page: the ROMs at `$0000` and `$2000`, the RAM at `$1000`.
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0x1000, 0)
+            .rom(0x2000..0x3400, 0x2000, u32::MAX)
+            .ram(0x1000..0x1400, 0, u32::MAX)
     }
+}
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0xfc00 == 0x1000 {
-            self.ram[usize::from(address & 0x3ff)] = value;
-        }
-    }
-
+impl Io80 for Sc2Io {
     /// The PIO; port B's high half reads the selected lines' keys.
-    fn input(&mut self, port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, port: u16) -> u8 {
         let mut keys = 0;
         for line in 0..4 {
             if self.mux & (1 << line) != 0 {
@@ -196,16 +189,14 @@ impl z80::Bus for Sc2Io {
         self.pio.read((port & 3) as u8, keys << 4 | 0x0f)
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         match self.pio.write((port & 3) as u8, value) {
             Some((0, data)) => self.segments = data.reverse_bits() >> 1,
             Some((_, data)) => self.mux = data,
             None => {}
         }
     }
-}
 
-impl Board80 for Sc2Io {
     fn sample(&mut self) {
         self.panel
             .display
@@ -218,36 +209,27 @@ impl Board80 for Sc2Io {
 /// The SLC 1's board.
 #[derive(Clone)]
 struct Slc1Io {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x400],
     /// The 7442's input.
     select: u8,
     segments: u8,
     panel: Panel,
 }
 
-impl z80::Bus for Slc1Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        let address = address & 0x4fff;
-        if address < 0x1000 {
-            self.rom[usize::from(address)]
-        } else if address >= 0x4000 {
-            self.ram[usize::from(address & 0x3ff)]
-        } else {
-            0xff
-        }
+impl Slc1Io {
+    /// What serves each page: A14 low the ROM (4 KB, mirrored), high the RAM (1 KB, mirrored).
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0x1000, 0)
+            .rom(0x1000..0x4000, 0, 0xfff)
+            .rom(0x8000..0xc000, 0, 0xfff)
+            .ram(0x4000..0x8000, 0, 0x3ff)
+            .ram(0xc000..0x1_0000, 0, 0x3ff)
     }
+}
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0x4000 != 0 {
-            self.ram[usize::from(address & 0x3ff)] = value;
-        }
-    }
-
+impl Io80 for Slc1Io {
     /// The keys of line 3 to 5 of the 7442, on bits 4 to 7, inverted.
-    fn input(&mut self, _port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, _port: u16) -> u8 {
         let keys = match self.select {
             3..=5 => self.panel.keys[usize::from(self.select - 3)],
             _ => 0,
@@ -255,7 +237,7 @@ impl z80::Bus for Slc1Io {
         (keys << 4) ^ 0xff
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         self.select = value & 0x0f;
         let bit = 1 << (port & 7);
         if value & 0x80 != 0 {
@@ -264,9 +246,7 @@ impl z80::Bus for Slc1Io {
             self.segments &= !bit;
         }
     }
-}
 
-impl Board80 for Slc1Io {
     fn sample(&mut self) {
         self.panel
             .display
@@ -278,8 +258,25 @@ impl Board80 for Slc1Io {
 #[derive(Clone)]
 struct Run<B> {
     cpu: z80::Cpu,
+    memories: Memories,
     io: B,
     time: Timebase,
+}
+
+impl<B: Io80> Run<B> {
+    fn new(map: Map, rom: Arc<[u8]>, io: B, time: Timebase) -> Box<Run<B>> {
+        Box::new(Run {
+            cpu: z80::Cpu::new(),
+            memories: Memories::new(map, rom, vec![0; 0x400]),
+            io,
+            time,
+        })
+    }
+
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
 }
 
 /// The machine's board, of its model's kind.
@@ -320,29 +317,27 @@ impl Machine {
         let rom = model.image(set);
         let time = Timebase::new(model.clock(), None);
         let hw = match model {
-            Model::Slc1 => Hardware::Slc1(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: Slc1Io {
-                    rom,
-                    ram: [0; 0x400],
+            Model::Slc1 => Hardware::Slc1(Run::new(
+                Slc1Io::map(),
+                rom,
+                Slc1Io {
                     select: 0,
                     segments: 0,
                     panel: Panel::default(),
                 },
                 time,
-            })),
-            _ => Hardware::Sc2(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: Sc2Io {
-                    rom,
-                    ram: [0; 0x400],
+            )),
+            _ => Hardware::Sc2(Run::new(
+                Sc2Io::map(),
+                rom,
+                Sc2Io {
                     pio: Z80Pio::new(),
                     mux: 0,
                     segments: 0,
                     panel: Panel::default(),
                 },
                 time,
-            })),
+            )),
         };
         Machine { model, hw }
     }
@@ -354,7 +349,7 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.time.run(&mut r.cpu, &mut r.io, seconds, stop))
+        with_run!(&mut self.hw, r => r.run(seconds, stop))
     }
 
     fn panel(&mut self) -> &mut Panel {

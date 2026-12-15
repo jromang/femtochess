@@ -16,7 +16,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{File, Rank, Square};
 
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
@@ -143,8 +143,6 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     lines: Lines,
-    ram: [u8; 0x2000],
-    rom: Arc<[u8; 0x1_0000]>,
     /// The speech's ROM, and its banks' mask.
     speech: Arc<[u8]>,
     banks: usize,
@@ -191,35 +189,28 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.lines.now = mem.pins.now();
         match address >> 13 {
-            0 => self.ram[usize::from(address & 0x1fff)],
+            0 => mem.ram[usize::from(address & 0x1fff)],
             1 => self.input(address),
             2 | 3 => self
                 .speech
                 .get(self.bank | usize::from(address & 0x3fff))
                 .copied()
                 .unwrap_or(0xff),
-            _ => self.rom[usize::from(address)],
+            _ => mem.rom[usize::from(address)],
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.lines.now = mem.pins.now();
         match address >> 13 {
-            0 => self.ram[usize::from(address & 0x1fff)] = value,
+            0 => mem.ram[usize::from(address & 0x1fff)] = value,
             1 => self.control(address, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.lines.irq
     }
 }
 
@@ -258,13 +249,14 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let (image, speech) = model.image(set);
         let banks = (speech.len() / 0x4000).max(1).next_power_of_two() - 1;
+        let mut mem = Memory::new(fidel::rom64(&image), 0x2000);
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, usize::from);
         let io = Io {
             lines: Lines {
                 board: Squares::default(),
                 ..Lines::default()
             },
-            ram: [0; 0x2000],
-            rom: fidel::rom64(&image),
             speech: Arc::from(speech),
             banks,
             select: 0,
@@ -273,7 +265,7 @@ impl Machine {
         };
         Machine {
             model,
-            m: Machine6502::new(model.clocks(), io),
+            m: Machine6502::new(model.clocks(), mem, io),
         }
     }
 
@@ -340,7 +332,7 @@ impl Machine {
     /// Mutes the speech (Ronco's interfaces: a switch in RAM).
     fn mute(&mut self) {
         let (at, keep) = self.model.mute();
-        let ram = &mut self.m.io().ram;
+        let ram = &mut self.m.mem().ram;
         ram[at & 0x1fff] &= keep;
     }
 

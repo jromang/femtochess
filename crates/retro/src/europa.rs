@@ -21,9 +21,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,11 +201,10 @@ impl Lc7580 {
     }
 }
 
-/// Everything the CPU sees: the ROM and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     model: Model,
-    rom: Arc<[u8; 0x4000]>,
     /// The selected files (bits 0 to 7) and rows of keys (bits 8 to 10), high when selected.
     mux: u16,
     keys: [u8; 3],
@@ -215,19 +215,8 @@ struct Io {
     now: u64,
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= 0xc000 {
-            return self.rom[usize::from(address) & 0x3fff];
-        }
-        0
-    }
-
-    #[inline]
-    fn write(&mut self, _address: u16, _value: u8) {}
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         if port != 5 {
             return 0xff;
         }
@@ -248,7 +237,8 @@ impl Bus for Io {
         !data
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         let lit = u16::from(!value);
         match (port, self.model) {
             (1, _) => self.rows[0].drive(self.now, 1, lit),
@@ -270,19 +260,12 @@ impl Bus for Io {
             _ => {}
         }
     }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
 
     fn next_event(&self) -> u64 {
         self.squares.next_event()
     }
 
-    fn service(&mut self, _cpu: &mut crate::cpu::hd6301::Cpu, now: u64) {
+    fn service(&mut self, _cpu: &mut Cpu, now: u64) {
         self.squares.service(now);
     }
 }
@@ -317,7 +300,6 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let io = Io {
             model,
-            rom: model.image(set),
             mux: 0,
             keys: [0; 3],
             squares: Squares::default(),
@@ -325,9 +307,15 @@ impl Machine {
             lcd: Lc7580::default(),
             now: 0,
         };
+        // The mask ROM at $C000.
+        let memories = Memories {
+            map: Map::new().window(0xc000..0x1_0000, 0),
+            rom: model.image(set),
+            ram: 0,
+        };
         Machine {
             model,
-            core: Core::new(Variant::Hd6301Y0, io, CRYSTAL),
+            core: Core::new(Variant::Hd6301Y0, io, CRYSTAL, memories),
             looked: 0,
             last_status: None,
             turned: false,

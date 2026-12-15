@@ -22,8 +22,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cpu::m65::{Cpu, R65c02, W65c02s};
-use crate::m6502::{self, Bus as Bus6502, Pins};
+use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
 use m68k::{Processor, Size};
 use shakmaty::{File, Rank, Square};
 
@@ -290,49 +289,55 @@ impl Panel {
     }
 }
 
-/// The 65C02's memory and I/O.
+/// The 65C02's I/O (its memory: the RAM, and the program at `$8000` then the book's two banks
+/// as its ROM).
 #[derive(Clone)]
 struct Io8 {
-    ram: Box<[u8; 0x2000]>,
-    /// The program at `$8000`, then the book's two banks.
-    rom: Arc<[u8; 0x1_0000]>,
     panel: Panel,
-    /// The CPU's cycles at the instruction running.
-    now: u64,
+    /// The machine's cycle count and the CPU's when the slice running started: the time of
+    /// the instruction running from the CPU's.
+    base: u64,
+    cpu_base: u64,
 }
 
-impl Bus6502 for Io8 {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io8 {
+    /// The book's bank at `$4000` in the page table, as the latch selects it.
+    fn map_book(&self, map: &mut Map) {
+        let bank = usize::from(self.panel.select >> 2 & 1) << 14;
+        map.rom(0x4000, 0x7fff, |a| {
+            (0x8000 | bank | usize::from(a & 0x3fff)) & 0xffff
+        });
+    }
+}
+
+impl Io65 for Io8 {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         match address {
-            0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
             0x2000..=0x3fff => self.panel.input(u32::from(address)),
             0x4000..=0x7fff => {
                 let bank = usize::from(self.panel.select >> 2 & 1) << 14;
-                self.rom[(0x8000 | bank | usize::from(address & 0x3fff)) & 0xffff]
+                mem.rom[(0x8000 | bank | usize::from(address & 0x3fff)) & 0xffff]
             }
-            _ => self.rom[usize::from(address & 0x7fff)],
+            _ => mem.rom[usize::from(address & 0x7fff)],
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        let select = self.panel.select;
         match address {
-            0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
             0x2000..=0x3fff => {
                 self.panel.elapsed = 0;
-                self.panel.base = self.now;
+                self.panel.base = self.base + (mem.pins.now() - self.cpu_base);
                 self.panel.control(u32::from(address), value & 0x80 != 0);
             }
             0x6000..=0x7fff => self.panel.lcd_write(u32::from(address), value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io8 {
-    fn irq(&mut self) -> bool {
-        self.panel.irq
+        if (self.panel.select ^ select) & 4 != 0 {
+            self.map_book(mem.map);
+        }
     }
 }
 
@@ -423,10 +428,12 @@ impl Io68k for Io16 {
 /// The CPU and its memory.
 #[derive(Clone)]
 enum Core {
-    /// The 2000's R65C02.
-    Rockwell { cpu: Cpu<R65c02>, io: Io8 },
-    /// The 2100's W65C02.
-    Wdc { cpu: Cpu<W65c02s>, io: Io8 },
+    /// The 2000's R65C02, the 2100's W65C02, on the shared bus.
+    M6502 {
+        cpu: Cpu65,
+        mem: Box<Memory>,
+        io: Box<Io8>,
+    },
     M68k {
         cpu: Processor,
         mem: Memory16,
@@ -484,29 +491,28 @@ impl Machine {
             let book = &image[program..];
             memory[0x8000..0x8000 + book.len().min(0x8000)]
                 .copy_from_slice(&book[..book.len().min(0x8000)]);
-            let io = Io8 {
-                ram: bus68k::zeroed(),
-                rom: bus68k::rom(&memory, 0xff),
+            let mut mem = Memory::new(bus68k::rom::<0x1_0000>(&memory, 0xff), 0x2000);
+            mem.map.ram(0x0000, 0x1fff, usize::from);
+            mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
+            let mut io = Io8 {
                 panel,
-                now: 0,
+                base: 0,
+                cpu_base: 0,
             };
-            let mut core = if model == Model::Designer2000 {
-                Core::Rockwell {
-                    cpu: Cpu::new(),
-                    io,
-                }
+            io.map_book(&mut mem.map);
+            // A CPU that waits (WAI) steps a cycle at a time.
+            mem.pins.idle_on_wait = false;
+            let mut cpu = Cpu65::new(if model == Model::Designer2000 {
+                bus65::Chip::R65c02
             } else {
-                Core::Wdc {
-                    cpu: Cpu::new(),
-                    io,
-                }
-            };
-            match &mut core {
-                Core::Rockwell { cpu, io } => cpu.reset(io),
-                Core::Wdc { cpu, io } => cpu.reset(io),
-                Core::M68k { .. } => {}
+                bus65::Chip::W65c02s
+            });
+            cpu.reset(&mut mem.bus(&mut io));
+            Core::M6502 {
+                cpu,
+                mem: Box::new(mem),
+                io: Box::new(io),
             }
-            core
         } else {
             let mut mem = Memory16 {
                 rom: bus68k::rom(image, 0xff),
@@ -555,8 +561,7 @@ impl Machine {
 
     fn panel(&mut self) -> &mut Panel {
         match &mut self.core {
-            Core::Rockwell { io, .. } => &mut io.panel,
-            Core::Wdc { io, .. } => &mut io.panel,
+            Core::M6502 { io, .. } => &mut io.panel,
             Core::M68k { io, .. } => &mut io.panel,
         }
     }
@@ -564,24 +569,18 @@ impl Machine {
     /// Runs the CPU for at least `cycles` from `self.cycles`; the cycles it ran.
     fn run_slice(&mut self, cycles: u32) -> Result<u32, Halt> {
         let start = self.cycles;
-        macro_rules! run6502 {
-            ($cpu:expr, $io:expr) => {{
-                let (cpu, io) = ($cpu, $io);
+        match &mut self.core {
+            Core::M6502 { cpu, mem, io } => {
                 let first = cpu.cycles();
-                let end = first + u64::from(cycles);
-                while cpu.cycles() < end {
-                    io.now = start + (cpu.cycles() - first);
-                    m6502::step(cpu, io);
-                    if m6502::halted(cpu) {
-                        return Err(Halt::Crashed);
-                    }
+                (io.base, io.cpu_base) = (start, first);
+                // The interrupt changes only between two slices.
+                mem.pins.set_irq(io.panel.irq);
+                mem.pins.deadline = first + u64::from(cycles);
+                if !cpu.run(&mut mem.bus(&mut **io)) {
+                    return Err(Halt::Crashed);
                 }
                 Ok((cpu.cycles() - first) as u32)
-            }};
-        }
-        match &mut self.core {
-            Core::Rockwell { cpu, io } => run6502!(cpu, io),
-            Core::Wdc { cpu, io } => run6502!(cpu, io),
+            }
             Core::M68k {
                 cpu,
                 mem,

@@ -16,8 +16,7 @@
 
 use std::sync::Arc;
 
-use crate::cpu::m65::{Cpu, M6502, Model, R65c02, State};
-use crate::m6502::{self, Pins};
+use crate::bus65::{self, Cpu65, Io65, Memory};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
@@ -196,15 +195,11 @@ impl Recent {
 /// The 7-segment patterns of 0 to 9.
 pub(crate) const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67];
 
-/// What a board's chips share with the CPU's loop.
+/// What a board's chips share with the machine.
 #[derive(Clone, Default)]
 pub(crate) struct Lines {
-    /// The cycle count at the instruction running (the LEDs' time).
+    /// The cycle count at the instruction running (the LEDs' time), as its I/O sets it.
     pub now: u64,
-    pub irq: bool,
-    /// Bus accesses of the instruction, and those with A13 or A14 high (for the divider).
-    pub accesses: u32,
-    pub slow: u32,
     /// The keys held, a bit each as the driver numbers them.
     pub keys: u32,
     /// The squares the sensors see.
@@ -213,24 +208,11 @@ pub(crate) struct Lines {
 }
 
 impl Lines {
-    /// Counts an access for the clock divider.
-    #[inline]
-    pub(crate) fn count(&mut self, address: u16) {
-        self.accesses += 1;
-        self.slow += u32::from(address & 0x6000 != 0);
-    }
-
     /// Drives the LED matrix from now.
     #[inline]
     pub(crate) fn drive(&mut self, rows: u16, columns: u16) {
         self.leds.drive(self.now, rows, columns);
     }
-}
-
-/// A board's memory and I/O, as the CPU sees them.
-pub(crate) trait Wiring: Pins + Clone {
-    fn lines(&mut self) -> &mut Lines;
-    fn lines_ref(&self) -> &Lines;
 }
 
 /// The CPUs of these boards.
@@ -253,66 +235,24 @@ pub(crate) struct Clocks {
     pub divider: u32,
 }
 
-#[derive(Clone, Debug)]
-enum Kind {
-    Nmos(Cpu<M6502>),
-    Rockwell(Cpu<R65c02>),
+/// A board's I/O on the shared bus, as the CPU sees it: the time at an access is
+/// [`bus65::Pins::now`], to set in [`Lines::now`] for the LEDs.
+pub(crate) trait Wiring: Io65 + Clone {
+    fn lines(&mut self) -> &mut Lines;
+    fn lines_ref(&self) -> &Lines;
 }
 
-macro_rules! with_cpu {
-    ($cpu:expr, $c:ident => $body:expr) => {
-        match $cpu {
-            Kind::Nmos($c) => $body,
-            Kind::Rockwell($c) => $body,
-        }
-    };
-}
-
-/// Runs the CPU until cycle `deadline`, counting its instructions in `count`; false if it
-/// stopped for good. With the divider (`extra` not 0), each cycle with A13 or A14 high lasts
-/// `extra` cycles more: the accesses the bus counted, and the instruction's other cycles if it
-/// runs from there.
-#[inline]
-fn steps<W: Wiring, M: Model>(
-    cpu: &mut Cpu<M>,
-    io: &mut W,
-    deadline: u64,
-    extra: u32,
-    count: &mut u32,
-) -> bool {
-    // The IRQ changes only between two slices.
-    cpu.set_irq(io.irq());
-    while cpu.cycles() < deadline {
-        *count = count.wrapping_add(1);
-        io.lines().now = cpu.cycles();
-        let slow_pc = cpu.pc & 0x6000 != 0;
-        let spent = cpu.step(io);
-        if extra != 0 {
-            let lines = io.lines();
-            let internal = spent.saturating_sub(lines.accesses);
-            let slow = lines.slow + if slow_pc { internal } else { 0 };
-            lines.accesses = 0;
-            lines.slow = 0;
-            cpu.idle(u64::from(slow * extra));
-        }
-        if cpu.state() != State::Running && m6502::halted(cpu) {
-            return false;
-        }
-    }
-    true
-}
-
-/// A Fidelity 6502 machine: its CPU, its board's wiring `W`, its time in cycles.
+/// A Fidelity 6502 machine on the shared bus: its CPU, its memory, its board's wiring `W`, its
+/// time in cycles.
 #[derive(Clone)]
 pub(crate) struct Machine6502<W: Wiring> {
-    cpu: Kind,
+    cpu: Cpu65,
+    mem: Memory,
     io: W,
     clock: u64,
     /// Cycles between two IRQs, and how long the line is held.
     period: u64,
     pulse: u64,
-    /// Cycles a slow cycle lasts more (divider − 1).
-    extra: u32,
     /// Cycles a pressed square reads pressed ([`PRESS_MS`]).
     press: u64,
     next_irq: u64,
@@ -324,27 +264,32 @@ pub(crate) struct Machine6502<W: Wiring> {
     check: u64,
     check_every: u64,
     looked: u64,
-    /// Instructions run.
-    instructions: u64,
 }
 
 impl<W: Wiring> Machine6502<W> {
-    /// The machine switched on: reset, its wiring `io`.
-    pub(crate) fn new(clocks: Clocks, mut io: W) -> Machine6502<W> {
-        let mut cpu = match clocks.chip {
-            Chip::Nmos => Kind::Nmos(Cpu::new()),
-            Chip::Rockwell => Kind::Rockwell(Cpu::new()),
-        };
-        with_cpu!(&mut cpu, c => c.reset(&mut io));
+    /// The machine switched on: reset, its memory `mem` (its pages mapped), its wiring `io`.
+    /// With the divider, every access is counted (out of line); a CPU that waits (WAI) steps a
+    /// cycle at a time, the divider applied to each.
+    pub(crate) fn new(clocks: Clocks, mut mem: Memory, mut io: W) -> Machine6502<W> {
+        let mut cpu = Cpu65::new(match clocks.chip {
+            Chip::Nmos => bus65::Chip::M6502,
+            Chip::Rockwell => bus65::Chip::R65c02,
+        });
+        mem.pins.extra = clocks.divider.max(1) - 1;
+        if mem.pins.extra != 0 {
+            mem.map.counted();
+        }
+        mem.pins.idle_on_wait = false;
+        cpu.reset(&mut mem.bus(&mut io));
         let clock = u64::from(clocks.clock);
         let period = clock / u64::from(clocks.irq_hz.max(1));
         Machine6502 {
             cpu,
+            mem,
             io,
             clock,
             period,
             pulse: (clock * u64::from(clocks.irq_ns) / 1_000_000_000).max(1),
-            extra: clocks.divider.max(1) - 1,
             press: clock * PRESS_MS / 1000,
             next_irq: period,
             irq_off: u64::MAX,
@@ -353,7 +298,6 @@ impl<W: Wiring> Machine6502<W> {
             check: 0,
             check_every: (clock / 500).max(1),
             looked: 0,
-            instructions: 0,
         }
     }
 
@@ -365,13 +309,18 @@ impl<W: Wiring> Machine6502<W> {
         &self.io
     }
 
+    /// The memories.
+    pub(crate) fn mem(&mut self) -> &mut Memory {
+        &mut self.mem
+    }
+
     pub(crate) fn cycles(&self) -> u64 {
-        with_cpu!(&self.cpu, c => c.cycles())
+        self.cpu.cycles()
     }
 
     /// The instructions the CPU ran since it was switched on.
     pub(crate) fn instructions(&self) -> u64 {
-        self.instructions
+        self.mem.pins.instructions
     }
 
     /// The machine's time since it was switched on.
@@ -393,11 +342,11 @@ impl<W: Wiring> Machine6502<W> {
             if now >= self.next_irq {
                 self.irq_off = self.next_irq + self.pulse;
                 self.next_irq += self.period;
-                self.io().lines().irq = true;
+                self.mem.pins.set_irq(true);
             }
             if now >= self.irq_off {
                 self.irq_off = u64::MAX;
-                self.io().lines().irq = false;
+                self.mem.pins.set_irq(false);
             }
             if now >= self.release {
                 self.release = u64::MAX;
@@ -414,17 +363,13 @@ impl<W: Wiring> Machine6502<W> {
             if now >= end {
                 return Ok(());
             }
-            let deadline = end
+            // The IRQ changes only between two slices.
+            self.mem.pins.deadline = end
                 .min(self.next_irq)
                 .min(self.irq_off)
                 .min(self.release)
                 .min(self.check);
-            let extra = self.extra;
-            let mut count = 0;
-            let io = &mut self.io;
-            let ran = with_cpu!(&mut self.cpu, c => steps(c, io, deadline, extra, &mut count));
-            self.instructions += u64::from(count);
-            if !ran {
+            if !self.cpu.run(&mut self.mem.bus(&mut self.io)) {
                 return Err(Halt::Crashed);
             }
         }

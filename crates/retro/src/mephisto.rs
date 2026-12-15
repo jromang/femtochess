@@ -23,8 +23,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
-use crate::m6502::{self, Bus, Pins};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
@@ -356,9 +356,6 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     board: Board,
-    ram: [u8; 0x2000],
-    /// The 64 KB the program's addresses read: its ROM, the module in the slot.
-    rom: Arc<[u8; 0x10000]>,
     /// The 74HC259 output latch: status LEDs, buzzer, keypad bank and LCD common (bit 7).
     latch: u8,
     /// The board's rank selection (a low bit selects).
@@ -376,8 +373,6 @@ struct Io {
     /// How many samples found each board LED lit since the last look, and the samples.
     samples: [u16; 64],
     sampled: u16,
-    irq: bool,
-    nmi: bool,
 }
 
 impl Io {
@@ -452,27 +447,26 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         match self.board {
             Board::Mm2 => match address {
-                0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)],
-                0x4000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)],
+                0x4000..=0xffff => mem.rom[usize::from(address)],
                 0x1800..=0x1807 => self.key(address),
                 0x2000 => self.sensors(),
                 _ => 0xff,
             },
             Board::Rebel5 => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
-                0x8000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+                0x8000..=0xffff => mem.rom[usize::from(address)],
                 0x3000..=0x3007 => self.key(address),
                 0x4000 => self.sensors(),
                 _ => 0xff,
             },
             Board::Mm4 => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
-                0x4000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+                0x4000..=0xffff => mem.rom[usize::from(address)],
                 0x2c00..=0x2fff => self.key(address),
                 0x3000..=0x33ff => self.sensors(),
                 _ => 0xff,
@@ -480,15 +474,14 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         match self.board {
             Board::Mm2 => match address {
-                0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)] = value,
+                0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)] = value,
                 0x1000..=0x1007 => self.set_latch(address, value),
                 0x2800 => {
                     self.shift_lcd(value);
-                    self.irq = false;
+                    mem.pins.set_irq(false);
                 }
                 0x3000 => {
                     self.leds = value;
@@ -501,11 +494,11 @@ impl Bus for Io {
                 _ => {}
             },
             Board::Rebel5 => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
                 0x2000..=0x2007 => self.set_latch(address, value),
                 0x5000 => {
                     self.shift_lcd(value);
-                    self.irq = false;
+                    mem.pins.set_irq(false);
                 }
                 0x6000 => {
                     self.leds = value;
@@ -518,7 +511,7 @@ impl Bus for Io {
                 _ => {}
             },
             Board::Mm4 => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
                 0x2000..=0x23ff => self.shift_lcd(value),
                 0x2400..=0x27ff => {
                     self.leds = value;
@@ -535,23 +528,14 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
-    }
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
-    }
-}
-
 /// A Mephisto modular chess computer, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
     /// A Rockwell R65C02.
     cpu: Cpu<R65c02>,
+    /// The RAM, and the 64 KB the program's addresses read: its ROM, the module in the slot.
+    mem: Memory,
     io: Io,
     next_tick: u64,
     next_sample: u64,
@@ -579,10 +563,25 @@ impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`; Rebel 5.0, MM IV and MM V: the program's 32 KB).
     pub fn new(model: Model, rom: &[u8]) -> Machine {
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(model.image(rom)), 0x2000);
+        match model.board() {
+            Board::Mm2 => {
+                mem.map.ram(0x0000, 0x0fff, usize::from);
+                mem.map.rom(0x4000, 0xffff, usize::from);
+            }
+            Board::Rebel5 => {
+                mem.map.ram(0x0000, 0x1fff, usize::from);
+                mem.map.rom(0x8000, 0xffff, usize::from);
+            }
+            Board::Mm4 => {
+                mem.map.ram(0x0000, 0x1fff, usize::from);
+                mem.map.rom(0x4000, 0xffff, usize::from);
+            }
+        }
+        // MM IV's NMI a pulse, the tick's.
+        mem.pins.nmi_pulse = true;
         let io = Io {
             board: model.board(),
-            ram: [0; 0x2000],
-            rom: Arc::from(model.image(rom)),
             latch: 0,
             mux: 0xff,
             leds: 0,
@@ -595,15 +594,14 @@ impl Machine {
             lit: 0,
             samples: [0; 64],
             sampled: 0,
-            irq: false,
-            nmi: false,
         };
         let mut io = io;
         let mut cpu = Cpu::new();
-        cpu.reset(&mut io);
+        cpu.reset(&mut mem.bus(&mut io));
         Machine {
             model,
             cpu,
+            mem,
             io,
             next_tick: model.tick(),
             next_sample: SAMPLE,
@@ -619,9 +617,9 @@ impl Machine {
             return self;
         }
         let mut image = blank_image(0xff);
-        image.copy_from_slice(&self.io.rom[..]);
+        image.copy_from_slice(&self.mem.rom[..]);
         put(&mut image, 0x4000, &module[..module.len().min(0x4000)]);
-        self.io.rom = Arc::from(image);
+        self.mem.rom = Arc::<[u8; 0x10000]>::from(image);
         self
     }
 
@@ -642,9 +640,9 @@ impl Machine {
             if self.cpu.cycles() >= self.next_tick {
                 self.next_tick += tick;
                 if nmi {
-                    self.io.nmi = true;
+                    self.mem.pins.set_nmi(true);
                 } else {
-                    self.io.irq = true;
+                    self.mem.pins.set_irq(true);
                 }
                 if stop() {
                     return Err(Halt::Stopped);
@@ -657,20 +655,18 @@ impl Machine {
             if self.cpu.cycles() >= end {
                 return Ok(());
             }
-            let deadline = end.min(self.next_tick).min(self.next_sample);
-            while self.cpu.cycles() < deadline {
-                m6502::step(&mut self.cpu, &mut self.io);
-                if m6502::halted(&self.cpu) {
-                    return Err(Halt::Crashed);
-                }
+            // A CPU that waits (WAI) steps a cycle at a time.
+            self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
+            if !bus65::run(&mut self.cpu, &mut self.mem.bus(&mut self.io)) {
+                return Err(Halt::Crashed);
             }
         }
     }
 
     /// Switches the machine off and on (its memory kept: the B&P's and MM II's RES keys).
     pub fn reset(&mut self) {
-        self.io.irq = false;
-        self.cpu.reset(&mut self.io);
+        self.mem.pins.set_irq(false);
+        self.cpu.reset(&mut self.mem.bus(&mut self.io));
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.

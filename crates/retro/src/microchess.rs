@@ -18,9 +18,9 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, M6502};
 use crate::follow::{REAL_TIME, Speed, Time, Wall};
-use crate::m6502::{self, Bus};
 use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
 use shakmaty::{Board, CastlingSide, Chess, Color, File, Move, Position, Rank, Role, Square};
 
@@ -58,7 +58,7 @@ const DIS1: u16 = 0xFB;
 const DIS2: u16 = 0xFA;
 const DIS3: u16 = 0xF9;
 
-/// Instructions between two looks at the stop flag.
+/// Cycles between two looks at the stop flag.
 const CHECK_EVERY: u64 = 100_000;
 /// The KIM-1's clock (Hz): its time is its cycles.
 pub const CLOCK: u64 = 1_000_000;
@@ -89,16 +89,31 @@ impl Level {
     }
 }
 
-/// The KIM-1's 64 KB, all RAM for the program's needs.
-struct Ram(Box<[u8; 0x10000]>);
+/// The KIM-1 as the program sees it: 64 KB of RAM, and the monitor's two routines caught as the
+/// program calls them. Their page goes through here: the opcode fetched at either ends the slice
+/// as a NOP, which [`Kim1::run`] takes back, to catch the call before it runs as the KIM-1's
+/// loop always did; any other access is the RAM's.
+#[derive(Default)]
+struct Monitor {
+    /// The routine called, and the cycle its NOP started at.
+    called: Option<(u16, u64)>,
+}
 
-impl Bus for Ram {
-    fn read(&mut self, address: u16) -> u8 {
-        self.0[address as usize]
+/// The opcode a call to the monitor reads.
+const NOP: u8 = 0xEA;
+
+impl Io65 for Monitor {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        if address == SCANDS || address == GETKEY {
+            self.called = Some((address, mem.pins.now()));
+            mem.pins.set_deadline(0);
+            return NOP;
+        }
+        mem.ram[usize::from(address)]
     }
 
-    fn write(&mut self, address: u16, value: u8) {
-        self.0[address as usize] = value;
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        mem.ram[usize::from(address)] = value;
     }
 }
 
@@ -114,7 +129,8 @@ pub enum Halt {
 /// A KIM-1 running MicroChess, its keypad fed from a queue.
 pub struct Kim1 {
     cpu: Cpu<M6502>,
-    ram: Ram,
+    /// The KIM-1's 64 KB, all RAM for the program's needs.
+    mem: Memory,
     keys: VecDeque<u8>,
 }
 
@@ -135,7 +151,10 @@ impl Default for Kim1 {
 impl Kim1 {
     /// The program loaded, started at `$0000` and waiting for its first key.
     pub fn new() -> Kim1 {
-        let mut ram = Ram(Box::new([0; 0x10000]));
+        let mut mem = Memory::new(Arc::from(Vec::new()), 0x1_0000);
+        mem.map.ram(0x0000, 0xffff, usize::from);
+        // The monitor's routines' page: through the I/O.
+        mem.map.io(SCANDS & 0xff00, SCANDS | 0x00ff);
         for line in PROGRAM.lines() {
             let mut fields = line.split_whitespace();
             let Some(address) = fields.next().and_then(|a| u16::from_str_radix(a, 16).ok()) else {
@@ -145,7 +164,7 @@ impl Kim1 {
                 .filter_map(|b| u8::from_str_radix(b, 16).ok())
                 .enumerate()
             {
-                ram.0[address as usize + i] = byte;
+                mem.ram[address as usize + i] = byte;
             }
         }
         // No reset: the program starts at $0000, the registers clear, I set.
@@ -156,7 +175,7 @@ impl Kim1 {
         cpu.s = 0xFF;
         let mut kim = Kim1 {
             cpu,
-            ram,
+            mem,
             keys: VecDeque::new(),
         };
         let _ = kim.run(&StopFlag::new());
@@ -164,11 +183,11 @@ impl Kim1 {
     }
 
     pub fn peek(&mut self, address: u16) -> u8 {
-        self.ram.read(address)
+        self.mem.ram[usize::from(address)]
     }
 
     pub fn poke(&mut self, address: u16, value: u8) {
-        self.ram.write(address, value);
+        self.mem.ram[usize::from(address)] = value;
     }
 
     /// Presses keys: each one, then none, as a finger on the keypad (the program acts on a key
@@ -204,19 +223,27 @@ impl Kim1 {
                     None => return Ok(()),
                 },
                 _ => {
-                    // No interrupts on this KIM-1.
-                    self.cpu.step(&mut self.ram);
-                    if m6502::halted(&self.cpu) {
+                    // Up to a call to the monitor (no interrupts on this KIM-1): the call's NOP
+                    // taken back, its time and its count with it.
+                    let mut monitor = Monitor::default();
+                    let before = self.mem.pins.instructions;
+                    self.mem.pins.deadline = self.cpu.cycles() + CHECK_EVERY;
+                    let running = bus65::run(&mut self.cpu, &mut self.mem.bus(&mut monitor));
+                    if let Some((routine, at)) = monitor.called {
+                        self.cpu.pc = routine;
+                        // `idle` adds modulo 2^64: back to the cycle the NOP started at.
+                        self.cpu.idle(at.wrapping_sub(self.cpu.cycles()));
+                        self.mem.pins.instructions -= 1;
+                    }
+                    if !running {
                         return Err(Halt::Lost);
                     }
-                    count += 1;
-                    if count.is_multiple_of(CHECK_EVERY) {
-                        if stop.is_stopped() {
-                            return Err(Halt::Stopped);
-                        }
-                        if count >= MAX_INSTRUCTIONS {
-                            return Err(Halt::Lost);
-                        }
+                    count += self.mem.pins.instructions - before;
+                    if stop.is_stopped() {
+                        return Err(Halt::Stopped);
+                    }
+                    if count >= MAX_INSTRUCTIONS {
+                        return Err(Halt::Lost);
                     }
                 }
             }

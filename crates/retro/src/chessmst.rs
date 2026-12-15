@@ -23,9 +23,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
+use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
-use crate::run80::{Board80, Line, Lit, Sampler, Signal, Timebase};
+use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
 use crate::z80pio::Z80Pio;
 
 /// The machines of these drivers, by their MAME set.
@@ -203,8 +204,6 @@ impl Panel {
 /// The Chess-Master's board: two PIOs.
 #[derive(Clone)]
 struct CmIo {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x800],
     pio: [Z80Pio; 2],
     /// The lines selected: the files (bits 0 to 7), the keys (bit 8), the side LEDs (8, 9).
     matrix: u16,
@@ -234,28 +233,23 @@ impl CmIo {
             _ => {}
         }
     }
+
+    /// What serves each page (A15 ignored): the ROM at `$0000`, the RAM at `$3400`.
+    fn map() -> Map {
+        let mut map = Map::new().window(0x0000..0x2800, 0);
+        for base in [0, 0x8000] {
+            map = map.rom(base..base + 0x2800, 0, u32::MAX).ram(
+                base + 0x3400..base + 0x3c00,
+                0,
+                u32::MAX,
+            );
+        }
+        map
+    }
 }
 
-impl z80::Bus for CmIo {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        let address = address & 0x7fff;
-        match address {
-            0x0000..=0x27ff => self.rom[usize::from(address)],
-            0x3400..=0x3bff => self.ram[usize::from(address - 0x3400)],
-            _ => 0xff,
-        }
-    }
-
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        let address = address & 0x7fff;
-        if (0x3400..0x3c00).contains(&address) {
-            self.ram[usize::from(address - 0x3400)] = value;
-        }
-    }
-
-    fn input(&mut self, port: u16) -> u8 {
+impl Io80 for CmIo {
+    fn input(&mut self, _pins: &mut Pins80, port: u16) -> u8 {
         let offset = (port & 3) as u8;
         match port & 0x0c {
             0x04 => self.pio[0].read(offset, 0xff),
@@ -267,7 +261,7 @@ impl z80::Bus for CmIo {
         }
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         let chip = match port & 0x0c {
             0x04 => 0,
             0x08 => 1,
@@ -287,9 +281,7 @@ impl z80::Bus for CmIo {
     fn reti(&mut self) {
         self.pio[0].reti();
     }
-}
 
-impl Board80 for CmIo {
     fn sample(&mut self) {
         let leds = self.led_data[0] | self.led_data[1];
         self.panel.leds.sample(self.matrix & 0xff, u32::from(leds));
@@ -309,8 +301,6 @@ impl Board80 for CmIo {
 /// The Diamond's board: two PIOs, the digits' shift registers.
 #[derive(Clone)]
 struct DmIo {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0xc00],
     pio: [Z80Pio; 2],
     /// The files selected (bits 0 to 7), the keys (bit 8).
     matrix: u16,
@@ -353,32 +343,31 @@ impl DmIo {
         }
         out
     }
+
+    /// What serves each page: the ROM at `$0000`, the RAM at `$8000`.
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0x4000, 0)
+            .ram(0x8000..0x8c00, 0, u32::MAX)
+    }
 }
 
-impl z80::Bus for DmIo {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        match address {
-            0x0000..=0x3fff => self.rom[usize::from(address)],
-            0x8000..=0x8bff => self.ram[usize::from(address - 0x8000)],
-            0x9c00..=0x9fff => {
-                self.reset = true;
-                0xff
-            }
-            _ => 0xff,
+impl Io80 for DmIo {
+    /// `$9Cxx` holds the CPU in reset.
+    fn read(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16) -> u8 {
+        if (0x9c00..=0x9fff).contains(&address) {
+            self.reset = true;
+        }
+        0xff
+    }
+
+    fn write(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16, _value: u8) {
+        if (0x9c00..=0x9fff).contains(&address) {
+            self.reset = true;
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        match address {
-            0x8000..=0x8bff => self.ram[usize::from(address - 0x8000)] = value,
-            0x9c00..=0x9fff => self.reset = true,
-            _ => {}
-        }
-    }
-
-    fn input(&mut self, port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, port: u16) -> u8 {
         let offset = (port & 3) as u8;
         match port & 0x0c {
             0x04 => {
@@ -397,7 +386,7 @@ impl z80::Bus for DmIo {
         }
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         if port & 0x4c == 0x4c {
             self.digit_data = self.digit_data << 4 | u16::from(value & 0x0f);
             self.digit_select = value >> 4;
@@ -422,9 +411,7 @@ impl z80::Bus for DmIo {
     fn reti(&mut self) {
         self.pio[1].reti();
     }
-}
 
-impl Board80 for DmIo {
     fn sample(&mut self) {
         self.panel
             .leds
@@ -455,8 +442,25 @@ impl Board80 for DmIo {
 #[derive(Clone)]
 struct Run<B> {
     cpu: z80::Cpu,
+    memories: Memories,
     io: B,
     time: Timebase,
+}
+
+impl<B: Io80> Run<B> {
+    fn new(memories: Memories, io: B, time: Timebase) -> Box<Run<B>> {
+        Box::new(Run {
+            cpu: z80::Cpu::new(),
+            memories,
+            io,
+            time,
+        })
+    }
+
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
 }
 
 /// The machine's board, of its model's kind.
@@ -497,11 +501,9 @@ impl Machine {
         let rom = model.image(set);
         let clock = model.clock();
         let hw = match model {
-            Model::Diamond => Hardware::Diamond(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: DmIo {
-                    rom,
-                    ram: [0; 0xc00],
+            Model::Diamond => Hardware::Diamond(Run::new(
+                Memories::new(DmIo::map(), rom, vec![0; 0xc00]),
+                DmIo {
                     pio: [Z80Pio::new(); 2],
                     matrix: 0,
                     led_data: 0,
@@ -512,24 +514,22 @@ impl Machine {
                     panel: Panel::default(),
                 },
                 // The 555: 500 Hz, high half the time.
-                time: Timebase::new(
+                Timebase::new(
                     clock,
                     Some(Signal::new(Line::Board, clock, 500, clock / 1000)),
                 ),
-            })),
-            _ => Hardware::ChessMaster(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: CmIo {
-                    rom,
-                    ram: [0; 0x800],
+            )),
+            _ => Hardware::ChessMaster(Run::new(
+                Memories::new(CmIo::map(), rom, vec![0; 0x800]),
+                CmIo {
                     pio: [Z80Pio::new(); 2],
                     matrix: 0,
                     led_data: [0; 2],
                     int: false,
                     panel: Panel::default(),
                 },
-                time: Timebase::new(clock, None),
-            })),
+                Timebase::new(clock, None),
+            )),
         };
         Machine { model, hw }
     }
@@ -541,7 +541,7 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.time.run(&mut r.cpu, &mut r.io, seconds, stop))?;
+        with_run!(&mut self.hw, r => r.run(seconds, stop))?;
         if let Hardware::Diamond(r) = &mut self.hw
             && r.io.reset
         {

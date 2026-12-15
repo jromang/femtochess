@@ -17,7 +17,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
@@ -199,8 +199,6 @@ impl Hd61603 {
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x2000],
-    rom: Arc<[u8; 0x8000]>,
     /// The board's files selected (a low bit each), the LCD's data nibble.
     mux: u8,
     leds: u8,
@@ -211,7 +209,6 @@ struct Io {
     pressed: Press,
     lcd: Hd61603,
     lamps: Lamps,
-    nmi: bool,
     now: u64,
 }
 
@@ -239,14 +236,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if address >= 0x8000 {
-            return self.rom[usize::from(address) & 0x7fff];
+            return mem.rom[usize::from(address) & 0x7fff];
         }
         if address < 0x2000 {
-            return self.ram[usize::from(address) & 0x1fff];
+            return mem.ram[usize::from(address) & 0x1fff];
         }
         if address == 0x2100 {
             return self.input();
@@ -254,10 +250,9 @@ impl Bus for Io {
         0
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if address < 0x2000 {
-            self.ram[usize::from(address) & 0x1fff] = value;
+            mem.ram[usize::from(address) & 0x1fff] = value;
             return;
         }
         match address {
@@ -287,20 +282,13 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        self.nmi
-    }
-}
-
 impl Board for Io {
     fn set_now(&mut self, now: u64) {
         self.now = now;
     }
 
-    fn set_interrupt(&mut self, on: bool) {
-        self.nmi = on;
+    fn set_interrupt(&mut self, pins: &mut Pins, on: bool) {
+        pins.set_nmi(on);
     }
 
     fn next_event(&self) -> u64 {
@@ -333,9 +321,10 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(model.image(set), 0x2000);
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
         let io = Io {
-            ram: [0; 0x2000],
-            rom: model.image(set),
             mux: 0xff,
             leds: 0,
             control: 0xff,
@@ -343,13 +332,12 @@ impl Machine {
             pressed: Press::default(),
             lcd: Hd61603::default(),
             lamps: Lamps::default(),
-            nmi: false,
             now: 0,
         };
         // The NMI: a pulse every 8192 cycles.
         Machine {
             model,
-            core: Core::new(io, CLOCK, Ticker::new(0x2000, 1, 1)),
+            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
             looked: 0,
         }
     }

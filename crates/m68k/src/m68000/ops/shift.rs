@@ -9,8 +9,86 @@ use crate::m68000::opcodes::{Shift, Sz};
 use crate::m68000::ops::move_::src_field;
 
 impl<T: Timing> Cpu<T> {
-    /// Shifts `v` (at `sz`) `count` times; returns the result and sets X, N, Z, V, C.
+    /// Shifts `v` (at `sz`) `count` (0-63) times; returns the result and sets X, N, Z, V, C. The closed forms of
+    /// `shift_bit_by_bit` (rc-m68k 0.4.2's loop), which ROXL and ROXR keep.
+    #[inline(always)]
     fn shift(&mut self, kind: Shift, left: bool, v: u32, count: u32, sz: Sz) -> u32 {
+        let n = count;
+        let mask = sz.mask();
+        let bits = sz.sign_bit() + 1;
+        let v = v & mask;
+        // The result, the carry (the last bit out, 0 when nothing shifts), overflow, and whether X follows the carry.
+        let (r, c, overflow, sets_x) = match (kind, left) {
+            (Shift::Rox, _) => return self.shift_bit_by_bit(kind, left, v, count, sz),
+            _ if n == 0 => (v, 0, 0, false),
+            (Shift::Ls | Shift::As, true) => {
+                let r = if n >= bits { 0 } else { (v << n) & mask };
+                let c = if n > bits { 0 } else { (v >> (bits - n)) & 1 };
+                // ASL: the sign changed at some step, that is the top n + 1 bits (all of them and the zeros after)
+                // are not all equal.
+                let overflow = if kind == Shift::Ls {
+                    0
+                } else if n >= bits {
+                    (v != 0) as u32
+                } else {
+                    let top = v >> (bits - 1 - n);
+                    let ones = if n + 1 >= 32 {
+                        u32::MAX
+                    } else {
+                        (1 << (n + 1)) - 1
+                    };
+                    (top != 0 && top != ones) as u32
+                };
+                (r, c, overflow, true)
+            }
+            (Shift::Ls, false) => {
+                let r = if n >= bits { 0 } else { v >> n };
+                let c = if n > bits { 0 } else { (v >> (n - 1)) & 1 };
+                (r, c, 0, true)
+            }
+            (Shift::As, false) => {
+                let signed = ((v << (32 - bits)) as i32) >> (32 - bits);
+                let r = (signed >> n.min(31)) as u32 & mask;
+                let c = if n > bits {
+                    v >> (bits - 1)
+                } else {
+                    (v >> (n - 1)) & 1
+                };
+                (r, c, 0, true)
+            }
+            (Shift::Ro, true) => {
+                let k = n % bits;
+                let r = if k == 0 {
+                    v
+                } else {
+                    ((v << k) | (v >> (bits - k))) & mask
+                };
+                (r, r & 1, 0, false)
+            }
+            (Shift::Ro, false) => {
+                let k = n % bits;
+                let r = if k == 0 {
+                    v
+                } else {
+                    ((v >> k) | (v << (bits - k))) & mask
+                };
+                (r, r >> (bits - 1), 0, false)
+            }
+        };
+        let x = if sets_x {
+            (c as u16) << 4
+        } else {
+            self.sr() & 0x10
+        };
+        let n_flag = (r >> (bits - 1)) as u16;
+        let z = (r == 0) as u16;
+        self.set_ccr(x | n_flag << 3 | z << 2 | (overflow as u16) << 1 | c as u16);
+        r
+    }
+
+    /// Shifts `v` (at `sz`) `count` times one bit at a time; returns the result and sets X, N, Z, V, C.
+    #[inline(never)]
+    fn shift_bit_by_bit(&mut self, kind: Shift, left: bool, v: u32, count: u32, sz: Sz) -> u32 {
         let msb = sz.msb();
         let mask = sz.mask();
         let mut v = v & mask;

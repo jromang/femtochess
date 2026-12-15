@@ -9,7 +9,6 @@ use crate::bus::Bus;
 use crate::m68000::Timing;
 use crate::m68000::cpu::{Cpu, Fault};
 use crate::m68000::opcodes::Sz;
-use crate::m68000::ops::move_::src_field;
 
 pub(crate) const VECTOR_ZERO_DIVIDE: u8 = 5;
 
@@ -67,14 +66,16 @@ fn divs_clocks(dividend: i32, divisor: i16) -> u32 {
 }
 
 impl<T: Timing> Cpu<T> {
+    /// `class` is the class the handler is built for (`opcodes::class`).
+    #[inline(always)]
     pub(crate) fn op_mul<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         signed: bool,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, Sz::W, false)?;
+        let src = self.ea_class(bus, op, Sz::W, class)?;
         let s = self.read_loc(bus, src, Sz::W)?;
         let dn = ((op >> 9) & 7) as usize;
         let (v, n) = if signed {
@@ -89,14 +90,15 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// DIVU/DIVS: on overflow V is set and Dn is unchanged; a zero divisor raises vector 5.
+    #[inline(always)]
     pub(crate) fn op_div<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         signed: bool,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, Sz::W, false)?;
+        let src = self.ea_class(bus, op, Sz::W, class)?;
         let s = self.read_loc(bus, src, Sz::W)?;
         let dn = ((op >> 9) & 7) as usize;
         let dividend = self.d[dn];
@@ -109,14 +111,16 @@ impl<T: Timing> Cpu<T> {
         let ccr_x = self.sr() & 0x10;
         let result = if signed {
             self.idle(divs_clocks(dividend as i32, s as u16 as i16));
-            let q = (dividend as i32 as i64) / (s as u16 as i16 as i64);
-            let rem = (dividend as i32 as i64) % (s as u16 as i16 as i64);
-            // The hardware's early test |dividend| >> 15 >= |divisor| also refuses a quotient of -32768.
-            let early =
-                (dividend as i32).unsigned_abs() >> 15 >= (s as u16 as i16 as i32).unsigned_abs();
-            if early || q < i16::MIN as i64 || q > i16::MAX as i64 {
+            let divisor = s as u16 as i16 as i32;
+            // The hardware's early test |dividend| >> 15 >= |divisor| also refuses a quotient of -32768. Past it the
+            // quotient's magnitude is below 32768, so it fits and 32-bit division cannot overflow (rc-m68k 0.4.2
+            // divided on 64 bits, which the ESP32-P4 does in software).
+            let early = (dividend as i32).unsigned_abs() >> 15 >= divisor.unsigned_abs();
+            if early {
                 None
             } else {
+                let q = (dividend as i32).wrapping_div(divisor);
+                let rem = (dividend as i32).wrapping_rem(divisor);
                 Some((q as u32, rem as u32))
             }
         } else {

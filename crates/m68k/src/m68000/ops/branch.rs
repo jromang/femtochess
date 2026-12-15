@@ -5,76 +5,137 @@
 
 use crate::bus::{Bus, Size};
 use crate::m68000::Timing;
-use crate::m68000::cpu::{Cpu, Fault};
+use crate::m68000::cpu::{Cpu, Fault, FaultKind};
 use crate::m68000::ea::{Loc, sext8, sext16};
-use crate::m68000::opcodes::Sz;
+use crate::m68000::opcodes::{Sz, class};
 use crate::m68000::ops::move_::src_field;
 
-impl<T: Timing> Cpu<T> {
-    /// Condition `cc` (PRM Table 3-19) against the current flags.
-    pub(crate) fn condition(&self, cc: u16) -> bool {
-        let sr = self.sr();
-        let (n, z, v, c) = (sr & 8 != 0, sr & 4 != 0, sr & 2 != 0, sr & 1 != 0);
-        match cc & 0xF {
-            0 => true,
-            1 => false,
-            2 => !c && !z,
-            3 => c || z,
-            4 => !c,
-            5 => c,
-            6 => !z,
-            7 => z,
-            8 => !v,
-            9 => v,
-            10 => !n,
-            11 => n,
-            12 => n == v,
-            13 => n != v,
-            14 => !z && n == v,
-            _ => z || n != v,
+/// Condition `cc` (PRM Table 3-19) for the flags N Z V C (bits 3-0 of `nzvc`): a few instructions for a known `cc`.
+#[inline(always)]
+const fn condition_holds(cc: u16, nzvc: u16) -> bool {
+    let (n, z, v, c) = (nzvc & 8 != 0, nzvc & 4 != 0, nzvc & 2 != 0, nzvc & 1 != 0);
+    match cc & 0xF {
+        0 => true,
+        1 => false,
+        2 => !c && !z,
+        3 => c || z,
+        4 => !c,
+        5 => c,
+        6 => !z,
+        7 => z,
+        8 => !v,
+        9 => v,
+        10 => !n,
+        11 => n,
+        12 => n == v,
+        13 => n != v,
+        14 => !z && n == v,
+        _ => z || n != v,
+    }
+}
+
+/// For each condition, bit `nzvc` set when it holds for those flags.
+const CONDITIONS: [u16; 16] = {
+    let mut table = [0u16; 16];
+    let mut cc = 0;
+    while cc < 16 {
+        let mut nzvc = 0;
+        while nzvc < 16 {
+            if condition_holds(cc, nzvc) {
+                table[cc as usize] |= 1 << nzvc;
+            }
+            nzvc += 1;
         }
+        cc += 1;
+    }
+    table
+};
+
+impl<T: Timing> Cpu<T> {
+    /// Condition `cc` (PRM Table 3-19, the low 4 bits) against the current flags.
+    #[inline(always)]
+    pub(crate) fn condition(&self, cc: u16) -> bool {
+        (CONDITIONS[(cc & 0xF) as usize] >> (self.sr() & 0xF)) & 1 != 0
     }
 
     /// An address error for an odd jump target, raised before the instruction stacks anything.
-    pub(crate) fn check_target(&self, target: u32) -> Result<(), Fault> {
+    #[inline(always)]
+    pub(crate) fn check_target(&mut self, target: u32) -> Result<(), Fault> {
         if target & 1 == 0 {
             Ok(())
         } else {
-            Err(Fault::Address {
+            let fc = self.program_fc();
+            Err(self.fail(FaultKind::Address {
                 addr: target,
                 write: false,
-                fc: self.program_fc(),
+                fc,
                 instruction: true,
-            })
+            }))
         }
     }
 
     /// Continues at `target` with an empty prefetch queue.
+    #[inline(always)]
     pub(crate) fn jump_to<B: Bus>(&mut self, bus: &mut B, target: u32) -> Result<(), Fault> {
         self.check_target(target)?;
         self.pc = target;
         self.fill_prefetch(bus)
     }
 
-    /// Bcc and BRA; condition 1 (false) is BSR.
-    pub(crate) fn op_bcc<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let cc = (op >> 8) & 0xF;
-        let byte = op & 0xFF != 0;
+    /// `idle(n)` then `jump_to(target)`, with the address error's own interval: the clocks of the jump are then added
+    /// up only once.
+    #[inline(always)]
+    fn idle_then_jump<B: Bus>(&mut self, bus: &mut B, n: u32, target: u32) -> Result<(), Fault> {
+        if target & 1 != 0 {
+            self.idle(n);
+            return self.check_target(target);
+        }
+        self.idle(n);
+        self.pc = target;
+        self.fill_prefetch(bus)
+    }
+
+    /// Bcc and BRA; condition 1 (false) is BSR. `class`: the handler's (`opcodes::class::BRA` ...).
+    #[inline(always)]
+    pub(crate) fn op_bcc<B: Bus>(&mut self, bus: &mut B, op: u16, class: u8) -> Result<(), Fault> {
+        // The condition, known to the handler of a conditional branch.
+        let known = class != class::ANY && class >> class::CONDITION_SHIFT != 0;
+        let cc = if known {
+            (class >> class::CONDITION_SHIFT) as u16
+        } else {
+            (op >> 8) & 0xF
+        };
+        let (kind, byte) = match class {
+            class::ANY => (
+                match cc {
+                    0 => class::BRA,
+                    1 => class::BSR,
+                    _ => class::BCC,
+                },
+                op & 0xFF != 0,
+            ),
+            _ => (class & 3, class & class::WORD_DISPLACEMENT == 0),
+        };
         let disp = if byte {
             sext8(op as u32)
         } else {
             sext16(self.prefetch()[1] as u32)
         };
         let target = self.pc.wrapping_add(2).wrapping_add(disp);
-        if cc == 1 {
+        if kind == class::BSR {
             let ret = self.pc.wrapping_add(if byte { 2 } else { 4 });
             self.idle(2);
             self.push_long(bus, ret)?;
             return self.jump_to(bus, target);
         }
-        if self.condition(cc) {
-            self.idle(2);
-            return self.jump_to(bus, target);
+        let taken = kind == class::BRA
+            || if known {
+                condition_holds(cc, self.sr())
+            } else {
+                self.condition(cc)
+            };
+        if taken {
+            return self.idle_then_jump(bus, 2, target);
         }
         self.idle(4);
         if !byte {
@@ -84,12 +145,15 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// DBcc Dn,disp: unless the condition holds, Dn.W is decremented and the branch taken until it reaches -1.
-    pub(crate) fn op_dbcc<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
+    /// `class`: the handler's (`opcodes::class::DBF` or `DBCC`).
+    #[inline(always)]
+    pub(crate) fn op_dbcc<B: Bus>(&mut self, bus: &mut B, op: u16, class: u8) -> Result<(), Fault> {
         let target = self
             .pc
             .wrapping_add(2)
             .wrapping_add(sext16(self.prefetch()[1] as u32));
-        if self.condition((op >> 8) & 0xF) {
+        // DBF's condition (false) never holds.
+        if class != class::DBF && self.condition((op >> 8) & 0xF) {
             self.idle(4);
             self.extension(bus)?;
             return self.prefetch_next(bus);
@@ -97,10 +161,10 @@ impl<T: Timing> Cpu<T> {
         let r = (op & 7) as usize;
         let count = (self.d[r] as u16).wrapping_sub(1);
         self.d[r] = (self.d[r] & 0xFFFF_0000) | count as u32;
-        self.idle(2);
         if count != 0xFFFF {
-            return self.jump_to(bus, target);
+            return self.idle_then_jump(bus, 2, target);
         }
+        self.idle(2);
         // UM Table 8-9: 14(3/0) when the count expires: the branch target is fetched and discarded.
         let fc = self.program_fc();
         self.bus_read(bus, target, Size::Word, fc, true)?;
@@ -109,9 +173,9 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Scc: $FF when the condition holds, else $00; a memory operand is read first.
-    pub(crate) fn op_scc<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, Sz::B, false)?;
+    #[inline(always)]
+    pub(crate) fn op_scc<B: Bus>(&mut self, bus: &mut B, op: u16, class: u8) -> Result<(), Fault> {
+        let dst = self.ea_class(bus, op, Sz::B, class)?;
         let set = self.condition((op >> 8) & 0xF);
         let mut extra = if set { 2 } else { 0 };
         if let Loc::Mem(_) = dst {

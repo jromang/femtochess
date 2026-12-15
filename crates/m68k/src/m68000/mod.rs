@@ -7,6 +7,7 @@
 
 mod cpu;
 pub(crate) mod disassemble;
+mod dispatch;
 mod ea;
 mod exception;
 pub mod opcodes;

@@ -3,46 +3,43 @@
 //!
 //! Timing: the bus cycles fall out of the operand accesses; the internal clocks added here are the differences UM
 //! Tables 8-4 to 8-7 give for long operations on registers and for address-register destinations.
+//!
+//! `class` is the class the handler is built for (`opcodes::class`): where the effective address of bits 5-0 is.
 
 use crate::bus::{Bus, Size};
 use crate::m68000::Timing;
-use crate::m68000::cpu::{Cpu, Fault};
-use crate::m68000::ea::{Loc, sext16};
+use crate::m68000::cpu::{Cpu, Fault, FaultKind};
+use crate::m68000::ea::{Loc, is_dn, is_reg_or_imm, sext16};
 use crate::m68000::opcodes::{Alu, Sz};
-use crate::m68000::ops::move_::src_field;
 
 const X: u16 = 0x10;
-const N: u16 = 0x08;
-const Z: u16 = 0x04;
-const V: u16 = 0x02;
-const C: u16 = 0x01;
-
-/// The source of a two-operand instruction is a register or an immediate (UM: "8 if the effective address is
-/// register direct or immediate" for the long forms).
-fn reg_or_imm(mode: u16, reg: u16) -> bool {
-    mode <= 1 || (mode == 7 && reg == 4)
-}
 
 impl<T: Timing> Cpu<T> {
-    fn set_ccr(&mut self, ccr: u16) {
-        self.set_sr((self.sr() & 0xFF00) | ccr);
-    }
-
+    #[inline(always)]
     fn x_flag(&self) -> u32 {
         ((self.sr() >> 4) & 1) as u32
     }
 
     /// `d + s (+ x)` at `sz`, setting the flags. `extend`: ADDX, where Z is only ever cleared.
+    #[inline(always)]
     pub(crate) fn alu_add(&mut self, d: u32, s: u32, x: u32, sz: Sz, extend: bool) -> u32 {
-        let r = d.wrapping_add(s).wrapping_add(x) & sz.mask();
-        let (d, s, msb) = (d & sz.mask(), s & sz.mask(), sz.msb());
-        let carry = ((s & d) | (!r & (s | d))) & msb != 0;
-        let overflow = (s ^ r) & (d ^ r) & msb != 0;
-        self.set_arith_flags(r, sz, carry, overflow, extend, true);
+        let (d, s) = (d & sz.mask(), s & sz.mask());
+        // The carry out of the top bit: from the bit above it for a byte or a word, from the wrap-around for a long.
+        let (r, carry) = if sz == Sz::L {
+            let t = d.wrapping_add(s);
+            let r = t.wrapping_add(x);
+            (r, (t < d) as u32 | (r < t) as u32)
+        } else {
+            let full = d + s + x;
+            (full & sz.mask(), full >> (sz.sign_bit() + 1))
+        };
+        let overflow = ((s ^ r) & (d ^ r)) >> sz.sign_bit() & 1;
+        self.set_arith_flags(r, sz, carry as u16, overflow as u16, extend, true);
         r
     }
 
     /// `d - s (- x)` at `sz`, setting the flags. `extend`: SUBX/NEGX; `set_x`: false for CMP.
+    #[inline(always)]
     pub(crate) fn alu_sub(
         &mut self,
         d: u32,
@@ -52,40 +49,40 @@ impl<T: Timing> Cpu<T> {
         extend: bool,
         set_x: bool,
     ) -> u32 {
-        let r = d.wrapping_sub(s).wrapping_sub(x) & sz.mask();
-        let (d, s, msb) = (d & sz.mask(), s & sz.mask(), sz.msb());
-        let borrow = ((s & !d) | (r & !d) | (s & r)) & msb != 0;
-        let overflow = (s ^ d) & (r ^ d) & msb != 0;
-        self.set_arith_flags(r, sz, borrow, overflow, extend, set_x);
+        let (d, s) = (d & sz.mask(), s & sz.mask());
+        // The borrow into the top bit: the bit above it for a byte or a word, the wrap-around for a long.
+        let (r, borrow) = if sz == Sz::L {
+            let t = d.wrapping_sub(s);
+            (t.wrapping_sub(x), (d < s) as u32 | (t < x) as u32)
+        } else {
+            let full = d.wrapping_sub(s).wrapping_sub(x);
+            (full & sz.mask(), full >> (sz.sign_bit() + 1) & 1)
+        };
+        let overflow = ((s ^ d) & (r ^ d)) >> sz.sign_bit() & 1;
+        self.set_arith_flags(r, sz, borrow as u16, overflow as u16, extend, set_x);
         r
     }
 
+    /// The flags of an addition or subtraction: `r` the result at `sz`, `carry` and `overflow` 0 or 1.
+    #[inline(always)]
     fn set_arith_flags(
         &mut self,
         r: u32,
         sz: Sz,
-        carry: bool,
-        overflow: bool,
+        carry: u16,
+        overflow: u16,
         extend: bool,
         set_x: bool,
     ) {
-        let old = self.sr() & 0x1F;
-        let mut ccr = if set_x { 0 } else { old & X };
-        if carry {
-            ccr |= C | if set_x { X } else { 0 };
-        }
-        if overflow {
-            ccr |= V;
-        }
-        if r & sz.msb() != 0 {
-            ccr |= N;
-        }
-        if r == 0 && (!extend || old & Z != 0) {
-            ccr |= Z;
-        }
-        self.set_ccr(ccr);
+        let old = self.sr();
+        let x = if set_x { carry << 4 } else { old & X };
+        let zero = (r == 0) as u16;
+        let z = if extend { zero & (old >> 2) } else { zero };
+        let n = (r >> sz.sign_bit()) as u16;
+        self.set_ccr(x | n << 3 | z << 2 | overflow << 1 | carry);
     }
 
+    #[inline(always)]
     fn alu(&mut self, alu: Alu, d: u32, s: u32, sz: Sz) -> u32 {
         match alu {
             Alu::Add => self.alu_add(d, s, 0, sz, false),
@@ -94,21 +91,22 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// ADD/SUB `<ea>,Dn`.
+    #[inline(always)]
     pub(crate) fn op_arith<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         alu: Alu,
         sz: Sz,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+        let src = self.ea_class(bus, op, sz, class)?;
         let s = self.read_loc(bus, src, sz)?;
         let dn = ((op >> 9) & 7) as usize;
         let v = self.alu(alu, self.d[dn], s, sz);
         self.d[dn] = (self.d[dn] & !sz.mask()) | v;
         let extra = match sz {
-            Sz::L if reg_or_imm(m, r) => 4,
+            Sz::L if is_reg_or_imm(op, class) => 4,
             Sz::L => 2,
             _ => 0,
         };
@@ -116,15 +114,16 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// ADD/SUB `Dn,<ea>` (memory destination).
+    #[inline(always)]
     pub(crate) fn op_arith_mem<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         alu: Alu,
         sz: Sz,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, sz, false)?;
+        let dst = self.ea_class(bus, op, sz, class)?;
         let d = self.read_loc(bus, dst, sz)?;
         let s = self.d[((op >> 9) & 7) as usize];
         let v = self.alu(alu, d, s, sz);
@@ -133,15 +132,16 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// ADDA/SUBA: the source (a word sign-extended) on all 32 bits of An; no flags.
+    #[inline(always)]
     pub(crate) fn op_arith_a<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         alu: Alu,
         sz: Sz,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+        let src = self.ea_class(bus, op, sz, class)?;
         let s = self.read_loc(bus, src, sz)?;
         let s = if sz == Sz::W { sext16(s) } else { s };
         let an = ((op >> 9) & 7) as usize;
@@ -150,7 +150,7 @@ impl<T: Timing> Cpu<T> {
             Alu::Sub => self.an(an).wrapping_sub(s),
         };
         self.set_an(an, v);
-        let extra = if sz == Sz::W || reg_or_imm(m, r) {
+        let extra = if sz == Sz::W || is_reg_or_imm(op, class) {
             4
         } else {
             2
@@ -209,39 +209,28 @@ impl<T: Timing> Cpu<T> {
         if sz == Sz::L && low & 1 != 0 {
             self.set_an(r, low);
             let fc = self.data_fc();
-            return Err(Fault::Address {
+            return Err(self.fail(FaultKind::Address {
                 addr: low,
                 write: false,
                 fc,
                 instruction: false,
-            });
+            }));
         }
         Ok(())
     }
 
-    /// The immediate operand of an `xxxI` instruction, which precedes the effective address's extension words.
-    pub(crate) fn immediate<B: Bus>(&mut self, bus: &mut B, sz: Sz) -> Result<u32, Fault> {
-        Ok(match sz {
-            Sz::B => self.extension(bus)? as u32 & 0xFF,
-            Sz::W => self.extension(bus)? as u32,
-            Sz::L => {
-                let hi = self.extension(bus)? as u32;
-                hi << 16 | self.extension(bus)? as u32
-            }
-        })
-    }
-
     /// ADDI/SUBI `#imm,<ea>`.
+    #[inline(always)]
     pub(crate) fn op_arith_i<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         alu: Alu,
         sz: Sz,
+        class: u8,
     ) -> Result<(), Fault> {
         let s = self.immediate(bus, sz)?;
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, sz, false)?;
+        let dst = self.ea_class(bus, op, sz, class)?;
         let d = self.read_loc(bus, dst, sz)?;
         let v = self.alu(alu, d, s, sz);
         if matches!(dst, Loc::D(_)) && sz == Sz::L {
@@ -254,33 +243,32 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// ADDQ/SUBQ `#1-8,<ea>`; on an address register the whole 32 bits, without flags.
+    #[inline(always)]
     pub(crate) fn op_arith_q<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         alu: Alu,
         sz: Sz,
+        class: u8,
     ) -> Result<(), Fault> {
-        let q = match (op >> 9) & 7 {
-            0 => 8,
-            n => n as u32,
-        };
-        let (m, r) = src_field(op);
-        if m == 1 {
-            let a = self.an(r as usize);
+        // 1-8, 8 encoded as 0.
+        let q = ((op as u32 >> 9).wrapping_sub(1) & 7) + 1;
+        let dst = self.ea_class(bus, op, sz, class)?;
+        if let Loc::A(r) = dst {
+            let a = self.an(r);
             let v = match alu {
                 Alu::Add => a.wrapping_add(q),
                 Alu::Sub => a.wrapping_sub(q),
             };
-            self.set_an(r as usize, v);
+            self.set_an(r, v);
             // 8 clocks for both sizes: UM Table 8-4, and a Neo Geo BIOS loop timed in FinalBurn Neo. SingleStepTests has 6
             // for .L (`tests/singlestep-expected.md`, "ADDQ.L and SUBQ.L to an address register").
             return self.prefetch_then_idle(bus, 4);
         }
-        let dst = self.ea(bus, m, r, sz, false)?;
         let d = self.read_loc(bus, dst, sz)?;
         let v = self.alu(alu, d, q, sz);
-        if m == 0 && sz == Sz::L {
+        if is_dn(op, class) && sz == Sz::L {
             return self
                 .prefetch_then_idle(bus, 4)
                 .and_then(|_| self.write_loc_rmw(bus, dst, sz, v));
@@ -290,18 +278,30 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// CMP `<ea>,Dn`.
-    pub(crate) fn op_cmp<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+    #[inline(always)]
+    pub(crate) fn op_cmp<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
+        let src = self.ea_class(bus, op, sz, class)?;
         let s = self.read_loc(bus, src, sz)?;
         self.alu_sub(self.d[((op >> 9) & 7) as usize], s, 0, sz, false, false);
         self.prefetch_then_idle(bus, if sz == Sz::L { 2 } else { 0 })
     }
 
     /// CMPA: a word source is sign-extended and compared on 32 bits.
-    pub(crate) fn op_cmpa<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+    #[inline(always)]
+    pub(crate) fn op_cmpa<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
+        let src = self.ea_class(bus, op, sz, class)?;
         let s = self.read_loc(bus, src, sz)?;
         let s = if sz == Sz::W { sext16(s) } else { s };
         self.alu_sub(self.an(((op >> 9) & 7) as usize), s, 0, Sz::L, false, false);
@@ -319,29 +319,43 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// CMPI `#imm,<ea>`.
-    pub(crate) fn op_cmpi<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
+    #[inline(always)]
+    pub(crate) fn op_cmpi<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
         let s = self.immediate(bus, sz)?;
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, sz, false)?;
+        let dst = self.ea_class(bus, op, sz, class)?;
         let d = self.read_loc(bus, dst, sz)?;
         self.alu_sub(d, s, 0, sz, false, false);
-        self.prefetch_then_idle(bus, if m == 0 && sz == Sz::L { 2 } else { 0 })
+        self.prefetch_then_idle(
+            bus,
+            if is_dn(op, class) && sz == Sz::L {
+                2
+            } else {
+                0
+            },
+        )
     }
 
     /// NEG (`0 - d`) and NEGX (`0 - d - X`).
+    #[inline(always)]
     pub(crate) fn op_neg<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         sz: Sz,
         extend: bool,
+        class: u8,
     ) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, sz, false)?;
+        let dst = self.ea_class(bus, op, sz, class)?;
         let d = self.read_loc(bus, dst, sz)?;
         let x = if extend { self.x_flag() } else { 0 };
         let v = self.alu_sub(0, d, x, sz, extend, true);
-        if m == 0 && sz == Sz::L {
+        if is_dn(op, class) && sz == Sz::L {
             return self
                 .prefetch_then_idle(bus, 2)
                 .and_then(|_| self.write_loc_rmw(bus, dst, sz, v));

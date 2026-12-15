@@ -13,10 +13,9 @@
 //! The ROMs are the user's own (`engines/retro/feleg.zip`… on the card), never in this
 //! repository.
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{Bitboard, Square};
 
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
@@ -149,8 +148,6 @@ const ROW_OF_OUTPUT: [u16; 16] = [
 #[derive(Clone)]
 struct Io {
     lines: Lines,
-    ram: [u8; 0x1000],
-    rom: Arc<[u8; 0x1_0000]>,
     /// The rows selected, a bit each.
     rows: u16,
     led_data: u8,
@@ -190,22 +187,20 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        self.lines.count(address);
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.lines.now = mem.pins.now();
         match address >> 12 {
-            0 => self.ram[usize::from(address & 0x0fff)],
+            0 => mem.ram[usize::from(address & 0x0fff)],
             0xa | 0xb => self.input(address),
-            _ => self.rom[usize::from(address)],
+            _ => mem.rom[usize::from(address)],
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        self.lines.count(address);
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.lines.now = mem.pins.now();
         match address >> 12 {
-            0 => self.ram[usize::from(address & 0x0fff)] = value,
+            0 => mem.ram[usize::from(address & 0x0fff)] = value,
             1 if address & 0xfff8 == 0x1800 => {
                 let bit = address & 7;
                 self.led_data = (self.led_data & !(1 << bit)) | (value & 1) << bit;
@@ -217,13 +212,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.lines.irq
     }
 }
 
@@ -263,19 +251,21 @@ impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(fidel::rom64(&model.image(set)), 0x1000);
+        mem.map.rom(0x0000, 0xffff, usize::from);
+        mem.map.ram(0x0000, 0x0fff, usize::from);
+        mem.map.io(0xa000, 0xbfff);
         let io = Io {
             lines: Lines {
                 board: Squares::starting(),
                 ..Lines::default()
             },
-            ram: [0; 0x1000],
-            rom: fidel::rom64(&model.image(set)),
             rows: 0,
             led_data: 0,
         };
         Machine {
             model,
-            m: Machine6502::new(model.clocks(), io),
+            m: Machine6502::new(model.clocks(), mem, io),
             recent: Recent::default(),
         }
     }

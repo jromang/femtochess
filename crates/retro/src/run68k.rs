@@ -4,7 +4,7 @@
 //! program's, so that LEDs the program lights one rank at a time are all seen. Time is kept in
 //! integer cycles; seconds only at the edges.
 
-use m68k::{Bus, Processor, Size};
+use m68k::{Bus, Processor};
 
 use crate::bus68k::Bus68k;
 use crate::follow::Halt;
@@ -246,49 +246,5 @@ impl Leds {
         }
         *self = Leds::default();
         shakmaty::Bitboard(lit)
-    }
-}
-
-/// Reads `size` big-endian bytes at `i` of `mem`, if they are all there.
-#[inline]
-pub(crate) fn load(mem: &[u8], i: usize, size: Size) -> Option<u32> {
-    match size {
-        Size::Byte => mem.get(i).map(|&b| u32::from(b)),
-        Size::Word => match *mem.get(i..i.wrapping_add(2))? {
-            [a, b] => Some(u32::from(u16::from_be_bytes([a, b]))),
-            _ => None,
-        },
-        Size::Long => match *mem.get(i..i.wrapping_add(4))? {
-            [a, b, c, d] => Some(u32::from_be_bytes([a, b, c, d])),
-            _ => None,
-        },
-    }
-}
-
-/// Writes `size` big-endian bytes at `i` of `mem`, if they are all there.
-#[inline]
-pub(crate) fn store(mem: &mut [u8], i: usize, size: Size, value: u32) -> bool {
-    match size {
-        Size::Byte => match mem.get_mut(i) {
-            Some(b) => {
-                *b = value as u8;
-                true
-            }
-            None => false,
-        },
-        Size::Word => match mem.get_mut(i..i.wrapping_add(2)) {
-            Some(b) => {
-                b.copy_from_slice(&(value as u16).to_be_bytes());
-                true
-            }
-            None => false,
-        },
-        Size::Long => match mem.get_mut(i..i.wrapping_add(4)) {
-            Some(b) => {
-                b.copy_from_slice(&value.to_be_bytes());
-                true
-            }
-            None => false,
-        },
     }
 }

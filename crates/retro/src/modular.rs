@@ -36,11 +36,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use m68k::{Bus, BusFault, FunctionCode, IackResponse, Processor, Size};
+use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
 
+use crate::bus68k::{Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
-use crate::run68k::{Board68k, Leds, Timebase, load, ranks_of, store};
+use crate::run68k::{Leds, Timebase, ranks_of};
 
 /// The machines of this family, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -438,22 +439,35 @@ struct Region<T> {
     bytes: T,
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The memories.
 #[derive(Clone)]
-struct Io {
-    board: Board,
+struct Memory {
     /// The address lines: 24 on the 68000 and 68EC020, 32 on the others.
     address_mask: u32,
     rom: Region<Arc<[u8]>>,
-    /// The program's RAM.
-    ram: Region<Vec<u8>>,
-    /// The Genius's second RAM, the tournament machines' RAM at 0 (the ROM is read there until
-    /// the CPU has its reset vectors).
-    ram2: Region<Vec<u8>>,
-    /// Wait cycles of the accesses since the CPU last stepped (the Genius's ROM).
-    waits: u32,
-    /// Wait cycles of a read of the ROM.
+    /// Wait cycles of a read of the ROM (the Genius's).
     rom_wait: u32,
+    /// The program's RAM (the tournament machines' at 0: the ROM is read there until the CPU
+    /// has its reset vectors).
+    ram: Region<Vec<u8>>,
+    /// The Genius's second RAM, the tournament machines' at `$80000000`.
+    ram2: Region<Vec<u8>>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM, the RAMs, the I/O.
+    fn bus<'a>(&'a mut self, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+        Bus68k::new(self.address_mask, pins, io)
+            .rom(self.rom.base, &self.rom.bytes, self.rom_wait)
+            .ram(self.ram.base, &mut self.ram.bytes, 0)
+            .ram(self.ram2.base, &mut self.ram2.bytes, 0)
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
+    board: Board,
     /// The display module's battery-backed RAM.
     nvram: Box<[u8; 0x2000]>,
     lcd: Hd44780,
@@ -472,8 +486,6 @@ struct Io {
     keys: [u8; 3],
     /// Board LEDs seen at the looks.
     lit: Leds,
-    /// The interrupt, until acknowledged.
-    irq: bool,
 }
 
 impl Io {
@@ -640,33 +652,9 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
-        let a = address & self.address_mask;
-        if let Some(v) = load(
-            &self.rom.bytes,
-            a.wrapping_sub(self.rom.base) as usize,
-            size,
-        ) {
-            self.waits += self.rom_wait;
-            return Ok(v);
-        }
-        if let Some(v) = load(
-            &self.ram.bytes,
-            a.wrapping_sub(self.ram.base) as usize,
-            size,
-        ) {
-            return Ok(v);
-        }
-        if let Some(v) = load(
-            &self.ram2.bytes,
-            a.wrapping_sub(self.ram2.base) as usize,
-            size,
-        ) {
-            return Ok(v);
-        }
-        Ok(match size {
+impl Io68k for Io {
+    fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
+        match size {
             Size::Byte => u32::from(self.read_io(a)),
             Size::Word => u32::from(self.read_io(a)) << 8 | u32::from(self.read_io(a + 1)),
             Size::Long => {
@@ -675,52 +663,21 @@ impl Bus for Io {
                     | u32::from(self.read_io(a + 2)) << 8
                     | u32::from(self.read_io(a + 3))
             }
-        })
+        }
     }
 
-    #[inline]
-    fn write(
-        &mut self,
-        address: u32,
-        size: Size,
-        value: u32,
-        _fc: FunctionCode,
-    ) -> Result<(), BusFault> {
-        let a = address & self.address_mask;
-        let ram = a.wrapping_sub(self.ram.base) as usize;
-        if store(&mut self.ram.bytes, ram, size, value) {
-            return Ok(());
-        }
-        let ram2 = a.wrapping_sub(self.ram2.base) as usize;
-        if store(&mut self.ram2.bytes, ram2, size, value) {
-            return Ok(());
-        }
+    fn write(&mut self, _pins: &mut Pins, a: u32, size: Size, value: u32) {
         let count = size.bytes();
         for i in 0..count {
             let shift = 8 * (count - 1 - i);
             self.write_io(a.wrapping_add(i), (value >> shift) as u8);
         }
-        Ok(())
     }
 
     /// The interrupt is acknowledged: the line drops (MAME's `irq3_line_hold`).
-    fn iack(&mut self, _level: u8) -> IackResponse {
-        self.irq = false;
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
+        pins.ipl = 0;
         IackResponse::Autovector
-    }
-}
-
-impl Board68k for Io {
-    fn irq(&self) -> bool {
-        self.irq
-    }
-
-    fn raise_irq(&mut self, _level: u8) {
-        self.irq = true;
-    }
-
-    fn take_waits(&mut self) -> u32 {
-        std::mem::take(&mut self.waits)
     }
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
@@ -741,6 +698,8 @@ impl Board68k for Io {
 pub struct Machine {
     model: Model,
     cpu: Processor,
+    mem: Memory,
+    pins: Pins,
     io: Io,
     time: Timebase,
 }
@@ -785,8 +744,7 @@ impl Machine {
             | Bitboard::from_rank(Rank::Second)
             | Bitboard::from_rank(Rank::Seventh)
             | Bitboard::from_rank(Rank::Eighth);
-        let mut io = Io {
-            board,
+        let mut mem = Memory {
             address_mask: match board {
                 Board::M16 | Board::Berlin | Board::BerlinPro => 0xff_ffff,
                 _ => 0xffff_ffff,
@@ -795,10 +753,13 @@ impl Machine {
                 base: rom_base,
                 bytes: Arc::from(rom),
             },
+            rom_wait: if board == Board::Genius { 20 } else { 0 },
             ram,
             ram2,
-            waits: 0,
-            rom_wait: if board == Board::Genius { 20 } else { 0 },
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
+            board,
             nvram: Box::new([0; 0x2000]),
             lcd: Hd44780::new(),
             latch: 0,
@@ -812,7 +773,6 @@ impl Machine {
             },
             keys: [0; 3],
             lit: Leds::default(),
-            irq: false,
         };
         let mut cpu = Processor::new(match board {
             Board::M16 | Board::Berlin => m68k::Model::M68000,
@@ -825,14 +785,16 @@ impl Machine {
             cpu.address_mask = 0xff_ffff;
         }
         // The tournament machines read their reset vectors from the ROM, seen at 0 until then.
-        let rom_base = io.rom.base;
-        io.rom.base = 0;
-        cpu.reset(&mut io);
-        io.rom.base = rom_base;
+        let rom_base = mem.rom.base;
+        mem.rom.base = 0;
+        cpu.reset(&mut mem.bus(&mut pins, &mut io));
+        mem.rom.base = rom_base;
         let (rate, level) = model.interrupt();
         Machine {
             model,
             cpu,
+            mem,
+            pins,
             io,
             time: Timebase::new(model.clock(), rate, level),
         }
@@ -854,7 +816,8 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.time.run(&mut self.cpu, &mut self.io, seconds, stop)
+        let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+        self.time.run(&mut self.cpu, bus, seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.

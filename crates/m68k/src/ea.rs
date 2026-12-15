@@ -38,6 +38,18 @@ impl Cpu {
         pc_relative: bool,
     ) -> Result<u32, Exc> {
         let ext = self.fetch_word(bus)?;
+        self.index_ext(bus, ext, base, pc_of_ext, pc_relative)
+    }
+
+    /// `index_mode` once its first extension word `ext` is fetched.
+    pub(crate) fn index_ext<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        ext: u16,
+        base: u32,
+        pc_of_ext: u32,
+        pc_relative: bool,
+    ) -> Result<u32, Exc> {
         let reg = ((ext >> 12) & 7) as usize;
         let value = if ext & 0x8000 != 0 {
             self.a[reg]
@@ -216,27 +228,27 @@ impl Cpu {
 }
 
 /// Mode categories used to reject illegal operands.
-pub(crate) fn data_alterable(mode: u8, reg: u8) -> bool {
+pub(crate) const fn data_alterable(mode: u8, reg: u8) -> bool {
     matches!(mode, 0 | 2 | 3 | 4 | 5 | 6) || (mode == 7 && reg <= 1)
 }
 
-pub(crate) fn memory_alterable(mode: u8, reg: u8) -> bool {
+pub(crate) const fn memory_alterable(mode: u8, reg: u8) -> bool {
     matches!(mode, 2..=6) || (mode == 7 && reg <= 1)
 }
 
-pub(crate) fn alterable(mode: u8, reg: u8) -> bool {
+pub(crate) const fn alterable(mode: u8, reg: u8) -> bool {
     matches!(mode, 0..=6) || (mode == 7 && reg <= 1)
 }
 
-pub(crate) fn data(mode: u8, reg: u8) -> bool {
+pub(crate) const fn data(mode: u8, reg: u8) -> bool {
     mode != 1 && (mode != 7 || reg <= 4)
 }
 
-pub(crate) fn any(mode: u8, reg: u8) -> bool {
+pub(crate) const fn any(mode: u8, reg: u8) -> bool {
     mode != 7 || reg <= 4
 }
 
-pub(crate) fn control(mode: u8, reg: u8) -> bool {
+pub(crate) const fn control(mode: u8, reg: u8) -> bool {
     matches!(mode, 2 | 5 | 6) || (mode == 7 && reg <= 3)
 }
 

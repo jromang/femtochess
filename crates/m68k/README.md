@@ -35,6 +35,20 @@ holds either. The library is still called `m68k`.
 - 2026-12-15: `tests/m68000_against_upstream_faults.rs`: the 68000 engine against rc-m68k 0.4.2
   where `tests/against_upstream.rs` does not go: traces, bus errors and double faults, a level 7
   request held, a PC at an odd address; the exceptions taken and why the CPU halted.
+- 2026-12-15: the family engine's fast path (`src/fast.rs`), for the 68020, 68030 and 68040 with
+  timing off, as the machines run them: each opcode word decoded once for all, when the crate is
+  compiled (a table of 64 KB in read-only data, a handler for each word), and dispatched by one
+  `match`; handlers of their own for the common instructions, the others to the general code.
+  The registers the 68030 and 68040 restore after a refused access are no longer copied before
+  every instruction (a `memcpy` for each one, even on the 68020): the fast path keeps the status
+  register and logs the address registers it changes; the general code gets the full copy.
+  MOVEM and the shifts and rotates have handlers of their own too. Every bus cycle (instruction
+  words included), register, flag, clock and exception as before; `tests/against_upstream_faults.rs`
+  compares the refused accesses with rc-m68k 0.4.2 too. `Cpu::step` is inlined into the caller's
+  loop; `Processor::step` calls it out of line (`Cpu::step_out_of_line`), so that it stays small
+  enough to be inlined itself for the 68000 engine. On the ESP32-P4's instruction set (RV32IMAFC,
+  counted under qemu, a move generator): 509 RISC-V instructions per 68020 instruction before, 163
+  through `Processor::step`, 118 with `Cpu::step` in the caller's loop (as `run_slice` has it).
 
 ## Tests
 

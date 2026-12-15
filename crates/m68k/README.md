@@ -18,6 +18,20 @@ holds either. The library is still called `m68k`.
   compiled (read-only data, not 192 KB on the heap built at the first instruction).
 - 2026-12-15: `tests/against_upstream.rs`: every change must keep the cores doing what rc-m68k
   0.4.2 does, step by step (registers, clocks, every bus transaction, memory).
+- 2026-12-15: the 68000 engine dispatches once per instruction (`m68000/dispatch.rs`): the decode
+  table gives each opcode word a row (its form) and a class (where its operand is: a data or
+  address register, an immediate, `(An)`, `(An)+`, `(d16,An)`, `(d8,An,Xn)` or another memory
+  mode; MOVE's destination; a branch's condition and displacement), and each row and class has a
+  handler of its own in a table of functions, built from the same instruction code with all that
+  known when it is compiled. The rarer forms (from histograms of the 68000 chess programs) get
+  four classes only, to keep the code smaller. An exception travels as a marker of no size (what
+  it is stays in the CPU); each handler knows its clocks and the internal clocks it owes
+  `Bus::sync`, so they cost nothing until the bus is called; the flags are computed without
+  branches, the conditions from a table, the shifts and rotates in closed form (ROXL and ROXR
+  keep their loop), DIVS on 32 bits. Measured under `qemu-riscv32` on the ESP32-P4's
+  instruction set (a move generator with a periodic interrupt): 225.8 → 95.9 RISC-V
+  instructions per emulated instruction. The price is code: about 170 KB per bus type the engine
+  runs on (about 36 KB before), with the decode table now 128 KB (192 KB before).
 - 2026-12-15: `tests/m68000_against_upstream_faults.rs`: the 68000 engine against rc-m68k 0.4.2
   where `tests/against_upstream.rs` does not go: traces, bus errors and double faults, a level 7
   request held, a PC at an odd address; the exceptions taken and why the CPU halted.

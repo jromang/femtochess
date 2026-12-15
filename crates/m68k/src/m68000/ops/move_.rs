@@ -1,12 +1,16 @@
 //! Data movement: MOVE, MOVEA, MOVEQ, LEA, PEA, CLR, TST, EXG, SWAP, EXT (PRM chapter 4).
+//!
+//! `class` is the class the handler is built for (`opcodes::class`): where the effective address of bits 5-0 is, and
+//! for MOVE whether the destination is in memory.
 
 use crate::bus::Bus;
 use crate::m68000::Timing;
 use crate::m68000::cpu::{Cpu, Fault};
 use crate::m68000::ea::{Loc, sext8, sext16};
-use crate::m68000::opcodes::Sz;
+use crate::m68000::opcodes::{Sz, class};
 
 /// The source field (bits 5-0) of an opcode.
+#[inline(always)]
 pub(crate) fn src_field(op: u16) -> (u16, u16) {
     ((op >> 3) & 7, op & 7)
 }
@@ -17,12 +21,31 @@ fn indexed(mode: u16, reg: u16) -> bool {
 }
 
 impl<T: Timing> Cpu<T> {
-    pub(crate) fn op_move<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
+    #[inline(always)]
+    pub(crate) fn op_move<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
         let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+        let src_class = class & !class::DST_MEM;
+        let src = self.ea_class(bus, op, sz, src_class)?;
         let v = self.read_loc(bus, src, sz)?;
         let (dm, dr) = ((op >> 6) & 7, (op >> 9) & 7);
         self.set_logic_flags(v, sz);
+        if class != class::ANY && class & class::DST_MEM == 0 {
+            // A data register.
+            let d = dr as usize;
+            self.d[d] = (self.d[d] & !sz.mask()) | (v & sz.mask());
+            return self.prefetch_next(bus);
+        }
+        let src_mem = match src_class {
+            class::DN | class::AN | class::IMM => false,
+            class::ANY => m >= 2 && !(m == 7 && r == 4),
+            _ => true,
+        };
         // The destination's bus order around a fault, as SingleStepTests records it.
         match (dm, dr) {
             // (An)+: An moves only after the write succeeds.
@@ -60,30 +83,42 @@ impl<T: Timing> Cpu<T> {
             }
             // (xxx).L after a memory source (not immediate): the low address word is used from the queue and the queue refilled
             // after the write.
-            (7, 1) if m >= 2 && !(m == 7 && r == 4) => {
+            (7, 1) if src_mem => {
                 let hi = self.extension(bus)? as u32;
                 let addr = hi << 16 | self.prefetch[1] as u32;
                 self.write_mem(bus, addr, sz, v)?;
                 self.extension(bus)?;
                 self.prefetch_next(bus)
             }
+            (0, _) => {
+                let d = dr as usize;
+                self.d[d] = (self.d[d] & !sz.mask()) | (v & sz.mask());
+                self.prefetch_next(bus)
+            }
             _ => {
-                let dst = self.ea(bus, dm, dr, sz, true)?;
-                self.write_loc(bus, dst, sz, v)?;
+                let addr = self.ea_mem(bus, dm, dr, sz, true)?;
+                self.write_mem(bus, addr, sz, v)?;
                 self.prefetch_next(bus)
             }
         }
     }
 
-    pub(crate) fn op_movea<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+    #[inline(always)]
+    pub(crate) fn op_movea<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
+        let src = self.ea_class(bus, op, sz, class)?;
         let v = self.read_loc(bus, src, sz)?;
         let v = if sz == Sz::W { sext16(v) } else { v };
         self.set_an(((op >> 9) & 7) as usize, v);
         self.prefetch_next(bus)
     }
 
+    #[inline(always)]
     pub(crate) fn op_moveq<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
         let v = sext8(op as u32);
         self.d[((op >> 9) & 7) as usize] = v;
@@ -91,11 +126,18 @@ impl<T: Timing> Cpu<T> {
         self.prefetch_next(bus)
     }
 
-    /// The control address LEA and PEA compute; the indexed modes take 2 clocks more here than for an operand.
-    fn control_address<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<u32, Fault> {
+    /// The control address LEA and PEA compute (decode only accepts control modes); the indexed modes take 2 clocks
+    /// more here than for an operand.
+    /// `class`: the handler's (`opcodes::class`).
+    #[inline(always)]
+    fn control_address<B: Bus>(&mut self, bus: &mut B, op: u16, class: u8) -> Result<u32, Fault> {
         let (m, r) = src_field(op);
-        let Loc::Mem(a) = self.ea(bus, m, r, Sz::L, false)? else {
-            unreachable!("decode only accepts control modes")
+        let a = match class {
+            class::MEM | class::ANY => self.ea_mem(bus, m, r, Sz::L, false)?,
+            _ => {
+                let (mode, reg) = class::mode_of(class, r);
+                self.ea_address(bus, mode, reg, Sz::L, false)?
+            }
         };
         if indexed(m, r) {
             self.idle(2);
@@ -103,14 +145,15 @@ impl<T: Timing> Cpu<T> {
         Ok(a)
     }
 
-    pub(crate) fn op_lea<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let a = self.control_address(bus, op)?;
+    #[inline(always)]
+    pub(crate) fn op_lea<B: Bus>(&mut self, bus: &mut B, op: u16, class: u8) -> Result<(), Fault> {
+        let a = self.control_address(bus, op, class)?;
         self.set_an(((op >> 9) & 7) as usize, a);
         self.prefetch_next(bus)
     }
 
     pub(crate) fn op_pea<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let a = self.control_address(bus, op)?;
+        let a = self.control_address(bus, op, class::ANY)?;
         // The absolute modes push before the final fetch; the others after it (SingleStepTests).
         if (op >> 3) & 7 == 7 && op & 7 <= 1 {
             self.push_long(bus, a)?;
@@ -127,9 +170,15 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// CLR reads its memory operand before writing zero (UM Table 8-9 counts the read).
-    pub(crate) fn op_clr<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let dst = self.ea(bus, m, r, sz, false)?;
+    #[inline(always)]
+    pub(crate) fn op_clr<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
+        let dst = self.ea_class(bus, op, sz, class)?;
         if let Loc::Mem(_) = dst {
             self.read_loc(bus, dst, sz)?;
             self.set_logic_flags(0, sz);
@@ -141,9 +190,15 @@ impl<T: Timing> Cpu<T> {
         self.prefetch_then_idle(bus, if sz == Sz::L { 2 } else { 0 })
     }
 
-    pub(crate) fn op_tst<B: Bus>(&mut self, bus: &mut B, op: u16, sz: Sz) -> Result<(), Fault> {
-        let (m, r) = src_field(op);
-        let src = self.ea(bus, m, r, sz, false)?;
+    #[inline(always)]
+    pub(crate) fn op_tst<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        op: u16,
+        sz: Sz,
+        class: u8,
+    ) -> Result<(), Fault> {
+        let src = self.ea_class(bus, op, sz, class)?;
         let v = self.read_loc(bus, src, sz)?;
         self.set_logic_flags(v, sz);
         self.prefetch_next(bus)

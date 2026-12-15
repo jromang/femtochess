@@ -11,7 +11,8 @@ pub enum Sz {
 }
 
 impl Sz {
-    pub(crate) fn bytes(self) -> u32 {
+    #[inline(always)]
+    pub(crate) const fn bytes(self) -> u32 {
         match self {
             Sz::B => 1,
             Sz::W => 2,
@@ -19,7 +20,8 @@ impl Sz {
         }
     }
 
-    pub(crate) fn mask(self) -> u32 {
+    #[inline(always)]
+    pub(crate) const fn mask(self) -> u32 {
         match self {
             Sz::B => 0xFF,
             Sz::W => 0xFFFF,
@@ -27,7 +29,18 @@ impl Sz {
         }
     }
 
-    pub(crate) fn msb(self) -> u32 {
+    /// The number of the sign bit (7, 15 or 31).
+    #[inline(always)]
+    pub(crate) const fn sign_bit(self) -> u32 {
+        match self {
+            Sz::B => 7,
+            Sz::W => 15,
+            Sz::L => 31,
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) const fn msb(self) -> u32 {
         match self {
             Sz::B => 0x80,
             Sz::W => 0x8000,
@@ -230,7 +243,10 @@ const fn p(
 
 const N: EaSet = EaSet::NONE;
 
-pub static OPCODES: &[OpPattern] = &[
+pub static OPCODES: &[OpPattern] = &PATTERNS;
+
+/// The patterns as a constant, so that each handler of the dispatch knows its operation when it is compiled.
+const PATTERNS: [OpPattern; 164] = [
     p(0xFFFF, 0x4E71, "nop", N, N, Op::Nop),
     p(
         0xF000,
@@ -908,28 +924,341 @@ pub fn find(word: u16) -> Option<&'static OpPattern> {
     OPCODES.iter().find(|p| p.matches(word))
 }
 
-#[inline]
+/// What `word` decodes to.
+#[cfg(test)]
 pub(crate) fn decode(word: u16) -> Op {
-    DECODE[word as usize]
+    row_op(DECODE[word as usize] as usize >> 3)
 }
 
-/// What every opcode word decodes to, built when the crate is compiled: in the program's read-only
-/// data, not on the heap (modified from rc-m68k 0.4.2, which built it at the first instruction).
-/// Each pattern in order fills the words its fixed bits allow and its modes accept, where no
-/// earlier one did: the first match, as `find`.
-static DECODE: [Op; 0x10000] = {
-    let mut table = [Op::Illegal; 0x10000];
+/// How the dispatch specialises a handler on the operand fields of its opcode (the low 3 bits of a `DECODE` entry): the
+/// handler then knows where its operand is when it is compiled (added to rc-m68k 0.4.2). An instruction specialised on
+/// its effective address (bits 5-0) has one of the first eight classes; MOVE has its source's, plus `DST_MEM` in the rows
+/// of the MOVEs to memory.
+pub(crate) mod class {
+    /// The effective address is a data register.
+    pub(crate) const DN: u8 = 0;
+    /// An address register.
+    pub(crate) const AN: u8 = 1;
+    /// An immediate operand.
+    pub(crate) const IMM: u8 = 2;
+    /// Classes 3 to 6: the memory modes of `OWN`.
+    pub(crate) const FIRST_OWN: u8 = 3;
+    /// Another memory mode: the handler reads which from the opcode.
+    pub(crate) const MEM: u8 = 7;
+
+    /// The memory modes with a class of their own, the most frequent in the 68000 chess programs (mode, register; 8
+    /// for any register): `(An)`, `(An)+`, `(d16,An)`, `(d8,An,Xn)`.
+    pub(crate) const OWN: [(u16, u16); 4] = [(2, 8), (3, 8), (5, 8), (6, 8)];
+
+    /// The mode (and register) of class `c` (one of `OWN`'s) for register field `reg`.
+    #[inline(always)]
+    pub(crate) const fn mode_of(c: u8, reg: u16) -> (u16, u16) {
+        let (mode, r) = OWN[(c - FIRST_OWN) as usize];
+        (mode, if r == 8 { reg } else { r })
+    }
+    /// Not specialised: the handler reads every mode from the opcode.
+    pub(crate) const ANY: u8 = 8;
+    /// MOVE, added to its source's class: the destination (bits 11-6) is in memory, not a data register.
+    pub(crate) const DST_MEM: u8 = 16;
+
+    /// Bcc's classes: BRA, BSR or a conditional branch, plus `WORD_DISPLACEMENT` for a displacement in the next word;
+    /// the handler of a conditional branch has its condition in the bits from `CONDITION_SHIFT` up.
+    pub(crate) const BRA: u8 = 0;
+    pub(crate) const BSR: u8 = 1;
+    pub(crate) const BCC: u8 = 2;
+    pub(crate) const WORD_DISPLACEMENT: u8 = 4;
+    pub(crate) const CONDITION_SHIFT: u8 = 4;
+
+    /// DBcc's classes: DBF (DBRA), whose condition never holds, or another condition.
+    pub(crate) const DBF: u8 = 0;
+    pub(crate) const DBCC: u8 = 1;
+}
+
+/// How an operation is specialised: not at all, on its effective address (bits 5-0) in the eight classes, on it in the
+/// classes `DN`, `AN`, `IMM` and `MEM` only (the rarer operations: less code), as a branch, as DBcc.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spec {
+    None,
+    Source,
+    Coarse,
+    Branch,
+    Dbcc,
+}
+
+/// The specialisation of pattern `p`'s handlers: the eight classes for what the 68000 chess programs run most (their
+/// histograms of executed instructions), four for the rest.
+const fn spec(p: &OpPattern) -> Spec {
+    match p.op {
+        Op::Bcc => Spec::Branch,
+        Op::Dbcc => Spec::Dbcc,
+        // BCHG, BCLR, BSET (BTST is bits 7-6 clear), and the operations on longs (MOVE, MOVEA, ADDQ, SUBQ, CMPA apart).
+        Op::Bit(_) if p.bits & 0xC0 != 0 => Spec::Coarse,
+        Op::Clr(Sz::L)
+        | Op::Tst(Sz::L)
+        | Op::Arith(_, Sz::L)
+        | Op::ArithMem(_, Sz::L)
+        | Op::ArithA(_, Sz::L)
+        | Op::Cmp(Sz::L)
+        | Op::Logic(_, Sz::L) => Spec::Coarse,
+        Op::Move(_)
+        | Op::Movea(_)
+        | Op::Lea
+        | Op::Clr(_)
+        | Op::Tst(_)
+        | Op::Arith(..)
+        | Op::ArithMem(..)
+        | Op::ArithA(..)
+        | Op::ArithQ(..)
+        | Op::Cmp(_)
+        | Op::Cmpa(_)
+        | Op::Logic(..)
+        | Op::Bit(_) => Spec::Source,
+        Op::ArithI(..)
+        | Op::Cmpi(_)
+        | Op::Neg(_)
+        | Op::Negx(_)
+        | Op::LogicMem(..)
+        | Op::LogicI(..)
+        | Op::Not(_)
+        | Op::Scc
+        | Op::Mul(_)
+        | Op::Div(_) => Spec::Coarse,
+        _ => Spec::None,
+    }
+}
+
+/// The class of an effective-address field.
+const fn field_class(mode: u16, reg: u16) -> u8 {
+    match (mode, reg) {
+        (0, _) => class::DN,
+        (1, _) => class::AN,
+        (7, 4) => class::IMM,
+        _ => {
+            let mut k = 0;
+            while k < class::OWN.len() {
+                let (m, r) = class::OWN[k];
+                if m == mode && (r == 8 || r == reg) {
+                    return class::FIRST_OWN + k as u8;
+                }
+                k += 1;
+            }
+            class::MEM
+        }
+    }
+}
+
+/// The `EaSet` bit of mode `mode` (register `reg` for mode 7).
+const fn mode_bit(mode: u16, reg: u16) -> u16 {
+    match ea_mode(mode, reg) {
+        Some(bit) => bit,
+        None => 0,
+    }
+}
+
+/// The modes of class `c` (one of the first eight).
+const fn class_modes(c: u8) -> u16 {
+    match c {
+        class::DN => EaSet::DN,
+        class::AN => EaSet::AN,
+        class::IMM => EaSet::IMM,
+        class::MEM => {
+            let mut modes = MEMORY_MODES;
+            let mut k = 0;
+            while k < class::OWN.len() {
+                let (m, r) = class::OWN[k];
+                modes &= !mode_bit(m, if r == 8 { 0 } else { r });
+                k += 1;
+            }
+            modes
+        }
+        _ => {
+            let (m, r) = class::OWN[(c - class::FIRST_OWN) as usize];
+            mode_bit(m, if r == 8 { 0 } else { r })
+        }
+    }
+}
+
+/// The memory modes.
+const MEMORY_MODES: u16 = EaSet::ALL.0 & !EaSet::DN & !EaSet::AN & !EaSet::IMM;
+
+/// The indices of the MOVE patterns (byte, word, long), each with a second row for its moves to memory.
+const MOVES: [usize; 3] = {
+    let mut moves = [0; 3];
+    let (mut i, mut k) = (0, 0);
+    while i < PATTERNS.len() {
+        if matches!(PATTERNS[i].op, Op::Move(_)) {
+            moves[k] = i;
+            k += 1;
+        }
+        i += 1;
+    }
+    assert!(k == 3);
+    moves
+};
+
+/// The index of the Bcc pattern.
+const BCC: usize = {
+    let mut i = 0;
+    while !matches!(PATTERNS[i].op, Op::Bcc) {
+        i += 1;
+    }
+    i
+};
+
+/// The rows past the patterns': row `i + 1` is pattern `i`; row `MOVE_TO_MEMORY + k` is MOVE pattern `MOVES[k]` with a
+/// destination in memory; row `CONDITIONAL + cc - 2` the conditional branches on condition `cc` (2-15), whose handlers
+/// know their condition (the Bcc row keeps BRA and BSR); row 0 and the rows past these are illegal.
+const MOVE_TO_MEMORY: usize = PATTERNS.len() + 1;
+const CONDITIONAL: usize = MOVE_TO_MEMORY + MOVES.len();
+const ROWS: usize = CONDITIONAL + 14;
+
+/// The pattern of dispatch row `row`, if any.
+const fn row_pattern(row: usize) -> Option<&'static OpPattern> {
+    if row == 0 {
+        None
+    } else if row <= PATTERNS.len() {
+        Some(&PATTERNS[row - 1])
+    } else if row < CONDITIONAL {
+        Some(&PATTERNS[MOVES[row - MOVE_TO_MEMORY]])
+    } else if row < ROWS {
+        Some(&PATTERNS[BCC])
+    } else {
+        None
+    }
+}
+
+/// The operation of dispatch row `row`.
+pub(crate) const fn row_op(row: usize) -> Op {
+    match row_pattern(row) {
+        Some(p) => p.op,
+        None => Op::Illegal,
+    }
+}
+
+/// Whether a word of row `row` (pattern `p`) can have class `c` (one of the first eight).
+const fn class_occurs(row: usize, p: &OpPattern, c: u8) -> bool {
+    match spec(p) {
+        Spec::None => return false,
+        Spec::Branch if row >= CONDITIONAL => return c & !class::WORD_DISPLACEMENT == class::BCC,
+        Spec::Branch => return c & !class::WORD_DISPLACEMENT <= class::BSR,
+        Spec::Dbcc => return c < 2,
+        Spec::Coarse => {
+            return match c {
+                class::DN | class::AN | class::IMM => p.ea.0 & class_modes(c) != 0,
+                class::MEM => p.ea.0 & MEMORY_MODES != 0,
+                _ => false,
+            };
+        }
+        Spec::Source => {}
+    }
+    if c >= 8 || p.ea.0 & class_modes(c) == 0 {
+        return false;
+    }
+    if !matches!(p.op, Op::Move(_)) {
+        return true;
+    }
+    if row >= MOVE_TO_MEMORY {
+        p.ea2.0 & MEMORY_MODES != 0
+    } else {
+        p.ea2.0 & EaSet::DN != 0
+    }
+}
+
+/// The class the handler of row `row` and class `c` is built for: `c` where it occurs (with `DST_MEM` in a row of MOVEs
+/// to memory), `ANY` for a row that is not specialised, and for a class that cannot occur one that can (never
+/// dispatched to: it only saves a handler).
+pub(crate) const fn row_class(row: usize, c: u8) -> u8 {
+    let Some(p) = row_pattern(row) else {
+        return class::ANY;
+    };
+    if matches!(spec(p), Spec::None) {
+        return class::ANY;
+    }
+    // The bits above the field's class: MOVE's destination in memory, a conditional branch's condition.
+    let destination = if row >= CONDITIONAL {
+        ((row - CONDITIONAL + 2) as u8) << class::CONDITION_SHIFT
+    } else if row >= MOVE_TO_MEMORY {
+        class::DST_MEM
+    } else {
+        0
+    };
+    if class_occurs(row, p, c) {
+        return c | destination;
+    }
+    let mut k = 0;
+    while k < 8 {
+        if class_occurs(row, p, k) {
+            return k | destination;
+        }
+        k += 1;
+    }
+    class::ANY
+}
+
+/// The dispatch entry of `word`, a word of pattern `i`: its row times 8 plus its class.
+const fn entry(i: usize, word: u16) -> u16 {
+    let p = &PATTERNS[i];
+    let mut row = i + 1;
+    if matches!(p.op, Op::Move(_)) && (word >> 6) & 7 != 0 {
+        let mut k = 0;
+        while MOVES[k] != i {
+            k += 1;
+        }
+        row = MOVE_TO_MEMORY + k;
+    }
+    let cc = ((word >> 8) & 0xF) as usize;
+    if matches!(p.op, Op::Bcc) && cc >= 2 {
+        row = CONDITIONAL + cc - 2;
+    }
+    let class = match spec(p) {
+        Spec::None => 0,
+        Spec::Source => field_class((word >> 3) & 7, word & 7),
+        Spec::Coarse => match field_class((word >> 3) & 7, word & 7) {
+            class::DN => class::DN,
+            class::AN => class::AN,
+            class::IMM => class::IMM,
+            _ => class::MEM,
+        },
+        Spec::Branch => {
+            let kind = match (word >> 8) & 0xF {
+                0 => class::BRA,
+                1 => class::BSR,
+                _ => class::BCC,
+            };
+            let displacement = if word & 0xFF == 0 {
+                class::WORD_DISPLACEMENT
+            } else {
+                0
+            };
+            kind | displacement
+        }
+        Spec::Dbcc => {
+            if (word >> 8) & 0xF == 1 {
+                class::DBF
+            } else {
+                class::DBCC
+            }
+        }
+    };
+    (row as u16) << 3 | class as u16
+}
+
+/// The dispatch entry of every opcode word (`entry`; 0 for none), built when the crate is compiled (modified from
+/// rc-m68k 0.4.2, which built a table of `Op` at the first instruction). Each pattern in order fills the words its
+/// fixed bits allow and its modes accept, where no earlier one did: the first match, as `find`.
+pub(crate) static DECODE: [u16; 0x10000] = {
+    let mut table = [0u16; 0x10000];
     let mut filled = [false; 0x10000];
     let mut i = 0;
-    while i < OPCODES.len() {
-        let pattern = &OPCODES[i];
+    while i < PATTERNS.len() {
+        let pattern = &PATTERNS[i];
         let free = !pattern.mask;
         // Every subset of the free bits, from all of them down to none.
         let mut sub = free;
         loop {
             let word = pattern.bits | sub;
             if !filled[word as usize] && pattern.matches(word) {
-                table[word as usize] = pattern.op;
+                table[word as usize] = entry(i, word);
                 filled[word as usize] = true;
             }
             if sub == 0 {
@@ -951,6 +1280,33 @@ mod tests {
     fn the_decode_table_is_the_first_match() {
         for w in 0..=u16::MAX {
             assert_eq!(decode(w), find(w).map_or(Op::Illegal, |p| p.op), "{w:04X}");
+        }
+    }
+
+    #[test]
+    fn every_word_goes_to_a_handler_built_for_its_class() {
+        for w in 0..=u16::MAX {
+            let e = DECODE[w as usize];
+            let (row, c) = ((e >> 3) as usize, (e & 7) as u8);
+            let built = row_class(row, c);
+            let to_memory = matches!(row_op(row), Op::Move(_)) && (w >> 6) & 7 != 0;
+            let cc = ((w >> 8) & 0xF) as u8;
+            let conditional = matches!(row_op(row), Op::Bcc) && cc >= 2;
+            let class = if to_memory {
+                c | class::DST_MEM
+            } else if conditional {
+                c | cc << class::CONDITION_SHIFT
+            } else {
+                c
+            };
+            assert!(
+                built == class || built == class::ANY,
+                "{w:04X}: class {class}, handler {built}"
+            );
+            if built == class::ANY {
+                let pattern = find(w);
+                assert!(pattern.is_none_or(|p| spec(p) == Spec::None), "{w:04X}");
+            }
         }
     }
 

@@ -1,7 +1,8 @@
 //! Registers, the prefetch queue, bus cycles and exception processing.
 
 use crate::bus::{Bus, FunctionCode, Size};
-use crate::m68000::opcodes::{Op, decode};
+use crate::m68000::dispatch::{self, End};
+use crate::m68000::opcodes::Op;
 use crate::m68000::{BusCycles, Timing};
 
 pub(crate) const SR_T: u16 = 0x8000;
@@ -23,9 +24,14 @@ pub enum RunState {
     Halted,
 }
 
+/// The instruction ends with an exception, which waits in `Cpu::fault`. It has no size, so that a result carries no
+/// more than its value (rc-m68k 0.4.2 returned the exception itself).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Fault;
+
 /// A group 0 exception raised by a bus cycle, which ends the instruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Fault {
+pub(crate) enum FaultKind {
     Bus {
         addr: u32,
         write: bool,
@@ -51,6 +57,7 @@ pub struct Cpu<T: Timing = BusCycles> {
     pub ssp: u32,
     /// Address of the instruction whose opcode is `prefetch[0]`.
     pub pc: u32,
+    /// Only the bits of `SR_IMPLEMENTED` are ever set.
     sr: u16,
     /// The two-word prefetch queue: the words at `pc` and `pc + 2`.
     pub(crate) prefetch: [u16; 2],
@@ -61,16 +68,17 @@ pub struct Cpu<T: Timing = BusCycles> {
     pub(crate) nmi_seen: bool,
     /// The opcode of the instruction being executed (the IR stacked by a group 0 frame).
     pub(crate) ir: u16,
-    /// Address of the instruction being executed.
-    pub(crate) instruction_pc: u32,
-    /// Processing an instruction (or a group 2 exception) rather than a group 0/1 exception: the I/N bit.
-    pub(crate) in_instruction: bool,
+    /// Processing a trace or an interrupt rather than an instruction (or a group 2 exception): the I/N bit of a group 0
+    /// frame. (rc-m68k 0.4.2 kept the opposite, set at every instruction; this one is set only by the two exceptions.)
+    pub(crate) in_exception: bool,
     /// Inside group 0 processing: another bus or address error halts the CPU.
     pub(crate) in_group0: bool,
     /// The bus or address error that halted the CPU (`Cpu::halt_reason`).
     pub(crate) halt_fault: Option<crate::m68000::exception::FaultInfo>,
     /// The last exception taken (`Cpu::take_exception`).
     pub(crate) last_exception: Option<crate::m68000::exception::ExceptionRecord>,
+    /// The exception the last `Fault` stands for.
+    pub(crate) fault: FaultKind,
     /// The PC a raised group 1/2 exception stacks, and its internal clocks before stacking (`Cpu::raise`).
     pub(crate) exception_pc: u32,
     pub(crate) exception_idle: u32,
@@ -110,11 +118,11 @@ impl<T: Timing> Cpu<T> {
             ipl: 0,
             nmi_seen: false,
             ir: 0,
-            instruction_pc: 0,
-            in_instruction: false,
+            in_exception: false,
             in_group0: false,
             last_exception: None,
             halt_fault: None,
+            fault: FaultKind::Exception(0),
             exception_pc: 0,
             exception_idle: 0,
             clocks: 0,
@@ -123,20 +131,30 @@ impl<T: Timing> Cpu<T> {
         }
     }
 
+    #[inline(always)]
     pub fn sr(&self) -> u16 {
         self.sr
     }
 
     /// Sets SR; unimplemented bits read as zero, and A7 follows S.
+    #[inline(always)]
     pub fn set_sr(&mut self, sr: u16) {
         self.sr = sr & SR_IMPLEMENTED;
     }
 
+    /// Sets the condition codes (X N Z V C, at most `0x1F`) and keeps the system byte.
+    #[inline(always)]
+    pub(crate) fn set_ccr(&mut self, ccr: u16) {
+        self.sr = (self.sr & 0xFF00) | ccr;
+    }
+
+    #[inline(always)]
     pub(crate) fn supervisor(&self) -> bool {
         self.sr & SR_S != 0
     }
 
     /// The active stack pointer.
+    #[inline(always)]
     pub fn a7(&self) -> u32 {
         if self.supervisor() {
             self.ssp
@@ -145,6 +163,7 @@ impl<T: Timing> Cpu<T> {
         }
     }
 
+    #[inline(always)]
     pub(crate) fn set_a7(&mut self, v: u32) {
         if self.supervisor() {
             self.ssp = v
@@ -154,10 +173,12 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Address register `n` (0-7, 7 = the active stack pointer).
+    #[inline(always)]
     pub(crate) fn an(&self, n: usize) -> u32 {
         if n == 7 { self.a7() } else { self.a[n] }
     }
 
+    #[inline(always)]
     pub(crate) fn set_an(&mut self, n: usize, v: u32) {
         if n == 7 {
             self.set_a7(v)
@@ -181,33 +202,32 @@ impl<T: Timing> Cpu<T> {
     /// Drives IPL2-IPL0 (0 = no request, 7 = non-maskable). The level is sampled once per `step`, before the
     /// instruction's first fetch (UM 6.3.2: interrupts are recognised between instructions): the value set last
     /// before the call decides, and a level raised and withdrawn again between two calls is never seen.
+    #[inline]
     pub fn set_ipl(&mut self, level: u8) {
         self.ipl = level & 7;
     }
 
+    /// FC2-FC0 of a data access: 5 in supervisor mode, 1 in user mode (S is SR bit 13).
+    #[inline(always)]
     pub(crate) fn data_fc(&self) -> FunctionCode {
-        if self.supervisor() {
-            FunctionCode::SUPERVISOR_DATA
-        } else {
-            FunctionCode::USER_DATA
-        }
+        FunctionCode(((self.sr >> 11) & 4) as u8 | 1)
     }
 
+    /// FC2-FC0 of a program access: 6 in supervisor mode, 2 in user mode.
+    #[inline(always)]
     pub(crate) fn program_fc(&self) -> FunctionCode {
-        if self.supervisor() {
-            FunctionCode::SUPERVISOR_PROGRAM
-        } else {
-            FunctionCode::USER_PROGRAM
-        }
+        FunctionCode(((self.sr >> 11) & 4) as u8 | 2)
     }
 
     /// `n` internal clocks with no bus cycle.
+    #[inline(always)]
     pub(crate) fn idle(&mut self, n: u32) {
         let n = self.timing.idle(n);
         self.clocks += n;
         self.unsynced += n;
     }
 
+    #[inline(always)]
     pub(crate) fn flush_sync<B: Bus>(&mut self, bus: &mut B) {
         if self.unsynced != 0 {
             bus.sync(self.unsynced);
@@ -215,7 +235,15 @@ impl<T: Timing> Cpu<T> {
         }
     }
 
+    /// Raises `kind`: the instruction ends and `step` processes it.
+    #[inline(always)]
+    pub(crate) fn fail(&mut self, kind: FaultKind) -> Fault {
+        self.fault = kind;
+        Fault
+    }
+
     /// One read cycle (4 clocks). A word at an odd address is an address error, raised before the cycle.
+    #[inline(always)]
     pub(crate) fn bus_read<B: Bus>(
         &mut self,
         bus: &mut B,
@@ -225,25 +253,28 @@ impl<T: Timing> Cpu<T> {
         instruction: bool,
     ) -> Result<u32, Fault> {
         if size == Size::Word && addr & 1 != 0 {
-            return Err(Fault::Address {
+            return Err(self.fail(FaultKind::Address {
                 addr,
                 write: false,
                 fc,
                 instruction,
-            });
+            }));
         }
         self.flush_sync(bus);
         self.clocks += self.timing.read(size, instruction);
-        bus.read(addr & ADDR_MASK, size, fc)
-            .map_err(|_| Fault::Bus {
+        match bus.read(addr & ADDR_MASK, size, fc) {
+            Ok(v) => Ok(v),
+            Err(_) => Err(self.fail(FaultKind::Bus {
                 addr,
                 write: false,
                 fc,
                 instruction,
-            })
+            })),
+        }
     }
 
     /// One write cycle (4 clocks).
+    #[inline(always)]
     pub(crate) fn bus_write<B: Bus>(
         &mut self,
         bus: &mut B,
@@ -253,22 +284,31 @@ impl<T: Timing> Cpu<T> {
         fc: FunctionCode,
     ) -> Result<(), Fault> {
         if size == Size::Word && addr & 1 != 0 {
-            return Err(Fault::Address {
+            return Err(self.fail(FaultKind::Address {
                 addr,
                 write: true,
                 fc,
                 instruction: false,
-            });
+            }));
         }
         self.flush_sync(bus);
         self.clocks += self.timing.write(size);
-        bus.write(addr & ADDR_MASK, size, value, fc)
-            .map_err(|_| Fault::Bus {
+        match bus.write(addr & ADDR_MASK, size, value, fc) {
+            Ok(()) => Ok(()),
+            Err(_) => Err(self.fail(FaultKind::Bus {
                 addr,
                 write: true,
                 fc,
                 instruction: false,
-            })
+            })),
+        }
+    }
+
+    /// A word of the program at `addr` (a prefetch).
+    #[inline(always)]
+    pub(crate) fn fetch<B: Bus>(&mut self, bus: &mut B, addr: u32) -> Result<u16, Fault> {
+        let fc = self.program_fc();
+        Ok(self.bus_read(bus, addr, Size::Word, fc, true)? as u16)
     }
 
     /// The reset exception (UM 6.3.1): S set, T cleared, mask 7; the SSP from vector long 0 and the PC from long 1,
@@ -301,8 +341,53 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Executes one instruction (or, when stopped or halted, lets 4 clocks pass). Returns the clocks it took.
+    #[inline]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        if self.run == RunState::Running && self.ipl == 0 && self.sr & SR_T == 0 {
+            // No interrupt is requested (`interrupt_due` at level 0 only forgets a level 7) and no trace follows. The
+            // handler sets the clocks to 0.
+            self.nmi_seen = false;
+            self.instruction(bus);
+        } else {
+            self.clocks = 0;
+            self.step_otherwise(bus);
+            self.flush_sync(bus);
+        }
+        self.clocks
+    }
+
+    /// What every handler does first: no clocks yet in this `step`, and none waiting for `Bus::sync` (always so between
+    /// instructions: each `step` and `reset` ends with `flush_sync`). Written here, both are known to the handler
+    /// when it is compiled: it adds its clocks up as one number and calls `Bus::sync` only where an interval precedes.
+    #[inline(always)]
+    pub(crate) fn begin(&mut self) {
         self.clocks = 0;
+        self.unsynced = 0;
+    }
+
+    /// No internal clocks wait for `Bus::sync`.
+    #[inline(always)]
+    pub(crate) fn synced(&self) -> bool {
+        self.unsynced == 0
+    }
+
+    /// The instruction at the head of the queue, with its group 0 exception if it raises one, then `flush_sync`.
+    #[inline(always)]
+    fn instruction<B: Bus>(&mut self, bus: &mut B) {
+        let opcode = self.prefetch[0];
+        self.ir = opcode;
+        let end = dispatch::execute(self, bus, opcode);
+        if end != End::Done {
+            if end == End::Fault {
+                self.group0(bus, Fault);
+            }
+            self.flush_sync(bus);
+        }
+    }
+
+    /// `step` when the CPU is stopped or halted, an interrupt is requested or the instruction is traced.
+    #[inline(never)]
+    fn step_otherwise<B: Bus>(&mut self, bus: &mut B) {
         match self.run {
             RunState::Halted => self.idle(4),
             RunState::Stopped => match self.interrupt_due() {
@@ -312,59 +397,66 @@ impl<T: Timing> Cpu<T> {
             RunState::Running => match self.interrupt_due() {
                 Some(level) => self.interrupt(bus, level),
                 None => {
-                    let tracing = self.sr & SR_T != 0;
-                    self.ir = self.prefetch[0];
-                    self.instruction_pc = self.pc;
-                    self.in_instruction = true;
-                    match self.execute(bus, self.ir) {
-                        Ok(()) if tracing => {
-                            self.run = RunState::Running;
-                            self.trace(bus);
+                    if self.sr & SR_T != 0 {
+                        let opcode = self.prefetch[0];
+                        self.ir = opcode;
+                        match dispatch::execute(self, bus, opcode) {
+                            End::Fault => self.group0(bus, Fault),
+                            End::Done | End::Unsynced => {
+                                self.run = RunState::Running;
+                                self.trace(bus);
+                            }
                         }
-                        Ok(()) => {}
-                        Err(fault) => self.group0(bus, fault),
+                    } else {
+                        self.instruction(bus);
                     }
                 }
             },
         }
-        self.flush_sync(bus);
-        self.clocks
     }
 
-    fn execute<B: Bus>(&mut self, bus: &mut B, opcode: u16) -> Result<(), Fault> {
-        match decode(opcode) {
+    /// Executes `opcode`, whose operation is `op`; `class` is the class (`opcodes::class`) its handler is built for.
+    #[inline(always)]
+    pub(crate) fn execute<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        opcode: u16,
+        op: Op,
+        class: u8,
+    ) -> Result<(), Fault> {
+        match op {
             Op::Nop => self.prefetch_next(bus),
-            Op::Move(sz) => self.op_move(bus, opcode, sz),
-            Op::Movea(sz) => self.op_movea(bus, opcode, sz),
+            Op::Move(sz) => self.op_move(bus, opcode, sz, class),
+            Op::Movea(sz) => self.op_movea(bus, opcode, sz, class),
             Op::Moveq => self.op_moveq(bus, opcode),
-            Op::Lea => self.op_lea(bus, opcode),
+            Op::Lea => self.op_lea(bus, opcode, class),
             Op::Pea => self.op_pea(bus, opcode),
-            Op::Clr(sz) => self.op_clr(bus, opcode, sz),
-            Op::Tst(sz) => self.op_tst(bus, opcode, sz),
+            Op::Clr(sz) => self.op_clr(bus, opcode, sz, class),
+            Op::Tst(sz) => self.op_tst(bus, opcode, sz, class),
             Op::Exg => self.op_exg(bus, opcode),
             Op::Swap => self.op_swap(bus, opcode),
             Op::Ext(sz) => self.op_ext(bus, opcode, sz),
-            Op::Arith(alu, sz) => self.op_arith(bus, opcode, alu, sz),
-            Op::ArithMem(alu, sz) => self.op_arith_mem(bus, opcode, alu, sz),
-            Op::ArithA(alu, sz) => self.op_arith_a(bus, opcode, alu, sz),
+            Op::Arith(alu, sz) => self.op_arith(bus, opcode, alu, sz, class),
+            Op::ArithMem(alu, sz) => self.op_arith_mem(bus, opcode, alu, sz, class),
+            Op::ArithA(alu, sz) => self.op_arith_a(bus, opcode, alu, sz, class),
             Op::ArithX(alu, sz) => self.op_arith_x(bus, opcode, alu, sz),
-            Op::ArithI(alu, sz) => self.op_arith_i(bus, opcode, alu, sz),
-            Op::ArithQ(alu, sz) => self.op_arith_q(bus, opcode, alu, sz),
-            Op::Cmp(sz) => self.op_cmp(bus, opcode, sz),
-            Op::Cmpa(sz) => self.op_cmpa(bus, opcode, sz),
+            Op::ArithI(alu, sz) => self.op_arith_i(bus, opcode, alu, sz, class),
+            Op::ArithQ(alu, sz) => self.op_arith_q(bus, opcode, alu, sz, class),
+            Op::Cmp(sz) => self.op_cmp(bus, opcode, sz, class),
+            Op::Cmpa(sz) => self.op_cmpa(bus, opcode, sz, class),
             Op::Cmpm(sz) => self.op_cmpm(bus, opcode, sz),
-            Op::Cmpi(sz) => self.op_cmpi(bus, opcode, sz),
-            Op::Neg(sz) => self.op_neg(bus, opcode, sz, false),
-            Op::Negx(sz) => self.op_neg(bus, opcode, sz, true),
-            Op::Logic(logic, sz) => self.op_logic(bus, opcode, logic, sz),
-            Op::LogicMem(logic, sz) => self.op_logic_mem(bus, opcode, logic, sz),
-            Op::LogicI(logic, sz) => self.op_logic_i(bus, opcode, logic, sz),
-            Op::Not(sz) => self.op_not(bus, opcode, sz),
+            Op::Cmpi(sz) => self.op_cmpi(bus, opcode, sz, class),
+            Op::Neg(sz) => self.op_neg(bus, opcode, sz, false, class),
+            Op::Negx(sz) => self.op_neg(bus, opcode, sz, true, class),
+            Op::Logic(logic, sz) => self.op_logic(bus, opcode, logic, sz, class),
+            Op::LogicMem(logic, sz) => self.op_logic_mem(bus, opcode, logic, sz, class),
+            Op::LogicI(logic, sz) => self.op_logic_i(bus, opcode, logic, sz, class),
+            Op::Not(sz) => self.op_not(bus, opcode, sz, class),
             Op::Shift(kind, sz) => self.op_shift(bus, opcode, kind, sz),
             Op::ShiftMem(kind) => self.op_shift_mem(bus, opcode, kind),
-            Op::Bcc => self.op_bcc(bus, opcode),
-            Op::Dbcc => self.op_dbcc(bus, opcode),
-            Op::Scc => self.op_scc(bus, opcode),
+            Op::Bcc => self.op_bcc(bus, opcode, class),
+            Op::Dbcc => self.op_dbcc(bus, opcode, class),
+            Op::Scc => self.op_scc(bus, opcode, class),
             Op::Jmp => self.op_jmp(bus, opcode),
             Op::Jsr => self.op_jsr(bus, opcode),
             Op::Rts => self.op_rts(bus),
@@ -380,10 +472,10 @@ impl<T: Timing> Cpu<T> {
             Op::MovemToMem(sz) => self.op_movem_to_mem(bus, opcode, sz),
             Op::MovemToReg(sz) => self.op_movem_to_reg(bus, opcode, sz),
             Op::Movep => self.op_movep(bus, opcode),
-            Op::Bit(is_static) => self.op_bit(bus, opcode, is_static),
+            Op::Bit(is_static) => self.op_bit(bus, opcode, is_static, class),
             Op::Tas => self.op_tas(bus, opcode),
-            Op::Mul(signed) => self.op_mul(bus, opcode, signed),
-            Op::Div(signed) => self.op_div(bus, opcode, signed),
+            Op::Mul(signed) => self.op_mul(bus, opcode, signed, class),
+            Op::Div(signed) => self.op_div(bus, opcode, signed, class),
             Op::Bcd(add) => self.op_bcd(bus, opcode, add),
             Op::Nbcd => self.op_nbcd(bus, opcode),
             Op::Chk => self.op_chk(bus, opcode),
@@ -402,27 +494,28 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// The fetch that ends an instruction: the queue moves up one word and the word after it is read.
+    #[inline(always)]
     pub(crate) fn prefetch_next<B: Bus>(&mut self, bus: &mut B) -> Result<(), Fault> {
-        self.pc = self.pc.wrapping_add(2);
+        let pc = self.pc.wrapping_add(2);
+        self.pc = pc;
         self.prefetch[0] = self.prefetch[1];
-        let fc = self.program_fc();
-        self.prefetch[1] =
-            self.bus_read(bus, self.pc.wrapping_add(2), Size::Word, fc, true)? as u16;
+        self.prefetch[1] = self.fetch(bus, pc.wrapping_add(2))?;
         Ok(())
     }
 
     /// Takes the extension word at the head of the queue and refills it.
+    #[inline(always)]
     pub(crate) fn extension<B: Bus>(&mut self, bus: &mut B) -> Result<u16, Fault> {
         let word = self.prefetch[1];
-        self.pc = self.pc.wrapping_add(2);
-        let fc = self.program_fc();
-        self.prefetch[1] =
-            self.bus_read(bus, self.pc.wrapping_add(2), Size::Word, fc, true)? as u16;
+        let pc = self.pc.wrapping_add(2);
+        self.pc = pc;
+        self.prefetch[1] = self.fetch(bus, pc.wrapping_add(2))?;
         Ok(word)
     }
 
     /// The fetch that ends an instruction, then `n` internal clocks: an operation on registers reads the next word
     /// first and finishes its arithmetic after it (SingleStepTests).
+    #[inline(always)]
     pub(crate) fn prefetch_then_idle<B: Bus>(&mut self, bus: &mut B, n: u32) -> Result<(), Fault> {
         self.prefetch_next(bus)?;
         self.idle(n);
@@ -430,26 +523,26 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Like `extension`, with `internal` clocks between taking the word and reading the next one.
+    #[inline(always)]
     pub(crate) fn extension_after<B: Bus>(
         &mut self,
         bus: &mut B,
         internal: u32,
     ) -> Result<u16, Fault> {
         let word = self.prefetch[1];
-        self.pc = self.pc.wrapping_add(2);
+        let pc = self.pc.wrapping_add(2);
+        self.pc = pc;
         self.idle(internal);
-        let fc = self.program_fc();
-        self.prefetch[1] =
-            self.bus_read(bus, self.pc.wrapping_add(2), Size::Word, fc, true)? as u16;
+        self.prefetch[1] = self.fetch(bus, pc.wrapping_add(2))?;
         Ok(word)
     }
 
     /// Reloads both prefetch words from `pc` (after a jump or an exception).
+    #[inline(always)]
     pub(crate) fn fill_prefetch<B: Bus>(&mut self, bus: &mut B) -> Result<(), Fault> {
-        let fc = self.program_fc();
-        self.prefetch[0] = self.bus_read(bus, self.pc, Size::Word, fc, true)? as u16;
-        self.prefetch[1] =
-            self.bus_read(bus, self.pc.wrapping_add(2), Size::Word, fc, true)? as u16;
+        let pc = self.pc;
+        self.prefetch[0] = self.fetch(bus, pc)?;
+        self.prefetch[1] = self.fetch(bus, pc.wrapping_add(2))?;
         Ok(())
     }
 }

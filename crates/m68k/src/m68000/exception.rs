@@ -7,7 +7,7 @@
 
 use crate::bus::{Bus, FunctionCode, IackResponse};
 use crate::m68000::Timing;
-use crate::m68000::cpu::{Cpu, Fault, RunState, SR_MASK, SR_S, SR_T};
+use crate::m68000::cpu::{Cpu, Fault, FaultKind, RunState, SR_MASK, SR_S, SR_T};
 use crate::m68000::opcodes::Sz;
 
 pub(crate) const VECTOR_BUS_ERROR: u8 = 2;
@@ -45,16 +45,16 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Halts the CPU (UM 6.3.9.1), remembering the fault.
-    pub(crate) fn halt(&mut self, fault: Fault) {
+    pub(crate) fn halt(&mut self, _fault: Fault) {
         self.run = RunState::Halted;
-        self.halt_fault = match fault {
-            Fault::Bus {
+        self.halt_fault = match self.fault {
+            FaultKind::Bus {
                 addr, write, fc, ..
             }
-            | Fault::Address {
+            | FaultKind::Address {
                 addr, write, fc, ..
             } => Some(FaultInfo { addr, write, fc }),
-            Fault::Exception(_) => None,
+            FaultKind::Exception(_) => None,
         };
     }
 
@@ -116,10 +116,13 @@ impl<T: Timing> Cpu<T> {
     /// Raises a group 1 or 2 exception from an instruction, stacking `pc`: illegal, line A/F and privilege
     /// violations stack the address of the instruction (UM 6.3.6, 6.3.7), the traps the next one (UM 6.3.5).
     /// `idle`: internal clocks before the stacking.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn raise(&mut self, vector: u8, pc: u32, idle: u32) -> Fault {
         self.exception_pc = pc;
         self.exception_idle = idle;
-        Fault::Exception(vector)
+        self.fault = FaultKind::Exception(vector);
+        Fault
     }
 
     /// Processes the exception `raise` prepared.
@@ -134,35 +137,33 @@ impl<T: Timing> Cpu<T> {
 
     /// A bus or address error (UM 6.3.9.1, 6.3.10): the 7-word frame of Figure 6-7. A second group 0 fault while
     /// processing one halts the CPU.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn group0<B: Bus>(&mut self, bus: &mut B, fault: Fault) {
         if self.in_group0 {
             self.halt(fault);
             return;
         }
-        let (vector, addr, write, fc, fetch) = match fault {
-            Fault::Bus {
+        let (vector, addr, write, fc, fetch) = match self.fault {
+            FaultKind::Bus {
                 addr,
                 write,
                 fc,
                 instruction,
             } => (VECTOR_BUS_ERROR, addr, write, fc, instruction),
-            Fault::Address {
+            FaultKind::Address {
                 addr,
                 write,
                 fc,
                 instruction,
             } => (VECTOR_ADDRESS_ERROR, addr, write, fc, instruction),
-            Fault::Exception(v) => return self.instruction_exception(bus, v),
+            FaultKind::Exception(v) => return self.instruction_exception(bus, v),
         };
         self.in_group0 = true;
         let sr = self.enter_exception();
         let info = (self.ir & 0xFFE0)
             | if write { 0 } else { 0x10 }
-            | if fetch || !self.in_instruction {
-                0x08
-            } else {
-                0
-            }
+            | if fetch || self.in_exception { 0x08 } else { 0 }
             | fc.0 as u16;
         // SingleStepTests: the PC register as it stands (the last word the instruction consumed; for a fetch at
         // a jump target, the target - 4), 4 internal clocks, then PC low, SR, PC high, IR, access address low,
@@ -194,14 +195,17 @@ impl<T: Timing> Cpu<T> {
     }
 
     /// Trace (UM 6.3.8): after an instruction that started with T set and completed.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn trace<B: Bus>(&mut self, bus: &mut B) {
         let sr = self.enter_exception();
-        self.in_instruction = false;
+        self.in_exception = true;
         self.idle(4);
         let pc = self.pc;
         if let Err(fault) = self.short_frame(bus, VECTOR_TRACE, pc, sr) {
             self.group0(bus, fault);
         }
+        self.in_exception = false;
     }
 
     /// Whether an interrupt is to be taken now: the requested level is above the mask, or a new level 7.
@@ -224,11 +228,13 @@ impl<T: Timing> Cpu<T> {
 
     /// Interrupt exception processing (UM 6.3.2): the stacked PC is the next instruction; the mask becomes the
     /// level; the vector comes from the acknowledge cycle. UM Table 8-14: 44 clocks with a 4-clock acknowledge.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn interrupt<B: Bus>(&mut self, bus: &mut B, level: u8) {
         let sr = self.enter_exception();
         self.set_sr((self.sr() & !SR_MASK) | ((level as u16) << 8));
         self.run = RunState::Running;
-        self.in_instruction = false;
+        self.in_exception = true;
         self.idle(6);
         self.flush_sync(bus);
         self.idle(4);
@@ -242,6 +248,7 @@ impl<T: Timing> Cpu<T> {
         if let Err(fault) = self.short_frame(bus, vector, pc, sr) {
             self.group0(bus, fault);
         }
+        self.in_exception = false;
     }
 
     /// STOP #imm (privileged): SR = imm, then wait for an interrupt (or a trace) (PRM 4: STOP).

@@ -12,11 +12,13 @@ use crate::m68000::ops::move_::src_field;
 pub(crate) const VECTOR_PRIVILEGE: u8 = 8;
 
 impl<T: Timing> Cpu<T> {
+    /// A privilege violation in user mode, stacking the instruction's address. Every privileged instruction asks first,
+    /// before it consumes any word, so that address is still the PC (rc-m68k 0.4.2 kept it apart at every instruction).
     pub(crate) fn require_supervisor(&mut self) -> Result<(), Fault> {
         if self.sr() & SR_S != 0 {
             Ok(())
         } else {
-            Err(self.raise(VECTOR_PRIVILEGE, self.instruction_pc, 4))
+            Err(self.raise(VECTOR_PRIVILEGE, self.pc, 4))
         }
     }
 

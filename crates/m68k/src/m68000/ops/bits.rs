@@ -4,17 +4,20 @@
 use crate::bus::Bus;
 use crate::m68000::Timing;
 use crate::m68000::cpu::{Cpu, Fault};
-use crate::m68000::ea::Loc;
+use crate::m68000::ea::{Loc, is_dn};
 use crate::m68000::opcodes::Sz;
 use crate::m68000::ops::move_::src_field;
 
 impl<T: Timing> Cpu<T> {
     /// `kind` is bits 7-6: 0 BTST, 1 BCHG, 2 BCLR, 3 BSET.
+    /// `class` is the class the handler is built for (`opcodes::class`).
+    #[inline(always)]
     pub(crate) fn op_bit<B: Bus>(
         &mut self,
         bus: &mut B,
         op: u16,
         is_static: bool,
+        class: u8,
     ) -> Result<(), Fault> {
         let kind = (op >> 6) & 3;
         let bit = if is_static {
@@ -22,10 +25,10 @@ impl<T: Timing> Cpu<T> {
         } else {
             self.d[((op >> 9) & 7) as usize]
         };
-        let (m, r) = src_field(op);
-        let sz = if m == 0 { Sz::L } else { Sz::B };
-        let dst = self.ea(bus, m, r, sz, false)?;
-        let bit = if m == 0 { bit & 31 } else { bit & 7 };
+        let register = is_dn(op, class);
+        let sz = if register { Sz::L } else { Sz::B };
+        let dst = self.ea_class(bus, op, sz, class)?;
+        let bit = if register { bit & 31 } else { bit & 7 };
         let v = self.read_loc(bus, dst, sz)?;
         let was_set = v & (1 << bit) != 0;
         let z = if was_set { 0 } else { 0x04 };

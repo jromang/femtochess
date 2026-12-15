@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Map, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
@@ -425,9 +425,6 @@ impl Acia {
 #[derive(Clone)]
 struct Io {
     forte: bool,
-    ram: [u8; 0x2000],
-    /// MAME's region: the low ROM, then the two banks.
-    rom: Arc<[u8; 0x20000]>,
     /// The bank at `$8000`: the region's offset, `0x8000` or `0x10000`.
     bank: usize,
     /// The 74145's selected line: 0 to 7, or more for none.
@@ -445,7 +442,6 @@ struct Io {
     /// The square pressed now (Super Forte).
     pressed: Press,
     lamps: Lamps,
-    irq: bool,
     now: u64,
 }
 
@@ -511,24 +507,30 @@ impl Io {
     }
 
     #[inline]
-    fn rom(&self, address: u16) -> u8 {
+    fn rom(&self, rom: &[u8], address: u16) -> u8 {
         let a = usize::from(address);
         if address < 0x8000 {
-            self.rom[a & 0x7fff]
+            rom[a & 0x7fff]
         } else {
-            self.rom[(self.bank | (a & 0x7fff)) & 0x1ffff]
+            rom[(self.bank | (a & 0x7fff)) & 0x1ffff]
         }
+    }
+
+    /// The bank at `$8000` in the page table: the region's offset `bank`.
+    fn map_bank(map: &mut Map, bank: usize) {
+        map.rom(0x8000, 0xffff, |a| {
+            (bank | usize::from(a & 0x7fff)) & 0x1ffff
+        });
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if address >= 0x2000 {
-            return self.rom(address);
+            return self.rom(mem.rom, address);
         }
         if address < 0x1ff0 {
-            return self.ram[usize::from(address) & 0x1fff];
+            return mem.ram[usize::from(address) & 0x1fff];
         }
         match address {
             0x1ff0 => self.board(),
@@ -538,10 +540,10 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        let bank = self.bank;
         match address {
-            0x0000..=0x1fef => self.ram[usize::from(address) & 0x1fff] = value,
+            0x0000..=0x1fef => mem.ram[usize::from(address) & 0x1fff] = value,
             0x1ff4 if !self.forte => {
                 self.leds = value;
                 self.lamps.drive(self.now, self.select(), value);
@@ -556,13 +558,9 @@ impl Bus for Io {
             0x1ffc..=0x1fff => self.acia.write(address, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
+        if self.bank != bank {
+            Io::map_bank(mem.map, self.bank);
+        }
     }
 }
 
@@ -571,8 +569,8 @@ impl Board for Io {
         self.now = now;
     }
 
-    fn set_interrupt(&mut self, on: bool) {
-        self.irq = on;
+    fn set_interrupt(&mut self, pins: &mut Pins, on: bool) {
+        pins.set_irq(on);
     }
 
     fn next_event(&self) -> u64 {
@@ -606,11 +604,15 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(model.image(set), 0x2000);
+        // All ones at power-on (MAME's NVRAM default).
+        mem.ram.fill(0xff);
+        // The RAM's last page shares its page with the I/O.
+        mem.map.ram(0x0000, 0x1eff, usize::from);
+        mem.map.rom(0x2000, 0x7fff, |a| usize::from(a & 0x7fff));
+        Io::map_bank(&mut mem.map, 0x8000);
         let io = Io {
             forte: model.forte(),
-            // All ones at power-on (MAME's NVRAM default).
-            ram: [0xff; 0x2000],
-            rom: model.image(set),
             bank: 0x8000,
             line: 0,
             leds: 0,
@@ -625,13 +627,12 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: Press::default(),
             lamps: Lamps::default(),
-            irq: false,
             now: 0,
         };
         let clock = model.clock();
         Machine {
             model,
-            core: Core::new(io, clock, Ticker::new(clock, 256, model.pulse())),
+            core: Core::new(mem, io, clock, Ticker::new(clock, 256, model.pulse())),
             looked: 0,
         }
     }
@@ -729,7 +730,7 @@ impl Machine {
     /// Ronco's interface reads a promotion; only those four pieces are told.
     pub fn program_piece(&mut self, square: Square) -> Option<Role> {
         let address = 0x0300 + 16 * (7 - usize::from(square.rank())) + usize::from(square.file());
-        match self.core.board().ram[address & 0x1fff] & 7 {
+        match self.core.mem().ram[address & 0x1fff] & 7 {
             5 => Some(Role::Queen),
             3 => Some(Role::Rook),
             4 => Some(Role::Bishop),

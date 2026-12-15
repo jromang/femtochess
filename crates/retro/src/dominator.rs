@@ -19,7 +19,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
@@ -161,16 +161,12 @@ impl Key {
 struct Io {
     galaxy: bool,
     magnets: bool,
-    ram: [u8; 0x2000],
-    /// The ROM, at `$8000`.
-    rom: Arc<[u8; 0x8000]>,
     keys: [u8; 2],
     /// The pieces the magnets see (Commander).
     occupied: Bitboard,
     /// The square pressed now (Dominator, Galaxy).
     pressed: Press,
     lamps: Lamps,
-    nmi: bool,
     now: u64,
 }
 
@@ -188,14 +184,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if address >= 0x8000 {
-            return self.rom[usize::from(address) & 0x7fff];
+            return mem.rom[usize::from(address) & 0x7fff];
         }
         if address < 0x2000 {
-            return self.ram[usize::from(address) & 0x1fff];
+            return mem.ram[usize::from(address) & 0x1fff];
         }
         if address & 0xfff0 == 0x4000 {
             return self.input(address & 0x0f);
@@ -203,10 +198,9 @@ impl Bus for Io {
         0
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if address < 0x2000 {
-            self.ram[usize::from(address) & 0x1fff] = value;
+            mem.ram[usize::from(address) & 0x1fff] = value;
             return;
         }
         // Writes from $4000 light a row of LEDs (on the Galaxy, $4008 and up drive the LCD);
@@ -220,20 +214,13 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        self.nmi
-    }
-}
-
 impl Board for Io {
     fn set_now(&mut self, now: u64) {
         self.now = now;
     }
 
-    fn set_interrupt(&mut self, on: bool) {
-        self.nmi = on;
+    fn set_interrupt(&mut self, pins: &mut Pins, on: bool) {
+        pins.set_nmi(on);
     }
 
     fn next_event(&self) -> u64 {
@@ -268,11 +255,12 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROM (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(model.image(set), 0x2000);
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
         let io = Io {
             galaxy: model.galaxy(),
             magnets: model.magnets(),
-            ram: [0; 0x2000],
-            rom: model.image(set),
             keys: [0; 2],
             occupied: Bitboard::from_rank(Rank::First)
                 | Bitboard::from_rank(Rank::Second)
@@ -280,13 +268,12 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: Press::default(),
             lamps: Lamps::default(),
-            nmi: false,
             now: 0,
         };
         // The NMI from a 4020's output: a pulse every 8192 cycles.
         Machine {
             model,
-            core: Core::new(io, CLOCK, Ticker::new(0x2000, 1, 1)),
+            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
             looked: 0,
             last: None,
         }

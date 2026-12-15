@@ -9,8 +9,8 @@
 
 use std::sync::Arc;
 
-use crate::cpu::m65::{Cpu, R65c02, State};
-use crate::m6502::Pins;
+use crate::bus65::{self, Io65, Memory};
+use crate::cpu::m65::{Cpu, R65c02};
 use shakmaty::Square;
 
 use crate::follow::Halt;
@@ -19,20 +19,6 @@ use crate::follow::Halt;
 pub(crate) const SLICE: u64 = 128;
 /// Slices between two looks at the stop flag (at 4 MHz, about 30 a second).
 const STOP_EVERY: u32 = 1024;
-
-/// The board around the CPU, as the run loop drives it.
-pub(crate) trait Board: Pins + Clone {
-    /// The cycle count the next slice starts at.
-    fn set_now(&mut self, now: u64);
-    /// The periodic interrupt's line, high or low.
-    fn set_interrupt(&mut self, on: bool);
-    /// When the board next changes by itself (a pressed square let go); `u64::MAX` if never.
-    fn next_event(&self) -> u64 {
-        u64::MAX
-    }
-    /// The change due at `now`.
-    fn service(&mut self, _now: u64) {}
-}
 
 /// A periodic interrupt: every `cycles / per` cycles (`clock / hz` for `hz` times a second), the
 /// fraction of a cycle carried from one period to the next; the line held `pulse` cycles each
@@ -95,23 +81,41 @@ impl Ticker {
     }
 }
 
-/// The CPU (a Rockwell R65C02, or a CMOS part running the same code) and its board, its time
-/// counted in its own cycles.
+/// The board around the CPU on the shared bus, as the run loop drives it.
+pub(crate) trait Board: Io65 + Clone {
+    /// The cycle count the next slice starts at.
+    fn set_now(&mut self, now: u64);
+    /// The periodic interrupt's line, high or low: the IRQ or the NMI in `pins`.
+    fn set_interrupt(&mut self, pins: &mut bus65::Pins, on: bool);
+    /// When the board next changes by itself (a pressed square let go); `u64::MAX` if never.
+    fn next_event(&self) -> u64 {
+        u64::MAX
+    }
+    /// The change due at `now`.
+    fn service(&mut self, _now: u64) {}
+}
+
+/// The CPU (a Rockwell R65C02, or a CMOS part running the same code), its memory and its
+/// board, on the shared bus, its time counted in its own cycles.
 #[derive(Clone)]
 pub(crate) struct Core<B: Board> {
-    pub(crate) cpu: Cpu<R65c02>,
+    cpu: Cpu<R65c02>,
+    mem: Memory,
     board: B,
     ticker: Ticker,
     pub(crate) clock: u64,
 }
 
 impl<B: Board> Core<B> {
-    /// The CPU reset, on `board`, clocked at `clock` Hz, its interrupt from `ticker`.
-    pub(crate) fn new(mut board: B, clock: u64, ticker: Ticker) -> Core<B> {
+    /// The CPU reset, on `mem` and `board`, clocked at `clock` Hz, its interrupt from `ticker`.
+    /// A CPU that waits (WAI) idles to the end of the slice.
+    pub(crate) fn new(mut mem: Memory, mut board: B, clock: u64, ticker: Ticker) -> Core<B> {
         let mut cpu = Cpu::new();
-        cpu.reset(&mut board);
+        mem.pins.idle_on_wait = true;
+        cpu.reset(&mut mem.bus(&mut board));
         Core {
             cpu,
+            mem,
             board,
             ticker,
             clock,
@@ -120,6 +124,11 @@ impl<B: Board> Core<B> {
 
     pub(crate) fn board(&mut self) -> &mut B {
         &mut self.board
+    }
+
+    /// The memories.
+    pub(crate) fn mem(&mut self) -> &mut Memory {
+        &mut self.mem
     }
 
     pub(crate) fn cycles(&self) -> u64 {
@@ -151,7 +160,7 @@ impl<B: Board> Core<B> {
                 return Ok(());
             }
             if let Some(level) = self.ticker.update(now) {
-                self.board.set_interrupt(level);
+                self.board.set_interrupt(&mut self.mem.pins, level);
             }
             let event = self.board.next_event();
             if now >= event {
@@ -162,18 +171,11 @@ impl<B: Board> Core<B> {
                 .min(self.ticker.deadline())
                 .min(self.board.next_event().max(now + 1));
             self.board.set_now(now);
-            // The lines change only here, between two slices.
-            self.cpu.set_irq(self.board.irq());
-            self.cpu.set_nmi(self.board.nmi());
-            while self.cpu.cycles() < deadline {
-                self.cpu.step(&mut self.board);
-                if self.cpu.state() != State::Running {
-                    // WAI waits for the next interrupt; anything else is a CPU gone astray.
-                    if self.cpu.state() != State::Waiting {
-                        return Err(Halt::Crashed);
-                    }
-                    self.cpu.idle(deadline - self.cpu.cycles());
-                }
+            // The lines change only here, between two slices. WAI waits for the next interrupt;
+            // anything else is a CPU gone astray.
+            self.mem.pins.deadline = deadline;
+            if !bus65::run(&mut self.cpu, &mut self.mem.bus(&mut self.board)) {
+                return Err(Halt::Crashed);
             }
             slices = slices.wrapping_add(1);
             if slices.is_multiple_of(STOP_EVERY) && stop() {

@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
@@ -172,8 +172,6 @@ impl Hlcd0538 {
 #[derive(Clone)]
 struct Io {
     forte: bool,
-    ram: [u8; 0x1000],
-    rom: Arc<[u8; 0x10000]>,
     rom_start: u16,
     ports: (u16, u16),
     /// Ranks and key lines selected; the LEDs' columns.
@@ -187,7 +185,6 @@ struct Io {
     pressed: Press,
     lcd: Hlcd0538,
     lamps: Lamps,
-    irq: bool,
     now: u64,
 }
 
@@ -231,14 +228,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if address >= self.rom_start {
-            return self.rom[usize::from(address)];
+            return mem.rom[usize::from(address)];
         }
         if address < 0x1000 {
-            return self.ram[usize::from(address) & 0xfff];
+            return mem.ram[usize::from(address) & 0xfff];
         }
         if address == self.ports.0 {
             self.panel()
@@ -249,10 +245,9 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if address < 0x1000 {
-            self.ram[usize::from(address) & 0xfff] = value;
+            mem.ram[usize::from(address) & 0xfff] = value;
         } else if address == self.ports.0 {
             self.mux = value;
             self.lamps.drive(self.now, self.rows(), value);
@@ -267,20 +262,13 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
-    }
-}
-
 impl Board for Io {
     fn set_now(&mut self, now: u64) {
         self.now = now;
     }
 
-    fn set_interrupt(&mut self, on: bool) {
-        self.irq = on;
+    fn set_interrupt(&mut self, pins: &mut Pins, on: bool) {
+        pins.set_irq(on);
     }
 
     fn next_event(&self) -> u64 {
@@ -313,11 +301,13 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(model.image(set), 0x1000);
+        // MAME's NVRAM default: all ones on the Expert, zeros on the Forte.
+        mem.ram.fill(if model.forte() { 0 } else { 0xff });
+        mem.map.ram(0x0000, 0x0fff, usize::from);
+        mem.map.rom(model.rom_start(), 0xffff, usize::from);
         let io = Io {
             forte: model.forte(),
-            // MAME's NVRAM default: all ones on the Expert, zeros on the Forte.
-            ram: [if model.forte() { 0 } else { 0xff }; 0x1000],
-            rom: model.image(set),
             rom_start: model.rom_start(),
             ports: model.ports(),
             mux: 0,
@@ -330,12 +320,11 @@ impl Machine {
             pressed: Press::default(),
             lcd: Hlcd0538::default(),
             lamps: Lamps::default(),
-            irq: false,
             now: 0,
         };
         Machine {
             model,
-            core: Core::new(io, model.clock(), model.irq()),
+            core: Core::new(mem, io, model.clock(), model.irq()),
             looked: 0,
         }
     }
@@ -416,7 +405,7 @@ impl Machine {
 
     /// A byte of the program's RAM.
     pub fn ram(&mut self, address: u16) -> u8 {
-        self.core.board().ram[usize::from(address) & 0xfff]
+        self.core.mem().ram[usize::from(address) & 0xfff]
     }
 
     /// The piece the program has on `square`, in its board in RAM (`$0300`, 16 bytes a rank

@@ -26,11 +26,12 @@ use std::time::Duration;
 
 use shakmaty::{Chess, Move, Role, Square};
 
+use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
-use crate::run80::{Board80, Lit, Sampler, Timebase};
+use crate::run80::{Lit, Memories, Sampler, Timebase};
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,41 +231,36 @@ impl Panel {
 
 // ---- The "7" ----
 
-/// The "7"'s board: the ROM, the RAM, the NE591 latch and the keypad.
+/// The "7"'s board: the NE591 latch and the keypad.
 #[derive(Clone)]
 struct BccIo {
-    rom: Arc<[u8; 0x4000]>,
-    ram: [u8; 0x100],
     panel: Panel,
 }
 
-impl z80::Bus for BccIo {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        let address = address & 0x3fff;
-        if address < 0x1000 {
-            self.rom[usize::from(address)]
-        } else if address >= 0x3000 {
-            self.ram[usize::from(address & 0xff)]
-        } else {
-            0xff
+impl BccIo {
+    /// What serves each page, every 16 KB: the ROM at `$0000`, the RAM at `$3000` (256 bytes,
+    /// mirrored to `$3FFF`).
+    fn map() -> Map {
+        let mut map = Map::new().window(0x0000..0x1000, 0);
+        for base in (0..0x1_0000).step_by(0x4000) {
+            map = map.rom(base..base + 0x1000, 0, u32::MAX).ram(
+                base + 0x3000..base + 0x4000,
+                0,
+                0xff,
+            );
         }
+        map
     }
+}
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0x3fff >= 0x3000 {
-            self.ram[usize::from(address & 0xff)] = value;
-        }
-    }
-
-    fn input(&mut self, _port: u16) -> u8 {
+impl Io80 for BccIo {
+    fn input(&mut self, _pins: &mut Pins80, _port: u16) -> u8 {
         self.panel.rows()
     }
 
     /// The port's address bits 0 to 2 and data bit 7 write a bit of the NE591; data bits 0 to
     /// 3 select a digit and a keypad line, 4 and 5 light the CHECK and LOSE LEDs.
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         let bit = 1 << (port & 7);
         if value & 0x80 != 0 {
             self.panel.segments |= bit;
@@ -274,9 +270,7 @@ impl z80::Bus for BccIo {
         self.panel.digits = value & 0x0f;
         self.panel.mux = value & 0x0f;
     }
-}
 
-impl Board80 for BccIo {
     fn sample(&mut self) {
         self.panel.sample();
     }
@@ -287,9 +281,6 @@ impl Board80 for BccIo {
 /// The board of the "10" and of the voice models: the 8255's ports.
 #[derive(Clone)]
 struct PpiIo<const VOICE: bool> {
-    rom: Arc<[u8; 0x4000]>,
-    /// The "10"'s two RAMs (256 bytes each, the second at 256), or the voice models' 1 KB.
-    ram: [u8; 0x400],
     ppi: I8255,
     panel: Panel,
 }
@@ -321,52 +312,64 @@ impl<const VOICE: bool> PpiIo<VOICE> {
             self.port_c(self.ppi.pins(2));
         }
     }
+
+    /// What serves each page. The voice models: the ROM at `$0000`, the RAM at `$4000`
+    /// (mirrored to `$5FFF`). The "10" (A15 ignored): A12 low selects the ROM (mirrored every
+    /// 4 KB), A13 and A14 its two RAMs (256 bytes each, the second at 256 in the RAM, each
+    /// mirrored); where they answer together, the I/O reads them ANDed and writes both.
+    fn map() -> Map {
+        if VOICE {
+            return Map::new()
+                .window(0x0000..0x3000, 0)
+                .ram(0x4000..0x6000, 0, 0x3ff);
+        }
+        let mut map = Map::new().window(0x0000..0x1000, 0);
+        for base in [0, 0x8000] {
+            map = map
+                .rom(base..base + 0x1000, 0, 0xfff)
+                .ram_read(base + 0x3000..base + 0x4000, 0, 0xff)
+                .ram_read(base + 0x5000..base + 0x6000, 0x100, 0xff)
+                .ram_write(base + 0x2000..base + 0x4000, 0, 0xff)
+                .ram_write(base + 0x4000..base + 0x6000, 0x100, 0xff);
+        }
+        map
+    }
 }
 
-impl<const VOICE: bool> z80::Bus for PpiIo<VOICE> {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl<const VOICE: bool> Io80 for PpiIo<VOICE> {
+    fn read(&mut self, memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16) -> u8 {
         if VOICE {
-            match address {
-                0x0000..=0x2fff => self.rom[usize::from(address)],
-                0x4000..=0x5fff => self.ram[usize::from(address & 0x3ff)],
-                _ => 0xff,
-            }
-        } else {
-            // A12 low selects the ROM, A13 and A14 the two RAMs; together they conflict.
-            let mut data = 0xff;
-            if address & 0x1000 == 0 {
-                data &= self.rom[usize::from(address & 0x0fff)];
-            }
-            if address & 0x2000 != 0 {
-                data &= self.ram[usize::from(address & 0xff)];
-            }
-            if address & 0x4000 != 0 {
-                data &= self.ram[0x100 | usize::from(address & 0xff)];
-            }
-            data
+            return 0xff;
         }
+        // A12 low selects the ROM, A13 and A14 the two RAMs; together they conflict.
+        let mut data = 0xff;
+        if address & 0x1000 == 0 {
+            data &= memory.rom()[usize::from(address & 0x0fff)];
+        }
+        if address & 0x2000 != 0 {
+            data &= memory.ram[usize::from(address & 0xff)];
+        }
+        if address & 0x4000 != 0 {
+            data &= memory.ram[0x100 | usize::from(address & 0xff)];
+        }
+        data
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16, value: u8) {
         if VOICE {
-            if (0x4000..0x6000).contains(&address) {
-                self.ram[usize::from(address & 0x3ff)] = value;
-            }
-        } else {
-            if address & 0x2000 != 0 {
-                self.ram[usize::from(address & 0xff)] = value;
-            }
-            if address & 0x4000 != 0 {
-                self.ram[0x100 | usize::from(address & 0xff)] = value;
-            }
+            return;
+        }
+        if address & 0x2000 != 0 {
+            memory.ram[usize::from(address & 0xff)] = value;
+        }
+        if address & 0x4000 != 0 {
+            memory.ram[0x100 | usize::from(address & 0xff)] = value;
         }
     }
 
     /// The 8255: port C's lower half reads the keypad's rows (inverted); the voice models'
     /// port B bit 7 is the speech chip's BUSY (never).
-    fn input(&mut self, port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, port: u16) -> u8 {
         let offset = (port & 3) as u8;
         let input = match offset {
             2 => !self.panel.rows() & 0x0f,
@@ -375,13 +378,11 @@ impl<const VOICE: bool> z80::Bus for PpiIo<VOICE> {
         self.ppi.read(offset, input)
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         let changed = self.ppi.write((port & 3) as u8, value);
         self.update(changed);
     }
-}
 
-impl<const VOICE: bool> Board80 for PpiIo<VOICE> {
     fn sample(&mut self) {
         self.panel.sample();
     }
@@ -391,21 +392,24 @@ impl<const VOICE: bool> Board80 for PpiIo<VOICE> {
 #[derive(Clone)]
 struct Run<B> {
     cpu: z80::Cpu,
+    memories: Memories,
     io: B,
     time: Timebase,
 }
 
-impl<B: z80::Bus + Board80 + Clone> Run<B> {
-    fn new(io: B, clock: u32) -> Run<B> {
+impl<B: Io80> Run<B> {
+    fn new(memories: Memories, io: B, clock: u32) -> Run<B> {
         Run {
             cpu: z80::Cpu::new(),
+            memories,
             io,
             time: Timebase::new(clock, None),
         }
     }
 
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.time.run(&mut self.cpu, &mut self.io, seconds, stop)
+        let mut bus = self.memories.bus(&mut self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
     }
 }
 
@@ -451,27 +455,25 @@ impl Machine {
         let ppi = I8255::new([0, 0, 0xff]);
         let hw = match model.board() {
             Board::Bcc => Hardware::Bcc(Run::new(
+                Memories::new(BccIo::map(), rom, vec![0; 0x100]),
                 BccIo {
-                    rom,
-                    ram: [0; 0x100],
                     panel: Panel::default(),
                 },
                 clock,
             )),
             Board::Ccx => Hardware::Ccx(Run::new(
+                // The two RAMs.
+                Memories::new(PpiIo::<false>::map(), rom, vec![0; 0x200]),
                 PpiIo {
-                    rom,
-                    ram: [0; 0x400],
                     ppi,
                     panel: Panel::default(),
                 },
                 clock,
             )),
             Board::Vcc => Hardware::Vcc(Run::new(
+                // The program wants its RAM filled with $FF at power-on.
+                Memories::new(PpiIo::<true>::map(), rom, vec![0xff; 0x400]),
                 PpiIo {
-                    rom,
-                    // The program wants its RAM filled with $FF at power-on.
-                    ram: [0xff; 0x400],
                     ppi,
                     panel: Panel::default(),
                 },

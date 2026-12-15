@@ -1705,6 +1705,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-app"
+version = "0.1.0"
+dependencies = [
+ "femtochess-audio",
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-engines",
+ "femtochess-gaia",
+ "femtochess-lichess",
+ "femtochess-maia3",
+ "femtochess-otree",
+ "femtochess-platform",
+ "femtochess-remote",
+ "femtochess-retro",
+ "femtochess-tablebase",
+ "femtochess-ui",
+ "femtochess-ui-model",
+ "femtochess-wifi",
+ "log",
+]
+
+[[package]]
 name = "femtochess-audio"
 version = "0.1.0"
 dependencies = [
@@ -1838,23 +1860,20 @@ version = "0.1.0"
 dependencies = [
  "bluer",
  "cpal",
+ "femtochess-app",
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
- "femtochess-engines",
- "femtochess-gaia",
  "femtochess-lichess",
  "femtochess-maia3",
  "femtochess-nn",
  "femtochess-otree",
  "femtochess-platform",
- "femtochess-remote",
  "femtochess-retro",
- "femtochess-tablebase",
  "femtochess-ui",
  "femtochess-ui-model",
- "femtochess-wifi",
  "futures",
+ "log",
  "mdns-sd",
  "pgn-reader",
  "serialport",

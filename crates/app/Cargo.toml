@@ -1,0 +1,35 @@
+[package]
+name = "femtochess-app"
+description = "The application, the same on every board and in the simulator: the session, the engines, the screen, the card, the services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+# It includes the Maia-3 port (crates/maia3), under the AGPL.
+license = "AGPL-3.0-or-later"
+
+[features]
+default = ["std"]
+# Slint's std, on the PC (see crates/ui): a board turns it off.
+std = ["femtochess-ui/std"]
+
+[dependencies]
+femtochess-audio.workspace = true
+femtochess-core.workspace = true
+femtochess-eboard-proto.workspace = true
+femtochess-engines.workspace = true
+femtochess-gaia.workspace = true
+femtochess-lichess.workspace = true
+femtochess-maia3.workspace = true
+femtochess-otree.workspace = true
+femtochess-platform.workspace = true
+femtochess-remote.workspace = true
+femtochess-retro.workspace = true
+femtochess-tablebase.workspace = true
+femtochess-ui = { path = "../ui", default-features = false }
+femtochess-ui-model.workspace = true
+femtochess-wifi.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

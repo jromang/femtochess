@@ -38,6 +38,15 @@ a board that drops: the game's clock waits until it is plugged back in, and the 
 what the board then shows (a move made meanwhile is played). A real e-board unplugged is looked
 for again every second.
 
+The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
+events and the screen's touches given to the game's session, the engines and their books, the
+endgame tables, the voices and sounds, the preferences, the games saved and the game in progress
+kept, Lichess, Wi-Fi and the computers of the network. It knows the hardware only through the
+traits of `crates/platform`, and does without what a board declares it lacks (no e-board link:
+the board is lost; no Wi-Fi: no Lichess). The simulator is one more board: its own parts are the
+PC's (folders for the SD card, the NVS and the secrets, the sound card, BlueZ, serial ports and
+the emulated e-board, the windows), its command line and its scripted runs.
+
 The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI,
 the model's views drawn on it, its touches turned into commands, and the drawing into memory with
 Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles

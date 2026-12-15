@@ -19,7 +19,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -82,8 +82,6 @@ const LEDS: usize = 16 * 3;
 /// Everything the CPU sees: memory and the PIA.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x400],
-    rom: Arc<[u8; 0x1000]>,
     pia: Pia,
     mux: u8,
     keys: [u8; 2],
@@ -109,13 +107,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         let address = address & 0x1fff;
         match address {
-            0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)],
-            0x1000..=0x1fff => self.rom[usize::from(address & 0x0fff)],
+            0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
+            0x1000..=0x1fff => mem.rom[usize::from(address & 0x0fff)],
             0x0800..=0x0803 => {
                 let input = self.input();
                 self.pia.read(address, input, 0)
@@ -124,11 +122,11 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         let address = address & 0x1fff;
         match address {
-            0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)] = value,
+            0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
             0x0800..=0x0803 => {
                 if let Written::B(data) = self.pia.write(address, value) {
                     self.mux = data & 0x0f;
@@ -141,16 +139,7 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         if self.pressed.is_some() {
             self.release
@@ -159,7 +148,7 @@ impl Hardware for Io {
         }
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         if self.pressed.is_some() && now >= self.release {
             self.pressed = None;
@@ -234,9 +223,14 @@ impl Machine {
         let mut rom = [0xff; 0x1000];
         let n = set.len().min(0x1000);
         rom[..n].copy_from_slice(&set[..n]);
+        let mut mem = Memory::new(Arc::new(rom), 0x400);
+        // 13 address lines: the 8 KB seen eight times.
+        for base in (0..=0xe000).step_by(0x2000) {
+            mem.map.ram(base, base + 0x3ff, |a| usize::from(a & 0x3ff));
+            mem.map
+                .rom(base + 0x1000, base + 0x1fff, |a| usize::from(a & 0x0fff));
+        }
         let io = Io {
-            ram: [0; 0x400],
-            rom: Arc::new(rom),
             pia: Pia::default(),
             mux: 0,
             keys: [0; 2],
@@ -246,7 +240,7 @@ impl Machine {
             leds: Matrix::new(3),
         };
         Machine {
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 

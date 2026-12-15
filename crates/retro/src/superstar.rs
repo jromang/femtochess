@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -156,8 +156,6 @@ const LEDS: usize = 16 * 3;
 #[derive(Clone)]
 struct Io {
     turbostar: bool,
-    ram: [u8; 0x1000],
-    rom: Arc<[u8; 0x10000]>,
     rom_start: u16,
     /// The mux: a file of the board, or the keys (8 and 9); the LEDs' line.
     mux: u8,
@@ -165,7 +163,6 @@ struct Io {
     /// A pressed square, and when it lets go.
     pressed: Option<Square>,
     release: u64,
-    nmi: bool,
     tick: Every,
     now: u64,
     leds: Matrix<LEDS>,
@@ -190,14 +187,14 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         if address < 0x4000 {
-            return self.ram[Io::ram_index(address) & 0x0fff];
+            return mem.ram[Io::ram_index(address) & 0x0fff];
         }
         if address >= self.rom_start {
-            return self.rom[usize::from(address)];
+            return mem.rom[usize::from(address)];
         }
         match address {
             0x6000 => self.input(),
@@ -206,10 +203,10 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         if address < 0x4000 {
-            self.ram[Io::ram_index(address) & 0x0fff] = value;
+            mem.ram[Io::ram_index(address) & 0x0fff] = value;
         } else if address == 0x4000 {
             self.mux = value & 0x0f;
             self.leds
@@ -218,21 +215,7 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
-    }
-}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         let tick = self.tick.at();
         if self.pressed.is_some() {
@@ -242,10 +225,10 @@ impl Hardware for Io {
         }
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, pins: &mut Pins, now: u64) {
         self.now = now;
         if self.tick.due(now) {
-            self.nmi = true;
+            pins.set_nmi(true);
         }
         if self.pressed.is_some() && now >= self.release {
             self.pressed = None;
@@ -327,16 +310,18 @@ impl Machine {
             .try_into()
             .unwrap_or_else(|_| Box::new([0xff; 0x10000]));
         let period = if model.turbostar() { 0x4000 } else { 0x2000 };
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x1000);
+        mem.map.ram(0x0000, 0x3fff, |a| Io::ram_index(a) & 0x0fff);
+        mem.map.rom(model.rom_start(), 0xffff, usize::from);
+        // The NMI a pulse: the tick's.
+        mem.pins.nmi_pulse = true;
         let io = Io {
             turbostar: model.turbostar(),
-            ram: [0; 0x1000],
-            rom: Arc::from(image),
             rom_start: model.rom_start(),
             mux: 0,
             keys: [0; 2],
             pressed: None,
             release: 0,
-            nmi: false,
             tick: Every::cycles(period),
             now: 0,
             leds: Matrix::new(3),
@@ -348,7 +333,7 @@ impl Machine {
         };
         Machine {
             model,
-            core: Core::new(chip, io),
+            core: Core::new(chip, mem, io),
             inverted: false,
         }
     }

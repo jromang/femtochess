@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::Buttons;
@@ -118,8 +118,6 @@ const LEDS: usize = 16 * 8;
 /// Everything the CPU sees: memory and the VIA.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x800],
-    rom: Arc<[u8; 0x2000]>,
     via: Via,
     /// The 74145's line: a file (0 to 7), the keys (8, 9); a digit (0 to 3) or the LEDs (4, 5).
     select: u8,
@@ -128,8 +126,6 @@ struct Io {
     keys: [u16; 2],
     buttons: Buttons,
     now: u64,
-    /// The end of the slice running: brought forward when the program sets a timer.
-    deadline: u64,
     leds: Matrix<LEDS>,
 }
 
@@ -157,26 +153,28 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         let address = address & 0x7fff;
-        match address {
-            0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)],
-            0x6000..=0x7fff => self.rom[usize::from(address & 0x1fff)],
+        let value = match address {
+            0x0000..=0x07ff => mem.ram[usize::from(address & 0x7ff)],
+            0x6000..=0x7fff => mem.rom[usize::from(address & 0x1fff)],
             0x2000..=0x200f => {
                 let (a, b) = (self.port_a(), self.port_b());
                 self.via.read(address, self.now, a, b)
             }
             _ => 0,
-        }
+        };
+        self.lines(mem.pins);
+        value
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         let address = address & 0x7fff;
         match address {
-            0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)] = value,
+            0x0000..=0x07ff => mem.ram[usize::from(address & 0x7ff)] = value,
             0x2000..=0x200f => {
                 if let Output::B(data) = self.via.write(address, value, self.now) {
                     self.select = data & 0x0f;
@@ -189,46 +187,30 @@ impl Bus for Io {
                     self.led_data = byte;
                     self.update_leds();
                 }
-                self.deadline = self.deadline.min(self.via.next_event());
+                // The slice ends at the VIA's next event (a timer set).
+                let pins = &mut *mem.pins;
+                pins.set_deadline(pins.deadline.min(self.via.next_event()));
             }
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.via.irq()
+        self.lines(mem.pins);
     }
 }
 
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-    const RESCHEDULES: bool = true;
-
-    #[inline]
-    fn deadline(&self) -> u64 {
-        self.deadline
-    }
-
-    fn set_deadline(&mut self, at: u64) {
-        self.deadline = at;
-    }
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         self.via.next_event().min(self.buttons.next_event())
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         self.via.advance(now);
         self.buttons.advance(now);
+    }
+
+    /// The VIA's interrupt.
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(self.via.irq());
     }
 }
 
@@ -295,20 +277,24 @@ impl Machine {
         let mut rom = [0xff; 0x2000];
         let n = set.len().min(0x2000);
         rom[..n].copy_from_slice(&set[..n]);
+        let mut mem = Memory::new(Arc::new(rom), 0x800);
+        // 15 address lines: the 32 KB seen twice.
+        for base in [0x0000, 0x8000] {
+            mem.map.ram(base, base + 0x07ff, |a| usize::from(a & 0x7ff));
+            mem.map
+                .rom(base + 0x6000, base + 0x7fff, |a| usize::from(a & 0x1fff));
+        }
         let io = Io {
-            ram: [0; 0x800],
-            rom: Arc::new(rom),
             via: Via::default(),
             select: 0,
             led_data: 0,
             keys: [0; 2],
             buttons: Buttons::default(),
             now: 0,
-            deadline: 0,
             leds: Matrix::new(8),
         };
         Machine {
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 

@@ -1682,9 +1682,14 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Setup(setup_view(session, setup));
     }
     if session.phase() == Phase::WaitingForStart {
+        let hint = if session.board_lost() {
+            text::BOARD_LOST_SET_UP
+        } else {
+            ui.notice(now).unwrap_or(text::SET_UP_HINT)
+        };
         return View::SetUp(SetUpView {
             title: text::SET_UP_TITLE.into(),
-            hint: ui.notice(now).unwrap_or(text::SET_UP_HINT).into(),
+            hint: hint.into(),
         });
     }
     if let Some(corrections) = session.corrections() {
@@ -1979,6 +1984,8 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     });
     let detail = match (session.phase(), news) {
         (Phase::Over(end), _) => text::game_end(end, human),
+        _ if session.board_lost() && session.remote() => text::BOARD_LOST_ONLINE.to_string(),
+        _ if session.board_lost() => text::BOARD_LOST.to_string(),
         (_, Some(news)) => news,
         _ => match (ui.notice(now), session.note(now)) {
             (Some(notice), _) => notice.to_string(),

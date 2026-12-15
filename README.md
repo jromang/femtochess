@@ -33,7 +33,10 @@ cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' pic
 ```
 
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
-start position starts a new game (turned round: you play Black).
+start position starts a new game (turned round: you play Black). Unplug pulls its cable out, as
+a board that drops: the game's clock waits until it is plugged back in, and the game goes on from
+what the board then shows (a move made meanwhile is played). A real e-board unplugged is looked
+for again every second.
 
 The simulator draws with Slint's software renderer, as the board does, and with the fonts the
 board bundles (`sim/ui/fonts/`, made by `uv run tools/fonts/subset.py`). The scripted runs

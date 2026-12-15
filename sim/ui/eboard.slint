@@ -14,12 +14,15 @@ export component EboardWindow inherits Window {
     // The square whose piece is in the hand, or -1.
     in property <int> lifted: -1;
     in property <string> hand;
+    // Its cable: unplugged, the host hears nothing from it.
+    in property <bool> plugged: true;
 
     callback square-clicked(int);
     callback start-position();
     callback reversed-start();
     callback clear-board();
     callback drop-held();
+    callback toggle-plug();
 
     VerticalLayout {
         padding: 16px;
@@ -77,6 +80,12 @@ export component EboardWindow inherits Window {
                 enabled: root.lifted >= 0;
                 clicked => {
                     root.drop-held();
+                }
+            }
+            FlatButton {
+                text: root.plugged ? @tr("Unplug") : @tr("Plug in");
+                clicked => {
+                    root.toggle-plug();
                 }
             }
         }

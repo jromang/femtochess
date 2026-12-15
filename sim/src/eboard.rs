@@ -75,7 +75,11 @@ fn figures(code: PieceCode) -> (&'static str, &'static str, bool) {
 }
 
 fn render(w: &EboardWindow, hand: &Hand) {
-    let squares = *lock(&hand.board).squares();
+    let (squares, plugged) = {
+        let board = lock(&hand.board);
+        (*board.squares(), board.plugged())
+    };
+    w.set_plugged(plugged);
     let data: Vec<SquareData> = Field::all()
         .map(|field| {
             let (solid, outline, white) = figures(squares[field.index()]);
@@ -133,6 +137,11 @@ pub fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<EboardWindow, slint::Pla
     }));
     w.on_clear_board(on(|h| h.set_all(&[PieceCode::Empty; Field::COUNT])));
     w.on_drop_held(on(|h| h.held = None));
+    w.on_toggle_plug(on(|h| {
+        let mut board = lock(&h.board);
+        let plugged = board.plugged();
+        board.plug(!plugged);
+    }));
     {
         let hand = hand.clone();
         let weak = w.as_weak();

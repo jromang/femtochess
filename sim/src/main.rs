@@ -46,7 +46,9 @@ use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{AudioOut, BleEvent, BleUart, DateTime, Files, ReadSeek, Secrets as _};
+use femtochess_platform::{
+    AudioOut, BleEvent, BleUart, BoardLink, DateTime, Files, LinkError, ReadSeek, Secrets as _,
+};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_ui_model::{
     self as ui_model, Applied, Command, Power, RowSide, Ui, VOICE_LANGUAGES, View, VintageItem,
@@ -491,7 +493,11 @@ impl App {
                 BoardEvent::Connected { trademark } => {
                     self.link_status = format!("Board: {trademark}")
                 }
-                BoardEvent::Disconnected(why) => self.link_status = format!("Board lost: {why}"),
+                BoardEvent::Disconnected(why) => {
+                    self.link_status = format!("Board lost: {why}");
+                    let effects = self.session.on_board_lost(self.now());
+                    self.run(effects);
+                }
             }
         }
         while let Ok(info) = self.infos.try_recv() {
@@ -1135,13 +1141,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut vintage_demo = None;
     let eboard_window = match &mode {
         Mode::Serial(path) => {
-            reader::spawn(Box::new(links::SerialLink::open(path)?), board_tx)?;
+            // Unplugged, the board is looked for again until it is back.
+            let again = path.clone();
+            reader::spawn_reconnecting(
+                Box::new(links::SerialLink::open(path)?),
+                move || {
+                    links::SerialLink::open(&again)
+                        .map(|link| Box::new(link) as Box<dyn BoardLink>)
+                        .map_err(|e| LinkError::Io(e.into()))
+                },
+                board_tx,
+            )?;
             None
         }
         Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
-            reader::spawn(
+            let again = emulator.clone();
+            reader::spawn_reconnecting(
                 Box::new(links::EmulatedLink::new(emulator.clone())),
+                move || links::EmulatedLink::open(again.clone()),
                 board_tx,
             )?;
             if let Mode::Snapshots(dir) = &mode {

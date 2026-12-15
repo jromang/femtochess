@@ -64,7 +64,7 @@ pub fn cue_for(announcement: &Announcement, level: Level) -> Option<Cue> {
         return None;
     }
     match announcement {
-        Announcement::NewGame => Some(Cue::NewGame),
+        Announcement::NewGame | Announcement::GameResumed => Some(Cue::NewGame),
         Announcement::EngineMove(_) => Some(Cue::EngineMove),
         // Mate is told by the end of the game.
         Announcement::Moved(m) if m.mate => None,

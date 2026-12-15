@@ -265,6 +265,16 @@ pub fn show(d: &DeviceWindow, view: &View) {
                 a.actions.iter().map(|x| x.label.as_str().into()).collect();
             d.set_an_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
         }
+        View::Interrupted(v) => {
+            d.set_screen(21);
+            d.set_it_title(v.title.as_str().into());
+            d.set_it_detail(v.detail.as_str().into());
+            d.set_it_hint(v.hint.as_str().into());
+            let actions: Vec<SharedString> =
+                v.actions.iter().map(|x| x.label.as_str().into()).collect();
+            d.set_it_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
+            set_board(d, &v.board);
+        }
         View::FixBoard(f) => {
             d.set_screen(3);
             d.set_fix_title(f.title.as_str().into());

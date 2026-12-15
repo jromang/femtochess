@@ -251,6 +251,23 @@ impl ChessClock {
         }
     }
 
+    /// `color`'s time without the turn in progress: all of it while its clock is stopped.
+    pub fn banked(&self, color: Color) -> Duration {
+        *self.remaining.get(color)
+    }
+
+    /// The moves `color` has completed on this clock (a tournament's periods count them).
+    pub fn moves_made(&self, color: Color) -> u32 {
+        *self.moves.get(color)
+    }
+
+    /// Sets both sides' time and completed moves, the clocks stopped: a game taken up again.
+    pub fn restore(&mut self, time: ByColor<Duration>, moves: ByColor<u32>) {
+        self.running = None;
+        self.remaining = time;
+        self.moves = moves;
+    }
+
     /// The side whose clock runs.
     pub fn running(&self) -> Option<Color> {
         self.running.map(|(color, _)| color)

@@ -13,12 +13,13 @@ use std::time::Duration;
 use femtochess_eboard_proto::{Field, PieceCode};
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
-use shakmaty::{Board, Chess, Color, Move, Position};
+use shakmaty::{Board, ByColor, Chess, Color, Move, Position};
 
 use crate::board::{self, Orientation};
 use crate::clock::{Cadence, ChessClock, TimeControl};
 use crate::commands::{self, BoardCommand, Mode};
 use crate::game::{Game, GameEnd};
+use crate::interrupted::Interrupted;
 use crate::movedetect::{self, Correction, Detection};
 
 /// How long a [`Note`] stays on screen.
@@ -73,6 +74,8 @@ pub enum Note {
     BoardFixed,
     /// The board answers again, as the game left it.
     BoardBack,
+    /// A game a power cut interrupted goes on.
+    GameResumed,
 }
 
 /// Work for the caller.
@@ -117,7 +120,15 @@ pub enum Effect {
     GameFinished(FinishedGame),
     /// Something happened: for sounds and the voice.
     Announce(Announcement),
+    /// What a power cut must not lose, after each change of the game: keep it where a power cut
+    /// cannot leave it half written ([`crate::interrupted`]); `None`: nothing to keep any more
+    /// (the game is over, or was left).
+    Persist(Option<Interrupted>),
 }
+
+/// What changes the game kept across a power cut: its id, its moves, its phase, its mode, the
+/// player's side.
+type Kept = (u64, usize, Option<Move>, Phase, Mode, Color);
 
 /// What happened, for sounds and the voice.
 #[derive(Clone, Debug)]
@@ -134,6 +145,8 @@ pub enum Announcement {
     BoardLost,
     /// The link to the board is back.
     BoardBack,
+    /// A game a power cut interrupted goes on.
+    GameResumed,
     TakenBack(usize),
     GameOver(GameEnd),
     /// The board asked for a setting.
@@ -231,11 +244,18 @@ pub struct Session {
     lost: bool,
     /// The snapshot being read is the first since the link came back.
     back: bool,
+    /// The time control of the game in progress.
+    cadence: Cadence,
+    /// A game a power cut interrupted, offered until the board shows it or the player chooses.
+    pending: Option<Interrupted>,
+    /// What was last said to keep ([`Effect::Persist`]).
+    kept: Option<Kept>,
 }
 
 impl Session {
     pub fn new(settings: Settings) -> Session {
         let clock = ChessClock::for_cadence(settings.cadence);
+        let settings_cadence = settings.cadence;
         Session {
             settings,
             game: Game::new(),
@@ -260,6 +280,9 @@ impl Session {
             pondering: false,
             lost: false,
             back: false,
+            cadence: settings_cadence,
+            pending: None,
+            kept: None,
         }
     }
 
@@ -367,20 +390,153 @@ impl Session {
         self.back = true;
         let effects = self.board_changed(codes, now);
         self.back = false;
-        match &mut self.mismatch {
-            Some(m) => {
-                if !m.shown {
-                    m.shown = true;
-                    self.announce(Announcement::BoardWrong);
-                }
-                if !self.remote && self.paused.is_none() {
-                    self.paused = self.clock.running();
-                    self.clock.stop(now);
-                }
-            }
-            None => self.set_note(Note::BoardBack, now),
+        if self.mismatch.is_some() {
+            self.wrong_at_once(now);
+        } else {
+            self.set_note(Note::BoardBack, now);
         }
         effects
+    }
+
+    /// A wrong board shows its corrections at once, and the clock waits until it is right.
+    fn wrong_at_once(&mut self, now: Duration) {
+        if let Some(m) = &mut self.mismatch {
+            if !m.shown {
+                m.shown = true;
+                self.announce(Announcement::BoardWrong);
+            }
+            if !self.remote && self.paused.is_none() {
+                self.paused = self.clock.running();
+                self.clock.stop(now);
+            }
+        }
+    }
+
+    /// Offers a game a power cut interrupted ([`crate::interrupted`]), before the board is
+    /// read: its first snapshot takes it up if the board shows it; otherwise the player chooses,
+    /// [`Session::resume_interrupted`] or [`Session::forget_interrupted`], and no game starts
+    /// meanwhile. Only before a game.
+    pub fn offer_interrupted(&mut self, game: Interrupted) {
+        if self.phase == Phase::WaitingForStart {
+            self.orientation = game.orientation;
+            self.pending = Some(game);
+        }
+    }
+
+    /// The interrupted game offered, while the player has not chosen.
+    pub fn interrupted_offer(&self) -> Option<&Interrupted> {
+        self.pending.as_ref()
+    }
+
+    /// Takes up the interrupted game offered, whatever the board shows: its corrections show at
+    /// once, and the clock waits until the board is right.
+    pub fn resume_interrupted(&mut self, now: Duration) -> Vec<Effect> {
+        let Some(kept) = self.pending.take() else {
+            return Vec::new();
+        };
+        let mut effects = self.take_up(kept, now);
+        // The board must show the game before anything on it counts: an earlier position is
+        // not a takeback here.
+        self.sync = true;
+        effects.extend(self.recheck(now));
+        self.wrong_at_once(now);
+        self.flush(effects)
+    }
+
+    /// Leaves the interrupted game offered: it is no longer kept, and the board is read as
+    /// usual (the starting position starts a game).
+    pub fn forget_interrupted(&mut self, now: Duration) -> Vec<Effect> {
+        let mut effects = self.leave_interrupted();
+        if effects.is_empty() {
+            return effects;
+        }
+        if let Some(codes) = self.codes {
+            effects.extend(self.board_changed(&codes, now));
+        }
+        self.flush(effects)
+    }
+
+    /// The interrupted game offered is left (another game starts, or the player chose so): it
+    /// is no longer kept.
+    fn leave_interrupted(&mut self) -> Vec<Effect> {
+        if self.pending.take().is_none() {
+            return Vec::new();
+        }
+        self.kept = None;
+        vec![Effect::Persist(None)]
+    }
+
+    /// The interrupted game's state put back: its moves, sides, time control, mode and clocks;
+    /// the engine's move still to be made, or the side to move's turn.
+    fn take_up(&mut self, kept: Interrupted, now: Duration) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
+        self.remote = false;
+        self.game_id += 1;
+        self.game = kept.game;
+        self.human = kept.human;
+        self.orientation = kept.orientation;
+        self.cadence = kept.cadence;
+        self.settings.cadence = kept.cadence;
+        self.settings.mode = kept.mode;
+        self.clock = ChessClock::for_cadence(kept.cadence);
+        self.clock.restore(kept.time, kept.moves);
+        self.mismatch = None;
+        self.paused = None;
+        self.sync = false;
+        self.command = None;
+        self.set_note(Note::GameResumed, now);
+        self.announce(Announcement::GameResumed);
+        match kept.engine_move {
+            Some(m) if !self.watching() && self.game.current().is_legal(m) => {
+                self.phase = Phase::EngineMoveToPlay(m);
+            }
+            _ => effects.extend(self.continue_play(now)),
+        }
+        effects
+    }
+
+    /// The game in progress as a power cut must not lose it; `None` without one (no move yet,
+    /// over, online).
+    pub fn interrupted(&self) -> Option<Interrupted> {
+        self.kept_key()?;
+        Some(Interrupted {
+            game: self.game.clone(),
+            human: self.human,
+            orientation: self.orientation,
+            cadence: self.cadence,
+            mode: self.settings.mode,
+            time: ByColor {
+                white: self.clock.banked(Color::White),
+                black: self.clock.banked(Color::Black),
+            },
+            moves: ByColor {
+                white: self.clock.moves_made(Color::White),
+                black: self.clock.moves_made(Color::Black),
+            },
+            engine_move: match self.phase {
+                Phase::EngineMoveToPlay(m) => Some(m),
+                _ => None,
+            },
+        })
+    }
+
+    fn kept_key(&self) -> Option<Kept> {
+        let playing = matches!(
+            self.phase,
+            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        );
+        let started = self.game.ply_count() > 0 || self.game.positions()[0] != Chess::default();
+        (playing && started && !self.remote).then(|| {
+            (
+                self.game_id,
+                self.game.ply_count(),
+                self.game.moves().last().copied(),
+                self.phase,
+                self.settings.mode,
+                self.human,
+            )
+        })
     }
 
     fn board_changed(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
@@ -390,6 +546,21 @@ impl Session {
         if self.setting_up {
             self.actual = Some(board::board_from_codes(codes, self.orientation));
             return Vec::new();
+        }
+        // A game a power cut interrupted: taken up if the board shows it, else the player chooses.
+        if let Some(kept) = &self.pending {
+            let seen = board::board_from_codes(codes, self.orientation);
+            let shown = kept.shown_by(&seen);
+            self.actual = Some(seen);
+            if !shown {
+                return Vec::new();
+            }
+            let Some(kept) = self.pending.take() else {
+                return Vec::new();
+            };
+            let mut effects = self.take_up(kept, now);
+            effects.extend(self.recheck(now));
+            return effects;
         }
         let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
@@ -606,6 +777,7 @@ impl Session {
         now: Duration,
     ) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        effects.extend(self.leave_interrupted());
         let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
         if unfinished && self.game.ply_count() > 0 {
             effects.push(self.finished(None));
@@ -845,6 +1017,7 @@ impl Session {
 
     fn start_from(&mut self, start: Chess, human: Color, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        effects.extend(self.leave_interrupted());
         self.remote = false;
         let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
         if unfinished && self.game.ply_count() > 0 {
@@ -853,6 +1026,7 @@ impl Session {
         self.game_id += 1;
         self.game = Game::from_position(start);
         self.human = human;
+        self.cadence = self.settings.cadence;
         self.clock = ChessClock::for_cadence(self.settings.cadence);
         self.mismatch = None;
         self.paused = None;
@@ -1169,8 +1343,14 @@ impl Session {
         self.announced.push(announcement);
     }
 
-    /// Appends the announcements made during this call to its effects.
+    /// Appends what to keep across a power cut, if the game changed (not while an interrupted
+    /// game is offered), and the announcements made during this call.
     fn flush(&mut self, mut effects: Vec<Effect>) -> Vec<Effect> {
+        let key = self.kept_key();
+        if self.pending.is_none() && key != self.kept {
+            self.kept = key;
+            effects.push(Effect::Persist(self.interrupted()));
+        }
         effects.extend(self.announced.drain(..).map(Effect::Announce));
         effects
     }
@@ -1222,11 +1402,12 @@ mod tests {
         pos.play(m).expect("legal").board().clone()
     }
 
-    /// The effects that ask for work (searches, cancels, saves), without the announcements.
+    /// The effects that ask for work (searches, cancels, saves), without the announcements and
+    /// what to keep across a power cut.
     fn work(effects: Vec<Effect>) -> Vec<Effect> {
         effects
             .into_iter()
-            .filter(|e| !matches!(e, Effect::Announce(_)))
+            .filter(|e| !matches!(e, Effect::Announce(_) | Effect::Persist(_)))
             .collect()
     }
 
@@ -1696,6 +1877,168 @@ mod tests {
             s.clock().remaining(Color::White, T(20_000)),
             Duration::from_secs(15 * 60)
         );
+    }
+
+    /// What each call says to keep across a power cut.
+    fn persisted(effects: &[Effect]) -> Vec<Option<usize>> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Persist(kept) => Some(kept.as_ref().map(|k| k.game.ply_count())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The game is kept after each move, the engine's chosen move with it, and no longer once
+    /// it is over (#95).
+    #[test]
+    fn the_game_is_kept_after_each_change_until_it_ends() {
+        let mut s = Session::new(Settings::default());
+        assert!(persisted(&s.on_board(&codes(&Board::new()), T(0))).is_empty());
+        let effects = s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000));
+        assert_eq!(persisted(&effects), [Some(1)]);
+        let id = search_id(&effects);
+        let e5 = mv(s.game().current(), "e7e5");
+        let effects = s.on_engine_move(id, e5, T(2_000));
+        let Some(Effect::Persist(Some(kept))) =
+            effects.iter().find(|e| matches!(e, Effect::Persist(_)))
+        else {
+            panic!("the engine's move kept: {effects:?}")
+        };
+        assert_eq!(kept.engine_move, Some(e5));
+        assert_eq!(kept.time.white, Duration::from_secs(15 * 60 - 1 + 10));
+        let effects = s.on_board(&codes(&s.expected_board()), T(3_000));
+        assert_eq!(persisted(&effects), [Some(2)]);
+        assert!(persisted(&s.on_tick(T(3_500))).is_empty(), "nothing new");
+
+        // The kings alone in the centre: White wins, and nothing is kept any more.
+        let mut board = s.expected_board();
+        let pawn = board.remove_piece_at(Square::E4).expect("the pawn on e4");
+        board.set_piece_at(Square::E3, pawn);
+        let pawn = board.remove_piece_at(Square::E5).expect("the pawn on e5");
+        board.set_piece_at(Square::E6, pawn);
+        let white = board.remove_piece_at(Square::E1).expect("the white king");
+        let black = board.remove_piece_at(Square::E8).expect("the black king");
+        board.set_piece_at(Square::E4, white);
+        board.set_piece_at(Square::D5, black);
+        let effects = s.on_board(&codes(&board), T(4_000));
+        assert!(matches!(s.phase(), Phase::Over(_)));
+        assert_eq!(persisted(&effects), [None]);
+    }
+
+    /// A game in progress, kept: White has played e4 and the engine e5, White to move.
+    fn kept_game() -> Interrupted {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000)));
+        let e5 = mv(s.game().current(), "e7e5");
+        s.on_engine_move(id, e5, T(5_000));
+        s.on_board(&codes(&s.expected_board()), T(6_000));
+        s.interrupted().expect("a game in progress")
+    }
+
+    /// Switched on again with the board as the game left it: the game goes on, its clocks as
+    /// they were at the start of the turn.
+    #[test]
+    fn an_interrupted_game_on_the_board_is_taken_up() {
+        let kept = kept_game();
+        let board = kept.game.current().board().clone();
+        let mut s = Session::new(Settings::default());
+        s.offer_interrupted(kept);
+        let effects = s.on_board(&codes(&board), T(100));
+        assert_eq!(s.game().ply_count(), 2);
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(100)),
+            Duration::from_secs(15 * 60 - 1 + 10)
+        );
+        assert_eq!(
+            s.clock().remaining(Color::Black, T(100)),
+            Duration::from_secs(15 * 60 - 4 + 10)
+        );
+        assert_eq!(s.note(T(101)), Some(Note::GameResumed));
+        assert_eq!(persisted(&effects), [Some(2)]);
+        assert!(s.interrupted_offer().is_none());
+
+        // It goes on: White's move, the engine's search.
+        let effects = s.on_board(&codes(&board_after(&s, "g1f3")), T(2_000));
+        assert!(search_id(&effects) > 0);
+    }
+
+    /// The engine's move still to be made, already made on the board when it is switched on:
+    /// it is played.
+    #[test]
+    fn the_engines_move_kept_is_played_from_the_board() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000)));
+        let e5 = mv(s.game().current(), "e7e5");
+        s.on_engine_move(id, e5, T(5_000));
+        let kept = s.interrupted().expect("a game in progress");
+        let after = board_after(&s, "e7e5");
+
+        let mut s = Session::new(Settings::default());
+        s.offer_interrupted(kept);
+        s.on_board(&codes(&after), T(100));
+        assert_eq!(s.game().ply_count(), 2);
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.clock().running(), Some(Color::White));
+    }
+
+    /// Switched on again with another board: no game starts, even from the starting position,
+    /// until the player chooses; taken up, its corrections show at once and the clock waits.
+    #[test]
+    fn an_interrupted_game_not_on_the_board_waits_for_the_player() {
+        let kept = kept_game();
+        let mut s = Session::new(Settings::default());
+        s.offer_interrupted(kept);
+        let effects = s.on_board(&codes(&Board::new()), T(100));
+        assert!(work(effects).is_empty());
+        assert_eq!(s.phase(), Phase::WaitingForStart);
+        assert!(s.interrupted_offer().is_some());
+
+        let effects = s.resume_interrupted(T(1_000));
+        assert_eq!(persisted(&effects), [Some(2)]);
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(s.corrections().is_some());
+        assert_eq!(s.clock().running(), None);
+
+        let mut right = Board::new();
+        for (from, to) in [(Square::E2, Square::E4), (Square::E7, Square::E5)] {
+            let pawn = right.remove_piece_at(from).expect("a pawn");
+            right.set_piece_at(to, pawn);
+        }
+        s.on_board(&codes(&right), T(2_000));
+        assert!(s.corrections().is_none());
+        assert_eq!(s.clock().running(), Some(Color::White));
+    }
+
+    /// Left: it is no longer kept, and the starting position on the board starts a game.
+    #[test]
+    fn a_forgotten_interrupted_game_lets_the_board_start_one() {
+        let kept = kept_game();
+        let mut s = Session::new(Settings::default());
+        s.offer_interrupted(kept);
+        s.on_board(&codes(&Board::new()), T(100));
+        let effects = s.forget_interrupted(T(1_000));
+        assert_eq!(persisted(&effects), [None]);
+        assert!(s.interrupted_offer().is_none());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.game().ply_count(), 0);
+    }
+
+    /// A new game started from the menu while the interrupted game is offered replaces it.
+    #[test]
+    fn a_new_game_replaces_the_interrupted_one() {
+        let mut s = Session::new(Settings::default());
+        s.offer_interrupted(kept_game());
+        s.on_board(&codes(&Board::new()), T(100));
+        let effects = s.new_game(Color::White, T(1_000));
+        assert_eq!(persisted(&effects), [None]);
+        assert!(s.interrupted_offer().is_none());
+        assert_eq!(s.game().ply_count(), 0);
     }
 
     /// Online, the server's clock runs: the loss is only said.

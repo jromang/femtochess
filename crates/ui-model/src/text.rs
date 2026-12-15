@@ -1723,6 +1723,20 @@ pub const PUT: &str = "Put";
 pub const CLEAR: &str = "Clear";
 pub const SET_UP_TITLE: &str = "Set up the pieces";
 pub const SET_UP_HINT: &str = "Start position: you play White.\nTurned round: you play Black.";
+/// A game a power cut interrupted, offered when the board is switched on again.
+pub const INTERRUPTED_TITLE: &str = "Interrupted game";
+pub const INTERRUPTED_HINT: &str = "Set up this position to go on, or:";
+pub const RESUME: &str = "Resume";
+
+/// The interrupted game: its move and the player's side.
+pub fn interrupted_detail(move_number: u32, human: Color) -> String {
+    let side = match human {
+        Color::White => "White",
+        Color::Black => "Black",
+    };
+    format!("Move {move_number} · you play {side}")
+}
+
 /// The set-up screen while the link to the board is lost.
 pub const BOARD_LOST_SET_UP: &str = "Board disconnected.\nPlug it in to play.";
 
@@ -1746,6 +1760,7 @@ pub fn note(note: Note) -> String {
         Note::OtherMoveAccepted => "Your move for the engine was kept".to_string(),
         Note::BoardFixed => "Board OK".to_string(),
         Note::BoardBack => "Board connected".to_string(),
+        Note::GameResumed => "Game resumed".to_string(),
     }
 }
 

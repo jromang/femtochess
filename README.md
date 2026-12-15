@@ -48,6 +48,11 @@ Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
 when the simulator closes.
 
+The game in progress is also kept after each move where a power cut cannot lose it (the board's
+NVS; on the PC, `~/.local/share/femtochess/state/`). Switched on again, the game goes on if the
+board shows it; otherwise the screen offers to resume it (the pieces to put back are then shown)
+or to start a new game.
+
 The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
 its default).

@@ -244,6 +244,11 @@ export component DeviceWindow inherits Window {
     in property <string> an-lichess-title;
     in property <[LichessRowData]> an-lichess-rows;
     in property <[string]> an-actions;
+    // A game a power cut interrupted.
+    in property <string> it-title;
+    in property <string> it-detail;
+    in property <string> it-hint;
+    in property <[string]> it-actions;
 
     in property <[SquareData]> board;
     in property <bool> has-arrow;
@@ -303,6 +308,7 @@ export component DeviceWindow inherits Window {
     callback wifi-action(int);
     callback pick-book(int);
     callback analysis-action(int);
+    callback interrupted-action(int);
 
     if root.screen == 0: VerticalLayout {
         padding: 32px;
@@ -523,6 +529,71 @@ export component DeviceWindow inherits Window {
                 text: root.em-undo;
                 clicked => {
                     root.undo();
+                }
+            }
+        }
+    }
+
+    // A game a power cut interrupted: its position, Resume or New game.
+    if root.screen == 21: VerticalLayout {
+        Rectangle {
+            height: 64px;
+            background: #2A2214;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text {
+                    text: root.it-title;
+                    overflow: elide;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: Theme.amber;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.amber;
+            }
+        }
+        HorizontalLayout {
+            height: 320px;
+            padding: 16px;
+            spacing: 16px;
+            Board {
+                size: 288px;
+                squares: root.board;
+                has-arrow: root.has-arrow;
+                arrow: root.arrow;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                Text {
+                    text: root.it-detail;
+                    font-size: 24px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.it-hint;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 96px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            spacing: 8px;
+            for action[i] in root.it-actions: FlatButton {
+                text: action;
+                clicked => {
+                    root.interrupted-action(i);
                 }
             }
         }

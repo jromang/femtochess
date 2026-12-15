@@ -8,6 +8,7 @@ use std::time::Duration;
 use femtochess_core::board::Orientation;
 use femtochess_core::books::Books;
 use femtochess_core::commands::{self, BoardCommand, Mode};
+use femtochess_core::interrupted::Interrupted;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
@@ -31,6 +32,10 @@ pub mod text;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Undo,
+    /// Takes up the game a power cut interrupted, whatever the board shows.
+    ResumeInterrupted,
+    /// Leaves the game a power cut interrupted.
+    ForgetInterrupted,
     /// Opens the New game screen with the last choices.
     OpenNewGame,
     /// Leaves the New game screen without starting.
@@ -886,6 +891,8 @@ impl Ui {
         let offered = self.offered();
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
+            (Command::ResumeInterrupted, _) => applied.effects = session.resume_interrupted(now),
+            (Command::ForgetInterrupted, _) => applied.effects = session.forget_interrupted(now),
             (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
             (Command::CloseNewGame, _) => {
                 self.draft = None;
@@ -1390,6 +1397,8 @@ pub enum View {
     Analysis(AnalysisView),
     NewGame(NewGameView),
     Setup(SetupView),
+    /// A game a power cut interrupted, offered when the board is switched on again.
+    Interrupted(InterruptedView),
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
@@ -1568,6 +1577,19 @@ pub struct EngineMoveView {
     pub undo: Option<String>,
 }
 
+/// A game a power cut interrupted: its position to set up, and the choice.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InterruptedView {
+    pub title: String,
+    /// Its move and the player's side.
+    pub detail: String,
+    pub hint: String,
+    /// The game's position (the engine's move still to be made as an arrow).
+    pub board: BoardView,
+    /// Resume, New game.
+    pub actions: Vec<Action>,
+}
+
 /// The board does not match the game.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FixView {
@@ -1680,6 +1702,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     if let Some(setup) = &ui.setup {
         return View::Setup(setup_view(session, setup));
+    }
+    if let Some(kept) = session.interrupted_offer() {
+        return View::Interrupted(interrupted_view(kept));
     }
     if session.phase() == Phase::WaitingForStart {
         let hint = if session.board_lost() {
@@ -2134,6 +2159,21 @@ fn engine_move_view(
     }
 }
 
+fn interrupted_view(kept: &Interrupted) -> InterruptedView {
+    let position = kept.game.current();
+    let arrow = kept.engine_move.and_then(|m| Some((m.from()?, m.to())));
+    InterruptedView {
+        title: text::INTERRUPTED_TITLE.to_string(),
+        detail: text::interrupted_detail(position.fullmoves().get(), kept.human),
+        hint: text::INTERRUPTED_HINT.to_string(),
+        board: board_view(position.board(), kept.human, &[], &[], arrow),
+        actions: vec![
+            Action::new(text::RESUME, Command::ResumeInterrupted),
+            Action::new(text::NEW_GAME, Command::ForgetInterrupted),
+        ],
+    }
+}
+
 fn fix_view(session: &Session, corrections: &[Correction]) -> FixView {
     let mut marks = Vec::new();
     let mut ghosts = Vec::new();
@@ -2420,6 +2460,40 @@ mod tests {
         assert!(applied.effects.is_empty());
         assert_eq!(s.settings().cadence, per_move);
         assert_eq!(ui.notice(t(5)), Some("Per move: 10 s"));
+    }
+
+    /// A game a power cut interrupted, the board showing something else: its screen, Resume
+    /// (the corrections then), or New game (the board read again: a game starts).
+    #[test]
+    fn an_interrupted_game_is_offered() {
+        let t = Duration::from_secs;
+        let (mut s, effects) = started(Color::White);
+        assert!(searches(&effects) == 0);
+        let mut board = Board::new();
+        let pawn = board.remove_piece_at(Square::E2).expect("pawn");
+        board.set_piece_at(Square::E4, pawn);
+        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), t(1));
+        let kept = s.interrupted().expect("a game in progress");
+
+        let fix: fn(&View) -> bool = |v| matches!(v, View::FixBoard(_));
+        let game: fn(&View) -> bool = |v| matches!(v, View::Game(_));
+        for (choice, expected) in [(0, fix), (1, game)] {
+            let mut s = Session::new(Settings::default());
+            s.offer_interrupted(kept.clone());
+            s.on_board(
+                &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+                t(10),
+            );
+            let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+            let View::Interrupted(v) = view(&s, &ui, "Maia", t(11)) else {
+                panic!("the interrupted game's screen")
+            };
+            assert_eq!(v.detail, "Move 1 · you play White");
+            let labels: Vec<&str> = v.actions.iter().map(|a| a.label.as_str()).collect();
+            assert_eq!(labels, ["Resume", "New game"]);
+            ui.apply(&mut s, v.actions[choice].command, t(12));
+            assert!(expected(&view(&s, &ui, "Maia", t(13))), "choice {choice}");
+        }
     }
 
     #[test]

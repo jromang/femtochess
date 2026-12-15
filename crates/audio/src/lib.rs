@@ -73,8 +73,9 @@ pub fn cue_for(announcement: &Announcement, level: Level) -> Option<Cue> {
             Some(if m.capture { Cue::Capture } else { Cue::Move })
         }
         Announcement::Moved(_) => None,
-        Announcement::BoardWrong => Some(Cue::WrongBoard),
-        Announcement::BoardFixed => Some(Cue::BoardFixed),
+        // A board lost is told as a wrong one, a board back as a fixed one.
+        Announcement::BoardWrong | Announcement::BoardLost => Some(Cue::WrongBoard),
+        Announcement::BoardFixed | Announcement::BoardBack => Some(Cue::BoardFixed),
         Announcement::TakenBack(_) => Some(Cue::TakeBack),
         Announcement::GameOver(_) => Some(Cue::GameEnd),
         // A setting taken from the board: the same "all right" as a fixed board.

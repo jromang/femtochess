@@ -15,6 +15,7 @@ mod render;
 mod secrets;
 mod speaker;
 mod storage;
+mod store;
 mod vintage_demo;
 mod wifi;
 
@@ -28,6 +29,7 @@ use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
 use femtochess_core::game::GameEnd;
+use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{
@@ -48,6 +50,7 @@ use femtochess_lichess::service::Service;
 use femtochess_maia3::{Maia3, Model};
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, BoardLink, DateTime, Files, LinkError, ReadSeek, Secrets as _,
+    Store as _,
 };
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use femtochess_ui_model::{
@@ -76,6 +79,8 @@ struct App {
     opponent: String,
     opponent_elo: Option<u32>,
     files: storage::FolderFiles,
+    /// What a power cut must not lose (the game in progress): the board's NVS.
+    store: store::FolderStore,
     /// The file of each game already saved, by the session's game id.
     saved: std::collections::HashMap<u64, String>,
     speaker: Option<speaker::Speaker>,
@@ -254,6 +259,7 @@ impl App {
                 // An aborted online game has nothing worth keeping.
                 Effect::GameFinished(finished) if finished.end == Some(GameEnd::Aborted) => {}
                 Effect::GameFinished(finished) => self.save(&finished),
+                Effect::Persist(kept) => self.persist(kept),
                 Effect::Announce(announcement) => {
                     if let (Some(cue), Some(speaker)) = (
                         femtochess_audio::cue_for(&announcement, self.level),
@@ -265,6 +271,21 @@ impl App {
                     self.say(&announcement);
                 }
             }
+        }
+    }
+
+    /// Keeps the game in progress where a power cut cannot lose it, or forgets it (not in the
+    /// scripted runs).
+    fn persist(&mut self, kept: Option<Interrupted>) {
+        if self.scripted {
+            return;
+        }
+        let done = match kept {
+            Some(kept) => self.store.set(interrupted::KEY, kept.to_text().as_bytes()),
+            None => self.store.remove(interrupted::KEY),
+        };
+        if let Err(e) = done {
+            eprintln!("could not keep the game in progress: {e}");
         }
     }
 
@@ -1344,6 +1365,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         opponent: engine.name().to_string(),
         opponent_elo,
         files,
+        store: store::FolderStore::new(),
         saved: std::collections::HashMap::new(),
         speaker,
         sounds: sounds_rendered,
@@ -1380,6 +1402,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     // Opens the voice of the preferences (or of --voice).
     app.borrow_mut().apply_preferences();
+    // A game a power cut interrupted, offered before the board is read (not in the scripted
+    // runs).
+    if !scripted {
+        let mut app = app.borrow_mut();
+        let kept = app
+            .store
+            .get(interrupted::KEY)
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .and_then(|text| Interrupted::parse(&text));
+        if let Some(kept) = kept {
+            eprintln!("an interrupted game: {} moves", kept.game.ply_count());
+            app.session.offer_interrupted(kept);
+        }
+    }
 
     let on = |command: Command| {
         let app = app.clone();
@@ -1593,6 +1629,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             if let Some(command) = command {
                 app2.borrow_mut().command(command);
+            }
+        });
+        let app3 = app.clone();
+        device.on_interrupted_action(move |i| {
+            let command = match &app3.borrow().shown {
+                Some(View::Interrupted(v)) => usize::try_from(i)
+                    .ok()
+                    .and_then(|i| v.actions.get(i))
+                    .map(|a| a.command),
+                _ => None,
+            };
+            if let Some(command) = command {
+                app3.borrow_mut().command(command);
             }
         });
         device.on_game_action(move |i| {

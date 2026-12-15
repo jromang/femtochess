@@ -265,6 +265,14 @@ pub trait Secrets: Send {
     fn remove(&mut self, key: &str) -> std::io::Result<()>;
 }
 
+/// Small values the board keeps across a power cut and writes often (the game in progress):
+/// its NVS on a board, a folder on the PC. A write is whole or not done at all.
+pub trait Store: Send {
+    fn get(&self, key: &str) -> Option<Vec<u8>>;
+    fn set(&mut self, key: &str, value: &[u8]) -> std::io::Result<()>;
+    fn remove(&mut self, key: &str) -> std::io::Result<()>;
+}
+
 /// A calendar date and time (UTC), from the board's RTC or the PC's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {

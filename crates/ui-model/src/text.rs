@@ -1628,6 +1628,10 @@ pub const ABORT: &str = "Abort";
 pub const CLAIM_VICTORY: &str = "Claim win";
 pub const CLAIM_HINT: &str = "Your opponent left: you can claim the win";
 pub const RECONNECTING: &str = "Connection lost, reconnecting…";
+/// The link to the board is lost: in a local game, the clock waits for it.
+pub const BOARD_LOST: &str = "Board disconnected: the clock waits";
+/// The link to the board is lost in an online game: the server's clock runs.
+pub const BOARD_LOST_ONLINE: &str = "Board disconnected: your clock runs";
 pub const CHALLENGE: &str = "Challenge";
 pub const ACCEPT: &str = "Accept";
 pub const DECLINE: &str = "Decline";
@@ -1719,6 +1723,8 @@ pub const PUT: &str = "Put";
 pub const CLEAR: &str = "Clear";
 pub const SET_UP_TITLE: &str = "Set up the pieces";
 pub const SET_UP_HINT: &str = "Start position: you play White.\nTurned round: you play Black.";
+/// The set-up screen while the link to the board is lost.
+pub const BOARD_LOST_SET_UP: &str = "Board disconnected.\nPlug it in to play.";
 
 pub fn played(who: &str, move_number: u32) -> String {
     format!("{who} played · move {move_number}")
@@ -1739,6 +1745,7 @@ pub fn note(note: Note) -> String {
         Note::TakenBack(n) => format!("{n} moves taken back"),
         Note::OtherMoveAccepted => "Your move for the engine was kept".to_string(),
         Note::BoardFixed => "Board OK".to_string(),
+        Note::BoardBack => "Board connected".to_string(),
     }
 }
 

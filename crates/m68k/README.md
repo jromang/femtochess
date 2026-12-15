@@ -25,10 +25,13 @@ holds either. The library is still called `m68k`.
   The registers the 68030 and 68040 restore after a refused access are no longer copied before
   every instruction (a `memcpy` for each one, even on the 68020): the fast path keeps the status
   register and logs the address registers it changes; the general code gets the full copy.
-  Every bus cycle (instruction words included), register, flag, clock and exception as before;
-  `tests/against_upstream_faults.rs` compares the refused accesses with rc-m68k 0.4.2 too.
-  On the ESP32-P4 (RV32IMAFC, counted under qemu): 509 RISC-V instructions per 68020 instruction
-  before, 164 through `Processor::step`, 117 with `Cpu::step` in the caller's loop.
+  MOVEM and the shifts and rotates have handlers of their own too. Every bus cycle (instruction
+  words included), register, flag, clock and exception as before; `tests/against_upstream_faults.rs`
+  compares the refused accesses with rc-m68k 0.4.2 too. `Cpu::step` is inlined into the caller's
+  loop; `Processor::step` calls it out of line (`Cpu::step_out_of_line`), so that it stays small
+  enough to be inlined itself for the 68000 engine. On the ESP32-P4's instruction set (RV32IMAFC,
+  counted under qemu, a move generator): 509 RISC-V instructions per 68020 instruction before, 163
+  through `Processor::step`, 118 with `Cpu::step` in the caller's loop (as `run_slice` has it).
 
 ## Tests
 

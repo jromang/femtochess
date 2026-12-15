@@ -2160,7 +2160,7 @@ impl Default for Preferences {
 }
 
 /// The modes kept in the file, by name: the others do not exist yet.
-const SAVED_MODES: [(Mode, &str); 6] = [
+pub(crate) const SAVED_MODES: [(Mode, &str); 6] = [
     (Mode::Normal, "normal"),
     (Mode::Brain, "brain"),
     (Mode::Analysis, "analysis"),
@@ -2169,7 +2169,7 @@ const SAVED_MODES: [(Mode, &str); 6] = [
     (Mode::Ponder, "ponder"),
 ];
 
-fn mode_name(mode: Mode) -> &'static str {
+pub(crate) fn mode_name(mode: Mode) -> &'static str {
     SAVED_MODES
         .iter()
         .find(|(m, _)| *m == mode)

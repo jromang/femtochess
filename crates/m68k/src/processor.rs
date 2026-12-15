@@ -60,7 +60,8 @@ impl Processor {
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         match self {
             Processor::M68000(c) => c.step(bus),
-            Processor::M68k(c) => c.step(bus),
+            // out of line: `Cpu::step` inlines the whole fast path, which would make this one too large to inline
+            Processor::M68k(c) => c.step_out_of_line(bus),
         }
     }
 

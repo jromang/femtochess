@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::Square;
 
 pub use crate::follow::Halt;
@@ -123,17 +123,13 @@ impl Encoder {
 /// Everything the CPU sees: memory, the VIA, the encoder.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x800],
     vram: [u8; 0x100],
-    rom: Arc<[u8; 0x2000]>,
     via: Via,
     encoder: Encoder,
     keys: [u8; 4],
     scan: Every,
     frame: Every,
     now: u64,
-    /// The end of the slice running: brought forward when the program sets a timer.
-    deadline: u64,
     /// The digits: four rows (PB0–PB3) of segments (port A).
     digits: Matrix<32>,
 }
@@ -151,65 +147,45 @@ impl Io {
         self.via.read(address, self.now, 0xff, pb)
     }
 
-    fn via_write(&mut self, address: u16, value: u8) {
+    /// A write to the VIA: the slice ends at its next event (a timer set).
+    fn via_write(&mut self, pins: &mut Pins, address: u16, value: u8) {
         if self.via.write(address, value, self.now) != Output::None {
             self.update_digits();
         }
-        self.deadline = self.deadline.min(self.via.next_event());
+        pins.set_deadline(pins.deadline.min(self.via.next_event()));
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         let address = address & 0x7fff;
-        match address {
-            0x0000..=0x0fff => self.ram[usize::from(address & 0x7ff)],
-            0x4000..=0x7fff => self.rom[usize::from(address & 0x1fff)],
+        let value = match address {
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x7ff)],
+            0x4000..=0x7fff => mem.rom[usize::from(address & 0x1fff)],
             0x1000 => self.encoder.data,
             0x1800..=0x18ff => self.vram[usize::from(address & 0xff)],
             0x2800..=0x280f => self.via_read(address),
             _ => 0,
-        }
+        };
+        self.lines(mem.pins);
+        value
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         let address = address & 0x7fff;
         match address {
-            0x0000..=0x0fff => self.ram[usize::from(address & 0x7ff)] = value,
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x7ff)] = value,
             0x1800..=0x18ff => self.vram[usize::from(address & 0xff)] = value & 0x0f,
-            0x2800..=0x280f => self.via_write(address, value),
+            0x2800..=0x280f => self.via_write(mem.pins, address, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.via.irq()
+        self.lines(mem.pins);
     }
 }
 
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-    const RESCHEDULES: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
-    #[inline]
-    fn deadline(&self) -> u64 {
-        self.deadline
-    }
-
-    fn set_deadline(&mut self, at: u64) {
-        self.deadline = at;
-    }
-
     fn next_event(&self) -> u64 {
         self.via
             .next_event()
@@ -217,7 +193,7 @@ impl Hardware for Io {
             .min(self.frame.at())
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         if self.via.advance(now) != Output::None {
             self.update_digits();
@@ -230,6 +206,11 @@ impl Hardware for Io {
             self.via.set_cb2(true);
             self.via.set_cb2(false);
         }
+    }
+
+    /// The VIA's interrupt.
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(self.via.irq());
     }
 }
 
@@ -274,21 +255,25 @@ impl Machine {
         let mut rom = [0xff; 0x2000];
         let n = set.len().min(0x2000);
         rom[..n].copy_from_slice(&set[..n]);
+        let mut mem = Memory::new(Arc::new(rom), 0x800);
+        // 15 address lines: the 32 KB seen twice.
+        for base in [0x0000, 0x8000] {
+            mem.map.ram(base, base + 0x0fff, |a| usize::from(a & 0x7ff));
+            mem.map
+                .rom(base + 0x4000, base + 0x7fff, |a| usize::from(a & 0x1fff));
+        }
         let io = Io {
-            ram: [0; 0x800],
             vram: [0; 0x100],
-            rom: Arc::new(rom),
             via: Via::default(),
             encoder: Encoder::default(),
             keys: [0; 4],
             scan: Every::new(CLOCK, 500.0),
             frame: Every::new(CLOCK, 50.0),
             now: 0,
-            deadline: 0,
             digits: Matrix::new(8),
         };
         Machine {
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 

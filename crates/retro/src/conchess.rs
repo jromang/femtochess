@@ -25,7 +25,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Click, Magnets};
@@ -206,21 +206,18 @@ const LEDS: usize = 10 * 8;
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x1000],
-    rom: Arc<[u8; 0x10000]>,
     /// The CD4028's line: keys (0 and 9) or a file (1 to 8, h to a).
     mux: u8,
     keys: [u8; 2],
     magnets: Magnets,
-    irq: bool,
     tick: Every,
     now: u64,
     leds: Matrix<LEDS>,
 }
 
 impl Io {
-    fn input(&mut self) -> u8 {
-        self.irq = false;
+    fn input(&mut self, pins: &mut Pins) -> u8 {
+        pins.set_irq(false);
         let data = match self.mux {
             0 | 9 => self.keys[usize::from(self.mux & 1)],
             line => self.magnets.file((line - 1) ^ 7),
@@ -229,25 +226,25 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)],
-            0x8000..=0xffff => self.rom[usize::from(address)],
-            0x1000..=0x17ff => self.input(),
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)],
+            0x8000..=0xffff => mem.rom[usize::from(address)],
+            0x1000..=0x17ff => self.input(mem.pins),
             // The empty library module slot.
             0x4000..=0x7fff => 0xff,
             _ => 0,
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         match address {
-            0x0000..=0x0fff => self.ram[usize::from(address & 0x0fff)] = value,
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x0fff)] = value,
             0x1000..=0x17ff => {
-                self.irq = false;
+                mem.pins.set_irq(false);
                 let mut mux = (address & 0x0f) as u8;
                 if mux & 8 != 0 {
                     mux &= 9;
@@ -260,29 +257,15 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
-    }
-}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         self.tick.at()
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, pins: &mut Pins, now: u64) {
         self.now = now;
         if self.tick.due(now) {
-            self.irq = true;
+            pins.set_irq(true);
         }
     }
 }
@@ -363,20 +346,20 @@ impl Machine {
             .into_boxed_slice()
             .try_into()
             .unwrap_or_else(|_| Box::new([0; 0x10000]));
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x1000);
+        mem.map.ram(0x0000, 0x0fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, usize::from);
         let io = Io {
-            ram: [0; 0x1000],
-            rom: Arc::from(image),
             mux: 0,
             keys: [0; 2],
             magnets: Magnets::start(),
-            irq: false,
             tick: Every::cycles(model.irq_period()),
             now: 0,
             leds: Matrix::new(8),
         };
         Machine {
             model,
-            core: Core::new(model.chip(), io),
+            core: Core::new(model.chip(), mem, io),
         }
     }
 

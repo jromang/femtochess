@@ -1,13 +1,13 @@
-//! The 6502 family as the vintage machines on it run, on [`crate::cpu::m65`]: the interrupt
-//! lines a machine's hardware drives ([`Pins`]), looked at before each instruction, and the CPU
-//! run in slices up to the next event the hardware schedules (a periodic interrupt, a sensor let
-//! go, a timer's expiry) for the machines on [`Core`].
+//! The 6502 family as the vintage machines on it run, on [`crate::cpu::m65`]: the CPU run on
+//! the shared bus ([`crate::bus65`]) in slices up to the next event the hardware schedules (a
+//! periodic interrupt, a sensor let go, a timer's expiry) for the machines on [`Core`].
 //!
-//! [`step`] is the one place a run loop runs an instruction: each call site of the CPU's step is
-//! a copy of the core, so a loop calls it once per CPU model.
+//! [`step`] runs an instruction for the machines with their own bus ([`Pins`]): each call site
+//! of the CPU's step is a copy of the core.
 
+use crate::bus65::{self, Cpu65, Io65, Memory};
 pub(crate) use crate::cpu::m65::Bus;
-use crate::cpu::m65::{Cpu, M6502, Model, R65c02, State, W65c02s};
+use crate::cpu::m65::{Cpu, Model, State};
 
 /// The interrupt lines a machine's hardware drives, looked at before each instruction.
 pub(crate) trait Pins: Bus {
@@ -50,34 +50,6 @@ pub(crate) fn halted<M: Model>(cpu: &Cpu<M>) -> bool {
     matches!(cpu.state(), State::Stopped | State::Jammed)
 }
 
-/// A machine's hardware around its CPU: memory, I/O, and the events it schedules.
-pub(crate) trait Hardware: Pins {
-    /// Whether it needs the time at its accesses (a VIA's timers read back, LEDs timed): the CPU's
-    /// cycle count is then handed over before each instruction.
-    const CLOCKED: bool = false;
-
-    /// The cycle count at the instruction about to run (machines that are [`Self::CLOCKED`]).
-    fn set_now(&mut self, _now: u64) {}
-
-    /// The cycle of its next event; at most `u64::MAX`.
-    fn next_event(&self) -> u64;
-
-    /// Brings its devices up to cycle `now`, the events due serviced.
-    fn advance(&mut self, now: u64);
-
-    /// Whether the program can schedule an event as it runs (a timer written): the runner then
-    /// runs it up to [`Self::deadline`], which its accesses may bring forward.
-    const RESCHEDULES: bool = false;
-
-    /// The cycle the slice running ends: the next event when it began, or one scheduled since.
-    fn deadline(&self) -> u64 {
-        u64::MAX
-    }
-
-    /// Sets the end of the slice about to run (machines that [`Self::RESCHEDULES`]).
-    fn set_deadline(&mut self, _at: u64) {}
-}
-
 /// The 6502 a machine has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Chip {
@@ -89,48 +61,47 @@ pub(crate) enum Chip {
     Wdc,
 }
 
-/// The CPU, of the machine's kind.
-#[derive(Clone, Debug)]
-enum Kind {
-    Nmos(Cpu<M6502>),
-    Rockwell(Cpu<R65c02>),
-    Wdc(Cpu<W65c02s>),
+/// A machine's hardware around its CPU on the shared bus: its I/O, and the events it schedules.
+/// The time at an access is [`bus65::Pins::now`]; the I/O brings the slice's end forward with
+/// [`bus65::Pins::set_deadline`] (a timer set).
+pub(crate) trait Hardware: Io65 + Clone {
+    /// The cycle of its next event; at most `u64::MAX`.
+    fn next_event(&self) -> u64;
+
+    /// Brings its devices up to cycle `now`, the events due serviced, the lines they drive set.
+    fn advance(&mut self, pins: &mut bus65::Pins, now: u64);
+
+    /// Sets the lines its state drives (before each slice: the state may have changed between
+    /// two runs). The I/O sets them too when an access changes them.
+    fn lines(&self, _pins: &mut bus65::Pins) {}
 }
 
-macro_rules! with_cpu {
-    ($kind:expr, $cpu:ident => $body:expr) => {
-        match $kind {
-            Kind::Nmos($cpu) => $body,
-            Kind::Rockwell($cpu) => $body,
-            Kind::Wdc($cpu) => $body,
-        }
-    };
-}
-
-/// The CPU and its hardware.
+/// The CPU, its memory and its hardware, on the shared bus.
 #[derive(Clone)]
-pub(crate) struct Core<H: Hardware + Clone> {
-    cpu: Kind,
+pub(crate) struct Core<H: Hardware> {
+    cpu: Cpu65,
+    mem: Memory,
     io: H,
 }
 
-impl<H: Hardware + Clone> Core<H> {
-    /// The CPU reset, its hardware as given.
-    pub(crate) fn new(chip: Chip, io: H) -> Core<H> {
-        let cpu = match chip {
-            Chip::Nmos => Kind::Nmos(Cpu::new()),
-            Chip::Rockwell => Kind::Rockwell(Cpu::new()),
-            Chip::Wdc => Kind::Wdc(Cpu::new()),
-        };
-        let mut core = Core { cpu, io };
+impl<H: Hardware> Core<H> {
+    /// The CPU reset, its memory and hardware as given. A CPU that waits (WAI) idles to the
+    /// next event.
+    pub(crate) fn new(chip: Chip, mut mem: Memory, io: H) -> Core<H> {
+        let cpu = Cpu65::new(match chip {
+            Chip::Nmos => bus65::Chip::M6502,
+            Chip::Rockwell => bus65::Chip::R65c02,
+            Chip::Wdc => bus65::Chip::W65c02s,
+        });
+        mem.pins.idle_on_wait = true;
+        let mut core = Core { cpu, mem, io };
         core.reset();
         core
     }
 
     /// Resets the CPU (its hardware as it is).
     pub(crate) fn reset(&mut self) {
-        let io = &mut self.io;
-        with_cpu!(&mut self.cpu, cpu => cpu.reset(io));
+        self.cpu.reset(&mut self.mem.bus(&mut self.io));
     }
 
     pub(crate) fn io(&self) -> &H {
@@ -141,51 +112,36 @@ impl<H: Hardware + Clone> Core<H> {
         &mut self.io
     }
 
+    /// The memories and the lines.
+    pub(crate) fn mem(&self) -> &Memory {
+        &self.mem
+    }
+
     /// The cycles run since the machine was switched on.
     pub(crate) fn cycles(&self) -> u64 {
-        with_cpu!(&self.cpu, cpu => cpu.cycles())
+        self.cpu.cycles()
     }
 
-    /// Runs until cycle `end`; `false` if the CPU stopped for good.
+    /// Runs until cycle `end`, the hardware's events serviced on time; `false` if the CPU
+    /// stopped for good.
     pub(crate) fn run_to(&mut self, end: u64) -> bool {
-        let io = &mut self.io;
-        with_cpu!(&mut self.cpu, cpu => run_cpu(cpu, io, end))
-    }
-}
-
-/// Runs a CPU until cycle `end`, its hardware's events serviced on time.
-fn run_cpu<H: Hardware, M: Model>(cpu: &mut Cpu<M>, io: &mut H, end: u64) -> bool {
-    loop {
-        let next = io.next_event().min(end);
-        if H::RESCHEDULES {
-            io.set_deadline(next);
-        }
-        while cpu.cycles() < if H::RESCHEDULES { io.deadline() } else { next } {
-            if H::CLOCKED {
-                io.set_now(cpu.cycles());
+        loop {
+            self.mem.pins.deadline = self.io.next_event().min(end);
+            self.io.lines(&mut self.mem.pins);
+            if !self.cpu.run(&mut self.mem.bus(&mut self.io)) {
+                return false;
             }
-            step(cpu, io);
-            if cpu.state() != State::Running {
-                if halted(cpu) {
-                    return false;
-                }
-                // Waiting (WAI): nothing changes the lines before the next event.
-                let deadline = if H::RESCHEDULES { io.deadline() } else { next };
-                cpu.idle(deadline.saturating_sub(cpu.cycles()));
+            let now = self.cpu.cycles();
+            self.io.advance(&mut self.mem.pins, now);
+            if now >= end {
+                return true;
             }
-        }
-        io.advance(cpu.cycles());
-        if cpu.cycles() >= end {
-            return true;
         }
     }
 }
-
-/// How often a running machine looks at its `stop` (cycles).
-pub(crate) const STOP_EVERY: u64 = 1 << 17;
 
 /// Runs a machine on `core` for `cycles` more, looking at `stop` now and then.
-pub(crate) fn run<H: Hardware + Clone>(
+pub(crate) fn run<H: Hardware>(
     core: &mut Core<H>,
     cycles: u64,
     stop: &dyn Fn() -> bool,
@@ -202,6 +158,9 @@ pub(crate) fn run<H: Hardware + Clone>(
     }
     Ok(())
 }
+
+/// How often a running machine looks at its `stop` (cycles).
+pub(crate) const STOP_EVERY: u64 = 1 << 17;
 
 /// A regular event: a periodic interrupt, LEDs looked at. Periods are in cycles, with a
 /// fraction in 1/65536 for those the clock does not divide exactly.

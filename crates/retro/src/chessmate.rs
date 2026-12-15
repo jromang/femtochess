@@ -19,7 +19,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::Square;
 
 pub use crate::follow::Halt;
@@ -151,10 +151,7 @@ impl Timer {
 /// Everything the CPU sees: memory and the 6530.
 #[derive(Clone)]
 struct Io {
-    ram: [u8; 0x100],
     riot_ram: [u8; 0x40],
-    /// The 6530's ROM, then the program's: 5 KB from `$0C00`.
-    rom: Arc<[u8; 0x1400]>,
     pa_out: u8,
     pa_ddr: u8,
     pb_out: u8,
@@ -164,8 +161,6 @@ struct Io {
     mux: u8,
     keys: [u8; 2],
     now: u64,
-    /// The end of the slice running: brought forward when the program sets the timer.
-    deadline: u64,
     /// The digits' segments, a row a digit; the LEDs.
     digits: Matrix<32>,
     led_data: u8,
@@ -194,7 +189,8 @@ impl Io {
         self.led_data = (self.pb() >> 3 & 3) | (self.pa() >> 5 & 4);
     }
 
-    fn io_read(&mut self, offset: u16) -> u8 {
+    /// A read of the 6530's I/O; a timer restarted ends the slice when it runs out.
+    fn io_read(&mut self, pins: &mut Pins, offset: u16) -> u8 {
         match offset & 0x0f {
             0x0 | 0x8 => (self.pa_out & self.pa_ddr) | (self.keys_in() & !self.pa_ddr),
             0x1 | 0x9 => self.pa_ddr,
@@ -203,7 +199,7 @@ impl Io {
             reg @ (0x4 | 0x6 | 0xc | 0xe) => {
                 // A read restarts the count once it has run out.
                 let value = self.timer.read(self.now, reg & 8 != 0);
-                self.deadline = self.deadline.min(self.timer.end);
+                pins.set_deadline(pins.deadline.min(self.timer.end));
                 value
             }
             _ => {
@@ -216,7 +212,8 @@ impl Io {
         }
     }
 
-    fn io_write(&mut self, offset: u16, value: u8) {
+    /// A write to the 6530's I/O; the timer set ends the slice when it runs out.
+    fn io_write(&mut self, pins: &mut Pins, offset: u16, value: u8) {
         match offset & 0x0f {
             0x0 | 0x8 => self.pa_out = value,
             0x1 | 0x9 => self.pa_ddr = value,
@@ -232,75 +229,58 @@ impl Io {
             o @ 0xc..=0xf => self.timer.write(self.now, o, value, true),
             _ => {}
         }
-        self.deadline = self.deadline.min(self.timer.end);
+        pins.set_deadline(pins.deadline.min(self.timer.end));
         self.update_display();
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         let address = address & 0x1fff;
-        match address {
-            0x0000..=0x01ff => self.ram[usize::from(address & 0xff)],
-            0x0c00..=0x1fff => self.rom[usize::from(address - 0x0c00)],
+        let value = match address {
+            0x0000..=0x01ff => mem.ram[usize::from(address & 0xff)],
+            0x0c00..=0x1fff => mem.rom[usize::from(address - 0x0c00)],
             0x0b80..=0x0bbf => self.riot_ram[usize::from(address & 0x3f)],
-            0x0b00..=0x0b3f => self.io_read(address),
+            0x0b00..=0x0b3f => self.io_read(mem.pins, address),
             _ => 0,
-        }
+        };
+        self.lines(mem.pins);
+        value
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         let address = address & 0x1fff;
         match address {
-            0x0000..=0x01ff => self.ram[usize::from(address & 0xff)] = value,
+            0x0000..=0x01ff => mem.ram[usize::from(address & 0xff)] = value,
             0x0b80..=0x0bbf => self.riot_ram[usize::from(address & 0x3f)] = value,
-            0x0b00..=0x0b3f => self.io_write(address, value),
+            0x0b00..=0x0b3f => self.io_write(mem.pins, address, value),
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    /// The timer's interrupt, on PB7 while it is an input.
-    #[inline]
-    fn irq(&mut self) -> bool {
-        if self.pb_ddr & 0x80 == 0 {
-            self.timer.enabled && self.timer.irq
-        } else {
-            self.pb_out & 0x80 == 0
-        }
+        self.lines(mem.pins);
     }
 }
 
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-    const RESCHEDULES: bool = true;
-
-    #[inline]
-    fn deadline(&self) -> u64 {
-        self.deadline
-    }
-
-    fn set_deadline(&mut self, at: u64) {
-        self.deadline = at;
-    }
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         self.timer.end
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
         if now >= self.timer.end {
             self.timer.expire(now);
         }
+    }
+
+    /// The timer's interrupt, on PB7 while it is an input.
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(if self.pb_ddr & 0x80 == 0 {
+            self.timer.enabled && self.timer.irq
+        } else {
+            self.pb_out & 0x80 == 0
+        });
     }
 }
 
@@ -362,10 +342,16 @@ impl Machine {
             rom[..0x400].copy_from_slice(&set[0x1000..0x1400]);
             rom[0x400..].copy_from_slice(&set[..0x1000]);
         }
+        let mut mem = Memory::new(Arc::new(rom), 0x100);
+        // 13 address lines: the 8 KB seen eight times; the RAM twice in them.
+        for base in (0..=0xe000).step_by(0x2000) {
+            mem.map.ram(base, base + 0x01ff, |a| usize::from(a & 0xff));
+            mem.map.rom(base + 0x0c00, base + 0x1fff, |a| {
+                usize::from((a & 0x1fff) - 0x0c00)
+            });
+        }
         let io = Io {
-            ram: [0; 0x100],
             riot_ram: [0; 0x40],
-            rom: Arc::new(rom),
             pa_out: 0,
             pa_ddr: 0,
             pb_out: 0,
@@ -374,12 +360,11 @@ impl Machine {
             mux: 7,
             keys: [0; 2],
             now: 0,
-            deadline: 0,
             digits: Matrix::new(8),
             led_data: 0,
         };
         Machine {
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 
@@ -429,7 +414,7 @@ impl Machine {
 
     /// The level in the machine's memory (at `$89`, less one).
     pub fn level(&self) -> u8 {
-        self.core.io().ram[0x89] + 1
+        self.core.mem().ram[0x89] + 1
     }
 
     /// Types `squares`: each square's letter and digit.

@@ -49,9 +49,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -420,12 +421,10 @@ impl Serial {
 
 // ---- The machine ----
 
-/// Everything the CPU sees: memory and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     kind: Kind,
-    ram: [u8; 0x2000],
-    rom: Arc<[u8; 0x8000]>,
     /// The latch at `$6000` (`$2000`): the selected row (low nibble), the LEDs' selects.
     mux: u8,
     /// The board LEDs' columns, the button LEDs' columns.
@@ -478,27 +477,16 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= 0x8000 {
-            return self.rom[usize::from(address) & 0x7fff];
-        }
-        if (0x4000..0x6000).contains(&address) {
-            return self.ram[usize::from(address) & 0x1fff];
-        }
+impl Io63 for Io {
+    fn read(&mut self, _now: u64, address: u16) -> u8 {
         if address == 0x0002 && self.kind == Kind::Leonardo {
             return 0xff;
         }
         0
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if (0x4000..0x6000).contains(&address) {
-            self.ram[usize::from(address) & 0x1fff] = value;
-            return;
-        }
+    fn write(&mut self, now: u64, address: u16, value: u8) {
+        self.now = now;
         match (self.kind, address) {
             (Kind::Renaissance, 0x2000) => {
                 self.mux = value ^ 0x20;
@@ -529,7 +517,7 @@ impl Bus for Io {
         }
     }
 
-    fn port_read(&mut self, port: u8) -> u8 {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         match port {
             2 => {
                 let row = usize::from(self.mux & 0x0f);
@@ -557,7 +545,8 @@ impl Bus for Io {
         }
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match (port, self.kind) {
             (2, Kind::Renaissance) => {
                 self.serial.drive(self.now, value & 0x10 != 0);
@@ -577,13 +566,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn next_event(&self) -> u64 {
@@ -630,8 +612,6 @@ impl Machine {
         let clock = model.crystal() / 4;
         let io = Io {
             kind,
-            ram: [0; 0x2000],
-            rom: model.image(set),
             mux: 0,
             led_data: [0; 2],
             keys: idle_keys(kind),
@@ -648,13 +628,20 @@ impl Machine {
         } else {
             Variant::Hd6303Y
         };
-        let mut core = Core::new(variant, io, model.crystal());
+        // The ROM at $8000, 8 KB of RAM at $4000.
+        let memories = Memories {
+            map: Map::new()
+                .window(0x8000..0x1_0000, 0)
+                .ram(0x4000..0x6000, 0, 0x1fff),
+            rom: model.image(set),
+            ram: 0x2000,
+        };
+        let mut core = Core::new(variant, io, model.crystal(), memories);
         if kind != Kind::Turbo {
             // The strobe line IS reads high: no module answers.
-            let Core { cpu, board, .. } = &mut core;
-            cpu.set_is3(board, true);
+            core.set_is3(true);
             // The OSA link's bits go through P23 and P24.
-            cpu.set_serial_pins(true);
+            core.cpu.set_serial_pins(true);
         }
         Machine {
             model,
@@ -689,8 +676,7 @@ impl Machine {
         if self.core.cpu.standby() {
             self.core.reset();
             if self.model.kind() != Kind::Turbo {
-                let Core { cpu, board, .. } = &mut self.core;
-                cpu.set_is3(board, true);
+                self.core.set_is3(true);
             }
         }
     }

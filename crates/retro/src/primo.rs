@@ -20,9 +20,10 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
-use crate::hitachi::{Board, Core, Lamps, Lights, Squares};
+use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,14 +209,10 @@ pub(crate) fn lcd_digits(lcd: &Lights, lit: f32) -> [u8; 4] {
     })
 }
 
-/// Everything the CPU sees: memory and the I/O.
+/// The I/O.
 #[derive(Clone)]
 struct Io {
     model: Model,
-    ram: [u8; 0x2000],
-    ram_end: u16,
-    ram_mask: u16,
-    rom: Arc<[u8; 0x8000]>,
     /// Port 5 (inverted where MAME inverts it): the LCD's commons, the LEDs' and keys' rows.
     select: u8,
     /// Port 6, inverted: the LEDs' columns, the board's files, the LCD's segments.
@@ -240,26 +237,8 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address >= 0x8000 {
-            return self.rom[usize::from(address) & 0x7fff];
-        }
-        if (0x4000..self.ram_end).contains(&address) {
-            return self.ram[usize::from(address & self.ram_mask)];
-        }
-        0
-    }
-
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if (0x4000..self.ram_end).contains(&address) {
-            self.ram[usize::from(address & self.ram_mask)] = value;
-        }
-    }
-
-    fn port_read(&mut self, port: u8) -> u8 {
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         if port != 2 {
             return 0xff;
         }
@@ -287,7 +266,8 @@ impl Bus for Io {
         data
     }
 
-    fn port_write(&mut self, port: u8, value: u8) {
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
         match port {
             2 => {
                 if self.lcd_strobe && value & 2 == 0 {
@@ -307,13 +287,6 @@ impl Bus for Io {
             }
             _ => {}
         }
-    }
-}
-
-impl Board for Io {
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn next_event(&self) -> u64 {
@@ -353,13 +326,8 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
-        let (ram_end, ram_mask) = model.ram();
         let io = Io {
             model,
-            ram: [0; 0x2000],
-            ram_end,
-            ram_mask,
-            rom: model.image(set),
             select: 0,
             led_data: 0,
             inp_mux: 0,
@@ -375,9 +343,20 @@ impl Machine {
         } else {
             Variant::Hd6303Y
         };
+        // The ROM at $8000, the RAM from $4000.
+        let (ram_end, ram_mask) = model.ram();
+        let memories = Memories {
+            map: Map::new().window(0x8000..0x1_0000, 0).ram(
+                0x4000..u32::from(ram_end),
+                0,
+                u32::from(ram_mask),
+            ),
+            rom: model.image(set),
+            ram: 0x2000,
+        };
         Machine {
             model,
-            core: Core::new(variant, io, model.crystal()),
+            core: Core::new(variant, io, model.crystal(), memories),
             looked: 0,
             last_lcd: None,
             last_pressed: None,

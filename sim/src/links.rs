@@ -28,17 +28,34 @@ impl EmulatedLink {
             pending: Vec::new(),
         }
     }
+
+    /// The link to the emulated board, if its cable is plugged in.
+    pub fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<Box<dyn BoardLink>, LinkError> {
+        if !lock(&board).plugged() {
+            return Err(LinkError::Disconnected);
+        }
+        Ok(Box::new(EmulatedLink::new(board)))
+    }
 }
 
 impl BoardLink for EmulatedLink {
+    /// Fails once the board's cable is pulled out.
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
-        lock(&self.board).receive(bytes);
+        let mut board = lock(&self.board);
+        if !board.plugged() {
+            return Err(LinkError::Disconnected);
+        }
+        board.receive(bytes);
         Ok(())
     }
 
+    /// Fails once the board's cable is pulled out.
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
         let deadline = Instant::now() + timeout;
         loop {
+            if !lock(&self.board).plugged() {
+                return Err(LinkError::Disconnected);
+            }
             if self.pending.is_empty() {
                 self.pending = lock(&self.board).take_output();
             }

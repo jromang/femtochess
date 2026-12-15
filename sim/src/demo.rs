@@ -61,11 +61,41 @@ impl Demo {
                 lock(&self.board).set_all(&codes);
                 true
             }
-            // The engine's move stands on the board; now a knight is knocked over.
+            // The engine's move stands on the board; now the board is unplugged.
             2 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
                 self.save(device, "03-your-move");
+                lock(&self.board).plug(false);
+                self.step = 230;
+                self.since = now;
+                return true;
+            }
+            // Lost: the clock waits. A move is made meanwhile, and the board plugged back in.
+            230 if session.board_lost() && waited > Duration::from_millis(300) => {
+                self.save(device, "03a-board-lost");
+                self.move_piece(Square::D2, Square::D4, session);
+                lock(&self.board).plug(true);
+                self.step = 231;
+                self.since = now;
+                return true;
+            }
+            // Back: the move made meanwhile is played, and the engine answers it.
+            231 if !session.board_lost()
+                && matches!(session.phase(), Phase::EngineMoveToPlay(_))
+                && waited > Duration::from_millis(300) =>
+            {
+                self.save(device, "03b-board-back");
+                let codes = codes_from_board(&session.expected_board(), session.orientation());
+                lock(&self.board).set_all(&codes);
+                self.step = 232;
+                self.since = now;
+                return true;
+            }
+            // Now a knight is knocked over.
+            232 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
                 self.move_piece(Square::G1, Square::D5, session);
-                true
+                self.step = 3;
+                self.since = now;
+                return true;
             }
             // The corrections show after the delay.
             3 if session.corrections().is_some() && waited > Duration::from_millis(300) => {

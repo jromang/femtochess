@@ -71,6 +71,8 @@ pub enum Note {
     TakenBack(usize),
     OtherMoveAccepted,
     BoardFixed,
+    /// The board answers again, as the game left it.
+    BoardBack,
 }
 
 /// Work for the caller.
@@ -128,6 +130,10 @@ pub enum Announcement {
     /// The board has been wrong long enough: the corrections are shown.
     BoardWrong,
     BoardFixed,
+    /// The link to the board was lost: a local game's clock stops until it is back.
+    BoardLost,
+    /// The link to the board is back.
+    BoardBack,
     TakenBack(usize),
     GameOver(GameEnd),
     /// The board asked for a setting.
@@ -221,6 +227,10 @@ pub struct Session {
     hint_id: u64,
     /// Brain: the engine thinks on the player's time.
     pondering: bool,
+    /// The link to the board is lost: the board is not read, and the clock waits (`paused`).
+    lost: bool,
+    /// The snapshot being read is the first since the link came back.
+    back: bool,
 }
 
 impl Session {
@@ -248,6 +258,8 @@ impl Session {
             analysis_id: 0,
             hint_id: 0,
             pondering: false,
+            lost: false,
+            back: false,
         }
     }
 
@@ -308,12 +320,72 @@ impl Session {
 
     /// A new snapshot of the pieces.
     pub fn on_board(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
-        let effects = self.board_changed(codes, now);
+        let effects = if std::mem::take(&mut self.lost) {
+            self.board_back(codes, now)
+        } else {
+            self.board_changed(codes, now)
+        };
         self.flush(effects)
     }
 
+    /// The link to the board was lost (the board unplugged, its cable or its radio gone). A
+    /// local game's clock stops until the board is back; online, the server's clock runs, and
+    /// it is only said. An engine that thinks finishes, and its move waits as usual. The board
+    /// is back with its next snapshot.
+    pub fn on_board_lost(&mut self, now: Duration) -> Vec<Effect> {
+        if self.lost {
+            return Vec::new();
+        }
+        self.lost = true;
+        if !self.remote
+            && let Some(color) = self.clock.running()
+        {
+            self.paused = Some(color);
+            self.clock.stop(now);
+        }
+        // The board is read anew when it is back; a stopped clock keeps its side in `paused`.
+        self.mismatch = None;
+        self.announce(Announcement::BoardLost);
+        self.flush(Vec::new())
+    }
+
+    /// Whether the link to the board is lost.
+    pub fn board_lost(&self) -> bool {
+        self.lost
+    }
+
+    /// The first snapshot since the link came back: the game goes on from what the board shows.
+    /// The game's position: the clock starts again; a move made meanwhile: it is played; anything
+    /// else: the corrections are shown at once, and the clock starts once the board is right.
+    fn board_back(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
+        self.announce(Announcement::BoardBack);
+        // The clock goes on for the reading (a move made meanwhile completes it), and stops
+        // again at once if the board is wrong.
+        if let Some(color) = self.paused.take() {
+            self.clock.start(color, now);
+        }
+        self.back = true;
+        let effects = self.board_changed(codes, now);
+        self.back = false;
+        match &mut self.mismatch {
+            Some(m) => {
+                if !m.shown {
+                    m.shown = true;
+                    self.announce(Announcement::BoardWrong);
+                }
+                if !self.remote && self.paused.is_none() {
+                    self.paused = self.clock.running();
+                    self.clock.stop(now);
+                }
+            }
+            None => self.set_note(Note::BoardBack, now),
+        }
+        effects
+    }
+
     fn board_changed(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
-        let first = self.codes.is_none();
+        // A board plugged in, or back: its first snapshot.
+        let first = self.codes.is_none() || self.back;
         self.codes = Some(*codes);
         if self.setting_up {
             self.actual = Some(board::board_from_codes(codes, self.orientation));
@@ -384,6 +456,12 @@ impl Session {
         {
             return Vec::new();
         }
+        // Its clock stopped with the board: the move still completes it (the increment).
+        if self.lost
+            && let Some(color) = self.paused.take()
+        {
+            self.clock.start(color, now);
+        }
         self.clock.complete_move(now);
         self.phase = Phase::EngineMoveToPlay(m);
         let chosen = self.describe(m, true);
@@ -418,6 +496,7 @@ impl Session {
 
     fn ticked(&mut self, now: Duration) -> Vec<Effect> {
         if let Some(m) = &mut self.mismatch
+            && !self.lost
             && !m.shown
             && now.saturating_sub(m.since) >= self.settings.mismatch_delay
         {
@@ -486,7 +565,7 @@ impl Session {
         let mut effects = match self.phase {
             Phase::EngineThinking => self.continue_play(now),
             Phase::HumanToMove => {
-                self.clock.start(self.human, now);
+                self.start_clock(self.human, now);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -787,8 +866,8 @@ impl Session {
     /// Re-reads the last snapshot after the game changed without the board moving.
     fn recheck(&mut self, now: Duration) -> Vec<Effect> {
         // The board shows a setting (an extra piece): it is not wrong, and is read again once the
-        // piece is taken away.
-        if self.command.is_some() {
+        // piece is taken away. A lost board is read when it is back.
+        if self.command.is_some() || self.lost {
             return Vec::new();
         }
         match self.actual.clone() {
@@ -936,7 +1015,7 @@ impl Session {
         // A hint asked for in the position before is no longer one.
         self.hint_id = 0;
         if self.timed_play() {
-            self.clock.start(turn, now);
+            self.start_clock(turn, now);
         } else {
             self.clock.stop(now);
         }
@@ -1073,6 +1152,16 @@ impl Session {
             }
             self.set_note(Note::BoardFixed, now);
             self.announce(Announcement::BoardFixed);
+        }
+    }
+
+    /// Starts `color`'s clock; while the board is lost (not online), once it is back.
+    fn start_clock(&mut self, color: Color, now: Duration) {
+        if self.lost && !self.remote {
+            self.clock.stop(now);
+            self.paused = Some(color);
+        } else {
+            self.clock.start(color, now);
         }
     }
 
@@ -1491,6 +1580,147 @@ mod tests {
         assert!(s.corrections().is_none());
         assert_eq!(s.clock().running(), Some(Color::White));
         assert_eq!(s.note(T(4001)), Some(Note::BoardFixed));
+    }
+
+    /// The board lost while the player thinks: their clock stops, no flag falls and no
+    /// correction shows; back as it was, the clock goes on with the time it had (#136).
+    #[test]
+    fn a_lost_board_stops_the_clock_until_it_is_back() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.on_board_lost(T(5_000));
+        assert!(announced(&effects).iter().any(|a| a == "BoardLost"));
+        assert!(s.board_lost());
+        assert_eq!(s.clock().running(), None);
+        assert!(
+            work(s.on_tick(T(2_000_000))).is_empty(),
+            "no flag while lost"
+        );
+        assert!(s.corrections().is_none());
+
+        let effects = s.on_board(&codes(&Board::new()), T(2_000_000));
+        assert!(announced(&effects).iter().any(|a| a == "BoardBack"));
+        assert!(!s.board_lost());
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(2_000_000)),
+            Duration::from_secs(15 * 60 - 5)
+        );
+        assert_eq!(s.note(T(2_000_001)), Some(Note::BoardBack));
+    }
+
+    /// A move made while the board was lost is played when it is back: the player's clock
+    /// completes it (the increment) and the engine's turn begins.
+    #[test]
+    fn a_move_made_while_the_board_was_lost_is_played() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.on_board_lost(T(1_000));
+        let effects = s.on_board(&codes(&board_after(&s, "e2e4")), T(60_000));
+        assert!(search_id(&effects) > 0);
+        assert_eq!(s.game().ply_count(), 1);
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(60_000)),
+            Duration::from_secs(15 * 60 - 1 + 10)
+        );
+    }
+
+    /// Back with a wrong board: the corrections show at once, the clock waiting until the
+    /// board is right.
+    #[test]
+    fn a_wrong_board_after_the_loss_shows_the_corrections_at_once() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.on_board_lost(T(1_000));
+        let mut wrong = Board::new();
+        let knight = wrong.remove_piece_at(Square::G1).expect("knight");
+        wrong.set_piece_at(Square::D5, knight);
+        let effects = s.on_board(&codes(&wrong), T(30_000));
+        assert!(announced(&effects).iter().any(|a| a == "BoardWrong"));
+        assert_eq!(s.corrections().map(<[Correction]>::len), Some(2));
+        assert_eq!(s.clock().running(), None);
+
+        s.on_board(&codes(&Board::new()), T(40_000));
+        assert!(s.corrections().is_none());
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(40_000)),
+            Duration::from_secs(15 * 60 - 1)
+        );
+        assert_eq!(s.note(T(40_001)), Some(Note::BoardFixed));
+    }
+
+    /// The engine's move found while the board is lost: its clock completes the move, and the
+    /// move waits to be played on the board once it is back.
+    #[test]
+    fn the_engines_move_while_the_board_is_lost_waits_for_it() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000)));
+        s.on_board_lost(T(3_000));
+        let e5 = mv(s.game().current(), "e7e5");
+        s.on_engine_move(id, e5, T(20_000));
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(e5));
+        assert_eq!(s.clock().running(), None);
+        assert_eq!(
+            s.clock().remaining(Color::Black, T(20_000)),
+            Duration::from_secs(15 * 60 - 2 + 10)
+        );
+        assert!(s.corrections().is_none(), "not read while lost");
+
+        s.on_board(&codes(&board_after(&s, "e7e5")), T(50_000));
+        assert_eq!(s.game().ply_count(), 2);
+        assert_eq!(s.clock().running(), Some(Color::White));
+    }
+
+    /// A new game started while the board is lost: its clock waits until the board, back,
+    /// shows the starting position.
+    #[test]
+    fn a_new_game_while_the_board_is_lost_waits_for_the_board() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000));
+        s.on_board_lost(T(2_000));
+        s.new_game(Color::White, T(3_000));
+        assert_eq!(s.clock().running(), None);
+
+        // The board, back, still shows the old game.
+        s.on_board(&codes(s.actual_board().expect("seen")), T(10_000));
+        assert!(s.corrections().is_some());
+        assert_eq!(s.clock().running(), None);
+        s.on_board(&codes(&Board::new()), T(20_000));
+        assert!(s.corrections().is_none());
+        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(20_000)),
+            Duration::from_secs(15 * 60)
+        );
+    }
+
+    /// Online, the server's clock runs: the loss is only said.
+    #[test]
+    fn online_the_clock_runs_while_the_board_is_lost() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.start_remote(
+            Chess::default(),
+            &[],
+            Color::White,
+            TimeControl::fischer(10, 5),
+            T(100),
+        );
+        assert_eq!(s.clock().running(), Some(Color::White));
+        let effects = s.on_board_lost(T(1_000));
+        assert!(announced(&effects).iter().any(|a| a == "BoardLost"));
+        assert_eq!(s.clock().running(), Some(Color::White));
+        let effects = s.on_board(&codes(&board_after(&s, "e2e4")), T(5_000));
+        let e4 = mv(&Chess::default(), "e2e4");
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::SendMove(m) if *m == e4))
+        );
     }
 
     #[test]

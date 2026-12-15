@@ -1,6 +1,6 @@
-//! What the 68000-family machines share: their one bus ([`Bus68k`]), their memories as
-//! fixed-size arrays read and written big-endian through a mask, a CPU run for a slice of
-//! cycles, a hash table shared by a machine's snapshots, and the on-time of multiplexed LEDs.
+//! What the 68000-family machines share: their one bus ([`Bus68k`]), memories as fixed-size
+//! arrays, a CPU run for a slice of cycles, a hash table shared by a machine's snapshots, and
+//! the on-time of multiplexed LEDs.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +9,7 @@ mod bus;
 pub(crate) use bus::{Bus68k, Io68k, Pins};
 
 use m68k::m68000::RunState;
-use m68k::{Bus, Processor, Size};
+use m68k::{Bus, Processor};
 
 /// A zeroed array of `N` bytes on the heap.
 pub(crate) fn zeroed<const N: usize>() -> Box<[u8; N]> {
@@ -32,28 +32,6 @@ pub(crate) fn rom<const N: usize>(bytes: &[u8], pad: u8) -> Arc<[u8; N]> {
     match Arc::<[u8]>::from(image).try_into() {
         Ok(array) => array,
         Err(_) => unreachable!("a vector of N bytes"),
-    }
-}
-
-/// Reads `size` bytes big-endian at `at` (masked to the array; `N` a power of two).
-#[inline(always)]
-pub(crate) fn read<const N: usize>(mem: &[u8; N], at: u32, size: Size) -> u32 {
-    let i = at as usize;
-    let b = |k: usize| u32::from(mem[(i + k) & (N - 1)]);
-    match size {
-        Size::Byte => b(0),
-        Size::Word => b(0) << 8 | b(1),
-        Size::Long => b(0) << 24 | b(1) << 16 | b(2) << 8 | b(3),
-    }
-}
-
-/// Writes `size` bytes of `value` big-endian at `at` (masked to the array).
-#[inline(always)]
-pub(crate) fn write<const N: usize>(mem: &mut [u8; N], at: u32, size: Size, value: u32) {
-    let i = at as usize;
-    let n = size.bytes() as usize;
-    for k in 0..n {
-        mem[(i + k) & (N - 1)] = (value >> (8 * (n - 1 - k))) as u8;
     }
 }
 

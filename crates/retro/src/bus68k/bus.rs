@@ -109,9 +109,12 @@ impl<'a> Bus68k<'a> {
         }
     }
 
-    /// A ROM at `base`: the first at 0 is read inline, each read waiting `wait` cycles; the
-    /// others out of line (without waits).
+    /// A ROM at `base` (none if empty): the first at 0 is read inline, each read waiting `wait`
+    /// cycles; the others out of line (without waits).
     pub(crate) fn rom(mut self, base: u32, bytes: &'a [u8], wait: u32) -> Self {
+        if bytes.is_empty() {
+            return self;
+        }
         if base == 0 && self.rom.is_empty() {
             (self.rom, self.rom_wait) = (bytes, wait);
             return self;
@@ -120,9 +123,12 @@ impl<'a> Bus68k<'a> {
         self.add(base, bytes.len() as u32, Bytes::Rom(bytes))
     }
 
-    /// A RAM at `base`: the first is read and written inline, each access waiting `wait`
-    /// cycles; the others out of line (without waits), in the order given.
+    /// A RAM at `base` (none if empty): the first is read and written inline, each access
+    /// waiting `wait` cycles; the others out of line (without waits), in the order given.
     pub(crate) fn ram(mut self, base: u32, bytes: &'a mut [u8], wait: u32) -> Self {
+        if bytes.is_empty() {
+            return self;
+        }
         if self.ram.is_empty() {
             (self.ram_base, self.ram, self.ram_wait) = (base, bytes, wait);
             return self;

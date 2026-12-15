@@ -78,6 +78,13 @@ opt-level = 3
 [profile.dev.package.femtochess-retro]
 opt-level = 3
 
+# The 68000 engine's ~570 handlers each inline the whole instruction executor, which the optimiser
+# prunes to the one instruction as it inlines it. At opt-level 0 nothing is pruned: each test
+# binary of the crate kept 570 whole copies (10 GB and 8 minutes of rustc for each).
+[profile.dev.package.femtochess-m68k]
+opt-level = 1
+debug = "line-tables-only"
+
 # The bridge as it is handed out: small rather than fast (it only passes lines on).
 # cargo build --profile bridge -p femtochess-bridge
 [profile.bridge]

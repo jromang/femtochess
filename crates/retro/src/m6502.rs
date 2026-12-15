@@ -1,54 +1,8 @@
-//! The 6502 family as the vintage machines on it run, on [`crate::cpu::m65`]: the CPU run on
-//! the shared bus ([`crate::bus65`]) in slices up to the next event the hardware schedules (a
-//! periodic interrupt, a sensor let go, a timer's expiry) for the machines on [`Core`].
-//!
-//! [`step`] runs an instruction for the machines with their own bus ([`Pins`]): each call site
-//! of the CPU's step is a copy of the core.
+//! The 6502 family's machines with a hardware scheduling events (a periodic interrupt, a sensor
+//! let go, a timer's expiry): the CPU run on the shared bus ([`crate::bus65`]) in slices up to
+//! the next one ([`Core`]).
 
 use crate::bus65::{self, Cpu65, Io65, Memory};
-pub(crate) use crate::cpu::m65::Bus;
-use crate::cpu::m65::{Cpu, Model, State};
-
-/// The interrupt lines a machine's hardware drives, looked at before each instruction.
-pub(crate) trait Pins: Bus {
-    /// The IRQ line's level.
-    #[inline(always)]
-    fn irq(&mut self) -> bool {
-        false
-    }
-
-    /// The NMI line's level: its rising edge requests the interrupt (a line that reads `true`
-    /// once, then `false`, is a pulse).
-    #[inline(always)]
-    fn nmi(&mut self) -> bool {
-        false
-    }
-
-    /// The IRQ is held until the CPU takes it (MAME's `HOLD_LINE`): [`Pins::irq`] is then a
-    /// request that reads `true` once, the line raised until the interrupt is taken.
-    const HOLD_IRQ: bool = false;
-}
-
-/// Runs one instruction (or an interrupt's entry, or a cycle of a waiting CPU), the interrupt
-/// lines handed to the CPU first; its cycles.
-#[inline(always)]
-pub(crate) fn step<M: Model, P: Pins>(cpu: &mut Cpu<M>, pins: &mut P) -> u32 {
-    if P::HOLD_IRQ {
-        if pins.irq() {
-            cpu.hold_irq();
-        }
-    } else {
-        cpu.set_irq(pins.irq());
-    }
-    cpu.set_nmi(pins.nmi());
-    cpu.step(pins)
-}
-
-/// The CPU stopped for good (STP, an NMOS KIL): only a reset starts it again.
-#[inline(always)]
-pub(crate) fn halted<M: Model>(cpu: &Cpu<M>) -> bool {
-    matches!(cpu.state(), State::Stopped | State::Jammed)
-}
 
 /// The 6502 a machine has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

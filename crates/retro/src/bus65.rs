@@ -3,15 +3,18 @@
 //! [`Bus65`], through the same loop ([`run`]), and the core is built once per CPU model.
 //!
 //! - The memory map is data: a page table ([`Memory::map`], 256 pages of 256 bytes), each page
-//!   read from the ROM or read and written in the RAM at an offset, inline, without a call. A
-//!   mirror is a page mapped twice; a bank switch rewrites the pages it moves.
-//! - A second ROM and a second RAM (a bank of speech or an opening book, a banked RAM) are looked
-//!   at out of line, as are the pages whose accesses the clock divider counts.
+//!   read from the ROM or read and written in the RAM at an offset, inline, without a call (an
+//!   opcode or an operand looked for in the ROM first, data in the RAM). A mirror is a page
+//!   mapped twice; a bank switch rewrites the pages it moves.
+//! - A second RAM (a banked one, a RAM elsewhere) is looked at out of line, as are the pages
+//!   whose accesses the clock divider counts (Fidelity's boards).
 //! - The rest (the I/O, and the pages that mix memory and I/O) goes to the machine's own code
-//!   ([`Io65`]) behind a call, out of line.
+//!   ([`Io65`]) behind a call, out of line, the memories at hand.
 //! - The interrupt lines, the time and the end of the slice are data the loop, the bus and the
-//!   I/O share ([`Pins`]): the loop hands the lines to the CPU when they change, and sets the
-//!   time before each instruction.
+//!   I/O share ([`Pins`]): the loop hands the lines to the CPU when they change (a held request,
+//!   a pulse: data too), counts the time in 32 bits from the slice's start, and ends the slice
+//!   where the I/O brings it forward (a timer set). The machines' consts (a held IRQ, the
+//!   divider, a waiting CPU idling) are data too.
 
 use std::sync::Arc;
 
@@ -25,7 +28,6 @@ pub(crate) use bus::{Bus65, Chip, Cpu65, Io65, Map, Mem, Pins, run};
 pub(crate) struct Memory {
     pub(crate) rom: Arc<[u8]>,
     pub(crate) ram: Box<[u8]>,
-    pub(crate) rom2: Arc<[u8]>,
     pub(crate) ram2: Box<[u8]>,
     pub(crate) map: Map,
     pub(crate) pins: Pins,
@@ -37,7 +39,6 @@ impl Memory {
         Memory {
             rom,
             ram: vec![0; ram].into_boxed_slice(),
-            rom2: Arc::from(Vec::new()),
             ram2: Box::default(),
             map: Map::new(),
             pins: Pins::default(),
@@ -52,7 +53,6 @@ impl Memory {
                 map: &mut self.map,
                 rom: &self.rom,
                 ram: &mut self.ram,
-                rom2: &self.rom2,
                 ram2: &mut self.ram2,
                 pins: &mut self.pins,
             },

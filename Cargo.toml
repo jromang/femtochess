@@ -17,6 +17,8 @@ license = "GPL-3.0-or-later"
 femtochess-audio = { path = "crates/audio" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
+# The 68k family's cores: rc-m68k 0.4.2 (GPL-3.0-or-later), brought in and modified (crates/m68k).
+m68k = { package = "femtochess-m68k", path = "crates/m68k" }
 femtochess-engines = { path = "crates/engines" }
 femtochess-gaia = { path = "crates/gaia" }
 femtochess-lichess = { path = "crates/lichess" }

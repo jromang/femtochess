@@ -137,7 +137,7 @@ fn case(rng: &mut Rng) -> Case {
     let mut mem = Mem::default();
     let mut words = Vec::new();
     for _ in 0..24 {
-        let w = if rng.next() % 4 == 0 {
+        let w = if rng.next().is_multiple_of(4) {
             rng.next() as u16
         } else {
             loop {
@@ -228,14 +228,14 @@ fn m68000_case(rng: &mut Rng) -> Result<(), String> {
         log: Vec::new(),
     };
     for step in 0..STEPS {
-        let ipl = if rng.next() % 5 == 0 {
+        let ipl = if rng.next().is_multiple_of(5) {
             (rng.next() % 8) as u8
         } else {
             0
         };
         new.set_ipl(ipl);
         old.set_ipl(ipl);
-        if rng.next() % 7 == 0 {
+        if rng.next().is_multiple_of(7) {
             new = new.clone();
             old = old.clone();
         }
@@ -319,14 +319,14 @@ fn family_case(rng: &mut Rng, model: m68k::Model, timing: bool) -> Result<(), St
         log: Vec::new(),
     };
     for step in 0..STEPS {
-        let ipl = if rng.next() % 5 == 0 {
+        let ipl = if rng.next().is_multiple_of(5) {
             (rng.next() % 8) as u8
         } else {
             0
         };
         new.ipl = ipl;
         old.ipl = ipl;
-        if rng.next() % 7 == 0 {
+        if rng.next().is_multiple_of(7) {
             new = new.clone();
             old = old.clone();
         }

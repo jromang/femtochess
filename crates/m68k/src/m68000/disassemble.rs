@@ -6,6 +6,10 @@
 //! absolute addresses, MOVEM lists as `d0-d7/a0-a6`. A word that is no instruction, or whose extension words are
 //! missing, comes back as `dc.w` (`dc.b` for a lone byte).
 
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
 use crate::m68000::ea::{sext8, sext16};
 use crate::m68000::opcodes::{Alu, Logic, Op, Shift, Sz, find};
 

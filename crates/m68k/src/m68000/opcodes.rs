@@ -2,8 +2,6 @@
 //! effective-address modes it accepts. The 65 536-entry decode table is built from it once, and the disassembler
 //! reads the same patterns, so decoding and disassembly cannot disagree.
 
-use std::sync::OnceLock;
-
 /// Operand size of an instruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sz {
@@ -163,13 +161,16 @@ impl EaSet {
     pub const CONTROL_ALT: Self =
         Self(Self::IND | Self::DISP | Self::INDEX | Self::ABS_W | Self::ABS_L);
 
-    fn contains(self, mode: Option<u16>) -> bool {
-        mode.is_some_and(|m| self.0 & m != 0)
+    const fn contains(self, mode: Option<u16>) -> bool {
+        match mode {
+            Some(m) => self.0 & m != 0,
+            None => false,
+        }
     }
 }
 
 /// The mode bit of an effective-address field (`mode`, `reg` as encoded), or `None` for an invalid one.
-pub(crate) fn ea_mode(mode: u16, reg: u16) -> Option<u16> {
+pub(crate) const fn ea_mode(mode: u16, reg: u16) -> Option<u16> {
     Some(match (mode, reg) {
         (0, _) => EaSet::DN,
         (1, _) => EaSet::AN,
@@ -888,14 +889,14 @@ pub static OPCODES: &[OpPattern] = &[
 
 impl OpPattern {
     /// Whether `word` is this form, with legal effective-address fields.
-    pub fn matches(&self, word: u16) -> bool {
+    pub const fn matches(&self, word: u16) -> bool {
         if word & self.mask != self.bits {
             return false;
         }
-        if self.ea != N && !self.ea.contains(ea_mode((word >> 3) & 7, word & 7)) {
+        if self.ea.0 != N.0 && !self.ea.contains(ea_mode((word >> 3) & 7, word & 7)) {
             return false;
         }
-        if self.ea2 != N && !self.ea2.contains(ea_mode((word >> 6) & 7, (word >> 9) & 7)) {
+        if self.ea2.0 != N.0 && !self.ea2.contains(ea_mode((word >> 6) & 7, (word >> 9) & 7)) {
             return false;
         }
         true
@@ -907,18 +908,51 @@ pub fn find(word: u16) -> Option<&'static OpPattern> {
     OPCODES.iter().find(|p| p.matches(word))
 }
 
+#[inline]
 pub(crate) fn decode(word: u16) -> Op {
-    static TABLE: OnceLock<Box<[Op]>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..=u16::MAX)
-            .map(|w| find(w).map_or(Op::Illegal, |p| p.op))
-            .collect()
-    })[word as usize]
+    DECODE[word as usize]
 }
+
+/// What every opcode word decodes to, built when the crate is compiled: in the program's read-only
+/// data, not on the heap (modified from rc-m68k 0.4.2, which built it at the first instruction).
+/// Each pattern in order fills the words its fixed bits allow and its modes accept, where no
+/// earlier one did: the first match, as `find`.
+static DECODE: [Op; 0x10000] = {
+    let mut table = [Op::Illegal; 0x10000];
+    let mut filled = [false; 0x10000];
+    let mut i = 0;
+    while i < OPCODES.len() {
+        let pattern = &OPCODES[i];
+        let free = !pattern.mask;
+        // Every subset of the free bits, from all of them down to none.
+        let mut sub = free;
+        loop {
+            let word = pattern.bits | sub;
+            if !filled[word as usize] && pattern.matches(word) {
+                table[word as usize] = pattern.op;
+                filled[word as usize] = true;
+            }
+            if sub == 0 {
+                break;
+            }
+            sub = (sub - 1) & free;
+        }
+        i += 1;
+    }
+    table
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::vec::Vec;
+
+    #[test]
+    fn the_decode_table_is_the_first_match() {
+        for w in 0..=u16::MAX {
+            assert_eq!(decode(w), find(w).map_or(Op::Illegal, |p| p.op), "{w:04X}");
+        }
+    }
 
     #[test]
     fn opcode_patterns_never_overlap() {

@@ -458,6 +458,8 @@ impl<T: Timing> Cpu<T> {
 mod tests {
     use super::*;
     use crate::{BusFault, IackResponse};
+    use std::vec;
+    use std::vec::Vec;
 
     /// 16 MB of flat RAM recording every bus cycle.
     struct Ram {

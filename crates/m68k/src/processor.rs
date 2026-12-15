@@ -7,6 +7,8 @@
 //!
 //! The serialised form is the externally tagged enum, `{"M68000": ...}` or `{"M68k": ...}`, as the Amiga's own enum had it.
 
+use alloc::boxed::Box;
+
 use crate::{Bus, Cpu, Model, m68000};
 
 /// A 68k processor of either engine.

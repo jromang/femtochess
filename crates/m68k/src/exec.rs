@@ -1661,7 +1661,7 @@ impl Cpu {
                 return Ok(());
             }
             0x188 => {
-                std::mem::swap(&mut self.d[dn], &mut self.a[reg as usize]);
+                core::mem::swap(&mut self.d[dn], &mut self.a[reg as usize]);
                 return Ok(());
             }
             _ => {}

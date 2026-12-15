@@ -26,6 +26,11 @@
 //! of the clocks), the caches (the control registers are stored), the register restore of a refused access before the 68030 (see `Bus::read`) and
 //! the exact internal state in the stack frames of address errors (the fields are filled in as far as they are known).
 #![forbid(unsafe_code)]
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
 
 mod bus;
 mod cpu;

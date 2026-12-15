@@ -52,9 +52,12 @@ documentation:
 | Screen (ST7102, MIPI-DSI 2 lanes) | reset, power and backlight on the M5IOE1 expander; touch interrupt LP1 |
 | USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the second PHY; 5 V outputs on the M5IOE1 expander |
 
-The partition table (`partitions.csv`) has two 6 MB application slots, for updates from the SD
-card or over Wi-Fi with rollback. Its partitions have explicit offsets: without them espflash
-starts the first one at the table's own address (0x9000), over the table.
+The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on
+2026-12-15, #148): the screen's pre-rendered glyphs and the vintage machines do not fit two slots
+of 6 MB. Updating from the SD card or over Wi-Fi without a second slot is for #58 to design (a
+small recovery application, or the application run from PSRAM while it rewrites the flash);
+until then the firmware is flashed over USB. Its partitions have explicit offsets: without them
+espflash starts the first one at the table's own address (0x9000), over the table.
 
 ## What it does today
 
@@ -72,10 +75,10 @@ should match. The LCD's driver (#46) goes into `Lcd::flush`, which takes the fra
 built without its `std` feature, which ESP-IDF cannot build (it memory-maps the system's fonts):
 with `unsafe-single-threaded` (the screen is drawn from one task) and `libm`.
 
-The application image weighs 9.25 MB, more than a slot of 6 MB: 3.42 MB without the screen,
-plus 5.83 MB for it, of which 4.64 MB of pre-rendered glyphs (six fonts, 378 characters each, as
-signed distance fields of 72 px), 0.72 MB of code generated from the `.slint` files and 0.35 MB
-of Slint itself. The emulated e-board's window, compiled with the UI, is left out by the linker.
-See `crates/ui`'s documentation for what would make the glyphs smaller. Gaia takes 1.34 MB of
-the rest, built at `opt-level = 3` (only 40 KB more than at `"s"`), of which 1.05 MB of
-precomputed tables (the rooks' magic attack table alone is 800 KB).
+The application image weighs 9.25 MB (11.4 MB with every vintage machine linked in): 3.42 MB
+without the screen, plus 5.83 MB for it, of which 4.64 MB of pre-rendered glyphs (six fonts, 378
+characters each, as signed distance fields of 72 px), 0.72 MB of code generated from the `.slint`
+files and 0.35 MB of Slint itself. The emulated e-board's window, compiled with the UI, is left
+out by the linker. See `crates/ui`'s documentation for what would make the glyphs smaller. Gaia
+takes 1.34 MB of the rest, built at `opt-level = 3` (only 40 KB more than at `"s"`), of which
+1.05 MB of precomputed tables (the rooks' magic attack table alone is 800 KB).

@@ -1,0 +1,225 @@
+//! The device's window with the view it shows: a `View` drawn on it when it changes, and its
+//! touches turned into the model's commands. The same on every board and in the simulator.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Speak};
+use femtochess_core::shakmaty::Color;
+use femtochess_ui_model::{
+    Command, RowSide, View, VintageItem, VintageRow, VintageTab, VoiceGender, VoiceLanguage,
+};
+
+use crate::DeviceWindow;
+use crate::render;
+
+/// The device's window and the view on it.
+pub struct Screen {
+    window: DeviceWindow,
+    shown: Rc<RefCell<Option<View>>>,
+}
+
+impl std::fmt::Debug for Screen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Screen")
+            .field("shown", &self.shown)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Screen {
+    /// The window, whose touches become commands for `run`. Some buttons do what the view on
+    /// the screen says (a settings row, a game's action): they are read from the view shown.
+    pub fn new(window: DeviceWindow, run: impl Fn(Command) + 'static) -> Screen {
+        let shown = Rc::new(RefCell::new(None));
+        connect(&window, &shown, Rc::new(run));
+        Screen { window, shown }
+    }
+
+    /// The window, for the platform (its size, its drawing) and for scripted touches.
+    pub fn window(&self) -> &DeviceWindow {
+        &self.window
+    }
+
+    /// Draws `view`, when it is not the one on the screen already.
+    pub fn show(&self, view: View) {
+        if self.shown.borrow().as_ref() == Some(&view) {
+            return;
+        }
+        render::show(&self.window, &view);
+        *self.shown.borrow_mut() = Some(view);
+    }
+}
+
+/// The colours offered, in the order of their buttons.
+const COLORS: [ColorChoice; 3] = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
+
+/// A button's place in its row, from the window.
+fn index(i: i32) -> Option<usize> {
+    usize::try_from(i).ok()
+}
+
+/// Each callback of the window, turned into its command.
+fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(Command)>) {
+    // A button that always does the same.
+    let on = |command: Command| {
+        let run = run.clone();
+        move || run(command)
+    };
+    // A button of a row: its place says what it does, or nothing.
+    let pick = |command: fn(i32) -> Option<Command>| {
+        let run = run.clone();
+        move |i: i32| {
+            if let Some(command) = command(i) {
+                run(command);
+            }
+        }
+    };
+    // A button that does what the view on the screen says.
+    let from_view = |command: fn(&View, usize) -> Option<Command>| {
+        let run = run.clone();
+        let shown = shown.clone();
+        move |i: i32| {
+            let command =
+                index(i).and_then(|i| shown.borrow().as_ref().and_then(|v| command(v, i)));
+            if let Some(command) = command {
+                run(command);
+            }
+        }
+    };
+
+    d.on_undo(on(Command::Undo));
+    d.on_open_new_game(on(Command::OpenNewGame));
+    d.on_close_new_game(on(Command::CloseNewGame));
+    d.on_weaker(on(Command::Weaker));
+    d.on_stronger(on(Command::Stronger));
+    d.on_pick_opponent(pick(|i| {
+        let opponents = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
+        opponents.get(index(i)?).map(|&o| Command::Opponent(o))
+    }));
+    d.on_pick_color(pick(|i| COLORS.get(index(i)?).map(|&c| Command::Color(c))));
+    {
+        let run = run.clone();
+        d.on_set_elo_fraction(move |fraction| {
+            let span = (preferences::ELO_MAX - preferences::ELO_MIN) as f32;
+            let elo = preferences::ELO_MIN as f32 + fraction.clamp(0.0, 1.0) * span;
+            run(Command::SetElo(elo as u32));
+        });
+    }
+
+    d.on_open_vintage_picker(on(Command::OpenVintagePicker));
+    d.on_close_vintage_picker(on(Command::CloseVintagePicker));
+    d.on_vintage_weaker(on(Command::VintageWeaker));
+    d.on_vintage_stronger(on(Command::VintageStronger));
+    d.on_vintage_tab(pick(|i| {
+        let tabs = [VintageTab::Recent, VintageTab::Strength, VintageTab::Maker];
+        tabs.get(index(i)?).map(|&t| Command::VintageTab(t))
+    }));
+    // A row of the picker's list, and its star.
+    d.on_vintage_row(from_view(|view, i| match view {
+        View::Vintage(v) => match v.items.get(i)? {
+            VintageItem::Row(row) => Some(row.command),
+            _ => None,
+        },
+        _ => None,
+    }));
+    d.on_vintage_side(from_view(|view, i| match view {
+        View::Vintage(v) => match v.items.get(i)? {
+            VintageItem::Row(VintageRow {
+                side: RowSide::Star { command, .. },
+                ..
+            }) => Some(*command),
+            _ => None,
+        },
+        _ => None,
+    }));
+
+    d.on_open_clock(on(Command::OpenClock));
+    d.on_close_clock(on(Command::CloseClock));
+    d.on_clock_mode(pick(|i| Some(Command::ClockMode(index(i)?))));
+    d.on_pick_clock(pick(|i| Some(Command::PickClock(index(i)?))));
+    d.on_start(on(Command::Start));
+
+    d.on_open_setup(on(Command::OpenSetup));
+    d.on_close_setup(on(Command::CloseSetup));
+    d.on_flip_board(on(Command::FlipBoard));
+    d.on_start_setup(on(Command::StartFromSetup));
+    d.on_setup_turn(pick(|i| {
+        Some(Command::SetupTurn(if i == 0 {
+            Color::White
+        } else {
+            Color::Black
+        }))
+    }));
+    d.on_toggle_castling(pick(|i| Some(Command::ToggleCastling(index(i)?))));
+
+    d.on_open_lichess(on(Command::OpenLichess));
+    d.on_close_lichess(on(Command::CloseLichess));
+    d.on_lichess_action(on(Command::LichessAction));
+    d.on_open_lichess_account(on(Command::OpenLichessAccount));
+    d.on_seek(pick(|i| Some(Command::Seek(index(i)?))));
+    d.on_cancel_seek(on(Command::CancelSeek));
+    d.on_toggle_rated(on(Command::ToggleRated));
+    d.on_open_ai(on(Command::OpenAi));
+    d.on_ai_level(pick(|level| {
+        Some(Command::AiLevel(u8::try_from(level).ok()?))
+    }));
+    d.on_ai_color(pick(|i| {
+        COLORS.get(index(i)?).map(|&c| Command::AiColor(c))
+    }));
+    d.on_next_ai_time(on(Command::NextAiTime));
+    d.on_start_ai(on(Command::StartAi));
+    d.on_accept_challenge(on(Command::AcceptChallenge));
+    d.on_decline_challenge(on(Command::DeclineChallenge));
+
+    d.on_open_settings(on(Command::OpenSettings));
+    d.on_close_settings(on(Command::CloseSettings));
+    d.on_settings_row(from_view(|view, i| match view {
+        View::Settings(v) => v.rows.get(i).map(|r| r.command),
+        _ => None,
+    }));
+    d.on_set_sound(pick(|i| {
+        let levels = [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
+        levels.get(index(i)?).map(|&l| Command::SetSound(l))
+    }));
+    d.on_set_voice_language(pick(|i| {
+        Some(Command::SetVoiceLanguage(match index(i)? {
+            0 => VoiceLanguage::Off,
+            i => VoiceLanguage::Language(i - 1),
+        }))
+    }));
+    d.on_set_voice_gender(pick(|i| {
+        Some(Command::SetVoiceGender(if i == 0 {
+            VoiceGender::Man
+        } else {
+            VoiceGender::Woman
+        }))
+    }));
+    d.on_set_speak(pick(|i| {
+        Some(Command::SetSpeak(if i == 0 {
+            Speak::Opponent
+        } else {
+            Speak::Both
+        }))
+    }));
+    d.on_try_voice(on(Command::TryVoice));
+    d.on_books_page(pick(|i| Some(Command::BooksPage(index(i)?))));
+    d.on_pick_book(pick(|i| Some(Command::PickBook(index(i)?))));
+    d.on_wifi_action(from_view(|view, i| match view {
+        View::Wifi(v) => v.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
+
+    d.on_game_action(from_view(|view, i| match view {
+        View::Game(g) => g.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
+    d.on_analysis_action(from_view(|view, i| match view {
+        View::Analysis(a) => a.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
+    d.on_interrupted_action(from_view(|view, i| match view {
+        View::Interrupted(v) => v.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
+}

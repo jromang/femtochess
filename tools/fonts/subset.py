@@ -6,8 +6,8 @@
 Noto Sans Symbols 2 for the pieces on the boards, from Google Fonts at a pinned commit (SIL Open
 Font License); DejaVu Sans Mono (400, 700) for the clocks and the notation, with its chess
 figurines, from its 2.37 release (Bitstream Vera licence, changes in the public domain). The
-simulator and the boards bundle the result (sim/ui/fonts/), so that nothing depends on the fonts
-of the machine.
+boards and the simulator bundle the result (crates/ui/ui/fonts/), so that nothing depends on the
+fonts of the machine.
 
     uv run tools/fonts/subset.py
 """
@@ -28,7 +28,7 @@ DEJAVU = (
     "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/"
     "dejavu-fonts-ttf-2.37.zip"
 )
-OUT = pathlib.Path(__file__).resolve().parents[2] / "sim" / "ui" / "fonts"
+OUT = pathlib.Path(__file__).resolve().parents[2] / "crates" / "ui" / "ui" / "fonts"
 
 # Latin for English, French and German, the opening names and players' names; punctuation,
 # arrows, the minus sign of the screens and the "about" of the vintage machines' ratings (≈).

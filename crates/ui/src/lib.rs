@@ -1,0 +1,100 @@
+//! The device's screen, the same on every board and in the simulator: its Slint UI (`ui/`), the
+//! model's views drawn on it and its touches turned into commands ([`Screen`]), and the platform
+//! that draws it into memory with Slint's software renderer ([`platform`]).
+//!
+//! `ui/eboard.slint`, the simulator's emulated e-board, is compiled here too, so that both windows
+//! share their types (`SquareData`…); a board never creates it, and the linker leaves it out.
+//!
+//! # Glyphs
+//!
+//! No font is rasterised at run time: build.rs has Slint pre-render the glyphs
+//! (`EmbedForSoftwareRenderer`), and the simulator draws with the same build, so its screens are
+//! the board's pixels.
+//!
+//! - **Characters**: those of the `.slint` files' string literals, and every character of the
+//!   text fonts ([`CHARACTERS`]: Latin-1, Latin Extended-A, punctuation, the figurines…), for the
+//!   text that comes from the model. Any other character is left blank. Slint embeds the same
+//!   characters in each of the six fonts; one that a font lacks is drawn from the build machine's
+//!   own fonts (its sans-serif), so the pieces' font also carries every letter, never drawn.
+//! - **Sizes**: signed distance fields, one size per font (2/3 of the largest literal
+//!   `font-size`, at most 6 times the smallest: 72 px), scaled when drawn. Thin strokes drawn
+//!   much larger than that (the outlined figurines of the 112 px move) lose a little. Alpha maps,
+//!   the exact rasteriser's glyphs, would take one set per literal font size (13) in every font,
+//!   about 18 MB for these characters.
+//!
+//! In the CoreP4X's firmware the glyphs take 4.6 MB of flash (2 KB a glyph, 378 characters, six
+//! fonts). What would make them smaller: the pieces' font without the letters it never draws
+//! (0.7 MB; Slint draws them from the machine's fonts), the monospaced fonts without the letters
+//! their texts never show (about 1 MB), fewer fonts, Latin Extended-A dropped (1.5 MB, but some
+//! opening and players' names need it), a smaller distance field (its area: 48 px instead of 72
+//! px saves 55 %).
+
+#![deny(unsafe_code)]
+
+mod generated {
+    //! The code generated from `ui/*.slint`.
+    #![allow(unsafe_code, missing_debug_implementations, clippy::unwrap_used)]
+    slint::include_modules!();
+}
+
+pub mod platform;
+mod render;
+pub mod sample;
+mod screen;
+
+pub use generated::*;
+pub use screen::Screen;
+/// Slint, as this crate uses it (the boards' and the simulator's version).
+pub use slint;
+
+/// The characters drawn besides those of the `.slint` files' string literals: every character of
+/// the text fonts (build.rs). Any other is left blank.
+pub const CHARACTERS: &str = include_str!(concat!(env!("OUT_DIR"), "/characters.txt"));
+
+/// The device's screen's width, in pixels.
+pub const WIDTH: u32 = 480;
+/// The device's screen's height, in pixels.
+pub const HEIGHT: u32 = 480;
+
+#[cfg(test)]
+mod tests {
+    use super::CHARACTERS;
+    use femtochess_core::preferences::VINTAGE;
+    use femtochess_core::vintage::PROGRAMS;
+    use femtochess_ui_model::text;
+
+    fn missing(text: &str) -> String {
+        text.chars()
+            .filter(|&c| !c.is_whitespace() && !CHARACTERS.contains(c))
+            .collect()
+    }
+
+    #[test]
+    fn the_vintage_machines_names_are_drawn() {
+        for set in VINTAGE {
+            let (name, about) = text::vintage(set);
+            assert_eq!(missing(name), "", "{set}: {name}");
+            assert_eq!(missing(about), "", "{set}: {about}");
+        }
+        for program in &PROGRAMS {
+            assert_eq!(missing(program.maker), "", "{}", program.set);
+            assert_eq!(missing(program.author), "", "{}", program.set);
+        }
+    }
+
+    #[test]
+    fn french_german_and_the_opening_names_are_drawn() {
+        let french = "àâæçéèêëîïôœùûüÿ ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸ « » ’ – — …";
+        let german = "äöüß ÄÖÜẞ „ “ ‚ ‘";
+        // The letters of lichess-org/chess-openings beyond ASCII (Réti, Grünfeld, Kádas…).
+        let openings = "üéäóöáøćč";
+        for text in [french, german, openings] {
+            assert_eq!(missing(text), "");
+        }
+    }
+
+    #[test]
+    fn the_notation_is_drawn() {
+        assert_eq!(missing("♔♕♖♗♘♙♚♛♜♝♞♟ ½–½ ± − ≈ × · →"), "");
+    }
+}

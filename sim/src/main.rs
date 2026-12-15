@@ -6,12 +6,10 @@
 mod ble;
 mod demo;
 mod eboard;
-mod headless;
 mod lichess_demo;
 mod links;
 mod localnet;
 mod net;
-mod render;
 mod secrets;
 mod speaker;
 mod storage;
@@ -32,9 +30,7 @@ use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
-use femtochess_core::preferences::{
-    self, ColorChoice, Opponent, Preferences, SoundLevel, Speak, VintageSpeed,
-};
+use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
 use femtochess_core::reader::{self, BoardEvent};
 use femtochess_core::session::{
     Announcement, Effect, FinishedGame, SearchLimits, Session, Settings,
@@ -53,18 +49,10 @@ use femtochess_platform::{
     Store as _,
 };
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
-use femtochess_ui_model::{
-    self as ui_model, Applied, Command, Power, RowSide, Ui, VOICE_LANGUAGES, View, VintageItem,
-    VintageRow, VintageTab, VoiceGender, VoiceLanguage,
-};
+use femtochess_ui::platform::{self, SoftwarePlatform};
+use femtochess_ui::{DeviceWindow, Screen};
+use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
 use slint::ComponentHandle;
-
-mod ui {
-    //! The code generated from `ui/*.slint`.
-    #![allow(clippy::unwrap_used)]
-    slint::include_modules!();
-}
-use ui::*;
 
 /// How often the session is fed and the screen redrawn.
 const TICK: Duration = Duration::from_millis(50);
@@ -119,7 +107,6 @@ struct App {
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
     link_status: String,
-    shown: Option<View>,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Service,
     /// Wi-Fi, off the screen's thread.
@@ -644,14 +631,17 @@ impl App {
         }
     }
 
-    /// Redraws the device window when the view changed.
-    fn draw(&mut self, device: &DeviceWindow) {
-        let view = ui_model::view(&self.session, &self.ui, &self.opponent, self.now());
-        if self.shown.as_ref() != Some(&view) {
-            render::show(device, &view);
-            self.shown = Some(view);
-        }
-        device.set_link_status(self.link_status.as_str().into());
+    /// Redraws the device's screen when the view changed.
+    fn draw(&self, screen: &Screen) {
+        screen.show(ui_model::view(
+            &self.session,
+            &self.ui,
+            &self.opponent,
+            self.now(),
+        ));
+        screen
+            .window()
+            .set_link_status(self.link_status.as_str().into());
     }
 }
 
@@ -1144,7 +1134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_)
     );
     if scripted {
-        headless::Headless::install()?;
+        SoftwarePlatform::install()?;
     } else if let Err(e) = slint::BackendSelector::new()
         .renderer_name("software".into())
         .select()
@@ -1153,7 +1143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let device = DeviceWindow::new()?;
     if scripted {
-        headless::set_size(device.window(), 480, 480);
+        platform::set_size(device.window(), femtochess_ui::WIDTH, femtochess_ui::HEIGHT);
     }
 
     let (board_tx, board_events) = mpsc::channel();
@@ -1200,7 +1190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let window = eboard::open(emulator)?;
             if scripted {
-                headless::set_size(window.window(), 544, 652);
+                platform::set_size(window.window(), 544, 652);
             }
             Some(window)
         }
@@ -1378,7 +1368,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Mode::Serial(path) => format!("Waiting for the board on {path}…"),
             _ => String::new(),
         },
-        shown: None,
         lichess: Service::start(
             Arc::new(net::UreqHttp::new()),
             Box::new(secrets::FileSecrets::new()),
@@ -1417,292 +1406,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let on = |command: Command| {
+    // The screen's touches become the model's commands.
+    let screen = {
         let app = app.clone();
-        move || app.borrow_mut().command(command)
+        Screen::new(device.clone_strong(), move |command| {
+            app.borrow_mut().command(command)
+        })
     };
-    device.on_undo(on(Command::Undo));
-    device.on_open_new_game(on(Command::OpenNewGame));
-    device.on_close_new_game(on(Command::CloseNewGame));
-    device.on_weaker(on(Command::Weaker));
-    device.on_stronger(on(Command::Stronger));
-    device.on_open_vintage_picker(on(Command::OpenVintagePicker));
-    device.on_close_vintage_picker(on(Command::CloseVintagePicker));
-    device.on_vintage_weaker(on(Command::VintageWeaker));
-    device.on_vintage_stronger(on(Command::VintageStronger));
-    {
-        let app = app.clone();
-        device.on_vintage_tab(move |i| {
-            let tabs = [VintageTab::Recent, VintageTab::Strength, VintageTab::Maker];
-            if let Some(&tab) = usize::try_from(i).ok().and_then(|i| tabs.get(i)) {
-                app.borrow_mut().command(Command::VintageTab(tab));
-            }
-        });
-    }
-    {
-        // A row of the picker's list, and its star, do what the view says.
-        let row = |star: bool| {
-            let app = app.clone();
-            move |i: i32| {
-                let command = match &app.borrow().shown {
-                    Some(View::Vintage(v)) => usize::try_from(i)
-                        .ok()
-                        .and_then(|i| v.items.get(i))
-                        .and_then(|item| match item {
-                            VintageItem::Row(row) if !star => Some(row.command),
-                            VintageItem::Row(VintageRow {
-                                side: RowSide::Star { command, .. },
-                                ..
-                            }) => Some(*command),
-                            _ => None,
-                        }),
-                    _ => None,
-                };
-                if let Some(command) = command {
-                    app.borrow_mut().command(command);
-                }
-            }
-        };
-        device.on_vintage_row(row(false));
-        device.on_vintage_side(row(true));
-    }
-    device.on_open_clock(on(Command::OpenClock));
-    device.on_close_clock(on(Command::CloseClock));
-    {
-        let app = app.clone();
-        device.on_clock_mode(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::ClockMode(i));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_pick_clock(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::PickClock(i));
-            }
-        });
-    }
-    device.on_start(on(Command::Start));
-    device.on_open_setup(on(Command::OpenSetup));
-    device.on_close_setup(on(Command::CloseSetup));
-    device.on_flip_board(on(Command::FlipBoard));
-    device.on_start_setup(on(Command::StartFromSetup));
-    device.on_open_lichess(on(Command::OpenLichess));
-    device.on_close_lichess(on(Command::CloseLichess));
-    device.on_lichess_action(on(Command::LichessAction));
-    device.on_open_lichess_account(on(Command::OpenLichessAccount));
-    device.on_cancel_seek(on(Command::CancelSeek));
-    device.on_toggle_rated(on(Command::ToggleRated));
-    device.on_open_ai(on(Command::OpenAi));
-    device.on_next_ai_time(on(Command::NextAiTime));
-    device.on_start_ai(on(Command::StartAi));
-    device.on_accept_challenge(on(Command::AcceptChallenge));
-    device.on_decline_challenge(on(Command::DeclineChallenge));
-    device.on_open_settings(on(Command::OpenSettings));
-    device.on_close_settings(on(Command::CloseSettings));
-    device.on_try_voice(on(Command::TryVoice));
-    {
-        // A Wi-Fi button does what its view says.
-        let app = app.clone();
-        device.on_wifi_action(move |i| {
-            let command = match &app.borrow().shown {
-                Some(View::Wifi(v)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| v.actions.get(i))
-                    .map(|a| a.command),
-                _ => None,
-            };
-            if let Some(command) = command {
-                app.borrow_mut().command(command);
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_books_page(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::BooksPage(i));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_pick_book(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::PickBook(i));
-            }
-        });
-    }
-    {
-        // A settings row does what its view says.
-        let app = app.clone();
-        device.on_settings_row(move |i| {
-            let command = match &app.borrow().shown {
-                Some(View::Settings(v)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| v.rows.get(i))
-                    .map(|r| r.command),
-                _ => None,
-            };
-            if let Some(command) = command {
-                app.borrow_mut().command(command);
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_set_sound(move |i| {
-            let levels = [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
-            if let Some(&level) = usize::try_from(i).ok().and_then(|i| levels.get(i)) {
-                app.borrow_mut().command(Command::SetSound(level));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_set_voice_language(move |i| {
-            let language = match usize::try_from(i) {
-                Ok(0) => VoiceLanguage::Off,
-                Ok(i) => VoiceLanguage::Language(i - 1),
-                Err(_) => return,
-            };
-            app.borrow_mut()
-                .command(Command::SetVoiceLanguage(language));
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_set_voice_gender(move |i| {
-            let gender = if i == 0 {
-                VoiceGender::Man
-            } else {
-                VoiceGender::Woman
-            };
-            app.borrow_mut().command(Command::SetVoiceGender(gender));
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_set_speak(move |i| {
-            let speak = if i == 0 { Speak::Opponent } else { Speak::Both };
-            app.borrow_mut().command(Command::SetSpeak(speak));
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_seek(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::Seek(i));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_ai_level(move |level| {
-            if let Ok(level) = u8::try_from(level) {
-                app.borrow_mut().command(Command::AiLevel(level));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_ai_color(move |i| {
-            let colors = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
-            if let Some(&c) = usize::try_from(i).ok().and_then(|i| colors.get(i)) {
-                app.borrow_mut().command(Command::AiColor(c));
-            }
-        });
-    }
-    {
-        // The game screen's buttons do what its view says.
-        let app = app.clone();
-        let app2 = app.clone();
-        device.on_analysis_action(move |i| {
-            let command = match &app2.borrow().shown {
-                Some(View::Analysis(a)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| a.actions.get(i))
-                    .map(|a| a.command),
-                _ => None,
-            };
-            if let Some(command) = command {
-                app2.borrow_mut().command(command);
-            }
-        });
-        let app3 = app.clone();
-        device.on_interrupted_action(move |i| {
-            let command = match &app3.borrow().shown {
-                Some(View::Interrupted(v)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| v.actions.get(i))
-                    .map(|a| a.command),
-                _ => None,
-            };
-            if let Some(command) = command {
-                app3.borrow_mut().command(command);
-            }
-        });
-        device.on_game_action(move |i| {
-            let command = match &app.borrow().shown {
-                Some(View::Game(g)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| g.actions.get(i))
-                    .map(|a| a.command),
-                _ => None,
-            };
-            if let Some(command) = command {
-                app.borrow_mut().command(command);
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_setup_turn(move |i| {
-            let turn = if i == 0 { Color::White } else { Color::Black };
-            app.borrow_mut().command(Command::SetupTurn(turn));
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_toggle_castling(move |i| {
-            if let Ok(i) = usize::try_from(i) {
-                app.borrow_mut().command(Command::ToggleCastling(i));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_pick_opponent(move |i| {
-            let opponent = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
-            if let Some(&o) = usize::try_from(i).ok().and_then(|i| opponent.get(i)) {
-                app.borrow_mut().command(Command::Opponent(o));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_pick_color(move |i| {
-            let colors = [ColorChoice::White, ColorChoice::Random, ColorChoice::Black];
-            if let Some(&c) = usize::try_from(i).ok().and_then(|i| colors.get(i)) {
-                app.borrow_mut().command(Command::Color(c));
-            }
-        });
-    }
-    {
-        let app = app.clone();
-        device.on_set_elo_fraction(move |fraction| {
-            let span = (preferences::ELO_MAX - preferences::ELO_MIN) as f32;
-            let elo = preferences::ELO_MIN as f32 + fraction.clamp(0.0, 1.0) * span;
-            app.borrow_mut().command(Command::SetElo(elo as u32));
-        });
-    }
 
     let timer = slint::Timer::default();
     {
         let app = app.clone();
-        let weak = device.as_weak();
         let eboard_weak = eboard_window.as_ref().map(|w| w.as_weak());
         timer.start(slint::TimerMode::Repeated, TICK, move || {
             let mut app = app.borrow_mut();
@@ -1713,24 +1427,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let _ = slint::quit_event_loop();
             }
-            let Some(device) = weak.upgrade() else {
-                return;
-            };
-            app.draw(&device);
+            app.draw(&screen);
+            let device = screen.window();
             if let (Some(demo), Some(eboard)) = (
                 demo.as_mut(),
                 eboard_weak.as_ref().and_then(|w| w.upgrade()),
-            ) && !demo.advance(&app.session, &app.ui, app.now(), &device, &eboard)
+            ) && !demo.advance(&app.session, &app.ui, app.now(), device, &eboard)
             {
                 let _ = slint::quit_event_loop();
             }
             if let Some(script) = lichess_demo.as_mut()
-                && !script.advance(&app.session, app.now(), &device)
+                && !script.advance(&app.session, app.now(), device)
             {
                 let _ = slint::quit_event_loop();
             }
             if let Some(script) = vintage_demo.as_mut()
-                && !script.advance(app.now(), &device)
+                && !script.advance(app.now(), device)
             {
                 let _ = slint::quit_event_loop();
             }

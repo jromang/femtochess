@@ -28,6 +28,14 @@ femtochess-lichess = { path = "../../crates/lichess" }
 femtochess-maia3 = { path = "../../crates/maia3" }
 femtochess-nn = { path = "../../crates/nn" }
 femtochess-platform = { path = "../../crates/platform" }
+# The screen (Slint's software renderer, GPL-3.0-only for this use), with Slint without its std
+# feature: that brings the system's fonts, memory-mapped (memmap2), which ESP-IDF cannot build. The
+# screen is drawn from one task (unsafe-single-threaded), with libm's arithmetic.
+femtochess-ui = { path = "../../crates/ui", default-features = false }
+slint = { version = "1.19", default-features = false, features = [
+  "unsafe-single-threaded",
+  "libm",
+] }
 femtochess-ui-model = { path = "../../crates/ui-model" }
 
 [build-dependencies]

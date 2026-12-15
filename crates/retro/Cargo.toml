@@ -10,8 +10,8 @@ license.workspace = true
 [dependencies]
 femtochess-engines.workspace = true
 flate2.workspace = true
-# The 68000 of the Mephisto Amsterdam, Dallas and Roma (GPL-3.0-or-later).
-m68k = { package = "rc-m68k", version = "0.4.2" }
+# The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
+m68k.workspace = true
 sha2.workspace = true
 shakmaty.workspace = true
 

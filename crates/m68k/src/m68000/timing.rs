@@ -9,7 +9,7 @@
 use crate::Size;
 
 /// The clock cost of what the 68000 engine does.
-pub trait Timing: Copy + Default + std::fmt::Debug + PartialEq + Eq + 'static {
+pub trait Timing: Copy + Default + core::fmt::Debug + PartialEq + Eq + 'static {
     /// Clocks of one read cycle.
     fn read(self, size: Size, instruction: bool) -> u32;
     /// Clocks of one write cycle.

@@ -6,6 +6,10 @@
 //! words are missing, comes back as `dc.w`; the 68881/68882 floating-point instructions (line F, coprocessor 1, from the 68020) and the 68030's PMMU
 //! instructions (coprocessor 0) are decoded too; other coprocessor words are `dc.w`.
 
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
 use crate::Model;
 
 const CC: [&str; 16] = [

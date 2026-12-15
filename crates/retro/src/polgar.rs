@@ -21,7 +21,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -211,8 +211,6 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     board: Board,
-    ram: [u8; 0x2000],
-    rom: Arc<[u8; 0x10000]>,
     lcd: Hd44780,
     /// The display module's data latch and its last control byte (bit 1: the strobe, bit 0:
     /// data or instruction).
@@ -237,7 +235,6 @@ struct Io {
     /// ranks), and the ticks.
     samples: [u16; 16],
     sampled: u16,
-    nmi: bool,
 }
 
 impl Io {
@@ -328,20 +325,19 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         match self.board {
             Board::Polgar => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
-                0x4000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+                0x4000..=0xffff => mem.rom[usize::from(address)],
                 0x2c00..=0x2c07 => self.key(address),
                 0x3000 => self.sensors(),
                 _ => 0xff,
             },
             Board::Academy => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)],
-                0x4000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+                0x4000..=0xffff => mem.rom[usize::from(address)],
                 0x2400 => {
                     let keys = if self.latch & 2 != 0 { 0 } else { self.keys };
                     !self.sensors() | keys
@@ -350,8 +346,8 @@ impl Bus for Io {
                 _ => 0xff,
             },
             Board::Milano => match address {
-                0x0000..=0x1fbf => self.ram[usize::from(address & 0x1fff)],
-                0x2000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x1fbf => mem.ram[usize::from(address & 0x1fff)],
+                0x2000..=0xffff => mem.rom[usize::from(address)],
                 0x1fd8..=0x1fdf => self.key(address),
                 0x1fe0 => self.pressed_squares(),
                 _ => 0,
@@ -359,11 +355,10 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         match self.board {
             Board::Polgar => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
                 0x2000 => self.lcd_data = value,
                 0x2004 => self.display_control(value),
                 0x2400 => {
@@ -378,7 +373,7 @@ impl Bus for Io {
                 _ => {}
             },
             Board::Academy => match address {
-                0x0000..=0x1fff => self.ram[usize::from(address & 0x1fff)] = value,
+                0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
                 0x2800 => {
                     self.mux = value;
                     self.note_leds();
@@ -392,7 +387,7 @@ impl Bus for Io {
                 _ => {}
             },
             Board::Milano => match address {
-                0x0000..=0x1fbf => self.ram[usize::from(address & 0x1fff)] = value,
+                0x0000..=0x1fbf => mem.ram[usize::from(address & 0x1fff)] = value,
                 0x1fc0 => self.lcd_data = value,
                 0x1fd0 => {
                     self.mux = !value;
@@ -407,13 +402,6 @@ impl Bus for Io {
                 _ => {}
             },
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
     }
 }
 
@@ -444,10 +432,20 @@ impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+        let mut mem = Memory::new(rom, 0x2000);
+        if model.board() == Board::Milano {
+            // Its last page of RAM shares its page with the I/O.
+            mem.map.ram(0x0000, 0x1eff, usize::from);
+            mem.map.rom(0x2000, 0xffff, usize::from);
+        } else {
+            mem.map.ram(0x0000, 0x1fff, usize::from);
+            mem.map.rom(0x4000, 0xffff, usize::from);
+        }
+        // The NMI a pulse: the tick's.
+        mem.pins.nmi_pulse = true;
         let io = Io {
             board: model.board(),
-            ram: [0; 0x2000],
-            rom: Arc::from(model.image(set)),
             lcd: Hd44780::default(),
             lcd_data: 0,
             lcd_control: 0,
@@ -463,11 +461,10 @@ impl Machine {
             lit: 0,
             samples: [0; 16],
             sampled: 0,
-            nmi: false,
         };
         Machine {
             model,
-            cpu: Core::new(model.chip(), io),
+            cpu: Core::new(model.chip(), mem, io),
             next_tick: TICK,
             pressed_until: 0,
         }
@@ -493,7 +490,7 @@ impl Machine {
                 if bus.board == Board::Milano {
                     bus.sample();
                 }
-                bus.nmi = true;
+                self.cpu.mem().pins.set_nmi(true);
                 if stop() {
                     return Err(Halt::Stopped);
                 }

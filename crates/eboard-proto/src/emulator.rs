@@ -14,6 +14,8 @@ pub struct BoardEmulator {
     trademark: String,
     serial: String,
     version: (u8, u8),
+    /// Its cable: unplugged, it hears nothing and says nothing.
+    plugged: bool,
 }
 
 impl Default for BoardEmulator {
@@ -25,6 +27,7 @@ impl Default for BoardEmulator {
             trademark: "FemtoChess emulated board".to_string(),
             serial: "00000".to_string(),
             version: (1, 0),
+            plugged: true,
         }
     }
 }
@@ -63,8 +66,26 @@ impl BoardEmulator {
         }
     }
 
+    /// Whether its cable is plugged in.
+    pub fn plugged(&self) -> bool {
+        self.plugged
+    }
+
+    /// Plugs its cable in or pulls it out. Unplugged, it loses what it was sending and the
+    /// updates the host asked for, as a board switched off; its pieces stay where they are.
+    pub fn plug(&mut self, plugged: bool) {
+        self.plugged = plugged;
+        if !plugged {
+            self.updates = false;
+            self.outgoing.clear();
+        }
+    }
+
     /// Handles command bytes from the host.
     pub fn receive(&mut self, bytes: &[u8]) {
+        if !self.plugged {
+            return;
+        }
         for &byte in bytes {
             match Command::from_byte(byte) {
                 Command::Reset => self.updates = false,
@@ -89,7 +110,9 @@ impl BoardEmulator {
     }
 
     fn send(&mut self, message: &Message) {
-        self.outgoing.extend(message.encode());
+        if self.plugged {
+            self.outgoing.extend(message.encode());
+        }
     }
 }
 
@@ -125,5 +148,23 @@ mod tests {
         board.receive(&[Command::Reset.byte()]);
         board.set(e2, PieceCode::WhitePawn);
         assert!(board.take_output().is_empty(), "reset stops updates");
+    }
+
+    #[test]
+    fn unplugged_it_is_silent_and_forgets_the_updates() {
+        let mut board = BoardEmulator::new();
+        let e2 = Field::from_file_rank(4, 1).expect("e2");
+        board.receive(&[Command::SendUpdateBoard.byte()]);
+        board.plug(false);
+        board.set(e2, PieceCode::WhitePawn);
+        board.receive(&[Command::SendBoard.byte()]);
+        assert!(board.take_output().is_empty());
+
+        board.plug(true);
+        board.set(e2, PieceCode::Empty);
+        assert!(board.take_output().is_empty(), "updates asked for again");
+        board.receive(&[Command::SendBoard.byte()]);
+        let messages = Decoder::new().feed(&board.take_output());
+        assert!(matches!(messages[0], Message::BoardDump(_)));
     }
 }

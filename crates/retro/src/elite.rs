@@ -20,7 +20,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{Bitboard, Square};
 
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
@@ -305,14 +305,12 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     lines: Lines,
-    /// RAM from `$0000` (up to `low_end`) and at `$8000` (if `high_ram`).
-    low: [u8; 0x2000],
-    high: [u8; 0x2000],
+    /// RAM from `$0000` (up to `low_end`) and at `$8000` (if `high_ram`): the bus's RAM and
+    /// second RAM.
     low_end: u16,
     high_ram: bool,
     board: Board,
     rotated: bool,
-    rom: Arc<[u8; 0x1_0000]>,
     bank: Arc<[u8; 0x8000]>,
     /// The PPI's port A and C latches (C: the 7442, and the 2100's bank).
     port_a: u8,
@@ -424,43 +422,34 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        self.lines.count(address);
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.lines.now = mem.pins.now();
         if address < self.low_end {
-            return self.low[usize::from(address & 0x1fff)];
+            return mem.ram[usize::from(address & 0x1fff)];
         }
         match address >> 12 {
             0x7 => self.read_io(address),
-            0x8 | 0x9 if self.high_ram => self.high[usize::from(address & 0x1fff)],
+            0x8 | 0x9 if self.high_ram => mem.ram2[usize::from(address & 0x1fff)],
             0xa | 0xb if self.board == Board::Eag2100 => {
                 let at = usize::from(self.port_c >> 6) << 13 | usize::from(address & 0x1fff);
                 self.bank[at & 0x7fff]
             }
-            _ => self.rom[usize::from(address)],
+            _ => mem.rom[usize::from(address)],
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        self.lines.count(address);
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.lines.now = mem.pins.now();
         if address < self.low_end {
-            self.low[usize::from(address & 0x1fff)] = value;
+            mem.ram[usize::from(address & 0x1fff)] = value;
             return;
         }
         match address >> 12 {
             0x7 => self.write_io(address, value),
-            0x8 | 0x9 if self.high_ram => self.high[usize::from(address & 0x1fff)] = value,
+            0x8 | 0x9 if self.high_ram => mem.ram2[usize::from(address & 0x1fff)] = value,
             _ => {}
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.lines.irq
     }
 }
 
@@ -509,8 +498,6 @@ impl Machine {
                 board: Squares::starting(),
                 ..Lines::default()
             },
-            low: [0; 0x2000],
-            high: [0; 0x2000],
             low_end: match board {
                 Board::Prestige => 0x1800,
                 Board::Eas => 0x1000,
@@ -519,16 +506,28 @@ impl Machine {
             high_ram: board != Board::Eas,
             board,
             rotated: model.avant_garde(),
-            rom: fidel::rom64(&image),
             bank: Arc::from(banks),
             port_a: 0,
             port_c: 0,
             led_data: 0,
             segments: 0,
         };
+        let mut mem = Memory::new(fidel::rom64(&image), 0x2000);
+        mem.ram2 = vec![0; 0x2000].into_boxed_slice();
+        mem.map.rom(0x0000, 0xffff, usize::from);
+        mem.map
+            .ram(0x0000, io.low_end - 1, |a| usize::from(a & 0x1fff));
+        mem.map.io(0x7000, 0x7fff);
+        if io.high_ram {
+            mem.map.ram2(0x8000, 0x9fff, |a| usize::from(a & 0x1fff));
+        }
+        if board == Board::Eag2100 {
+            // The bank: through the I/O.
+            mem.map.io(0xa000, 0xbfff);
+        }
         Machine {
             model,
-            m: Machine6502::new(model.clocks(), io),
+            m: Machine6502::new(model.clocks(), mem, io),
             recent: Recent::default(),
         }
     }

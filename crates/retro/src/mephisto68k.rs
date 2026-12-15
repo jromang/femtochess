@@ -489,7 +489,7 @@ impl Machine {
                 bus.pins.ipl = level;
             }
             self.cpu.set_ipl(bus.pins.ipl);
-            self.cycles += u64::from(self.cpu.step(bus));
+            self.cycles += u64::from(bus68k::step(&mut self.cpu, bus));
             self.cycles += u64::from(std::mem::take(&mut bus.pins.waits));
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);

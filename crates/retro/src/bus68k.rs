@@ -8,8 +8,8 @@ mod bus;
 
 pub(crate) use bus::{Bus68k, Io68k, Pins};
 
+use m68k::Processor;
 use m68k::m68000::RunState;
-use m68k::{Bus, Processor};
 
 /// A zeroed array of `N` bytes on the heap.
 pub(crate) fn zeroed<const N: usize>() -> Box<[u8; N]> {
@@ -35,47 +35,28 @@ pub(crate) fn rom<const N: usize>(bytes: &[u8], pad: u8) -> Arc<[u8; N]> {
     }
 }
 
-/// The interrupt lines a bus drives, as the CPU samples them before each instruction.
-pub(crate) trait Lines: Bus {
-    /// The interrupt priority level on the CPU's pins.
-    fn ipl(&self) -> u8;
-    /// The cycles run in the slice so far, before the instruction about to run.
-    fn set_elapsed(&mut self, cycles: u32);
-}
-
-impl Lines for Bus68k<'_> {
-    #[inline(always)]
-    fn ipl(&self) -> u8 {
-        self.pins.ipl
-    }
-
-    #[inline(always)]
-    fn set_elapsed(&mut self, cycles: u32) {
-        self.pins.elapsed = cycles;
-    }
-}
-
-/// Runs `cpu` on `bus` for at least `cycles` of its clocks; the clocks it ran.
-#[inline]
-pub(crate) fn run_slice<B: Lines>(cpu: &mut Processor, bus: &mut B, cycles: u32) -> u32 {
+/// Runs `cpu` on `bus` for at least `cycles` of its clocks, the interrupt level on its pins
+/// looked at before each instruction; the clocks it ran.
+#[inline(never)]
+pub(crate) fn run_slice(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> u32 {
     let mut used = 0u32;
-    match cpu {
-        Processor::M68000(c) => {
-            while used < cycles {
-                bus.set_elapsed(used);
-                c.set_ipl(bus.ipl());
-                used += c.step(bus);
-            }
-        }
-        Processor::M68k(c) => {
-            while used < cycles {
-                bus.set_elapsed(used);
-                c.ipl = bus.ipl();
-                used += c.step(bus);
-            }
-        }
+    while used < cycles {
+        bus.pins.elapsed = used;
+        cpu.set_ipl(bus.pins.ipl);
+        used += step(cpu, bus);
     }
     used
+}
+
+/// One instruction of `cpu` on `bus`; the clocks it took. The 68000's step is inlined in the
+/// caller's loop (it only dispatches to the engine's handlers), the family engine's is not (it
+/// holds the whole engine's fast path).
+#[inline(always)]
+pub(crate) fn step(cpu: &mut Processor, bus: &mut Bus68k<'_>) -> u32 {
+    match cpu {
+        Processor::M68000(c) => c.step(bus),
+        Processor::M68k(_) => cpu.step(bus),
+    }
 }
 
 /// The CPU stopped for good (a double fault).

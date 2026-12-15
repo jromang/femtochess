@@ -4,87 +4,10 @@
 //! program's, so that LEDs the program lights one rank at a time are all seen. Time is kept in
 //! integer cycles; seconds only at the edges.
 
-use m68k::{Bus, Processor};
+use m68k::Processor;
 
-use crate::bus68k::Bus68k;
+use crate::bus68k::{self, Bus68k};
 use crate::follow::Halt;
-
-/// What a machine's bus offers its run loop.
-pub(crate) trait Board68k: Bus {
-    /// The periodic interrupt is waiting to be acknowledged.
-    fn irq(&self) -> bool;
-    /// The periodic interrupt comes, at `level`.
-    fn raise_irq(&mut self, level: u8);
-    /// Wait cycles of the accesses since the last call.
-    fn take_waits(&mut self) -> u32 {
-        0
-    }
-    /// A look at the LEDs.
-    fn sample(&mut self);
-}
-
-impl Board68k for Bus68k<'_> {
-    fn irq(&self) -> bool {
-        self.pins.ipl != 0
-    }
-
-    fn raise_irq(&mut self, level: u8) {
-        self.pins.ipl = level;
-    }
-
-    fn take_waits(&mut self) -> u32 {
-        std::mem::take(&mut self.pins.waits)
-    }
-
-    fn sample(&mut self) {
-        Bus68k::sample(self);
-    }
-}
-
-/// A 68k CPU of either of `rc-m68k`'s engines: the bus-cycle-exact 68000 alone (a machine
-/// built on it does not carry the family engine's code), or the `Processor` of both.
-pub(crate) trait Core<B: Bus> {
-    fn set_ipl(&mut self, level: u8);
-    /// Runs one instruction; the clocks it took.
-    fn step(&mut self, bus: &mut B) -> u32;
-    /// The CPU stopped for good.
-    fn halted(&self) -> bool;
-}
-
-impl<B: Bus> Core<B> for m68k::m68000::Cpu {
-    #[inline]
-    fn set_ipl(&mut self, level: u8) {
-        m68k::m68000::Cpu::set_ipl(self, level);
-    }
-
-    #[inline]
-    fn step(&mut self, bus: &mut B) -> u32 {
-        m68k::m68000::Cpu::step(self, bus)
-    }
-
-    fn halted(&self) -> bool {
-        self.run_state() == m68k::m68000::RunState::Halted
-    }
-}
-
-impl<B: Bus> Core<B> for Processor {
-    #[inline]
-    fn set_ipl(&mut self, level: u8) {
-        Processor::set_ipl(self, level);
-    }
-
-    #[inline]
-    fn step(&mut self, bus: &mut B) -> u32 {
-        Processor::step(self, bus)
-    }
-
-    fn halted(&self) -> bool {
-        match self {
-            Processor::M68000(cpu) => cpu.run_state() == m68k::m68000::RunState::Halted,
-            Processor::M68k(cpu) => cpu.halted,
-        }
-    }
-}
 
 /// Cycles between two looks at the LEDs: a prime, never in step with the program.
 const SAMPLE: u32 = 4099;
@@ -137,11 +60,13 @@ impl Timebase {
         self.instructions
     }
 
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub(crate) fn run<B: Board68k, C: Core<B>>(
+    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then. The
+    /// interrupt is held on `bus`'s pins (`Pins::ipl`) until the machine's I/O acknowledges it.
+    #[inline(never)]
+    pub(crate) fn run(
         &mut self,
-        cpu: &mut C,
-        io: &mut B,
+        cpu: &mut Processor,
+        bus: &mut Bus68k<'_>,
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
@@ -152,38 +77,38 @@ impl Timebase {
             let slice = slice.min(self.to_sample);
             let mut done = 0u32;
             let mut steps = 0u32;
-            if io.irq() {
+            if bus.pins.ipl != 0 {
                 cpu.set_ipl(self.level);
                 while done < slice {
-                    done += cpu.step(io) + io.take_waits();
+                    done += bus68k::step(cpu, bus) + std::mem::take(&mut bus.pins.waits);
                     steps += 1;
-                    if !io.irq() {
+                    if bus.pins.ipl == 0 {
                         cpu.set_ipl(0);
                         break;
                     }
                 }
             }
             while done < slice {
-                done += cpu.step(io) + io.take_waits();
+                done += bus68k::step(cpu, bus) + std::mem::take(&mut bus.pins.waits);
                 steps += 1;
             }
             self.cycles += u64::from(done);
             self.instructions += u64::from(steps);
             if done >= self.to_sample {
-                io.sample();
+                bus.sample();
                 self.to_sample = SAMPLE;
             } else {
                 self.to_sample -= done;
             }
             if self.cycles >= self.next_tick {
-                io.raise_irq(self.level);
+                bus.pins.ipl = self.level;
                 self.carry += self.rest;
                 self.next_tick += self.tick;
                 if self.carry >= self.rate {
                     self.carry -= self.rate;
                     self.next_tick += 1;
                 }
-                if cpu.halted() {
+                if bus68k::halted(cpu) {
                     return Err(Halt::Crashed);
                 }
                 if stop() {

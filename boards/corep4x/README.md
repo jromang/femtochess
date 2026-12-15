@@ -64,6 +64,18 @@ names, a book, Lichess's sign-in) so that the image's size is the real one, and 
 network's blocked matrix product. Files are looked for under `/sdcard`, where the card will be
 mounted.
 
-The application image weighs 3.24 MB, 51 % of a slot: 1.90 MB without Gaia, plus 1.34 MB for
-Gaia built at `opt-level = 3` (only 40 KB more than at `"s"`), of which 1.05 MB of precomputed
-tables (the rooks' magic attack table alone is 800 KB). The drivers and Slint are still to come.
+At boot it draws the screen of a game about to start (`src/display.rs`): the device's UI
+(`crates/ui`, the simulator's) with Slint's software renderer into a 480 × 480 RGB565 frame in
+PSRAM, and logs the time it took, the frame's checksum and the heap it took. The PC draws the
+same frame with `cargo run --release -p femtochess-ui --example start_screen`: the checksums
+should match. The LCD's driver (#46) goes into `Lcd::flush`, which takes the frame. Slint is
+built without its `std` feature, which ESP-IDF cannot build (it memory-maps the system's fonts):
+with `unsafe-single-threaded` (the screen is drawn from one task) and `libm`.
+
+The application image weighs 9.25 MB, more than a slot of 6 MB: 3.42 MB without the screen,
+plus 5.83 MB for it, of which 4.64 MB of pre-rendered glyphs (six fonts, 378 characters each, as
+signed distance fields of 72 px), 0.72 MB of code generated from the `.slint` files and 0.35 MB
+of Slint itself. The emulated e-board's window, compiled with the UI, is left out by the linker.
+See `crates/ui`'s documentation for what would make the glyphs smaller. Gaia takes 1.34 MB of
+the rest, built at `opt-level = 3` (only 40 KB more than at `"s"`), of which 1.05 MB of
+precomputed tables (the rooks' magic attack table alone is 800 KB).

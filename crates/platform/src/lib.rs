@@ -64,6 +64,8 @@ pub struct Screen {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Capabilities {
     pub screen: Option<Screen>,
+    /// A link to the e-board ([`BoardLink`]): USB host on the CoreP4X.
+    pub eboard: bool,
     pub ble: bool,
     pub wifi: bool,
     pub audio_out: bool,
@@ -71,6 +73,18 @@ pub struct Capabilities {
     /// Memory available to the engines, in bytes.
     pub engine_memory: usize,
     pub cores: u8,
+}
+
+/// Starts the engines' threads: a board gives them their stack size and their core (the
+/// ESP32-P4's second core), the PC std's defaults. An engine's thread runs as long as the engine
+/// plays: the thread ends when `run` returns.
+pub trait Threads: Send + Sync {
+    /// Starts `run` on a new thread named `name`.
+    fn spawn(
+        &self,
+        name: &str,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>>;
 }
 
 /// A file read in parts (opening books, network weights).

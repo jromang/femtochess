@@ -59,23 +59,3 @@ impl Wifi for SimWifi {
 
     fn stop_access_point(&mut self) {}
 }
-
-/// Secrets kept in memory: the scripted runs leave the PC's secrets alone.
-#[derive(Debug, Default)]
-pub struct MemorySecrets(std::collections::HashMap<String, String>);
-
-impl femtochess_platform::Secrets for MemorySecrets {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.get(key).cloned()
-    }
-
-    fn set(&mut self, key: &str, value: &str) -> io::Result<()> {
-        self.0.insert(key.to_string(), value.to_string());
-        Ok(())
-    }
-
-    fn remove(&mut self, key: &str) -> io::Result<()> {
-        self.0.remove(key);
-        Ok(())
-    }
-}

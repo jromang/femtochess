@@ -18,6 +18,9 @@ holds either. The library is still called `m68k`.
   compiled (read-only data, not 192 KB on the heap built at the first instruction).
 - 2026-12-15: `tests/against_upstream.rs`: every change must keep the cores doing what rc-m68k
   0.4.2 does, step by step (registers, clocks, every bus transaction, memory).
+- 2026-12-15: `tests/m68000_against_upstream_faults.rs`: the 68000 engine against rc-m68k 0.4.2
+  where `tests/against_upstream.rs` does not go: traces, bus errors and double faults, a level 7
+  request held, a PC at an odd address; the exceptions taken and why the CPU halted.
 
 ## Tests
 

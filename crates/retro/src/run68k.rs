@@ -6,20 +6,39 @@
 
 use m68k::{Bus, Processor, Size};
 
+use crate::bus68k::Bus68k;
 use crate::follow::Halt;
 
 /// What a machine's bus offers its run loop.
 pub(crate) trait Board68k: Bus {
     /// The periodic interrupt is waiting to be acknowledged.
     fn irq(&self) -> bool;
-    /// The periodic interrupt comes.
-    fn raise_irq(&mut self);
+    /// The periodic interrupt comes, at `level`.
+    fn raise_irq(&mut self, level: u8);
     /// Wait cycles of the accesses since the last call.
     fn take_waits(&mut self) -> u32 {
         0
     }
     /// A look at the LEDs.
     fn sample(&mut self);
+}
+
+impl Board68k for Bus68k<'_> {
+    fn irq(&self) -> bool {
+        self.pins.ipl != 0
+    }
+
+    fn raise_irq(&mut self, level: u8) {
+        self.pins.ipl = level;
+    }
+
+    fn take_waits(&mut self) -> u32 {
+        std::mem::take(&mut self.pins.waits)
+    }
+
+    fn sample(&mut self) {
+        Bus68k::sample(self);
+    }
 }
 
 /// A 68k CPU of either of `rc-m68k`'s engines: the bus-cycle-exact 68000 alone (a machine
@@ -157,7 +176,7 @@ impl Timebase {
                 self.to_sample -= done;
             }
             if self.cycles >= self.next_tick {
-                io.raise_irq();
+                io.raise_irq(self.level);
                 self.carry += self.rest;
                 self.next_tick += self.tick;
                 if self.carry >= self.rate {

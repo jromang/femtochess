@@ -715,7 +715,7 @@ impl Board68k for Io {
         self.irq
     }
 
-    fn raise_irq(&mut self) {
+    fn raise_irq(&mut self, _level: u8) {
         self.irq = true;
     }
 

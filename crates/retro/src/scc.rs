@@ -23,11 +23,12 @@ use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
+use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
 use crate::r65c02::Press;
-use crate::run80::{Board80, Line, Lit, Sampler, Signal, Timebase};
+use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
 use crate::z80pio::Z80Pio;
 
 /// The machines of these drivers, by their MAME set.
@@ -166,35 +167,29 @@ impl Panel {
 /// The "8"'s board.
 #[derive(Clone)]
 struct Scc8Io {
-    rom: Arc<[u8; 0x8000]>,
-    ram: [u8; 0x100],
     /// The 7442's input: 0 to 7 a file and a row of LEDs, 8 the keys.
     mux: u8,
     led_data: u8,
     panel: Panel,
 }
 
-impl z80::Bus for Scc8Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        if address < 0x1000 {
-            self.rom[usize::from(address)]
-        } else if address & 0xff00 == 0x5000 {
-            self.ram[usize::from(address & 0xff)]
-        } else {
-            0
-        }
+impl Scc8Io {
+    /// What serves each page: the ROM at `$0000`, the RAM at `$5000`.
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0x1000, 0)
+            .ram(0x5000..0x5100, 0, u32::MAX)
     }
+}
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0xff00 == 0x5000 {
-            self.ram[usize::from(address & 0xff)] = value;
-        }
+impl Io80 for Scc8Io {
+    /// Elsewhere the bus reads 0.
+    fn read(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, _address: u16) -> u8 {
+        0
     }
 
     /// The selected file's pressed square or the keys, a low bit each.
-    fn input(&mut self, _port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, _port: u16) -> u8 {
         let data = match self.mux {
             0..=7 => self.panel.files(1 << self.mux),
             8 => self.panel.keys[0],
@@ -203,7 +198,7 @@ impl z80::Bus for Scc8Io {
         !data
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         let bit = 1 << (port & 7);
         if value & 0x80 != 0 {
             self.led_data |= bit;
@@ -212,9 +207,7 @@ impl z80::Bus for Scc8Io {
         }
         self.mux = value & 0x0f;
     }
-}
 
-impl Board80 for Scc8Io {
     fn sample(&mut self) {
         let rows = if self.mux < 8 { 1 << self.mux } else { 0 };
         self.panel.leds.sample(rows, u32::from(self.led_data));
@@ -234,8 +227,6 @@ impl Board80 for Scc8Io {
 /// The Voice Sensory's board: an 8255 and a Z80 PIO.
 #[derive(Clone)]
 struct VscIo {
-    rom: Arc<[u8; 0x8000]>,
-    ram: [u8; 0x400],
     ppi: I8255,
     pio: Z80Pio,
     /// The digits' segments (bit 0 segment a … bit 6 g), the LEDs' ranks, the files selected.
@@ -277,28 +268,20 @@ impl VscIo {
             self.files = self.ppi.pins(2);
         }
     }
+
+    /// What serves each page: the ROM at `$0000`, its last 4 KB at `$4000` (mirrored to
+    /// `$5FFF`), the RAM at `$6000` (mirrored to `$7FFF`).
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0x4000, 0)
+            .rom(0x4000..0x6000, 0x4000, 0xfff)
+            .ram(0x6000..0x8000, 0, 0x3ff)
+    }
 }
 
-impl z80::Bus for VscIo {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        match address {
-            0x0000..=0x3fff => self.rom[usize::from(address)],
-            0x4000..=0x5fff => self.rom[0x4000 | usize::from(address & 0x0fff)],
-            0x6000..=0x7fff => self.ram[usize::from(address & 0x3ff)],
-            _ => 0xff,
-        }
-    }
-
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        if address & 0xe000 == 0x6000 {
-            self.ram[usize::from(address & 0x3ff)] = value;
-        }
-    }
-
+impl Io80 for VscIo {
     /// A2 low enables the 8255, A3 low the PIO (both: their bytes ANDed).
-    fn input(&mut self, port: u16) -> u8 {
+    fn input(&mut self, _pins: &mut Pins80, port: u16) -> u8 {
         let offset = (port & 3) as u8;
         let mut data = 0xff;
         if port & 4 == 0 {
@@ -315,7 +298,7 @@ impl z80::Bus for VscIo {
         data
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, _pins: &mut Pins80, port: u16, value: u8) {
         let offset = (port & 3) as u8;
         if port & 4 == 0 {
             let changed = self.ppi.write(offset, value);
@@ -327,9 +310,7 @@ impl z80::Bus for VscIo {
             self.key_mux = pins;
         }
     }
-}
 
-impl Board80 for VscIo {
     fn sample(&mut self) {
         let rows = u16::from(self.files);
         self.panel.leds.sample(rows, u32::from(self.led_data));
@@ -351,8 +332,25 @@ impl Board80 for VscIo {
 #[derive(Clone)]
 struct Run<B> {
     cpu: z80::Cpu,
+    memories: Memories,
     io: B,
     time: Timebase,
+}
+
+impl<B: Io80> Run<B> {
+    fn new(memories: Memories, io: B, time: Timebase) -> Box<Run<B>> {
+        Box::new(Run {
+            cpu: z80::Cpu::new(),
+            memories,
+            io,
+            time,
+        })
+    }
+
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
 }
 
 /// The machine's board, of its model's kind.
@@ -392,22 +390,18 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let rom = model.image(set);
         let hw = match model {
-            Model::Scc8 => Hardware::Scc8(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: Scc8Io {
-                    rom,
-                    ram: [0; 0x100],
+            Model::Scc8 => Hardware::Scc8(Run::new(
+                Memories::new(Scc8Io::map(), rom, vec![0; 0x100]),
+                Scc8Io {
                     mux: 0,
                     led_data: 0,
                     panel: Panel::default(),
                 },
-                time: Timebase::new(CLOCK, None),
-            })),
-            Model::Vsc => Hardware::Vsc(Box::new(Run {
-                cpu: z80::Cpu::new(),
-                io: VscIo {
-                    rom,
-                    ram: [0; 0x400],
+                Timebase::new(CLOCK, None),
+            )),
+            Model::Vsc => Hardware::Vsc(Run::new(
+                Memories::new(VscIo::map(), rom, vec![0; 0x400]),
+                VscIo {
                     ppi: I8255::new([0xff; 3]),
                     pio: Z80Pio::new(),
                     segments: 0,
@@ -417,7 +411,7 @@ impl Machine {
                     panel: Panel::default(),
                 },
                 // The NMI: 600 times a second, held 845 µs.
-                time: Timebase::new(
+                Timebase::new(
                     CLOCK,
                     Some(Signal::new(
                         Line::Nmi,
@@ -426,7 +420,7 @@ impl Machine {
                         CLOCK / 10_000 * 845 / 100,
                     )),
                 ),
-            })),
+            )),
         };
         Machine { model, hw }
     }
@@ -438,7 +432,7 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.time.run(&mut r.cpu, &mut r.io, seconds, stop))
+        with_run!(&mut self.hw, r => r.run(seconds, stop))
     }
 
     fn panel(&mut self) -> &mut Panel {

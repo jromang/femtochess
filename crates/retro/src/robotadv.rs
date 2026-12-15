@@ -28,9 +28,10 @@ use std::time::Duration;
 
 use shakmaty::{Board, Chess, Color, Move, Piece, Position, Role, Square};
 
+use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
-use crate::run80::{Board80, Line, Lit, Sampler, Signal, Timebase};
+use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,12 +284,9 @@ impl Arm {
     }
 }
 
-/// Everything the CPU sees: memory, the arm, the board, the keys and the LEDs.
+/// Everything the CPU sees beyond its memory: the arm, the board, the keys and the LEDs.
 #[derive(Clone)]
 struct Io {
-    rom: Arc<[u8; 0xc000]>,
-    ram: [u8; 0x1000],
-    nvram: [u8; 0x400],
     control: [u8; 2],
     latch: u8,
     arm: Arm,
@@ -368,27 +366,19 @@ impl Io {
     }
 }
 
-impl z80::Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
-        match address {
-            0x0000..=0x5fff | 0x8000..=0xbfff => self.rom[usize::from(address)],
-            0xc000..=0xcfff => self.ram[usize::from(address & 0xfff)],
-            0xd400..=0xd7ff => self.nvram[usize::from(address & 0x3ff)],
-            _ => 0xff,
-        }
-    }
+/// What serves each page: the ROM at `$0000` and `$8000`, the RAM at `$C000` and the
+/// battery-backed RAM at `$D400` (after the RAM in the machine's array).
+fn map() -> Map {
+    Map::new()
+        .window(0x0000..0x6000, 0)
+        .rom(0x8000..0xc000, 0x8000, u32::MAX)
+        .ram(0xc000..0xd000, 0, u32::MAX)
+        .ram(0xd400..0xd800, 0x1000, u32::MAX)
+}
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        match address {
-            0xc000..=0xcfff => self.ram[usize::from(address & 0xfff)] = value,
-            0xd400..=0xd7ff => self.nvram[usize::from(address & 0x3ff)] = value,
-            _ => {}
-        }
-    }
-
-    fn input(&mut self, port: u16) -> u8 {
+impl Io80 for Io {
+    fn input(&mut self, pins: &mut Pins80, port: u16) -> u8 {
+        self.now = pins.now();
         match port & 0xff {
             0xc3 => {
                 self.refresh();
@@ -400,7 +390,8 @@ impl z80::Bus for Io {
         }
     }
 
-    fn output(&mut self, port: u16, value: u8) {
+    fn output(&mut self, pins: &mut Pins80, port: u16, value: u8) {
+        self.now = pins.now();
         match port & 0xff {
             0xc0 => {
                 // The forearm's and upper arm's motors (bits 5, 7) and directions (4, 6).
@@ -418,15 +409,6 @@ impl z80::Bus for Io {
             0xc4 => self.latch = value,
             _ => {}
         }
-    }
-}
-
-impl Board80 for Io {
-    const CLOCKED: bool = true;
-
-    #[inline(always)]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     fn sample(&mut self) {
@@ -450,6 +432,8 @@ impl Board80 for Io {
 pub struct Machine {
     model: Model,
     cpu: z80::Cpu,
+    /// The RAM (`$C000`), then the battery-backed RAM (`$D400`).
+    memories: Memories,
     io: Box<Io>,
     time: Timebase,
 }
@@ -469,9 +453,6 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let pieces = Pieces::start();
         let mut io = Io {
-            rom: model.image(set),
-            ram: [0; 0x1000],
-            nvram: [0xff; 0x400],
             control: [0; 2],
             latch: 0,
             arm: Arm::default(),
@@ -484,9 +465,12 @@ impl Machine {
         };
         io.sense();
         io.refresh();
+        let mut ram = vec![0; 0x1400];
+        ram[0x1000..].fill(0xff);
         Machine {
             model,
             cpu: z80::Cpu::new(),
+            memories: Memories::new(map(), model.image(set), ram),
             io: Box::new(io),
             // The IRQ: 1200 times a second, 10 µs.
             time: Timebase::new(CLOCK, Some(Signal::new(Line::Irq, CLOCK, 1200, 60))),
@@ -500,7 +484,8 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.time.run(&mut self.cpu, &mut *self.io, seconds, stop)
+        let mut bus = self.memories.bus(&mut *self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -545,13 +530,13 @@ impl Machine {
     /// Sets the level as Ronco's interface does: written in the program's memory (`$CEB0` and
     /// `$CEB1`; the machine starts at level 2, 10 s a move).
     pub fn set_level(&mut self, level: u8) {
-        self.io.ram[0xeb0] = level;
-        self.io.ram[0xeb1] = level;
+        self.memories.ram[0xeb0] = level;
+        self.memories.ram[0xeb1] = level;
     }
 
     /// The level the program plays at.
     pub fn level(&self) -> u8 {
-        self.io.ram[0xeb0]
+        self.memories.ram[0xeb0]
     }
 
     /// Runs the machine until its arm stands still (it goes home when switched on), at most

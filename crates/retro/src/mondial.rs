@@ -24,7 +24,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory};
 use shakmaty::{File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -290,10 +290,8 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     board: Board,
-    ram: [u8; 0x2000],
     /// The RAM's address mask: 2 or 8 KB.
     ram_mask: u16,
-    rom: Arc<[u8; 0x10000]>,
     /// The ranks selected (a high bit each; Mondial: the mux's number, 8 and 9 the keys).
     mux: u8,
     /// The LED byte (Modena: the I/O byte: keys, LED rows, LCD common, beeper).
@@ -312,8 +310,6 @@ struct Io {
     pressed: Option<Square>,
     /// Keys held down, by port.
     keys: [u8; 4],
-    irq: bool,
-    nmi: bool,
     /// How many looks found each LED lit (row × 8 + column), and the looks.
     samples: [u16; 64],
     sampled: u16,
@@ -423,14 +419,13 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if address <= self.ram_mask {
-            return self.ram[usize::from(address & 0x1fff)];
+            return mem.ram[usize::from(address & 0x1fff)];
         }
         if address >= 0x8000 {
-            return self.rom[usize::from(address)];
+            return mem.rom[usize::from(address)];
         }
         match self.board {
             Board::Mondial => match address {
@@ -443,7 +438,7 @@ impl Bus for Io {
                     !((data >> (address & 7) & 1) << 7)
                 }
                 0x2000 => {
-                    self.irq = false;
+                    mem.pins.set_irq(false);
                     0
                 }
                 _ => 0xff,
@@ -466,7 +461,7 @@ impl Bus for Io {
             },
             Board::SmondialB => match address {
                 0x3000..=0x3007 => self.smondial_input(address),
-                0x4000..=0x7fff => self.rom[usize::from(address)],
+                0x4000..=0x7fff => mem.rom[usize::from(address)],
                 _ => 0xff,
             },
             Board::Modena => match address {
@@ -479,10 +474,9 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if address <= self.ram_mask {
-            self.ram[usize::from(address & 0x1fff)] = value;
+            mem.ram[usize::from(address & 0x1fff)] = value;
             return;
         }
         match self.board {
@@ -501,7 +495,7 @@ impl Bus for Io {
                 _ => {}
             },
             Board::SmondialA => match address {
-                0x6000 => self.irq = false,
+                0x6000 => mem.pins.set_irq(false),
                 0x6400..=0x6407 => {
                     self.led_latch = Io::latched(self.led_latch, address, value);
                     // The rows and columns are wired the other way round (MAME's bitswap).
@@ -528,17 +522,6 @@ impl Bus for Io {
                 _ => {}
             },
         }
-    }
-}
-
-impl Pins for Io {
-    #[inline]
-    fn irq(&mut self) -> bool {
-        self.irq
-    }
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
     }
 }
 
@@ -569,15 +552,23 @@ impl Machine {
     /// order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let board = model.board();
+        let ram_mask = if matches!(board, Board::Mondial | Board::Mondial2) {
+            0x07ff
+        } else {
+            0x1fff
+        };
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+        let mut mem = Memory::new(rom, 0x2000);
+        mem.map.ram(0x0000, ram_mask, usize::from);
+        mem.map.rom(0x8000, 0xffff, usize::from);
+        if board == Board::SmondialB {
+            mem.map.rom(0x4000, 0x7fff, usize::from);
+        }
+        // The NMI a pulse: the tick's.
+        mem.pins.nmi_pulse = true;
         let io = Io {
             board,
-            ram: [0; 0x2000],
-            ram_mask: if matches!(board, Board::Mondial | Board::Mondial2) {
-                0x07ff
-            } else {
-                0x1fff
-            },
-            rom: Arc::from(model.image(set)),
+            ram_mask,
             mux: 0,
             leds: 0,
             keypad: 0,
@@ -588,14 +579,12 @@ impl Machine {
             lcd: 0,
             pressed: None,
             keys: [0; 4],
-            irq: false,
-            nmi: false,
             samples: [0; 64],
             sampled: 0,
         };
         Machine {
             model,
-            cpu: Core::new(model.chip(), io),
+            cpu: Core::new(model.chip(), mem, io),
             next_tick: model.tick(),
             next_sample: SAMPLE,
             pressed_until: 0,
@@ -620,11 +609,12 @@ impl Machine {
             let now = self.cpu.cycles();
             if now >= self.next_tick {
                 self.next_tick += tick;
-                let io = self.cpu.bus();
-                match io.board {
-                    Board::Mondial | Board::SmondialA => io.irq = true,
-                    Board::SmondialB => io.nmi = io.leds & 0x40 != 0,
-                    Board::Mondial2 | Board::Modena => io.nmi = true,
+                let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
+                let pins = &mut self.cpu.mem().pins;
+                match self.model.board() {
+                    Board::Mondial | Board::SmondialA => pins.set_irq(true),
+                    Board::SmondialB => pins.set_nmi(nmi),
+                    Board::Mondial2 | Board::Modena => pins.set_nmi(true),
                 }
                 if stop() {
                     return Err(Halt::Stopped);

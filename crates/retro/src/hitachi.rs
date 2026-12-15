@@ -8,11 +8,17 @@
 //! each instruction it sees, so the LEDs' on-times and a serial line's bits are timed to the
 //! cycle.
 //!
+//! Every machine drives its CPU through the same bus, [`Bus63`]: its memory map as data, its own
+//! code ([`Io63`]) behind a call. The core and the run loop are built once.
+//!
 //! Time is counted in E cycles, a quarter of the crystal's frequency.
+
+use std::sync::Arc;
 
 use shakmaty::{Bitboard, Rank, Square};
 
-use crate::cpu::hd6301::{Bus, Cpu, Variant};
+use crate::bus8::{Bus63, Io63, Map, Pins63};
+use crate::cpu::hd6301::{Cpu, Variant};
 use crate::follow::Halt;
 
 /// The longest slice, in E cycles.
@@ -20,18 +26,17 @@ pub(crate) const SLICE: u64 = 256;
 /// Slices between two looks at the stop flag (at 3 MHz, about 45 a second).
 const STOP_EVERY: u32 = 256;
 
-/// The machine around the CPU, as the run loop drives it.
-pub(crate) trait Board: Bus + Clone {
-    /// The E cycle count the CPU's next access happens at (close enough: its instruction's
-    /// start).
-    fn set_now(&mut self, now: u64);
-    /// When the board next changes by itself (a pressed square let go, a serial bit); `u64::MAX`
-    /// if never.
-    fn next_event(&self) -> u64 {
-        u64::MAX
-    }
-    /// The change due at `now`; the board may drive the CPU's input lines.
-    fn service(&mut self, _cpu: &mut Cpu, _now: u64) {}
+/// The machine around the CPU: its I/O, cloned with the machine.
+pub(crate) trait Board: Io63 + Clone {}
+
+impl<B: Io63 + Clone> Board for B {}
+
+/// A machine's memories: what serves each page, its ROM image (shared by the machine's
+/// snapshots), the size of its RAM (zeroed at first).
+pub(crate) struct Memories {
+    pub(crate) map: Map,
+    pub(crate) rom: Arc<[u8]>,
+    pub(crate) ram: usize,
 }
 
 /// The CPU and the machine around it, its time counted in E cycles.
@@ -39,25 +44,53 @@ pub(crate) trait Board: Bus + Clone {
 pub(crate) struct Core<B: Board> {
     pub(crate) cpu: Cpu,
     pub(crate) board: B,
+    map: Arc<Map>,
+    rom: Arc<[u8]>,
+    ram: Box<[u8]>,
+    /// The cycle count of the instruction under way, as the bus tells the board.
+    pins: Pins63,
     /// E cycles a second.
     clock: u64,
 }
 
 impl<B: Board> Core<B> {
-    /// The CPU `variant` on `board`, reset, its crystal at `crystal` Hz.
-    pub(crate) fn new(variant: Variant, mut board: B, crystal: u64) -> Core<B> {
-        let mut cpu = Cpu::new(variant);
-        cpu.reset(&mut board);
-        Core {
-            cpu,
+    /// The CPU `variant` on `board` and `memories`, reset, its crystal at `crystal` Hz.
+    pub(crate) fn new(variant: Variant, board: B, crystal: u64, memories: Memories) -> Core<B> {
+        let mut core = Core {
+            cpu: Cpu::new(variant),
             board,
+            map: Arc::new(memories.map),
+            rom: memories.rom,
+            ram: vec![0; memories.ram].into_boxed_slice(),
+            pins: Pins63::default(),
             clock: (crystal / 4).max(1),
-        }
+        };
+        core.reset();
+        core
+    }
+
+    /// The CPU and its bus.
+    fn parts(&mut self) -> (&mut Cpu, Bus63<'_>) {
+        let bus = Bus63::new(
+            &self.map,
+            &self.rom,
+            &mut self.ram,
+            &mut self.pins,
+            &mut self.board,
+        );
+        (&mut self.cpu, bus)
     }
 
     /// A reset: the program starts again, the RAM kept (a machine woken from standby).
     pub(crate) fn reset(&mut self) {
-        self.cpu.reset(&mut self.board);
+        let (cpu, mut bus) = self.parts();
+        cpu.reset(&mut bus);
+    }
+
+    /// The strobe input IS3 (IS on the Y parts) at `level`.
+    pub(crate) fn set_is3(&mut self, level: bool) {
+        let (cpu, mut bus) = self.parts();
+        cpu.set_is3(&mut bus, level);
     }
 
     pub(crate) fn cycles(&self) -> u64 {
@@ -87,29 +120,43 @@ impl<B: Board> Core<B> {
 
     /// Runs the machine until its cycle count reaches `end`.
     pub(crate) fn run_until(&mut self, end: u64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let mut slices = 0u32;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= end {
-                return Ok(());
-            }
-            if now >= self.board.next_event() {
-                self.board.service(&mut self.cpu, now);
-            }
-            let deadline = end
-                .min(now + SLICE)
-                .min(self.board.next_event().max(now + 1));
-            // At most SLICE cycles: counted in 32 bits.
-            let budget = (deadline - now) as u32;
-            let mut used = 0u32;
-            while used < budget {
-                self.board.set_now(now + u64::from(used));
-                used += self.cpu.step(&mut self.board);
-            }
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
+        let (cpu, mut bus) = self.parts();
+        run_until(cpu, &mut bus, end, stop)
+    }
+}
+
+/// Runs `cpu` on `bus` until its cycle count reaches `end`: the one run loop of all the
+/// machines.
+#[inline(never)]
+fn run_until(
+    cpu: &mut Cpu,
+    bus: &mut Bus63<'_>,
+    end: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), Halt> {
+    let mut slices = 0u32;
+    loop {
+        let now = cpu.cycles();
+        if now >= end {
+            return Ok(());
+        }
+        let mut next = bus.io.next_event();
+        if now >= next {
+            bus.io.service(cpu, now);
+            next = bus.io.next_event();
+        }
+        let deadline = end.min(now + SLICE).min(next.max(now + 1));
+        // At most SLICE cycles: counted in 32 bits.
+        let budget = (deadline - now) as u32;
+        bus.pins.start = now;
+        let mut used = 0u32;
+        while used < budget {
+            bus.pins.elapsed = used;
+            used += cpu.step(bus);
+        }
+        slices = slices.wrapping_add(1);
+        if slices.is_multiple_of(STOP_EVERY) && stop() {
+            return Err(Halt::Stopped);
         }
     }
 }

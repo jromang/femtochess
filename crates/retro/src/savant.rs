@@ -30,10 +30,12 @@ use std::time::Duration;
 
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
+use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::f8;
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::r65c02::Press;
+use crate::run80::Memories;
 
 /// The machines of this driver, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,11 +174,10 @@ pub struct Link {
 
 // ---- The Z80's side ----
 
-/// The Z80's board: its memory and its two ports.
+/// The Z80's board beyond its ROM and RAM: its battery-backed RAM (4 bits wide) and its two
+/// ports.
 #[derive(Clone)]
 struct MainIo {
-    rom: Arc<[u8; 0xc000]>,
-    ram: [u8; 0x1000],
     nvram: [u8; 0x100],
     /// The access on port `$C0` is the retried one (MAME's `m_z80_wait`).
     retry: bool,
@@ -185,30 +186,43 @@ struct MainIo {
     status: bool,
 }
 
-impl z80::Bus for MainIo {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl MainIo {
+    /// What serves each page: the ROM at `$0000`, the RAM at `$C000`.
+    fn map() -> Map {
+        Map::new()
+            .window(0x0000..0xc000, 0)
+            .ram(0xc000..0xd000, 0, u32::MAX)
+    }
+
+    /// An access to port `$C0`: the first stalls the Z80 (the retried one does not), which
+    /// ends its run.
+    fn access(&mut self, pins: &mut Pins80, port: u16, read: bool) {
+        if !self.retry {
+            self.stall = Some(((port >> 8) as u8, read));
+            pins.stall = true;
+        }
+        self.retry = !self.retry;
+    }
+}
+
+impl Io80 for MainIo {
+    fn read(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16) -> u8 {
         match address {
-            0x0000..=0xbfff => self.rom[usize::from(address)],
-            0xc000..=0xcfff => self.ram[usize::from(address & 0xfff)],
             0xd000..=0xd3ff => self.nvram[usize::from(address & 0xff)] & 0x0f,
             _ => 0xff,
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
-        match address {
-            0xc000..=0xcfff => self.ram[usize::from(address & 0xfff)] = value,
-            0xd000..=0xd3ff => self.nvram[usize::from(address & 0xff)] = value & 0x0f,
-            _ => {}
+    fn write(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16, value: u8) {
+        if let 0xd000..=0xd3ff = address {
+            self.nvram[usize::from(address & 0xff)] = value & 0x0f;
         }
     }
 
-    fn input(&mut self, port: u16) -> u8 {
+    fn input(&mut self, pins: &mut Pins80, port: u16) -> u8 {
         match port & 0xc7 {
             0xc0 => {
-                self.access(port, true);
+                self.access(pins, port, true);
                 0xff
             }
             0xc4 => u8::from(self.status),
@@ -216,21 +230,14 @@ impl z80::Bus for MainIo {
         }
     }
 
-    fn output(&mut self, port: u16, _value: u8) {
+    fn output(&mut self, pins: &mut Pins80, port: u16, _value: u8) {
         if port & 0xc7 == 0xc0 {
-            self.access(port, false);
+            self.access(pins, port, false);
         }
     }
-}
 
-impl MainIo {
-    /// An access to port `$C0`: the first stalls the Z80 (the retried one does not).
-    fn access(&mut self, port: u16, read: bool) {
-        if !self.retry {
-            self.stall = Some(((port >> 8) as u8, read));
-        }
-        self.retry = !self.retry;
-    }
+    /// Nothing to look at: the machine runs on its own loop, its LCD on the 3870's side.
+    fn sample(&mut self) {}
 }
 
 // ---- The 3870's side ----
@@ -395,6 +402,8 @@ const STOP_EVERY: u64 = 1 << 17;
 pub struct Machine {
     model: Model,
     z80: z80::Cpu,
+    /// The Z80's ROM and RAM.
+    memories: Memories,
     main: Box<MainIo>,
     /// The Z80's time.
     z80_now: u64,
@@ -423,9 +432,8 @@ impl Machine {
         Machine {
             model,
             z80: z80::Cpu::new(),
+            memories: Memories::new(MainIo::map(), rom, vec![0; 0x1000]),
             main: Box::new(MainIo {
-                rom,
-                ram: [0; 0x1000],
                 nvram: [0xff; 0x100],
                 retry: false,
                 stall: None,
@@ -464,9 +472,11 @@ impl Machine {
     fn run_z80(&mut self, end: u64) {
         let budget = end.saturating_sub(self.z80_now).min(u64::from(u32::MAX)) as u32;
         let mut done = 0u32;
+        let mut bus = self.memories.bus(&mut *self.main);
         while done < budget {
-            done += self.z80.step(&mut *self.main);
-            if self.main.stall.is_some() {
+            done += self.z80.step(&mut bus);
+            if bus.pins.stall {
+                bus.pins.stall = false;
                 break;
             }
         }

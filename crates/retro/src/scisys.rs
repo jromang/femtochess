@@ -22,7 +22,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Buttons, Click, Magnets};
@@ -161,8 +161,6 @@ const LEDS: usize = 16 * 16;
 #[derive(Clone)]
 struct Io {
     president: bool,
-    ram: [u8; 0x800],
-    rom: Arc<[u8; 0x10000]>,
     mux: u8,
     /// The President Chess's two LED latches.
     led_data: [u8; 2],
@@ -173,7 +171,6 @@ struct Io {
     keys: [u8; 3],
     buttons: Buttons,
     magnets: Magnets,
-    nmi: bool,
     tick: Every,
     now: u64,
     leds: Matrix<LEDS>,
@@ -219,20 +216,20 @@ fn schess_leds(d: u8) -> u8 {
     (d & 0x0f) | (d >> 3 & 0x10) | (d >> 1 & 0x20) | (d << 1 & 0x40) | (d << 3 & 0x80)
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         if self.president {
             match address {
-                0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)],
-                0xc000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x07ff => mem.ram[usize::from(address & 0x7ff)],
+                0xc000..=0xffff => mem.rom[usize::from(address)],
                 0x4300 => self.input(),
                 _ => 0,
             }
         } else {
             match address {
-                0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)],
-                0xf000..=0xffff => self.rom[usize::from(address)],
+                0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
+                0xf000..=0xffff => mem.rom[usize::from(address)],
                 0x6000 => self.input(),
                 // The empty cartridge slot.
                 0x8000..=0x8fff => 0xff,
@@ -241,11 +238,11 @@ impl Bus for Io {
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         if self.president {
             match address {
-                0x0000..=0x07ff => self.ram[usize::from(address & 0x7ff)] = value,
+                0x0000..=0x07ff => mem.ram[usize::from(address & 0x7ff)] = value,
                 0x4000 | 0x4100 => {
                     self.led_data[usize::from(address >> 8 & 1)] = !value;
                     self.update_leds();
@@ -258,7 +255,7 @@ impl Bus for Io {
             }
         } else {
             match address {
-                0x0000..=0x03ff => self.ram[usize::from(address & 0x3ff)] = value,
+                0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
                 0x4000 => {
                     self.led_byte = !value;
                     self.update_leds();
@@ -274,21 +271,7 @@ impl Bus for Io {
     }
 }
 
-impl Pins for Io {
-    #[inline]
-    fn nmi(&mut self) -> bool {
-        std::mem::take(&mut self.nmi)
-    }
-}
-
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         let tick = if self.president {
             self.tick.at()
@@ -298,10 +281,10 @@ impl Hardware for Io {
         tick.min(self.buttons.next_event())
     }
 
-    fn advance(&mut self, now: u64) {
+    fn advance(&mut self, pins: &mut Pins, now: u64) {
         self.now = now;
         if self.president && self.tick.due(now) {
-            self.nmi = true;
+            pins.set_nmi(true);
         }
         self.buttons.advance(now);
     }
@@ -396,10 +379,18 @@ impl Machine {
             .into_boxed_slice()
             .try_into()
             .unwrap_or_else(|_| Box::new([0xff; 0x10000]));
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x800);
+        if model.president() {
+            mem.map.ram(0x0000, 0x07ff, usize::from);
+            mem.map.rom(0xc000, 0xffff, usize::from);
+        } else {
+            mem.map.ram(0x0000, 0x03ff, usize::from);
+            mem.map.rom(0xf000, 0xffff, usize::from);
+        }
+        // The NMI a pulse: the tick's.
+        mem.pins.nmi_pulse = true;
         let io = Io {
             president: model.president(),
-            ram: [0; 0x800],
-            rom: Arc::from(image),
             mux: 0,
             led_data: [0; 2],
             led_byte: 0,
@@ -407,14 +398,13 @@ impl Machine {
             keys: [0; 3],
             buttons: Buttons::default(),
             magnets: Magnets::start(),
-            nmi: false,
             tick: Every::new(CLOCK, 100.0),
             now: 0,
             leds: Matrix::new(16),
         };
         Machine {
             model,
-            core: Core::new(Chip::Nmos, io),
+            core: Core::new(Chip::Nmos, mem, io),
         }
     }
 

@@ -26,7 +26,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::m6502::{Bus, Pins};
+use crate::bus65::{Io65, Map, Mem, Memory, Pins};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Buttons, Click, Magnets};
@@ -304,11 +304,8 @@ struct Io {
     board: Board,
     lcd_status: bool,
     diodes: [u8; 9],
-    ram: [u8; 0x2000],
-    /// The Stratos's second RAM, banked at `$2800`.
-    ram2: [u8; 0x2000],
+    /// The Stratos's second RAM's bank at `$2800`.
     ram2_bank: u16,
-    rom: Arc<[u8; 0x10000]>,
     /// The 32 KB bank at `$8000`: its offset in the program, or none (the empty slot).
     rom_bank: Option<u16>,
     /// The Stratos's select (mux and board LEDs); the Corona's first one (board LEDs' file).
@@ -330,7 +327,6 @@ struct Io {
     keys: [u8; 9],
     buttons: Buttons,
     magnets: Magnets,
-    irq: bool,
     tick: Every,
     now: u64,
     squares: Matrix<BOARD_LEDS>,
@@ -352,10 +348,25 @@ impl Io {
     }
 
     #[inline]
-    fn rom_byte(&self, address: u16) -> u8 {
+    fn rom_byte(&self, rom: &[u8], address: u16) -> u8 {
         match self.rom_bank {
-            Some(base) => self.rom[usize::from(base | (address & 0x7fff))],
+            Some(base) => rom[usize::from(base | (address & 0x7fff))],
             None => 0xff,
+        }
+    }
+
+    /// The banks in the page table: the ROM's 32 KB at `$8000` (none: the I/O reads the empty
+    /// slot), the Stratos's second RAM's 4 KB at `$2800`.
+    fn map_banks(&self, map: &mut Map) {
+        match self.rom_bank {
+            Some(base) => map.rom(0x8000, 0xffff, |a| usize::from(base | (a & 0x7fff))),
+            None => map.io(0x8000, 0xffff),
+        }
+        if self.board == Board::Stratos {
+            let bank = self.ram2_bank;
+            map.ram2(0x2800, 0x37ff, |a| {
+                usize::from((((a - 0x2800) & 0x0fff) | bank) & 0x1fff)
+            });
         }
     }
 
@@ -397,7 +408,7 @@ impl Io {
         self.key_leds.set(self.now, row, data);
     }
 
-    fn stratos_read(&mut self, address: u16) -> u8 {
+    fn stratos_read(&mut self, ram2: &[u8], address: u16) -> u8 {
         match address {
             0x2200 => !self.file(self.select & 0x0f),
             0x2600 => {
@@ -413,14 +424,14 @@ impl Io {
                 data
             }
             0x2800..=0x37ff => {
-                self.ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)]
+                ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)]
             }
             0x4000..=0x7fff => 0xff,
             _ => 0,
         }
     }
 
-    fn stratos_write(&mut self, address: u16, data: u8) {
+    fn stratos_write(&mut self, ram2: &mut [u8], address: u16, data: u8) {
         match address {
             0x2000 => {
                 self.select = data;
@@ -438,8 +449,7 @@ impl Io {
                 self.update_key_leds();
             }
             0x2800..=0x37ff => {
-                self.ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)] =
-                    data;
+                ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)] = data;
             }
             0x3800 => self.lcd_write(data),
             _ => {}
@@ -529,62 +539,50 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    #[inline]
-    fn read(&mut self, address: u16) -> u8 {
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
         if address < 0x2000 {
-            return self.ram[usize::from(address & 0x1fff)];
+            return mem.ram[usize::from(address & 0x1fff)];
         }
         if address >= 0x8000 {
-            return self.rom_byte(address);
+            return self.rom_byte(mem.rom, address);
         }
         match self.board {
-            Board::Stratos => self.stratos_read(address),
+            Board::Stratos => self.stratos_read(mem.ram2, address),
             Board::Simultano => self.simultano_read(address),
             Board::Corona => self.corona_read(address),
         }
     }
 
-    #[inline]
-    fn write(&mut self, address: u16, value: u8) {
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
         if address < 0x2000 {
-            self.ram[usize::from(address & 0x1fff)] = value;
+            mem.ram[usize::from(address & 0x1fff)] = value;
             return;
         }
+        let banks = (self.rom_bank, self.ram2_bank);
         match self.board {
-            Board::Stratos => self.stratos_write(address, value),
+            Board::Stratos => self.stratos_write(mem.ram2, address, value),
             Board::Simultano => self.simultano_write(address, value),
             Board::Corona => self.corona_write(address, value),
         }
-    }
-}
-
-impl Pins for Io {
-    /// The tick's request: the line held until the interrupt is taken.
-    const HOLD_IRQ: bool = true;
-
-    #[inline]
-    fn irq(&mut self) -> bool {
-        std::mem::take(&mut self.irq)
+        if (self.rom_bank, self.ram2_bank) != banks {
+            self.map_banks(mem.map);
+        }
     }
 }
 
 impl Hardware for Io {
-    const CLOCKED: bool = true;
-
-    #[inline]
-    fn set_now(&mut self, now: u64) {
-        self.now = now;
-    }
-
     fn next_event(&self) -> u64 {
         self.tick.at().min(self.buttons.next_event())
     }
 
-    fn advance(&mut self, now: u64) {
+    /// The tick's request: the line held until the interrupt is taken.
+    fn advance(&mut self, pins: &mut Pins, now: u64) {
         self.now = now;
         if self.tick.due(now) {
-            self.irq = true;
+            pins.set_irq(true);
         }
         self.buttons.advance(now);
     }
@@ -708,10 +706,7 @@ impl Machine {
             board: model.board(),
             lcd_status: model.lcd_status(),
             diodes: model.diodes(),
-            ram: [0; 0x2000],
-            ram2: [0; 0x2000],
             ram2_bank: 0,
-            rom: Arc::from(image),
             rom_bank: Some(0),
             select: 0,
             select2: 0,
@@ -726,7 +721,6 @@ impl Machine {
             keys: [0; 9],
             buttons: Buttons::default(),
             magnets: Magnets::start(),
-            irq: false,
             tick: Every::new(clock, model.irq_hz()),
             now: 0,
             squares: Matrix::new(if model.board() == Board::Corona {
@@ -738,9 +732,15 @@ impl Machine {
             }),
             key_leds: Matrix::new(9),
         };
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x2000);
+        mem.ram2 = vec![0; 0x2000].into_boxed_slice();
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        io.map_banks(&mut mem.map);
+        // The tick's request: the line held until the interrupt is taken.
+        mem.pins.hold_irq = true;
         Machine {
             model,
-            core: Core::new(model.chip(), io),
+            core: Core::new(model.chip(), mem, io),
             inverted: false,
         }
     }

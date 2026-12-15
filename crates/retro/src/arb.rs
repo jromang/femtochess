@@ -20,8 +20,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cpu::m65::{Cpu, M6502, W65c02s};
-use crate::m6502::{self, Bus, Pins};
+use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::m6502;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -202,6 +202,21 @@ impl Via {
         self.ifr & self.ier & 0x7f != 0
     }
 
+    /// The CPU cycle from which an armed timer has run out (its interrupt flag set), the VIA
+    /// at CPU cycle `at`, a VIA cycle lasting `divider` CPU cycles; `u64::MAX` if none runs.
+    fn next_event(&self, at: u64, divider: u64) -> u64 {
+        // A timer runs out once it has counted its value and one more.
+        let out = |count: i32| at + (u64::try_from(count.max(0)).unwrap_or(0) + 1) * divider;
+        let mut next = u64::MAX;
+        if self.t1_armed {
+            next = out(self.t1);
+        }
+        if self.t2_armed && self.acr & 0x20 == 0 {
+            next = next.min(out(self.t2));
+        }
+        next
+    }
+
     /// Port A's pins as the CPU writes them: inputs read high.
     fn port_a(&self) -> u8 {
         (self.out_a & self.ddr_a) | !self.ddr_a
@@ -325,11 +340,9 @@ impl Via {
     }
 }
 
-/// Everything the CPU sees: memory, the VIA and what it drives.
+/// The I/O the CPU sees: the VIA and what it drives.
 #[derive(Clone)]
 struct Io {
-    rom: Arc<[u8]>,
-    ram: Vec<u8>,
     v2: bool,
     more_ram: bool,
     via: Via,
@@ -344,6 +357,9 @@ struct Io {
     occupied: Bitboard,
     /// The CPU's cycle count at the instruction running.
     now: u64,
+    /// The VIA's time, in CPU cycles, brought up to date; CPU cycles a VIA cycle lasts.
+    via_at: u64,
+    divider: u64,
     /// When the LEDs' on-times were last brought up to date.
     since: u64,
     /// Cycles each LED was on since the last look: row (0 to 8) × 12 + column.
@@ -351,6 +367,23 @@ struct Io {
 }
 
 impl Io {
+    /// Brings the VIA up to CPU cycle `now`: the whole VIA cycles since (counted at each
+    /// instruction or at once, its timers come to the same).
+    fn catch_up(&mut self, now: u64) {
+        let via_cycles = (now - self.via_at) / self.divider;
+        self.via_at += via_cycles * self.divider;
+        self.via.tick(via_cycles);
+    }
+
+    /// The VIA's interrupt on the line; the slice ends where a timer runs out.
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(self.via.irq());
+        pins.set_deadline(
+            pins.deadline
+                .min(self.via.next_event(self.via_at, self.divider)),
+        );
+    }
+
     /// Port A's pins: the selected file's magnets (a low bit per occupied rank, rank 1 in
     /// bit 0), or the keys (low when held).
     fn input_a(&self) -> u8 {
@@ -427,19 +460,21 @@ impl Io {
     }
 }
 
-impl Bus for Io {
-    fn read(&mut self, address: u16) -> u8 {
+impl Io {
+    /// A read as the machine's bus answers it.
+    fn bus_read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if let Some(reg) = Io::via_register(address) {
             let input = self.input_a();
             return self.via.read(reg, input);
         }
         if let Some(i) = self.ram_index(address) {
-            return self.ram[i];
+            return mem.ram[i];
         }
-        self.rom.get(usize::from(address)).copied().unwrap_or(0)
+        mem.rom.get(usize::from(address)).copied().unwrap_or(0)
     }
 
-    fn write(&mut self, address: u16, value: u8) {
+    /// A write as the machine's bus takes it.
+    fn bus_write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if let Some(reg) = Io::via_register(address) {
             let (a, b) = self.via.write(reg, value);
             if a || b {
@@ -448,37 +483,35 @@ impl Bus for Io {
             return;
         }
         if let Some(i) = self.ram_index(address) {
-            self.ram[i] = value;
+            mem.ram[i] = value;
         }
     }
 }
 
-impl Pins for Io {
-    fn irq(&mut self) -> bool {
-        self.via.irq()
+/// An access out of the RAM and the ROM: the VIA brought up to the instruction's time first, its
+/// interrupt and next event set after.
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
+        self.catch_up(self.now);
+        let value = self.bus_read(mem, address);
+        self.lines(mem.pins);
+        value
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
+        self.catch_up(self.now);
+        self.bus_write(mem, address, value);
+        self.lines(mem.pins);
     }
 }
 
-/// The CPU, of the model's kind.
-#[derive(Clone, Debug)]
-enum Kind {
-    Nmos(Cpu<M6502>),
-    Wdc(Cpu<W65c02s>),
-}
-
-macro_rules! with_cpu {
-    ($kind:expr, $cpu:ident => $body:expr) => {
-        match $kind {
-            Kind::Nmos($cpu) => $body,
-            Kind::Wdc($cpu) => $body,
-        }
-    };
-}
-
-/// The CPU and its bus.
+/// The CPU, its memory (the module's ROM, or the ARB V2's) and its I/O, on the shared bus.
 #[derive(Clone)]
 struct Core {
-    cpu: Kind,
+    cpu: Cpu65,
+    mem: Memory,
     io: Io,
 }
 
@@ -488,16 +521,19 @@ impl Core {
     }
 
     fn cycles(&self) -> u64 {
-        with_cpu!(&self.cpu, cpu => cpu.cycles())
+        self.cpu.cycles()
     }
 
-    /// One instruction; `false` if the CPU stopped for good.
-    fn step(&mut self) -> bool {
-        let io = &mut self.io;
-        with_cpu!(&mut self.cpu, cpu => {
-            m6502::step(cpu, io);
-            !m6502::halted(cpu)
-        })
+    /// Runs until cycle `end` at most, the VIA brought up to date first; `false` if the CPU
+    /// stopped for good. The slice ends where a timer runs out, and the run with it: the VIA
+    /// counts at the instruction that sees its interrupt. A CPU that waits (WAI) steps a cycle
+    /// at a time.
+    fn run_until(&mut self, end: u64) -> bool {
+        let now = self.cpu.cycles();
+        self.io.catch_up(now);
+        self.mem.pins.deadline = end;
+        self.io.lines(&mut self.mem.pins);
+        self.cpu.run(&mut self.mem.bus(&mut self.io))
     }
 }
 
@@ -543,8 +579,6 @@ impl Leds {
 pub struct Machine {
     model: Model,
     cpu: Core,
-    /// The VIA's time, in CPU cycles, brought up to date.
-    via_at: u64,
     looked: u64,
 }
 
@@ -561,9 +595,22 @@ impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
+        let mut mem = Memory::new(
+            Arc::from(model.image(set)),
+            if model.v2() { 0x8000 } else { 0x1000 },
+        );
+        mem.map.rom(0x0000, 0xffff, usize::from);
+        if model.v2() {
+            mem.map.ram(0x0000, 0x7fff, usize::from);
+        } else {
+            // A12 not decoded for the RAM.
+            let end = if model.more_ram() { 0x0fff } else { 0x07ff };
+            mem.map.ram(0x0000, end, usize::from);
+            mem.map
+                .ram(0x1000, 0x1000 + end, |a| usize::from(a & 0xefff));
+        }
+        mem.map.io(0x8000, 0x9fff);
         let io = Io {
-            rom: Arc::from(model.image(set)),
-            ram: vec![0; if model.v2() { 0x8000 } else { 0x1000 }],
             v2: model.v2(),
             more_ram: model.more_ram(),
             via: Via::default(),
@@ -578,23 +625,24 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             now: 0,
+            via_at: 0,
+            divider: model.via_divider(),
             since: 0,
             on: vec![0; 9 * 12],
         };
         let mut cpu = Core {
-            cpu: if model.v2() {
-                Kind::Wdc(Cpu::new())
+            cpu: Cpu65::new(if model.v2() {
+                bus65::Chip::W65c02s
             } else {
-                Kind::Nmos(Cpu::new())
-            },
+                bus65::Chip::M6502
+            }),
+            mem,
             io,
         };
-        let io = &mut cpu.io;
-        with_cpu!(&mut cpu.cpu, c => c.reset(io));
+        cpu.cpu.reset(&mut cpu.mem.bus(&mut cpu.io));
         Machine {
             model,
             cpu,
-            via_at: 0,
             looked: 0,
         }
     }
@@ -606,21 +654,17 @@ impl Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let divider = self.model.via_divider();
-        let mut count = 0u32;
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
         while self.cpu.cycles() < end {
             let now = self.cpu.cycles();
-            let via_cycles = (now - self.via_at) / divider;
-            self.via_at += via_cycles * divider;
-            let io = self.cpu.io();
-            io.now = now;
-            io.via.tick(via_cycles);
-            if !self.cpu.step() {
-                return Err(Halt::Crashed);
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
             }
-            count = count.wrapping_add(1);
-            if count.is_multiple_of(50_000) && stop() {
-                return Err(Halt::Stopped);
+            if !self.cpu.run_until(end.min(check)) {
+                return Err(Halt::Crashed);
             }
         }
         Ok(())

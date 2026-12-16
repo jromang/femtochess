@@ -7,6 +7,8 @@
 use std::fmt;
 use std::time::Duration;
 
+pub mod usb;
+
 /// Error on the link to the chessboard.
 #[derive(Debug)]
 pub enum LinkError {
@@ -40,6 +42,43 @@ impl From<std::io::Error> for LinkError {
     }
 }
 
+/// Which electronic chessboard is at the end of a link, that is which protocol speaks to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BoardKind {
+    /// The e-board protocol of `femtochess-eboard-proto`: the USB e-board, the simulator's
+    /// emulated board.
+    #[default]
+    EBoard,
+    /// A Certabo board: text lines over USB serial.
+    Certabo,
+    /// Millennium's ChessLink module: USB serial, 7 data bits and odd parity added by the host.
+    ChessLink,
+    /// A Chessnut board: USB HID reports.
+    Chessnut,
+    /// A USB-serial converter whose IDs do not tell which board is behind it.
+    Unidentified,
+}
+
+impl BoardKind {
+    /// Whether FemtoChess speaks this board's protocol yet.
+    pub fn supported(self) -> bool {
+        self == BoardKind::EBoard
+    }
+}
+
+impl fmt::Display for BoardKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            BoardKind::EBoard => "e-board",
+            BoardKind::Certabo => "Certabo board",
+            BoardKind::ChessLink => "Millennium ChessLink",
+            BoardKind::Chessnut => "Chessnut board",
+            BoardKind::Unidentified => "unidentified board",
+        })
+    }
+}
+
 /// A byte stream to the electronic chessboard: USB serial on a board, a serial port or an
 /// emulated board on the PC.
 pub trait BoardLink: Send {
@@ -48,6 +87,12 @@ pub trait BoardLink: Send {
 
     /// Reads what the chessboard sent, waiting at most `timeout`. Returns 0 when nothing came.
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError>;
+
+    /// Which board this link reaches: the e-board unless the link knows better (a board's USB
+    /// IDs, [`usb::known`]).
+    fn kind(&self) -> BoardKind {
+        BoardKind::EBoard
+    }
 }
 
 /// The screen of a board.

@@ -8,11 +8,12 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
-//! [--snapshots DIR] [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card]
-//! [--failed wifi,…]`
+//! [--snapshots DIR | --time-demo DIR] [--engine NAME] [--elo N]
+//! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset]`
 
 mod ble;
 mod capabilities_demo;
+mod clock;
 mod demo;
 mod eboard;
 mod lichess_demo;
@@ -24,6 +25,7 @@ mod speaker;
 mod storage;
 mod store;
 mod threads;
+mod time_demo;
 mod vintage_demo;
 mod wifi;
 
@@ -36,8 +38,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use femtochess_app::{App, Config, Network, Overrides, Parts};
 use femtochess_audio::Level;
 use femtochess_core::reader;
-use femtochess_eboard_proto::BoardEmulator;
 use femtochess_eboard_proto::pegasus;
+use femtochess_eboard_proto::{BoardEmulator, Field, PieceCode};
 use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Part, Secrets};
 use femtochess_ui::DeviceWindow;
 use femtochess_ui::platform::{self, SoftwarePlatform};
@@ -63,6 +65,8 @@ enum Mode {
     VintageDemo(std::path::PathBuf),
     /// The screens that follow what the device has (with `--without`, `--failed`).
     CapabilitiesDemo(std::path::PathBuf),
+    /// The time on the screens: unknown, set by hand, the clock at rest, the settings.
+    TimeDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -84,11 +88,13 @@ struct Args {
     without: Vec<Part>,
     /// The parts the device is to have, but which did not start: `--failed`.
     failed: Vec<Part>,
+    /// The wall clock starts without a time, as a board's that lost it: `--clock unset`.
+    clock_unset: bool,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR] \
-[--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR] \
+[--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -105,6 +111,7 @@ fn parse_args() -> Result<Args, String> {
         ble: None,
         without: Vec::new(),
         failed: Vec::new(),
+        clock_unset: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -128,8 +135,14 @@ fn parse_args() -> Result<Args, String> {
             "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
             "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
             "--capabilities-demo" => parsed.mode = Mode::CapabilitiesDemo(value()?.into()),
+            "--time-demo" => parsed.mode = Mode::TimeDemo(value()?.into()),
             "--without" => parsed.without.extend(parts(&value()?)?),
             "--failed" => parsed.failed.extend(parts(&value()?)?),
+            "--clock" => match value()?.as_str() {
+                "unset" => parsed.clock_unset = true,
+                "set" => parsed.clock_unset = false,
+                _ => return Err(USAGE.to_string()),
+            },
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -216,6 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ble,
         without,
         failed,
+        clock_unset,
     } = parse_args()?;
     // A device that lacks a part, or whose part failed, has none.
     let lacks = |part| without.contains(&part) || failed.contains(&part);
@@ -253,7 +267,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | Mode::LichessDemo(_)
             | Mode::VintageDemo(_)
             | Mode::CapabilitiesDemo(_)
+            | Mode::TimeDemo(_)
     );
+    // The time demo starts as a board whose clock lost its time.
+    let clock_unset = clock_unset || matches!(mode, Mode::TimeDemo(_));
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let sounds = sounds.or(scripted.then_some(Level::Off));
     if scripted {
@@ -275,6 +292,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut lichess_demo = None;
     let mut vintage_demo = None;
     let mut capabilities_demo = None;
+    let mut time_demo = None;
     let mut real = None;
     let eboard_window = match &mode {
         Mode::Real { port, kind } => {
@@ -296,8 +314,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         | Mode::Snapshots(_)
         | Mode::LichessDemo(_)
         | Mode::VintageDemo(_)
-        | Mode::CapabilitiesDemo(_) => {
+        | Mode::CapabilitiesDemo(_)
+        | Mode::TimeDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
+            if let Mode::TimeDemo(dir) = &mode {
+                std::fs::create_dir_all(dir)?;
+                time_demo = Some(time_demo::TimeDemo::new(dir.clone(), emulator.clone()));
+            }
             let again = emulator.clone();
             reader::spawn_reconnecting(
                 Box::new(links::EmulatedLink::new(emulator.clone())),
@@ -324,7 +347,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     emulator.clone(),
                 ));
             }
-            let window = eboard::open(emulator)?;
+            let window = eboard::open(emulator.clone())?;
+            // The time demo starts on an empty board: the set-up screen.
+            if matches!(mode, Mode::TimeDemo(_)) {
+                links::lock(&emulator).set_all(&[PieceCode::Empty; Field::COUNT]);
+            }
             if scripted {
                 platform::set_size(window.window(), 544, 652);
             }
@@ -370,12 +397,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sounds,
             voice,
             book,
+            rest_after: time_demo.is_some().then_some(time_demo::REST_AFTER),
         },
     };
     let parts = Parts {
         capabilities,
         card: sd,
         store: Box::new(store::FolderStore::new()),
+        clock: Box::new(clock::PcClock::new(!clock_unset)),
         secrets: Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
         threads: Arc::new(threads::StdThreads),
         board: Some(board_events),
@@ -430,6 +459,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = slint::quit_event_loop();
                 }
                 if let Some(script) = capabilities_demo.as_mut()
+                    && !script.advance(app.now(), device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
+                if let Some(script) = time_demo.as_mut()
                     && !script.advance(app.now(), device)
                 {
                     let _ = slint::quit_event_loop();

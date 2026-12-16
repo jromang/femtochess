@@ -32,6 +32,7 @@ cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged 
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through
 cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
+cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
 ```
 
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
@@ -81,14 +82,23 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
-`--capabilities-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer like the
+`--capabilities-demo`, `--time-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer like the
 board's: their snapshots are the board's pixels. They leave the card as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
 prints its time and checksum.
 
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
-when the simulator closes.
+when the simulator closes. Its file name and its `Date` are the local date and time in the time
+zone of the settings (Settings › Date and time, Europe/Paris by default), with the standard
+`UTCDate` and `UTCTime` tags; the board's clock keeps UTC. The zones are a table of common cities,
+each with its POSIX rule, read in Rust (`femtochess_core::zones`), never from the host's zone.
+
+The set-up screen's top bar shows the time and the date ("--:--" until the clock is set: by the
+network's time on the board, or by hand in the settings). Out of a game, after 2 minutes without a
+touch or a piece moved (1, 2, 5 minutes or never in the settings), the clock at rest shows the time
+in large type; a touch or a move wakes it. The simulator's clock is the PC's, or an offset over
+it once set by hand (`--clock unset` starts without a time).
 
 The game in progress is also kept after each move where a power cut cannot lose it (the board's
 NVS; on the PC, `~/.local/share/femtochess/state/`). Switched on again, the game goes on if the

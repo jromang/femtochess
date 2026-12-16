@@ -35,7 +35,8 @@ use femtochess_platform::DateTime;
 use log::{info, warn};
 
 use crate::ble;
-use crate::board::{self, Board};
+use crate::board;
+use crate::clock::BoardClock;
 use crate::hosted::{self, Versions};
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
@@ -367,9 +368,9 @@ pub struct Clock {
 }
 
 impl Clock {
-    /// Sets the board's clock (the RTC and the system's time, `Board::set_clock`) from SNTP's
+    /// Sets the board's clock (the RTC and the system's time, `clock::BoardClock`) from SNTP's
     /// latest synchronisation, if one came since the last call; never blocks.
-    pub fn poll(&mut self, board: &Board) {
+    pub fn poll(&mut self, clock: &BoardClock) {
         let Some(seconds) = self.times.as_ref().and_then(|t| t.try_iter().last()) else {
             return;
         };
@@ -378,7 +379,7 @@ impl Clock {
             "{}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
             time.year, time.month, time.day, time.hour, time.minute, time.second
         );
-        match board.set_clock(seconds) {
+        match clock.set_from_network(seconds) {
             Ok(()) if !self.synced => {
                 self.synced = true;
                 info!("clock: set from the network's time, {when}");

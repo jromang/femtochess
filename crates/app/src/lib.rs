@@ -47,14 +47,15 @@ use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
+use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, Part, Secrets, Store,
-    Threads, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, DateTime, Files, Http, KNOWN_FROM, LocalNetwork,
+    Part, Secrets, Store, Threads, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -104,6 +105,8 @@ pub struct Overrides {
     pub voice: Option<Option<String>>,
     /// An opening book file, until one is chosen on the screen or the board.
     pub book: Option<PathBuf>,
+    /// The delay before the clock at rest, over the preferences' (a scripted run's, to show it).
+    pub rest_after: Option<Duration>,
 }
 
 /// Opens the loudspeaker, when the sounds are on at start-up.
@@ -120,6 +123,8 @@ pub struct Parts {
     pub card: PathBuf,
     /// The game in progress, across a power cut (the NVS).
     pub store: Box<dyn Store>,
+    /// The wall clock (UTC): the RTC and the system's time on a board.
+    pub clock: Box<dyn WallClock>,
     /// Opens the secrets (each service holds its own).
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
@@ -179,6 +184,8 @@ pub struct App {
     files: FolderFiles,
     /// What a power cut must not lose (the game in progress): the board's NVS.
     store: Box<dyn Store>,
+    /// The wall clock, for the time shown and the games' dates.
+    clock: Box<dyn WallClock>,
     secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
     /// The file of each game already saved, by the session's game id.
@@ -275,6 +282,7 @@ impl App {
             mut capabilities,
             card: sd,
             store,
+            clock,
             secrets,
             threads,
             board,
@@ -289,6 +297,7 @@ impl App {
             sounds,
             voice,
             book,
+            rest_after,
         } = overrides;
         let files = FolderFiles::new(sd.clone());
         let mut prefs = match files.read(preferences::PATH) {
@@ -466,6 +475,8 @@ impl App {
         }
         let mut ui = Ui::new(prefs, available, seed);
         ui.set_capabilities(capabilities.clone());
+        ui.set_rest_after(rest_after);
+        ui.set_time(clock.now(), clock.source());
         ui.set_openings(openings);
         // The opening tree, for the analysis: what players do in each position.
         match files
@@ -537,6 +548,7 @@ impl App {
             opponent_elo,
             files,
             store,
+            clock,
             secrets,
             threads,
             saved: HashMap::new(),
@@ -858,7 +870,11 @@ impl App {
         if self.scripted || !self.card {
             return;
         }
-        let date = games::now();
+        // The local date and time in the player's zone, and UTC's, when the clock knows them.
+        let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
+        let zone = zones::named(&self.ui.preferences().time_zone);
+        let date = utc.map(|s| zone.local(s));
+        let utc = utc.map(DateTime::from_unix);
         let path = match self.saved.get(&finished.id) {
             Some(path) => path.clone(),
             None => {
@@ -891,6 +907,8 @@ impl App {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
             date: date.map_or_else(|| games::UNKNOWN_DATE.to_string(), |d| d.pgn_date()),
+            utc_date: utc.map(|d| d.pgn_date()),
+            utc_time: utc.map(|d| d.pgn_time()),
             white,
             black,
             white_elo,
@@ -917,9 +935,11 @@ impl App {
         }
     }
 
-    /// A touch on the screen, as the model's command.
+    /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
+    /// on the clock at rest only wakes it: [`Command::Wake`]).
     pub fn command(&mut self, command: Command) {
         let now = self.now();
+        self.ui.activity(now);
         let applied = self.ui.apply(&mut self.session, command, now);
         if applied.preferences_changed {
             // A voice or a book chosen on the screen wins over the overrides from now on.
@@ -942,6 +962,14 @@ impl App {
     fn applied(&mut self, applied: Applied) {
         if let Some(power) = applied.power {
             self.power = Some((power, self.now()));
+        }
+        // The time set by hand: the board's clock, and the screens at once.
+        if let Some(seconds) = applied.set_clock {
+            match self.clock.set(seconds) {
+                Ok(()) => info!("clock: set by hand"),
+                Err(e) => warn!("clock: the time set by hand not kept: {e}"),
+            }
+            self.ui.set_time(self.clock.now(), self.clock.source());
         }
         // The preferences first: a new game's first search goes to its opponent, at its level.
         if applied.preferences_changed {
@@ -1093,14 +1121,21 @@ impl App {
         }
     }
 
-    /// Feeds everything that arrived since the last tick, then lets time pass.
+    /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
+    /// time for the screens, the clock at rest when it is due.
     pub fn tick(&mut self) {
+        self.ui.set_time(self.clock.now(), self.clock.source());
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Pieces(codes) => {
                     if self.log_pieces {
                         self.log_pieces = false;
                         info!("board: its pieces {}", placement(&codes));
+                    }
+                    // A piece moved wakes the clock at rest.
+                    if self.last_codes != Some(codes) {
+                        let now = self.now();
+                        self.ui.activity(now);
                     }
                     self.last_codes = Some(codes);
                     if self.ui.phone_mode()
@@ -1167,6 +1202,7 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        self.ui.rest(&self.session, self.now());
         self.light_board();
     }
 

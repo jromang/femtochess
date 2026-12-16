@@ -157,6 +157,13 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     time_matrix_product();
     let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;
+    // The wall clock: the system's time, the RTC's, and whether it was set by hand (the NVS).
+    let wall = clock::BoardClock::new(
+        board.clock(),
+        nvs::NvsStore::open(partition.clone())
+            .map_err(|e| warn!("the clock's NVS: {e}"))
+            .ok(),
+    );
     let lcd = board.take_lcd();
     let mut touch = board.take_touch();
     let lcd_started = lcd.is_some();
@@ -241,6 +248,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         capabilities,
         card: PathBuf::from(SD),
         store: Box::new(store),
+        clock: Box::new(wall.clone()),
         secrets: Box::new(move || {
             Box::new(nvs::NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
         }),
@@ -273,7 +281,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         }
         app.borrow_mut().tick();
         if let Some(clock) = clock.as_mut() {
-            clock.poll(&board);
+            clock.poll(&wall);
         }
         if let Some(console) = console.as_mut() {
             console.tick(&app.borrow());

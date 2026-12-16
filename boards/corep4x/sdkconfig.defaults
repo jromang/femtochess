@@ -21,10 +21,16 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=131072
 
-# Rust's threads need more stack than C's defaults; the engine's thread sets its own.
+# Rust's threads need more stack than C's defaults; the engine's thread sets its own. Threads
+# started by std without a size (the network's services: Lichess, Wi-Fi, the computers, each
+# request's) get the default: 16 KB, for a TLS handshake (mbedTLS's ~6 KB) under our own frames.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
-CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
-CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=8192
+# ESP-IDF's event loop's task runs our handlers of the Wi-Fi's and the network's events (Rust,
+# with log lines: src/wifi.rs).
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=6144
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=16384
+# Every task's stack high-water mark in the log (uxTaskGetSystemState), not only our threads'.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 
 # ESP-Hosted: the C6 module on SDIO slot 1, 4-bit bus (M5Stack's pins).
 CONFIG_ESP_HOSTED_ENABLED=y
@@ -42,12 +48,26 @@ CONFIG_ESP_HOSTED_SDIO_GPIO_RESET_SLAVE=42
 CONFIG_ESP_HOSTED_SDIO_RESET_DELAY_MS=3000
 CONFIG_ESP_HOSTED_SLAVE_RESET_ONLY_IF_NECESSARY=y
 CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
+# The factory firmware's queues (ESP-Hosted's default is 20 each).
+CONFIG_ESP_HOSTED_SDIO_TX_Q_SIZE=8
+CONFIG_ESP_HOSTED_SDIO_RX_Q_SIZE=8
+# A module that does not answer, or a link that fails, must not restart the board (ESP-Hosted's
+# defaults restart it): the application goes on without Wi-Fi. As in the factory firmware.
+CONFIG_ESP_HOSTED_HOST_RESTART_NO_COMMUNICATION_WITH_SLAVE=n
+CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
+# No command line of ESP-Hosted's on the console (the console carries Improv's packets).
+CONFIG_ESP_HOSTED_CLI_ENABLED=n
 CONFIG_ESP_WIFI_REMOTE_ENABLED=y
 CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
+# lwIP's sockets: the phone's page and its clients, the captive DNS, the Lichess sign-in page,
+# two or three HTTPS streams, a computer of the network (ESP-IDF's default is 10).
+CONFIG_LWIP_MAX_SOCKETS=16
 
-# HTTPS (Lichess): ESP-IDF's certificate bundle.
+# HTTPS (Lichess): ESP-IDF's certificate bundle. mbedTLS's memory (its 16 KB in and 4 KB out
+# buffers, its contexts, the certificates parsed: some 40 to 50 KB a session) in PSRAM.
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
 # The SD card (FAT, mounted at /sdcard in SPI mode, src/sdcard.rs): long file names
 # (gaianet-t7-t8.bin, openings.tsv, the PGN files), their buffer on the heap (ESP-IDF v6.1's

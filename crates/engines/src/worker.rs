@@ -53,15 +53,28 @@ impl EngineWorker {
     /// Starts the thread. Replies go to `replies`; none comes back sooner than `min_time`
     /// after the request, so that an instant engine still looks like it thinks.
     pub fn spawn(
-        mut engine: Box<dyn Engine>,
+        engine: Box<dyn Engine>,
         replies: Sender<Reply>,
         min_time: Duration,
     ) -> std::io::Result<EngineWorker> {
+        EngineWorker::spawn_on(engine, replies, min_time, |run| {
+            thread::Builder::new().name("engine".into()).spawn(run)
+        })
+    }
+
+    /// As [`EngineWorker::spawn`], on the thread `start` starts: a board gives it its stack size
+    /// and its core.
+    pub fn spawn_on(
+        mut engine: Box<dyn Engine>,
+        replies: Sender<Reply>,
+        min_time: Duration,
+        start: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>,
+    ) -> std::io::Result<EngineWorker> {
         let name = engine.name().to_string();
         let (requests, inbox) = mpsc::channel();
-        let thread = thread::Builder::new()
-            .name("engine".into())
-            .spawn(move || serve(engine.as_mut(), &inbox, &replies, min_time))?;
+        let thread = start(Box::new(move || {
+            serve(engine.as_mut(), &inbox, &replies, min_time)
+        }))?;
         Ok(EngineWorker {
             requests,
             current: None,
@@ -233,6 +246,58 @@ mod tests {
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
         assert_eq!(reply.id, 42);
         assert!(reply.result.is_some());
+    }
+
+    /// Notes the thread its searches run on.
+    struct Where {
+        engine: Provisional,
+        thread: Arc<std::sync::Mutex<Option<String>>>,
+    }
+
+    impl Engine for Where {
+        fn name(&self) -> &str {
+            "where"
+        }
+
+        fn go(
+            &mut self,
+            position: &Chess,
+            history: &[Chess],
+            limits: &Limits,
+        ) -> Option<SearchResult> {
+            if let Ok(mut name) = self.thread.lock() {
+                *name = thread::current().name().map(str::to_string);
+            }
+            self.engine.go(position, history, limits)
+        }
+    }
+
+    /// A board starts the engine's thread its own way (its stack, its core).
+    #[test]
+    fn the_engine_runs_on_the_thread_the_board_starts() {
+        let (tx, rx) = mpsc::channel();
+        let thread = Arc::new(std::sync::Mutex::new(None));
+        let engine = Where {
+            engine: Provisional::new(3),
+            thread: thread.clone(),
+        };
+        let mut worker = EngineWorker::spawn_on(Box::new(engine), tx, Duration::ZERO, |run| {
+            thread::Builder::new()
+                .name("second core".into())
+                .stack_size(64 * 1024)
+                .spawn(run)
+        })
+        .expect("thread");
+        worker.search(
+            1,
+            Chess::default(),
+            vec![Chess::default()],
+            Limits::default(),
+        );
+        let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
+        assert!(reply.result.is_some());
+        let name = thread.lock().map(|n| n.clone()).unwrap_or_default();
+        assert_eq!(name.as_deref(), Some("second core"));
     }
 
     /// An engine with work of its own between two requests (a vintage machine switched on):

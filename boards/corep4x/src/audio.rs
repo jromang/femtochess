@@ -10,11 +10,14 @@
 //!   12 kHz bandwidth (super-wideband), which `femtochess-audio` decodes straight at the
 //!   speaker's rate when Opus gives it (8, 12, 16, 24 or 48 kHz); at 24 kHz nothing is resampled
 //!   and nothing of the voices is lost, and the cues are rendered at it.
-//! - **The loudspeaker** ([`Speaker`], the platform's [`AudioOut`]): 16-bit mono samples, which
-//!   [`AudioOut::play`] copies and hands to the sound's thread without waiting; the thread writes
-//!   them to the codec, each sample on both channels (the ES8311 plays the left one) in the top
-//!   half of a 32-bit slot, waiting while the I2S driver's DMA buffers (6 × 256 frames, 64 ms)
-//!   are full. When nothing is written, the DMA sends silence (its buffers cleared once sent).
+//! - **The loudspeaker** ([`Speaker`], the platform's [`AudioOut`]): the sound's thread takes
+//!   16-bit mono samples from what the application gives it to play ([`AudioOut::play`], an
+//!   [`AudioSource`]: `femtochess_audio::player`'s mixer, the cues and the sentences the voice's
+//!   thread decodes, on the second core), 256 at a time, and writes them to the codec, each sample
+//!   on both channels (the ES8311 plays the left one) in the top half of a 32-bit slot, waiting
+//!   while the I2S driver's DMA buffers (6 × 256 frames, 64 ms) are full: the DMA sets the pace,
+//!   and a cue handed over is heard within 64 ms. When nothing is written, the DMA sends silence
+//!   (its buffers cleared once sent).
 //! - **The amplifier**, its enable on the I/O expander: off at the boot (step 7); switched on by
 //!   the thread before a sound, never earlier than 500 ms after the codec's DAC started (the
 //!   factory firmware's delay, against the noise of a DAC still settling) and [`AMPLIFIER_START`]
@@ -23,13 +26,14 @@
 //!   hisses while idle nor pops (the factory firmware leaves it on once started).
 
 use std::ffi::c_int;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::{EspError, i2c_master_bus_handle_t};
-use femtochess_platform::AudioOut;
+use femtochess_platform::{AudioOut, AudioSource};
 use log::{debug, info, warn};
 
 use crate::board::{self, Board};
@@ -54,11 +58,17 @@ const AMPLIFIER_START: Duration = Duration::from_millis(50);
 const SILENCE_OFF: Duration = Duration::from_secs(2);
 /// The frames written at a time: one DMA buffer's.
 const CHUNK: usize = 256;
+/// Their time, at [`RATE`].
+const CHUNK_TIME: Duration = Duration::from_micros(CHUNK as u64 * 1_000_000 / RATE as u64);
+/// How long the thread waits for a sound at a time, silent, before it looks again at the
+/// amplifier and for a newer source.
+const LOOK: Duration = Duration::from_millis(250);
 /// The sound's thread: on the first core, above the application (5) and the e-board's reader
 /// (6), below the USB drivers' tasks (10, 11), so that the application's drawing does not starve
 /// the codec of samples (the DMA holds 64 ms).
 const PRIORITY: u8 = 7;
-/// Its stack: a chunk of frames (2 KB) and the log.
+/// Its stack: a chunk of frames (2 KB), of samples (0.5 KB), and the log. The voices are decoded
+/// on the voice's thread, not here.
 const STACK: usize = 8 * 1024;
 
 mod ffi {
@@ -272,26 +282,27 @@ pub fn bring_up(board: &Board) -> Option<Codec> {
     }
 }
 
-/// The loudspeaker: the sound's thread, fed through a channel.
+/// The loudspeaker: the sound's thread, given what it plays through a channel.
 #[derive(Debug)]
 pub struct Speaker {
-    sounds: Sender<Vec<i16>>,
+    sources: Sender<Arc<dyn AudioSource>>,
     _thread: JoinHandle<()>,
 }
 
 impl Speaker {
-    /// Starts the sound's thread on `codec`, switching `amplifier`.
+    /// Starts the sound's thread on `codec`, switching `amplifier`; it plays nothing until it is
+    /// given a source.
     pub fn start(codec: Codec, amplifier: Option<Output>) -> std::io::Result<Speaker> {
-        let (sounds, queue) = mpsc::channel();
+        let (sources, given) = mpsc::channel();
         let thread = tasks::spawn(
             c"sound",
             Core::Core0,
             PRIORITY,
             STACK,
-            Box::new(move || play(&codec, amplifier, &queue)),
+            Box::new(move || play(&codec, amplifier, &given)),
         )?;
         Ok(Speaker {
-            sounds,
+            sources,
             _thread: thread,
         })
     }
@@ -302,8 +313,8 @@ impl AudioOut for Speaker {
         RATE
     }
 
-    fn play(&mut self, samples: &[i16]) {
-        if !samples.is_empty() && self.sounds.send(samples.to_vec()).is_err() {
+    fn play(&mut self, source: Arc<dyn AudioSource>) {
+        if self.sources.send(source).is_err() {
             warn!("sound: its thread has stopped");
         }
     }
@@ -348,32 +359,34 @@ impl Amplifier {
     }
 }
 
-/// The sound's thread: plays what comes from `sounds` in turn, the amplifier switched on before
-/// and off after a silence, until the loudspeaker is dropped.
-fn play(codec: &Codec, amplifier: Option<Output>, sounds: &Receiver<Vec<i16>>) {
+/// The sound's thread: plays what the latest source gives, the amplifier switched on before a
+/// sound and off after a silence, until the loudspeaker is dropped.
+fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Arc<dyn AudioSource>>) {
     let mut amplifier = Amplifier {
         output: amplifier,
         on: false,
         switched_on: false,
         switched_off: false,
     };
+    let mut samples = [0i16; CHUNK];
     let mut frames = [[0i32; 2]; CHUNK];
+    let Ok(mut source) = sources.recv() else {
+        return;
+    };
+    let mut silent_since = Instant::now();
     loop {
-        let sound = if amplifier.on {
-            match sounds.recv_timeout(SILENCE_OFF) {
-                Ok(sound) => sound,
-                Err(RecvTimeoutError::Timeout) => {
-                    amplifier.set(false, codec.started);
-                    continue;
-                }
-                Err(RecvTimeoutError::Disconnected) => break,
+        // A newer source takes over; the loudspeaker dropped ends the thread.
+        match sources.try_recv() {
+            Ok(newer) => source = newer,
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => break,
+        }
+        if !source.wait(LOOK) {
+            if amplifier.on && silent_since.elapsed() >= SILENCE_OFF {
+                amplifier.set(false, codec.started);
             }
-        } else {
-            match sounds.recv() {
-                Ok(sound) => sound,
-                Err(_) => break,
-            }
-        };
+            continue;
+        }
         if !amplifier.on {
             if let Some(wait) = DAC_SETTLE.checked_sub(codec.started.elapsed()) {
                 std::thread::sleep(wait);
@@ -381,17 +394,28 @@ fn play(codec: &Codec, amplifier: Option<Output>, sounds: &Receiver<Vec<i16>>) {
             amplifier.set(true, codec.started);
             std::thread::sleep(AMPLIFIER_START);
         }
-        for chunk in sound.chunks(CHUNK) {
-            let out = &mut frames[..chunk.len()];
-            for (frame, &sample) in out.iter_mut().zip(chunk) {
+        // Written as long as something is to come: what the voice has not decoded yet goes out
+        // as silence, at the DMA's pace.
+        let mut failed = false;
+        loop {
+            let more = source.fill(&mut samples);
+            for (frame, &sample) in frames.iter_mut().zip(&samples) {
                 let value = i32::from(sample) << 16;
                 *frame = [value, value];
             }
-            if let Err(e) = codec.write(out.as_flattened_mut()) {
-                warn!("sound: a write to the codec failed ({e}); the rest of the sound dropped");
+            if let Err(e) = codec.write(frames.as_flattened_mut()) {
+                if !failed {
+                    warn!("sound: a write to the codec failed ({e}); the sound goes on unheard");
+                    failed = true;
+                }
+                // At the sound's pace still, not faster.
+                std::thread::sleep(CHUNK_TIME);
+            }
+            if !more {
                 break;
             }
         }
+        silent_since = Instant::now();
     }
     amplifier.set(false, codec.started);
 }

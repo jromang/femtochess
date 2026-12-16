@@ -19,7 +19,7 @@ harness = false
 [features]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
 # default, so that a normal boot is silent.
-test-sound = []
+test-sound = ["dep:femtochess-audio"]
 
 [dependencies]
 log = "0.4"
@@ -30,6 +30,8 @@ getrandom = "0.4"
 # fonts, memory-mapped (memmap2), which ESP-IDF cannot build. It links every engine: Maia, Gaia
 # and the vintage machines' registry.
 femtochess-app = { path = "../../crates/app", default-features = false }
+# The test sound (the `test-sound` feature), played through the application's mixer.
+femtochess-audio = { path = "../../crates/audio", optional = true }
 femtochess-core = { path = "../../crates/core" }
 # The Pegasus emulation's and the Chessnut boards' Bluetooth names and UUIDs (src/ble.rs).
 femtochess-eboard-proto = { path = "../../crates/eboard-proto" }

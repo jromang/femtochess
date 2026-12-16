@@ -412,7 +412,7 @@ impl App {
         };
         // Gaia when its network is on the card, or a computer's engine in its place; else the
         // human-like opponent stands in.
-        let strong = engines.gaia_network().exists() || engines.computer.is_some();
+        let strong = engines.has_gaia() || engines.computer.is_some();
         info!(
             "strong opponent: {}",
             if strong {
@@ -470,7 +470,7 @@ impl App {
         };
         let kind = (plays, prefs.vintage.clone(), prefs.vintage_level);
         let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
-        if engines.gaia_network().exists() {
+        if engines.has_gaia() {
             available.insert(1, Opponent::Strong);
         }
         let mut ui = Ui::new(prefs, available, seed);
@@ -674,7 +674,7 @@ impl App {
 
     /// Gaia's place can be played: Gaia's network on the card, or a computer of the network.
     fn strong(&self) -> bool {
-        self.engines.computer.is_some() || self.engines.gaia_network().exists()
+        self.engines.computer.is_some() || self.engines.has_gaia()
     }
 
     /// The opponent that plays for the preferences' `opponent`: the human-like one in place of

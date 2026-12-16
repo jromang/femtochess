@@ -175,7 +175,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.27 MB, 79.7 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.38 MB, 80.4 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -199,19 +199,21 @@ Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings), 13.09 MB before Impr
 more: its Rust 22 KB, the USB-Serial-JTAG driver and its ring buffer 6 KB), 13.12 MB before
 Bluetooth LE (139 KB more: 117 KB of code, NimBLE's host about 84 KB of it, the Rust of Bluetooth
 some 19 KB, our interface about 6 KB, tinycrypt's elliptic curve for LE Secure Connections 4 KB,
-ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings).
+ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings),
+13.51 MB before Gaia's P4-B network (126 KB less: Gaia's code 43 KB smaller at `opt-level = 2`,
+the tables of T7's network gone, 74 KB).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
-MB), Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it
-precomputed tables, the rooks' magic attack table alone 800 KB), shakmaty 0.79 MB (its attack
-tables), the application itself 0.11 MB. The emulated e-board's window, compiled with the UI, is
-left out by the linker. Static RAM is 42.2 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before
-the USB host, 0.2 KB more with the sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the
-network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB more with Improv Serial, 0.5 KB more
-with Bluetooth LE, NimBLE's code being in flash): the `bss` that `riscv32-esp-elf-size` prints is
-mostly `.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what
-would make the glyphs smaller.
+MB), Gaia 1.15 MB (built at `opt-level = 2`: at 3, LLVM never finishes the P4-B network's reader,
+see `Cargo.toml`; 0.99 MB of it precomputed tables, the rooks' magic attack table alone 800 KB),
+shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB. The emulated e-board's window,
+compiled with the UI, is left out by the linker. Static RAM is 42.2 KB (`.dram0.data` and
+`.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with the sound, which also takes 1.2 KB
+more of IRAM; 5.6 KB more with the network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB
+more with Improv Serial, 0.5 KB more with Bluetooth LE, NimBLE's code being in flash): the `bss`
+that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not RAM. See
+`crates/ui`'s documentation for what would make the glyphs smaller.
 
 ## The drivers
 

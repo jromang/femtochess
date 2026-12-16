@@ -3,10 +3,11 @@
 //! FTDI and HID drivers), through our C interface `components/femtochess_usb/shim.c`.
 //!
 //! Every device attached is logged with its descriptors. The first one the platform's table knows
-//! (`femtochess_platform::usb::KNOWN`: its IDs, its transport, its serial settings, its kind) is
-//! opened as a [`UsbLink`], the [`BoardLink`] the application's reader reads; a board whose
-//! protocol is not spoken yet is logged (its identity, what it sends) and reported to the
-//! application as not supported.
+//! (`femtochess_platform::usb::KNOWN`: its IDs, its transport, its serial settings, its kind, the
+//! boards to probe for when its IDs are a USB-serial chip's own) is opened as a [`UsbLink`], the
+//! [`BoardLink`] the application's reader reads with the board's protocol (the e-board's,
+//! Certabo's, ChessLink's, Chessnut's: `femtochess_core::reader`); what a board other than the
+//! e-board sends first is logged too, until real boards have confirmed their protocols.
 //!
 //! The reader runs on a thread of its own ([`spawn_reader`]), which opens the link and, whenever
 //! it fails (the board unplugged, a transfer error), opens it again once a known board is back:
@@ -14,7 +15,7 @@
 //! itself (the e-board did, 3 s after being plugged, on Linux), all take that path.
 
 use std::sync::Mutex;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -22,7 +23,7 @@ use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::{
     ESP_ERR_INVALID_RESPONSE, ESP_ERR_NOT_FOUND, ESP_ERR_NOT_SUPPORTED, ESP_OK, EspError, esp_err_t,
 };
-use femtochess_core::reader::{self, BoardEvent};
+use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_platform::usb::{KnownBoard, Parity, StopBits, Transport};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
 use log::{info, warn};
@@ -34,7 +35,10 @@ use crate::tasks;
 /// The reader's thread: on the first core with the USB host's tasks, above the application (5),
 /// below the USB drivers' tasks (10, 11).
 const READER_PRIORITY: u8 = 6;
-const READER_STACK: usize = 12 * 1024;
+/// The board's protocol, and the chess the reader does for some boards (the move debouncer, an
+/// occupancy-only board's game: shakmaty's lists of legal moves, 1.6 KB each, two at most at
+/// once).
+const READER_STACK: usize = 16 * 1024;
 /// How long the reader waits for a board at the boot, before it says the board is lost: a board
 /// plugged in at the boot is enumerated half a second or so after the USB host starts.
 const AT_BOOT: Duration = Duration::from_secs(2);
@@ -44,7 +48,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 const OPEN_TIMEOUT_MS: u32 = 500;
 /// How long a write may take (PicoChess's `BOARD_WRITE_TIMEOUT`, 2 s).
 const WRITE_TIMEOUT_MS: u32 = 2000;
-/// How many chunks of an unsupported board are logged in full; then a summary now and then.
+/// How many chunks of a board other than the e-board are logged in full; then a summary now and
+/// then.
 const LOGGED_CHUNKS: u32 = 64;
 const SUMMARY_EVERY: Duration = Duration::from_secs(10);
 
@@ -193,11 +198,13 @@ pub fn bring_up(board: &Board) -> Option<Usb> {
 }
 
 /// Starts the e-board's reader on its own thread: the link opened (waiting [`AT_BOOT`] for a
-/// board at first), read, and opened again whenever it fails, its events sent to `events`.
+/// board at first), read, and opened again whenever it fails, its events sent to `events`, the
+/// application's `requests` (the board's lights) sent to the board.
 pub fn spawn_reader(
     _usb: &Usb,
     voltmeter: Option<Voltmeter>,
     events: Sender<BoardEvent>,
+    requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
     tasks::spawn(
         c"board-reader",
@@ -217,6 +224,7 @@ pub fn spawn_reader(
                         .map_err(|why| LinkError::Io(std::io::Error::other(why)))
                 },
                 &events,
+                &requests,
             );
         }),
     )
@@ -523,11 +531,12 @@ impl UsbLink {
         }
     }
 
-    /// Logs what an unsupported board sent, and now and then how much.
+    /// Logs what a board other than the e-board sent, at first in full, and now and then how
+    /// much: their protocols are PicoChess's, still to be seen on real boards here.
     fn log_received(&mut self, data: &[u8]) {
         self.chunks += 1;
         self.bytes += data.len() as u64;
-        if self.board.kind.supported() {
+        if self.board.kind == BoardKind::EBoard {
             return;
         }
         if self.chunks <= LOGGED_CHUNKS {
@@ -600,6 +609,10 @@ impl BoardLink for UsbLink {
 
     fn kind(&self) -> BoardKind {
         self.board.kind
+    }
+
+    fn probe(&self) -> &'static [BoardKind] {
+        self.board.probe
     }
 }
 
@@ -705,15 +718,20 @@ fn log_opened(
             Err(e) => info!("e-board: the supply unread ({e})"),
         }
     }
-    if board.kind.supported() {
-        info!(
-            "e-board: {} ({}): the application's reader asks for its trademark and its pieces",
+    let names: Vec<String> = board.probe.iter().map(ToString::to_string).collect();
+    match (board.kind.supported(), board.probe.is_empty()) {
+        (true, true) => info!(
+            "e-board: {} ({}): the application's reader speaks its protocol",
             board.name, board.kind
-        );
-    } else {
-        info!(
-            "e-board: {} ({}): not supported yet; what it sends is logged",
+        ),
+        (_, false) => info!(
+            "e-board: {}: its IDs are its chip's; the reader probes for {}",
+            board.name,
+            names.join(", then ")
+        ),
+        (false, true) => info!(
+            "e-board: {} ({}): not supported; what it sends is logged",
             board.name, board.kind
-        );
+        ),
     }
 }

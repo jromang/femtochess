@@ -10,12 +10,16 @@
 //! - [`pgn`]: games as PGN text.
 //! - [`preferences`]: the player's choices, in `config/settings.toml`.
 //! - [`session`]: a game against an engine on the physical board.
-//! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`].
+//! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`],
+//!   whichever board it is.
+//! - [`debounce`]: when the reader reports a position (PicoChess's move debouncer).
+//! - [`sentio`]: the game of a board that senses occupancy only, followed from its fields.
 
 pub mod board;
 pub mod books;
 pub mod clock;
 pub mod commands;
+pub mod debounce;
 pub mod game;
 pub mod interrupted;
 pub mod movedetect;
@@ -23,6 +27,7 @@ pub mod openings;
 pub mod pgn;
 pub mod preferences;
 pub mod reader;
+pub mod sentio;
 pub mod session;
 pub mod vintage;
 

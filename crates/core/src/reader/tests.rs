@@ -1,0 +1,547 @@
+//! The reader on emulated boards: the e-board's emulator, and scripted boards of the other
+//! makers answering as their protocols say.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+
+use femtochess_eboard_proto::BoardEmulator;
+use femtochess_eboard_proto::certabo;
+use femtochess_eboard_proto::chesslink;
+use femtochess_eboard_proto::chessnut;
+use shakmaty::{Board, Square};
+
+use super::*;
+use crate::board::{Orientation, codes_from_board};
+
+const WAIT: Duration = Duration::from_secs(10);
+
+/// The events until one matches, or `WAIT` passes.
+fn until(
+    rx: &mpsc::Receiver<BoardEvent>,
+    mut wanted: impl FnMut(&BoardEvent) -> bool,
+) -> Vec<BoardEvent> {
+    let mut seen = Vec::new();
+    while let Ok(event) = rx.recv_timeout(WAIT) {
+        let done = wanted(&event);
+        seen.push(event);
+        if done {
+            return seen;
+        }
+    }
+    panic!("not seen; seen instead: {seen:?}");
+}
+
+fn codes(placement: &str) -> [PieceCode; Field::COUNT] {
+    let board: Board = placement.parse().expect("a placement");
+    codes_from_board(&board, Orientation::WhiteBottom)
+}
+
+fn field(square: Square) -> Field {
+    Orientation::WhiteBottom.field(square)
+}
+
+const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+const E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR";
+
+/// A link to an emulated board, or one already unplugged.
+struct TestLink {
+    board: Option<BoardEmulator>,
+}
+
+impl BoardLink for TestLink {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        let board = self.board.as_mut().ok_or(LinkError::Disconnected)?;
+        board.receive(bytes);
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+        let board = self.board.as_mut().ok_or(LinkError::Disconnected)?;
+        let out = board.take_output();
+        if out.is_empty() {
+            thread::sleep(timeout);
+            return Ok(0);
+        }
+        buf[..out.len()].copy_from_slice(&out);
+        Ok(out.len())
+    }
+}
+
+/// The link fails: it is said once, the link is opened again, and the board's pieces come
+/// in full.
+#[test]
+fn a_lost_link_is_opened_again() {
+    let (tx, rx) = mpsc::channel();
+    let (_requests, requests_rx) = mpsc::channel();
+    let mut tries = 0;
+    spawn_reconnecting(
+        Box::new(TestLink { board: None }),
+        move || {
+            tries += 1;
+            if tries < 2 {
+                return Err(LinkError::Disconnected);
+            }
+            let mut board = BoardEmulator::new();
+            let e2 = Field::from_file_rank(4, 1).expect("e2");
+            board.set(e2, PieceCode::WhitePawn);
+            Ok(Box::new(TestLink { board: Some(board) }))
+        },
+        tx,
+        requests_rx,
+    )
+    .expect("thread");
+    assert!(matches!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Disconnected(_))
+    ));
+    assert!(matches!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Connected { .. })
+    ));
+    match rx.recv_timeout(WAIT) {
+        Ok(BoardEvent::Pieces(squares)) => {
+            assert_eq!(
+                squares.iter().filter(|&&p| p != PieceCode::Empty).count(),
+                1
+            )
+        }
+        other => panic!("expected the pieces, got {other:?}"),
+    }
+}
+
+/// A board FemtoChess has no protocol for, its link open until it is unplugged.
+struct OtherBoard {
+    reads: Arc<AtomicUsize>,
+    written: Arc<AtomicUsize>,
+}
+
+impl BoardLink for OtherBoard {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        self.written.fetch_add(bytes.len(), Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8], _timeout: Duration) -> Result<usize, LinkError> {
+        // A few reads of what it sends on its own, then unplugged.
+        if self.reads.fetch_add(1, Ordering::SeqCst) >= 3 {
+            return Err(LinkError::Disconnected);
+        }
+        buf[..3].copy_from_slice(b"L:0");
+        Ok(3)
+    }
+
+    fn kind(&self) -> BoardKind {
+        BoardKind::Unidentified
+    }
+}
+
+/// A board whose protocol is not spoken is said to be lost, once, with its name; nothing is
+/// sent to it, and its link is held until it fails, then opened again as any other.
+#[test]
+fn a_board_without_protocol_is_held() {
+    let (tx, rx) = mpsc::channel();
+    let (_requests, requests_rx) = mpsc::channel();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let written = Arc::new(AtomicUsize::new(0));
+    let link = OtherBoard {
+        reads: reads.clone(),
+        written: written.clone(),
+    };
+    spawn_reconnecting(
+        Box::new(link),
+        || {
+            Ok(Box::new(TestLink {
+                board: Some(BoardEmulator::new()),
+            }))
+        },
+        tx,
+        requests_rx,
+    )
+    .expect("thread");
+    match rx.recv_timeout(WAIT) {
+        Ok(BoardEvent::Disconnected(why)) => {
+            assert_eq!(why, "unidentified board: not supported yet")
+        }
+        other => panic!("expected it not supported, got {other:?}"),
+    }
+    // Unplugged: lost again, then the e-board plugged in its place answers.
+    assert!(matches!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Disconnected(_))
+    ));
+    assert!(matches!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Connected { .. })
+    ));
+    assert_eq!(reads.load(Ordering::SeqCst), 4);
+    assert_eq!(written.load(Ordering::SeqCst), 0);
+}
+
+/// Both directions of a scripted board's wire.
+#[derive(Clone, Default)]
+struct Wire {
+    /// What the host wrote, each write.
+    sent: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// What the board sends, a chunk per read.
+    to_host: Arc<Mutex<VecDeque<Vec<u8>>>>,
+}
+
+impl Wire {
+    fn push(&self, chunk: Vec<u8>) {
+        self.to_host.lock().expect("lock").push_back(chunk);
+    }
+
+    fn sent(&self) -> Vec<Vec<u8>> {
+        self.sent.lock().expect("lock").clone()
+    }
+}
+
+/// What a scripted board answers to what it is sent: the chunks it sends back.
+type Answer = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
+
+/// A board answering what it is sent as `answer` says.
+struct Scripted {
+    kind: BoardKind,
+    probe: &'static [BoardKind],
+    wire: Wire,
+    answer: Answer,
+}
+
+impl BoardLink for Scripted {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        self.wire.sent.lock().expect("lock").push(bytes.to_vec());
+        for chunk in (self.answer)(bytes) {
+            self.wire.push(chunk);
+        }
+        Ok(())
+    }
+
+    /// A chunk longer than the buffer is read in parts.
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+        let chunk = self.wire.to_host.lock().expect("lock").pop_front();
+        match chunk {
+            Some(mut chunk) => {
+                let n = chunk.len().min(buf.len());
+                buf[..n].copy_from_slice(&chunk[..n]);
+                if n < chunk.len() {
+                    chunk.drain(..n);
+                    self.wire.to_host.lock().expect("lock").push_front(chunk);
+                }
+                Ok(n)
+            }
+            None => {
+                thread::sleep(timeout);
+                Ok(0)
+            }
+        }
+    }
+
+    fn kind(&self) -> BoardKind {
+        self.kind
+    }
+
+    fn probe(&self) -> &'static [BoardKind] {
+        self.probe
+    }
+}
+
+/// Starts a reader on a scripted board; its events, and the sender of the requests.
+fn start(link: Scripted) -> (mpsc::Receiver<BoardEvent>, mpsc::Sender<BoardRequest>) {
+    let (tx, rx) = mpsc::channel();
+    let (requests, requests_rx) = mpsc::channel();
+    spawn(Box::new(link), tx, requests_rx).expect("thread");
+    (rx, requests)
+}
+
+/// A ChessLink message as the board sends it: parity on each character.
+fn chesslink_says(text: &str) -> Vec<u8> {
+    chesslink::encode(text)
+}
+
+/// A ChessLink status: the fields' letters, a8 first.
+fn chesslink_status(placement: &str) -> Vec<u8> {
+    let codes = codes(placement);
+    let letters: String = codes.iter().map(|c| c.fen_char().unwrap_or('.')).collect();
+    chesslink_says(&format!("s{letters}"))
+}
+
+/// A Millennium ChessLink behind an FTDI converter's IDs (which may be a Certabo's too): the
+/// reader listens, asks for the version, and reads it as a ChessLink: its version, its position,
+/// the lights asked for in its way.
+#[test]
+fn a_chesslink_is_probed_then_read() {
+    let wire = Wire::default();
+    let link = Scripted {
+        kind: BoardKind::ChessLink,
+        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
+        wire: wire.clone(),
+        answer: Box::new(|bytes| {
+            let text: String = bytes.iter().map(|&b| char::from(b & 0x7F)).collect();
+            match text.chars().next() {
+                Some('V') => vec![chesslink_says("v0110")],
+                Some('S') => vec![chesslink_status(START)],
+                Some('W') => vec![chesslink_says(&format!("w{}", &text[1..5]))],
+                Some('R') => vec![chesslink_says(&format!("r{}30", &text[1..3]))],
+                _ => vec![chesslink_says(&text[..1].to_lowercase())],
+            }
+        }),
+    };
+    let (rx, requests) = start(link);
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert!(seen.contains(&BoardEvent::Note(
+        "probe: Millennium ChessLink answers".into()
+    )));
+    assert!(seen.contains(&BoardEvent::Connected {
+        trademark: "Millennium ChessLink 01.10".into()
+    }));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
+    // Listening first: the version asked for once the 2 s are over, then the start-up.
+    let sent = wire.sent();
+    assert_eq!(sent[0], chesslink::encode("V"));
+    assert_eq!(&sent[1..7], &chesslink::ChessLink::start_commands()[..]);
+    // The board moves; the lights asked for.
+    wire.push(chesslink_status(E4));
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(E4))));
+    let lights = vec![field(Square::E7), field(Square::E5)];
+    requests
+        .send(BoardRequest::Lights(lights.clone()))
+        .expect("the reader");
+    let leds = chesslink::leds(&lights);
+    let deadline = Instant::now() + WAIT;
+    while !wire.sent().contains(&leds) {
+        assert!(Instant::now() < deadline, "the lights not sent");
+        thread::sleep(POLL);
+    }
+}
+
+/// A Certabo report of the starting position after these moves: each piece's identity is that
+/// of its field in the starting position.
+fn certabo_report(moves: &[(Square, Square)]) -> Vec<u8> {
+    let start = codes(START);
+    let mut ids = [certabo::NO_PIECE; Field::COUNT];
+    for (i, code) in start.iter().enumerate() {
+        if !code.is_empty() {
+            ids[i] = [1, 0, 0, 0, i as u8 + 1];
+        }
+    }
+    for &(a, b) in moves {
+        ids[field(b).index()] = ids[field(a).index()];
+        ids[field(a).index()] = certabo::NO_PIECE;
+    }
+    let numbers: Vec<String> = ids.iter().flatten().map(u8::to_string).collect();
+    format!(":{}\r\n", numbers.join(" ")).into_bytes()
+}
+
+/// A Certabo behind a CP210x's IDs: heard while listening, calibrated on the starting
+/// position, then its positions, debounced as PicoChess does.
+#[test]
+fn a_certabo_is_heard_calibrated_then_read() {
+    let wire = Wire::default();
+    let starting = certabo_report(&[]);
+    let e4 = certabo_report(&[(Square::E2, Square::E4)]);
+    // One report heard by the probe, seven for the calibration, then the starting position
+    // twice and 1. e4 twice (low-gain chips: the majority of three reports).
+    for _ in 0..10 {
+        wire.push(starting.clone());
+    }
+    wire.push(e4.clone());
+    wire.push(e4);
+    let link = Scripted {
+        kind: BoardKind::Certabo,
+        probe: &[BoardKind::Certabo, BoardKind::ChessLink],
+        wire: wire.clone(),
+        answer: Box::new(|_| Vec::new()),
+    };
+    let (rx, _requests) = start(link);
+    let seen = until(&rx, |e| *e == BoardEvent::Pieces(codes(E4)));
+    let pieces: Vec<&BoardEvent> = seen
+        .iter()
+        .filter(|e| matches!(e, BoardEvent::Pieces(_)))
+        .collect();
+    assert_eq!(
+        pieces,
+        [
+            &BoardEvent::Pieces(codes(START)),
+            &BoardEvent::Pieces(codes(E4))
+        ]
+    );
+    assert!(seen.contains(&BoardEvent::Note("probe: Certabo board answers".into())));
+    assert!(seen.contains(&BoardEvent::Connected {
+        trademark: certabo::NAME.into()
+    }));
+    // Nothing was sent while probing: the calibration's lights came first, 0.6 s on.
+    let deadline = Instant::now() + WAIT;
+    while wire.sent().is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the calibration's lights not sent"
+        );
+        thread::sleep(POLL);
+    }
+    assert_eq!(wire.sent()[0], certabo::CALIBRATE);
+}
+
+/// The occupancy of a placement, as a Sentio reports it: a byte per rank, a8 in the high bit.
+fn sentio_report(placement: &str) -> Vec<u8> {
+    let codes = codes(placement);
+    let bytes: Vec<String> = codes
+        .chunks(8)
+        .map(|rank| {
+            let byte = rank
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.is_empty())
+                .fold(0u8, |b, (i, _)| b | 0x80 >> i);
+            byte.to_string()
+        })
+        .collect();
+    format!(":{}\r\n", bytes.join(" ")).into_bytes()
+}
+
+/// A board sensing occupancy only: its game followed from the starting position; the lifted
+/// pawn lit with the lights asked for.
+#[test]
+fn an_occupancy_only_board_is_followed() {
+    let wire = Wire::default();
+    wire.push(sentio_report(START));
+    wire.push(sentio_report(START));
+    let link = Scripted {
+        kind: BoardKind::Certabo,
+        probe: &[],
+        wire: wire.clone(),
+        answer: Box::new(|_| Vec::new()),
+    };
+    let (rx, requests) = start(link);
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
+    requests
+        .send(BoardRequest::Lights(vec![
+            field(Square::E2),
+            field(Square::E4),
+        ]))
+        .expect("the reader");
+    wire.push(sentio_report("rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR"));
+    wire.push(sentio_report(E4));
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(E4))));
+}
+
+/// A Chessnut: real-time mode and the model asked for, its position, the lights in the model's
+/// way once it said which it is.
+#[test]
+fn a_chessnut_is_read_and_lit() {
+    let wire = Wire::default();
+    let position = |placement: &str| {
+        let codes = codes(placement);
+        // The report's 32 bytes: each rank from the eighth, h and g first.
+        let nibble = |c: PieceCode| -> u8 {
+            match c.fen_char() {
+                None => 0,
+                Some(c) => "-qkbpnRPrBNQK".find(c).expect("a piece") as u8,
+            }
+        };
+        let mut report = vec![0x01, 0x24];
+        for rank in codes.chunks(8) {
+            for pair in (0..4).rev() {
+                report.push(nibble(rank[pair * 2]) << 4 | nibble(rank[pair * 2 + 1]));
+            }
+        }
+        report.extend([0xFF; 4]);
+        report
+    };
+    let start_report = position(START);
+    let link = Scripted {
+        kind: BoardKind::Chessnut,
+        probe: &[],
+        wire: wire.clone(),
+        answer: Box::new(move |bytes| match bytes {
+            [0x21, 0x01, 0x00] => vec![start_report.clone()],
+            [0x31, 0x01, 0x00] => vec![vec![0x32, 0x01, 0x00]],
+            _ => Vec::new(),
+        }),
+    };
+    let (rx, requests) = start(link);
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert!(seen.contains(&BoardEvent::Connected {
+        trademark: chessnut::NAME.into()
+    }));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
+    let lights = vec![field(Square::E2), field(Square::E4)];
+    requests
+        .send(BoardRequest::Lights(lights.clone()))
+        .expect("the reader");
+    let leds = chessnut::leds(&lights);
+    let deadline = Instant::now() + WAIT;
+    while !wire.sent().contains(&leds) {
+        assert!(
+            Instant::now() < deadline,
+            "the lights not sent: {:?}",
+            wire.sent()
+        );
+        thread::sleep(POLL);
+    }
+    let sent = wire.sent();
+    assert_eq!(sent[0], chessnut::REALTIME);
+}
+
+/// The e-board behind a CH340 converter's IDs: probed (its trademark asked for once the
+/// listening is over), then read as the e-board.
+#[test]
+fn an_eboard_behind_a_converter_is_probed() {
+    /// The e-board's emulator, behind IDs that do not tell.
+    struct Converter(TestLink);
+
+    impl BoardLink for Converter {
+        fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+            self.0.write(bytes)
+        }
+
+        fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+            self.0.read(buf, timeout)
+        }
+
+        fn kind(&self) -> BoardKind {
+            BoardKind::Unidentified
+        }
+
+        fn probe(&self) -> &'static [BoardKind] {
+            &[BoardKind::EBoard]
+        }
+    }
+
+    let (tx, rx) = mpsc::channel();
+    let (_requests, requests_rx) = mpsc::channel();
+    let link = Converter(TestLink {
+        board: Some(BoardEmulator::new()),
+    });
+    spawn(Box::new(link), tx, requests_rx).expect("thread");
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen[0], BoardEvent::Note("probe: e-board answers".into()));
+    assert!(matches!(seen[1], BoardEvent::Connected { .. }));
+}
+
+/// A converter that answers no probe: said lost once, and probed again meanwhile.
+#[test]
+fn a_board_that_answers_no_probe_is_said_lost_once() {
+    let wire = Wire::default();
+    let link = Scripted {
+        kind: BoardKind::Unidentified,
+        probe: &[BoardKind::EBoard],
+        wire: wire.clone(),
+        answer: Box::new(|_| Vec::new()),
+    };
+    let (rx, _requests) = start(link);
+    assert_eq!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Disconnected("no answer as e-board yet".into()))
+    );
+    // Asked again in the next round, and not said again.
+    let deadline = Instant::now() + WAIT;
+    while wire.sent().len() < 2 {
+        assert!(Instant::now() < deadline, "not asked again");
+        thread::sleep(POLL);
+    }
+    assert!(rx.try_recv().is_err());
+}

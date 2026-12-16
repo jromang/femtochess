@@ -50,7 +50,7 @@ fn start_position() -> [PieceCode; Field::COUNT] {
 }
 
 /// Whether a position is the starting one, either way round.
-pub(crate) fn is_start(codes: &[PieceCode; Field::COUNT]) -> bool {
+pub fn is_start(codes: &[PieceCode; Field::COUNT]) -> bool {
     let start = start_position();
     let mut turned = start;
     turned.reverse();

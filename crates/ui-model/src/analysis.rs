@@ -237,13 +237,14 @@ pub(crate) fn lichess_section(position: &Chess, help: &Help, elo: u32) -> Option
         .or_else(|| help.cloud.as_ref().and_then(|c| cloud_section(position, c)))
 }
 
-/// "12 345".
+/// "12 345", the groups split by a no-break space: the screens' fonts have no narrower one (the
+/// narrow no-break space, U+202F, is not in them).
 fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('\u{202f}');
+            out.push('\u{a0}');
         }
         out.push(c);
     }
@@ -612,7 +613,7 @@ mod tests {
                 dtz: Some(2)
             })
         );
-        assert_eq!(thousands(1_234_567), "1\u{202f}234\u{202f}567");
+        assert_eq!(thousands(1_234_567), "1\u{a0}234\u{a0}567");
     }
 
     mod flows {

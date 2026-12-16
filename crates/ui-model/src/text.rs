@@ -1541,7 +1541,8 @@ pub const SET_UP_POSITION: &str = "Set up a position";
 pub const TO_MOVE_LABEL: &str = "To move";
 pub const CASTLING: &str = "Castling";
 pub const FLIP: &str = "Flip board";
-pub const SETUP_HINT: &str = "Place the pieces on the board.";
+/// "on the board" kept on one line (a no-break space).
+pub const SETUP_HINT: &str = "Place the pieces on\u{a0}the board.";
 pub const PHONE_APP: &str = "Phone app";
 pub const CONNECTED: &str = "Connected";
 pub const APP_ASKS: &str = "The app asks";

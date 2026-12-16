@@ -6,6 +6,7 @@
 //! |---|---|---|---|
 //! | `app` (the screen, the session, the card) | 0 | 5 (ESP-IDF's default for threads) | [`APP_STACK`] |
 //! | `engine` (each engine, the analysing Gaia) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
+//! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 12 KB |
 //!
 //! The sizes are guesses until the board reports its high-water marks ([`report`]).
 //!

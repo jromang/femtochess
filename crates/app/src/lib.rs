@@ -194,6 +194,8 @@ pub struct App {
     phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
     /// The last pieces seen, for the app when it connects.
     last_codes: Option<[PieceCode; 64]>,
+    /// The board's first snapshot since it answered is to be logged.
+    log_pieces: bool,
     /// The engine is Maia, whose Elo follows the preferences.
     maia: bool,
     /// The kind of opponent the engine plays, and the vintage program at its level; another
@@ -499,6 +501,7 @@ impl App {
             ui,
             phone,
             last_codes: None,
+            log_pieces: true,
             maia,
             kind,
             engines,
@@ -979,6 +982,10 @@ impl App {
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Pieces(codes) => {
+                    if self.log_pieces {
+                        self.log_pieces = false;
+                        info!("board: its pieces {}", placement(&codes));
+                    }
                     self.last_codes = Some(codes);
                     if self.ui.phone_mode()
                         && let Some((_, board)) = self.phone.as_mut()
@@ -989,9 +996,12 @@ impl App {
                     self.run(effects);
                 }
                 BoardEvent::Connected { trademark } => {
+                    info!("board: connected, {trademark:?}");
+                    self.log_pieces = true;
                     self.link_status = format!("Board: {trademark}")
                 }
                 BoardEvent::Disconnected(why) => {
+                    info!("board lost: {why}");
                     self.link_status = format!("Board lost: {why}");
                     let effects = self.session.on_board_lost(self.now());
                     self.run(effects);
@@ -1133,6 +1143,35 @@ impl App {
             .window()
             .set_link_status(self.link_status.as_str().into());
     }
+}
+
+/// A board snapshot as a FEN placement, its eighth rank first as the board sends it (`?` for a
+/// code that is no piece), for the log.
+fn placement(codes: &[PieceCode; 64]) -> String {
+    let ranks: Vec<String> = codes
+        .chunks(8)
+        .map(|rank| {
+            let mut row = String::new();
+            let mut empty = 0;
+            for &code in rank {
+                match code {
+                    PieceCode::Empty => empty += 1,
+                    code => {
+                        if empty > 0 {
+                            row.push_str(&empty.to_string());
+                            empty = 0;
+                        }
+                        row.push(code.fen_char().unwrap_or('?'));
+                    }
+                }
+            }
+            if empty > 0 {
+                row.push_str(&empty.to_string());
+            }
+            row
+        })
+        .collect();
+    ranks.join("/")
 }
 
 /// An engine on its own thread, started by the board.

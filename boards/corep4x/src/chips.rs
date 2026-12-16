@@ -244,16 +244,37 @@ impl Pmic {
 
     /// The battery's, the 5 V input's and the 5 V port's voltages, in millivolts.
     pub fn voltages(&self) -> Result<[u16; 3], ChipError> {
-        let mut out = [0; 3];
-        // SAFETY: the shim writes the three values of `out`.
-        self.call(|| unsafe { ffi::fc_pm1_read_voltages(out.as_mut_ptr()) })?;
-        Ok(out)
+        self.voltmeter().voltages()
+    }
+
+    /// Its voltage readings, for another thread (the e-board's, which logs the supply when a
+    /// board is plugged).
+    pub fn voltmeter(&self) -> Voltmeter {
+        Voltmeter(())
     }
 
     /// Cuts the power (the driver's `shutdown()`: 120 ms, then the command).
     pub fn shutdown(&self) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
         self.call(|| unsafe { ffi::fc_pm1_shutdown() })
+    }
+}
+
+/// The power management chip's voltage readings, its driver begun ([`Pmic::voltmeter`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Voltmeter(());
+
+impl Voltmeter {
+    /// The battery's, the 5 V input's and the 5 V port's voltages, in millivolts.
+    pub fn voltages(&self) -> Result<[u16; 3], ChipError> {
+        let mut out = [0; 3];
+        // SAFETY: the shim writes the three values of `out`; the driver was begun (a voltmeter
+        // comes from a begun `Pmic`), and its lock is taken.
+        let code = locked(&PM1, || unsafe {
+            ffi::fc_pm1_read_voltages(out.as_mut_ptr())
+        });
+        check("M5PM1", code)?;
+        Ok(out)
     }
 }
 

@@ -36,14 +36,16 @@ use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
 use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted::{self, Interrupted};
+use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
-use femtochess_core::reader::BoardEvent;
-use femtochess_core::session::{Announcement, Effect, FinishedGame, Session, Settings};
-use femtochess_core::shakmaty::Color;
-use femtochess_eboard_proto::PieceCode;
+use femtochess_core::reader::{BoardEvent, BoardRequest};
+use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
+use femtochess_core::shakmaty::uci::UciMove;
+use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
+use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
@@ -120,6 +122,8 @@ pub struct Parts {
     pub threads: Arc<dyn Threads>,
     /// What the e-board's reader reports (`femtochess_core::reader`).
     pub board: Option<Receiver<BoardEvent>>,
+    /// What the application asks of the e-board through its reader: the fields its lights show.
+    pub board_requests: Option<Sender<BoardRequest>>,
     pub speaker: Option<OpenSpeaker>,
     /// The Bluetooth LE peripheral for the Pegasus emulation, when it is on.
     pub phone: Option<Box<dyn BleUart>>,
@@ -194,6 +198,9 @@ pub struct App {
     phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
     /// The last pieces seen, for the app when it connects.
     last_codes: Option<[PieceCode; 64]>,
+    /// Where the e-board's lights are asked for, and the fields last asked.
+    board_requests: Option<Sender<BoardRequest>>,
+    lit: Vec<Field>,
     /// The board's first snapshot since it answered is to be logged.
     log_pieces: bool,
     /// The engine is Maia, whose Elo follows the preferences.
@@ -263,6 +270,7 @@ impl App {
             secrets,
             threads,
             board,
+            board_requests,
             speaker,
             phone,
             network,
@@ -501,6 +509,8 @@ impl App {
             ui,
             phone,
             last_codes: None,
+            board_requests: board_requests.filter(|_| capabilities.eboard),
+            lit: Vec::new(),
             log_pieces: true,
             maia,
             kind,
@@ -1000,6 +1010,7 @@ impl App {
                     self.log_pieces = true;
                     self.link_status = format!("Board: {trademark}")
                 }
+                BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     info!("board lost: {why}");
                     self.link_status = format!("Board lost: {why}");
@@ -1045,6 +1056,47 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        self.light_board();
+    }
+
+    /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
+    /// them: what a phone app asks (the Pegasus emulation's lights); else the squares to correct
+    /// on a board shown wrong; else the engine's move to play; else the hint. None otherwise.
+    pub fn board_lights(&self) -> Vec<Field> {
+        let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
+            phone.to_vec()
+        } else if self.session.board_lost() {
+            Vec::new()
+        } else if let Some(fixes) = self.session.corrections().filter(|f| !f.is_empty()) {
+            fixes
+                .iter()
+                .map(|fix| match *fix {
+                    Correction::Put { square, .. } | Correction::Clear { square } => square,
+                })
+                .collect()
+        } else if let Phase::EngineMoveToPlay(m) = self.session.phase() {
+            move_squares(m)
+        } else if let Some(m) = self.ui.hint_move(&self.session) {
+            move_squares(m)
+        } else {
+            Vec::new()
+        };
+        let orientation = self.session.orientation();
+        squares.into_iter().map(|s| orientation.field(s)).collect()
+    }
+
+    /// Asks the board's reader for the lights, when they changed.
+    fn light_board(&mut self) {
+        let Some(requests) = &self.board_requests else {
+            return;
+        };
+        let lights = self.board_lights();
+        if lights != self.lit {
+            if requests.send(BoardRequest::Lights(lights.clone())).is_err() {
+                self.board_requests = None;
+            }
+            self.lit = lights;
+        }
     }
 
     /// The Pegasus emulation: the app's connection, its commands, and what to send it.
@@ -1172,6 +1224,14 @@ fn placement(codes: &[PieceCode; 64]) -> String {
         })
         .collect();
     ranks.join("/")
+}
+
+/// A move's squares, from then to (the king's for castling, as UCI writes it).
+fn move_squares(m: Move) -> Vec<Square> {
+    match m.to_uci(CastlingMode::Standard) {
+        UciMove::Normal { from, to, .. } => vec![from, to],
+        _ => Vec::new(),
+    }
 }
 
 /// An engine on its own thread, started by the board.

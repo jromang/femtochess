@@ -27,7 +27,8 @@ Everything except the hardware drivers builds and runs on a PC.
 ```sh
 cargo test --workspace                              # the logic
 cargo run -p femtochess-sim                         # the device's screen and an emulated e-board
-cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real e-board on a serial port
+cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real board on a serial port
+cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through
 ```
@@ -35,8 +36,27 @@ cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' pic
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black). Unplug pulls its cable out, as
 a board that drops: the game's clock waits until it is plugged back in, and the game goes on from
-what the board then shows (a move made meanwhile is played). A real e-board unplugged is looked
+what the board then shows (a move made meanwhile is played). A real board unplugged is looked
 for again every second.
+
+Besides the USB e-board, FemtoChess reads Certabo's boards (and the occupancy-only boards that
+speak their protocol, such as Tabutronic's Sentio), Millennium's ChessLink module and Chessnut's
+boards. Their protocols are ported from PicoChess (`crates/eboard-proto`: `certabo`, `chesslink`,
+`chessnut`), each behind one interface: the application gets the same whole positions from all,
+and asks for the same lights. A board is recognised by its USB IDs (`crates/platform/src/usb.rs`);
+when they are a USB-serial chip's own (Silicon Labs' CP210x, FTDI's, WCH's CH34x), the reader
+probes it as PicoChess does: it listens (a Certabo talks by itself), then asks a ChessLink for
+its version and an e-board for its trademark. A Certabo first learns its pieces' RFID chips on the
+starting position (its lights show where the pieces go; extra queens on d3 and d6 if you have
+them), then reports positions once the starting position is seen. A board that senses occupancy
+only has its game followed from the occupied squares and the legal moves, as PicoChess does (its
+pawns promote to a queen). The boards' lights show the engine's move to play, the squares of a
+board shown wrong, the hint, and, with the Pegasus emulation, what the phone app asks to light.
+
+In the simulator, `--port` opens a serial port at the line its USB IDs call for (a port of unknown
+IDs is taken for an e-board at 9600 baud), and `--board KIND` names the board instead; `--board`
+alone opens the first one plugged in. A Chessnut is a HID device: on Linux its `/dev/hidrawN`,
+readable by the user (Chessnut's EasyLinkSDK gives a udev rule in `fix_permissions_linux`).
 
 The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
 events and the screen's touches given to the game's session, the engines and their books, the
@@ -248,4 +268,5 @@ What FemtoChess uses from others keeps its own terms:
 | The touch panel component those drivers use (fetched at build time) | Espressif: esp-bsp's `esp_lcd_touch` | Apache-2.0 |
 | The CoreP4X's USB host library and its class and chip drivers (fetched at build time) | Espressif: esp-usb's `usb`, `usb_host_cdc_acm`, `usb_host_cp210x_vcp`, `usb_host_ch34x_vcp`, `usb_host_ftdi_vcp`, `usb_host_hid` | Apache-2.0 |
 | The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) | PicoChess; Chessnut's EasyLinkSDK; cer2nut | GPL-3.0; MIT; GPL-3.0 |
+| The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/core`: `debounce`, `sentio`), and their tests' recordings | PicoChess (`eboard/`), itself partly from Dominik Schlösser's python-mchess; checked against Chessnut's EasyLinkSDK and the ChessLink protocol's description by Dave Woodfield (python-mchess's `magic-board.md`) | GPL-3.0; MIT; MIT |
 

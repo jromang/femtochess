@@ -104,7 +104,7 @@ does without:
 | Missing | Issue | The application |
 |---|---|---|
 | The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so |
-| E-boards but the USB e-board (Chessnut, Certabo, ChessLink…) | #138 | recognised by their USB IDs, opened, logged, and said "not supported yet": the board is lost |
+| E-boards over Bluetooth (Chessnut Air over BLE, Square Off, the Pegasus as a board) | #138, #51 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read (their protocols from PicoChess, not yet tried on real boards) |
 | Sound (ES8311) | #49 | silent |
 | Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
 | Bluetooth LE | #51 | no Pegasus emulation |
@@ -131,7 +131,7 @@ heap and the stacks' high-water marks; the heap and the stacks again every minut
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
 | `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
-| `board-reader`: the e-board's link opened, read, and opened again (`src/usb.rs`) | 0 | 6 | 12 KB, internal RAM |
+| `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 
 `src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
@@ -378,16 +378,24 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   `10c4:ea60` (CP210x, 38400 8N1, DTR off); Millennium's ChessLink `0403:6001` and `0403:6015`
   (FTDI, 38400 8N1, DTR off); CH340/CH341 converters `1a86:7522`, `7523`, `5523` (the e-board's
   line, board unknown). The CP210x's, FTDI's and CH34x's IDs are the chips' own: any converter on
-  those chips looks the same, and the board behind one is to be confirmed by its protocol.
+  those chips looks the same, and the board behind one is probed: Certabo then ChessLink for the
+  CP210x, ChessLink then Certabo for FTDI's chips, the e-board for a CH34x.
 - **The link** (`UsbLink`, the platform's `BoardLink`): what a device sends is copied by the
   drivers' callbacks into a message buffer (a USB transfer or a HID report each, 2 KB in all), the
   only work done in the drivers' tasks; the reader reads it, 20 ms at a time. Writes: a serial
   link's bytes (2 s at most), or a HID output report (`SET_REPORT`, the first byte its report ID,
-  as hidapi takes it). The link says which board it is (`BoardLink::kind`): the application's
-  reader speaks the e-board protocol to the e-board; to any other board it sends nothing, says it
-  is "not supported yet" (the screen's "Board lost: Chessnut board: not supported yet"), and
-  holds its link until it fails; `UsbLink` logs what such a board sends (its first 64 chunks in
-  hexadecimal and as text, then a count every 10 s). Their protocols are the next step (#138).
+  as hidapi takes it). The link says which board it is (`BoardLink::kind`) and, when its IDs are a
+  USB-serial chip's own, which boards to probe for (`BoardLink::probe`, from the table): the
+  application's reader (`femtochess_core::reader`) speaks each board's protocol
+  (`femtochess-eboard-proto`: the e-board's; Certabo's, ChessLink's and Chessnut's, ported from
+  PicoChess, #138), probes the uncertain ones as PicoChess does (it listens 2 s, a Certabo talks;
+  then asks a ChessLink for its version, an e-board for its trademark), and sends the lights the
+  application asks for (the engine's move, a board shown wrong, the hint) in the board's own way.
+  The firmware has nothing to do for it: the protocols are the same code as on the PC. `UsbLink`
+  logs what a board other than the e-board sends (its first 64 chunks in hexadecimal and as text,
+  then a count every 10 s), until real boards have confirmed their protocols. Only a converter not
+  yet identified (a CH340 that answers no probe) is said "not supported", its link held until it
+  fails.
 - **Reconnection**: the reader runs on its own thread (`board-reader`). At the boot it waits 2 s
   for a known board (one plugged in at the boot is enumerated about half a second after the
   host starts), then reports it lost. Whenever the link fails (unplugged: the driver's
@@ -509,22 +517,37 @@ each pin set and read back).
     `attached` line (another address), the board opened again, `board: connected`. The drop seen
     on Linux 3 s after plugging, if it happens here, looks the same within a few seconds.
 
-    The other boards (`crates/platform/src/usb.rs`), each opened, then said "not supported yet"
-    (`board lost: … not supported yet`, the screen the same):
+    The other boards (`crates/platform/src/usb.rs`), each opened, then read with its protocol;
+    what it sends first is logged (`e-board: … sent … bytes: … |…|`), to compare with what
+    PicoChess's code expects:
     - **Chessnut** (`2d80:80xx`–`86xx`): `HID interface n of address …` for each of its HID
       interfaces, `e-board: Chessnut board opened: … HID interface n (subclass 0, protocol 0),
       report descriptor … bytes, usage page 0xff00`; an interface of another page is logged and
-      left. Its position comes only once real-time reporting is asked for (Chessnut's SDK sends
-      `21 01 00`), so few or no `sent` lines are expected. "no HID interface of usage page 0xff00
+      left. The reader asks for real-time reporting (`21 01 00`) and for the model (`41 01 15`,
+      `31 01 00`), 200 ms apart: `sent` lines of `01 24 …` (its position), `32 01 …` (not a Move),
+      then `board: connected, "Chessnut board"`, `board: Chessnut board: not a Move (one light
+      per field)`, the pieces; every 3 s, its battery (`2a 02 …`, `board: Chessnut board: battery
+      … %`). The engine's move lights its two fields. "no HID interface of usage page 0xff00
       announced yet", lasting: the HID driver found no such interface (its interfaces' lines say
       which it found).
     - **Certabo** (`10c4:ea60`, a CP210x): `CP210x: line 38400 8N1 done, DTR off, RTS on done,
-      read back 38400 8N1`, then `e-board: Certabo board sent … bytes: … |…|`: it sends its text
-      lines on its own, readable in the log's text column.
+      read back 38400 8N1`, `the reader probes for Certabo board, then Millennium ChessLink`, then
+      its text lines (`:… \r\n`, readable in the log's text column), `board: probe: Certabo board
+      answers`, `board: connected, "Certabo board: calibrating, …"`: the board's lights show the
+      starting position's four ranks (and d3, d6); set the pieces up (the extra queens on d3 and
+      d6 if you have them): `board: Certabo: calibrated, 32 pieces known` (34 with the queens),
+      `board: connected, "Certabo board"`, then the pieces once the plain starting position
+      stands. A board that acknowledges lights with `L` has single lights, with `D` RGB ones;
+      until it has said, each lights' command goes both ways, 0.4 s apart. A board of 8 numbers
+      a line senses occupancy only (`Certabo-compatible board without piece recognition`).
     - **Millennium ChessLink** (`0403:6001` or `0403:6015`, FTDI): `FTDI: line 38400 8N1 done,
-      DTR off, RTS on done, read back: not supported by its driver`; it says nothing until asked,
-      so no `sent` lines.
-    - **A CH340/CH341 converter** (`1a86:…`): opened at 9600 8N1 as an "unidentified board".
+      DTR off, RTS on done, read back: not supported by its driver`; it says nothing until asked:
+      after 2 s of listening the reader sends `V` (`d6 b5 b6`, odd parity), the board answers
+      `v…` (`board: probe: Millennium ChessLink answers`), then `board: connected, "Millennium
+      ChessLink 01.10"` (its version), its settings read back (`setting 01 is 30`: a scan every
+      100 ms), the pieces. Its 81 lights blink around the engine's move's fields.
+    - **A CH340/CH341 converter** (`1a86:…`): opened at 9600 8N1, probed as an e-board (its
+      trademark asked for); one that never answers: `board lost: no answer as e-board yet`.
     - **Another device**: `e-board: vvvv:pppp "…" "…" at address …: not a known e-board`, and at
       the boot the screen's "the USB device vvvv:pppp is not a known e-board": add its IDs to the
       table, with its transport and settings.
@@ -598,4 +621,8 @@ The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come fr
 (github.com/JohanSjoblom/picochess, GPL-3.0: `dgt/board.py`, `eboard/certabo/usb_transport.py`,
 `eboard/chesslink/chess_link_usb.py`, `eboard/citrine/board.py`), Chessnut's EasyLinkSDK
 (github.com/chessnutech/EasyLinkSDK, MIT), cer2nut (github.com/gkalab/cer2nut, GPL-3.0), HIARCS's
-ChessLink driver page and the developer's own board, as each entry says.
+ChessLink driver page and the developer's own board, as each entry says. The boards' protocols
+the reader speaks (`crates/eboard-proto`'s `certabo`, `chesslink`, `chessnut`; `crates/core`'s
+`debounce` and `sentio`) are ported from PicoChess's `eboard/` (GPL-3.0), partly from Dominik
+Schlösser's python-mchess (MIT), checked against Chessnut's EasyLinkSDK and the ChessLink
+protocol's description (python-mchess's `magic-board.md`).

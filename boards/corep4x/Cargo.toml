@@ -61,9 +61,12 @@ debug = false
 [profile.release.package.femtochess-nn]
 opt-level = 3
 
-# Gaia's search is its strength: speed over size there too.
+# Gaia's search is its strength: speed over size there too. At 2, not 3: at 3, next to the rest
+# at "s", LLVM's full unrolling of the loops of `nnue_p4::network::NNUEParams::from_payload` (the
+# P4-B network's reader) never ends (still at it after 50 minutes; at 2, 10 seconds for the whole
+# crate). Gaia searches as fast at 2 on the PC (P4-B, plain kernels: the same nodes per second).
 [profile.release.package.gaiachess]
-opt-level = 3
+opt-level = 2
 
 [profile.dev]
 debug = true

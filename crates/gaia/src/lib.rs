@@ -3,7 +3,8 @@
 //! strength. The human-like opponent is Maia's job; Gaia's openings vary with FemtoChess's
 //! Polyglot book, as the other engines'.
 //!
-//! Gaia keeps its network and its stop flag process-wide: one Gaia at a time.
+//! Its network is GaiaNet P4-B, the one sized for the board ([`NETWORK`]), on the PC as on the
+//! board. Gaia keeps its network and its stop flag process-wide: one Gaia at a time.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,10 +22,38 @@ use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, EnPassantMode, Position};
 
-/// Where the network is on the card.
-pub const NETWORK: &str = "engines/gaia/gaianet-t7-t8.bin";
+/// Where the network is on the card: GaiaNet P4-B, the network sized for the board (3.2 MB).
+pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n800.bin";
 /// The transposition table, in MB.
 const HASH_MB: usize = 16;
+
+/// Whether the file at `path` is a network Gaia can load: a P4-B network's size, and its
+/// footer's architecture. Only 16 bytes are read; the weights' checksum is checked when they
+/// are loaded ([`Gaia::new`]).
+pub fn is_network(path: &Path) -> bool {
+    use gaiachess::net::integrity::{ARCH_HASH, FOOTER_SIZE, MAGIC};
+    use gaiachess::net::network::NNUE_FILE_SIZE;
+    use std::io::{Read, Seek, SeekFrom};
+
+    let read = || -> std::io::Result<Option<[u8; FOOTER_SIZE]>> {
+        let mut file = std::fs::File::open(path)?;
+        if file.metadata()?.len() != (NNUE_FILE_SIZE + FOOTER_SIZE) as u64 {
+            return Ok(None);
+        }
+        let mut footer = [0u8; FOOTER_SIZE];
+        file.seek(SeekFrom::End(-(FOOTER_SIZE as i64)))?;
+        file.read_exact(&mut footer)?;
+        Ok(Some(footer))
+    };
+    // `[arch_hash: u32][content_hash: u64][magic: u32]`, little-endian.
+    let word = |bytes: &[u8]| bytes.try_into().map(u32::from_le_bytes).ok();
+    match read() {
+        Ok(Some(footer)) => {
+            word(&footer[..4]) == Some(ARCH_HASH) && word(&footer[FOOTER_SIZE - 4..]) == Some(MAGIC)
+        }
+        _ => false,
+    }
+}
 
 /// Gaia, playing the side to move at full strength.
 pub struct Gaia {
@@ -38,14 +67,14 @@ impl std::fmt::Debug for Gaia {
 }
 
 impl Gaia {
-    /// Gaia with the network at `network`. The network is read once in the process, before
-    /// anything else of Gaia's is built (without it, Gaia would allocate a placeholder as large
-    /// as the network).
+    /// Gaia with the network at `network`, a P4-B network (checked by its footer: another
+    /// architecture's file is refused). The network is read once in the process, before anything
+    /// else of Gaia's is built.
     pub fn new(network: &Path) -> Result<Gaia, String> {
         let path = network.to_str().ok_or("the network's path is not UTF-8")?;
         gaiachess::init_cpu_dispatch();
-        if !gaiachess::nnue::network::is_loaded_from(path) {
-            gaiachess::nnue::network::load_from_file(path)?;
+        if !gaiachess::net::network::is_loaded_from(path) {
+            gaiachess::net::network::load_from_file(path)?;
         }
         // Full strength, whatever was set before in the process.
         gaiachess::skill::set(gaiachess::skill::FULL_STRENGTH, 0);
@@ -262,5 +291,31 @@ mod tests {
             alone.to_fen(),
             Fen::from_position(&position, EnPassantMode::Legal).to_string()
         );
+    }
+
+    /// A P4-B network is told by its size and its footer; another network, a file cut short or
+    /// none is not one.
+    #[test]
+    fn a_network_is_told_by_its_size_and_footer() {
+        use gaiachess::net::integrity::{ARCH_HASH, FOOTER_SIZE, MAGIC};
+        use gaiachess::net::network::NNUE_FILE_SIZE;
+
+        let dir = std::env::temp_dir().join(format!("femtochess-gaia-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = |name: &str, size: usize, arch: u32| {
+            let mut bytes = vec![0u8; size];
+            let end = size - FOOTER_SIZE;
+            bytes[end..end + 4].copy_from_slice(&arch.to_le_bytes());
+            bytes[size - 4..].copy_from_slice(&MAGIC.to_le_bytes());
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).expect("written");
+            path
+        };
+        let size = NNUE_FILE_SIZE + FOOTER_SIZE;
+        assert!(is_network(&file("p4b.bin", size, ARCH_HASH)));
+        assert!(!is_network(&file("other.bin", size, ARCH_HASH ^ 1)));
+        assert!(!is_network(&file("short.bin", size - 1, ARCH_HASH)));
+        assert!(!is_network(&dir.join("none.bin")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,8 +3,9 @@
 use femtochess_core::books::Books;
 use femtochess_core::preferences::{Preferences, SoundLevel, Speak};
 use femtochess_lichess::service::Account;
+use femtochess_platform::{Capabilities, Part};
 
-use crate::{Choice, Command, text};
+use crate::{Choice, Command, device, text};
 
 /// The settings screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,9 +51,35 @@ impl VoiceGender {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingsRow {
     pub label: String,
-    /// The current value, under the label.
+    /// The current value, under the label; greyed, why.
     pub value: String,
     pub command: Command,
+    /// Greyed when false: what it sets needs what the device lacks, or what the card lacks;
+    /// its command does nothing.
+    pub enabled: bool,
+}
+
+impl SettingsRow {
+    fn new(label: &str, value: String, command: Command) -> SettingsRow {
+        SettingsRow {
+            label: label.to_string(),
+            value,
+            command,
+            enabled: true,
+        }
+    }
+
+    /// Greyed, its value saying why, when `why` is some.
+    fn unless(self, why: Option<String>) -> SettingsRow {
+        match why {
+            Some(why) => SettingsRow {
+                value: why,
+                enabled: false,
+                ..self
+            },
+            None => self,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,13 +199,20 @@ fn choice(label: &str, selected: bool, enabled: bool) -> Choice {
     }
 }
 
+/// The settings list. What needs a part the device lacks is greyed with the reason (the sound
+/// and the voice without a loudspeaker; Wi-Fi, Lichess and the computers of the network without
+/// Wi-Fi), and so are the opening books when the card has none; the preferences they show stay
+/// as they are, to be used again on a device that has the part.
 pub(crate) fn list_view(
     prefs: &Preferences,
     rating: &crate::PlayerRating,
     account: &Account,
     books: &Books,
     wifi: &femtochess_wifi::service::State,
+    capabilities: &Capabilities,
 ) -> SettingsView {
+    let missing = |part| device::missing(capabilities, part).map(str::to_string);
+    let no_network = missing(Part::Wifi);
     let (language, gender) = current(prefs);
     let voice = match language {
         VoiceLanguage::Language(i) => {
@@ -191,66 +225,65 @@ pub(crate) fn list_view(
         Account::Checking => text::CHECKING.to_string(),
         _ => text::NOT_SIGNED_IN.to_string(),
     };
+    // The books the card has; none without a card.
+    let no_books = books
+        .is_empty()
+        .then(|| missing(Part::Card).unwrap_or_else(|| text::NO_BOOKS_ON_CARD.to_string()));
+    // The computer chosen stays chosen without the network: its name, and why it is not used.
+    let computer = prefs.computer.as_ref().map(|c| c.1.as_str());
+    let no_computer = no_network
+        .as_deref()
+        .map(|why| computer.map_or(why.to_string(), |name| text::kept_unused(name, why)));
     SettingsView {
         title: text::SETTINGS.to_string(),
         rows: vec![
-            SettingsRow {
-                label: text::SOUND_AND_VOICE.to_string(),
-                value: format!("{} · {voice}", sound_name(prefs.sound)),
-                command: Command::OpenSoundSettings,
-            },
-            SettingsRow {
-                label: text::MAIAS_TIME.to_string(),
-                value: if prefs.human_time {
+            SettingsRow::new(
+                text::SOUND_AND_VOICE,
+                format!("{} · {voice}", sound_name(prefs.sound)),
+                Command::OpenSoundSettings,
+            )
+            .unless(missing(Part::AudioOut)),
+            SettingsRow::new(
+                text::MAIAS_TIME,
+                if prefs.human_time {
                     text::HUMAN_TIME
                 } else {
                     text::INSTANT
                 }
                 .to_string(),
-                command: Command::ToggleHumanTime,
-            },
-            SettingsRow {
-                label: text::OPENING_BOOK.to_string(),
-                value: if books.is_empty() {
-                    text::NO_BOOKS_ON_CARD.to_string()
-                } else {
-                    crate::books::summary(books, prefs)
-                },
-                command: Command::OpenBooks,
-            },
-            SettingsRow {
-                label: text::WIFI.to_string(),
-                value: crate::wifi::summary(wifi),
-                command: Command::OpenWifi,
-            },
-            SettingsRow {
-                label: text::LICHESS.to_string(),
-                value: lichess,
-                command: Command::OpenLichessAccount,
-            },
-            SettingsRow {
-                label: text::MODE.to_string(),
-                value: text::mode_name(prefs.mode).to_string(),
-                command: Command::NextMode,
-            },
-            SettingsRow {
-                label: text::YOUR_RATING.to_string(),
-                value: text::rating_summary(rating),
-                command: Command::NextPlayerElo,
-            },
-            SettingsRow {
-                label: text::COMPUTER_ENGINE.to_string(),
-                value: prefs
-                    .computer
-                    .as_ref()
-                    .map_or(text::BOARD_ONLY.to_string(), |c| c.1.clone()),
-                command: Command::OpenComputers,
-            },
-            SettingsRow {
-                label: text::VINTAGE_TIME.to_string(),
-                value: text::vintage_speed(prefs.vintage_speed).to_string(),
-                command: Command::NextVintageSpeed,
-            },
+                Command::ToggleHumanTime,
+            ),
+            SettingsRow::new(
+                text::OPENING_BOOK,
+                crate::books::summary(books, prefs),
+                Command::OpenBooks,
+            )
+            .unless(no_books),
+            SettingsRow::new(text::WIFI, crate::wifi::summary(wifi), Command::OpenWifi)
+                .unless(no_network.clone()),
+            SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount)
+                .unless(no_network),
+            SettingsRow::new(
+                text::MODE,
+                text::mode_name(prefs.mode).to_string(),
+                Command::NextMode,
+            ),
+            SettingsRow::new(
+                text::YOUR_RATING,
+                text::rating_summary(rating),
+                Command::NextPlayerElo,
+            ),
+            SettingsRow::new(
+                text::COMPUTER_ENGINE,
+                computer.unwrap_or(text::BOARD_ONLY).to_string(),
+                Command::OpenComputers,
+            )
+            .unless(no_computer),
+            SettingsRow::new(
+                text::VINTAGE_TIME,
+                text::vintage_speed(prefs.vintage_speed).to_string(),
+                Command::NextVintageSpeed,
+            ),
         ],
     }
 }

@@ -1,0 +1,298 @@
+//! What the device can do: the screens grey what needs a part it lacks, with the reason, and
+//! leave the commands that would need it without effect.
+
+use femtochess_platform::{Capabilities, Part, Presence};
+
+use crate::{Command, text};
+
+/// Every part: the screens' assumption until the host tells them what the device has.
+pub(crate) fn everything() -> Capabilities {
+    Capabilities {
+        screen: None,
+        eboard: true,
+        card: true,
+        ble: true,
+        wifi: true,
+        audio_out: true,
+        microphone: true,
+        engine_memory: usize::MAX,
+        cores: 1,
+        failed: Vec::new(),
+    }
+}
+
+/// Why what needs `part` cannot be done: none when the device has it.
+pub(crate) fn missing(capabilities: &Capabilities, part: Part) -> Option<&'static str> {
+    match capabilities.presence(part) {
+        Presence::Present => None,
+        Presence::Absent => Some(text::part_absent(part)),
+        Presence::Failed => Some(text::part_failed(part)),
+    }
+}
+
+/// The part a command needs: the network for Lichess, the Wi-Fi set-up and the computers of the
+/// network; the loudspeaker for the sounds and the voice.
+pub(crate) fn needs(command: Command) -> Option<Part> {
+    match command {
+        Command::OpenLichess
+        | Command::OpenLichessAccount
+        | Command::LichessAction
+        | Command::Seek(_)
+        | Command::OpenAi
+        | Command::StartAi
+        | Command::AcceptChallenge
+        | Command::OpenWifi
+        | Command::WifiSetup
+        | Command::WifiForget
+        | Command::OpenComputers
+        | Command::FindComputers
+        | Command::UseComputer(_) => Some(Part::Wifi),
+        Command::OpenSoundSettings
+        | Command::SetSound(_)
+        | Command::SetVoiceLanguage(_)
+        | Command::SetVoiceGender(_)
+        | Command::SetSpeak(_)
+        | Command::TryVoice => Some(Part::AudioOut),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{OnlineRequest, Ui, View, view};
+    use femtochess_core::preferences::{Opponent, Preferences, SoundLevel};
+    use femtochess_core::session::{Session, Settings};
+    use std::time::Duration;
+
+    const T: Duration = Duration::ZERO;
+
+    /// Everything but `lacking`, which the device has none of, or which failed at its start.
+    fn without(lacking: &[Part], failed: bool) -> Capabilities {
+        let mut capabilities = everything();
+        for &part in lacking {
+            capabilities.set(part, false);
+        }
+        if failed {
+            capabilities.failed = lacking.to_vec();
+        }
+        capabilities
+    }
+
+    /// The settings list: each row's label, value, and whether it is enabled.
+    fn rows(ui: &Ui, s: &Session) -> Vec<(String, String, bool)> {
+        let View::Settings(list) = view(s, ui, "Maia", T) else {
+            panic!("the settings")
+        };
+        list.rows
+            .into_iter()
+            .map(|r| (r.label, r.value, r.enabled))
+            .collect()
+    }
+
+    fn row(ui: &Ui, s: &Session, label: &str) -> (String, bool) {
+        rows(ui, s)
+            .into_iter()
+            .find(|r| r.0 == label)
+            .map(|r| (r.1, r.2))
+            .expect("the row")
+    }
+
+    /// The preferences of a player who chose a computer of the network, in Gaia's place.
+    fn with_computer() -> Preferences {
+        Preferences {
+            computer: Some(("b1d9e".into(), "Study PC".into())),
+            opponent: Opponent::Strong,
+            ..Preferences::default()
+        }
+    }
+
+    /// Without Wi-Fi: Wi-Fi, Lichess and the computer engine greyed with the reason (the computer
+    /// chosen named), New game without its way to Lichess, their commands without effect, no
+    /// question for Lichess's analysis; all back with Wi-Fi.
+    #[test]
+    fn without_wifi_its_entries_are_greyed_with_the_reason() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(with_computer(), vec![Opponent::HumanLike], 1);
+        for (failed, why) in [
+            (false, "No Wi-Fi on this device"),
+            (true, "The radio module did not start"),
+        ] {
+            ui.set_capabilities(without(&[Part::Wifi], failed));
+            ui.apply(&mut s, Command::OpenNewGame, T);
+            let View::NewGame(new_game) = view(&s, &ui, "Maia", T) else {
+                panic!("New game")
+            };
+            assert_eq!(new_game.online, "", "no way to Lichess");
+            assert!(
+                !new_game.opponents[1].enabled,
+                "no computer in Gaia's place"
+            );
+            assert!(new_game.opponents[0].selected, "Maia plays");
+            let applied = ui.apply(&mut s, Command::OpenLichess, T);
+            assert!(applied.online.is_empty());
+            assert!(matches!(view(&s, &ui, "Maia", T), View::NewGame(_)));
+
+            ui.apply(&mut s, Command::OpenSettings, T);
+            assert_eq!(row(&ui, &s, "Wi-Fi"), (why.to_string(), false));
+            assert_eq!(row(&ui, &s, "Lichess"), (why.to_string(), false));
+            assert_eq!(
+                row(&ui, &s, "Computer engine"),
+                (format!("Study PC · {why}"), false)
+            );
+            assert!(row(&ui, &s, "Sound and voice").1);
+            for command in [
+                Command::OpenWifi,
+                Command::OpenLichessAccount,
+                Command::OpenComputers,
+            ] {
+                let applied = ui.apply(&mut s, command, T);
+                assert!(applied.computers.is_empty() && applied.online.is_empty());
+                assert!(matches!(view(&s, &ui, "Maia", T), View::Settings(_)));
+            }
+            let applied = ui.apply(&mut s, Command::UseComputer(None), T);
+            assert!(!applied.preferences_changed, "the computer stays chosen");
+            ui.apply(&mut s, Command::CloseSettings, T);
+            ui.apply(&mut s, Command::CloseNewGame, T);
+        }
+        assert_eq!(ui.preferences(), &with_computer());
+
+        ui.set_capabilities(everything());
+        ui.apply(&mut s, Command::OpenNewGame, T);
+        let View::NewGame(new_game) = view(&s, &ui, "Maia", T) else {
+            panic!("New game")
+        };
+        assert_eq!(new_game.online, "Lichess");
+        assert!(new_game.opponents[1].enabled && new_game.opponents[1].selected);
+        ui.apply(&mut s, Command::OpenSettings, T);
+        assert!(row(&ui, &s, "Wi-Fi").1 && row(&ui, &s, "Lichess").1);
+        assert_eq!(
+            row(&ui, &s, "Computer engine"),
+            ("Study PC".to_string(), true)
+        );
+        let applied = ui.apply(&mut s, Command::OpenComputers, T);
+        assert!(!applied.computers.is_empty());
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Settings(_)));
+    }
+
+    /// Without a loudspeaker: the sound and the voice greyed, the level and the voice kept.
+    #[test]
+    fn without_sound_its_settings_are_greyed() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        ui.set_voices(vec!["en-m".into(), "fr-f".into()]);
+        ui.apply(&mut s, Command::OpenNewGame, T);
+        ui.apply(&mut s, Command::OpenSettings, T);
+        ui.apply(&mut s, Command::OpenSoundSettings, T);
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Sound(_)));
+        // Lost while its page is open: back to the list.
+        ui.set_capabilities(without(&[Part::AudioOut], true));
+        assert_eq!(
+            row(&ui, &s, "Sound and voice"),
+            ("The sound chip did not start".to_string(), false)
+        );
+        ui.set_capabilities(without(&[Part::AudioOut], false));
+        assert_eq!(
+            row(&ui, &s, "Sound and voice"),
+            ("No sound on this device".to_string(), false)
+        );
+        for command in [
+            Command::OpenSoundSettings,
+            Command::SetSound(SoundLevel::All),
+            Command::SetVoiceLanguage(crate::VoiceLanguage::Language(1)),
+            Command::TryVoice,
+        ] {
+            let applied = ui.apply(&mut s, command, T);
+            assert!(!applied.preferences_changed && !applied.try_voice);
+        }
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Settings(_)));
+        assert_eq!(ui.preferences(), &Preferences::default());
+        ui.set_capabilities(everything());
+        assert_eq!(
+            row(&ui, &s, "Sound and voice"),
+            ("Essential · English, a man's voice".to_string(), true)
+        );
+        ui.apply(&mut s, Command::OpenSoundSettings, T);
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Sound(_)));
+    }
+
+    /// Wi-Fi lost while its screens are open: they close.
+    #[test]
+    fn the_screens_of_a_part_lost_close() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        ui.apply(&mut s, Command::OpenNewGame, T);
+        ui.apply(&mut s, Command::OpenSettings, T);
+        ui.apply(&mut s, Command::OpenWifi, T);
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Wifi(_)));
+        ui.set_capabilities(without(&[Part::Wifi], false));
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Settings(_)));
+        ui.set_capabilities(everything());
+        ui.apply(&mut s, Command::CloseSettings, T);
+        ui.apply(&mut s, Command::OpenLichess, T);
+        assert!(matches!(view(&s, &ui, "Maia", T), View::Lichess(_)));
+        ui.set_capabilities(without(&[Part::Wifi], true));
+        assert!(matches!(view(&s, &ui, "Maia", T), View::NewGame(_)));
+    }
+
+    /// The opening books: greyed when the card has none, and saying so when there is no card.
+    #[test]
+    fn without_books_or_a_card_the_book_row_is_greyed() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        ui.apply(&mut s, Command::OpenSettings, T);
+        assert_eq!(
+            row(&ui, &s, "Opening book"),
+            ("None on the card".to_string(), false)
+        );
+        ui.set_capabilities(without(&[Part::Card], false));
+        assert_eq!(
+            row(&ui, &s, "Opening book"),
+            ("No SD card".to_string(), false)
+        );
+    }
+
+    /// Without an e-board link, the set-up screen says so, rather than to plug the board in.
+    #[test]
+    fn without_an_eboard_link_the_set_up_screen_says_why() {
+        let mut s = Session::new(Settings::default());
+        s.on_board_lost(T);
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let hint = |ui: &Ui, s: &Session| {
+            let View::SetUp(v) = view(s, ui, "Maia", T) else {
+                panic!("the set-up screen")
+            };
+            v.hint
+        };
+        assert_eq!(hint(&ui, &s), text::BOARD_LOST_SET_UP);
+        ui.set_capabilities(without(&[Part::Eboard], false));
+        assert_eq!(hint(&ui, &s), "No e-board link on this device");
+        ui.set_capabilities(without(&[Part::Eboard], true));
+        assert_eq!(hint(&ui, &s), "The e-board's USB port did not start");
+    }
+
+    /// Lichess's help to the analysis is asked only with the network; the tree is read anyway.
+    #[test]
+    fn no_question_to_lichess_without_the_network() {
+        use femtochess_core::board::{Orientation, codes_from_board};
+        use femtochess_core::commands::Mode;
+        use femtochess_core::shakmaty::{Board, Color};
+        let mut s = Session::new(Settings {
+            mode: Mode::Analysis,
+            ..Settings::default()
+        });
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            T,
+        );
+        assert_eq!(s.human(), Color::White);
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let id = s.analysis_id();
+        assert!(matches!(
+            ui.on_analyze(&s, id),
+            Some(OnlineRequest::Analyse { .. })
+        ));
+        ui.set_capabilities(without(&[Part::Wifi], false));
+        assert_eq!(ui.on_analyze(&s, id), None);
+    }
+}

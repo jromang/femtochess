@@ -71,9 +71,11 @@ export struct AnalysisLineData {
     moves: string,
 }
 
+// A row of the settings. Not `enabled`: greyed, `value` saying why, and no touch.
 export struct RowData {
     label: string,
     value: string,
+    enabled: bool,
 }
 
 export struct ClockTileData {

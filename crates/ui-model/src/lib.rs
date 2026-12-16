@@ -25,6 +25,7 @@ use femtochess_core::shakmaty::{
 };
 use femtochess_engines::Analysis;
 use femtochess_lichess::board::{AiChallenge, Seek};
+use femtochess_platform::{Capabilities, Part};
 
 pub mod text;
 
@@ -182,6 +183,8 @@ pub use wifi::WifiView;
 mod settings;
 use settings::SettingsScreen;
 
+mod device;
+
 mod analysis;
 pub use analysis::{AnalysisLine, AnalysisView};
 pub use settings::{
@@ -314,6 +317,8 @@ pub struct Ui {
     pairing_problem: Option<String>,
     /// What the tree knows of the position analysed, with the analysis' id.
     tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
+    /// What the device has: what needs a part it lacks is greyed or hidden.
+    capabilities: Capabilities,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -394,7 +399,40 @@ impl Ui {
             computers: Vec::new(),
             pairing: None,
             pairing_problem: None,
+            capabilities: device::everything(),
         }
+    }
+
+    /// What the device has (all until the host tells, then as the host says when it changes):
+    /// what needs a part it lacks is greyed, with the reason, or hidden; the screens that need a
+    /// part it no longer has close. The preferences are left as they are.
+    pub fn set_capabilities(&mut self, capabilities: Capabilities) {
+        self.capabilities = capabilities;
+        if self.missing(Part::Wifi).is_some() {
+            self.lichess_screen = None;
+            self.seeking = false;
+            self.starting = false;
+            self.pairing = None;
+            if matches!(
+                self.settings,
+                Some(SettingsScreen::Wifi | SettingsScreen::Computers)
+            ) {
+                self.settings = Some(SettingsScreen::List);
+            }
+        }
+        if self.missing(Part::AudioOut).is_some() && self.settings == Some(SettingsScreen::Sound) {
+            self.settings = Some(SettingsScreen::List);
+        }
+    }
+
+    /// What the device has, as the screens show it.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
+    /// Why what needs `part` cannot be done on this device: none when it can.
+    fn missing(&self, part: Part) -> Option<&'static str> {
+        device::missing(&self.capabilities, part)
     }
 
     /// The opening books on the card, as `books.ini` lists them.
@@ -441,10 +479,10 @@ impl Ui {
                     return applied;
                 };
                 self.prefs.book = Some(book.file.clone());
-                let maia = self.prefs.opponent == Opponent::HumanLike;
+                let maia = self.plays() == Opponent::HumanLike;
                 text::book_chosen(&book.name, maia)
             }
-            BoardCommand::Level(index) => match self.prefs.opponent {
+            BoardCommand::Level(index) => match self.plays() {
                 Opponent::HumanLike => {
                     let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
                     self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
@@ -616,6 +654,7 @@ impl Ui {
                     .map_or(text::PAIRING.to_string(), text::pairing_code),
                 value: text::accept_on(name),
                 command: Command::CancelPairing,
+                enabled: true,
             });
         }
         rows.push(settings::SettingsRow {
@@ -626,6 +665,7 @@ impl Ui {
                 String::new()
             },
             command: Command::UseComputer(None),
+            enabled: true,
         });
         for (i, c) in self.computers.iter().enumerate() {
             let state = if chosen == Some(c.id.as_str()) {
@@ -639,6 +679,7 @@ impl Ui {
                 label: c.name.clone(),
                 value: format!("{state} · {}", c.engine),
                 command: Command::UseComputer(Some(i)),
+                enabled: true,
             });
         }
         if let Some((id, name)) = &self.prefs.computer
@@ -648,6 +689,7 @@ impl Ui {
                 label: name.clone(),
                 value: text::IN_USE_NOT_FOUND.to_string(),
                 command: Command::FindComputers,
+                enabled: true,
             });
         }
         rows.push(settings::SettingsRow {
@@ -658,6 +700,7 @@ impl Ui {
                 (None, false) => String::new(),
             },
             command: Command::FindComputers,
+            enabled: true,
         });
         settings::SettingsView {
             title: text::COMPUTER_ENGINE.to_string(),
@@ -666,10 +709,22 @@ impl Ui {
     }
 
     /// Whether `opponent` can be chosen: those the board has, and Gaia's place when a computer
-    /// of the network serves an engine.
+    /// of the network serves an engine (with the network).
     fn offers(&self, opponent: Opponent) -> bool {
         self.available.contains(&opponent)
-            || (opponent == Opponent::Strong && self.prefs.computer.is_some())
+            || (opponent == Opponent::Strong
+                && self.prefs.computer.is_some()
+                && self.missing(Part::Wifi).is_none())
+    }
+
+    /// The opponent that plays: the preferences', or the human-like one in place of the strong
+    /// one the device cannot offer now (the preferences keep it).
+    fn plays(&self) -> Opponent {
+        if self.offers(self.prefs.opponent) {
+            self.prefs.opponent
+        } else {
+            Opponent::HumanLike
+        }
     }
 
     fn offered(&self) -> Vec<Opponent> {
@@ -716,8 +771,8 @@ impl Ui {
     }
 
     /// Gaia analyses a new position (`id`): what the card's opening tree knows of it, and what
-    /// to ask Lichess (never online: the session asks no analysis there). Lichess's explorer is
-    /// not asked about a position the tree knows.
+    /// to ask Lichess (never online: the session asks no analysis there; nothing without the
+    /// network). Lichess's explorer is not asked about a position the tree knows.
     pub fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
         if id == 0 || id != session.analysis_id() || !session.watching() {
             return None;
@@ -733,7 +788,9 @@ impl Ui {
             ask.explorer = None;
         }
         self.tree_moves = Some((id, known));
-        Some(OnlineRequest::Analyse { id, ask })
+        self.missing(Part::Wifi)
+            .is_none()
+            .then_some(OnlineRequest::Analyse { id, ask })
     }
 
     /// What the opening tree knows of the position on the board, with what the tree holds.
@@ -897,16 +954,24 @@ impl Ui {
         self.phone.as_deref()
     }
 
-    /// Applies a command to the screens and the session.
+    /// Applies a command to the screens and the session; one that needs a part the device lacks
+    /// does nothing (its entry is greyed).
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
         let mut applied = Applied::default();
+        if device::needs(command).is_some_and(|part| self.missing(part).is_some()) {
+            return applied;
+        }
         let confirming_resign = std::mem::take(&mut self.confirm_resign);
         let offered = self.offered();
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
             (Command::ResumeInterrupted, _) => applied.effects = session.resume_interrupted(now),
             (Command::ForgetInterrupted, _) => applied.effects = session.forget_interrupted(now),
-            (Command::OpenNewGame, _) => self.draft = Some(self.prefs.clone()),
+            (Command::OpenNewGame, _) => {
+                let mut draft = self.prefs.clone();
+                draft.opponent = self.plays();
+                self.draft = Some(draft);
+            }
             (Command::CloseNewGame, _) => {
                 self.draft = None;
                 self.clock_mode = None;
@@ -1355,6 +1420,11 @@ impl Ui {
             (Command::Start, Some(_)) => {
                 self.vintage_picker = None;
                 if let Some(mut draft) = self.draft.take() {
+                    // The opponent the device cannot offer now stays chosen, the human-like one
+                    // playing in its place.
+                    if draft.opponent == self.plays() && !self.offers(self.prefs.opponent) {
+                        draft.opponent = self.prefs.opponent;
+                    }
                     if draft.opponent == Opponent::Vintage {
                         let vintage = draft.vintage.clone();
                         draft.chose_vintage(&vintage);
@@ -1684,6 +1754,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
                 &ui.lichess,
                 &ui.books,
                 &ui.wifi,
+                &ui.capabilities,
             ));
         }
         Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(&ui.wifi)),
@@ -1704,6 +1775,10 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     if let Some(draft) = &ui.draft {
         let mut view = new_game_view(draft, &ui.offered(), &ui.vintages);
+        // No way to Lichess without the network.
+        if ui.missing(Part::Wifi).is_some() {
+            view.online = String::new();
+        }
         let rating = ui.player_rating();
         if draft.opponent == Opponent::HumanLike
             && rating.source != RatingSource::Maia
@@ -1721,7 +1796,8 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     if session.phase() == Phase::WaitingForStart {
         let hint = if session.board_lost() {
-            text::BOARD_LOST_SET_UP
+            // A device without the link has no board to plug in.
+            ui.missing(Part::Eboard).unwrap_or(text::BOARD_LOST_SET_UP)
         } else {
             ui.notice(now).unwrap_or(text::SET_UP_HINT)
         };
@@ -2553,7 +2629,7 @@ mod tests {
         );
         let pc = Computer {
             id: "b1d9e".into(),
-            name: "Jeff's PC".into(),
+            name: "Study PC".into(),
             engine: "Gaia 4.5.1".into(),
             host: "192.168.1.20".into(),
             port: 8648,
@@ -2573,7 +2649,7 @@ mod tests {
             rows(&ui, &s)[0],
             (
                 "Code 123 456".to_string(),
-                "Accept it on Jeff's PC · tap to cancel".to_string()
+                "Accept it on Study PC · tap to cancel".to_string()
             )
         );
         assert!(!ui.offers(Opponent::Strong));
@@ -2581,7 +2657,7 @@ mod tests {
         assert!(applied.preferences_changed);
         assert_eq!(
             ui.preferences().computer,
-            Some(("b1d9e".to_string(), "Jeff's PC".to_string()))
+            Some(("b1d9e".to_string(), "Study PC".to_string()))
         );
         assert_eq!(rows(&ui, &s)[1].1, "In use · Gaia 4.5.1");
         assert!(ui.offers(Opponent::Strong), "Gaia's place, on the computer");

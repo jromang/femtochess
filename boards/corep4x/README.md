@@ -103,15 +103,17 @@ HTTPS, the local network with mDNS, the network's time), Bluetooth LE through th
 Improv Serial on the USB console. **None
 of it has run on a board yet** (the board has not arrived): it compiles, and follows M5Stack's
 factory firmware step by step. What the firmware has no driver for yet is declared absent in its
-`Capabilities` (`src/main.rs`) and the application does without:
+`Capabilities` (`src/main.rs`), what did not start is declared failed (`Capabilities::failed`),
+and the application does without; its screens grey what needs it, with the reason, and keep the
+preferences that need it for the next start:
 
 | Missing | Issue | The application |
 |---|---|---|
-| The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so |
+| The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so: "The e-board's USB port did not start" |
 | E-boards over Bluetooth but Chessnut's (Square Off, the Pegasus as a board, ChessLink's Bluetooth module) | #138 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read, and Chessnut boards over Bluetooth LE (their protocols from PicoChess, not yet tried on real boards) |
-| The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false) |
+| The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false); Sound and voice greyed: "The sound chip did not start" |
 | The microphones (ES7210) | #104 | no voice commands |
-| The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no network: no Lichess, no Wi-Fi set-up, no computer of the network (`Capabilities::wifi` false) |
+| The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no network: no Lichess, no Wi-Fi set-up, no computer of the network (`Capabilities::wifi` false); their settings greyed: "The radio module did not start", no Lichess on New game |
 | Bluetooth LE, when the module's controller does not start or NimBLE does not sync with it (bring-up step 19) | #51 | no Pegasus emulation, no Bluetooth boards (`Capabilities::ble` false) |
 | Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |

@@ -1,0 +1,16 @@
+## Espressif's USB host stack, from Espressif's component registry (esp-usb, Apache-2.0), pinned:
+## - espressif/usb: the USB host library (no longer in ESP-IDF since v6.0). M5Stack's factory
+##   firmware locks 1.4.1; 1.6.1 fixes two assertions on a device's disconnection, one seen on the
+##   ESP32-P4 (its CHANGELOG), which an e-board unplugged would hit.
+## - espressif/usb_host_cdc_acm: the CDC-ACM class driver (the e-board), the base of the next three.
+## - espressif/usb_host_cp210x_vcp, usb_host_ch34x_vcp, usb_host_ftdi_vcp: the USB-serial chips'
+##   drivers, used through their C functions as ESP-IDF v6.1's CDC host example does.
+## - espressif/usb_host_hid: the HID class driver (the factory firmware locks 1.2.0; 1.2.1 fixes
+##   the clean-up of a disconnected device).
+dependencies:
+  espressif/usb: "==1.6.1"
+  espressif/usb_host_cdc_acm: "==2.4.1"
+  espressif/usb_host_cp210x_vcp: "==2.2.0"
+  espressif/usb_host_ch34x_vcp: "==2.2.1"
+  espressif/usb_host_ftdi_vcp: "==2.1.1"
+  espressif/usb_host_hid: "==1.2.1"

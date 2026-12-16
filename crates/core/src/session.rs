@@ -308,6 +308,12 @@ impl Session {
         &self.game
     }
 
+    /// The game's number: each game started (from the board, a command, a resumed or an online
+    /// one) takes the next; 0 before the first.
+    pub fn game_id(&self) -> u64 {
+        self.game_id
+    }
+
     /// The side the human plays.
     pub fn human(&self) -> Color {
         self.human

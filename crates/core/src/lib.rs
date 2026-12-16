@@ -14,6 +14,7 @@
 //!   whichever board it is.
 //! - [`debounce`]: when the reader reports a position (PicoChess's move debouncer).
 //! - [`sentio`]: the game of a board that senses occupancy only, followed from its fields.
+//! - [`zones`]: the time zones offered, and the local time from UTC by their POSIX rules.
 
 pub mod board;
 pub mod books;
@@ -30,5 +31,6 @@ pub mod reader;
 pub mod sentio;
 pub mod session;
 pub mod vintage;
+pub mod zones;
 
 pub use shakmaty;

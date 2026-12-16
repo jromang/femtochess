@@ -348,7 +348,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ));
             }
             let window = eboard::open(emulator.clone())?;
-            // The time demo starts on an empty board: the set-up screen.
+            // The time demo starts on an empty board: Home, no game ready.
             if matches!(mode, Mode::TimeDemo(_)) {
                 links::lock(&emulator).set_all(&[PieceCode::Empty; Field::COUNT]);
             }

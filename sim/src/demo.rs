@@ -1,5 +1,6 @@
 //! `--snapshots DIR`: plays a short scripted game on the emulated board and saves each screen
-//! as a PPM image, then quits. For checking the screens without clicking, and for the docs.
+//! as a PPM image, then quits. For checking the screens without clicking, and for the docs. It
+//! starts on Home, the set-up screen and Gaia's analysis from Home's Analyse.
 //!
 //! The steps that need what the device lacks (the e-board, the sound output, the Wi-Fi) or the
 //! card (its opening books) are skipped, with a note on the standard error; a step that never
@@ -10,13 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::session::{Phase, Session};
+use femtochess_core::session::{NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::{Board, Square};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
 use femtochess_platform::Part;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
-use femtochess_ui_model::{Ui, WifiState};
+use femtochess_ui_model::{Ui, WifiState, text};
 
 use crate::links::lock;
 use femtochess_ui::platform::{self, Rgb565Pixel};
@@ -25,9 +26,16 @@ use femtochess_ui::{DeviceWindow, EboardWindow};
 /// How long a step waits before the demo gives up.
 const STALL: Duration = Duration::from_secs(60);
 
+/// The screens' numbers in `device.slint`.
+const SET_UP: i32 = 0;
+const GAME: i32 = 1;
+const ANALYSIS: i32 = 17;
+const HOME: i32 = 25;
+
 /// What the board's commands show, which a device without an e-board skips.
 const NO_BOARD_COMMANDS: &str = "no e-board: no 15-book-from-the-board, 15-level-from-the-board, \
-                                 15-analysis-from-the-board, 15-hint";
+                                 15-analysis-from-the-board, 15-hint, 15b-game-over, \
+                                 15c-home-after-the-game";
 
 #[derive(Debug)]
 pub struct Demo {
@@ -68,10 +76,10 @@ impl Demo {
         }
         let has = |part| ui.capabilities().has(part);
         let next = match self.step {
-            // The starting position is on the board: a new game.
+            // The starting position is on the board: Home, a game ready.
             0 if waited > Duration::from_millis(1500) => {
                 self.save(eboard, "00-eboard");
-                self.save(device, "01-new-game");
+                self.save(device, "01-home");
                 if !has(Part::Eboard) {
                     let _ = device
                         .as_weak()
@@ -79,13 +87,72 @@ impl Demo {
                     self.skip_to(
                         4,
                         now,
-                        "no e-board: no 02-engine-move, 03-your-move, 03a-board-lost, \
-                         03b-board-back, 04-fix-the-board",
+                        "no e-board: no 01a-set-up-the-pieces, 01b-analyse, 01c-ready, \
+                         02-engine-move, 03-your-move, 03a-board-lost, 03b-board-back, \
+                         04-fix-the-board",
                     );
                     return true;
                 }
+                // Its "or set up the pieces": the set-up screen.
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_set_up_pieces());
+                self.step = 1000;
+                self.since = now;
+                return true;
+            }
+            1000 if device.get_screen() == SET_UP && waited > Duration::from_millis(300) => {
+                self.save(device, "01a-set-up-the-pieces");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_go_home());
+                self.step = 1001;
+                self.since = now;
+                return true;
+            }
+            // Back on Home: Analyse, Gaia watching the game ready.
+            1001 if device.get_screen() == HOME && waited > Duration::from_millis(300) => {
+                let gaia = device.get_hm_tiles().row_data(0).is_some_and(|t| t.enabled);
+                if gaia {
+                    let _ = device
+                        .as_weak()
+                        .upgrade_in_event_loop(|d| d.invoke_home_tile(0));
+                    self.step = 1002;
+                } else {
+                    eprintln!("snapshots demo: no Gaia's network: no 01b-analyse, 01c-ready");
+                    self.move_piece(Square::E2, Square::E4, session);
+                    self.step = 1;
+                }
+                self.since = now;
+                return true;
+            }
+            // Gaia's network loaded and a few depths seen: back to playing against Maia.
+            1002 if device.get_screen() == ANALYSIS && waited > Duration::from_millis(3000) => {
+                self.save(device, "01b-analyse");
+                let actions = device.get_an_actions();
+                let play = (0..actions.row_count())
+                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::PLAY))
+                    .and_then(|i| i32::try_from(i).ok())
+                    .unwrap_or(0);
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(move |d| d.invoke_analysis_action(play));
+                self.step = 1003;
+                self.since = now;
+                return true;
+            }
+            // The game ready; its first move on the board once the mode's news is gone.
+            1003 if device.get_screen() == GAME && waited > Duration::from_millis(300) => {
+                self.save(device, "01c-ready");
+                self.step = 1004;
+                self.since = now;
+                return true;
+            }
+            1004 if waited > NOTE_DURATION => {
                 self.move_piece(Square::E2, Square::E4, session);
-                true
+                self.step = 1;
+                self.since = now;
+                return true;
             }
             // The engine has answered: its move is to be played.
             1 if matches!(session.phase(), Phase::EngineMoveToPlay(_))
@@ -383,8 +450,38 @@ impl Demo {
                 self.since = now;
                 return true;
             }
+            // The two kings in the centre, on d5 and e4: White wins.
             164 if waited > Duration::from_millis(2500) => {
                 self.save(device, "15-hint");
+                let mut board = lock(&self.board);
+                let field = |square| Orientation::WhiteBottom.field(square);
+                board.set(field(Square::E1), PieceCode::Empty);
+                board.set(field(Square::E8), PieceCode::Empty);
+                board.set(field(Square::E4), PieceCode::WhiteKing);
+                board.set(field(Square::D5), PieceCode::BlackKing);
+                self.step = 165;
+                self.since = now;
+                return true;
+            }
+            // The game over, then Home.
+            165 if matches!(session.phase(), Phase::Over(_))
+                && waited > Duration::from_millis(500) =>
+            {
+                self.save(device, "15b-game-over");
+                let actions = device.get_actions();
+                let home = (0..actions.row_count())
+                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::HOME))
+                    .and_then(|i| i32::try_from(i).ok())
+                    .unwrap_or(0);
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(move |d| d.invoke_game_action(home));
+                self.step = 166;
+                self.since = now;
+                return true;
+            }
+            166 if device.get_screen() == HOME && waited > Duration::from_millis(300) => {
+                self.save(device, "15c-home-after-the-game");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_open_new_game();
                     d.invoke_open_settings();

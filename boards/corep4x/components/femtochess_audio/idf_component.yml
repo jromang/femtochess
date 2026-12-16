@@ -1,0 +1,6 @@
+## Espressif's esp_codec_dev (esp-adf, Apache-2.0), from Espressif's component registry, pinned to
+## the version M5Stack's factory firmware for the CoreP4X locks (its dependencies.lock): its
+## ES8311 driver, its I2C control and I2S data interfaces. The later versions (1.5.11 to 1.6.2) fix
+## an ADC build that is off here and other codecs, and add sharing a codec between devices.
+dependencies:
+  espressif/esp_codec_dev: "==1.5.10"

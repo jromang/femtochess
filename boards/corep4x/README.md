@@ -98,7 +98,9 @@ the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the fac
 tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards on its USB-A
 port (Espressif's drivers), the sound (the ES8311 codec through Espressif's `esp_codec_dev`, the
 amplifier), the C6 module and the network (Espressif's ESP-Hosted and `esp_wifi_remote`: Wi-Fi,
-HTTPS, the local network with mDNS, the network's time), Improv Serial on the USB console. **None
+HTTPS, the local network with mDNS, the network's time), Bluetooth LE through the same module
+(ESP-IDF's NimBLE over ESP-Hosted's HCI: the Pegasus emulation for phone apps, Chessnut boards),
+Improv Serial on the USB console. **None
 of it has run on a board yet** (the board has not arrived): it compiles, and follows M5Stack's
 factory firmware step by step. What the firmware has no driver for yet is declared absent in its
 `Capabilities` (`src/main.rs`) and the application does without:
@@ -106,11 +108,11 @@ factory firmware step by step. What the firmware has no driver for yet is declar
 | Missing | Issue | The application |
 |---|---|---|
 | The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so |
-| E-boards over Bluetooth (Chessnut Air over BLE, Square Off, the Pegasus as a board) | #138, #51 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read (their protocols from PicoChess, not yet tried on real boards) |
+| E-boards over Bluetooth but Chessnut's (Square Off, the Pegasus as a board, ChessLink's Bluetooth module) | #138 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read, and Chessnut boards over Bluetooth LE (their protocols from PicoChess, not yet tried on real boards) |
 | The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false) |
 | The microphones (ES7210) | #104 | no voice commands |
 | The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no network: no Lichess, no Wi-Fi set-up, no computer of the network (`Capabilities::wifi` false) |
-| Bluetooth LE (the same C6 module, the same link) | #51 | no Pegasus emulation |
+| Bluetooth LE, when the module's controller does not start or NimBLE does not sync with it (bring-up step 19) | #51 | no Pegasus emulation, no Bluetooth boards (`Capabilities::ble` false) |
 | Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
 | The touch panel, when its set-up fails (step 14) | #46 | no touch reaches the screen; `Screen::touch` is false |
@@ -126,9 +128,10 @@ product (#52), checks the drawing (`src/display.rs`: the screen of a game about 
 right way up into the LCD's hidden frame buffer, its time and its checksum, which `cargo run
 --release -p femtochess-ui --example start_screen` prints on the PC: they should match), shows that
 screen and turns the backlight on, starts the USB host and the sound's codec, waits for the C6
-module (step 18), then starts the application and logs how long it took (the card read, the first
-engine built), the time the first screen took to draw, the heap and the stacks' high-water marks
-(ours by name, then every task's); the heap and the stacks again every minute.
+module (step 18) and its Bluetooth LE (step 19), then starts the application and logs how long it
+took (the card read, the first engine built), the time the first screen took to draw, the heap and
+the stacks' high-water marks (ours by name, then every task's); the heap and the stacks again every
+minute.
 
 ### Threads
 
@@ -137,13 +140,14 @@ engine built), the time the first screen took to draw, the heap and the stacks' 
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
 | `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
-| `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`) | 0 | 6 | 16 KB, internal RAM |
+| `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `sound`: the samples written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
-| `radio`: the C6 module and Wi-Fi brought up (`src/net.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
+| `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
 | `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
 | the network's services, started by the application through std without a stack size: Lichess, each of its streams and their readers, Wi-Fi and the set-up page's clients, the computers of the network (`pthread` among the tasks) | any | 5 | ESP-IDF's default for threads, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`: 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
+| `nimble_host`: NimBLE's host (its events, the GATT service's accesses, our shim's callbacks), started at step 19 | 0 | 21 | 6 KB, internal RAM (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; ESP-IDF's default is 4 KB) |
 
 `src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
 (`ThreadSpawnConfiguration`) and logs their stacks' high-water marks, then every task's
@@ -168,7 +172,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.12 MB, 78.8 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.27 MB, 79.7 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -189,16 +193,20 @@ mbedTLS and the drivers of the chip's cryptography 169 KB and ESP-IDF's full cer
 SNTP 45 KB; mDNS 28 KB; ESP-IDF's HTTP client 22 KB; ESP-Hosted's requests and the Wi-Fi's glue
 11 KB, ESP-Hosted itself being linked before, its constructor run at every boot; the network's
 Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings), 13.09 MB before Improv Serial (29 KB
-more: its Rust 22 KB, the USB-Serial-JTAG driver and its ring buffer 6 KB). From the symbols'
-sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378
-characters each as signed distance fields of 72 px; the code generated from the `.slint` files;
-Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB),
-Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed
-tables, the rooks' magic attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the
-application itself 0.11 MB. The emulated e-board's window, compiled with the UI, is left out by the
-linker. Static RAM is 40.5 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host,
-0.2 KB more with the sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the network),
-and IRAM 82 KB (3 KB more with Improv Serial): the `bss` that `riscv32-esp-elf-size` prints is
+more: its Rust 22 KB, the USB-Serial-JTAG driver and its ring buffer 6 KB), 13.12 MB before
+Bluetooth LE (139 KB more: 117 KB of code, NimBLE's host about 84 KB of it, the Rust of Bluetooth
+some 19 KB, our interface about 6 KB, tinycrypt's elliptic curve for LE Secure Connections 4 KB,
+ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings).
+From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
+fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
+files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
+MB), Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it
+precomputed tables, the rooks' magic attack table alone 800 KB), shakmaty 0.79 MB (its attack
+tables), the application itself 0.11 MB. The emulated e-board's window, compiled with the UI, is
+left out by the linker. Static RAM is 42.2 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before
+the USB host, 0.2 KB more with the sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the
+network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB more with Improv Serial, 0.5 KB more
+with Bluetooth LE, NimBLE's code being in flash): the `bss` that `riscv32-esp-elf-size` prints is
 mostly `.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what
 would make the glyphs smaller.
 
@@ -274,6 +282,17 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   side, with `esp-idf-svc`'s Wi-Fi driver, network interfaces, HTTP client and SNTP; the
   approach (`esp-idf-svc`'s Wi-Fi on top of `esp_wifi_remote`) is the one of
   github.com/lilidm-lab/ESP32-P4-JC4880P443C, from which no code is taken (it has no licence).
+- **Bluetooth LE**: ESP-IDF's own NimBLE (its `bt` component, Apache Mynewt NimBLE as Espressif
+  maintains it, Apache-2.0; built from ESP-IDF v6.1, the host alone,
+  `CONFIG_BT_CONTROLLER_DISABLED`) over ESP-Hosted's HCI transport
+  (`CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, its VHCI driver). `femtochess_ble/shim.c` is our thin C
+  interface to them: the module's controller started and NimBLE set up in the order of
+  ESP-Hosted's example for this case (`examples/host_nimble_bleprph_host_only_vhci`, Apache-2.0),
+  the Pegasus's GATT service and its advertising, and a Chessnut board as a central, found,
+  connected and subscribed to as PicoChess's Bluetooth transport does it
+  (`eboard/ble_transport.py`, GPL-3.0). `femtochess_ble/bindgen/esp_bt.h` is an empty header for
+  esp-idf-sys's bindings (see "Bluetooth LE" below). `src/ble.rs` is its Rust side. No Rust crate
+  for it: `esp32-nimble` does not fit a host-only stack (below).
 
 esp-idf-sys builds the C components again only when its build script runs again, which a change
 of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
@@ -314,6 +333,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 16 | (on demand, for its USB stick, mouse or camera) the USB host library on the high-speed controller (`peripheral_map = BIT0`, level 1 interrupt) and its task, then the class driver | the same library and task, then the CDC-ACM, CP210x, CH34x, FTDI and HID drivers, then the e-board's reader on its own thread (below) |
 | 17 | (after step 7, before the LCD) the audio tools' pins; `audio_system_init(bus, I2S_NUM_0, 16 kHz, 32 bits)`: the I2S channels (transmit and receive); `es8311_init(stereo, DAC)`: the transmit channel and the ES8311 through `esp_codec_dev`; `es7210_init(stereo, all microphones, TDM)`; volume 80, record gain 30; the amplifier on 500 ms later (`enable_pa_after_delay(500)`, a task); the microphones' gains | the same for the ES8311, at 24 kHz, the transmit channel alone, after the USB host; no ES7210; the amplifier switched by the sound's thread, before each sound and off after a silence (below) |
 | 18 | (before `app_main()`) ESP-Hosted's constructor: the SDMMC host on slot 1 and its tasks; (after L3B on, in a task) `esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high, 1200 ms; (when its Wi-Fi window opens, `wifi_module_init()`) `esp_netif_init()`, the default event loop, the station's interface, `esp_hosted_init()`, `esp_wifi_init()` with more buffers (48 dynamic receive and send, 16 static receive), station mode, its MAC read; (on demand) a scan of up to 32 access points, the country set to `CN` (channels 1–13) | the same constructor and reset (from step 3, on the `radio` thread); then the default event loop, `esp_hosted_connect_to_slave()` and both sides' versions, `esp_wifi_init()` with ESP-IDF's buffers and without the NVS, the station's and the access point's interfaces, station mode, its MAC, a scan (ESP-IDF's default country), mDNS, SNTP; waited for after step 17 (below) |
+| 19 | — (it does not use Bluetooth) | on the `radio` thread after Wi-Fi's start: the module's Bluetooth controller initialised and enabled (`esp_hosted_bt_controller_init()`, `_enable()`), NimBLE's port, the Pegasus's service, NimBLE's host task and its sync with the controller; waited for and logged after step 18, the advertising started then (below) |
 
 The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
 after its DAC is set up and leaves it on); the sound's thread switches it (below), and it is
@@ -615,10 +635,8 @@ and `components/femtochess_net/shim.c`.
   translation. Without Wi-Fi, a request to join fails at once ("unable to connect"). It takes
   3 KB of IRAM (the ring buffer's interrupt-safe functions, which the driver needs) and its
   thread's 8 KB of stack.
-- **Bluetooth LE** (#51) will go over the same link: ESP-Hosted's
-  `esp_hosted_bt_controller_init()` and `_enable()` on the module, NimBLE on the host (its
-  transport to the module, `CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, VHCI), and Wi-Fi's power saving
-  kept for the coexistence.
+- **Bluetooth LE** goes over the same link (below, "Bluetooth LE"); Wi-Fi's power saving is kept
+  for the coexistence.
 - **The module's firmware from the card** (`firmware/c6-hosted.bin`): not done. It would be
   ESP-Hosted's OTA over the same link, after step 18: the image's header and version read and
   compared with the module's, then `esp_hosted_slave_ota_begin()`, `esp_hosted_slave_ota_write()`
@@ -641,10 +659,98 @@ and `components/femtochess_net/shim.c`.
   16 KB can be cut to what they use, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`), and the first
   HTTPS request's line.
 
+### Bluetooth LE
+
+`src/ble.rs` and `components/femtochess_ble/shim.c`.
+
+- **The link**: Bluetooth LE goes over the C6 module's link (step 18). The host stack runs on the
+  P4: ESP-IDF's NimBLE, without a controller (the P4 has none: `CONFIG_BT_CONTROLLER_DISABLED`,
+  NimBLE's UART transport off); the controller is the module's. ESP-Hosted carries the HCI packets
+  between them over the same SDIO bus as Wi-Fi, each with its header (its "Hosted HCI", VHCI:
+  `CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, ESP-Hosted's `vhci_drv.c` being NimBLE's transport). Once
+  the link is up and Wi-Fi started, the `radio` thread asks the module to initialise and to enable
+  its controller (`esp_hosted_bt_controller_init()`, `esp_hosted_bt_controller_enable()`: since
+  ESP-Hosted 2.5.2 the module starts with it off), starts NimBLE's port, registers the Pegasus's
+  service, starts NimBLE's host task, and waits up to 5 s for NimBLE's sync with the controller (a
+  dozen HCI commands: its reset, its features, its buffers); then reads our address and the
+  controller's version (HCI's Read Local Version Information) for the log. The order is that of
+  ESP-Hosted's own example for a P4 with a C6, `host_nimble_bleprph_host_only_vhci`. Wi-Fi and
+  Bluetooth LE share the module's one radio: the module's firmware arbitrates (its coexistence); the
+  host keeps Wi-Fi's modem sleep (ESP-IDF's default), which the coexistence needs.
+- **The module's firmware**: whether M5Stack's has Bluetooth is not known. ESP-Hosted logs what
+  the module's firmware offers when it starts (`transport: Features supported are: * WLAN, - HCI
+  over SDIO, - BLE only` when it has Bluetooth over SDIO). Without Bluetooth, the request to
+  initialise the controller fails, step 19 says so and the boot goes on without it; the fix is the
+  module's firmware, ESP-Hosted's slave built for the C6 with its defaults (Bluetooth on, its HCI
+  over the transport, `CONFIG_BT_LE_HCI_INTERFACE_USE_RAM`), flashed as "The module's firmware
+  from the card" above would.
+- **esp-idf-sys's bindings**: they include the controller's header, `esp_bt.h`, whenever
+  `CONFIG_BT_ENABLED` is set, and ESP-IDF v6.1 has none for the ESP32-P4.
+  `components/femtochess_ble/bindgen/esp_bt.h` is an empty one in its stead, seen by the bindings'
+  compilation only; ESP-IDF's own sources include `esp_bt.h` only with a controller.
+- **Why not `esp32-nimble`** (crates.io, 0.14): its `BLEDevice::init()` calls the controller's own
+  functions (`esp_bt_controller_mem_release()`; `esp_ble_tx_power_set()` for its power levels),
+  declared in that `esp_bt.h`; it never starts the module's controller (ESP-Hosted's requests); it
+  waits for NimBLE's sync for ever, which would hang the boot with a module without Bluetooth; and
+  it initialises the NVS itself, erasing it on some errors, where the game in progress and the
+  secrets are. `esp-idf-svc`'s own NimBLE wrapper is left out of its builds for the ESP32-P4 (it
+  needs the chip's modem). The shim calls NimBLE's C API directly, its GATT table a C structure.
+- **The Pegasus emulation** (`Uart`, the platform's `BleUart`): the Nordic UART service
+  (`6e400001-…`, `femtochess_eboard_proto::pegasus`), a characteristic the phone writes (`…0002`,
+  with or without a response) and one we notify (`…0003`), advertised as `PCS-REVII-081500` (the
+  name DGTCentaurMods' emulator uses, with which DGT's app connected to the simulator on iOS),
+  connectable, every 100 to 150 ms: the flags and the service's UUID in the advertisement, the name
+  in the scan response (both do not fit in its 31 bytes; phones scan actively and see both); the
+  GAP device name is the same. A phone is connected, for the application, once it subscribed to the
+  notifications (as with the simulator's BlueZ peripheral); what it writes comes to `poll()`, and
+  `notify()` sends a message in notifications of the connection's MTU less 3 bytes (20 until the
+  phone exchanges a larger MTU; NimBLE offers 256), waiting up to half a second for a buffer when
+  NimBLE has none. The advertising stops while a phone is connected (one at a time) and starts
+  again at its disconnection, and after NimBLE resynchronises with the controller. No pairing is
+  needed: the characteristics ask for no encryption; a phone that asks to pair gets "Just Works"
+  without bonding (nothing kept).
+- **The e-boards over Bluetooth LE** (`Boards`, `BleLink`; #138): while no board is on the USB-A
+  port, the e-board's reader looks for one over Bluetooth, once Bluetooth LE is up: an active scan
+  of 3 s every 10 s (50 ms every 100 ms, the radio shared with Wi-Fi and the advertising), for an
+  advertised name holding `Chessnut` (PicoChess's rule; Chessnut's boards advertise "Chessnut Air"
+  and the like). The first found is connected (NimBLE gives up after 8 s), the MTU exchanged
+  (Chessnut asks for a large one: its position's message, 38 bytes, does not fit in 20), its
+  characteristics found among all its services, and the notifications of its position
+  (`1b7e8262-…`) and of its replies (`1b7e8273-…`: the battery, the model; PicoChess subscribes to
+  the position's only) turned on, each by writing its client configuration right after its value
+  (the value's handle + 1, as PicoChess does). The link is then a `BoardLink` of kind Chessnut,
+  read with the same protocol as over USB (`femtochess-eboard-proto`'s `chessnut`): its messages
+  written to `1b7e8272-…` with a response (as PicoChess writes them), a message longer than the MTU
+  as a long write; its notifications read as they come (the parser joins a message cut in two).
+  The board's first 64 notifications are logged in hexadecimal, as a USB board's first chunks. A
+  disconnection (the board switched off, out of range) is the link's loss: the reader looks for a
+  board again, the USB port first. A board connected to its own app does not advertise, and is not
+  found. The names and the UUIDs come from PicoChess (`eboard/chessnut/protocol.py`) and Chessnut's
+  description of its boards' Bluetooth interface (github.com/chessnutech/Chessnut_eBoards).
+- **Both roles at once**: NimBLE and the C6's controller are multi-role, so the Pegasus emulation
+  advertises and serves a phone while the board is connected as a central's: a phone app (DGT's,
+  through the emulation) can play on a Chessnut board. NimBLE keeps two connections
+  (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS`); the module's controller has its own limit (3 by ESP-IDF's
+  default for the C6).
+- **Other boards over Bluetooth** (not done): the Pegasus as a board would need a central to the
+  same Nordic UART service, the developer key sent first, the USB e-board's protocol in the
+  Pegasus's framing and its occupancy-only dump (a codec of the Pegasus's own, the occupancy-only
+  game of `crates/core`'s `sentio`, the promotion piece asked on the screen). Square Off would need
+  its service's UUIDs and its protocol (none in PicoChess), the occupancy-only game, and the
+  engine's moves sent for its arm to play. Millennium's ChessLink module over Bluetooth would need
+  only its UUIDs (PicoChess has a Bluetooth transport for it): its codec is the USB one.
+- **Memory**: static, 1.7 KB more of internal RAM and 0.5 KB of IRAM (NimBLE's code is in flash,
+  `CONFIG_BT_NIMBLE_LOW_SPEED_MODE`). At run time: NimBLE's pools and buffers in PSRAM
+  (`CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL`: its mbufs, 12 of 256 bytes and 24 of 320, its HCI
+  event and ACL buffers, its connections, some 30 KB), its host task's 6 KB of stack, its queues and
+  our interface's two message buffers (2 KB each) in internal RAM: some 12 KB. Step 19's line says
+  how much each heap gave up meanwhile (roughly: other threads allocate too), and the `bluetooth:`
+  report after it the stacks (`nimble_host` among the tasks).
+
 ### Bring-up checklist
 
 Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
-logs `bring-up n/18 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
+logs `bring-up n/19 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
 between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
 each pin set and read back).
 
@@ -902,6 +1008,80 @@ each pin set and read back).
       networks list comes from a scan. Not offered by the installer: the console's driver
       (`improv: no USB-Serial-JTAG driver`), the debug USB-C socket (USB-Serial-JTAG is on it with
       `USB_PHY_SEL` = 1).
+19. **Bluetooth LE (NimBLE over ESP-Hosted's HCI)**: logged after step 18 (the module's start told
+    its features before, among ESP-Hosted's lines: `transport: Features supported are: * WLAN, -
+    HCI over SDIO, - BLE only`; and `vhci_drv: Host BT Support: Enabled`): "the module's controller
+    started, NimBLE in sync 0.2 s after; our address xx:xx:xx:xx:xx:xx (public); the controller:
+    Bluetooth 5.x (HCI n, revision 0x…; LMP n, subversion 0x…), Espressif; MTU 256 preferred;
+    advertising as "PCS-REVII-081500" (the Pegasus emulation, the Nordic UART service); Bluetooth
+    boards: Chessnut board, looked for 3 s every 10 s while no board is connected; about N KB of
+    internal RAM and N KB of PSRAM taken; N s in all"; then the `bluetooth:` heap and stacks
+    (`nimble_host` among the tasks) and `capabilities: … ble: true`. What to suspect:
+    - `skipped (no link to the C6 module (step 18))`, or `(the C6 module not up in time (step
+      18))`: step 18's link.
+    - `FAILED: the module's controller did not start (ESP-Hosted's request to initialise it: …)`:
+      the module's firmware has no Bluetooth (its features line has no "HCI over SDIO"), or its
+      ESP-Hosted is older than 2.5.2 and does not know the request (`rpc_core: Response not
+      received`, the versions of step 18). The fix is the module's firmware (above, "Bluetooth
+      LE").
+    - `FAILED: … NimBLE not in sync with it 5 s after its start (N resets, the controller not
+      answering)`, with `femtochess_ble: NimBLE reset (reason 19: the controller did not answer)`:
+      HCI does not cross the link: the module's firmware with Bluetooth, but its HCI elsewhere (on
+      UART pins, `CONFIG_BT_LE_HCI_INTERFACE_USE_UART`), or ESP-Hosted's HCI transport (its
+      `vhci_drv` lines). NimBLE keeps trying; if it gets there later (`femtochess_ble: in sync
+      with the controller again`), Bluetooth comes at the next start.
+    - `FAILED: no memory for NimBLE's buffers` or `NimBLE's port`: internal RAM or PSRAM (the
+      `network:` report before it).
+    - `advertising FAILED (…, NimBLE error n)`: NimBLE's error codes (`host/ble_hs.h`); no Pegasus
+      emulation, the boards still work.
+
+    Then a phone app on the Pegasus emulation. DGT's app on iOS (it worked with the simulator on
+    2026-12-12, with this name and the same emulation): with an e-board on the USB-A port, the app
+    lists `PCS-REVII-081500` among the boards; choosing it logs `femtochess_ble: a phone connected:
+    xx:… (random), interval … ms`, `the phone's MTU: …` (iOS asks for 185 or more), `the phone
+    subscribed to the notifications`, then the application's `phone app connected` and `phone app
+    unlocked the board` (the developer key); the app shows the board's pieces, a move on the board
+    goes to the app, and the app's moves appear on the screen (the arrow) and in the voice. Leaving
+    the app: `the phone disconnected (reason 0x213)`, `phone app disconnected`, and the board
+    advertises again. The other apps (CLAUDE.md §12, point 9; not tried yet): Chess.com on Android,
+    White Pawn, Chess for Android; for each, whether it lists the board, connects, unlocks it and
+    gets its pieces (the same lines). What to suspect:
+    - Not listed: the advertising (step 19's line); an app that scans passively sees the
+      advertisement only (the service's UUID without the name, which is in the scan response); a
+      phone's cache of an earlier name for the address (iOS: forget the device, or turn Bluetooth
+      off and on).
+    - Listed, but the connection drops at once or after a while: the disconnection's reason
+      (0x208: the link's supervision timed out, the radio; 0x213: the phone left; 0x23e: the
+      connection did not establish); the coexistence with Wi-Fi (try with the Wi-Fi idle, no
+      online game); the module's antenna.
+    - Connected, but no `subscribed`: the app looks for other characteristics, or a cached GATT
+      table (forget the device).
+    - Messages cut or missing: the MTU's line; `bluetooth: N bytes to the phone not sent (NimBLE
+      error 6)`: NimBLE's buffers (more mbufs, `CONFIG_BT_NIMBLE_MSYS_*`); `bluetooth: N bytes
+      received found no room`: the application read too slowly.
+    - The app asks to pair, and fails: pairing is "Just Works" without bonding; an app that needs a
+      bond is not supported yet.
+
+    A Chessnut board over Bluetooth (no board on the USB-A port; the Chessnut switched on, not
+    connected to its own app): within 10 s, `e-board: "Chessnut Air" found over Bluetooth at …,
+    −NN dBm; connecting`, `femtochess_ble: the board connected: …`, `e-board: "Chessnut Air"
+    connected over Bluetooth: MTU N, its notifications on`, then `e-board: Chessnut board
+    (Bluetooth) sent 38 bytes: 01 24 …`, the reader's `board: connected, "Chessnut board"`, `board:
+    Chessnut board: not a Move (one light per field)` and the pieces; the engine's move lights its
+    two fields. Switched off: `femtochess_ble: the board disconnected (reason 0x208)`, `e-board:
+    "Chessnut Air" disconnected over Bluetooth`, `board lost`, and the search again. What to
+    suspect:
+    - Never found: its advertised name (it must hold `Chessnut`), the board connected to its own
+      app, the scan's share of the radio.
+    - `… not found among its characteristics`: another model with other UUIDs.
+    - `its position's notifications not turned on`: its client configuration elsewhere than right
+      after the value (then to be found by its descriptors).
+    - Positions in two parts, or none: the MTU (its line), the parser's (`sent` lines in two).
+    - `refused a command over Bluetooth`: a request this model does not know (the Move's to an
+      Air): harmless.
+    - With a phone on the Pegasus emulation at the same time: both connections in the log; if the
+      second fails (`the connection did not come up`, status 0x…), the module's controller limits
+      its roles: one at a time is then the rule.
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
@@ -966,6 +1146,18 @@ as the factory firmware's `esp_hosted_manual_reset()` does (`m5_corep4_component
 `start_esp_hosted_reset_task()` of `main/tools.cpp`; MIT, above). The use of `esp-idf-svc`'s Wi-Fi
 over `esp_wifi_remote` follows github.com/lilidm-lab/ESP32-P4-JC4880P443C, from which no code is
 taken.
+
+Bluetooth LE's host is ESP-IDF's NimBLE, built with ESP-IDF (not in this repository): Apache Mynewt
+NimBLE, Copyright 2015–2022 The Apache Software Foundation, modifications Copyright 2017–2022
+Espressif Systems (Shanghai) CO LTD, under the Apache License 2.0 (with parts under the 3-clause
+BSD licence: tinycrypt, FreeBSD's `queue.h` and the mbufs' origin; its `NOTICE` and `LICENSE`).
+ESP-Hosted's HCI transport is part of `esp_hosted` (above). `components/femtochess_ble/shim.c`,
+ours, starts the module's controller and NimBLE in the order of ESP-Hosted's example
+`host_nimble_bleprph_host_only_vhci` (Apache-2.0), and finds, connects and subscribes to a Chessnut
+board as PicoChess's Bluetooth transport does (`eboard/ble_transport.py`, GPL-3.0, itself from
+python-mchess); the Chessnut boards' Bluetooth names and UUIDs (`crates/eboard-proto`'s `chessnut`)
+come from PicoChess (`eboard/chessnut/protocol.py`) and Chessnut's description of its boards'
+Bluetooth interface (github.com/chessnutech/Chessnut_eBoards).
 
 The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come from PicoChess
 (github.com/JohanSjoblom/picochess, GPL-3.0: `dgt/board.py`, `eboard/certabo/usb_transport.py`,

@@ -31,6 +31,8 @@ getrandom = "0.4"
 # and the vintage machines' registry.
 femtochess-app = { path = "../../crates/app", default-features = false }
 femtochess-core = { path = "../../crates/core" }
+# The Pegasus emulation's and the Chessnut boards' Bluetooth names and UUIDs (src/ble.rs).
+femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-nn = { path = "../../crates/nn" }
 femtochess-platform = { path = "../../crates/platform" }
 # The screen (Slint's software renderer, GPL-3.0-only for this use). The screen is drawn from one
@@ -75,6 +77,8 @@ opt-level = "z"
 # components/femtochess_usb/idf_component.yml), with our C interface to it (src/usb.rs).
 # Espressif's esp_codec_dev for the sound (Apache-2.0, from Espressif's registry:
 # components/femtochess_audio/idf_component.yml), with our C interface to it (src/audio.rs).
+# ESP-IDF's NimBLE (its `bt` component, host only, Apache-2.0) over ESP-Hosted's HCI transport,
+# with our C interface to it (src/ble.rs).
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
@@ -85,4 +89,5 @@ extra_components = [
   { component_dirs = ["components/m5stack_display"] },
   { component_dirs = ["components/femtochess_usb"] },
   { component_dirs = ["components/femtochess_audio"] },
+  { component_dirs = ["components/femtochess_ble"] },
 ]

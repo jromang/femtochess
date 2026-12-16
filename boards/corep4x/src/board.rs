@@ -5,10 +5,13 @@
 //! checklist (`README.md`). A step that fails logs its error and the steps that need it are
 //! skipped; the boot goes on, and the application does without what is missing.
 //!
+//! Then the LCD and the touch panel (steps 13 and 14, `lcd.rs` and `touch.rs`, as the factory
+//! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its
+//! first frame is shown (step 15, `display.rs`).
+//!
 //! Left to other drivers: the audio codec (the amplifier is kept off, as the factory firmware
-//! does until its DAC is set up, #49), the LCD's and touch panel's own set-up and the backlight
-//! (#46; their power and reset lines are done here), the C6 module's reset (ESP-Hosted's, #50),
-//! Ethernet, the IMU, the power button's interrupt task.
+//! does until its DAC is set up, #49), the C6 module's reset (ESP-Hosted's, #50), Ethernet, the
+//! IMU, the power button's interrupt task.
 
 use std::time::Duration;
 
@@ -17,7 +20,9 @@ use log::{info, warn};
 use crate::chips::{ChipError, Expander, Pmic, ioe1, pm1};
 use crate::clock::{Clock, Reading};
 use crate::i2c::Bus;
+use crate::lcd::Lcd;
 use crate::sdcard::{self, Card};
+use crate::touch::Touch;
 
 /// The expander's pins (IO1–IO14 as 0–13, the factory firmware's `M5IOE1_PIN_n` being n − 1).
 mod pin {
@@ -60,8 +65,11 @@ mod pmic_pin {
 const BACKLIGHT_PWM: u8 = 0;
 const BACKLIGHT_HZ: u16 = 50_000;
 
-/// The steps of the bring-up, for the log.
-const STEPS: u8 = 12;
+/// The steps of the bring-up, for the log (the last, the backlight, is the screen's).
+const STEPS: u8 = 15;
+
+/// The touch panel's I2C address (`ESP_LCD_TOUCH_IO_I2C_CST3XX_ADDRESS`).
+const TOUCH_ADDRESS: u8 = 0x58;
 
 /// What the bring-up found.
 #[derive(Debug, Default)]
@@ -70,23 +78,25 @@ pub struct Board {
     expander: Option<Expander>,
     card: Option<Card>,
     clock: Option<Clock>,
+    lcd: Option<Lcd>,
+    touch: Option<Touch>,
 }
 
 /// A setting of a sequence: its name, and what does it.
 type Step<'a> = (&'static str, &'a dyn Fn() -> Result<(), ChipError>);
 
 /// Logs step `n`.
-fn step(n: u8, what: &str, found: impl std::fmt::Display) {
+pub fn step(n: u8, what: &str, found: impl std::fmt::Display) {
     info!("bring-up {n}/{STEPS} {what}: {found}");
 }
 
 /// Logs step `n`'s failure.
-fn failed(n: u8, what: &str, error: impl std::fmt::Display) {
+pub fn failed(n: u8, what: &str, error: impl std::fmt::Display) {
     warn!("bring-up {n}/{STEPS} {what}: FAILED: {error}");
 }
 
 /// Logs step `n`, skipped.
-fn skipped(n: u8, what: &str, why: &str) {
+pub fn skipped(n: u8, what: &str, why: &str) {
     warn!("bring-up {n}/{STEPS} {what}: skipped ({why})");
 }
 
@@ -387,7 +397,7 @@ pub fn bring_up() -> Board {
 
     // 9. The LCD's and touch panel's power and resets (`app_main()` before their set-up): the
     // LCD's power on; its reset low 100 ms, then 120 ms for it to start; the touch panel's reset
-    // low 100 ms. The backlight stays off until the LCD's driver (#46).
+    // low 100 ms. The backlight stays off until the first frame is shown (step 15).
     if let Some(expander) = &board.expander {
         let done = set_output(expander, pin::LCD_POWER, true)
             .and_then(|()| {
@@ -410,7 +420,7 @@ pub fn bring_up() -> Board {
             Ok(()) => step(
                 9,
                 "LCD and touch panel",
-                "powered, reset pulses done; backlight off until the LCD's driver (#46)",
+                "powered, reset pulses done; backlight off until the first frame (step 15)",
             ),
             Err(e) => failed(9, "LCD and touch panel", e),
         }
@@ -420,9 +430,13 @@ pub fn bring_up() -> Board {
 
     // 10. The bus scanned once more, everything powered (not in the factory firmware's boot):
     // the codec, the ADC, the touch panel and the IMU should answer now.
+    let mut answering = None;
     if let Some(bus) = bus {
         match bus.scan() {
-            Ok(found) => step(10, "I2C bus, rails up", addresses(&found)),
+            Ok(found) => {
+                step(10, "I2C bus, rails up", addresses(&found));
+                answering = Some(found);
+            }
             Err(e) => failed(10, "I2C bus, rails up", e),
         }
     } else {
@@ -480,6 +494,56 @@ pub fn bring_up() -> Board {
     } else {
         skipped(12, "clock RX8130CE", "no bus");
     }
+
+    // 13. The LCD (`app_main()`: `lcd_init()`, after its power and reset of step 9): the DSI
+    // PHY's LDO, the bus, the panel and its two frame buffers, the ST7102's initialisation. The
+    // first frame buffer is sent to the panel from then on, black; the backlight is still off.
+    const LCD: &str = "LCD ST7102 (MIPI-DSI)";
+    if board.expander.is_some() {
+        match Lcd::start() {
+            Ok(lcd) => {
+                step(13, LCD, lcd.describe());
+                board.lcd = Some(lcd);
+            }
+            Err(e) => failed(13, LCD, e),
+        }
+    } else {
+        skipped(13, LCD, "no expander: the LCD has neither power nor reset");
+    }
+
+    // 14. The touch panel (`app_main()`: `touch_init()`, after the LCD's): its device on the
+    // shared bus at 0x58, its driver, its interrupt on GPIO 1.
+    const TOUCH: &str = "touch panel CST3530";
+    if let Some(bus) = bus {
+        match Touch::start(bus) {
+            Ok(touch) => {
+                step(
+                    14,
+                    TOUCH,
+                    format!(
+                        "at 0x{TOUCH_ADDRESS:02X}, its interrupt line (GPIO 1) {}",
+                        if touch.interrupt_level() {
+                            "high (idle)"
+                        } else {
+                            "LOW (a report waiting, or held low)"
+                        }
+                    ),
+                );
+                board.touch = Some(touch);
+            }
+            Err(e) => {
+                let scanned = match &answering {
+                    Some(found) if !found.contains(&TOUCH_ADDRESS) => {
+                        format!("; 0x{TOUCH_ADDRESS:02X} did not answer step 10's scan")
+                    }
+                    _ => String::new(),
+                };
+                failed(14, TOUCH, format!("{e}{scanned}"));
+            }
+        }
+    } else {
+        skipped(14, TOUCH, "no bus");
+    }
     board
 }
 
@@ -487,6 +551,16 @@ impl Board {
     /// The card is mounted.
     pub fn card(&self) -> bool {
         self.card.is_some()
+    }
+
+    /// The LCD, for the screen, when it started (step 13).
+    pub fn take_lcd(&mut self) -> Option<Lcd> {
+        self.lcd.take()
+    }
+
+    /// The touch panel, for the application's loop, when it started (step 14).
+    pub fn take_touch(&mut self) -> Option<Touch> {
+        self.touch.take()
     }
 
     /// Cuts the power through the power management chip; false without it.
@@ -505,7 +579,6 @@ impl Board {
 
     /// The backlight in percent, as the factory firmware's `set_lcd_brightness()`: the PWM at
     /// 50 kHz, channel 0's duty (off at 0 %), its pin push-pull.
-    #[allow(dead_code, reason = "for the LCD's driver, after its set-up (#46)")]
     pub fn set_backlight(&self, percent: u8) -> Result<(), ChipError> {
         let expander = self.expander.as_ref().ok_or(NO_EXPANDER)?;
         let percent = percent.min(100);
@@ -522,8 +595,8 @@ impl Board {
         set_output(expander, pin::AMPLIFIER, on)
     }
 
-    /// The I2C bus's handle, for the C drivers to come (touch #46, codec #49).
-    #[allow(dead_code, reason = "for the touch panel (#46) and the codec (#49)")]
+    /// The I2C bus's handle, for the C drivers to come (the codec, #49).
+    #[allow(dead_code, reason = "for the codec (#49)")]
     pub fn i2c(&self) -> Option<&'static Bus> {
         Bus::get().ok()
     }

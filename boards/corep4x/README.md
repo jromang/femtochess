@@ -18,11 +18,23 @@ example `USB_PHY_SEL`, step 16).
 one of ESP-IDF's eFuse-writing functions, or if `sdkconfig.defaults` turns on Secure Boot, flash
 encryption or NVS encryption.
 
-**M5Stack's factory firmware writes one by itself.** The CoreP4X ships with it, and when it
-starts, a dialog "USB PHY eFuse configuration" says that `USB_PHY_SEL = 1 will be programmed in 3
-seconds`. If nobody answers, it burns the eFuse when the countdown ends. **Press "No" at once.**
-The dialog may come back at each start of the factory firmware until FemtoChess is flashed. Never
-press "Yes".
+**`USB_PHY_SEL` is M5Stack's own setting, and FemtoChess expects it set.** M5Stack's
+documentation says the CoreP4X ships with `USB_PHY_SEL = 1`
+([CoreP4X](https://docs.m5stack.com/en/core/CoreP4X)), once and for all. With it set:
+
+| GPIO | USB-C socket | Use |
+|---|---|---|
+| 26/27 | debug | USB-Serial-JTAG: the console, and flashing over USB |
+| 24/25 | host | the full-speed host |
+
+The factory firmware checks the bit at start. If a board still has 0, it shows a dialog "USB PHY
+eFuse configuration" and programs the bit after a 3 s countdown or on "Yes"; with the bit already
+1 it shows nothing. **Accepting it, or letting the countdown end, is fine:** it puts the board in
+the configuration M5Stack documents. A board left at 0 would have its console and USB flashing on
+the host socket's pins instead of the debug socket.
+
+FemtoChess itself still never writes it. It logs the bit at step 16, and its documentation
+assumes 1.
 
 ## Building
 
@@ -390,12 +402,12 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   host library reports no over-current to its users (its root port's over-current shows as a
   disconnection), so a board the port cannot power shows as one that drops and comes back, or
   never enumerates (CLAUDE.md §12, point 4: measure with a USB tester).
-- **The eFuse `USB_PHY_SEL`**: the factory firmware offers to burn it at its start (a dialog
-  that does so by itself after 3 s, `ui_usb_phy_guard.cpp`: press "No", see "eFuses: never
-  written" above). It would swap the full-speed PHYs of USB-Serial-JTAG and of the full-speed
-  controller between GPIO 24/25 and 26/27. FemtoChess only reads it, for the log (step 16), and
-  never writes an eFuse. The USB-A port, on the high-speed controller's own PHY, does not depend
-  on it; which socket the debug console is on does.
+- **The eFuse `USB_PHY_SEL`**: 1 as M5Stack ships the board (see "eFuses: never written" above).
+  With 1, USB-Serial-JTAG (the console, flashing over USB) is on GPIO 26/27, the debug USB-C, and
+  the full-speed controller is on GPIO 24/25, the USB-C host. On a board still at 0, the factory
+  firmware programs it after a dialog (`ui_usb_phy_guard.cpp`), which may be accepted. FemtoChess
+  only reads it, for the log (step 16), and never writes an eFuse. The USB-A port, on the
+  high-speed controller's own PHY, does not depend on it.
 
 ### Bring-up checklist
 

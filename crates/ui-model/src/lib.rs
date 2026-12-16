@@ -2935,9 +2935,10 @@ mod tests {
         let View::Game(g) = view(&s, &ui, "Maia", t(10)) else {
             panic!("game view")
         };
+        // Ready: no clock runs before the first move.
         assert_eq!(
             (g.you.detail.as_str(), g.you.clock.as_str(), g.you.running),
-            ("to move", "15:00", true)
+            ("to move", "15:00", false)
         );
 
         let mut board = Board::new();

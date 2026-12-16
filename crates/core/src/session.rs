@@ -1176,6 +1176,11 @@ impl Session {
         let mover = !self.game.current().turn();
         if self.clock.running() == Some(mover) {
             self.clock.complete_move(now);
+        } else if !self.remote && self.game.ply_count() == 1 && self.timed_play() {
+            // The game's first move, made before any clock ran: it counts on the mover's clock
+            // (its increment, a tournament's moves), without time spent.
+            self.clock.start(mover, now);
+            self.clock.complete_move(now);
         }
         if let Some(end) = self.game.end() {
             self.clock.stop(now);
@@ -1335,9 +1340,13 @@ impl Session {
         }
     }
 
-    /// Starts `color`'s clock; while the board is lost (not online), once it is back.
+    /// Starts `color`'s clock once a move is played: a game made ready (the pieces set up, a new
+    /// game) waits for its first move, whoever plays it; online, the server's clocks run as it
+    /// says. While the board is lost (not online), once it is back.
     fn start_clock(&mut self, color: Color, now: Duration) {
-        if self.lost && !self.remote {
+        if !self.remote && self.game.ply_count() == 0 {
+            self.clock.stop(now);
+        } else if self.lost && !self.remote {
             self.clock.stop(now);
             self.paused = Some(color);
         } else {
@@ -1523,13 +1532,13 @@ mod tests {
         assert_eq!(s.analysis_id(), 0);
     }
 
-    /// Observing, the clocks run.
+    /// Observing, the clocks run, from the first move.
     #[test]
     fn observing_keeps_the_clocks() {
         let mut s = Session::new(Settings::default());
         s.on_board(&codes(&Board::new()), T(0));
         s.set_mode(Mode::Observe, T(100));
-        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(s.clock().running(), None, "not before the first move");
         s.on_board(&codes(&board_after(&s, "d2d4")), T(1000));
         assert_eq!(s.clock().running(), Some(Color::Black));
     }
@@ -1753,7 +1762,9 @@ mod tests {
     fn a_wrong_board_is_reported_after_the_delay_and_stops_the_clock() {
         let mut s = Session::new(Settings::default());
         s.on_board(&codes(&Board::new()), T(0));
-        let mut wrong = Board::new();
+        exchange(&mut s, "e2e4", "e7e5", 0);
+        let right = s.expected_board();
+        let mut wrong = right.clone();
         let knight = wrong.remove_piece_at(Square::G1).expect("knight");
         wrong.set_piece_at(Square::D5, knight);
         s.on_board(&codes(&wrong), T(1000));
@@ -1763,7 +1774,7 @@ mod tests {
         assert_eq!(s.corrections().map(<[Correction]>::len), Some(2));
         assert_eq!(s.clock().running(), None);
 
-        s.on_board(&codes(&Board::new()), T(4000));
+        s.on_board(&codes(&right), T(4000));
         assert!(s.corrections().is_none());
         assert_eq!(s.clock().running(), Some(Color::White));
         assert_eq!(s.note(T(4001)), Some(Note::BoardFixed));
@@ -1775,7 +1786,9 @@ mod tests {
     fn a_lost_board_stops_the_clock_until_it_is_back() {
         let mut s = Session::new(Settings::default());
         s.on_board(&codes(&Board::new()), T(0));
-        let effects = s.on_board_lost(T(5_000));
+        // 1. e4 e5, White's clock running from the reply on the board.
+        exchange(&mut s, "e2e4", "e7e5", 0);
+        let effects = s.on_board_lost(T(5_002));
         assert!(announced(&effects).iter().any(|a| a == "BoardLost"));
         assert!(s.board_lost());
         assert_eq!(s.clock().running(), None);
@@ -1785,19 +1798,20 @@ mod tests {
         );
         assert!(s.corrections().is_none());
 
-        let effects = s.on_board(&codes(&Board::new()), T(2_000_000));
+        let effects = s.on_board(&codes(&s.expected_board()), T(2_000_000));
         assert!(announced(&effects).iter().any(|a| a == "BoardBack"));
         assert!(!s.board_lost());
         assert_eq!(s.clock().running(), Some(Color::White));
         assert_eq!(
             s.clock().remaining(Color::White, T(2_000_000)),
-            Duration::from_secs(15 * 60 - 5)
+            Duration::from_secs(15 * 60 + 10 - 5)
         );
         assert_eq!(s.note(T(2_000_001)), Some(Note::BoardBack));
     }
 
     /// A move made while the board was lost is played when it is back: the player's clock
-    /// completes it (the increment) and the engine's turn begins.
+    /// completes it (the increment; the game's first move takes no time) and the engine's turn
+    /// begins.
     #[test]
     fn a_move_made_while_the_board_was_lost_is_played() {
         let mut s = Session::new(Settings::default());
@@ -1809,7 +1823,7 @@ mod tests {
         assert_eq!(s.clock().running(), Some(Color::Black));
         assert_eq!(
             s.clock().remaining(Color::White, T(60_000)),
-            Duration::from_secs(15 * 60 - 1 + 10)
+            Duration::from_secs(15 * 60 + 10)
         );
     }
 
@@ -1819,8 +1833,10 @@ mod tests {
     fn a_wrong_board_after_the_loss_shows_the_corrections_at_once() {
         let mut s = Session::new(Settings::default());
         s.on_board(&codes(&Board::new()), T(0));
-        s.on_board_lost(T(1_000));
-        let mut wrong = Board::new();
+        exchange(&mut s, "e2e4", "e7e5", 0);
+        s.on_board_lost(T(1_002));
+        let right = s.expected_board();
+        let mut wrong = right.clone();
         let knight = wrong.remove_piece_at(Square::G1).expect("knight");
         wrong.set_piece_at(Square::D5, knight);
         let effects = s.on_board(&codes(&wrong), T(30_000));
@@ -1828,12 +1844,12 @@ mod tests {
         assert_eq!(s.corrections().map(<[Correction]>::len), Some(2));
         assert_eq!(s.clock().running(), None);
 
-        s.on_board(&codes(&Board::new()), T(40_000));
+        s.on_board(&codes(&right), T(40_000));
         assert!(s.corrections().is_none());
         assert_eq!(s.clock().running(), Some(Color::White));
         assert_eq!(
             s.clock().remaining(Color::White, T(40_000)),
-            Duration::from_secs(15 * 60 - 1)
+            Duration::from_secs(15 * 60 + 10 - 1)
         );
         assert_eq!(s.note(T(40_001)), Some(Note::BoardFixed));
     }
@@ -1861,8 +1877,8 @@ mod tests {
         assert_eq!(s.clock().running(), Some(Color::White));
     }
 
-    /// A new game started while the board is lost: its clock waits until the board, back,
-    /// shows the starting position.
+    /// A new game started while the board is lost: the board, back, must show the starting
+    /// position; the game is then ready, its clocks waiting for its first move.
     #[test]
     fn a_new_game_while_the_board_is_lost_waits_for_the_board() {
         let mut s = Session::new(Settings::default());
@@ -1878,11 +1894,13 @@ mod tests {
         assert_eq!(s.clock().running(), None);
         s.on_board(&codes(&Board::new()), T(20_000));
         assert!(s.corrections().is_none());
-        assert_eq!(s.clock().running(), Some(Color::White));
+        assert_eq!(s.clock().running(), None);
         assert_eq!(
             s.clock().remaining(Color::White, T(20_000)),
             Duration::from_secs(15 * 60)
         );
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(30_000));
+        assert_eq!(s.clock().running(), Some(Color::Black));
     }
 
     /// What each call says to keep across a power cut.
@@ -1913,7 +1931,8 @@ mod tests {
             panic!("the engine's move kept: {effects:?}")
         };
         assert_eq!(kept.engine_move, Some(e5));
-        assert_eq!(kept.time.white, Duration::from_secs(15 * 60 - 1 + 10));
+        // The first move took no time.
+        assert_eq!(kept.time.white, Duration::from_secs(15 * 60 + 10));
         let effects = s.on_board(&codes(&s.expected_board()), T(3_000));
         assert_eq!(persisted(&effects), [Some(2)]);
         assert!(persisted(&s.on_tick(T(3_500))).is_empty(), "nothing new");
@@ -1956,9 +1975,10 @@ mod tests {
         assert_eq!(s.game().ply_count(), 2);
         assert_eq!(s.phase(), Phase::HumanToMove);
         assert_eq!(s.clock().running(), Some(Color::White));
+        // White's first move took no time.
         assert_eq!(
             s.clock().remaining(Color::White, T(100)),
-            Duration::from_secs(15 * 60 - 1 + 10)
+            Duration::from_secs(15 * 60 + 10)
         );
         assert_eq!(
             s.clock().remaining(Color::Black, T(100)),
@@ -2110,6 +2130,7 @@ mod tests {
         assert_eq!(s.phase(), Phase::HumanToMove);
     }
 
+    /// The engine thinking too long: its flag ends the game.
     #[test]
     fn the_flag_ends_the_game() {
         let settings = Settings {
@@ -2118,14 +2139,74 @@ mod tests {
         };
         let mut s = Session::new(settings);
         s.on_board(&codes(&Board::new()), T(0));
-        let effects = s.on_tick(T(61_000));
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(1_000));
+        let effects = s.on_tick(T(62_000));
         assert_eq!(
             s.phase(),
             Phase::Over(GameEnd::Timeout {
-                loser: Color::White
+                loser: Color::Black
             })
         );
         assert_eq!(finished(&effects).len(), 1);
+    }
+
+    /// A game made ready runs no clock: left 20 minutes, no time is used and no flag falls,
+    /// nothing is to be saved. The first move starts the other side's clock, its own credited
+    /// with the increment.
+    #[test]
+    fn a_game_ready_waits_for_its_first_move() {
+        let minute = |m: u64| T(m * 60_000);
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.clock().running(), None);
+        assert!(work(s.on_tick(minute(20))).is_empty(), "no flag");
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        for color in [Color::White, Color::Black] {
+            assert_eq!(
+                s.clock().remaining(color, minute(20)),
+                Duration::from_secs(15 * 60)
+            );
+        }
+        assert!(s.game_in_progress().is_none(), "nothing to save");
+        assert!(s.interrupted().is_none(), "nothing to keep");
+
+        s.on_board(&codes(&board_after(&s, "e2e4")), minute(20));
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        assert_eq!(
+            s.clock().remaining(Color::White, minute(21)),
+            Duration::from_secs(15 * 60 + 10)
+        );
+        assert_eq!(
+            s.clock().remaining(Color::Black, minute(21)),
+            Duration::from_secs(14 * 60)
+        );
+    }
+
+    /// The engine playing White: its first move is made without its clock running; the
+    /// player's runs once that move stands on the board.
+    #[test]
+    fn the_engine_playing_white_moves_first_on_no_clock() {
+        let mut s = Session::new(Settings::default());
+        let reversed = |b: &Board| codes_from_board(b, Orientation::BlackBottom);
+        let id = search_id(&s.on_board(&reversed(&Board::new()), T(0)));
+        assert_eq!(s.human(), Color::Black);
+        assert_eq!(s.clock().running(), None);
+        let e4 = mv(s.game().current(), "e2e4");
+        s.on_engine_move(id, e4, T(30_000));
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(e4));
+        assert_eq!(s.clock().running(), None);
+        s.on_board(&reversed(&s.expected_board()), T(40_000));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        assert_eq!(
+            s.clock().remaining(Color::White, T(50_000)),
+            Duration::from_secs(15 * 60 + 10)
+        );
+        assert_eq!(
+            s.clock().remaining(Color::Black, T(50_000)),
+            Duration::from_secs(15 * 60 - 10)
+        );
     }
 
     fn finished(effects: &[Effect]) -> Vec<&FinishedGame> {

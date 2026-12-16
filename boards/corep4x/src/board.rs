@@ -9,10 +9,12 @@
 //! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its
 //! first frame is shown (step 15, `display.rs`); then the USB host for the e-board (step 16,
 //! `usb.rs`); then the sound (step 17, `audio.rs`: the codec, its I2S; the amplifier, kept off
-//! here, is switched by the sound's thread).
+//! here, is switched by the sound's thread); then the C6 module and Wi-Fi (step 18, `net.rs`),
+//! brought up on a thread of their own from step 3 on, as the factory firmware resets the module
+//! in a task of its own once the L3B rail is on.
 //!
-//! Left to other drivers: the C6 module's reset (ESP-Hosted's, #50), Ethernet, the IMU, the
-//! microphones' ADC (#104), the power button's interrupt task.
+//! Left to other drivers: Ethernet, the IMU, the microphones' ADC (#104), the power button's
+//! interrupt task.
 
 use std::time::Duration;
 
@@ -67,8 +69,8 @@ const BACKLIGHT_PWM: u8 = 0;
 const BACKLIGHT_HZ: u16 = 50_000;
 
 /// The steps of the bring-up, for the log (the backlight's is the screen's, the USB host's
-/// `usb.rs`'s, the sound's `audio.rs`'s).
-const STEPS: u8 = 17;
+/// `usb.rs`'s, the sound's `audio.rs`'s, the C6 module's `net.rs`'s).
+const STEPS: u8 = 18;
 
 /// The touch panel's I2C address (`ESP_LCD_TOUCH_IO_I2C_CST3XX_ADDRESS`).
 const TOUCH_ADDRESS: u8 = 0x58;
@@ -141,8 +143,9 @@ fn pulse(expander: &Expander, pin: u8, low: Duration, after: Duration) -> Result
     Ok(())
 }
 
-/// Runs the bring-up, logging each step.
-pub fn bring_up() -> Board {
+/// Runs the bring-up, logging each step; `rails_up` is called once the L3B rail is on (step 3),
+/// for what starts in the background from there (the C6 module, step 18).
+pub fn bring_up(rails_up: impl FnOnce()) -> Board {
     let mut board = Board::default();
 
     // 1. The I2C bus (`init()`: the bus tools at 400 kHz, then a scan, each chip found
@@ -219,6 +222,7 @@ pub fn bring_up() -> Board {
     } else {
         skipped(3, "expander's first settings", "no expander");
     }
+    rails_up();
 
     // 4. The power management chip (`init()`: `pm1.begin(bus, 0x6E, 100 kHz)`, its watchdog
     // off, its LED off).
@@ -626,11 +630,7 @@ impl Board {
     }
 
     /// Sets the clock and the system's time to `seconds` since 1970 (UTC): for the network's
-    /// time (#50) and the phone's page.
-    #[allow(
-        dead_code,
-        reason = "for the network's time (#50) and the phone's page"
-    )]
+    /// time (SNTP, `net.rs`) and the phone's page.
     pub fn set_clock(&self, seconds: u64) -> Result<(), Box<dyn std::error::Error>> {
         self.clock
             .as_ref()

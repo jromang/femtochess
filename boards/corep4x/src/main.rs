@@ -1,37 +1,44 @@
 //! FemtoChess on the M5Stack CoreP4X: the whole application (`femtochess-app`, the simulator's)
-//! and the board's first drivers.
+//! and the board's drivers.
 //!
 //! At boot: the free heap; the board's bring-up (`board.rs`: the I2C bus, the power management
 //! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it,
-//! the LCD and the touch panel), each step logged; the network's blocked matrix product timed
-//! (#52); the screen's drawing checked and its first frame shown, then the backlight
-//! (`display.rs`); the USB host for the e-board and the e-board's reader (`usb.rs`); the sound's
-//! codec (`audio.rs`, and its thread when the application opens the loudspeaker); then the
-//! application, on its own thread ([`tasks`]): the card read, the engine of the preferences
-//! built, the game in progress from the NVS. Its loop then gives the touches to the window, feeds
-//! the session, draws the screen when it changed and logs the memory and the stacks every
-//! [`REPORT_EVERY`].
+//! the LCD and the touch panel), each step logged, the C6 module and Wi-Fi started on a thread of
+//! their own once their rail is on (`net.rs`); the network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
+//! shown, then the backlight (`display.rs`); the USB host for the e-board and the e-board's
+//! reader (`usb.rs`); the sound's codec (`audio.rs`, and its thread when the application opens
+//! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP);
+//! then the application, on its own thread ([`tasks`]): the card read, the engine of the
+//! preferences built, the game in progress from the NVS, the network's services. Its loop then
+//! gives the touches to the window, feeds the session, draws the screen when it changed, sets the
+//! clock from the network's time and logs the memory and the stacks every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no
-//! Pegasus). Without the USB host (its start failed) there is no e-board link: the board is lost
-//! from the start. Without the LCD (its set-up failed) the screen is drawn into memory, and
-//! without the touch panel no touch reaches it; without the codec (its set-up failed) the
-//! application is silent; without the card (none in the slot, or it failed to mount), the
-//! provisional engine plays with the default preferences and nothing is saved.
+//! does without: no Bluetooth (#51: no Pegasus). Without the C6 module (its link or its Wi-Fi did
+//! not come up) there is no network: no Lichess, no Wi-Fi set-up, no computers of the network.
+//! Without the USB host (its start failed) there is no e-board link: the board is lost from the
+//! start. Without the LCD (its set-up failed) the screen is drawn into memory, and without the
+//! touch panel no touch reaches it; without the codec (its set-up failed) the application is
+//! silent; without the card (none in the slot, or it failed to mount), the provisional engine
+//! plays with the default preferences and nothing is saved.
 
 mod audio;
 mod board;
 mod chips;
 mod clock;
 mod display;
+mod hosted;
+mod https;
 mod i2c;
 mod lcd;
+mod localnet;
+mod net;
 mod nvs;
 mod sdcard;
 mod tasks;
 mod touch;
 mod usb;
+mod wifi;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -83,14 +90,16 @@ fn main() {
 
 /// What the board offers today: the screen and its touch panel when they started, the e-board's
 /// link when the USB host started (a board missing is then lost, as one unplugged), the
-/// loudspeaker when the codec answered and its I2S started, the card when it is mounted, two
-/// cores, the PSRAM left; no driver yet for the rest.
+/// loudspeaker when the codec answered and its I2S started, the card when it is mounted, Wi-Fi
+/// (and with it HTTPS and the local network) when the C6 module's link and its Wi-Fi came up,
+/// two cores, the PSRAM left; no driver yet for the rest.
 fn capabilities(
     board: &board::Board,
     screen: bool,
     touch: bool,
     eboard: bool,
     audio_out: bool,
+    wifi: bool,
 ) -> Capabilities {
     Capabilities {
         screen: screen.then_some(Screen {
@@ -101,10 +110,9 @@ fn capabilities(
         }),
         eboard,
         card: board.card(),
-        // NimBLE through ESP-Hosted: #51.
+        // NimBLE through ESP-Hosted, on the same link: #51.
         ble: false,
-        // The C6 module through ESP-Hosted: #50.
-        wifi: false,
+        wifi,
         audio_out,
         // The ES7210 and the microphones: #104.
         microphone: false,
@@ -115,7 +123,9 @@ fn capabilities(
 
 /// The application and its loop, on the application's thread.
 fn run() -> Result<(), Error> {
-    let mut board = board::bring_up();
+    // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
+    let mut radio = None;
+    let mut board = board::bring_up(|| radio = net::start());
     tasks::report("bring-up");
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
@@ -153,12 +163,19 @@ fn run() -> Result<(), Error> {
     });
     #[cfg(feature = "test-sound")]
     let speaker = speaker.and_then(test_sound);
+    // 18. The C6 module and Wi-Fi, waited for.
+    let (network, mut clock) = match radio.and_then(net::Pending::finish) {
+        Some((network, clock)) => (Some(network), Some(clock)),
+        None => (None, None),
+    };
+    tasks::report("network");
     let capabilities = capabilities(
         &board,
         lcd_started,
         touch.is_some(),
         eboard,
         speaker.is_some(),
+        network.is_some(),
     );
     info!("capabilities: {capabilities:?}");
     let config = Config {
@@ -178,7 +195,7 @@ fn run() -> Result<(), Error> {
         board_requests: eboard.then_some(requests_tx),
         speaker,
         phone: None,
-        network: None,
+        network,
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
     let timings = app.borrow().timings();
@@ -201,6 +218,9 @@ fn run() -> Result<(), Error> {
             }
         }
         app.borrow_mut().tick();
+        if let Some(clock) = clock.as_mut() {
+            clock.poll(&board);
+        }
         let due = app.borrow().power_due();
         if let Some(power) = due {
             app.borrow_mut().close();

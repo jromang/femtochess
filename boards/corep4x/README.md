@@ -90,17 +90,18 @@ espflash starts the first one at the table's own address (0x9000), over the tabl
 
 ## What it does today
 
-The whole application, `crates/app`, the very code the simulator runs, with every engine linked
-in (Maia-3, Gaia, the vintage machines' registry, the provisional engine), the books, the endgame
+The whole application, `crates/app`, the very code the simulator runs, with every engine linked in
+(Maia-3, Gaia, the vintage machines' registry, the provisional engine), the books, the endgame
 tables, the voices, the preferences, the games saved on the card and the game in progress kept in
-the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip
-and the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory
-firmware's tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards
-on its USB-A port (Espressif's drivers), the sound (the ES8311 codec through Espressif's
-`esp_codec_dev`, the amplifier). **None of it has run on a board yet** (the board has not
-arrived): it compiles, and follows M5Stack's factory firmware step by step. What the firmware has
-no driver for yet is declared absent in its `Capabilities` (`src/main.rs`) and the application
-does without:
+the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip and
+the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory firmware's
+tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards on its USB-A
+port (Espressif's drivers), the sound (the ES8311 codec through Espressif's `esp_codec_dev`, the
+amplifier), the C6 module and the network (Espressif's ESP-Hosted and `esp_wifi_remote`: Wi-Fi,
+HTTPS, the local network with mDNS, the network's time). **None of it has run on a board yet** (the
+board has not arrived): it compiles, and follows M5Stack's factory firmware step by step. What the
+firmware has no driver for yet is declared absent in its `Capabilities` (`src/main.rs`) and the
+application does without:
 
 | Missing | Issue | The application |
 |---|---|---|
@@ -108,24 +109,26 @@ does without:
 | E-boards over Bluetooth (Chessnut Air over BLE, Square Off, the Pegasus as a board) | #138, #51 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read (their protocols from PicoChess, not yet tried on real boards) |
 | The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false) |
 | The microphones (ES7210) | #104 | no voice commands |
-| Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
-| Bluetooth LE | #51 | no Pegasus emulation |
+| The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no network: no Lichess, no Wi-Fi set-up, no computer of the network (`Capabilities::wifi` false) |
+| Bluetooth LE (the same C6 module, the same link) | #51 | no Pegasus emulation |
+| Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
 | The touch panel, when its set-up fails (step 14) | #46 | no touch reaches the screen; `Screen::touch` is false |
-| The clock, until it is set (none yet: the network's time #50, the phone's page) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
+| The clock, until it is set (by the network's time once Wi-Fi joins a network, step 18; or by the clock chip kept since) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
 | The SD card, when none is in the slot or it fails to mount | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved (`Capabilities::card`) |
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
 
 At boot it logs the free heap (internal RAM and PSRAM: free, lowest, largest block), brings the
-board up (`src/board.rs`, each step logged: the checklist below), times the network's blocked
-matrix product (#52), checks the drawing (`src/display.rs`: the screen of a game about to start,
-drawn the right way up into the LCD's hidden frame buffer, its time and its checksum, which
-`cargo run --release -p femtochess-ui --example start_screen` prints on the PC: they should
-match), shows that screen and turns the backlight on, starts the USB host and the sound's codec,
-then starts the application and logs how long it took (the card read, the first engine built),
-the time the first screen took to draw, the heap and the stacks' high-water marks; the heap and
-the stacks again every minute.
+board up (`src/board.rs`, each step logged: the checklist below; from step 3 on, the C6 module on a
+thread of its own), times the network's blocked matrix product (#52), checks the drawing
+(`src/display.rs`: the screen of a game about to start, drawn the right way up into the LCD's
+hidden frame buffer, its time and its checksum, which `cargo run --release -p femtochess-ui
+--example start_screen` prints on the PC: they should match), shows that screen and turns the
+backlight on, starts the USB host and the sound's codec, waits for the C6 module (step 18), then
+starts the application and logs how long it took (the card read, the first engine built), the time
+the first screen took to draw, the heap and the stacks' high-water marks (ours by name, then every
+task's); the heap and the stacks again every minute.
 
 ### Threads
 
@@ -137,9 +140,13 @@ the stacks again every minute.
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `sound`: the samples written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
+| `radio`: the C6 module and Wi-Fi brought up (`src/net.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
+| the network's services, started by the application through std without a stack size: Lichess, each of its streams and their readers, Wi-Fi and the set-up page's clients, the computers of the network (`pthread` among the tasks) | any | 5 | ESP-IDF's default for threads, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`: 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
+| ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 
 `src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
-(`ThreadSpawnConfiguration`) and logs their stacks' high-water marks; the USB tasks are created by
+(`ThreadSpawnConfiguration`) and logs their stacks' high-water marks, then every task's
+(`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`); the USB tasks are created by
 `components/femtochess_usb/shim.c` and Espressif's drivers. The sizes are guesses until the board
 reports its high-water marks. Gaia's own search threads are started by `gaiachess` when Gaia is
 built, on the `app` thread, with ESP-IDF's defaults (no core of their own). An engine at work
@@ -153,37 +160,44 @@ The game in progress is kept in the NVS (namespace `femtochess`, `platform::Stor
 whole or not at all. The secrets (the Lichess token, the Wi-Fi passwords, the computers' tokens)
 are in a namespace of their own, `secrets`, **unencrypted, by decision of 2026-12-15**: NVS
 encryption needs flash encryption or an HMAC key in eFuses, which this firmware never turns on.
-They never go to the SD card or to the logs. The `nvs_keys` partition stays, unused. Keys longer
-than the NVS's 15 characters are hashed (`src/nvs.rs`).
+They never go to the SD card or to the logs, nor to the C6 module's flash: its Wi-Fi driver runs
+without its NVS (`src/wifi.rs`), so a network's password lives in the module's RAM only while it is
+joined. The `nvs_keys` partition stays, unused. Keys longer than the NVS's 15 characters are hashed
+(`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 12.60 MB, 75.7 % of the 15.9 MB partition (`espflash save-image
---chip esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
+The application image weighs 13.09 MB, 78.7 % of the 15.9 MB partition (`espflash save-image --chip
+esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
-take some 48 KB of code, M5Stack's chip drivers and our interface 19 KB, the bus tools, the
-clock's driver and `i2c_bus` about 13 KB, the rest is their strings and the bring-up), 12.30 MB
-before the LCD and the touch panel (77 KB more: ESP-IDF's MIPI-DSI panel driver and its DMA, the
-LDO, the ST7102's and the touch panel's drivers, `esp_lcd_touch` and our interface take about
-24 KB of code and data, the rest is their strings, ESP-IDF's DSI and clock layers, and the Rust of
-the screen and the bring-up), 12.37 MB before the USB host (108 KB more; by their symbols,
-roughly: the USB host library 50 KB, the CDC-ACM driver 19 KB, the HID driver 15 KB, the three
-chips' drivers 13 KB, ESP-IDF's USB HAL and PHY layer, our interface 6 KB, then the Rust of the
-link and the e-boards' table, and the strings), 12.54 MB before the sound (67 KB more: ESP-IDF's
-I2S driver, its DMA and clocks 31 KB, with the PDM and TDM modes that `esp_codec_dev`'s I2S
-interface refers to; `esp_codec_dev` 8 KB; the sound's Rust 13 KB, most of it std's channel for
-the samples; our interface 1 KB; the strings). From the symbols' sizes, roughly: the screen
-5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378 characters each as signed
+take some 48 KB of code, M5Stack's chip drivers and our interface 19 KB, the bus tools, the clock's
+driver and `i2c_bus` about 13 KB, the rest is their strings and the bring-up), 12.30 MB before the
+LCD and the touch panel (77 KB more: ESP-IDF's MIPI-DSI panel driver and its DMA, the LDO, the
+ST7102's and the touch panel's drivers, `esp_lcd_touch` and our interface take about 24 KB of code
+and data, the rest is their strings, ESP-IDF's DSI and clock layers, and the Rust of the screen and
+the bring-up), 12.37 MB before the USB host (108 KB more; by their symbols, roughly: the USB host
+library 50 KB, the CDC-ACM driver 19 KB, the HID driver 15 KB, the three chips' drivers 13 KB,
+ESP-IDF's USB HAL and PHY layer, our interface 6 KB, then the Rust of the link and the e-boards'
+table, and the strings), 12.54 MB before the sound (67 KB more: ESP-IDF's I2S driver, its DMA and
+clocks 31 KB, with the PDM and TDM modes that `esp_codec_dev`'s I2S interface refers to;
+`esp_codec_dev` 8 KB; the sound's Rust 13 KB, most of it std's channel for the samples; our
+interface 1 KB; the strings), 12.60 MB before the network (477 KB more; by their symbols, roughly:
+mbedTLS and the drivers of the chip's cryptography 169 KB and ESP-IDF's full certificate bundle
+66 KB, HTTPS's TLS, which nothing used before; lwIP's TCP, UDP, DHCP client and server, DNS and
+SNTP 45 KB; mDNS 28 KB; ESP-IDF's HTTP client 22 KB; ESP-Hosted's requests and the Wi-Fi's glue
+11 KB, ESP-Hosted itself being linked before, its constructor run at every boot; the network's
+Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings). From the symbols' sizes, roughly: the
+screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378 characters each as signed
 distance fields of 72 px; the code generated from the `.slint` files; Slint itself), the vintage
 machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at
 `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed tables, the rooks' magic
-attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself
-0.11 MB. The emulated e-board's window, compiled with the UI, is left out by the linker. Static
-RAM is 35 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with
-the sound, which also takes 1.2 KB more of IRAM): the `bss` that `riscv32-esp-elf-size` prints
-is mostly `.flash_rodata_dummy`, an address range, not RAM. See
-`crates/ui`'s documentation for what would make the glyphs smaller.
+attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB.
+The emulated e-board's window, compiled with the UI, is left out by the linker. Static RAM is
+40.5 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with the
+sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the network), and IRAM 79 KB: the
+`bss` that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not
+RAM. See `crates/ui`'s documentation for what would make the glyphs smaller.
 
 ## The drivers
 
@@ -244,6 +258,19 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   `components/otool_esp_component`, MIT: `audio_system_init()`, `i2s_channel_init()`,
   `i2s_tx_init()`, `es8311_init()`, `set_volume()`, `enable_pa_after_delay()`), with its values;
   `src/audio.rs` is its Rust side.
+- **The C6 module and the network**: Espressif's ESP-Hosted (`espressif/esp_hosted`,
+  esp-hosted-mcu) and `espressif/esp_wifi_remote` (with what it brings: `wifi_remote_over_eppp`,
+  `eppp_link`, `esp_serial_slave_link`), from Espressif's registry (Apache-2.0; `Cargo.toml`'s
+  `extra_components`, locked at 2.13.1 and 1.6.5 in `components_esp32p4.lock`, where the factory
+  firmware vendors 2.12.9 and 1.4.0), with the factory firmware's SDIO settings
+  (`sdkconfig.defaults`); `espressif/mdns` 1.15.1 (Apache-2.0), pinned. All are fetched at build
+  time. `femtochess_net/shim.c` is our thin C interface to ESP-Hosted: the factory firmware's
+  `esp_hosted_manual_reset()` (`m5_corep4_component.cpp`, run at the boot by
+  `start_esp_hosted_reset_task()` of `main/tools.cpp`), the link, both sides' versions.
+  `src/hosted.rs`, `src/net.rs`, `src/wifi.rs`, `src/https.rs` and `src/localnet.rs` are its Rust
+  side, with `esp-idf-svc`'s Wi-Fi driver, network interfaces, HTTP client and SNTP; the
+  approach (`esp-idf-svc`'s Wi-Fi on top of `esp_wifi_remote`) is the one of
+  github.com/lilidm-lab/ESP32-P4-JC4880P443C, from which no code is taken (it has no licence).
 
 esp-idf-sys builds the C components again only when its build script runs again, which a change
 of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
@@ -272,7 +299,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | the same |
 | 5 | the bus scanned again | the same |
 | 6 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
-| 7 | L3B on; USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset is ESP-Hosted's |
+| 7 | L3B on (then the C6 module's reset in a task of its own, `start_esp_hosted_reset_task()`); USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset on a thread of its own from step 3 (step 18) |
 | 8 | — | the supply logged: source, battery, 5 V input and port voltages, the charge status pin |
 | 9 | LCD power, LCD reset (100 ms low, 120 ms), touch reset (100 ms low), then the LCD's and touch panel's set-up and the backlight at 100 % | the power and the resets; the set-up at steps 13 and 14, the backlight at 15 |
 | 10 | — | the bus scanned once more, everything powered |
@@ -283,6 +310,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 15 | 20 ms, the backlight at 100 %, the screen cleared to black (`lcd_clear(false)`), then LVGL turned by 180° | the first frame drawn (turned by 180°) and shown, then the backlight at 100 %; no clearing (the frame buffers start black) |
 | 16 | (on demand, for its USB stick, mouse or camera) the USB host library on the high-speed controller (`peripheral_map = BIT0`, level 1 interrupt) and its task, then the class driver | the same library and task, then the CDC-ACM, CP210x, CH34x, FTDI and HID drivers, then the e-board's reader on its own thread (below) |
 | 17 | (after step 7, before the LCD) the audio tools' pins; `audio_system_init(bus, I2S_NUM_0, 16 kHz, 32 bits)`: the I2S channels (transmit and receive); `es8311_init(stereo, DAC)`: the transmit channel and the ES8311 through `esp_codec_dev`; `es7210_init(stereo, all microphones, TDM)`; volume 80, record gain 30; the amplifier on 500 ms later (`enable_pa_after_delay(500)`, a task); the microphones' gains | the same for the ES8311, at 24 kHz, the transmit channel alone, after the USB host; no ES7210; the amplifier switched by the sound's thread, before each sound and off after a silence (below) |
+| 18 | (before `app_main()`) ESP-Hosted's constructor: the SDMMC host on slot 1 and its tasks; (after L3B on, in a task) `esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high, 1200 ms; (when its Wi-Fi window opens, `wifi_module_init()`) `esp_netif_init()`, the default event loop, the station's interface, `esp_hosted_init()`, `esp_wifi_init()` with more buffers (48 dynamic receive and send, 16 static receive), station mode, its MAC read; (on demand) a scan of up to 32 access points, the country set to `CN` (channels 1–13) | the same constructor and reset (from step 3, on the `radio` thread); then the default event loop, `esp_hosted_connect_to_slave()` and both sides' versions, `esp_wifi_init()` with ESP-IDF's buffers and without the NVS, the station's and the access point's interfaces, station mode, its MAC, a scan (ESP-IDF's default country), mDNS, SNTP; waited for after step 17 (below) |
 
 The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
 after its DAC is set up and leaves it on); the sound's thread switches it (below), and it is
@@ -300,8 +328,9 @@ and keeps the weekday as one bit a day (Epson's RX8130CE manual; the Linux drive
 `rx8130_tools` cites converts both): its calendar would give February 31 days and December 30.
 The shim keeps to the chip: the register's value is the month, and the weekday is written as its
 bit. A date the factory firmware wrote therefore reads one month early; a clock FemtoChess set
-is right. `Board::set_clock` (for the network's time, #50, or the phone's page) sets the clock and
-the system's time, and clears the lost-time flag.
+is right. `Board::set_clock` sets the clock and the system's time, and clears the lost-time flag:
+from the network's time (SNTP, below, "The C6 module and the network"), at its first
+synchronisation and every hour after.
 
 ### The SD card
 
@@ -494,10 +523,111 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   bench is `no_std`, and `opus-pure` needs std (its tables behind `LazyLock`, `std::io`, std's
   `f32` maths).
 
+### The C6 module and the network
+
+`src/hosted.rs`, `src/net.rs`, `src/wifi.rs`, `src/https.rs`, `src/localnet.rs` and
+`components/femtochess_net/shim.c`.
+
+- **The link** (ESP-Hosted over SDIO slot 1, 4 bits, 40 MHz; CLK 43, CMD 44, D0–D3 45–48, the
+  module's reset on 42; the factory firmware's queues of 8): ESP-Hosted's constructor sets up its
+  side before `main` (the SDMMC host and its tasks). From step 3 on, the `radio` thread resets
+  the module as the factory firmware does (`esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high,
+  1.2 s to start), creates ESP-IDF's default event loop, and asks ESP-Hosted for the link
+  (`esp_hosted_connect_to_slave()`: the module's SDIO card initialised, reset once more if it does
+  not answer, `CONFIG_ESP_HOSTED_SLAVE_RESET_ONLY_IF_NECESSARY`, then its first event awaited, 20 s
+  at most); the link is up when the module answers the request for its version. ESP-Hosted's
+  options to restart the board when the module does not answer or the link fails are off (its
+  defaults have them on; the factory firmware turns them off too): the board goes on without
+  Wi-Fi. After step 17 the boot waits for the outcome until 12 s after the radio's start
+  (`net::LINK_WAIT`: the reset, ESP-Hosted's own wait of some 6 s for a module that does not
+  answer, Wi-Fi's start and a scan); a module that answers later is left unused until the next
+  start.
+- **The versions**: ESP-Hosted's here (2.13.1, built in) and the module's firmware's, which
+  ESP-Hosted compares itself when the module first speaks: the same major and minor versions are
+  compatible; otherwise it warns (`Version mismatch: Host [..] > Co-proc [..] ==> Upgrade
+  co-proc to avoid RPC timeouts`, or the other way), and step 18 says so. The module also tells
+  its chip and its firmware's project, version, ESP-IDF and build date, when its firmware knows
+  the requests. The factory firmware is built with ESP-Hosted 2.12.9: if the module's firmware
+  is 2.12 and requests time out, `^2.11.0` in `Cargo.toml` pinned to `=2.12.9` (and the lock
+  updated) is the first thing to try.
+- **Wi-Fi** (`platform::Wifi`, `src/wifi.rs`): ESP-IDF's `esp_wifi` API, forwarded to the
+  module by `esp_wifi_remote`, through `esp-idf-svc`'s driver and network interfaces. The
+  module's driver runs without its NVS: it keeps no network and never joins one by itself (the
+  networks are the application's, `femtochess_wifi::known`, in our secrets). The station joins
+  what the application's Wi-Fi service asks (the remembered networks at the boot, again when one
+  drops, the one a phone chose): every channel scanned, the strongest access point of the name,
+  WPA2 at least when there is a password (WPA3 too: SAE with both PWE methods), protected
+  management frames when offered, the hostname `femtochess` given to DHCP. Joining waits up to
+  25 s for an address; the module's reason for giving up is told as the application's failures
+  (201 and 212: not found; 14, 15, 202, 204: wrong password; 210 and 211: "its security is not
+  WPA2 or WPA3"; others by number). The access point for the set-up (`FemtoChess-XXXX`, WPA2-AES,
+  its 8-digit password on the screen, 4 phones at most) is 192.168.4.1/24, its DHCP server giving
+  the board itself as the phones' DNS (the captive page answers every name); it runs alongside
+  the station (APSTA), on the station's channel while it is joined (the radio has one channel:
+  the station joining a network on another channel moves the access point, and the phone on it
+  reconnects), else on channel 1. Before anything starts, the access point is given a hidden name
+  and a random password: the module would otherwise open it, for a moment, under its default name
+  without a password. ESP-IDF's default country (`01`, policy auto) scans channels 1 to 11
+  actively and 12 to 14 passively: a network on 12 or 13 is found more slowly; once joined, the
+  station takes the access point's country. Power saving stays ESP-IDF's default (the modem
+  sleeps between beacons), which Bluetooth LE on the same module (#51) needs.
+- **HTTPS** (`platform::Http`, `src/https.rs`): ESP-IDF's HTTP client through `esp-idf-svc`, TLS
+  by mbedTLS with ESP-IDF's full certificate bundle, one connection a request (closed when its body
+  is dropped). Timeouts: 10 s to connect, as the PC's, and for the response's headers and each
+  write; a body may be silent 90 s (Lichess's streams send something every few seconds, and the
+  application's own limits are 20 s and 60 s) before its read fails, so that a connection the
+  network lost frees its thread; TCP keep-alives (after 20 s, every 5 s, 3 tries) notice a dead
+  connection sooner. A read takes what has come as it comes: `esp_http_client_read` fills the
+  whole buffer it is given, waiting up to its timeout for the rest, so a read waits for one byte,
+  then takes what is already there with the client's timeout at 0. A POST always carries its
+  length (without it the client sends the body chunked). Only GET follows redirects, as ureq on
+  the PC; the user agent is `FemtoChess`. Headers are never logged (the Lichess token). mbedTLS's
+  memory is in PSRAM (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`: its 16 KB in and 4 KB out buffers, its
+  contexts and the certificates parsed, some 40 to 50 KB a session); the first request logs its
+  time and the memory taken while its connection is open.
+- **The local network** (`platform::LocalNetwork`, `src/localnet.rs`): TCP connections with
+  std's `TcpStream` over lwIP, as on the PC; the computers' services found with Espressif's mDNS
+  (a PTR query of `_femtochess-uci._tcp`, its answers' instance names, addresses, ports and TXT
+  records; the address asked for when an answer did not carry it). The board announces nothing
+  of its own (the application does not ask it to). The listening sockets (the set-up page on port
+  80 and the captive DNS on 53, `femtochess_wifi`; the Lichess sign-in's return page on 8645) are
+  std's, opened by the application: lwIP has 16 sockets (`CONFIG_LWIP_MAX_SOCKETS`, 10 by
+  default).
+- **The network's time**: lwIP's SNTP (`pool.ntp.org`, through `esp-idf-svc`), started at step
+  18, asked again as soon as the station gets an address; each synchronisation (then every hour)
+  sets the system's time, and the application's loop sets the clock chip from it
+  (`Board::set_clock`, which also clears its lost-time flag): `clock: set from the network's
+  time, …`. The games are dated from then on, and after a power cut by the clock chip.
+- **Bluetooth LE** (#51) will go over the same link: ESP-Hosted's
+  `esp_hosted_bt_controller_init()` and `_enable()` on the module, NimBLE on the host (its
+  transport to the module, `CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, VHCI), and Wi-Fi's power saving
+  kept for the coexistence.
+- **The module's firmware from the card** (`firmware/c6-hosted.bin`): not done. It would be
+  ESP-Hosted's OTA over the same link, after step 18: the image's header and version read and
+  compared with the module's, then `esp_hosted_slave_ota_begin()`, `esp_hosted_slave_ota_write()`
+  in parts read from the card (1 to 4 KB), `esp_hosted_slave_ota_end()`,
+  `esp_hosted_slave_ota_activate()`, the module reset, and the link brought up again (ESP-Hosted's
+  `host_performs_slave_ota` example does this from a partition or over HTTP). An image ESP-Hosted
+  does not accept leaves the module's running firmware as it was.
+- **Memory**: static, 5.6 KB more of internal RAM (lwIP's DNS table 1.2 KB, its sockets and ARP
+  table, mDNS's packet buffer 1.5 KB, the Wi-Fi's OS functions 0.5 KB). At run time (estimates,
+  to be read on the board): the tasks' stacks in internal RAM, lwIP's 3 KB, the event loop's
+  6 KB, mDNS's 4 KB, `radio`'s 12 KB until it ends; the
+  services' 16 KB each, three always there (Wi-Fi, Lichess, the computers), four more during an
+  online game (the events' and the game's streams and their readers), the set-up page's clients
+  for a moment; ESP-Hosted's tasks were there before (its constructor). Some 60 KB of internal
+  RAM without a game online, 125 KB with one. In PSRAM: mbedTLS (40 to 50 KB a session, two or
+  three at once in an online game), lwIP's buffers (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`),
+  ESP-Hosted's (`CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM`), the HTTP client's (4 and 2 KB). The
+  board tells: the `network:` heap and stacks after step 18 against the `bring-up` ones (other
+  steps run meanwhile, so roughly), every task's high-water mark every minute (the services'
+  16 KB can be cut to what they use, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`), and the first
+  HTTPS request's line.
+
 ### Bring-up checklist
 
 Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
-logs `bring-up n/17 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
+logs `bring-up n/18 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
 between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
 each pin set and read back).
 
@@ -684,6 +814,71 @@ each pin set and read back).
       in `src/audio.rs`).
     - A hiss that never stops: the amplifier was not switched off (its line).
 
+18. **C6 module and Wi-Fi (ESP-Hosted, SDIO slot 1)**: logged after step 17 (the module was
+    brought up meanwhile, from step 3 on; ESP-Hosted's own lines come in between, tags `H_API`,
+    `transport`, `sdio_wrapper`, `H_SDIO_DRV`, `rpc_*`): "reset on GPIO 42, the link up 2.1 s
+    after; ESP-Hosted 2.13.1 here, 2.x.y on the module (esp32c6 (chip id 13), "…" …, ESP-IDF …,
+    built …): compatible (the same major and minor versions); Wi-Fi started, station MAC
+    xx:xx:…; a scan: N access points, the strongest at −NN dBm on channel C; mDNS, SNTP; N s in
+    all". Then `network:` lines: the heap and every task's stack (ESP-Hosted's `sdio_*`, lwIP's
+    `tiT`, `sys_evt`, `mdns`). What to suspect:
+    - `FAILED: no answer from the module … after its reset on GPIO 42`, with ESP-Hosted's `card
+      init failed` (and `card init failed even after slave reset`): the module is not there or
+      not powered (it is fitted on the CoreP4X's SDIO connector; the L3B rail, step 3), its reset
+      line (GPIO 42: the factory firmware's `esp_hosted_manual_reset()`, low 100 ms then high), the
+      SDIO lines (CLK 43, CMD 44, D0–D3 45–48: their pull-ups are the module's; a bent pin or a
+      module badly seated), the clock (40 MHz: `CONFIG_ESP_HOSTED_SDIO_CLOCK_FREQ_KHZ` at 20000
+      to try a slower one).
+    - The card initialised (`Card init success`), then `Not able to connect with ESP-Hosted slave
+      device` every 10 s, and `not up 12 s after its start`: the module answers SDIO but its
+      firmware does not speak ESP-Hosted's SDIO protocol (another firmware, or ESP-Hosted's in SPI
+      or UART mode), or not in the host's mode (`SDIO mode mismatch`: the host is in streaming
+      mode, which takes a module in either).
+    - `Identified slave [..] != Expected [esp32c6]` and a restart: another module than the C6
+      (`CONFIG_SLAVE_IDF_TARGET_*`).
+    - `MISMATCH` in the versions (ESP-Hosted's `Version mismatch` warning): it may still work; if
+      requests time out (`rpc_core`: `Response not received`), the host's ESP-Hosted pinned to the
+      factory firmware's 2.12.9 (`Cargo.toml`), or the module's firmware updated (not done by this
+      firmware: see "The C6 module and the network").
+    - `the link is up …, but the module's Wi-Fi did not start`: the module's firmware without
+      Wi-Fi, or requests the module does not know (the versions).
+    - `a scan: NOTHING in range`: the antenna (the module's own, on its edge: the case or a metal
+      surface over it), or the module's radio; `a scan FAILED`: the module busy (it is tried three
+      times).
+    - `NO mDNS` / `NO SNTP`: the computers of the network are not found / the clock is not set;
+      the rest works.
+
+    Then, in the application's log, Wi-Fi (`wifi:` lines, and the Wi-Fi service's): with a
+    network remembered, `wifi: joined "…" on channel C`, `wifi: address 192.168.…`, then `clock:
+    set from the network's time, …` within a few seconds (the clock chip and the games' dates).
+    Without one, Settings › Wi-Fi opens the board's network: `wifi: the board's network
+    "FemtoChess-XXXX" on channel C, at 192.168.4.1`; a phone that joins it (`wifi: a phone joined
+    the board's network`, `wifi: a phone got 192.168.4.2 …`) should open the set-up page by
+    itself (else `http://192.168.4.1/`), list the networks, and join the chosen one. What to
+    suspect:
+    - The board's network not seen by the phone: the access point's start (`the access point's
+      start was not reported`), the channel (12 or 13 are not used by the access point; a phone
+      that only sees 5 GHz).
+    - The phone joins but no page: the captive DNS (port 53) or the page (port 80) did not open
+      (the Wi-Fi service's `wifi: no page` line), or the phone keeps its mobile data (open
+      `http://192.168.4.1/`).
+    - Joining fails with "wrong password" (reasons 14, 15, 202, 204) though it is right: a
+      WPA3-only network (SAE), or protected management frames required; "not found" (201): the
+      network on channel 12 or 13 (scanned passively until a network gives the country), hidden,
+      or out of range; "its security is not WPA2 or WPA3" (210, 211): an old WEP or WPA network.
+    - `address` never comes after `joined` ("no address"): the network's DHCP server.
+    - The phone dropped from the board's network as the board joins: the network is on another
+      channel and the radio has one: the access point follows the station (expected; the page
+      shows the result when the phone comes back).
+    - HTTPS (the Lichess sign-in, a game): `https: the first request (lichess.org): 200 in …;
+      while its connection is open, internal RAM … KB less, PSRAM … KB less`; an error naming the
+      host and `ESP_ERR_HTTP_CONNECT` or an mbedTLS code (`esp-tls`, `esp-x509-crt-bundle` lines):
+      the network's DNS, the certificate bundle (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL`;
+      certificates' dates are not checked, `CONFIG_MBEDTLS_HAVE_TIME_DATE` off, so the clock does
+      not matter), TLS 1.2 (1.3 is off), PSRAM for mbedTLS.
+    - A computer of the network not found: mDNS (multicast blocked by the network: "client
+      isolation" on guest networks), the bridge's announcement (`_femtochess-uci._tcp`).
+
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
 ## Credits
@@ -738,6 +933,15 @@ firmware does (MIT, above) and opens the serial devices as ESP-IDF's CDC host ex
 Espressif's component registry at build time, under the Apache License 2.0.
 `components/femtochess_audio/shim.c`, ours, sets the codec up as the factory firmware's audio
 tools do (`otool_audio`, Copyright 2025 exia, MIT, above).
+
+The network's components come from Espressif's component registry at build time, under the
+Apache License 2.0 (Copyright 2015–2026 Espressif Systems (Shanghai) CO LTD): `esp_hosted`
+(esp-hosted-mcu), `esp_wifi_remote` with `wifi_remote_over_eppp`, `eppp_link` and
+`esp_serial_slave_link`, and `mdns`. `components/femtochess_net/shim.c`, ours, resets the C6 module
+as the factory firmware's `esp_hosted_manual_reset()` does (`m5_corep4_component.cpp`, run by
+`start_esp_hosted_reset_task()` of `main/tools.cpp`; MIT, above). The use of `esp-idf-svc`'s Wi-Fi
+over `esp_wifi_remote` follows github.com/lilidm-lab/ESP32-P4-JC4880P443C, from which no code is
+taken.
 
 The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come from PicoChess
 (github.com/JohanSjoblom/picochess, GPL-3.0: `dgt/board.py`, `eboard/certabo/usb_transport.py`,

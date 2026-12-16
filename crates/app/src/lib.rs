@@ -1144,6 +1144,8 @@ impl App {
                         board.set_pieces(&codes);
                     }
                     let effects = self.session.on_board(&codes, self.now());
+                    // Home or the game: a game the board starts shows, but not its first reading's.
+                    self.ui.on_board(&self.session);
                     self.run(effects);
                 }
                 BoardEvent::Connected { trademark } => {

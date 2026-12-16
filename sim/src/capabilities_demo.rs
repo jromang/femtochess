@@ -1,7 +1,7 @@
 //! `--capabilities-demo DIR`: the screens that follow what the device has, with what
-//! `--without` and `--failed` take away: the first screen (the game, or the set-up screen that
-//! says why there is no board), New game (its way to Lichess), the settings list, scrolled to its
-//! end. Saves each screen as a PPM image and quits.
+//! `--without` and `--failed` take away: the first screen (Home, its tiles greyed with the reason,
+//! its card saying why there is no board), New game (its way to Lichess), the settings list,
+//! scrolled to its end. Saves each screen as a PPM image and quits.
 
 use std::path::PathBuf;
 use std::time::Duration;

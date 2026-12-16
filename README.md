@@ -94,10 +94,16 @@ zone of the settings (Settings › Date and time, Europe/Paris by default), with
 `UTCDate` and `UTCTime` tags; the board's clock keeps UTC. The zones are a table of common cities,
 each with its POSIX rule, read in Rust (`femtochess_core::zones`), never from the host's zone.
 
-The set-up screen's top bar shows the time and the date ("--:--" until the clock is set: by the
+The device starts on Home, its root whenever no game is in progress: after a game, and when the
+clock at rest wakes. Its Play card opens New game (the opponent and the clock it would start are
+written on it), its tiles Gaia's analysis (for once: back on Home, the mode is as it was; the
+board's white queen on c5 and Settings › Mode choose it for good), Lichess, the puzzles (not yet)
+and the settings, each greyed with the reason when the device lacks what it needs. The board
+stays the main command: the starting position set up starts a game, a move played shows it, the
+board's settings apply from Home too. Home's top bar shows the time and the date ("--:--" until the clock is set: by the
 network's time on the board, or by hand in the settings). Out of a game, after 2 minutes without a
 touch or a piece moved (1, 2, 5 minutes or never in the settings), the clock at rest shows the time
-in large type; a touch or a move wakes it. The simulator's clock is the PC's, or an offset over
+in large type; a touch or a move wakes it, a touch to Home. The simulator's clock is the PC's, or an offset over
 it once set by hand (`--clock unset` starts without a time).
 
 The game in progress is also kept after each move where a power cut cannot lose it (the board's

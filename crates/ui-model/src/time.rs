@@ -9,6 +9,7 @@
 
 use std::time::Duration;
 
+use femtochess_core::commands::Mode;
 use femtochess_core::session::{Phase, Session};
 use femtochess_core::zones::{self, Region, ZONES, Zone};
 use femtochess_platform::{DateTime, KNOWN_FROM, Part, TimeSource};
@@ -251,33 +252,34 @@ impl Ui {
             && may
             && now.saturating_sub(self.time.active_at) >= delay
         {
+            // It wakes to Home (#176).
+            if !self.time.resting {
+                self.enter_home(session);
+            }
             self.time.resting = true;
         }
     }
 
-    /// The clock at rest may show: not in a game in progress (a move played and the game not
-    /// over, the engine to play its first move, a game a power cut interrupted, online), nor while
-    /// a phone app uses the board, Lichess's screens or the network's set-up are open.
+    /// The clock at rest may show: not in a game in progress ([`Ui::game_in_progress`]), nor
+    /// over Gaia's analysis of moves played (out of Home) or Home's analysis for once (it goes
+    /// back to Home's mode only through Home), nor while a phone app uses the board, Lichess's
+    /// screens or the network's set-up are open.
     fn may_rest(&self, session: &Session) -> bool {
-        // As `Session::game_in_progress`, without copying the game at each tick.
-        let moves_played = session.game().ply_count() > 0
-            && !matches!(session.phase(), Phase::Over(_) | Phase::WaitingForStart);
-        let playing = moves_played
-            || matches!(
-                session.phase(),
-                Phase::EngineThinking | Phase::EngineMoveToPlay(_)
-            )
-            || session.interrupted_offer().is_some()
-            || self.online_in_progress(session).is_some();
-        !playing
+        let analysing = self.analysing_once
+            || (session.watching()
+                && session.mode() == Mode::Analysis
+                && session.game().ply_count() > 0
+                && !self.at_home(session));
+        !self.game_in_progress(session)
+            && !analysing
             && self.phone.is_none()
             && self.lichess_screen.is_none()
             && self.pairing.is_none()
             && !matches!(self.wifi, WifiState::SettingUp(_))
     }
 
-    /// The top bar: on the set-up screen the time and the date, when the preferences show them;
-    /// the board's, Wi-Fi's and Bluetooth's icons.
+    /// The top bar: on Home the time and the date, when the preferences show them; the board's,
+    /// Wi-Fi's and Bluetooth's icons.
     pub(crate) fn status_bar(&self, session: &Session) -> StatusBar {
         let (title, time, date) = if self.prefs.time_in_bar {
             match self.local_now() {
@@ -597,13 +599,13 @@ mod tests {
         }
     }
 
-    /// The set-up screen's top bar: the time and the short date, "--:--" while unknown, the name
-    /// when the time is off; the icons as the device is.
+    /// Home's top bar: the time and the short date, "--:--" while unknown, the name when the time
+    /// is off; the icons as the device is.
     #[test]
     fn the_top_bar_shows_the_time_and_the_date() {
         let (s, mut ui) = ui();
-        let View::SetUp(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("the set-up screen")
+        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
+            panic!("Home")
         };
         assert_eq!(
             (
@@ -618,8 +620,8 @@ mod tests {
             (Light::On, Light::Off, Light::Off)
         );
         ui.set_time(None, None);
-        let View::SetUp(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("the set-up screen")
+        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
+            panic!("Home")
         };
         assert_eq!(
             (home.bar.time.as_str(), home.bar.date.as_str()),
@@ -629,8 +631,8 @@ mod tests {
         ui.set_time(Some(3600), Some(TimeSource::Network));
         assert_eq!(ui.local_now(), None);
         ui.prefs.time_in_bar = false;
-        let View::SetUp(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("the set-up screen")
+        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
+            panic!("Home")
         };
         assert_eq!(
             (home.bar.title.as_str(), home.bar.time.as_str()),
@@ -640,8 +642,8 @@ mod tests {
         ui.prefs.time_in_bar = true;
         ui.prefs.time_format = TimeFormat::H12;
         ui.set_time(Some(NOON), Some(TimeSource::Network));
-        let View::SetUp(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("the set-up screen")
+        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
+            panic!("Home")
         };
         assert_eq!(home.bar.time, "2:32 PM");
     }
@@ -680,12 +682,12 @@ mod tests {
         assert_eq!(rest.set_by_hand, None);
         assert_eq!(rest.bar.bluetooth, Light::Hidden);
 
-        // A touch wakes it (the touch itself does nothing else).
+        // A touch wakes it to Home (the touch itself does nothing else).
         let applied: Applied = ui.apply(&mut s, Command::Wake, at(121));
         assert!(applied.effects.is_empty() && !applied.preferences_changed);
         ui.activity(at(121));
         assert!(!ui.resting());
-        assert!(matches!(view(&s, &ui, "Maia 1500", at(121)), View::Game(_)));
+        assert!(matches!(view(&s, &ui, "Maia 1500", at(121)), View::Home(_)));
 
         // A move played: a game in progress, no clock at rest.
         let mut board = Board::new();
@@ -777,11 +779,8 @@ mod tests {
         let applied = ui.apply(&mut s, Command::SaveTime, at(123));
         assert_eq!(applied.set_clock, Some(NOON));
         assert_eq!(ui.time.source, Some(TimeSource::Hand));
-        // Back to the screen it covered.
-        assert!(matches!(
-            view(&s, &ui, "Maia 1500", at(123)),
-            View::SetUp(_)
-        ));
+        // Back to the screen it covered: Home.
+        assert!(matches!(view(&s, &ui, "Maia 1500", at(123)), View::Home(_)));
     }
 
     /// Settings › Date and time: its rows, each changing its preference in turn.

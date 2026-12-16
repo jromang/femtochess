@@ -1,0 +1,5 @@
+## M5Stack's factory firmware for the CoreP4X builds its touch driver (esp_lcd_touch_cst3xx, which
+## asks for ^1.1.0) with espressif/esp_lcd_touch 1.2.1 (its dependencies.lock); pinned to the same
+## version.
+dependencies:
+  espressif/esp_lcd_touch: "==1.2.1"

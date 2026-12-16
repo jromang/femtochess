@@ -60,10 +60,12 @@ opt-level = "z"
 [package.metadata.esp-idf-sys]
 # Wi-Fi through the C6 module (ESP-Hosted over SDIO), with the standard esp_wifi API. M5Stack's
 # drivers for the power management chip and the I/O expander (MIT), with our C interface to them
-# (src/chips.rs).
+# (src/chips.rs). M5Stack's drivers for the LCD and the touch panel (Apache-2.0), with our C
+# interface to them (src/lcd.rs, src/touch.rs).
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
   { component_dirs = ["components/m5stack_chips"] },
   { component_dirs = ["components/m5stack_tools"] },
+  { component_dirs = ["components/m5stack_display"] },
 ]

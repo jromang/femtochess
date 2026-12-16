@@ -67,7 +67,7 @@ documentation:
 | Internal I2C, port 0 (touch 0x58, ES8311 0x18, ES7210 0x40, RTC 0x32, IMU 0x6A, M5PM1 0x6E, M5IOE1 0x6F or found by the driver) | SDA LP11, SCL LP9 |
 | I2S (ES8311, ES7210) | MCLK LP2, BCLK LP6, LRCK LP4, DAC data LP3, ADC data LP5 |
 | Screen (ST7102, MIPI-DSI 2 lanes) | reset, power and backlight on the M5IOE1 expander; touch interrupt LP1 |
-| USB | USB-C on GPIO 24 (D−) / 25 (D+), full speed: the factory pin map's "USB-C slave". With `USB_PHY_SEL` unwritten, as FemtoChess keeps it, this pair is USB-Serial-JTAG's (the console, and flashing over USB). USB-A host on the high-speed controller and its own UTMI PHY (the factory firmware's `peripheral_map = BIT0`). 5 V outputs on the M5IOE1 expander (USB-A IO2, USB-C IO4) |
+| USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the high-speed controller and its own UTMI PHY (the factory firmware's `peripheral_map = BIT0`); 5 V outputs on the M5IOE1 expander (USB-A IO2, USB-C IO4) |
 
 The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on
 2026-12-15, #148): the screen's pre-rendered glyphs and the vintage machines do not fit two slots
@@ -392,12 +392,10 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   never enumerates (CLAUDE.md §12, point 4: measure with a USB tester).
 - **The eFuse `USB_PHY_SEL`**: the factory firmware offers to burn it at its start (a dialog
   that does so by itself after 3 s, `ui_usb_phy_guard.cpp`: press "No", see "eFuses: never
-  written" above). Unwritten (0), USB-Serial-JTAG has the full-speed PHY on GPIO 24/25, which is
-  the USB-C socket: the console, and flashing over USB. Written (1), the full-speed OTG
-  controller would take that socket and USB-Serial-JTAG would move to GPIO 26/27. The factory
-  demo presumably wants this so that its TinyUSB device can use the socket. FemtoChess only reads
-  the eFuse, for the log (step 16), and never writes one. The USB-A port, on the high-speed
-  controller's own PHY, does not depend on it.
+  written" above). It would swap the full-speed PHYs of USB-Serial-JTAG and of the full-speed
+  controller between GPIO 24/25 and 26/27. FemtoChess only reads it, for the log (step 16), and
+  never writes an eFuse. The USB-A port, on the high-speed controller's own PHY, does not depend
+  on it; which socket the debug console is on does.
 
 ### Bring-up checklist
 

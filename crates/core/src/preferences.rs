@@ -166,6 +166,52 @@ impl VintageSpeed {
     }
 }
 
+/// How the time is written: 24-hour or 12-hour, by default as the language writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TimeFormat {
+    /// As the language: 24-hour for every language so far (#98).
+    #[default]
+    Auto,
+    H24,
+    H12,
+}
+
+impl TimeFormat {
+    /// Its name in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            TimeFormat::Auto => "auto",
+            TimeFormat::H24 => "24",
+            TimeFormat::H12 => "12",
+        }
+    }
+
+    /// The next one, as the settings' row turns them.
+    pub fn next(self) -> TimeFormat {
+        match self {
+            TimeFormat::Auto => TimeFormat::H24,
+            TimeFormat::H24 => TimeFormat::H12,
+            TimeFormat::H12 => TimeFormat::Auto,
+        }
+    }
+
+    /// Whether the time is written on 12 hours (with AM and PM), in `language`.
+    pub fn twelve_hour(self, language: &str) -> bool {
+        match self {
+            TimeFormat::H12 => true,
+            TimeFormat::H24 => false,
+            // Every language so far writes 24 hours.
+            TimeFormat::Auto => {
+                let _ = language;
+                false
+            }
+        }
+    }
+}
+
+/// The clock at rest's delays the settings' row offers, in minutes; then never.
+pub const CLOCK_AT_REST: [u8; 3] = [1, 2, 5];
+
 /// The player's choices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
@@ -207,6 +253,15 @@ pub struct Preferences {
     /// The computer of the network whose engine plays and analyses in Gaia's place: its
     /// bridge's id and its name; none, the board's own.
     pub computer: Option<(String, String)>,
+    /// The time zone of the time shown and of the games' dates: an IANA name ("Europe/Paris"),
+    /// kept as read; one the device does not offer shows the default zone's time.
+    pub time_zone: String,
+    /// The minutes without a touch or a piece moved, out of a game, before the clock at rest
+    /// shows; none: never.
+    pub clock_at_rest: Option<u8>,
+    /// The time and the date in the top bar.
+    pub time_in_bar: bool,
+    pub time_format: TimeFormat,
 }
 
 /// The ratings the player can set for themselves, in turn.
@@ -2155,6 +2210,10 @@ impl Default for Preferences {
             mode: Mode::Normal,
             player_elo: None,
             computer: None,
+            time_zone: crate::zones::DEFAULT.to_string(),
+            clock_at_rest: Some(2),
+            time_in_bar: true,
+            time_format: TimeFormat::Auto,
         }
     }
 }
@@ -2232,6 +2291,14 @@ impl Preferences {
             }
             _ => self.cadence,
         }
+    }
+
+    /// The clock at rest's next delay, as the settings' row turns them: 1, 2, 5 minutes, never.
+    pub fn next_clock_at_rest(&mut self) {
+        self.clock_at_rest = match self.clock_at_rest {
+            None => Some(CLOCK_AT_REST[0]),
+            Some(minutes) => CLOCK_AT_REST.iter().copied().find(|&m| m > minutes),
+        };
     }
 
     /// The vintage program `name` was chosen: first of the recent ones.
@@ -2411,12 +2478,64 @@ impl Preferences {
                 _ => wrong("sound", "speak", &v),
             }
         }
+        // A zone another device may offer: kept, and said.
+        let mut unknown_zone = None;
+        if let Some(v) = value("device", "time_zone") {
+            match v.as_str() {
+                Some(name)
+                    if !name.is_empty()
+                        && name.chars().all(|c| c.is_ascii_graphic() && c != '"') =>
+                {
+                    if crate::zones::find(name).is_none() {
+                        unknown_zone = Some(format!(
+                            "{PATH}: [device] time_zone = {v} is not a zone of this device: \
+                             {}'s time is shown, the name kept",
+                            crate::zones::DEFAULT
+                        ));
+                    }
+                    prefs.time_zone = name.to_string();
+                }
+                _ => wrong("device", "time_zone", &v),
+            }
+        }
+        if let Some(v) = value("device", "clock_at_rest") {
+            match (
+                v.as_str(),
+                v.as_integer().and_then(|m| u8::try_from(m).ok()),
+            ) {
+                (Some("never"), _) => prefs.clock_at_rest = None,
+                (_, Some(minutes)) if (1..=60).contains(&minutes) => {
+                    prefs.clock_at_rest = Some(minutes)
+                }
+                _ => wrong("device", "clock_at_rest", &v),
+            }
+        }
+        if let Some(v) = value("device", "time_in_bar") {
+            match v.as_bool() {
+                Some(on) => prefs.time_in_bar = on,
+                None => wrong("device", "time_in_bar", &v),
+            }
+        }
+        if let Some(v) = value("device", "time_format") {
+            let name = v
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_integer().map(|n| n.to_string()));
+            match [TimeFormat::Auto, TimeFormat::H24, TimeFormat::H12]
+                .into_iter()
+                .find(|format| name.as_deref() == Some(format.name()))
+            {
+                Some(format) => prefs.time_format = format,
+                None => wrong("device", "time_format", &v),
+            }
+        }
         if let Some(v) = value("ui", "language") {
             match v.as_str() {
                 Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
                 _ => wrong("ui", "language", &v),
             }
         }
+        problems.extend(unknown_zone);
         (prefs, problems)
     }
 
@@ -2453,6 +2572,12 @@ impl Preferences {
              rated = {}  # Lichess games count for the ratings\n\
              ai_level = {}  # the Lichess AI, 1 to 8\n\
              \n\
+             [device]\n\
+             time_zone = \"{}\"  # Europe/Paris, America/New_York…: the time shown and the games' dates\n\
+             clock_at_rest = {}  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"\n\
+             time_in_bar = {}  # the time and the date in the top bar\n\
+             time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
+             \n\
              [ui]\n\
              language = \"{}\"\n",
             opponent_name(self.opponent),
@@ -2481,6 +2606,11 @@ impl Preferences {
                 .map_or(String::new(), |c| c.1.replace(['"', '\\'], "")),
             self.online_rated,
             self.ai_level,
+            self.time_zone,
+            self.clock_at_rest
+                .map_or("\"never\"".to_string(), |m| m.to_string()),
+            self.time_in_bar,
+            self.time_format.name(),
             self.language,
         )
     }
@@ -2513,6 +2643,10 @@ mod tests {
             mode: Mode::Kibitz,
             player_elo: Some(1650),
             computer: Some(("b1d9e".into(), "Study PC".into())),
+            time_zone: "America/Santiago".into(),
+            clock_at_rest: None,
+            time_in_bar: false,
+            time_format: TimeFormat::H12,
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);
@@ -2593,5 +2727,78 @@ mod tests {
         assert_eq!(prefs.vintage_favourites, ["mm4", "rebel5"]);
         prefs.toggle_favourite("mm4");
         assert_eq!(prefs.vintage_favourites, ["rebel5"]);
+    }
+
+    /// The device's time: Europe/Paris, the clock at rest after 2 minutes, the time in the top bar,
+    /// as the language writes it, by default; each value as read, a zone the device does not
+    /// offer kept (and reported), a wrong value reported with its default kept.
+    #[test]
+    fn reads_the_time_settings() {
+        let prefs = Preferences::default();
+        assert_eq!(
+            (
+                prefs.time_zone.as_str(),
+                prefs.clock_at_rest,
+                prefs.time_in_bar,
+                prefs.time_format
+            ),
+            ("Europe/Paris", Some(2), true, TimeFormat::Auto)
+        );
+        let text = "[device]\ntime_zone = \"Asia/Kolkata\"\nclock_at_rest = \"never\"\n\
+                    time_in_bar = false\ntime_format = 12\n";
+        let (prefs, problems) = Preferences::from_toml(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            (
+                prefs.time_zone.as_str(),
+                prefs.clock_at_rest,
+                prefs.time_in_bar,
+                prefs.time_format
+            ),
+            ("Asia/Kolkata", None, false, TimeFormat::H12)
+        );
+        assert_eq!(Preferences::from_toml(&prefs.to_toml()).0, prefs);
+
+        // A zone another device may offer: kept as read, and said.
+        let (prefs, problems) =
+            Preferences::from_toml("[device]\ntime_zone = \"America/Bogota_Nuevo\"\n");
+        assert_eq!(prefs.time_zone, "America/Bogota_Nuevo");
+        assert_eq!(problems.len(), 1);
+        assert!(
+            prefs
+                .to_toml()
+                .contains("time_zone = \"America/Bogota_Nuevo\"")
+        );
+
+        let text = "[device]\ntime_zone = \"\"\nclock_at_rest = 0\ntime_in_bar = \"yes\"\n\
+                    time_format = \"13\"\n";
+        let (prefs, problems) = Preferences::from_toml(text);
+        assert_eq!(problems.len(), 4, "{problems:?}");
+        assert_eq!(prefs, Preferences::default());
+        let (prefs, _) = Preferences::from_toml("[device]\nclock_at_rest = 10\n");
+        assert_eq!(prefs.clock_at_rest, Some(10));
+    }
+
+    /// The settings' rows turn the clock at rest's delays and the time's formats in turn.
+    #[test]
+    fn turns_the_clock_at_rest_and_the_format() {
+        let mut prefs = Preferences::default();
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            prefs.next_clock_at_rest();
+            seen.push(prefs.clock_at_rest);
+        }
+        assert_eq!(seen, [Some(5), None, Some(1), Some(2)]);
+        prefs.clock_at_rest = Some(10);
+        prefs.next_clock_at_rest();
+        assert_eq!(prefs.clock_at_rest, None);
+        let formats = [TimeFormat::H24, TimeFormat::H12, TimeFormat::Auto];
+        let mut format = TimeFormat::Auto;
+        for next in formats {
+            format = format.next();
+            assert_eq!(format, next);
+        }
+        assert!(!TimeFormat::Auto.twelve_hour("en"));
+        assert!(TimeFormat::H12.twelve_hour("en"));
     }
 }

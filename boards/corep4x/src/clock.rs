@@ -7,23 +7,30 @@
 //! lose it (the lost-time flag, VLF, clear; not stopped) and it is a date from 2026 on, it becomes
 //! the system's (`settimeofday`), which the application reads for the games' dates (#160). The
 //! lost-time flag is kept until the clock is set ([`Clock::set`], from the network's time, SNTP,
-//! `net.rs`), so that every boot until then says so.
+//! `net.rs`, or by hand), so that every boot until then says so.
+//!
+//! The application reads the time through [`BoardClock`], its wall clock: the system's time once
+//! it is known, and whether the player set it by hand, kept in the NVS across boots (the clock
+//! does not say).
 
 use std::ffi::c_int;
 use std::ptr;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use esp_idf_svc::sys::{EspError, esp, settimeofday, time_t, timeval};
 
 type Error = Box<dyn std::error::Error>;
-use femtochess_platform::DateTime;
+use femtochess_platform::{DateTime, KNOWN_FROM, Store, TimeSource, WallClock};
 
 use crate::i2c::locked;
+use crate::nvs::NvsStore;
 
 /// The lost-time flag (`RX8130_BIT_FLAG_VLF`) and the clock's stop bit (`RX8130_BIT_CTRL_STOP`).
 const VLF: u8 = 1 << 1;
 const STOP: u8 = 1 << 6;
-/// The first second of 2026: a clock before it was never set.
-const KNOWN_FROM: u64 = 1_767_225_600;
+/// The NVS's key, present while the time is the one the player set by hand.
+const HAND: &str = "clock.hand";
 
 mod ffi {
     use std::ffi::c_int;
@@ -83,7 +90,7 @@ impl Reading {
 }
 
 /// The clock, started.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Clock(());
 
 /// Sets the system's time to `seconds` since 1970 (UTC).
@@ -180,5 +187,82 @@ impl Clock {
             ))
         })?;
         Ok(set_system_time(seconds)?)
+    }
+}
+
+/// The application's wall clock: the system's time, which the RTC gave at boot when it kept it,
+/// and which the network's time (SNTP) or the player sets since, the RTC with it. Its copies share
+/// whether the time was set by hand.
+#[derive(Clone)]
+pub struct BoardClock(Arc<Shared>);
+
+struct Shared {
+    /// The RTC, when it started: else only the system's time is set.
+    rtc: Option<Clock>,
+    /// The time is the one the player set, and the NVS where that is kept.
+    hand: Mutex<(bool, Option<NvsStore>)>,
+}
+
+impl BoardClock {
+    /// The wall clock over the RTC, if it started, and the NVS, if it opened (without it, a time
+    /// set by hand is said to be the network's after a restart).
+    pub fn new(rtc: Option<Clock>, store: Option<NvsStore>) -> BoardClock {
+        let hand = store.as_ref().and_then(|s| s.get(HAND)).is_some();
+        BoardClock(Arc::new(Shared {
+            rtc,
+            hand: Mutex::new((hand, store)),
+        }))
+    }
+
+    /// The network's time (SNTP): the RTC and the system's time set to it, no longer by hand.
+    pub fn set_from_network(&self, seconds: u64) -> Result<(), Error> {
+        self.write(seconds)?;
+        self.by_hand(false)
+    }
+
+    /// Sets the RTC and the system's time, or the system's alone without the RTC.
+    fn write(&self, seconds: u64) -> Result<(), Error> {
+        match &self.0.rtc {
+            Some(rtc) => rtc.set(seconds),
+            None => Ok(set_system_time(seconds)?),
+        }
+    }
+
+    /// Keeps whether the time was set by hand, in the NVS too.
+    fn by_hand(&self, hand: bool) -> Result<(), Error> {
+        let mut kept = self.0.hand.lock().map_err(|_| "the clock's lock")?;
+        if kept.0 == hand {
+            return Ok(());
+        }
+        kept.0 = hand;
+        match (hand, kept.1.as_mut()) {
+            (true, Some(store)) => store.set(HAND, b"1")?,
+            (false, Some(store)) => store.remove(HAND)?,
+            (_, None) => {}
+        }
+        Ok(())
+    }
+}
+
+impl WallClock for BoardClock {
+    fn now(&self) -> Option<u64> {
+        let seconds = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+        (seconds >= KNOWN_FROM).then_some(seconds)
+    }
+
+    fn source(&self) -> Option<TimeSource> {
+        self.now()?;
+        let hand = self.0.hand.lock().map(|kept| kept.0).unwrap_or(false);
+        Some(if hand {
+            TimeSource::Hand
+        } else {
+            TimeSource::Network
+        })
+    }
+
+    fn set(&mut self, seconds: u64) -> std::io::Result<()> {
+        let other = |e: Error| std::io::Error::other(e.to_string());
+        self.write(seconds).map_err(other)?;
+        self.by_hand(true).map_err(other)
     }
 }

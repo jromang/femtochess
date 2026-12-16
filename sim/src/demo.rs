@@ -303,7 +303,7 @@ impl Demo {
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(7));
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(8));
                 self.step = 141;
                 self.since = now;
                 return true;
@@ -486,8 +486,8 @@ impl Demo {
             }
             221 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_settings_row(5);
-                    d.invoke_settings_row(5);
+                    d.invoke_settings_row(6);
+                    d.invoke_settings_row(6);
                     d.invoke_close_settings();
                     d.invoke_close_new_game();
                 });

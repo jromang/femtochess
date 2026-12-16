@@ -1990,3 +1990,142 @@ pub fn vintage_pace(pace: femtochess_core::preferences::Pace) -> String {
         Pace::Moves(moves, minutes) => format!("{moves} moves in {minutes} min"),
     }
 }
+
+// The date and time (#170).
+/// The top bar's name, when the time is not shown there.
+pub const NAME: &str = "FemtoChess";
+pub const DATE_AND_TIME: &str = "Date and time";
+pub const TIME_ZONE: &str = "Time zone";
+pub const TIME: &str = "Time";
+pub const FORMAT: &str = "Format";
+pub const CLOCK_AT_REST: &str = "Clock at rest";
+pub const IN_THE_TOP_BAR: &str = "In the top bar";
+pub const TIME_AND_DATE: &str = "Time and date";
+/// Where the time came from, after it: "14:32 · from the network".
+pub const FROM_NETWORK: &str = "from the network";
+pub const SET_BY_HAND: &str = "set by hand";
+pub const NOT_SET: &str = "not set yet";
+/// The time while it is not known.
+pub const UNKNOWN_TIME: &str = "--:--";
+pub const TIME_NOT_SET: &str = "Time not set yet";
+pub const SETS_ITSELF: &str = "It sets itself once Wi-Fi is on";
+pub const SET_IT_BY_HAND: &str = "Set it by hand";
+pub const MOVE_OR_TOUCH: &str = "Move a piece or touch to start";
+pub const BOARD_DISCONNECTED: &str = "Board disconnected";
+pub const SET_THE_TIME: &str = "Set the time";
+/// Keeps the time set by hand.
+pub const SET: &str = "Set";
+pub const NEVER: &str = "Never";
+/// The time set by hand's fields: hour, minute, day, month, year.
+pub const TIME_FIELDS: [&str; 5] = ["Hour", "Min", "Day", "Month", "Year"];
+
+const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+fn weekday(t: &femtochess_platform::DateTime) -> &'static str {
+    t.weekday().map_or("", |d| WEEKDAYS[usize::from(d) % 7])
+}
+
+fn month(m: u8) -> &'static str {
+    MONTHS[usize::from(m.clamp(1, 12)) - 1]
+}
+
+/// A month, short: "Dec".
+pub fn month_short(m: u8) -> &'static str {
+    &month(m)[..3]
+}
+
+/// The time: "14:32", or on 12 hours "2:32" and "PM".
+pub fn clock(t: &femtochess_platform::DateTime, twelve: bool) -> (String, String) {
+    if twelve {
+        let hour = match t.hour % 12 {
+            0 => 12,
+            h => h,
+        };
+        let suffix = if t.hour < 12 { "AM" } else { "PM" };
+        (format!("{hour}:{:02}", t.minute), suffix.to_string())
+    } else {
+        (format!("{:02}:{:02}", t.hour, t.minute), String::new())
+    }
+}
+
+/// "Wed 16 Dec".
+pub fn short_date(t: &femtochess_platform::DateTime) -> String {
+    format!("{} {} {}", &weekday(t)[..3], t.day, month_short(t.month))
+}
+
+/// "Wednesday 16 December".
+pub fn long_date(t: &femtochess_platform::DateTime) -> String {
+    format!("{} {} {}", weekday(t), t.day, month(t.month))
+}
+
+/// "Wednesday 16 December 2026".
+pub fn full_date(t: &femtochess_platform::DateTime) -> String {
+    format!("{} {}", long_date(t), t.year)
+}
+
+/// An offset east of UTC, in seconds: "UTC+1", "UTC+5:30", "UTC−3", "UTC+0".
+pub fn utc_offset(seconds: i32) -> String {
+    let sign = if seconds < 0 { "−" } else { "+" };
+    let minutes = seconds.unsigned_abs() / 60;
+    match minutes % 60 {
+        0 => format!("UTC{sign}{}", minutes / 60),
+        m => format!("UTC{sign}{}:{m:02}", minutes / 60),
+    }
+}
+
+/// The format's row: "24-hour · as the language".
+pub fn time_format(format: femtochess_core::preferences::TimeFormat) -> &'static str {
+    use femtochess_core::preferences::TimeFormat;
+    match format {
+        // Every language so far writes 24 hours (#98).
+        TimeFormat::Auto => "24-hour · as the language",
+        TimeFormat::H24 => "24-hour",
+        TimeFormat::H12 => "12-hour",
+    }
+}
+
+/// The clock at rest's row: "After 2 min · not in a game", "Never".
+pub fn clock_at_rest(minutes: Option<u8>) -> String {
+    match minutes {
+        Some(m) => format!("After {m} min · not in a game"),
+        None => NEVER.to_string(),
+    }
+}
+
+/// A region's tab.
+pub fn region(region: femtochess_core::zones::Region) -> &'static str {
+    use femtochess_core::zones::Region;
+    match region {
+        Region::Europe => "Europe",
+        Region::Americas => "Americas",
+        Region::Asia => "Asia",
+        Region::Other => "Other",
+    }
+}
+
+/// The clock at rest's line: "Board ready · Maia 1500 · 15+10".
+pub fn board_ready(opponent: &str, cadence: &femtochess_core::clock::Cadence) -> String {
+    format!("Board ready · {opponent} · {}", cadence.text())
+}

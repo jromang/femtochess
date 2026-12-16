@@ -3,21 +3,52 @@
 use std::rc::Rc;
 
 use femtochess_ui_model::{
-    BoardView, ClockTile, Mark, Qr, RowSide, View, VintageItem, VintageRow, VintageScreen,
+    BoardView, ClockTile, Light, Mark, Qr, RowSide, StatusBar, View, VintageItem, VintageRow,
+    VintageScreen,
 };
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
     AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine,
-    LichessRowData, RowData, SquareData, TileData, VintageItemData,
+    LichessRowData, RowData, SquareData, StatusData, TileData, VintageItemData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
     match view {
         View::SetUp(v) => {
             d.set_screen(0);
+            d.set_home_bar(status(&v.bar));
             d.set_setup_title(v.title.as_str().into());
             d.set_setup_hint(v.hint.as_str().into());
+        }
+        View::Rest(v) => {
+            d.set_screen(22);
+            d.set_rs_bar(status(&v.bar));
+            d.set_rs_time(v.time.as_str().into());
+            d.set_rs_suffix(v.suffix.as_str().into());
+            d.set_rs_date(v.date.as_str().into());
+            d.set_rs_known(v.known);
+            d.set_rs_status(v.status.as_str().into());
+            d.set_rs_hint(v.hint.as_str().into());
+            d.set_rs_button(v.set_by_hand.as_deref().unwrap_or_default().into());
+        }
+        View::TimeZones(v) => {
+            d.set_screen(23);
+            d.set_tz_title(v.title.as_str().into());
+            d.set_tz_tabs(choices(&v.tabs));
+            d.set_tz_items(vintage_items(&v.items));
+            d.set_tz_chosen(v.chosen.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
+            let tab = v.tabs.iter().find(|t| t.selected).map(|t| t.label.as_str());
+            d.set_tz_key(tab.unwrap_or_default().into());
+        }
+        View::SetTime(v) => {
+            d.set_screen(24);
+            d.set_sh_title(v.title.as_str().into());
+            d.set_sh_time(v.time.as_str().into());
+            d.set_sh_date(v.date.as_str().into());
+            d.set_sh_fields(choices(&v.fields));
+            d.set_sh_value(v.value.as_str().into());
+            d.set_sh_save(v.save.as_str().into());
         }
         View::Lichess(v) => {
             d.set_screen(7);
@@ -292,6 +323,23 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_fixes(ModelRc::from(Rc::new(VecModel::from(lines))));
             set_board(d, &f.board);
         }
+    }
+}
+
+/// A top bar: its texts, and each icon 0 hidden, 1 off, 2 on.
+fn status(bar: &StatusBar) -> StatusData {
+    let light = |l: Light| match l {
+        Light::Hidden => 0,
+        Light::Off => 1,
+        Light::On => 2,
+    };
+    StatusData {
+        title: bar.title.as_str().into(),
+        time: bar.time.as_str().into(),
+        date: bar.date.as_str().into(),
+        board: light(bar.board),
+        wifi: light(bar.wifi),
+        bluetooth: light(bar.bluetooth),
     }
 }
 

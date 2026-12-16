@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -68,7 +68,8 @@ export component DeviceWindow inherits Window {
 
     // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
     // 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the vintage picker's
-    // tabs, 19 a maker's programs, 20 a program's versions.
+    // tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted game, 22 the clock
+    // at rest, 23 the time zones, 24 the time set by hand.
     in property <int> screen;
     in property <string> link-status;
 
@@ -249,6 +250,30 @@ export component DeviceWindow inherits Window {
     in property <string> it-detail;
     in property <string> it-hint;
     in property <[string]> it-actions;
+    // The set-up screen's top bar (mockup "Home with the time").
+    in property <StatusData> home-bar;
+    // The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown").
+    in property <StatusData> rs-bar;
+    in property <string> rs-time;
+    in property <string> rs-suffix;
+    in property <string> rs-date;
+    in property <bool> rs-known: true;
+    in property <string> rs-status;
+    in property <string> rs-hint;
+    in property <string> rs-button;
+    // The time zones (mockup "Time zone"): the tab's name, to show its list from the chosen one.
+    in property <string> tz-title;
+    in property <[ChoiceData]> tz-tabs;
+    in property <[VintageItemData]> tz-items;
+    in property <int> tz-chosen: -1;
+    in property <string> tz-key;
+    // The time set by hand.
+    in property <string> sh-title;
+    in property <string> sh-time;
+    in property <string> sh-date;
+    in property <[ChoiceData]> sh-fields;
+    in property <string> sh-value;
+    in property <string> sh-save;
 
     in property <[SquareData]> board;
     in property <bool> has-arrow;
@@ -309,38 +334,283 @@ export component DeviceWindow inherits Window {
     callback pick-book(int);
     callback analysis-action(int);
     callback interrupted-action(int);
+    callback wake();
+    callback set-time-by-hand();
+    callback tz-region(int);
+    callback tz-row(int);
+    callback time-field(int);
+    callback time-down();
+    callback time-up();
+    callback save-time();
 
+    // Waiting for the start position, the device's home: its top bar, the time and the icons.
     if root.screen == 0: VerticalLayout {
-        padding: 32px;
-        spacing: 16px;
-        alignment: center;
-        Text {
-            text: root.setup-title;
-            font-size: 32px;
-            font-weight: 600;
-            color: Theme.text;
-            horizontal-alignment: center;
+        StatusBar {
+            status: root.home-bar;
         }
-        Text {
-            text: root.setup-hint;
-            font-size: 24px;
-            color: Theme.muted;
-            horizontal-alignment: center;
-            wrap: word-wrap;
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: 32px;
+            spacing: 16px;
+            alignment: center;
+            Text {
+                text: root.setup-title;
+                font-size: 32px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.setup-hint;
+                font-size: 24px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.link-status;
+                font-size: 24px;
+                color: Theme.coral;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            FlatButton {
+                height: 80px;
+                border-radius: 12px;
+                text: @tr("Set up a position");
+                clicked => {
+                    root.open-setup();
+                }
+            }
         }
-        Text {
-            text: root.link-status;
-            font-size: 24px;
-            color: Theme.coral;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-        FlatButton {
-            height: 80px;
-            border-radius: 12px;
-            text: @tr("Set up a position");
+    }
+
+    // The clock at rest (mockups "Clock at rest", "… time unknown"): a touch anywhere only wakes
+    // the screen; while the time is unknown, a button sets it by hand.
+    if root.screen == 22: Rectangle {
+        TouchArea {
             clicked => {
-                root.open-setup();
+                root.wake();
+            }
+        }
+        VerticalLayout {
+            StatusBar {
+                status: root.rs-bar;
+                wifi-on: Theme.muted;
+                line: false;
+            }
+            VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text {
+                        text: root.rs-time;
+                        font-family: Theme.mono;
+                        font-size: 136px;
+                        letter-spacing: -3px;
+                        color: root.rs-known ? Theme.text : Theme.dim;
+                        vertical-alignment: center;
+                    }
+                    if root.rs-suffix != "": Text {
+                        text: root.rs-suffix;
+                        font-size: 32px;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.rs-date;
+                    font-size: 32px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                }
+            }
+            if root.rs-known: VerticalLayout {
+                height: 112px;
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-bottom: 20px;
+                spacing: 4px;
+                alignment: end;
+                Text {
+                    text: root.rs-status;
+                    font-size: 24px;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.rs-hint;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                }
+            }
+            if !root.rs-known: VerticalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-bottom: 16px;
+                spacing: 12px;
+                if root.rs-hint != "": Text {
+                    text: root.rs-hint;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    FlatButton {
+                        width: 240px;
+                        height: 56px;
+                        border-radius: 12px;
+                        ink: Theme.blue;
+                        text: root.rs-button;
+                        clicked => {
+                            root.set-time-by-hand();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The time zones (mockup "Time zone"): a region's tab, its cities from the west; the list
+    // shows the chosen one.
+    if root.screen == 23: VerticalLayout {
+        property <string> list-key: root.tz-key;
+        init => {
+            zones-list.show(root.tz-chosen);
+        }
+        changed list-key => {
+            zones-list.show(root.tz-chosen);
+        }
+        TitleBar {
+            title: root.tz-title;
+            back => {
+                root.close-settings();
+            }
+        }
+        Rectangle {
+            height: 64px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                for tab[i] in root.tz-tabs: SegmentButton {
+                    text: tab.label;
+                    selected: tab.selected;
+                    clicked => {
+                        root.tz-region(i);
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        zones-list := VintageList {
+            vertical-stretch: 1;
+            items: root.tz-items;
+            row-clicked(i) => {
+                root.tz-row(i);
+            }
+        }
+    }
+
+    // The time set by hand: the date and time as they will be set; a field chosen, then − and +
+    // as the Elo's.
+    if root.screen == 24: VerticalLayout {
+        TitleBar {
+            title: root.sh-title;
+            back => {
+                root.close-settings();
+            }
+        }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                height: 112px;
+                alignment: center;
+                Text {
+                    text: root.sh-time;
+                    font-family: Theme.mono;
+                    font-size: 64px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.sh-date;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                height: 64px;
+                spacing: 8px;
+                for field[i] in root.sh-fields: SegmentButton {
+                    text: field.label;
+                    selected: field.selected;
+                    clicked => {
+                        root.time-field(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 80px;
+                spacing: 12px;
+                FlatButton {
+                    width: 88px;
+                    border-radius: 12px;
+                    text: "−";
+                    font-size: 48px;
+                    clicked => {
+                        root.time-down();
+                    }
+                }
+                Text {
+                    text: root.sh-value;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                FlatButton {
+                    width: 88px;
+                    border-radius: 12px;
+                    text: "+";
+                    font-size: 48px;
+                    clicked => {
+                        root.time-up();
+                    }
+                }
+            }
+            FlatButton {
+                height: 80px;
+                border-radius: 12px;
+                base: Theme.blue;
+                ink: Theme.ground;
+                text: root.sh-save;
+                font-size: 32px;
+                font-weight: 700;
+                clicked => {
+                    root.save-time();
+                }
             }
         }
     }
@@ -1938,6 +2208,11 @@ export component DeviceWindow inherits Window {
         // More rows than the screen holds: they scroll by finger, a thin bar for the position.
         Rectangle {
             vertical-stretch: 1;
+            // Another list (Date and time's, the computers'): from its top.
+            property <string> list-key: root.st-title;
+            changed list-key => {
+                settings-list.content-y = 0;
+            }
             settings-list := Flickable {
                 content-height: settings-column.preferred-height;
                 settings-column := VerticalLayout {

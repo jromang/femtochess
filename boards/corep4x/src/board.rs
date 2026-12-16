@@ -629,13 +629,10 @@ impl Board {
             .map(|found| found.contains(&address))
     }
 
-    /// Sets the clock and the system's time to `seconds` since 1970 (UTC): for the network's
-    /// time (SNTP, `net.rs`) and the phone's page.
-    pub fn set_clock(&self, seconds: u64) -> Result<(), Box<dyn std::error::Error>> {
+    /// The clock, when it started: for the wall clock (`clock::BoardClock`), which sets it from
+    /// the network's time (SNTP, `net.rs`) and by hand.
+    pub fn clock(&self) -> Option<Clock> {
         self.clock
-            .as_ref()
-            .ok_or("the clock did not start")?
-            .set(seconds)
     }
 }
 

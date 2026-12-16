@@ -102,6 +102,104 @@ export struct VintageItemData {
     missing: bool,
 }
 
+// A top bar's state (the set-up screen's, the clock at rest's): the time and the short date, or
+// the name; the board's, Wi-Fi's and Bluetooth's icons, each 0 hidden, 1 off (dim), 2 on.
+export struct StatusData {
+    title: string,
+    time: string,
+    date: string,
+    board: int,
+    wifi: int,
+    bluetooth: int,
+}
+
+/// A top bar (mockups "Home with the time", "Clock at rest"): the time and the date at the left,
+/// the icons at the right.
+export component StatusBar inherits Rectangle {
+    in property <StatusData> status;
+    // Wi-Fi's colour when connected: the text's, quieter on the clock at rest.
+    in property <color> wifi-on: Theme.text;
+    in property <bool> line: true;
+    height: 48px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        if root.status.time != "": Text {
+            text: root.status.time;
+            font-family: Theme.mono;
+            font-size: 24px;
+            font-weight: 700;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        if root.status.date != "": Text {
+            text: root.status.date;
+            font-size: 24px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        if root.status.title != "": Text {
+            text: root.status.title;
+            font-size: 24px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        // The icons (`icons/`, drawn when the firmware is built, as the glyphs): their pixels are
+        // the same whether the screen is drawn whole or in part.
+        HorizontalLayout {
+            spacing: 16px;
+            // The board: lit when it answers.
+            if root.status.board != 0: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("icons/board.svg");
+                    colorize: root.status.board == 2 ? Theme.blue : Theme.dim;
+                }
+            }
+            // Wi-Fi: crossed out when not connected.
+            if root.status.wifi == 2: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("icons/wifi.svg");
+                    colorize: root.wifi-on;
+                }
+            }
+            if root.status.wifi == 1: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("icons/wifi-off.svg");
+                    colorize: Theme.dim;
+                }
+            }
+            // Bluetooth: lit while a phone app uses the board.
+            if root.status.bluetooth != 0: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("icons/bluetooth.svg");
+                    colorize: root.status.bluetooth == 2 ? Theme.text : Theme.dim;
+                }
+            }
+        }
+    }
+    if root.line: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
 
 /// A big tile of the Lichess lobby: a clock, or the AI.
 export component Tile inherits Rectangle {
@@ -403,6 +501,12 @@ export component VintageList inherits Rectangle {
     // Back to the top: another list.
     public function to-top() {
         list.content-y = 0;
+    }
+    // A list of machines' rows alone (84 px each), from the one before `row` on, as far as the
+    // list goes; none before the first: from the top. (Its rows' count, not its content's
+    // height, which is not known before they are drawn.)
+    public function show(row: int) {
+        list.content-y = min(0px, max(list.height - root.items.length * 84px, -max(row - 1, 0) * 84px));
     }
     list := Flickable {
         content-height: column.preferred-height;

@@ -1,9 +1,7 @@
-//! The files of the games saved on the card, `games/…pgn`: named after the date and time when the
-//! board knows them, else numbered by a counter kept in the store (the NVS on a board), so that a
-//! board whose clock lost its time does not give the same name to the games of two boots (#160).
-//! A name already on the card is never reused.
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! The files of the games saved on the card, `games/…pgn`: named after the local date and time
+//! (the player's time zone) when the board knows them, else numbered by a counter kept in the
+//! store (the NVS on a board), so that a board whose clock lost its time does not give the same
+//! name to the games of two boots (#160). A name already on the card is never reused.
 
 use femtochess_platform::{DateTime, Store};
 use log::warn;
@@ -12,18 +10,8 @@ use log::warn;
 pub const DIR: &str = "games";
 /// The store's key of the next game's number.
 pub const COUNTER: &str = "games.next";
-/// The first second of 2026: a clock before it was never set (it starts at 1970).
-const KNOWN_FROM: u64 = 1_767_225_600;
 /// PGN's date when it is not known.
 pub const UNKNOWN_DATE: &str = "????.??.??";
-
-/// The date and time now, if the board's clock was set.
-pub fn now() -> Option<DateTime> {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    (seconds >= KNOWN_FROM).then(|| DateTime::from_unix(seconds))
-}
 
 /// The path of a new game's file: `games/2026-12-16-101500.pgn` when the date is known,
 /// `games/game-0001.pgn` (the store's counter) when it is not; a name taken on the card is
@@ -127,10 +115,5 @@ mod tests {
         let mut store = MemoryStore::default();
         store.set(COUNTER, b"x").expect("set");
         assert_eq!(new_path(None, &mut store, |_| false), "games/game-0001.pgn");
-    }
-
-    #[test]
-    fn the_date_is_known_on_the_pc() {
-        assert!(now().is_some_and(|date| date.year >= 2026));
     }
 }

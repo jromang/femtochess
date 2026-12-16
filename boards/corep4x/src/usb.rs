@@ -12,10 +12,13 @@
 //! The reader runs on a thread of its own ([`spawn_reader`]), which opens the link and, whenever
 //! it fails (the board unplugged, a transfer error), opens it again once a known board is back:
 //! a board plugged after the boot, unplugged and plugged again, or that drops and comes back by
-//! itself (the e-board did, 3 s after being plugged, on Linux), all take that path.
+//! itself (the e-board did, 3 s after being plugged, on Linux), all take that path. While no board
+//! is on the USB-A port, it also looks for a Bluetooth board (`ble.rs`: a Chessnut, every
+//! `ble::LOOK_EVERY`), once Bluetooth LE is up; the first board found is the board, until it
+//! goes.
 
-use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -28,6 +31,7 @@ use femtochess_platform::usb::{KnownBoard, Parity, StopBits, Transport};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
 use log::{info, warn};
 
+use crate::ble::{self, Boards};
 use crate::board::{self, Board};
 use crate::chips::Voltmeter;
 use crate::tasks;
@@ -199,10 +203,12 @@ pub fn bring_up(board: &Board) -> Option<Usb> {
 
 /// Starts the e-board's reader on its own thread: the link opened (waiting [`AT_BOOT`] for a
 /// board at first), read, and opened again whenever it fails, its events sent to `events`, the
-/// application's `requests` (the board's lights) sent to the board.
+/// application's `requests` (the board's lights) sent to the board. While no board is on the USB
+/// port, a Bluetooth board is looked for too, once `bluetooth` is set (Bluetooth LE up).
 pub fn spawn_reader(
     _usb: &Usb,
     voltmeter: Option<Voltmeter>,
+    bluetooth: Arc<OnceLock<Boards>>,
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -216,12 +222,23 @@ pub fn spawn_reader(
                 Ok(link) => Box::new(link),
                 Err(why) => Box::new(Absent(why)),
             };
+            let mut next_look = Instant::now();
             reader::read_reconnecting(
                 first,
                 move || {
-                    UsbLink::find(Duration::ZERO, voltmeter)
-                        .map(|link| Box::new(link) as Box<dyn BoardLink>)
-                        .map_err(|why| LinkError::Io(std::io::Error::other(why)))
+                    let why = match UsbLink::find(Duration::ZERO, voltmeter) {
+                        Ok(link) => return Ok(Box::new(link) as Box<dyn BoardLink>),
+                        Err(why) => why,
+                    };
+                    if let Some(boards) = bluetooth.get()
+                        && Instant::now() >= next_look
+                    {
+                        next_look = Instant::now() + ble::LOOK_EVERY;
+                        if let Ok(link) = boards.find(ble::SCAN) {
+                            return Ok(Box::new(link) as Box<dyn BoardLink>);
+                        }
+                    }
+                    Err(LinkError::Io(std::io::Error::other(why)))
                 },
                 &events,
                 &requests,
@@ -625,7 +642,7 @@ fn board_usage(board: &KnownBoard) -> Option<u16> {
 }
 
 /// Bytes in hexadecimal, and as text where they are printable.
-fn hex(data: &[u8]) -> String {
+pub fn hex(data: &[u8]) -> String {
     let hex: Vec<String> = data.iter().map(|b| format!("{b:02x}")).collect();
     let text: String = data
         .iter()

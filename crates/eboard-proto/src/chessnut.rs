@@ -10,6 +10,11 @@
 //! `to_battery`; checked against Chessnut's own EasyLinkSDK (`github.com/chessnutech/EasyLinkSDK`,
 //! MIT, `sdk/EasyLink.cpp`: the HID transport, the real-time mode, the pieces' codes, the lights,
 //! the write interval). Which model answers which request is known from PicoChess's code only.
+//!
+//! Over Bluetooth LE, the board's name and characteristics ([`BLE_NAME`] and the `BLE_*_UUID`s)
+//! come from PicoChess (`eboard/chessnut/protocol.py`, `eboard/ble_transport.py`) and Chessnut's
+//! own description of its boards' Bluetooth interface (`github.com/chessnutech/Chessnut_eBoards`,
+//! its README).
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -43,6 +48,23 @@ pub const BATTERY_MOVE: [u8; 3] = [0x41, 0x01, 0x0C];
 /// message, here as two: over USB, each is a report of its own).
 pub const FILES_MOVE: [u8; 3] = [0x41, 0x01, 0x15];
 pub const FILES: [u8; 3] = [0x31, 0x01, 0x00];
+
+/// What a Chessnut board's advertised name holds over Bluetooth LE ("Chessnut Air"…): PicoChess
+/// takes the first board whose name holds it (`search_board("Chessnut")`).
+pub const BLE_NAME: &str = "Chessnut";
+
+/// Over Bluetooth LE, the characteristic the board notifies with its position (PicoChess's
+/// `READ_CHARACTERISTIC`; Chessnut's "FEN data notification", in the service `1b7e8261…`).
+pub const BLE_POSITION_UUID: &str = "1b7e8262-2877-41c3-b46e-cf057c562023";
+
+/// The characteristic the host writes its messages to (PicoChess's `WRITE_CHARACTERISTIC`;
+/// Chessnut's "Write commands", in the service `1b7e8271…`); PicoChess writes with a response.
+pub const BLE_WRITE_UUID: &str = "1b7e8272-2877-41c3-b46e-cf057c562023";
+
+/// The characteristic the board notifies with its replies (the battery, the model: Chessnut's
+/// "Response notifications", in the same service as the writes). PicoChess does not subscribe to
+/// it; a host that does gets both streams through the same [`Parser`].
+pub const BLE_REPLIES_UUID: &str = "1b7e8273-2877-41c3-b46e-cf057c562023";
 
 /// A position report: its header and its length after the header.
 const POSITION: [u8; 2] = [0x01, 0x24];
@@ -400,6 +422,17 @@ mod tests {
     const START_REVERSED: &str =
         "0124A6B99C6A77777777000000000000000000000000000000004444444458133285FFFFFFFF";
     const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+    /// The three characteristics share Chessnut's base UUID.
+    #[test]
+    fn bluetooth_uuids() {
+        for uuid in [BLE_POSITION_UUID, BLE_WRITE_UUID, BLE_REPLIES_UUID] {
+            assert_eq!(uuid.len(), 36);
+            assert!(uuid.starts_with("1b7e82"));
+            assert!(uuid.ends_with("-2877-41c3-b46e-cf057c562023"));
+            assert!(uuid.chars().all(|c| c == '-' || c.is_ascii_hexdigit()));
+        }
+    }
 
     #[test]
     fn initial_position() {

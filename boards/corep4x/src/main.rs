@@ -9,22 +9,23 @@
 //! shown, then the backlight (`display.rs`); the USB host for the e-board and the e-board's
 //! reader (`usb.rs`); the sound's codec (`audio.rs`, and its thread when the application opens
 //! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP) and
-//! Bluetooth LE's on the same module (step 19, `ble.rs`: the Pegasus emulation for phone apps);
-//! then the application, on its own thread ([`tasks`]): the card read, the engine of the
-//! preferences built, the game in progress from the NVS, the network's services. Its loop then
-//! gives the touches to the window, feeds the session, draws the screen when it changed, sets the
-//! clock from the network's time, carries Improv's requests and logs the memory and the stacks
-//! every [`REPORT_EVERY`].
+//! Bluetooth LE's on the same module (step 19, `ble.rs`: the Pegasus emulation for phone apps,
+//! Chessnut boards for the e-board's reader); then the application, on its own thread
+//! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
+//! NVS, the network's services. Its loop then gives the touches to the window, feeds the session,
+//! draws the screen when it changed, sets the clock from the network's time, carries Improv's
+//! requests and logs the memory and the stacks every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no microphones (#104). Without the C6 module (its link or its Wi-Fi did not come
 //! up) there is no network: no Lichess, no Wi-Fi set-up, no computers of the network; without its
-//! Bluetooth (its firmware without it, or NimBLE not in sync with it) no Pegasus emulation.
-//! Without the USB host (its start failed) there is no e-board link: the board is lost from the
-//! start. Without the LCD (its set-up failed) the screen is drawn into memory, and without the
-//! touch panel no touch reaches it; without the codec (its set-up failed) the application is
-//! silent; without the card (none in the slot, or it failed to mount), the provisional engine
-//! plays with the default preferences and nothing is saved.
+//! Bluetooth (its firmware without it, or NimBLE not in sync with it) no Pegasus emulation and no
+//! Bluetooth boards. Without the USB host (its start failed) there is no e-board link, neither on
+//! the USB port nor over Bluetooth: the board is lost from the start. Without the LCD (its set-up
+//! failed) the screen is drawn into memory, and without the touch panel no touch reaches it;
+//! without the codec (its set-up failed) the application is silent; without the card (none in the
+//! slot, or it failed to mount), the provisional engine plays with the default preferences and
+//! nothing is saved.
 
 mod audio;
 mod ble;
@@ -49,7 +50,7 @@ mod wifi;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
@@ -147,11 +148,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     let lcd_started = lcd.is_some();
     let (mut display, window) =
         display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
-    // 16. The USB host, then the e-board's reader on its own thread.
+    // 16. The USB host, then the e-board's reader on its own thread; it looks for Bluetooth boards
+    // too once Bluetooth LE is up (step 19).
     let (board_tx, board_rx) = mpsc::channel();
     let (requests_tx, requests_rx) = mpsc::channel();
+    let bluetooth_boards = Arc::new(OnceLock::new());
     let eboard = match usb::bring_up(&board) {
-        Some(host) => match usb::spawn_reader(&host, board.voltmeter(), board_tx, requests_rx) {
+        Some(host) => match usb::spawn_reader(
+            &host,
+            board.voltmeter(),
+            Arc::clone(&bluetooth_boards),
+            board_tx,
+            requests_rx,
+        ) {
             Ok(_) => true,
             Err(e) => {
                 error!("no thread for the e-board's reader: {e}");
@@ -188,6 +197,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         }
     };
     let phone = bluetooth.map(|ready| {
+        if eboard {
+            // Bluetooth boards for the e-board's reader, looked for while no board is connected.
+            let _ = bluetooth_boards.set(ready.boards);
+        }
         tasks::report("bluetooth");
         Box::new(ready.uart) as Box<dyn BleUart>
     });
@@ -203,7 +216,11 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
-        link_status: "Waiting for the board on the USB-A port…".into(),
+        link_status: if phone.is_some() {
+            "Waiting for the board on the USB-A port or over Bluetooth…".into()
+        } else {
+            "Waiting for the board on the USB-A port…".into()
+        },
         ..Config::default()
     };
     let parts = Parts {

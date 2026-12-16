@@ -893,9 +893,10 @@ impl Session {
 
     /// The mode: against the engine, or the engine watching. Applies at once: a game in progress
     /// goes on in the new mode (the engine's search or analysis stops, the side to move is the
-    /// engine's or the player's). Not online.
+    /// engine's or the player's). Not during an online game; once it is over, for the next.
     pub fn set_mode(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
-        if self.remote || mode == self.settings.mode {
+        let online = self.remote && !matches!(self.phase, Phase::Over(_));
+        if online || mode == self.settings.mode {
             return Vec::new();
         }
         let was_watching = self.watching();
@@ -916,6 +917,38 @@ impl Session {
 
     pub fn mode(&self) -> Mode {
         self.settings.mode
+    }
+
+    /// The player leaves the game, for `mode` (an analysis started for once, given up): it ends
+    /// without a result, reported unfinished if moves were played; the board is then read as at
+    /// start, the starting position making a game ready. Not during an online game.
+    pub fn leave(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
+        if self.remote && !matches!(self.phase, Phase::Over(_)) {
+            return Vec::new();
+        }
+        let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
+        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
+        if unfinished && self.game.ply_count() > 0 {
+            effects.push(self.finished(None));
+        }
+        self.clock.stop(now);
+        self.settings.mode = mode;
+        self.remote = false;
+        self.phase = Phase::WaitingForStart;
+        self.game = Game::new();
+        self.mismatch = None;
+        self.paused = None;
+        self.sync = false;
+        self.command = None;
+        self.hint_id = 0;
+        // A lost board is read when it is back.
+        if !self.lost
+            && let Some(codes) = self.codes
+        {
+            effects.extend(self.board_changed(&codes, now));
+        }
+        self.flush(effects)
     }
 
     /// The engine watches: the player plays both sides and every position is analysed. Not
@@ -1494,6 +1527,40 @@ mod tests {
         assert!(s.corrections().is_none());
         let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(7000)));
         assert!(id > 0, "moves count again");
+    }
+
+    /// An analysis left for the normal mode: its moves reported unfinished, the analysis
+    /// stopped, no game until the starting position is set up, which starts a game against the
+    /// engine; the starting position already on the board makes it ready at once.
+    #[test]
+    fn an_analysis_left_for_a_game() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.set_mode(Mode::Analysis, T(100));
+        s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
+        let effects = s.leave(Mode::Normal, T(2000));
+        assert!(matches!(effects.first(), Some(Effect::StopAnalysis)));
+        let left = finished(&effects);
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].game.ply_count(), left[0].end), (1, None));
+        assert_eq!(
+            (s.phase(), s.mode()),
+            (Phase::WaitingForStart, Mode::Normal)
+        );
+        assert_eq!(s.analysis_id(), 0);
+        let effects = s.on_board(&codes(&Board::new()), T(3000));
+        assert!(announced(&effects).iter().any(|a| a == "NewGame"));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(4000)));
+        assert!(id > 0, "the engine plays");
+
+        // Left with the starting position on the board: a game ready, nothing reported.
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.set_mode(Mode::Analysis, T(100));
+        let effects = s.leave(Mode::Normal, T(200));
+        assert!(finished(&effects).is_empty());
+        assert_eq!((s.phase(), s.mode()), (Phase::HumanToMove, Mode::Normal));
+        assert!(s.clock().running().is_none());
     }
 
     /// The engine watching: the player plays both sides, every position is analysed, the clocks

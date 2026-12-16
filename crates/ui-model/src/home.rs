@@ -124,11 +124,17 @@ impl Ui {
         };
     }
 
-    /// Home's Analyse: Gaia watches, in the analysis mode (kept, as the board's white queen on
-    /// c5 keeps it). A game ready: its analysis shows. No game to watch (none yet, or over): the
-    /// position setup, to start one from the board's position.
+    /// Home's Analyse: Gaia watches, for once: the session analyses, the preferences keep their
+    /// mode, which comes back on Home ([`Ui::end_analysing_once`]); in the analysis mode already
+    /// (chosen for good), it stays. A game ready: its analysis shows. No game to watch (none
+    /// yet, or over): the position setup, to start one from the board's position.
     pub(crate) fn analyse(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        let (_, mut effects) = self.choose_mode(session, Mode::Analysis, now);
+        let mut effects = Vec::new();
+        if session.mode() != Mode::Analysis {
+            self.analysing_once = true;
+            self.show_analysis = false;
+            effects = session.set_mode(Mode::Analysis, now);
+        }
         self.set_up = false;
         if session.watching() && session.phase() == Phase::HumanToMove {
             self.home = None;
@@ -136,6 +142,24 @@ impl Ui {
             effects.extend(self.open_setup(session, now));
         }
         effects
+    }
+
+    /// Back on Home after its Analyse: the session takes the preferences' mode again. The game
+    /// Gaia was analysing is left (its moves saved, unfinished), the board read as at start: the
+    /// starting position makes a game ready in that mode.
+    pub(crate) fn end_analysing_once(
+        &mut self,
+        session: &mut Session,
+        now: Duration,
+    ) -> Vec<Effect> {
+        if !std::mem::take(&mut self.analysing_once) {
+            return Vec::new();
+        }
+        if session.watching() && session.phase() == Phase::HumanToMove {
+            session.leave(self.prefs.mode, now)
+        } else {
+            session.set_mode(self.prefs.mode, now)
+        }
     }
 
     /// The Home screen.
@@ -424,22 +448,26 @@ mod tests {
         assert_eq!(game.opponent.name, "Maia 1500");
     }
 
-    /// Analyse: Gaia watches the game ready, its analysis with the way Home; at Home again over it
-    /// (moves played: Gaia analysing is no game in progress), Play starts a game against Maia,
-    /// not one Gaia watches.
+    /// Analyse: Gaia watches the game ready, for once (the preferences keep their mode), its
+    /// analysis with the way Home, never under the clock at rest. Home again: the analysis is
+    /// left (its move saved), the mode as it was; the starting position set up starts a game
+    /// against Maia.
     #[test]
-    fn analyse_from_home() {
+    fn analyse_from_home_is_for_once() {
         let (mut s, mut ui) = with_gaia();
         read(&mut s, &mut ui, &Board::new(), t(0));
         let applied = ui.apply(&mut s, Command::Analyse, t(10));
-        assert!(applied.preferences_changed);
+        assert!(!applied.preferences_changed);
         assert!(
             applied
                 .effects
                 .iter()
                 .any(|e| matches!(e, Effect::Analyze { .. }))
         );
-        assert_eq!(ui.preferences().mode, Mode::Analysis);
+        assert_eq!(
+            (ui.preferences().mode, s.mode()),
+            (Mode::Normal, Mode::Analysis)
+        );
         let View::Analysis(analysis) = shown(&s, &ui, t(20)) else {
             panic!("the analysis")
         };
@@ -451,41 +479,86 @@ mod tests {
                 Command::SetMode(Mode::Normal)
             ]
         );
+        // Not covered by the clock at rest, moves played or not.
+        ui.activity(t(20));
+        ui.rest(&s, t(20 + 120_000));
+        assert!(!ui.resting());
+        let effects = read(
+            &mut s,
+            &mut ui,
+            &after(&[(Square::E2, Square::E4)]),
+            t(130_000),
+        );
+        assert!(!effects.iter().any(|e| matches!(e, Effect::Search { .. })));
+        let View::Analysis(analysis) = shown(&s, &ui, t(130_010)) else {
+            panic!("the analysis")
+        };
+        assert_eq!(analysis.actions[0].command, Command::Home);
+        assert_eq!(analysis.actions[1].command, Command::Undo);
+
+        let applied = ui.apply(&mut s, Command::Home, t(131_000));
+        assert!(
+            applied
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::GameFinished(f) if f.end.is_none()))
+        );
+        assert_eq!(
+            (ui.preferences().mode, s.mode()),
+            (Mode::Normal, Mode::Normal)
+        );
+        assert_eq!(s.phase(), Phase::WaitingForStart, "the board shows 1. e4");
+        let home = home(&s, &ui, t(131_000));
+        assert_eq!(home.opponent, "Maia 1500 · 15+10");
+        read(&mut s, &mut ui, &Board::new(), t(132_000));
+        assert!(matches!(shown(&s, &ui, t(132_010)), View::Game(_)));
+        let effects = read(
+            &mut s,
+            &mut ui,
+            &after(&[(Square::E2, Square::E4)]),
+            t(133_000),
+        );
+        assert!(
+            effects.iter().any(|e| matches!(e, Effect::Search { .. })),
+            "Maia answers"
+        );
+    }
+
+    /// The board's white queen on c5 chooses the analysis mode for good: Home over the analysis,
+    /// whose next game, the starting position set up, Gaia analyses too; Analyse keeps it.
+    #[test]
+    fn the_c5_queen_chooses_the_analysis_for_good() {
+        let (mut s, mut ui) = with_gaia();
+        read(&mut s, &mut ui, &Board::new(), t(0));
+        let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(10));
+        assert!(applied.preferences_changed);
+        assert!(matches!(shown(&s, &ui, t(20)), View::Analysis(_)));
         read(
             &mut s,
             &mut ui,
             &after(&[(Square::E2, Square::E4)]),
             t(1000),
         );
-        let View::Analysis(analysis) = shown(&s, &ui, t(1010)) else {
-            panic!("the analysis")
-        };
-        assert_eq!(analysis.actions[0].command, Command::Home);
-        assert_eq!(analysis.actions[1].command, Command::Undo);
-        // Not covered by the clock at rest.
-        ui.activity(t(1000));
-        ui.rest(&s, t(1000 + 120_000));
-        assert!(!ui.resting());
-        ui.apply(&mut s, Command::Home, t(121_000));
-        let home = home(&s, &ui, t(121_000));
-        assert_eq!(home.opponent, "Maia 1500 · 15+10");
-        // At Home, it may come.
-        ui.rest(&s, t(121_000 + 120_000));
-        assert!(ui.resting());
-        ui.activity(t(241_000));
-
-        ui.apply(&mut s, Command::OpenNewGame, t(242_000));
-        ui.apply(&mut s, Command::Start, t(242_000));
-        assert_eq!(ui.preferences().mode, Mode::Normal);
-        assert_eq!(s.mode(), Mode::Normal);
-        // The board still shows 1. e4: to be set up again.
-        assert!(matches!(shown(&s, &ui, t(242_010)), View::FixBoard(_)));
-        read(&mut s, &mut ui, &Board::new(), t(243_000));
-        assert!(matches!(shown(&s, &ui, t(243_010)), View::Game(_)));
+        ui.apply(&mut s, Command::Home, t(2000));
+        let _ = home(&s, &ui, t(2000));
+        assert_eq!(
+            (ui.preferences().mode, s.mode()),
+            (Mode::Analysis, Mode::Analysis)
+        );
+        read(&mut s, &mut ui, &Board::new(), t(3000));
+        assert!(matches!(shown(&s, &ui, t(3010)), View::Analysis(_)));
+        ui.apply(&mut s, Command::Home, t(4000));
+        ui.apply(&mut s, Command::Analyse, t(4000));
+        ui.apply(&mut s, Command::Home, t(5000));
+        assert_eq!(
+            (ui.preferences().mode, s.mode()),
+            (Mode::Analysis, Mode::Analysis)
+        );
     }
 
     /// Analyse without a game to watch (no starting position on the board): the position setup,
-    /// whose Start has Gaia analyse the board's position.
+    /// whose Start has Gaia analyse the board's position, for once; its Back, Home and the mode
+    /// as it was.
     #[test]
     fn analyse_without_a_game_sets_one_up() {
         let (mut s, mut ui) = with_gaia();
@@ -494,9 +567,11 @@ mod tests {
         assert_eq!(s.phase(), Phase::WaitingForStart);
         ui.apply(&mut s, Command::Analyse, t(10));
         assert!(matches!(shown(&s, &ui, t(10)), View::Setup(_)));
-        // Back: Home.
+        assert_eq!(s.mode(), Mode::Analysis);
+        // Back: Home, the mode as it was.
         ui.apply(&mut s, Command::CloseSetup, t(20));
         let _ = home(&s, &ui, t(20));
+        assert_eq!(s.mode(), Mode::Normal);
         ui.apply(&mut s, Command::Analyse, t(30));
         let applied = ui.apply(&mut s, Command::StartFromSetup, t(40));
         assert!(
@@ -506,6 +581,7 @@ mod tests {
                 .any(|e| matches!(e, Effect::Analyze { .. }))
         );
         assert!(matches!(shown(&s, &ui, t(50)), View::Analysis(_)));
+        assert_eq!(ui.preferences().mode, Mode::Normal);
     }
 
     /// The tiles: Analyse with Gaia's network, Online with Wi-Fi, Puzzles not yet, Settings; what

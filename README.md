@@ -78,14 +78,14 @@ line and its scripted runs.
 
 The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI, the
 model's views drawn on it, its touches turned into commands, and the drawing into memory with
-Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles
-(`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
-fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
-the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
+Slint's software renderer. Its text is drawn at run time from the fonts it bundles
+(`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`), embedded as they are, and from
+them only: on the PC as on the board, Slint is given no system font. Its icons are rendered when
+it is built. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer like the
 board's: their snapshots are the board's pixels. They leave the card as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
-prints its time and checksum.
+prints its time (the first frame, its glyphs rasterised, and the next ones) and its checksum.
 
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
@@ -283,6 +283,9 @@ What FemtoChess uses from others keeps its own terms:
 | Maia-3 weights | CSSLab, University of Toronto | as published by the authors |
 | Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
 | Screen fonts (`crates/ui/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
+| The screens' text, drawn from the fonts at run time (Slint's font stack) | Linebender (parley, fontique), Chad Brokaw (swash, zeno), Google Fonts (skrifa, read-fonts), HarfBuzz (harfrust), ICU4X (its segmenters and their data) | Apache-2.0 or MIT; Apache-2.0 or MIT; MIT or Apache-2.0; MIT; Unicode-3.0 |
+| The icons, rendered at build time | resvg | Apache-2.0 or MIT |
+| The CoreP4X's memmap2 stand-in (`boards/corep4x/memmap2/`), the part of memmap2's interface that Slint's font stack uses | memmap2 (Dan Burkert, Yevhenii Reizner and contributors) | MIT or Apache-2.0 |
 | Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
 | Opening names | lichess-org/chess-openings | CC0 |
 | Opening books | PicoChess | as distributed by PicoChess |

@@ -81,12 +81,13 @@ documentation:
 | Screen (ST7102, MIPI-DSI 2 lanes) | reset, power and backlight on the M5IOE1 expander; touch interrupt LP1 |
 | USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the high-speed controller and its own UTMI PHY (the factory firmware's `peripheral_map = BIT0`); 5 V outputs on the M5IOE1 expander (USB-A IO2, USB-C IO4) |
 
-The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on
-2026-12-15, #148): the screen's pre-rendered glyphs and the vintage machines do not fit two slots
-of 6 MB. Updating from the SD card or over Wi-Fi without a second slot is for #58 to design (a
-small recovery application, or the application run from PSRAM while it rewrites the flash);
-until then the firmware is flashed over USB. Its partitions have explicit offsets: without them
-espflash starts the first one at the table's own address (0x9000), over the table.
+The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on 2026-12-15,
+#148): the screen's pre-rendered glyphs and the vintage machines did not fit two slots of 6 MB, and
+the image still does not (13.48 MB, below). Updating from the SD card or over Wi-Fi without a second
+slot is for #58 to design (a small recovery application, or the application run from PSRAM while it
+rewrites the flash); until then the firmware is flashed over USB. Its partitions have explicit
+offsets: without them espflash starts the first one at the table's own address (0x9000), over the
+table.
 
 ## What it does today
 
@@ -175,43 +176,50 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.27 MB, 79.7 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.48 MB, 81.0 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
-target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
-application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
-take some 48 KB of code, M5Stack's chip drivers and our interface 19 KB, the bus tools, the clock's
-driver and `i2c_bus` about 13 KB, the rest is their strings and the bring-up), 12.30 MB before the
-LCD and the touch panel (77 KB more: ESP-IDF's MIPI-DSI panel driver and its DMA, the LDO, the
-ST7102's and the touch panel's drivers, `esp_lcd_touch` and our interface take about 24 KB of code
-and data, the rest is their strings, ESP-IDF's DSI and clock layers, and the Rust of the screen and
-the bring-up), 12.37 MB before the USB host (108 KB more; by their symbols, roughly: the USB host
-library 50 KB, the CDC-ACM driver 19 KB, the HID driver 15 KB, the three chips' drivers 13 KB,
-ESP-IDF's USB HAL and PHY layer, our interface 6 KB, then the Rust of the link and the e-boards'
-table, and the strings), 12.54 MB before the sound (67 KB more: ESP-IDF's I2S driver, its DMA and
-clocks 31 KB, with the PDM and TDM modes that `esp_codec_dev`'s I2S interface refers to;
-`esp_codec_dev` 8 KB; the sound's Rust 13 KB, most of it std's channel for the samples; our
-interface 1 KB; the strings), 12.60 MB before the network (477 KB more; by their symbols, roughly:
-mbedTLS and the drivers of the chip's cryptography 169 KB and ESP-IDF's full certificate bundle
-66 KB, HTTPS's TLS, which nothing used before; lwIP's TCP, UDP, DHCP client and server, DNS and
-SNTP 45 KB; mDNS 28 KB; ESP-IDF's HTTP client 22 KB; ESP-Hosted's requests and the Wi-Fi's glue
-11 KB, ESP-Hosted itself being linked before, its constructor run at every boot; the network's
-Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings), 13.09 MB before Improv Serial (29 KB
-more: its Rust 22 KB, the USB-Serial-JTAG driver and its ring buffer 6 KB), 13.12 MB before
-Bluetooth LE (139 KB more: 117 KB of code, NimBLE's host about 84 KB of it, the Rust of Bluetooth
-some 19 KB, our interface about 6 KB, tinycrypt's elliptic curve for LE Secure Connections 4 KB,
-ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings).
-From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
-fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
-files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
-MB), Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it
+target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 13.51 MB before the
+text was drawn from the fonts at run time (#174: 4.65 MB of pre-rendered glyphs gone, the icons
+rendered at build time 35 KB more, the fonts 196 KB, Slint's text stack about 1.3 MB, and the 3.05
+MB of ICU's word dictionaries below), 9.25 MB before the application came in (#152), 12.14 MB before
+the first drivers (ESP-IDF's FAT, SD and SPI drivers take some 48 KB of code, M5Stack's chip drivers
+and our interface 19 KB, the bus tools, the clock's driver and `i2c_bus` about 13 KB, the rest is
+their strings and the bring-up), 12.30 MB before the LCD and the touch panel (77 KB more: ESP-IDF's
+MIPI-DSI panel driver and its DMA, the LDO, the ST7102's and the touch panel's drivers,
+`esp_lcd_touch` and our interface take about 24 KB of code and data, the rest is their strings,
+ESP-IDF's DSI and clock layers, and the Rust of the screen and the bring-up), 12.37 MB before the
+USB host (108 KB more; by their symbols, roughly: the USB host library 50 KB, the CDC-ACM driver 19
+KB, the HID driver 15 KB, the three chips' drivers 13 KB, ESP-IDF's USB HAL and PHY layer, our
+interface 6 KB, then the Rust of the link and the e-boards' table, and the strings), 12.54 MB before
+the sound (67 KB more: ESP-IDF's I2S driver, its DMA and clocks 31 KB, with the PDM and TDM modes
+that `esp_codec_dev`'s I2S interface refers to; `esp_codec_dev` 8 KB; the sound's Rust 13 KB, most
+of it std's channel for the samples; our interface 1 KB; the strings), 12.60 MB before the network
+(477 KB more; by their symbols, roughly: mbedTLS and the drivers of the chip's cryptography 169 KB
+and ESP-IDF's full certificate bundle 66 KB, HTTPS's TLS, which nothing used before; lwIP's TCP,
+UDP, DHCP client and server, DNS and SNTP 45 KB; mDNS 28 KB; ESP-IDF's HTTP client 22 KB;
+ESP-Hosted's requests and the Wi-Fi's glue 11 KB, ESP-Hosted itself being linked before, its
+constructor run at every boot; the network's Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the
+strings), 13.09 MB before Improv Serial (29 KB more: its Rust 22 KB, the USB-Serial-JTAG driver and
+its ring buffer 6 KB), 13.12 MB before Bluetooth LE (139 KB more: 117 KB of code, NimBLE's host
+about 84 KB of it, the Rust of Bluetooth some 19 KB, our interface about 6 KB, tinycrypt's elliptic
+curve for LE Secure Connections 4 KB, ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB;
+and 22 KB of tables and strings). From the symbols' sizes, roughly: the screen 5.5 MB (3.05 MB of
+ICU's word dictionaries for the scripts written without spaces, Thai, Lao, Khmer, Burmese, Chinese
+and Japanese, which Slint 1.19 links in on every target but WebAssembly, parley's `complex-scripts`,
+with no Slint feature to turn it off; Slint's text stack about 1.3 MB: harfrust 270 KB, skrifa and
+read-fonts 270 KB, zeno and swash 170 KB, parley 120 KB, fontique 30 KB, ICU's segmenters, more of
+Slint's core and renderer; the fonts 196 KB; the icons 39 KB; the code generated from the `.slint`
+files 0.38 MB; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores
+0.55 MB), Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it
 precomputed tables, the rooks' magic attack table alone 800 KB), shakmaty 0.79 MB (its attack
 tables), the application itself 0.11 MB. The emulated e-board's window, compiled with the UI, is
 left out by the linker. Static RAM is 42.2 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before
 the USB host, 0.2 KB more with the sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the
 network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB more with Improv Serial, 0.5 KB more
 with Bluetooth LE, NimBLE's code being in flash): the `bss` that `riscv32-esp-elf-size` prints is
-mostly `.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what
-would make the glyphs smaller.
+mostly `.flash_rodata_dummy`, an address range, not RAM. Without the ICU dictionaries (parley built
+without `complex-scripts`, which needs parley patched in this workspace: tried, not done) the image
+would be 10.42 MB, 62.6 %; see `crates/ui`'s documentation.
 
 ## The drivers
 
@@ -420,6 +428,24 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   sliders and the lists. Each I2C transaction gives up after 100 ms.
 - **Memory**: the two frame buffers take 900 KB of PSRAM (2 × 480 × 480 × 2 bytes, the design's
   budget); there is no frame of ours besides (without the LCD, one of 450 KB).
+- **The text** (#174): Slint is built with its std, and draws the text from the six fonts the UI
+  embeds (196 KB, in flash), at run time, as the simulator does: fontique, parley, skrifa and swash,
+  pure Rust (`crates/ui`'s documentation). Slint's font stack depends on memmap2, which does not
+  build for ESP-IDF (no `mmap`): `memmap2/` stands in for it, patched in by this workspace only
+  (`[patch.crates-io]`); its `Mmap::map` always fails, and nothing calls it, the fonts being
+  registered from memory and fontique finding no system fonts on ESP-IDF. The glyphs are rasterised
+  the first time they are drawn at a size, into Slint's glyph cache: at most 1 MiB of glyph pixels,
+  the least recently used first out, fixed in Slint 1.19 (no setting). Its entries are small: the
+  heap puts those under 1 KB in internal RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`; the 128 KB
+  reserve keeps the DMA's), the others in PSRAM. On the PC, the boot screen's first frame leaves 81
+  KB in 632 small blocks and 47 KB in 19 large ones, five screens about 200 KB and 120 KB: to be
+  watched in the heap's log. Its first frame takes 0.7 ms on the PC (cold, 6.7 M instructions), the
+  next ones 0.09 ms (warm, 1.6 M instructions, about a quarter fewer than the pre-rendered glyphs);
+  estimated here, 400 MHz, no SIMD, at 1.3 to 2 RV32 instructions for an x86-64 one and 0.6 to 0.9 a
+  cycle, plus the frame's 450 KB written to PSRAM: about 25 to 60 ms for the boot screen's first
+  frame, 6 to 15 ms for a whole frame warm (the panel's partial redraws, less), until the board says
+  (step 15 logs the first). The drawing needs 44 to 48 KB of stack on the PC; the `app` thread has
+  96 KB.
 
 ### The USB host and the e-boards
 
@@ -817,7 +843,9 @@ each pin set and read back).
     backlight on": the screen lights with a game about to start, the right way up, then the
     application's first screen replaces it. Before it, the check: "the start screen … drawn in …,
     checksum …", to compare with the PC's (`cargo run --release -p femtochess-ui --example
-    start_screen`): a different checksum is the drawing (Slint's build, the fonts), not the LCD.
+    start_screen`, 4b06be68 since #174): a different checksum is the drawing (Slint's build, the
+    fonts), not the LCD. That frame is the first drawn: its time includes rasterising its glyphs
+    (about 25 to 60 ms estimated, 0.7 ms on the PC).
     What else to suspect:
     - "the panel did not take it … (0 frames sent …)": the DPI's DMA does not run (the panel's
       set-up, the DPI clock).
@@ -1101,6 +1129,10 @@ each pin set and read back).
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
 ## Credits
+
+`memmap2/` stands in for memmap2 (Dan Burkert, Yevhenii Reizner and contributors), the part of its
+interface that Slint's font stack uses, without memory mapping; under memmap2's terms, MIT or
+Apache-2.0 (its `LICENSE-MIT`, `LICENSE-APACHE`).
 
 The bring-up (`src/board.rs`: its order, the expander's and the power management chip's pins, the
 delays) and the SD card's settings (`src/sdcard.rs`) follow M5Stack's factory firmware for the

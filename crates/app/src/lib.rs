@@ -50,12 +50,13 @@ use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
 use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
+use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, Files, Http, KNOWN_FROM, LocalNetwork,
-    Part, Secrets, Store, Threads, WallClock, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
+    LocalNetwork, Part, Secrets, Store, Threads, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -63,7 +64,7 @@ use log::{info, warn};
 
 pub use card::FolderFiles;
 pub use engines::engine_limits;
-use engines::{Built, EngineBook, Engines, Error, Remote};
+use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
@@ -176,9 +177,23 @@ pub struct Timings {
 }
 
 /// The application.
+///
+/// **One big engine at a time.** Maia (some 21 MiB) and Gaia (some 15 MiB) do not fit together in
+/// a board's 32 MiB of PSRAM, with the rest: they are never built at the same time. An engine
+/// goes, its thread ended and its memory given back ([`EngineWorker::close`]), before the next is
+/// built:
+/// - the opponent changed: the old one goes, and the analysing Gaia too before a big one;
+/// - the analysing Gaia (a hint, an analysis) wanted during a game against Maia: Maia is put
+///   away, then Gaia built; Maia comes back, Gaia gone first, when it must play (its search
+///   waits for it on its thread), or as soon as Gaia is done with (a hint given, the engine no
+///   longer watching) to be ready meanwhile. A Gaia opponent is its own analyst; the small
+///   engines (the vintage machines, the provisional engine, a computer of the network alone)
+///   stay.
 pub struct App {
     session: Session,
-    engine: EngineWorker,
+    /// The opponent's engine: `None` while it is put away (Maia, for the analysing Gaia), until
+    /// it must play or Gaia is done with.
+    engine: Option<EngineWorker>,
     opponent: String,
     opponent_elo: Option<u32>,
     files: FolderFiles,
@@ -213,7 +228,7 @@ pub struct App {
     lit: Vec<Field>,
     /// The board's first snapshot since it answered is to be logged.
     log_pieces: bool,
-    /// The engine is Maia, whose Elo follows the preferences.
+    /// The opponent is Maia, whose Elo follows the preferences (put away or not).
     maia: bool,
     /// The kind of opponent the engine plays, and the vintage program at its level; another
     /// engine is built when the preferences change.
@@ -409,6 +424,7 @@ impl App {
             seed,
             computer,
             remote,
+            makers: engines::Makers::default(),
         };
         // Gaia when its network is on the card, or a computer's engine in its place; else the
         // human-like opponent stands in.
@@ -422,7 +438,7 @@ impl App {
             }
         );
         let building = Instant::now();
-        let built = engines.build(
+        let plan = engines.build(
             if kind == Opponent::Strong && !strong {
                 Opponent::HumanLike
             } else {
@@ -432,16 +448,12 @@ impl App {
             prefs.vintage_level,
             prefs.elo,
         )?;
-        let engine_time = building.elapsed();
-        let opponent_elo = built.elo;
+        let opponent_elo = plan.elo;
         let maia = opponent_elo.is_some();
-        let engine_book = built.book;
-        let engine = spawn(
-            threads.as_ref(),
-            built.engine,
-            reply_tx.clone(),
-            MIN_THINKING,
-        )?;
+        let engine_book = plan.book;
+        let mut engine = launch(threads.as_ref(), plan.ready, reply_tx.clone(), MIN_THINKING)?;
+        let opponent = engine.wait_built()?.to_string();
+        let engine_time = building.elapsed();
         // Gaia watches only with its network.
         let session = Session::new(Settings {
             cadence: prefs.cadence,
@@ -544,7 +556,7 @@ impl App {
             scripted,
             voice: None,
             voice_override: voice,
-            opponent: engine.name().to_string(),
+            opponent,
             opponent_elo,
             files,
             store,
@@ -555,7 +567,7 @@ impl App {
             card,
             speaker,
             level,
-            engine,
+            engine: Some(engine),
             started: Instant::now(),
             board_events,
             replies,
@@ -708,33 +720,26 @@ impl App {
     }
 
     /// Gaia for the analysis and the hints: the opponent itself when it is Gaia, else its own,
-    /// built when first needed. `None` without its network.
+    /// built when first needed (Maia put away first: one big engine at a time). `None` without
+    /// its network or a computer of the network in its place.
     fn analyst(&mut self) -> Option<&mut EngineWorker> {
         if self.kind.0 == Opponent::Strong {
-            return Some(&mut self.engine);
+            return self.engine.as_mut();
         }
         if self.analyst.is_none() {
-            let path = self.engines.gaia_network();
-            let tables = self.engines.tables.clone();
-            let built = self
-                .engines
-                .strong(femtochess_gaia::Gaia::new(&path))
-                .and_then(|gaia| {
-                    let engine: Box<dyn Engine> = match tables {
-                        Some(tables) => {
-                            Box::new(femtochess_tablebase::WithTablebases::new(gaia, tables))
-                        }
-                        None => Box::new(gaia),
-                    };
-                    spawn(
-                        self.threads.as_ref(),
-                        engine,
-                        self.reply_tx.clone(),
-                        Duration::ZERO,
-                    )
-                    .map_err(|e| e.to_string())
-                });
-            match built {
+            if !self.strong() {
+                return None;
+            }
+            // A computer of the network alone is small; Gaia is big.
+            if self.maia && self.engines.has_gaia() {
+                self.put_away();
+            }
+            match launch(
+                self.threads.as_ref(),
+                self.engines.analyst(),
+                self.reply_tx.clone(),
+                Duration::ZERO,
+            ) {
                 Ok(worker) => self.analyst = Some(worker),
                 Err(e) => {
                     warn!("analysis: {e}");
@@ -745,6 +750,102 @@ impl App {
         self.analyst.as_mut()
     }
 
+    /// Maia goes for the analysing Gaia, its memory given back before Gaia is built.
+    fn put_away(&mut self) {
+        if let Some(maia) = self.engine.take() {
+            maia.close();
+            info!("engine: {} put away for the analysing Gaia", self.opponent);
+        }
+    }
+
+    /// The opponent, brought back if it was put away.
+    fn opponent(&mut self) -> Option<&mut EngineWorker> {
+        self.bring_back();
+        self.engine.as_mut()
+    }
+
+    /// The opponent put away for the analysing Gaia comes back: Gaia goes first, its memory given
+    /// back, then the opponent is built again on its thread while the application goes on (a
+    /// search waits for it there). Nothing when it is there.
+    fn bring_back(&mut self) {
+        if self.engine.is_some() {
+            return;
+        }
+        if let Some(gaia) = self.analyst.take() {
+            gaia.close();
+        }
+        let (kind, vintage, level) = self.kind.clone();
+        let elo = self.ui.preferences().elo;
+        let plan = self
+            .engines
+            .build(kind, &vintage, level, elo)
+            .unwrap_or_else(|e| {
+                warn!("engine: {e}; the provisional engine plays");
+                self.engines.provisional()
+            });
+        let ready = or_provisional(plan.ready, self.engines.seed);
+        match launch(
+            self.threads.as_ref(),
+            ready,
+            self.reply_tx.clone(),
+            MIN_THINKING,
+        ) {
+            Ok(worker) => {
+                info!("engine: {} comes back", self.opponent);
+                self.engine = Some(worker);
+                self.maia_options();
+            }
+            Err(e) => warn!("engine: {e}"),
+        }
+    }
+
+    /// `wanted` (the kind of opponent, the vintage program at its level) plays from now on, Maia
+    /// at `elo`. The opponent before goes first, its memory given back, and the analysing Gaia
+    /// too before a big one (one big engine at a time; and Gaia's network and stop flag are the
+    /// process's: one Gaia at a time). The provisional engine plays if it cannot be built.
+    fn replace_opponent(&mut self, wanted: (Opponent, String, u8), elo: u32) {
+        let begun = Instant::now();
+        if let Some(old) = self.engine.take() {
+            old.close();
+        }
+        if self.engines.big(wanted.0)
+            && let Some(gaia) = self.analyst.take()
+        {
+            gaia.close();
+        }
+        let started = match self.engines.build(wanted.0, &wanted.1, wanted.2, elo) {
+            Ok(plan) => self.start_opponent(plan),
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(e) = started {
+            warn!("engine: {e}; the provisional engine plays");
+            let provisional = self.engines.provisional();
+            if let Err(e) = self.start_opponent(provisional) {
+                warn!("engine: {e}");
+            }
+        }
+        self.kind = wanted;
+        info!("engine: {}, in {:.1?}", self.opponent, begun.elapsed());
+    }
+
+    /// Starts the opponent of `plan`, waiting for it to be built.
+    fn start_opponent(&mut self, plan: Plan) -> Result<(), String> {
+        let Plan { ready, elo, book } = plan;
+        let mut worker = launch(
+            self.threads.as_ref(),
+            ready,
+            self.reply_tx.clone(),
+            MIN_THINKING,
+        )
+        .map_err(|e| e.to_string())?;
+        self.opponent = worker.wait_built()?.to_string();
+        self.opponent_elo = elo;
+        self.maia = elo.is_some();
+        self.book = book;
+        self.engine = Some(worker);
+        Ok(())
+    }
+
     fn run(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
@@ -753,10 +854,16 @@ impl App {
                     position,
                     history,
                     limits,
-                } => self
-                    .engine
-                    .search(id, position, history, engine_limits(limits)),
-                Effect::CancelSearch => self.engine.cancel(),
+                } => {
+                    if let Some(engine) = self.opponent() {
+                        engine.search(id, position, history, engine_limits(limits));
+                    }
+                }
+                Effect::CancelSearch => {
+                    if let Some(engine) = self.engine.as_mut() {
+                        engine.cancel();
+                    }
+                }
                 Effect::Analyze {
                     id,
                     position,
@@ -779,9 +886,16 @@ impl App {
                 }
                 Effect::StopAnalysis => {
                     if self.kind.0 == Opponent::Strong {
-                        self.engine.cancel();
+                        if let Some(engine) = self.engine.as_mut() {
+                            engine.cancel();
+                        }
                     } else if let Some(gaia) = self.analyst.as_mut() {
                         gaia.cancel();
+                    }
+                    // Gaia no longer watching: Maia, put away for it, comes back while the
+                    // player moves.
+                    if !self.session.watching() {
+                        self.bring_back();
                     }
                 }
                 // Gaia thinking on the player's time: its next search finds its table full. The
@@ -791,12 +905,14 @@ impl App {
                     position,
                     history,
                 } => {
-                    if self.kind.0 == Opponent::Strong {
+                    if self.kind.0 == Opponent::Strong
+                        && let Some(engine) = self.engine.as_mut()
+                    {
                         let limits = Limits {
                             infinite: true,
                             ..Limits::default()
                         };
-                        self.engine.search(id, position, history, limits);
+                        engine.search(id, position, history, limits);
                     }
                 }
                 Effect::Hint {
@@ -1019,7 +1135,9 @@ impl App {
                 let token = secrets().get(&femtochess_remote::service::token_key(&id))?;
                 Some((id, token))
             });
-            self.analyst = None;
+            if let Some(analyst) = self.analyst.take() {
+                analyst.close();
+            }
         }
         let wanted = (
             self.plays(prefs.opponent),
@@ -1027,33 +1145,7 @@ impl App {
             prefs.vintage_level,
         );
         if wanted != self.kind || (new_computer && self.kind.0 == Opponent::Strong) {
-            // One Gaia at a time: its network and its stop flag are the process's.
-            if wanted.0 == Opponent::Strong {
-                self.analyst = None;
-            }
-            match self
-                .engines
-                .build(wanted.0, &prefs.vintage, prefs.vintage_level, prefs.elo)
-            {
-                Ok(Built { engine, elo, book }) => {
-                    self.opponent = engine.name().to_string();
-                    self.opponent_elo = elo;
-                    self.maia = elo.is_some();
-                    self.book = book;
-                    self.kind = wanted;
-                    match spawn(
-                        self.threads.as_ref(),
-                        engine,
-                        self.reply_tx.clone(),
-                        MIN_THINKING,
-                    ) {
-                        Ok(worker) => self.engine = worker,
-                        Err(e) => warn!("engine: {e}"),
-                    }
-                    info!("engine: {}", self.opponent);
-                }
-                Err(e) => warn!("engine: {e}"),
-            }
+            self.replace_opponent(wanted, prefs.elo);
         }
         self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
         // The voice is opened here (its index and its pages' positions read) and handed to the
@@ -1095,7 +1187,9 @@ impl App {
             }
             book.loaded = prefs.book.clone();
         }
-        if self.kind.0 == Opponent::Vintage {
+        if self.kind.0 == Opponent::Vintage
+            && let Some(engine) = self.engine.as_mut()
+        {
             // A machine in real time, switched on during the player's turn or not; the scripted
             // demos must not wait for its time.
             let speed = if self.scripted {
@@ -1103,22 +1197,32 @@ impl App {
             } else {
                 prefs.vintage_speed
             };
-            self.engine
-                .set_option(femtochess_retro::follow::REAL_TIME, speed.option());
+            engine.set_option(femtochess_retro::follow::REAL_TIME, speed.option());
         }
-        if self.maia {
-            // The scripted demos must not wait for a human's time.
-            let human_time = prefs.human_time && !self.scripted;
-            self.engine
-                .set_option("HumanTime", if human_time { "true" } else { "false" });
-            // Maia at its level; its opponent at the player's rating, or Maia's level when it is
-            // unknown (as the reference's `Elo` option).
-            self.engine.set_option("SelfElo", &prefs.elo.to_string());
-            let opponent = self.ui.player_rating().elo;
-            self.engine.set_option("OppoElo", &opponent.to_string());
-            self.opponent = format!("Maia {}", prefs.elo);
-            self.opponent_elo = Some(prefs.elo);
+        self.maia_options();
+    }
+
+    /// Maia's options from the preferences (once it comes back when it is put away).
+    fn maia_options(&mut self) {
+        if !self.maia {
+            return;
         }
+        let prefs = self.ui.preferences();
+        let elo = prefs.elo;
+        self.opponent = format!("Maia {elo}");
+        self.opponent_elo = Some(elo);
+        // The scripted demos must not wait for a human's time.
+        let human_time = prefs.human_time && !self.scripted;
+        // Its opponent at the player's rating, or Maia's level when it is unknown (as the
+        // reference's `Elo` option).
+        let opponent = self.ui.player_rating().elo;
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        engine.set_option("HumanTime", if human_time { "true" } else { "false" });
+        // Maia at its level.
+        engine.set_option("SelfElo", &elo.to_string());
+        engine.set_option("OppoElo", &opponent.to_string());
     }
 
     /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
@@ -1167,6 +1271,19 @@ impl App {
                 }
             }
         }
+        // The engines built on their threads meanwhile.
+        if let Some(built) = self.engine.as_mut().and_then(EngineWorker::try_built) {
+            match built {
+                Ok(took) => info!("engine: {} built in {took:.1?}", self.opponent),
+                Err(e) => warn!("engine: {e}"),
+            }
+        }
+        if let Some(built) = self.analyst.as_mut().and_then(EngineWorker::try_built) {
+            match built {
+                Ok(took) => info!("analysis: Gaia built in {took:.1?}"),
+                Err(e) => warn!("analysis: {e}"),
+            }
+        }
         while let Ok(info) = self.infos.try_recv() {
             self.ui.on_analysis(&self.session, info.id, info.analysis);
         }
@@ -1176,6 +1293,10 @@ impl App {
             if reply.id != 0 && reply.id == self.session.hint_id() {
                 if let Some(result) = reply.result {
                     self.ui.on_hint(&self.session, reply.id, result.best);
+                }
+                // The hint given: Maia, put away for it, comes back while the player thinks.
+                if !self.session.watching() {
+                    self.bring_back();
                 }
                 continue;
             }
@@ -1407,16 +1528,41 @@ impl Services {
     }
 }
 
-/// An engine on its own thread, started by the board.
-fn spawn(
+/// An engine on its own thread, started by the board: a big one built there (Gaia on its own
+/// thread, [`femtochess_platform::GAIA_THREAD`]), a small one built before.
+fn launch(
     threads: &dyn Threads,
-    engine: Box<dyn Engine>,
+    ready: Ready,
     replies: Sender<Reply>,
     min_time: Duration,
 ) -> std::io::Result<EngineWorker> {
-    EngineWorker::spawn_on(engine, replies, min_time, |run| {
-        threads.spawn(femtochess_platform::ENGINE_THREAD, run)
-    })
+    match ready {
+        Ready::Built(engine) => EngineWorker::spawn_on(engine, replies, min_time, |run| {
+            threads.spawn(ENGINE_THREAD, run)
+        }),
+        Ready::Make { thread, make } => {
+            EngineWorker::build_on(make, replies, min_time, |run| threads.spawn(thread, run))
+        }
+    }
+}
+
+/// `ready`, with the provisional engine in its place if it cannot be built (Maia's weights gone
+/// from the card): the opponent brought back without waiting always plays.
+fn or_provisional(ready: Ready, seed: u64) -> Ready {
+    match ready {
+        Ready::Make { thread, make } => Ready::Make {
+            thread,
+            make: Box::new(move |stop| {
+                make(stop).or_else(|e| {
+                    if !stop.is_stopped() {
+                        warn!("engine: {e}; the provisional engine plays");
+                    }
+                    Ok(Box::new(Provisional::new(seed)) as Box<dyn Engine>)
+                })
+            }),
+        },
+        built => built,
+    }
 }
 
 /// A voice of the card's `voices/`.

@@ -1,7 +1,13 @@
 //! What builds the engines: Maia from its weights, Gaia or a computer of the network in its
 //! place, the vintage machines from their ROMs on the card, the provisional engine; their
 //! opening books and the endgame tables.
+//!
+//! Maia and Gaia are the big engines (some 21 and 15 MiB, a board's PSRAM is 32): they are built
+//! on their own threads ([`Ready::Make`]), Gaia on a thread of its own name
+//! ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its construction and
+//! its searches; the small ones by the caller ([`Ready::Built`]).
 
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -9,9 +15,10 @@ use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::session::SearchLimits;
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
-use femtochess_engines::{Engine, Limits};
+use femtochess_engines::worker::Make;
+use femtochess_engines::{Engine, Limits, StopFlag};
 use femtochess_maia3::{Maia3, Model};
-use femtochess_platform::{LocalNetwork, ReadSeek};
+use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use log::{info, warn};
 
@@ -19,12 +26,44 @@ pub(crate) type Error = Box<dyn std::error::Error>;
 
 /// The computers of the network, for Gaia's place: how to reach them, and who the board is to
 /// them.
+#[derive(Clone)]
 pub(crate) struct Remote {
     pub network: Arc<dyn LocalNetwork>,
     pub board: femtochess_remote::client::Board,
 }
 
+/// Builds Maia from its weights at an Elo, with a seed; the stop asks it to give up reading.
+pub(crate) type MakeMaia =
+    Arc<dyn Fn(&Path, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+/// Builds Gaia from its network.
+pub(crate) type MakeGaia = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+
+/// What builds Maia and Gaia on their threads, and tells Gaia's network: the engines themselves
+/// from the card's files; in the tests, stand-ins that count what is built and dropped.
+#[derive(Clone)]
+pub(crate) struct Makers {
+    pub maia: MakeMaia,
+    pub gaia: MakeGaia,
+    /// Whether a file is a network Gaia can load.
+    pub is_network: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
+}
+
+impl Default for Makers {
+    fn default() -> Makers {
+        Makers {
+            maia: Arc::new(|path, elo, seed, stop| {
+                read_maia(path, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
+            }),
+            gaia: Arc::new(|path| {
+                femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
+            }),
+            is_network: Arc::new(femtochess_gaia::is_network),
+        }
+    }
+}
+
 /// What builds the engine for an opponent.
+#[derive(Clone)]
 pub(crate) struct Engines {
     /// The engine asked for (`--engine` on the PC): Maia's weights by name or file, or the
     /// provisional engine.
@@ -43,11 +82,23 @@ pub(crate) struct Engines {
     pub computer: Option<(String, String)>,
     /// The local network, when the board has one.
     pub remote: Option<Remote>,
+    pub makers: Makers,
 }
 
-/// An engine ready to play: its Elo if it is Maia, its book if it takes one.
-pub(crate) struct Built {
-    pub engine: Box<dyn Engine>,
+/// An engine to start: built already, or to be built on its thread.
+pub(crate) enum Ready {
+    /// A small engine, built by the caller (a vintage machine, its ROM unpacked; the provisional
+    /// engine).
+    Built(Box<dyn Engine>),
+    /// A big one, built on its thread (`thread`, its name for the board) once the engine before
+    /// it is gone: Maia, its weights read there; Gaia, its per-thread data built on that
+    /// thread's stack.
+    Make { thread: &'static str, make: Make },
+}
+
+/// An engine ready to start: its Elo if it is Maia, its book if it takes one.
+pub(crate) struct Plan {
+    pub ready: Ready,
     pub elo: Option<u32>,
     pub book: Option<EngineBook>,
 }
@@ -55,12 +106,12 @@ pub(crate) struct Built {
 impl Engines {
     /// Gaia's place: the computer's engine while it answers, else Gaia on the card (`local`).
     /// `None` with neither.
-    pub fn strong(
-        &self,
-        local: Result<femtochess_gaia::Gaia, String>,
+    fn strong(
+        computer: Option<&(String, String)>,
+        remote: Option<&Remote>,
+        local: Result<Box<dyn Engine>, String>,
     ) -> Result<Box<dyn Engine>, String> {
-        let local = local.map(|g| Box::new(g) as Box<dyn Engine>);
-        match (&self.computer, &self.remote) {
+        match (computer, remote) {
             (Some((id, token)), Some(remote)) => {
                 let connect = femtochess_remote::service::connector(
                     remote.network.clone(),
@@ -85,7 +136,49 @@ impl Engines {
     /// Gaia can be built: its network is on the card, and is one (not another network's file,
     /// nor one cut short).
     pub fn has_gaia(&self) -> bool {
-        femtochess_gaia::is_network(&self.gaia_network())
+        (self.makers.is_network)(&self.gaia_network())
+    }
+
+    /// Gaia's place (its own, or a computer's in its place, Gaia then standing in when the
+    /// computer does not answer), with the endgame tables, built on Gaia's thread; with the
+    /// opening book in `book` when it plays.
+    fn gaia(&self, book: Option<SharedBook<Box<dyn ReadSeek>>>) -> Ready {
+        let network = self.gaia_network();
+        let (computer, remote) = (self.computer.clone(), self.remote.clone());
+        let (tables, seed, gaia) = (self.tables.clone(), self.seed, self.makers.gaia.clone());
+        let make: Make = Box::new(move |_stop| {
+            let engine = Engines::strong(computer.as_ref(), remote.as_ref(), gaia(&network))?;
+            let engine: Box<dyn Engine> = match book {
+                Some(book) => Box::new(WithBook::shared(engine, book, seed)),
+                None => engine,
+            };
+            // In an ending of the tables, their move.
+            Ok(match tables {
+                Some(tables) => Box::new(femtochess_tablebase::WithTablebases::new(engine, tables)),
+                None => engine,
+            })
+        });
+        Ready::Make {
+            thread: GAIA_THREAD,
+            make,
+        }
+    }
+
+    /// Gaia for the analysis and the hints, when it is not the opponent: as [`Engines::build`]'s
+    /// strong opponent, without a book.
+    pub fn analyst(&self) -> Ready {
+        self.gaia(None)
+    }
+
+    /// Whether the opponent built for `opponent` is a big engine: Maia, or Gaia (with its
+    /// network on the card: a computer of the network alone is small, but Gaia's place is built
+    /// as Gaia's all the same).
+    pub fn big(&self, opponent: Opponent) -> bool {
+        match opponent {
+            Opponent::Vintage => false,
+            Opponent::Strong => true,
+            Opponent::HumanLike => self.maia_file().is_some(),
+        }
     }
 
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
@@ -97,7 +190,7 @@ impl Engines {
         vintage: &str,
         level: u8,
         elo: u32,
-    ) -> Result<Built, Error> {
+    ) -> Result<Plan, Error> {
         if opponent == Opponent::Vintage {
             let (mut engine, program): (Box<dyn Engine>, &str) = match vintage {
                 "microchess" => (
@@ -147,44 +240,51 @@ impl Engines {
                 let n = usize::from(level.clamp(1, levels.len() as u8)) - 1;
                 engine.set_option("Level", levels[n].option);
             }
-            return Ok(Built {
-                engine,
+            return Ok(Plan {
+                ready: Ready::Built(engine),
                 elo: None,
                 book: None,
             });
         }
         // Gaia at full strength, its openings from the Polyglot book as the other engines'.
         if opponent == Opponent::Strong {
-            let gaia = self.strong(femtochess_gaia::Gaia::new(&self.gaia_network()))?;
-            let (engine, book) = with_book(gaia, self.book.as_deref(), self.seed);
-            // In an ending of the tables, their move.
-            let engine: Box<dyn Engine> = match &self.tables {
-                Some(tables) => Box::new(femtochess_tablebase::WithTablebases::new(
-                    engine,
-                    tables.clone(),
-                )),
-                None => engine,
-            };
-            return Ok(Built {
-                engine,
+            let book = book_slot(self.book.as_deref());
+            return Ok(Plan {
+                ready: self.gaia(Some(book.slot.clone())),
                 elo: None,
                 book: Some(book),
             });
         }
-        let (engine, elo) = self.make_engine(elo)?;
-        if elo.is_some() {
-            return Ok(Built {
-                engine,
-                elo,
+        // Maia at its level, read on its thread; else the provisional engine with a book.
+        if let Some(path) = self.maia_file() {
+            let (maia, seed) = (self.makers.maia.clone(), self.seed);
+            return Ok(Plan {
+                ready: Ready::Make {
+                    thread: ENGINE_THREAD,
+                    make: Box::new(move |stop| maia(&path, elo, seed, stop)),
+                },
+                elo: Some(elo),
                 book: None,
             });
         }
-        let (engine, book) = with_book(engine, self.book.as_deref(), self.seed);
-        Ok(Built {
-            engine,
-            elo,
+        if self.choice.is_none() {
+            warn!(
+                "{} not found: playing the provisional engine (see tools/installer or tools/maia3)",
+                self.maia_weights("maia3-5m").display()
+            );
+        }
+        Ok(self.provisional())
+    }
+
+    /// The provisional engine, with a book.
+    pub fn provisional(&self) -> Plan {
+        let book = book_slot(self.book.as_deref());
+        let engine = WithBook::shared(Provisional::new(self.seed), book.slot.clone(), self.seed);
+        Plan {
+            ready: Ready::Built(Box::new(engine)),
+            elo: None,
             book: Some(book),
-        })
+        }
     }
 
     /// Converted Maia-3 weights named `name`: on the card, where the installer puts them
@@ -198,32 +298,51 @@ impl Engines {
         }
     }
 
-    /// The engine asked for; by default Maia-3 5M when its weights are there, else the
-    /// provisional one.
-    fn make_engine(&self, elo: u32) -> Result<(Box<dyn Engine>, Option<u32>), Error> {
-        let seed = self.seed;
-        let path = match self.choice.as_deref() {
-            Some("provisional") => return Ok((Box::new(Provisional::new(seed)), None)),
-            Some(file) if file.ends_with(".safetensors") => PathBuf::from(file),
-            Some(name) => self.maia_weights(name),
-            None => {
-                let default = self.maia_weights("maia3-5m");
-                if !default.exists() {
-                    warn!(
-                        "{} not found: playing the provisional engine (see tools/installer or tools/maia3)",
-                        default.display()
-                    );
-                    return Ok((Box::new(Provisional::new(seed)), None));
-                }
-                default
-            }
-        };
-        let file = std::fs::File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let model = Model::read_from(&mut std::io::BufReader::new(file))?;
-        let mut maia = Maia3::new(model, seed);
-        maia.set_elo(elo);
-        maia.set_opponent_elo(elo);
-        Ok((Box::new(maia), Some(elo)))
+    /// Maia's weights for the engine asked for; by default Maia-3 5M's when they are there.
+    /// `None`: the provisional engine plays.
+    fn maia_file(&self) -> Option<PathBuf> {
+        match self.choice.as_deref() {
+            Some("provisional") => None,
+            Some(file) if file.ends_with(".safetensors") => Some(PathBuf::from(file)),
+            Some(name) => Some(self.maia_weights(name)),
+            None => Some(self.maia_weights("maia3-5m")).filter(|default| default.exists()),
+        }
+    }
+}
+
+/// Maia from its weights at `path`, tensor by tensor; `stop` makes it give up between two reads
+/// (an engine put away while it is still being read).
+fn read_maia(path: &Path, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut source = Stoppable {
+        inner: std::io::BufReader::new(file),
+        stop,
+    };
+    let model = Model::read_from(&mut source).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut maia = Maia3::new(model, seed);
+    maia.set_elo(elo);
+    maia.set_opponent_elo(elo);
+    Ok(maia)
+}
+
+/// A file read until its reader is told to stop.
+struct Stoppable<'a, R> {
+    inner: R,
+    stop: &'a StopFlag,
+}
+
+impl<R: Read> Read for Stoppable<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.stop.is_stopped() {
+            return Err(std::io::Error::other("given up"));
+        }
+        self.inner.read(buf)
+    }
+}
+
+impl<R: Seek> Seek for Stoppable<'_, R> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(to)
     }
 }
 
@@ -309,12 +428,8 @@ pub(crate) fn open_book(
     }
 }
 
-/// The engine with its opening book: `file`, else the preferences' (applied later).
-fn with_book(
-    engine: Box<dyn Engine>,
-    file: Option<&Path>,
-    seed: u64,
-) -> (Box<dyn Engine>, EngineBook) {
+/// The slot of an engine's opening book: `file`, else the preferences' (put in later).
+fn book_slot(file: Option<&Path>) -> EngineBook {
     let fixed = file.and_then(|path| {
         open_book(
             std::fs::File::open(path)
@@ -322,13 +437,11 @@ fn with_book(
             &path.display().to_string(),
         )
     });
-    let book = EngineBook {
+    EngineBook {
         fixed: fixed.is_some(),
         slot: Arc::new(Mutex::new(fixed)),
         loaded: None,
-    };
-    let engine = Box::new(WithBook::shared(engine, book.slot.clone(), seed));
-    (engine, book)
+    }
 }
 
 /// The session's limits for the engine.

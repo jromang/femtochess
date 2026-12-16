@@ -1031,3 +1031,252 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     eprintln!("the longest tick: {longest:?}");
     let _ = std::fs::remove_dir_all(card);
 }
+
+/// What the stand-ins for Maia and Gaia saw: each one built and dropped, in order, and the most
+/// of them alive at once.
+#[derive(Clone, Debug, Default)]
+struct Census(Arc<Mutex<(Vec<String>, usize, usize)>>);
+
+impl Census {
+    fn built(&self, name: &str) {
+        if let Ok(mut census) = self.0.lock() {
+            census.0.push(format!("{name} built"));
+            census.1 += 1;
+            census.2 = census.2.max(census.1);
+        }
+    }
+
+    fn dropped(&self, name: &str) {
+        if let Ok(mut census) = self.0.lock() {
+            census.0.push(format!("{name} dropped"));
+            census.1 -= 1;
+        }
+    }
+
+    fn events(&self) -> Vec<String> {
+        self.0.lock().map(|c| c.0.clone()).unwrap_or_default()
+    }
+
+    fn most(&self) -> usize {
+        self.0.lock().map(|c| c.2).unwrap_or_default()
+    }
+
+    /// The makers of the stand-ins, counted here; Gaia's network told by its file's presence.
+    fn makers(&self) -> engines::Makers {
+        let (maia, gaia) = (self.clone(), self.clone());
+        engines::Makers {
+            maia: Arc::new(move |_, _, _, _| Ok(Counted::boxed("Maia", &maia))),
+            gaia: Arc::new(move |_| Ok(Counted::boxed("Gaia", &gaia))),
+            is_network: Arc::new(|path| path.exists()),
+        }
+    }
+}
+
+/// A stand-in for Maia or Gaia: the provisional engine's moves, counted while it is alive.
+struct Counted {
+    name: &'static str,
+    census: Census,
+    engine: femtochess_engines::provisional::Provisional,
+}
+
+impl Counted {
+    fn boxed(name: &'static str, census: &Census) -> Box<dyn Engine> {
+        census.built(name);
+        Box::new(Counted {
+            name,
+            census: census.clone(),
+            engine: femtochess_engines::provisional::Provisional::new(1),
+        })
+    }
+}
+
+impl Engine for Counted {
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn go(
+        &mut self,
+        position: &femtochess_core::shakmaty::Chess,
+        history: &[femtochess_core::shakmaty::Chess],
+        limits: &femtochess_engines::Limits,
+    ) -> Option<femtochess_engines::SearchResult> {
+        self.engine.go(position, history, limits)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.census.dropped(self.name);
+    }
+}
+
+/// An application whose Maia and Gaia are stand-ins counted in `census`, Maia's weights and
+/// Gaia's network on its card: `opponent` plays (Maia, unless told otherwise); the e-board's
+/// events from `board`, the board at its start, the player White and to move.
+fn counted_app(
+    name: &str,
+    census: &Census,
+    opponent: Opponent,
+    board: Receiver<BoardEvent>,
+    events: &Sender<BoardEvent>,
+) -> (App, PathBuf) {
+    let card = empty_card(name);
+    let mut app = app(&card, SharedStore::default(), Some(board));
+    for file in [
+        "engines/maia3/maia3-5m.safetensors",
+        femtochess_gaia::NETWORK,
+    ] {
+        let path = card.join(file);
+        std::fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
+        std::fs::write(&path, b"a stand-in").expect("written");
+    }
+    app.engines.makers = census.makers();
+    let kind = (opponent, app.kind.1.clone(), app.kind.2);
+    app.replace_opponent(kind, 1500);
+    let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+    events.send(BoardEvent::Pieces(start)).expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    (app, card)
+}
+
+/// Plays `uci` on the board, from the game's position.
+fn play_on_board(events: &Sender<BoardEvent>, app: &App, uci: &str) {
+    use femtochess_core::shakmaty::uci::UciMove;
+    let mut position = app.session().game().current().clone();
+    let m = UciMove::from_ascii(uci.as_bytes())
+        .expect("UCI")
+        .to_move(&position)
+        .expect("legal");
+    femtochess_core::shakmaty::Position::play_unchecked(&mut position, m);
+    let codes = codes_from_board(
+        femtochess_core::shakmaty::Position::board(&position),
+        Orientation::WhiteBottom,
+    );
+    events.send(BoardEvent::Pieces(codes)).expect("sent");
+}
+
+/// A hint during a game against Maia: Maia is put away before Gaia is built for it, and comes
+/// back once the hint is given, Gaia gone first; never both at once. Maia then plays its move.
+#[test]
+fn a_hint_against_maia_puts_maia_away_for_gaia() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app("hint", &census, Opponent::HumanLike, board, &events);
+    assert_eq!(census.events(), ["Maia built"]);
+    let hint = app.session.hint();
+    assert!(!hint.is_empty());
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    tick_until(&mut app, |_| census.events().len() == 5);
+    assert_eq!(
+        census.events(),
+        [
+            "Maia built",
+            "Maia dropped",
+            "Gaia built",
+            "Gaia dropped",
+            "Maia built"
+        ]
+    );
+    // Maia plays: no engine built or dropped for it.
+    play_on_board(&events, &app, "e2e4");
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    assert_eq!(census.events().len(), 5);
+    assert_eq!(census.most(), 1, "{:?}", census.events());
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Gaia watching a game against Maia (the analysis mode): Maia is put away once for it, Gaia
+/// analyses every move without being built again, and Maia comes back when Gaia no longer
+/// watches; before Gaia is built again for a hint, Maia goes again (also when Maia's move is
+/// asked while it is away).
+#[test]
+fn gaia_watching_a_game_against_maia_takes_its_place_once() {
+    use femtochess_core::commands::Mode;
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app("watching", &census, Opponent::HumanLike, board, &events);
+    let effects = app.session.set_mode(Mode::Analysis, app.now());
+    app.run(effects);
+    for uci in ["e2e4", "e7e5", "g1f3"] {
+        let plies = app.session().game().ply_count();
+        play_on_board(&events, &app, uci);
+        tick_until(&mut app, |app| {
+            app.session().game().ply_count() == plies + 1
+        });
+    }
+    tick_until(&mut app, |_| census.events().len() == 3);
+    assert!(app.engine.is_none(), "Maia away");
+    assert_eq!(
+        census.events(),
+        ["Maia built", "Maia dropped", "Gaia built"]
+    );
+    // Back to a game against Maia, its move to play: Gaia goes, Maia comes back and moves.
+    let effects = app.session.set_mode(Mode::Normal, app.now());
+    app.run(effects);
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    assert_eq!(
+        census.events(),
+        [
+            "Maia built",
+            "Maia dropped",
+            "Gaia built",
+            "Gaia dropped",
+            "Maia built"
+        ]
+    );
+    // Maia put away again by force, then asked for its move: Gaia (none now) is not built for it.
+    app.put_away();
+    let effects = vec![Effect::Search {
+        id: 1000,
+        position: app.session().game().current().clone(),
+        history: app.session().game().positions().to_vec(),
+        limits: Default::default(),
+    }];
+    app.run(effects);
+    tick_until(&mut app, |_| census.events().len() == 7);
+    assert_eq!(census.events()[5..], ["Maia dropped", "Maia built"]);
+    assert_eq!(census.most(), 1, "{:?}", census.events());
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// The opponent changed: the old engine goes before the new one is built, the analysing Gaia too
+/// before Maia; a Gaia opponent is its own analyst (a hint builds nothing); a vintage machine,
+/// small, stays when Gaia is built to give a hint.
+#[test]
+fn a_new_opponent_is_built_once_the_old_one_is_gone() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app("opponents", &census, Opponent::Strong, board, &events);
+    assert_eq!(census.events(), ["Gaia built"]);
+    let hint = app.session.hint();
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    assert_eq!(census.events(), ["Gaia built"], "Gaia gives its own hints");
+    let vintage = (Opponent::Vintage, "turochamp".to_string(), 1);
+    app.replace_opponent(vintage, 1500);
+    assert_eq!(census.events(), ["Gaia built", "Gaia dropped"]);
+    // A hint against Turochamp: Gaia is built for it, Turochamp stays.
+    let hint = app.session.hint();
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    assert!(app.engine.is_some(), "Turochamp stays");
+    assert_eq!(app.opponent, femtochess_retro::turochamp::NAME);
+    assert_eq!(census.events()[2..], ["Gaia built"]);
+    // Maia now: the analysing Gaia goes first.
+    let maia = (Opponent::HumanLike, "turochamp".to_string(), 1);
+    app.replace_opponent(maia, 1500);
+    assert_eq!(census.events()[3..], ["Gaia dropped", "Maia built"]);
+    assert_eq!(app.opponent, "Maia");
+    // And Gaia again in Maia's place: Maia goes first.
+    let strong = (Opponent::Strong, "turochamp".to_string(), 1);
+    app.replace_opponent(strong, 1500);
+    assert_eq!(census.events()[5..], ["Maia dropped", "Gaia built"]);
+    assert_eq!(census.most(), 1, "{:?}", census.events());
+    let _ = std::fs::remove_dir_all(card);
+}

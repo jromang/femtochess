@@ -3,7 +3,8 @@
 //! strength. The human-like opponent is Maia's job; Gaia's openings vary with FemtoChess's
 //! Polyglot book, as the other engines'.
 //!
-//! Gaia keeps its network and its stop flag process-wide: one Gaia at a time.
+//! Its network is GaiaNet P4-B, the one sized for the board ([`NETWORK`]), on the PC as on the
+//! board. Gaia keeps its network and its stop flag process-wide: one Gaia at a time.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,8 +22,8 @@ use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, EnPassantMode, Position};
 
-/// Where the network is on the card.
-pub const NETWORK: &str = "engines/gaia/gaianet-t7-t8.bin";
+/// Where the network is on the card: GaiaNet P4-B, the network sized for the board (3.2 MB).
+pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n800.bin";
 /// The transposition table, in MB.
 const HASH_MB: usize = 16;
 
@@ -38,14 +39,14 @@ impl std::fmt::Debug for Gaia {
 }
 
 impl Gaia {
-    /// Gaia with the network at `network`. The network is read once in the process, before
-    /// anything else of Gaia's is built (without it, Gaia would allocate a placeholder as large
-    /// as the network).
+    /// Gaia with the network at `network`, a P4-B network (checked by its footer: another
+    /// architecture's file is refused). The network is read once in the process, before anything
+    /// else of Gaia's is built.
     pub fn new(network: &Path) -> Result<Gaia, String> {
         let path = network.to_str().ok_or("the network's path is not UTF-8")?;
         gaiachess::init_cpu_dispatch();
-        if !gaiachess::nnue::network::is_loaded_from(path) {
-            gaiachess::nnue::network::load_from_file(path)?;
+        if !gaiachess::net::network::is_loaded_from(path) {
+            gaiachess::net::network::load_from_file(path)?;
         }
         // Full strength, whatever was set before in the process.
         gaiachess::skill::set(gaiachess::skill::FULL_STRENGTH, 0);

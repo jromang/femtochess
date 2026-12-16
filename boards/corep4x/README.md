@@ -46,8 +46,8 @@ documentation:
 | What | Pins |
 |---|---|
 | C6 module (ESP-Hosted, SDIO slot 1, 4 bits) | CLK 43, CMD 44, D0–D3 45–48, reset 42 |
-| microSD (SPI mode, so as not to share SDMMC with ESP-Hosted) | CS 50, MOSI LP7, MISO LP8, SCK LP10; power and card detect on the M5IOE1 expander |
-| Internal I2C (touch, ES8311, ES7210, RTC, IMU, M5PM1, M5IOE1) | SDA LP11, SCL LP9 |
+| microSD (SPI mode, so as not to share SDMMC with ESP-Hosted) | CS 50, MOSI LP7, MISO LP8, SCK LP10; power (the L3B rail) and card detect on the M5IOE1 expander |
+| Internal I2C, port 0 (touch 0x58, ES8311 0x18, ES7210 0x40, RTC 0x32, IMU 0x6A, M5PM1 0x6E, M5IOE1 0x6F or found by the driver) | SDA LP11, SCL LP9 |
 | I2S (ES8311, ES7210) | MCLK LP2, BCLK LP6, LRCK LP4, DAC data LP3, ADC data LP5 |
 | Screen (ST7102, MIPI-DSI 2 lanes) | reset, power and backlight on the M5IOE1 expander; touch interrupt LP1 |
 | USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the second PHY; 5 V outputs on the M5IOE1 expander |
@@ -61,31 +61,35 @@ espflash starts the first one at the table's own address (0x9000), over the tabl
 
 ## What it does today
 
-The whole application but the drivers: `crates/app`, the very code the simulator runs, with
-every engine linked in (Maia-3, Gaia, the vintage machines' registry, the provisional engine),
-the books, the endgame tables, the voices, the preferences, the games saved on the card and the
-game in progress kept in the NVS. No driver of the board is written yet (issues #46–#52 need the
-board), so the firmware declares what it lacks in its `Capabilities` (`src/main.rs`) and the
-application does without:
+The whole application, `crates/app`, the very code the simulator runs, with every engine linked
+in (Maia-3, Gaia, the vintage machines' registry, the provisional engine), the books, the endgame
+tables, the voices, the preferences, the games saved on the card and the game in progress kept in
+the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip
+and the I/O expander (M5Stack's drivers), the rails, the SD card. **None of it has run on a board
+yet** (the board has not arrived): it compiles, and follows M5Stack's factory firmware step by
+step. What the firmware has no driver for yet is declared absent in its `Capabilities`
+(`src/main.rs`) and the application does without:
 
 | Missing | Issue | The application |
 |---|---|---|
 | E-board over USB host | #47 | the board is lost from the start, as one unplugged (#136): the screen says so |
-| SD card mounted at `/sdcard` | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved |
 | Sound (ES8311) | #49 | silent |
 | Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
 | Bluetooth LE | #51 | no Pegasus emulation |
 | LCD and touch | #46 | the screen is drawn into memory (`Lcd::flush` is where the LCD's driver goes); no touch |
+| The clock (RX8130CE) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
+| The SD card, when none is in the slot or it fails to mount | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved (`Capabilities::card`) |
 
-`src/main.rs` marks where the card is mounted (#48) and where the touches go to the window (#46).
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
+`src/main.rs` marks where the touches go to the window (#46).
 
-At boot it logs the free heap (internal RAM and PSRAM: free, lowest, largest block), times the
-network's blocked matrix product (#52), checks the drawing (`src/display.rs`: the screen of a game
-about to start, its time and its checksum, which `cargo run --release -p femtochess-ui --example
-start_screen` prints on the PC: they should match), then starts the application and logs how long
-it took (the card read, the first engine built), the time the first screen took to draw, the heap
-and the stacks' high-water marks; the heap and the stacks again every minute.
+At boot it logs the free heap (internal RAM and PSRAM: free, lowest, largest block), brings the
+board up (`src/board.rs`, each step logged: the checklist below), times the network's blocked
+matrix product (#52), checks the drawing (`src/display.rs`: the screen of a game about to start,
+its time and its checksum, which `cargo run --release -p femtochess-ui --example start_screen`
+prints on the PC: they should match), then starts the application and logs how long it took (the
+card read, the first engine built), the time the first screen took to draw, the heap and the
+stacks' high-water marks; the heap and the stacks again every minute.
 
 ### Threads
 
@@ -113,10 +117,12 @@ than the NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 12.14 MB, 72.9 % of the 15.9 MB partition (`espflash save-image
+The application image weighs 12.28 MB, 73.8 % of the 15.9 MB partition (`espflash save-image
 --chip esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
-application came in (#152). From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB
+application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
+take some 48 KB of code, M5Stack's drivers and our interface 19 KB, the rest is their strings
+and the bring-up). From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB
 of pre-rendered glyphs, six fonts, 378 characters each as signed distance fields of 72 px; the
 code generated from the `.slint` files; Slint itself), the vintage machines 2.1 MB
 (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at `opt-level = 3`, only
@@ -126,3 +132,131 @@ e-board's window, compiled with the UI, is left out by the linker. Static RAM is
 (`.dram0.data` and `.dram0.bss`): the `bss` that `riscv32-esp-elf-size` prints is mostly
 `.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what would
 make the glyphs smaller.
+
+## The drivers
+
+### Sources
+
+M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the MIT licence:
+
+- **M5PM1** (power management chip) and **M5IOE1** (I/O expander): M5Stack's own drivers, C++,
+  as published, in `components/m5stack_chips/` with their `LICENSE`:
+  github.com/m5stack/M5PM1 at `315d2899` (1.0.7) and github.com/m5stack/M5IOE1 at `8401119b`
+  (1.0.9). Our `CMakeLists.txt` builds their sources without `espressif/i2c_bus`, which theirs
+  require for a mode the firmware does not use: they get ESP-IDF's I2C master bus. Their
+  transactions wait for ever (`xfer_timeout_ms` -1); `i2c_timeouts.h`, included before their
+  sources, defines in place of their I2C functions the same ones with a 100 ms timeout (their
+  headers define them only `#ifndef` their names). `shim.cpp` is our thin C interface to their
+  classes (one instance each, one function per method used), `src/chips.rs` its Rust side, every
+  call under a lock.
+- **The bring-up** (`src/board.rs`): the order, the pins and the delays of
+  github.com/m5stack/M5CoreP4X-UserDemo's `components/m5_corep4_component`
+  (`m5_corep4_component.cpp`'s `init()`, `p4_pm1_irq_init()` and setters, `m5_corep4_pinmap.h`)
+  and `main/main.cpp`.
+- Not used, because they are in a component of the factory firmware that is not among the
+  sources fetched (`otool_esp_component`): its I2C bus set-up (`i2c_tools`, replaced by ESP-IDF's
+  `i2c_new_master_bus`), its SD card mounting (`sd_tools`, replaced by ESP-IDF's
+  `esp_vfs_fat_sdspi_mount`) and **its RX8130CE driver (`rx8130_tools`): the clock has no driver
+  yet** (#160).
+
+### The I2C bus
+
+`src/i2c.rs`: ESP-IDF's I2C master bus on port 0 (SDA 11, SCL 9, internal pull-ups on, glitch
+filter 7), created once and never deleted. Its handle (`Bus::handle`, `Board::i2c`) is what the C
+drivers take: M5Stack's now, `esp_lcd_touch_cst3xx` and `esp_codec_dev` later. Each adds its own
+devices to it, each at its own clock (the M5PM1 at 100 kHz, the M5IOE1 at the clock it answered
+at); the driver takes the bus's lock for every transaction, so they may run from different
+tasks. Our transactions and M5Stack's give up after 100 ms. The bring-up scans the bus twice
+(before the rails and after), which lists what answers.
+
+### The bring-up, compared with the factory firmware's
+
+| Step | The factory firmware | FemtoChess |
+|---|---|---|
+| 1 | I2C bus at 400 kHz, scanned | the same bus (a clock per device in ESP-IDF v6's driver), scanned |
+| 2 | `pyb.begin(bus, 0xFF, 400 kHz, polling)`: the expander found among 0x4F, 0x6F, 0x70–0x76, 0x50 | the same call, without interrupt handling (it polls for the card detect's interrupt: card hot-plug is not handled yet) |
+| 3 | touch and LCD resets: open-drain outputs, released; L3B rail on, 50 ms; card detect pulled up (and its interrupt) | the same, no interrupt |
+| 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | the same |
+| 5 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
+| 6 | L3B on; USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset is ESP-Hosted's |
+| 7 | — | the supply logged: source, battery, 5 V input and port voltages, the charge status pin |
+| 8 | LCD power, LCD reset (100 ms low, 120 ms), touch reset (100 ms low), then the LCD's and touch panel's set-up and the backlight at 100 % | the power and the resets; the backlight stays off until the LCD's driver (#46), `Board::set_backlight` ready |
+| 9 | the bus scanned again | the same |
+| 10 | the card detect read; the card mounted in SPI mode at `/sdcard` when present | the same; mounted even when the expander could not be read |
+| 11 | the RX8130CE started, its backup battery set, its interrupt flags cleared, its time repaired if needed | nothing yet (#160) |
+
+The amplifier stays off until the sound's driver (#49): the factory firmware turns it on 500 ms
+after its DAC is set up (`Board::set_amplifier`). Ethernet, the IMU and the sleep paths are not
+used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep if
+the board is still powered a second later (as it may be on USB power).
+
+### The SD card
+
+`src/sdcard.rs`: SPI2 (CS 50, MOSI 7, MISO 8, SCK 10, 20 MHz), `esp_vfs_fat_sdspi_mount` at
+`/sdcard`, never formatted, 32 files open at most (the books, the opening tree, a voice, the
+endgame tables, which `shakmaty-syzygy` keeps open once probed, a ROM set, a game being written).
+FatFS has long file names (`CONFIG_FATFS_LFN_HEAP`) and takes UTF-8 names
+(`CONFIG_FATFS_API_ENCODING_UTF_8`, as Rust's paths are). **Positioned reads work**: ESP-IDF
+v6.1's FatFS VFS implements `pread` (`vfs_fat_pread`: a seek, a read and a seek back under the
+file system's lock), which std's `FileExt::read_at`, used by the endgame tables (#87), calls.
+Not handled yet: a card inserted or removed while the board runs.
+
+### Bring-up checklist
+
+Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
+logs `bring-up n/11 …`, `FAILED` or `skipped`; M5Stack's drivers log their own lines in between
+(`M5PM1`, `M5IOE1` tags: addresses tried, versions, each pin set and read back).
+
+1. **I2C bus**: `answering 0x18 0x32 0x40 0x58 0x6A 0x6E 0x6F` or so (some only once the rails
+   are up, in step 9). `FAILED` or `nothing`: the bus itself; check SDA 11 and SCL 9, the
+   pull-ups, a chip holding a line low; a timeout here means a stuck bus.
+2. **I/O expander M5IOE1**: its UID and firmware letter (`'A'` at 0x6F–0x76). `FAILED` with
+   "rule violation"/I2C errors: its address and revision (the driver's log lists the addresses it
+   tried); without it, steps 3, 6 and 8 are skipped and the card is mounted blind.
+3. **Expander's first settings**: a failure names the pin; the driver reads each setting back.
+4. **Power management M5PM1**: id, model, hardware, firmware. `FAILED`: it answers at 0x6E only
+   after a wake-up; the driver retries after 800 ms and at 400 kHz.
+5. **M5PM1 settings** and what woke it ("power button", "5 V input plugged", or "first
+   power-on").
+6. **Rails**: then the USB-A port has 5 V (the e-board's port, #47), the LCD, audio and Grove
+   rails are on, the amplifier off. A failure names the rail.
+7. **Supply**: on USB, "from the 5 V input" and about 5000 mV; the battery's voltage if one is
+   connected. The charge status pin's meaning is to be found (the factory firmware never reads
+   it).
+8. **LCD and touch panel**: the reset pulses done; the screen stays dark (no backlight, #46).
+9. **I2C bus, rails up**: more chips than in step 1 (the codec, the ADC, the touch panel, the
+   IMU on the rails just powered).
+10. **SD card**: "none in the slot", or its name, size, clock and free space. `FAILED` with a
+    card in: `ESP_ERR_TIMEOUT` or `0x107` (no answer: its power, the L3B rail of step 3, or its
+    pins), `ESP_FAIL` (no FAT file system: the card is never formatted, format it on a PC as
+    FAT32). Then the application's log says what it found on the card (preferences, openings,
+    books, voices, ROMs, endgame tables, the engine built).
+11. **Clock**: no driver yet.
+
+Then switch off from the screen (#46, once there is a touch panel) or press the power button
+twice: the board should switch off.
+
+## Credits
+
+The bring-up (`src/board.rs`: its order, the expander's and the power management chip's pins, the
+delays) follows M5Stack's factory firmware for the CoreP4X, github.com/m5stack/M5CoreP4X-UserDemo
+(`components/m5_corep4_component`, `main/main.cpp`), and `components/m5stack_chips/` holds
+M5Stack's M5PM1 and M5IOE1 drivers as published, each with its `LICENSE`. All under the MIT
+licence:
+
+> Copyright (c) 2025–2026 M5Stack Technology CO LTD
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+> and associated documentation files (the "Software"), to deal in the Software without
+> restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+> Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+> BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

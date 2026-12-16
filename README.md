@@ -242,4 +242,5 @@ What FemtoChess uses from others keeps its own terms:
 | Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
 | Opening names | lichess-org/chess-openings | CC0 |
 | Opening books | PicoChess | as distributed by PicoChess |
+| The CoreP4X's power management and I/O expander drivers (`boards/corep4x/components/m5stack_chips/`), and its bring-up sequence (`boards/corep4x/src/board.rs`) | M5Stack: M5PM1, M5IOE1, the board's factory firmware (M5CoreP4X-UserDemo) | MIT |
 

@@ -379,7 +379,7 @@ impl Clock {
             "{}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
             time.year, time.month, time.day, time.hour, time.minute, time.second
         );
-        match clock.from_network(seconds) {
+        match clock.set_from_network(seconds) {
             Ok(()) if !self.synced => {
                 self.synced = true;
                 info!("clock: set from the network's time, {when}");

@@ -215,7 +215,7 @@ impl BoardClock {
     }
 
     /// The network's time (SNTP): the RTC and the system's time set to it, no longer by hand.
-    pub fn from_network(&self, seconds: u64) -> Result<(), Error> {
+    pub fn set_from_network(&self, seconds: u64) -> Result<(), Error> {
         self.write(seconds)?;
         self.by_hand(false)
     }

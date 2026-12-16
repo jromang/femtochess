@@ -96,7 +96,8 @@ tables, the voices, the preferences, the games saved on the card and the game in
 the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip
 and the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory
 firmware's tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards
-on its USB-A port (Espressif's drivers). **None of it has run on a board yet** (the board has not
+on its USB-A port (Espressif's drivers), the sound (the ES8311 codec through Espressif's
+`esp_codec_dev`, the amplifier). **None of it has run on a board yet** (the board has not
 arrived): it compiles, and follows M5Stack's factory firmware step by step. What the firmware has
 no driver for yet is declared absent in its `Capabilities` (`src/main.rs`) and the application
 does without:
@@ -105,7 +106,8 @@ does without:
 |---|---|---|
 | The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so |
 | E-boards over Bluetooth (Chessnut Air over BLE, Square Off, the Pegasus as a board) | #138, #51 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read (their protocols from PicoChess, not yet tried on real boards) |
-| Sound (ES8311) | #49 | silent |
+| The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false) |
+| The microphones (ES7210) | #104 | no voice commands |
 | Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
 | Bluetooth LE | #51 | no Pegasus emulation |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
@@ -120,9 +122,10 @@ board up (`src/board.rs`, each step logged: the checklist below), times the netw
 matrix product (#52), checks the drawing (`src/display.rs`: the screen of a game about to start,
 drawn the right way up into the LCD's hidden frame buffer, its time and its checksum, which
 `cargo run --release -p femtochess-ui --example start_screen` prints on the PC: they should
-match), shows that screen and turns the backlight on, then starts the application and logs how
-long it took (the card read, the first engine built), the time the first screen took to draw, the
-heap and the stacks' high-water marks; the heap and the stacks again every minute.
+match), shows that screen and turns the backlight on, starts the USB host and the sound's codec,
+then starts the application and logs how long it took (the card read, the first engine built),
+the time the first screen took to draw, the heap and the stacks' high-water marks; the heap and
+the stacks again every minute.
 
 ### Threads
 
@@ -132,6 +135,7 @@ heap and the stacks' high-water marks; the heap and the stacks again every minut
 | `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
 | `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`) | 0 | 6 | 16 KB, internal RAM |
+| `sound`: the samples written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 
 `src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
@@ -154,7 +158,7 @@ than the NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 12.48 MB, 75.0 % of the 15.9 MB partition (`espflash save-image
+The application image weighs 12.60 MB, 75.7 % of the 15.9 MB partition (`espflash save-image
 --chip esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -166,15 +170,19 @@ LDO, the ST7102's and the touch panel's drivers, `esp_lcd_touch` and our interfa
 the screen and the bring-up), 12.37 MB before the USB host (108 KB more; by their symbols,
 roughly: the USB host library 50 KB, the CDC-ACM driver 19 KB, the HID driver 15 KB, the three
 chips' drivers 13 KB, ESP-IDF's USB HAL and PHY layer, our interface 6 KB, then the Rust of the
-link and the e-boards' table, and the strings). From the symbols' sizes, roughly: the screen
+link and the e-boards' table, and the strings), 12.54 MB before the sound (67 KB more: ESP-IDF's
+I2S driver, its DMA and clocks 31 KB, with the PDM and TDM modes that `esp_codec_dev`'s I2S
+interface refers to; `esp_codec_dev` 8 KB; the sound's Rust 13 KB, most of it std's channel for
+the samples; our interface 1 KB; the strings). From the symbols' sizes, roughly: the screen
 5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378 characters each as signed
 distance fields of 72 px; the code generated from the `.slint` files; Slint itself), the vintage
 machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at
 `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed tables, the rooks' magic
 attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself
 0.11 MB. The emulated e-board's window, compiled with the UI, is left out by the linker. Static
-RAM is 35 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host): the `bss` that
-`riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not RAM. See
+RAM is 35 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with
+the sound, which also takes 1.2 KB more of IRAM): the `bss` that `riscv32-esp-elf-size` prints
+is mostly `.flash_rodata_dummy`, an address range, not RAM. See
 `crates/ui`'s documentation for what would make the glyphs smaller.
 
 ## The drivers
@@ -227,6 +235,15 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   serial devices as ESP-IDF v6.1's CDC host example does (`example_cdc_open()`); `src/usb.rs` is
   its Rust side. The e-boards' USB IDs and settings are a table of the platform's
   (`crates/platform/src/usb.rs`), each entry with its source.
+- **The sound**: Espressif's `esp_codec_dev` (esp-adf, Apache-2.0) from Espressif's registry at
+  1.5.10, the version the factory firmware locks, pinned in
+  `components/femtochess_audio/idf_component.yml` and fetched at build time (the later versions,
+  to 1.6.2, add sharing a codec between devices and fix an ADC interface that is off here and
+  other chips' drivers). `femtochess_audio/shim.c` is our thin C interface to it: the factory
+  firmware's audio set-up (`app_main()`, and its audio tools, `otool_audio` of
+  `components/otool_esp_component`, MIT: `audio_system_init()`, `i2s_channel_init()`,
+  `i2s_tx_init()`, `es8311_init()`, `set_volume()`, `enable_pa_after_delay()`), with its values;
+  `src/audio.rs` is its Rust side.
 
 esp-idf-sys builds the C components again only when its build script runs again, which a change
 of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
@@ -265,11 +282,13 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 14 | `touch_init()`: the CST3530 on the bus at 0x58, 400 kHz, mirrored in x and y, its interrupt on GPIO 1 (registered by its LVGL port) | the same, each I2C transaction given up after 100 ms (the factory firmware's wait for ever) |
 | 15 | 20 ms, the backlight at 100 %, the screen cleared to black (`lcd_clear(false)`), then LVGL turned by 180° | the first frame drawn (turned by 180°) and shown, then the backlight at 100 %; no clearing (the frame buffers start black) |
 | 16 | (on demand, for its USB stick, mouse or camera) the USB host library on the high-speed controller (`peripheral_map = BIT0`, level 1 interrupt) and its task, then the class driver | the same library and task, then the CDC-ACM, CP210x, CH34x, FTDI and HID drivers, then the e-board's reader on its own thread (below) |
+| 17 | (after step 7, before the LCD) the audio tools' pins; `audio_system_init(bus, I2S_NUM_0, 16 kHz, 32 bits)`: the I2S channels (transmit and receive); `es8311_init(stereo, DAC)`: the transmit channel and the ES8311 through `esp_codec_dev`; `es7210_init(stereo, all microphones, TDM)`; volume 80, record gain 30; the amplifier on 500 ms later (`enable_pa_after_delay(500)`, a task); the microphones' gains | the same for the ES8311, at 24 kHz, the transmit channel alone, after the USB host; no ES7210; the amplifier switched by the sound's thread, before each sound and off after a silence (below) |
 
-The amplifier stays off until the sound's driver (#49): the factory firmware turns it on 500 ms
-after its DAC is set up (`Board::set_amplifier`). Ethernet, the IMU and the sleep paths are not
-used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep if
-the board is still powered a second later (as it may be on USB power).
+The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
+after its DAC is set up and leaves it on); the sound's thread switches it (below), and it is
+switched off before the board switches off or restarts. Ethernet, the IMU and the sleep paths are
+not used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep
+if the board is still powered a second later (as it may be on USB power).
 
 ### The clock
 
@@ -417,10 +436,68 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   only reads it, for the log (step 16), and never writes an eFuse. The USB-A port, on the
   high-speed controller's own PHY, does not depend on it.
 
+### The sound
+
+`src/audio.rs` and `components/femtochess_audio/shim.c`.
+
+- **The codec**, as the factory firmware sets it up: I2S port 0, master, a transmit channel of 6
+  DMA buffers of 256 frames (12 KB of internal RAM), standard (Philips) format, 32-bit stereo
+  slots, MCLK 256 × the rate; MCLK on GPIO 2, BCLK 6, WS 4, the codec's data on 3 (the factory
+  firmware's "data in" pin: its audio tools cross the data pins, `i2s_cross_data_pins`, "because
+  of the board's wiring"); the ES8311 at 0x18 on the shared I2C bus (`esp_codec_dev` adds its own
+  device to it, at 100 kHz, each transaction given up after 100 ms), a slave clocked by MCLK, its
+  DAC alone, no PA pin, at volume 80 (`esp_codec_dev`'s curve: −10 dB), opened at the rate: the
+  I2S clock set to it, the ES8311's dividers set for MCLK = 256 × the rate, its DAC started and
+  unmuted. Differences: 24 kHz where the factory firmware runs at 16 kHz; no receive channel (the
+  factory firmware's is for the ES7210's microphones); the DMA's buffers cleared once sent
+  (`auto_clear_after_cb`), so that the codec gets silence, not the last buffers again, when
+  nothing is written; the codec's identity (registers 0xFD to 0xFF) read before its driver writes
+  it, and a few registers read back for the log.
+- **The rate**: 24 kHz. The voices are Opus at 24 kbit/s, super-wideband (12 kHz of audio:
+  their packets are hybrid and CELT of that bandwidth), and `femtochess-audio` decodes them
+  straight at the speaker's rate when Opus gives it (8, 12, 16, 24 or 48 kHz): at 24 kHz nothing
+  is resampled and nothing of the voices is lost, with half the samples of 48 kHz. The cues are
+  rendered at it. The ES8311's driver has the coefficients of 6.144 MHz at 24 kHz.
+- **The loudspeaker** (`Speaker`, the platform's `AudioOut`): what the application plays (16-bit
+  mono) is copied and handed to the `sound` thread through a channel, never waited for. The thread
+  writes it to the codec 256 frames at a time, each sample on both channels in the top half of a
+  32-bit slot (the ES8311 plays the left one), waiting while the DMA's buffers are full (64 ms of
+  sound queued at most). It is started when the application opens the loudspeaker (when its
+  sounds are on at the start).
+- **The amplifier** (AW8737A, its enable on the expander's IO3): off from step 7; switched on by
+  the thread before a sound, never earlier than 500 ms after the codec's start (the factory
+  firmware's delay after its DAC's set-up, against the noise of a DAC still settling) and 50 ms
+  before the sound's first sample (the AW8737A's start-up time, 40 ms by its datasheet); switched
+  off after 2 s without sound, the DAC sending silence all along, so that it neither hisses while
+  idle nor pops (the factory firmware leaves it on once started). A sound after a silence
+  therefore starts 50 ms late. The AW8737A's enable also selects its mode by the number of pulses
+  it sees in a short time; it is only ever held high or low for seconds here (mode 1, as the
+  factory firmware's).
+- **The microphones** (the ES7210 at 0x40, #104) are not set up. To add them: the I2S port as a
+  full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`, as the factory firmware), the receive
+  channel in the same standard mode with its data on GPIO 5, `esp_codec_dev`'s ES7210 driver
+  (`es7210_codec_new`, at 0x80 in 8 bits, an input device) on the same I2S interface, the
+  factory firmware's gains; the two directions share BCLK and WS, so one rate for both (24 kHz
+  suits speech).
+- **Memory**: the DMA's 12 KB and the thread's 8 KB stack in internal RAM; the sounds queued in
+  PSRAM (a sentence of the voices, about 2 s, is 96 KB).
+- **Decoding the voices** (`femtochess-audio`, on the application's thread, when a move is said),
+  measured on the PC with `opus-pure` 0.2.6 and the English man's voice, "Knight takes e5,
+  check" (4 clips, 2.1 s of sound, each clip decoded from its Ogg page with 80 ms of pre-roll):
+  42 M x86-64 instructions at 24 kHz with `opus-pure`'s x86 paths cut out and LLVM's vectorisers
+  off (the code a RISC-V build compiles), 36 M with them (AVX2); 52 M at 48 kHz (24 % more).
+  That is 20 M instructions a second of sound. On the P4 (RV32IMAFC, in order, 400 MHz), counting
+  1.2 to 1.5 RISC-V instructions per x86 one and 0.7 to 0.9 instructions a cycle: about 0.14 to
+  0.23 s a sentence (65 to 110 ms a second of sound), around #49's estimate of 100 to 200 ms; to
+  be timed on the board. The application's loop waits that long (its tick is 50 ms); if it shows,
+  the decoding can move to the sound's thread. Not counted under `qemu-riscv32`: the RISC-V
+  bench is `no_std`, and `opus-pure` needs std (its tables behind `LazyLock`, `std::io`, std's
+  `f32` maths).
+
 ### Bring-up checklist
 
 Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
-logs `bring-up n/16 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
+logs `bring-up n/17 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
 between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
 each pin set and read back).
 
@@ -566,6 +643,46 @@ each pin set and read back).
       well under 4.75 V), the cable; measure the port with a USB tester (CLAUDE.md §12, point 4).
     - A reset or an assertion of the USB stack on unplugging: the library's version (1.6.1; the
       factory firmware's 1.4.1 to compare).
+17. **Sound (ES8311, I2S)**: "ES8311 at 0x18, chip 0x83 0x11 version …; I2S 0 at 24000 Hz, 32-bit
+    stereo slots (Philips), MCLK 6.144 MHz (256 ×), BCLK 1.536 MHz, pins MCLK 2, BCLK 6, WS 4,
+    data 3; DMA 6 × 256 frames (64 ms); volume 80; registers 01=3F 02=00 05=00 09=10 0D=01 12=00
+    13=10 31=00 32=B2; the amplifier off until the first sound". Those registers are what the
+    ES8311's driver writes: MCLK as its clock and every clock on (01), no pre-divider nor
+    multiplier (02) nor DAC divider (05) for 6.144 MHz at 24 kHz, 32-bit I2S input (09), powered
+    up (0D), DAC on (12), output driver on (13), not muted (31), the volume (32: −6.4 dB, the
+    driver's −10 dB less its default board gain of −3.6 dB). Before it, `esp_codec_dev`'s own
+    lines: `ES8311: Work in Slave mode`, `I2S_IF: STD: TX, data_bit: 32, slot_bit: 32, … slot_mode:
+    STEREO`, `I2S_IF: STD: TX, sample_rate_hz: 24000, mclk_multiple: 256`, `Adev_Codec: Open codec
+    device OK`.
+    - `FAILED` at "the codec's identity": nothing answers at 0x18 (the line says whether 0x18
+      answered step 10's scan): the audio chips' power (the expander's IO1, step 7), the L3B rail
+      (step 3). Another chip id than 0x83 0x11: another chip at 0x18.
+    - `FAILED` at an I2S step: the pins (GPIO 2 to 6 taken by another driver), port 0 taken, or
+      no internal RAM for the DMA (12 KB).
+    - `skipped` without the expander: the audio chips would have no power.
+
+    Then what to hear. A normal boot is silent; the first sound is the application's (a game's
+    cue or a move said, when the sounds are on), with `sound: the amplifier switched on for the
+    first sound, … ms after the codec's start` (500 ms at least), and `sound: the amplifier
+    switched off after 2 s of silence` after it. Built with the test sound (`cargo build
+    --release --features test-sound`), `sound: the test sound queued (an A, 440 Hz, 600 ms)` at
+    the boot, and about half a second after step 17 an A for 600 ms: a tuner app on a phone should
+    read A4 (440 Hz). What to suspect:
+    - Nothing, though the amplifier's line says it switched on: the amplifier (its enable is the
+      expander's IO3; the 5 V it runs from), the loudspeaker's connector; MCLK (GPIO 2: without
+      it the ES8311 answers on I2C but its DAC does not run); the codec's data (GPIO 3; the
+      factory firmware's crossed pins: GPIO 5 is the ES7210's); BCLK and WS (GPIO 6 and 4).
+    - "the amplifier could not be switched on": the expander's error names the cause.
+    - Another note than A4: another rate than 24 kHz reaches the DAC (D4, 293 Hz: 16 kHz; A5:
+      48 kHz): MCLK's multiple (256), the registers 02 and 05 against the values above.
+    - Noise or distortion: the slots' width against the codec's word length (09 = 10: 32 bits),
+      the format (Philips); too loud and clipping: the volume (80).
+    - Clicks or gaps within a sound: the thread starved (it is at priority 7) or the I2S
+      interrupt held off while the flash is written (the game kept in the NVS after each move):
+      more DMA buffers, or `CONFIG_I2S_ISR_IRAM_SAFE`.
+    - A pop as the amplifier switches on or off: longer delays (`AMPLIFIER_START`, `DAC_SETTLE`
+      in `src/audio.rs`).
+    - A hiss that never stops: the amplifier was not switched off (its line).
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
@@ -616,6 +733,11 @@ host library), `usb_host_cdc_acm`, `usb_host_cp210x_vcp`, `usb_host_ch34x_vcp`, 
 and `usb_host_hid`. `components/femtochess_usb/shim.c`, ours, installs the library as the factory
 firmware does (MIT, above) and opens the serial devices as ESP-IDF's CDC host example does
 (Apache-2.0).
+
+`esp_codec_dev` (esp-adf's, Copyright 2023–2026 Espressif Systems (Shanghai) CO LTD) comes from
+Espressif's component registry at build time, under the Apache License 2.0.
+`components/femtochess_audio/shim.c`, ours, sets the codec up as the factory firmware's audio
+tools do (`otool_audio`, Copyright 2025 exia, MIT, above).
 
 The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come from PicoChess
 (github.com/JohanSjoblom/picochess, GPL-3.0: `dgt/board.py`, `eboard/certabo/usb_transport.py`,

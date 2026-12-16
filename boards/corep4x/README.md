@@ -50,7 +50,7 @@ documentation:
 | Internal I2C, port 0 (touch 0x58, ES8311 0x18, ES7210 0x40, RTC 0x32, IMU 0x6A, M5PM1 0x6E, M5IOE1 0x6F or found by the driver) | SDA LP11, SCL LP9 |
 | I2S (ES8311, ES7210) | MCLK LP2, BCLK LP6, LRCK LP4, DAC data LP3, ADC data LP5 |
 | Screen (ST7102, MIPI-DSI 2 lanes) | reset, power and backlight on the M5IOE1 expander; touch interrupt LP1 |
-| USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the second PHY; 5 V outputs on the M5IOE1 expander |
+| USB host | USB-C host D−/D+ 24/25 (full speed); USB-A host on the high-speed controller and its own UTMI PHY (the factory firmware's `peripheral_map = BIT0`); 5 V outputs on the M5IOE1 expander (USB-A IO2, USB-C IO4) |
 
 The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on
 2026-12-15, #148): the screen's pre-rendered glyphs and the vintage machines do not fit two slots
@@ -66,14 +66,16 @@ in (Maia-3, Gaia, the vintage machines' registry, the provisional engine), the b
 tables, the voices, the preferences, the games saved on the card and the game in progress kept in
 the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip
 and the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory
-firmware's tools), the LCD and the touch panel (M5Stack's drivers). **None of it has run on a
-board yet** (the board has not arrived): it compiles, and follows M5Stack's factory firmware step
-by step. What the firmware has no driver for yet is declared absent in its `Capabilities`
-(`src/main.rs`) and the application does without:
+firmware's tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards
+on its USB-A port (Espressif's drivers). **None of it has run on a board yet** (the board has not
+arrived): it compiles, and follows M5Stack's factory firmware step by step. What the firmware has
+no driver for yet is declared absent in its `Capabilities` (`src/main.rs`) and the application
+does without:
 
 | Missing | Issue | The application |
 |---|---|---|
-| E-board over USB host | #47 | the board is lost from the start, as one unplugged (#136): the screen says so |
+| The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so |
+| E-boards but the USB e-board (Chessnut, Certabo, ChessLink…) | #138 | recognised by their USB IDs, opened, logged, and said "not supported yet": the board is lost |
 | Sound (ES8311) | #49 | silent |
 | Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
 | Bluetooth LE | #51 | no Pegasus emulation |
@@ -100,13 +102,17 @@ heap and the stacks' high-water marks; the heap and the stacks again every minut
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
 | `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
+| `board-reader`: the e-board's link opened, read, and opened again (`src/usb.rs`) | 0 | 6 | 12 KB, internal RAM |
+| `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 
-`src/tasks.rs` starts them through ESP-IDF's pthread settings (`ThreadSpawnConfiguration`). The
-sizes are guesses until the board reports its high-water marks. Gaia's own search threads are
-started by `gaiachess` when Gaia is built, on the `app` thread, with ESP-IDF's defaults (no core
-of their own). An engine at work starves the second core's idle task: the task watchdog will
-complain while Gaia thinks or a vintage machine runs in real time, unless its check of that core
-is turned off (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1`).
+`src/tasks.rs` starts the Rust threads through ESP-IDF's pthread settings
+(`ThreadSpawnConfiguration`) and logs their stacks' high-water marks; the USB tasks are created by
+`components/femtochess_usb/shim.c` and Espressif's drivers. The sizes are guesses until the board
+reports its high-water marks. Gaia's own search threads are started by `gaiachess` when Gaia is
+built, on the `app` thread, with ESP-IDF's defaults (no core of their own). An engine at work
+starves the second core's idle task: the task watchdog will complain while Gaia thinks or a
+vintage machine runs in real time, unless its check of that core is turned off
+(`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1`).
 
 ### The NVS
 
@@ -119,7 +125,7 @@ than the NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 12.37 MB, 74.3 % of the 15.9 MB partition (`espflash save-image
+The application image weighs 12.48 MB, 75.0 % of the 15.9 MB partition (`espflash save-image
 --chip esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -128,16 +134,19 @@ clock's driver and `i2c_bus` about 13 KB, the rest is their strings and the brin
 before the LCD and the touch panel (77 KB more: ESP-IDF's MIPI-DSI panel driver and its DMA, the
 LDO, the ST7102's and the touch panel's drivers, `esp_lcd_touch` and our interface take about
 24 KB of code and data, the rest is their strings, ESP-IDF's DSI and clock layers, and the Rust of
-the screen and the bring-up). From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB
-of pre-rendered glyphs, six fonts, 378 characters each as signed distance fields of 72 px; the
-code generated from the `.slint` files; Slint itself), the vintage machines 2.1 MB
-(`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at `opt-level = 3`, only
-40 KB more than at `"s"`; 1.05 MB of it precomputed tables, the rooks' magic attack table alone
-800 KB), shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB. The emulated
-e-board's window, compiled with the UI, is left out by the linker. Static RAM is 32 KB
-(`.dram0.data` and `.dram0.bss`): the `bss` that `riscv32-esp-elf-size` prints is mostly
-`.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what would
-make the glyphs smaller.
+the screen and the bring-up), 12.37 MB before the USB host (108 KB more; by their symbols,
+roughly: the USB host library 50 KB, the CDC-ACM driver 19 KB, the HID driver 15 KB, the three
+chips' drivers 13 KB, ESP-IDF's USB HAL and PHY layer, our interface 6 KB, then the Rust of the
+link and the e-boards' table, and the strings). From the symbols' sizes, roughly: the screen
+5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378 characters each as signed
+distance fields of 72 px; the code generated from the `.slint` files; Slint itself), the vintage
+machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at
+`opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed tables, the rooks' magic
+attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself
+0.11 MB. The emulated e-board's window, compiled with the UI, is left out by the linker. Static
+RAM is 35 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host): the `bss` that
+`riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not RAM. See
+`crates/ui`'s documentation for what would make the glyphs smaller.
 
 ## The drivers
 
@@ -179,6 +188,16 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   `CMakeLists.txt` uses, too. `femtochess_display/shim.c` is our thin C interface to them: the
   factory firmware's `lcd_init()` and `touch_init()`, with its values; `src/lcd.rs`,
   `src/touch.rs` and `src/display.rs` its Rust side.
+- **The USB host and the e-boards**: Espressif's USB host stack from Espressif's registry (esp-usb,
+  Apache-2.0), pinned in `components/femtochess_usb/idf_component.yml`: `espressif/usb` 1.6.1 (the
+  USB host library, out of ESP-IDF since v6.0), `usb_host_cdc_acm` 2.4.1, `usb_host_cp210x_vcp`
+  2.2.0, `usb_host_ch34x_vcp` 2.2.1, `usb_host_ftdi_vcp` 2.1.1 and `usb_host_hid` 1.2.1; they are
+  fetched at build time, not in this repository. `femtochess_usb/shim.c` is our thin C interface
+  to them; it installs the library as the factory firmware does (`usb_host_lib_task()` of
+  `m5_corep4_component.cpp`, `usb_host_background_task()` of `m5_corep4_usb.cpp`) and opens the
+  serial devices as ESP-IDF v6.1's CDC host example does (`example_cdc_open()`); `src/usb.rs` is
+  its Rust side. The e-boards' USB IDs and settings are a table of the platform's
+  (`crates/platform/src/usb.rs`), each entry with its source.
 
 esp-idf-sys builds the C components again only when its build script runs again, which a change
 of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
@@ -216,6 +235,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 13 | (after step 9, before the SD card) `lcd_init()`: the DSI PHY's LDO, the DSI bus, the DBI command interface, the ST7102 panel with two frame buffers, its software reset, its initialisation, display on; the copies into the frame buffer counted | the same, after the clock; the end of each frame counted instead (`on_frame_buf_complete`); skipped without the expander (no power, no reset) |
 | 14 | `touch_init()`: the CST3530 on the bus at 0x58, 400 kHz, mirrored in x and y, its interrupt on GPIO 1 (registered by its LVGL port) | the same, each I2C transaction given up after 100 ms (the factory firmware's wait for ever) |
 | 15 | 20 ms, the backlight at 100 %, the screen cleared to black (`lcd_clear(false)`), then LVGL turned by 180° | the first frame drawn (turned by 180°) and shown, then the backlight at 100 %; no clearing (the frame buffers start black) |
+| 16 | (on demand, for its USB stick, mouse or camera) the USB host library on the high-speed controller (`peripheral_map = BIT0`, level 1 interrupt) and its task, then the class driver | the same library and task, then the CDC-ACM, CP210x, CH34x, FTDI and HID drivers, then the e-board's reader on its own thread (below) |
 
 The amplifier stays off until the sound's driver (#49): the factory firmware turns it on 500 ms
 after its DAC is set up (`Board::set_amplifier`). Ethernet, the IMU and the sleep paths are not
@@ -295,10 +315,75 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
 - **Memory**: the two frame buffers take 900 KB of PSRAM (2 × 480 × 480 × 2 bytes, the design's
   budget); there is no frame of ours besides (without the LCD, one of 450 KB).
 
+### The USB host and the e-boards
+
+`src/usb.rs` and `components/femtochess_usb/shim.c`.
+
+- **The USB host**, as the factory firmware installs it: the USB host library on the high-speed
+  controller (`peripheral_map = BIT0`, "ESP32-P4 USB-A 2.0 host uses HS DWC/UTMI" in its source),
+  its PHY set up by the library, a level 1 interrupt, and a task serving the library's events
+  (`usb_host_lib_handle_events()`, every device freed when all are). Its 5 V is the expander's
+  IO2, switched off and on at step 7. Differences: the task is pinned to the first core at
+  priority 10 (the factory firmware's has none, at 2), above the application (5) and the reader
+  (6); the class drivers' tasks at 11 (ESP-IDF's CDC example puts them just above the library's);
+  `espressif/usb` 1.6.1 where the factory firmware locks 1.4.1: 1.5 and 1.6 fix two assertions on
+  a device's disconnection (one seen on the ESP32-P4), which an e-board unplugged would hit
+  (1.4.1 is the fallback if 1.6.1 misbehaves); the DMA buffers in internal RAM (the library's
+  default: the CDC buffers are small; the factory firmware moves them to PSRAM for its camera and
+  USB stick). External hubs are not supported (`CONFIG_USB_HOST_HUBS_SUPPORTED`, off by default):
+  a board must be plugged straight into the USB-A socket. The other host port, the USB-C host on
+  GPIO 24/25, is not used.
+- **The drivers**: CDC-ACM (the USB e-board's own chip), Silicon Labs' CP210x, WCH's CH34x and
+  FTDI's chips (the three open their devices through the CDC-ACM driver, with their own line and
+  modem line requests, through their C functions), and HID. Espressif's `usb_host_vcp` service is
+  not used: it is C++ that needs C++ exceptions (`CONFIG_COMPILER_CXX_EXCEPTIONS`, off), for what
+  is a switch on the VID in `shim.c`.
+- **The devices**: every device attached is logged by `shim.c` with its descriptors (address,
+  speed, VID:PID, device release, class, interfaces, the current its configuration declares,
+  manufacturer, product, serial number), and each HID interface the HID driver finds. The first
+  device the platform's table knows is opened; a device it does not know is logged once ("not a
+  known e-board").
+- **The table** (`crates/platform/src/usb.rs`, each entry with its source): the USB e-board
+  `04d8:000a` (CDC-ACM, 9600 8N1, DTR and RTS on, as PicoChess and Linux open it); Chessnut boards
+  `2d80:8000`–`86ff` (HID, the interface of usage page 0xFF00, Chessnut's SDK); Certabo
+  `10c4:ea60` (CP210x, 38400 8N1, DTR off); Millennium's ChessLink `0403:6001` and `0403:6015`
+  (FTDI, 38400 8N1, DTR off); CH340/CH341 converters `1a86:7522`, `7523`, `5523` (the e-board's
+  line, board unknown). The CP210x's, FTDI's and CH34x's IDs are the chips' own: any converter on
+  those chips looks the same, and the board behind one is to be confirmed by its protocol.
+- **The link** (`UsbLink`, the platform's `BoardLink`): what a device sends is copied by the
+  drivers' callbacks into a message buffer (a USB transfer or a HID report each, 2 KB in all), the
+  only work done in the drivers' tasks; the reader reads it, 20 ms at a time. Writes: a serial
+  link's bytes (2 s at most), or a HID output report (`SET_REPORT`, the first byte its report ID,
+  as hidapi takes it). The link says which board it is (`BoardLink::kind`): the application's
+  reader speaks the e-board protocol to the e-board; to any other board it sends nothing, says it
+  is "not supported yet" (the screen's "Board lost: Chessnut board: not supported yet"), and
+  holds its link until it fails; `UsbLink` logs what such a board sends (its first 64 chunks in
+  hexadecimal and as text, then a count every 10 s). Their protocols are the next step (#138).
+- **Reconnection**: the reader runs on its own thread (`board-reader`). At the boot it waits 2 s
+  for a known board (one plugged in at the boot is enumerated about half a second after the
+  host starts), then reports it lost. Whenever the link fails (unplugged: the driver's
+  disconnection event; or a transfer error, after which the drivers stop reading) the device is
+  closed at once, the loss reported, and the devices attached are looked at every second
+  (`femtochess_core::reader`'s `RETRY`) until a known board is back. So a board plugged after the
+  boot, unplugged and plugged again, or dropping by itself (the e-board did, 3 s after being
+  plugged in, on Linux; possibly a Linux service probing the new serial port, which nothing does
+  here) all take the same path; the application reads the board's pieces anew each time.
+- **Power**: when a board is opened, the log gives the current its configuration declares and
+  the M5PM1's 5 V input and 5 V port voltages with it plugged (step 8 has them before); the
+  host library reports no over-current to its users (its root port's over-current shows as a
+  disconnection), so a board the port cannot power shows as one that drops and comes back, or
+  never enumerates (CLAUDE.md §12, point 4: measure with a USB tester).
+- **The eFuse `USB_PHY_SEL`**: the factory firmware, at its first start, offers to burn it (a
+  dialog that does so by itself after 3 s, `ui_usb_phy_guard.cpp`); it swaps the full-speed PHYs
+  of USB-Serial-JTAG and of the full-speed controller between GPIO 24/25 and 26/27. FemtoChess
+  only reads it, for the log (step 16), and never writes an eFuse. The USB-A port, on the
+  high-speed controller's own PHY, does not depend on it; which socket the debug console is on
+  does.
+
 ### Bring-up checklist
 
 Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
-logs `bring-up n/12 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
+logs `bring-up n/16 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
 between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
 each pin set and read back).
 
@@ -370,6 +455,65 @@ each pin set and read back).
 
     ESP-IDF's `esp_lcd_dpi_panel_set_pattern` (colour bars from the DSI host, without the frame
     buffers) tells the link from the frame buffers.
+16. **USB host (USB-A port)**: "the high-speed controller and its PHY; drivers CDC-ACM, CP210x,
+    CH34x, FTDI, HID; the port's 5 V on (step 7); 7 known e-boards; eFuse USB_PHY_SEL 0 or 1"
+    (which socket USB-Serial-JTAG is on; not this port's concern). `FAILED` names the stage: the
+    USB host library on the high-speed controller (its PHY, its interrupt), or the CDC-ACM driver;
+    then the e-board is left out (no link: the board is lost from the start) and the boot goes on.
+    "no HID": Chessnut boards are not seen, the rest works. "the port's 5 V NOT switched on": step
+    7's USB-A rail failed, a bus-powered board stays dark.
+
+    Then, the e-board (`femtochess_usb` and `e-board` lines, then the application's `board`
+    lines). The USB e-board plugged, at the boot or later:
+    - `attached: address 1, full speed, 04d8:000a (device …), class 02/00/00, 2 interface(s), … mA,
+      "…" "…", serial "…"`: the device's own descriptors, its strings as it reports them;
+    - `e-board: USB e-board opened: … declares … mA; CDC-ACM: line 9600 8N1 done, DTR on, RTS on
+      done, read back 9600 8N1` (a line request "not supported by its driver" means the device
+      has no line coding: harmless for a native CDC-ACM board);
+    - `e-board: the supply with it plugged: 5 V input … mV, 5 V port … mV …`: against step 8's,
+      the drop the board's current causes;
+    - `board: connected, "…"` (its trademark) and `board: its pieces rnbqkbnr/pppppppp/8/8/…`:
+      the first board dump, its eighth rank first; the screen shows the board.
+
+    Unplugged: `e-board: USB e-board unplugged`, `board lost: board disconnected`, then
+    `detached: address 1, 04d8:000a` when the devices are next looked at; plugged again: a new
+    `attached` line (another address), the board opened again, `board: connected`. The drop seen
+    on Linux 3 s after plugging, if it happens here, looks the same within a few seconds.
+
+    The other boards (`crates/platform/src/usb.rs`), each opened, then said "not supported yet"
+    (`board lost: … not supported yet`, the screen the same):
+    - **Chessnut** (`2d80:80xx`–`86xx`): `HID interface n of address …` for each of its HID
+      interfaces, `e-board: Chessnut board opened: … HID interface n (subclass 0, protocol 0),
+      report descriptor … bytes, usage page 0xff00`; an interface of another page is logged and
+      left. Its position comes only once real-time reporting is asked for (Chessnut's SDK sends
+      `21 01 00`), so few or no `sent` lines are expected. "no HID interface of usage page 0xff00
+      announced yet", lasting: the HID driver found no such interface (its interfaces' lines say
+      which it found).
+    - **Certabo** (`10c4:ea60`, a CP210x): `CP210x: line 38400 8N1 done, DTR off, RTS on done,
+      read back 38400 8N1`, then `e-board: Certabo board sent … bytes: … |…|`: it sends its text
+      lines on its own, readable in the log's text column.
+    - **Millennium ChessLink** (`0403:6001` or `0403:6015`, FTDI): `FTDI: line 38400 8N1 done,
+      DTR off, RTS on done, read back: not supported by its driver`; it says nothing until asked,
+      so no `sent` lines.
+    - **A CH340/CH341 converter** (`1a86:…`): opened at 9600 8N1 as an "unidentified board".
+    - **Another device**: `e-board: vvvv:pppp "…" "…" at address …: not a known e-board`, and at
+      the boot the screen's "the USB device vvvv:pppp is not a known e-board": add its IDs to the
+      table, with its transport and settings.
+
+    What to suspect when the board is not seen:
+    - No `attached` line: the 5 V (step 7, and the board's own lights if it has any), the cable,
+      the PHY (step 16); ESP-IDF's USB tags (`ENUM`, `HUB`, `USBH`) log the enumeration's errors
+      (`ENUM: … FAILED`: its descriptors unread: the cable, the power, a slow device).
+    - A hub: `External Hubs support disabled, Hub device was not initialized`: plug the board
+      straight into the USB-A socket.
+    - `attached` but `could not be opened`: the driver's lines (`cdc_acm`: "Could not open
+      required interface as CDC": its descriptors are not CDC-ACM at interface 0).
+    - Opened, but no `board: connected`: it did not answer the trademark request: its line
+      (DTR, RTS, the speed), its firmware.
+    - Lost and back again and again: its power (the supply line with it plugged; a 5 V input
+      well under 4.75 V), the cable; measure the port with a USB tester (CLAUDE.md §12, point 4).
+    - A reset or an assertion of the USB stack on unplugging: the library's version (1.6.1; the
+      factory firmware's 1.4.1 to compare).
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
@@ -413,3 +557,16 @@ Waveshare, extended by M5Stack). `femtochess_display/shim.c`, ours, follows the 
 `lcd_init()` and `touch_init()` (MIT, above). `espressif/esp_lcd_touch` (Espressif's esp-bsp,
 Apache-2.0) and `espressif/cmake_utilities` (Apache-2.0) come from Espressif's component registry
 at build time.
+
+The USB host stack comes from Espressif's component registry at build time, under the Apache
+License 2.0 (Copyright 2015–2026 Espressif Systems (Shanghai) CO LTD): esp-usb's `usb` (the USB
+host library), `usb_host_cdc_acm`, `usb_host_cp210x_vcp`, `usb_host_ch34x_vcp`, `usb_host_ftdi_vcp`
+and `usb_host_hid`. `components/femtochess_usb/shim.c`, ours, installs the library as the factory
+firmware does (MIT, above) and opens the serial devices as ESP-IDF's CDC host example does
+(Apache-2.0).
+
+The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come from PicoChess
+(github.com/JohanSjoblom/picochess, GPL-3.0: `dgt/board.py`, `eboard/certabo/usb_transport.py`,
+`eboard/chesslink/chess_link_usb.py`, `eboard/citrine/board.py`), Chessnut's EasyLinkSDK
+(github.com/chessnutech/EasyLinkSDK, MIT), cer2nut (github.com/gkalab/cer2nut, GPL-3.0), HIARCS's
+ChessLink driver page and the developer's own board, as each entry says.

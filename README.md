@@ -198,8 +198,8 @@ GaiaNet P4-B (its `nnue-p4` option: 16 mirrored king buckets of 768 inputs, a fi
 in 8-bit weights, 3.2 MB; its plain-Rust kernels, the P4's, on the PC too). Its openings vary with
 the Polyglot book chosen for the engines. It needs its network on the card, in the simulator as on
 the board: `engines/gaia/gaianet-p4b-n800.bin` (3.2 MB, the first network trained for the board; a
-better one will replace it); without it the button stays greyed. `--engine gaia` starts with it.
-Kernels for the P4's SIMD instructions: #83.
+better one will replace it); without it, or with a file that is not a P4-B network, the button
+stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD instructions: #83.
 
 ### Vintage opponents
 

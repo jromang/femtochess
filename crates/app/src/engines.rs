@@ -82,6 +82,12 @@ impl Engines {
         self.sd.join(femtochess_gaia::NETWORK)
     }
 
+    /// Gaia can be built: its network is on the card, and is one (not another network's file,
+    /// nor one cut short).
+    pub fn has_gaia(&self) -> bool {
+        femtochess_gaia::is_network(&self.gaia_network())
+    }
+
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
     /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.

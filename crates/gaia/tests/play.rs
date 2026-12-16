@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use femtochess_engines::{Analysis, Engine, Limits, StopFlag};
-use femtochess_gaia::{Gaia, NETWORK};
+use femtochess_gaia::{Gaia, NETWORK, is_network};
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Position};
@@ -37,6 +37,11 @@ fn gaia_plays_finds_mates_and_stops() {
         eprintln!("no Gaia network: skipped");
         return;
     };
+    assert!(is_network(&path), "{}: not a P4-B network", path.display());
+    // Another file is refused.
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    assert!(!is_network(&manifest));
+    assert!(Gaia::new(&manifest).is_err());
     let mut gaia = Gaia::new(&path).expect("the network");
 
     // A few moves of a game, Gaia answering itself, with its history.

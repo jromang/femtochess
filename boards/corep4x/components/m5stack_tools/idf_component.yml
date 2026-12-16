@@ -1,0 +1,4 @@
+## M5Stack's factory firmware for the CoreP4X builds these tools with espressif/i2c_bus 1.5.2
+## (its dependencies.lock); pinned to the same version.
+dependencies:
+  espressif/i2c_bus: "==1.5.2"

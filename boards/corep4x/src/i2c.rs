@@ -1,28 +1,53 @@
-//! The internal I2C bus (SDA GPIO 11, SCL GPIO 9, I2C port 0, as in M5Stack's factory firmware's
-//! pin map): the power management chip and the I/O expander now; the clock, the touch panel, the
-//! audio codec and ADC and the IMU later, all through C drivers.
+//! The internal I2C bus (SDA GPIO 11, SCL GPIO 9, I2C port 0), created as M5Stack's factory
+//! firmware creates it: its `i2c_bus_tools` (`components/m5stack_tools`, MIT) over Espressif's
+//! `i2c_bus` component, at 400 kHz, with the internal pull-ups, each chip a scan finds registered
+//! at 400 kHz (the clock is one of them).
 //!
-//! The bus is ESP-IDF's I2C master driver (ESP-IDF v6 has no other), created once and never
+//! Under it is ESP-IDF's I2C master bus (ESP-IDF v6 has no other), created once and never
 //! deleted. [`Bus::handle`] lends its `i2c_master_bus_handle_t` to the C drivers: M5Stack's
-//! (`chips.rs`) and ESP-IDF's components to come (`esp_lcd_touch`, `esp_codec_dev`) each add their
-//! own devices to it (`i2c_master_bus_add_device`), each at its own clock. The driver takes the
-//! bus's lock for each transaction, so they may be used from different tasks. Our transactions
-//! (and M5Stack's, `components/m5stack_chips/i2c_timeouts.h`) give up after [`TIMEOUT_MS`].
+//! power management and expander drivers now (`chips.rs`), ESP-IDF's components to come
+//! (`esp_lcd_touch`, `esp_codec_dev`), each adding its own devices at its own clock. The driver
+//! takes the bus's lock for each transaction, so they may be used from different tasks.
+//! `i2c_bus`'s transactions give up after its `CONFIG_I2C_MS_TO_WAIT` (200) divided by the tick
+//! period, which it passes as milliseconds: 20 ms at this firmware's 100 Hz tick.
 
-use std::ptr;
-use std::sync::OnceLock;
+use std::ffi::c_int;
+use std::sync::{Mutex, OnceLock};
 
-use esp_idf_svc::sys::{
-    ESP_ERR_NOT_FOUND, EspError, esp, gpio_num_t, i2c_master_bus_config_t, i2c_master_bus_handle_t,
-    i2c_master_probe, i2c_new_master_bus, soc_periph_i2c_clk_src_t_I2C_CLK_SRC_DEFAULT,
-};
+use esp_idf_svc::sys::{EspError, esp, i2c_master_bus_handle_t};
 
-/// The bus's pins and port.
-pub const SDA: gpio_num_t = 11;
-pub const SCL: gpio_num_t = 9;
-const PORT: i32 = 0;
-/// How long a transaction may take before it is given up.
-pub const TIMEOUT_MS: i32 = 100;
+/// The bus's pins, port and clock (`m5_corep4_pinmap.h`).
+const SDA: c_int = 11;
+const SCL: c_int = 9;
+const PORT: c_int = 0;
+const HZ: u32 = 400_000;
+
+mod ffi {
+    use std::ffi::c_int;
+
+    use esp_idf_svc::sys::{esp_err_t, i2c_master_bus_handle_t};
+
+    // `components/m5stack_tools/shim.cpp`.
+    unsafe extern "C" {
+        pub fn fc_i2c_tools_init(sda: c_int, scl: c_int, hz: u32, port: c_int) -> esp_err_t;
+        pub fn fc_i2c_tools_scan() -> esp_err_t;
+        pub fn fc_i2c_tools_found(addr: u8) -> bool;
+        pub fn fc_i2c_tools_master() -> i2c_master_bus_handle_t;
+    }
+}
+
+/// The factory firmware's tools (the bus's and the clock's, `clock.rs`): one lock for all their
+/// calls, the tools not being thread-safe.
+static TOOLS: Mutex<()> = Mutex::new(());
+
+/// Runs `call` under [`TOOLS`] (a poisoned lock is taken all the same: the tools hold no Rust
+/// state).
+pub fn locked<T>(call: impl FnOnce() -> T) -> T {
+    let _guard = TOOLS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    call()
+}
 
 /// The bus, once created.
 static BUS: OnceLock<Bus> = OnceLock::new();
@@ -38,26 +63,20 @@ unsafe impl Send for Bus {}
 unsafe impl Sync for Bus {}
 
 impl Bus {
-    /// The bus, created on the first call; ESP-IDF's error if it could not be created.
+    /// The bus, created on the first call (`set_i2c_config()` and `init()` of the factory
+    /// firmware's tools); the error if it could not be created.
     pub fn get() -> Result<&'static Bus, EspError> {
         if let Some(bus) = BUS.get() {
             return Ok(bus);
         }
-        let mut config = i2c_master_bus_config_t {
-            i2c_port: PORT,
-            sda_io_num: SDA,
-            scl_io_num: SCL,
-            glitch_ignore_cnt: 7,
-            intr_priority: 0,
-            trans_queue_depth: 0,
-            ..Default::default()
-        };
-        config.__bindgen_anon_1.clk_source = soc_periph_i2c_clk_src_t_I2C_CLK_SRC_DEFAULT;
-        config.flags.set_enable_internal_pullup(1);
-        let mut handle = ptr::null_mut();
-        // SAFETY: `config` is a complete configuration, read during the call; `handle` receives
-        // the new bus.
-        esp!(unsafe { i2c_new_master_bus(&config, &mut handle) })?;
+        // SAFETY: the shim's functions, under the tools' lock.
+        let handle = locked(|| unsafe {
+            esp!(ffi::fc_i2c_tools_init(SDA, SCL, HZ, PORT))?;
+            Ok::<_, EspError>(ffi::fc_i2c_tools_master())
+        })?;
+        if handle.is_null() {
+            return Err(EspError::from_infallible::<{ esp_idf_svc::sys::ESP_FAIL }>());
+        }
         Ok(BUS.get_or_init(|| Bus(handle)))
     }
 
@@ -66,25 +85,13 @@ impl Bus {
         self.0
     }
 
-    /// Whether a chip acknowledges `address` (a start, the address, a stop, at 100 kHz); an
-    /// error when the bus itself fails (no pull-ups, a chip holding a line low).
-    pub fn probe(&self, address: u8) -> Result<bool, EspError> {
-        // SAFETY: a transaction on the live bus.
-        match esp!(unsafe { i2c_master_probe(self.0, address.into(), TIMEOUT_MS) }) {
-            Ok(()) => Ok(true),
-            Err(e) if e.code() == ESP_ERR_NOT_FOUND => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
-
-    /// The addresses that answer, from 0x08 to 0x77; stops at the first failure of the bus.
+    /// Scans the bus as the factory firmware does (`scan_and_add_i2c_bus_devices()`: each chip
+    /// that answers is registered); the addresses registered so far.
     pub fn scan(&self) -> Result<Vec<u8>, EspError> {
-        let mut found = Vec::new();
-        for address in 0x08..=0x77 {
-            if self.probe(address)? {
-                found.push(address);
-            }
-        }
-        Ok(found)
+        // SAFETY: the shim's functions, under the tools' lock.
+        locked(|| unsafe {
+            esp!(ffi::fc_i2c_tools_scan())?;
+            Ok((1..0x7F).filter(|&a| ffi::fc_i2c_tools_found(a)).collect())
+        })
     }
 }

@@ -2,11 +2,12 @@
 //! and the board's first drivers.
 //!
 //! At boot: the free heap; the board's bring-up (`board.rs`: the I2C bus, the power management
-//! chip and the I/O expander, the rails, the SD card), each step logged; the network's blocked
-//! matrix product timed (#52); the screen's drawing checked (`display.rs`); then the
-//! application, on its own thread ([`tasks`]): the card read, the engine of the preferences
-//! built, the game in progress from the NVS. Its loop then feeds the session, draws the screen
-//! when it changed and logs the memory and the stacks every [`REPORT_EVERY`].
+//! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it),
+//! each step logged; the network's blocked matrix product timed (#52); the screen's drawing
+//! checked (`display.rs`); then the application, on its own thread ([`tasks`]): the card read,
+//! the engine of the preferences built, the game in progress from the NVS. Its loop then feeds
+//! the session, draws the screen when it changed and logs the memory and the stacks every
+//! [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no e-board link (#47: the board is lost from the start), no sound (#49), no
@@ -17,6 +18,7 @@
 
 mod board;
 mod chips;
+mod clock;
 mod display;
 mod i2c;
 mod nvs;

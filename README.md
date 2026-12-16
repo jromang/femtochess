@@ -201,6 +201,20 @@ the board: `engines/gaia/gaianet-p4b-n800.bin` (3.2 MB, the first network traine
 better one will replace it); without it, or with a file that is not a P4-B network, the button
 stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD instructions: #83.
 
+Its transposition table is 8 MB, the board's, in the simulator too. With it Gaia takes about
+16 MiB (the table, 4.5 MiB of histories and search data, its 3.1 MiB network, its stack on the
+board) and Maia about 21: on the board's 32 MiB of PSRAM, **one big engine at a time**, in the
+simulator as on the board. Gaia is built and searches on a thread of its own (`gaia`), whose stack
+the board sizes and places in PSRAM: Gaia builds its search's data on the stack (466 KB) and
+searches deep (up to 320 KB measured). During a game against Maia, the analysing Gaia (a hint, the
+analysis modes, Home's Analyse) takes Maia's place: Maia is dropped before Gaia is built, and read
+again from the card once Gaia is done (the hint given, the engine no longer watching) or when it
+must play, Gaia dropped first. A change of opponent drops the old engine before it builds the new
+one. A Gaia opponent is its own analyst; the vintage machines and the provisional engine are small
+and stay. On the PC Maia reads in 4 to 8 ms and Gaia builds in 1 to 6 ms; on the board the card's
+SPI link makes it seconds, mostly Maia's 20.9 MB (estimated 11 to 21 s: `boards/corep4x/README.md`,
+"The engines: memory, stacks and load times").
+
 ### Vintage opponents
 
 The New game screen's *Vintage* opponent is one of about 350 historical chess programs

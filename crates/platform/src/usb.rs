@@ -4,8 +4,8 @@
 //! A board with a USB host (the CoreP4X) opens the first attached device found here; a device
 //! that is not found is not an e-board FemtoChess knows. Several entries carry the generic IDs of
 //! a USB-serial chip (Silicon Labs' CP210x, FTDI's FT232R…): any board or plain converter built on
-//! that chip has the same IDs, so their [`BoardKind`] is the likeliest board, to be confirmed by
-//! its protocol.
+//! that chip has the same IDs, so their [`BoardKind`] is the likeliest board, and their
+//! [`KnownBoard::probe`] lists the boards to ask in turn: the first that answers is the board.
 //!
 //! Each entry says where its IDs and settings come from. PicoChess finds its serial boards by
 //! trying every serial port of the system (DGT boards on any `ttyACM` or `ttyUSB`, Certabo and
@@ -104,7 +104,11 @@ pub struct KnownBoard {
     /// The product IDs it may have, from the first to the last.
     pub pids: (u16, u16),
     pub transport: Transport,
+    /// The likeliest board behind these IDs.
     pub kind: BoardKind,
+    /// The boards to ask in turn when the IDs are a chip's own (any board, or a plain converter,
+    /// built on that chip has them); empty when the IDs are the board's.
+    pub probe: &'static [BoardKind],
 }
 
 impl KnownBoard {
@@ -133,6 +137,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x000A, 0x000A),
         transport: Transport::CdcAcm(EBOARD_LINE),
         kind: BoardKind::EBoard,
+        probe: &[],
     },
     // Chessnut's own SDK (github.com/chessnutech/EasyLinkSDK, MIT, `sdk/EasyLink.cpp`): VID
     // 0x2D80, a product ID whose high byte is 0x80 to 0x86, the HID interface of usage page
@@ -147,6 +152,7 @@ pub const KNOWN: &[KnownBoard] = &[
             usage_page: Some(0xFF00),
         },
         kind: BoardKind::Chessnut,
+        probe: &[],
     },
     // Certabo: a Silicon Labs CP210x at 38400 baud. PicoChess (`eboard/certabo/usb_transport.py`):
     // 38400 baud, DTR off. github.com/gkalab/cer2nut (GPL-3.0, `main/cer2nut.cpp`), an ESP32-S3
@@ -159,6 +165,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0xEA60, 0xEA60),
         transport: Transport::Cp210x(LINE_38400),
         kind: BoardKind::Certabo,
+        probe: &[BoardKind::Certabo, BoardKind::ChessLink],
     },
     // Millennium's ChessLink module (the Exclusive and King Performance boards): an FTDI chip
     // (HIARCS's ChessLink driver page, hiarcs.com/eboard/ChessLinkDrivers.htm, names FTDI's
@@ -172,6 +179,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x6001, 0x6001),
         transport: Transport::Ftdi(LINE_38400),
         kind: BoardKind::ChessLink,
+        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
     },
     KnownBoard {
         name: "Millennium ChessLink (or another FT-X device)",
@@ -179,6 +187,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x6015, 0x6015),
         transport: Transport::Ftdi(LINE_38400),
         kind: BoardKind::ChessLink,
+        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
     },
     // WCH's CH340 and CH341 (their own IDs, as Espressif's CH34x driver lists them): no e-board is
     // known to have one; a converter in front of a serial board (an RS-232 e-board, a Novag
@@ -191,6 +200,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x7522, 0x7523),
         transport: Transport::Ch34x(EBOARD_LINE),
         kind: BoardKind::Unidentified,
+        probe: &[BoardKind::EBoard],
     },
     KnownBoard {
         name: "CH341 converter",
@@ -198,6 +208,7 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x5523, 0x5523),
         transport: Transport::Ch34x(EBOARD_LINE),
         kind: BoardKind::Unidentified,
+        probe: &[BoardKind::EBoard],
     },
 ];
 
@@ -236,10 +247,28 @@ mod tests {
         assert_eq!(known(0x2D80, 0x7FFF), None);
     }
 
+    /// A board's own IDs are sure; a chip's generic ones are probed, at their line's speed: the
+    /// e-board at 9600 baud, Certabo and ChessLink at 38400.
     #[test]
-    fn only_the_eboard_is_supported_yet() {
+    fn generic_ids_are_probed_at_their_lines_speed() {
         for board in KNOWN {
-            assert_eq!(board.kind.supported(), board.kind == BoardKind::EBoard);
+            let baud = board.transport.serial().map(|s| s.baud);
+            match board.kind {
+                BoardKind::EBoard | BoardKind::Chessnut => assert!(board.probe.is_empty()),
+                BoardKind::Certabo | BoardKind::ChessLink => {
+                    assert_eq!(baud, Some(38400), "{}", board.name);
+                    assert!(board.probe.contains(&board.kind), "{}", board.name);
+                    assert_eq!(board.probe.len(), 2, "{}", board.name);
+                }
+                _ => {
+                    assert_eq!(baud, Some(9600), "{}", board.name);
+                    assert_eq!(board.probe, &[BoardKind::EBoard], "{}", board.name);
+                }
+            }
+            assert_eq!(
+                board.kind.supported(),
+                board.kind != BoardKind::Unidentified
+            );
         }
     }
 

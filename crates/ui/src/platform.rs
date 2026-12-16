@@ -278,9 +278,10 @@ mod tests {
         // The same view again: nothing to draw.
         screen.show(sample::start_of_game());
         assert!(render_if_needed(window, &mut frame).is_none());
-        // Another (no game yet, the pieces to set up): drawn again, as `render` draws it.
-        let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        let waiting = Session::new(Settings::default());
+        // Another (no game yet, Home's set-up screen): drawn again, as `render` draws it.
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let mut waiting = Session::new(Settings::default());
+        ui.apply(&mut waiting, ui_model::Command::SetUpPieces, Duration::ZERO);
         screen.show(ui_model::view(&waiting, &ui, "Maia", Duration::ZERO));
         assert!(render_if_needed(window, &mut frame).is_some());
         assert_ne!(checksum(&frame), game);
@@ -299,8 +300,8 @@ mod tests {
     /// A change of what the screen shows.
     type Change = Box<dyn Fn(&Screen)>;
 
-    /// The screen's changes, from a game about to start: the first move, no game (the pieces to
-    /// set up), the e-board lost and found again (shown on that screen), the game again.
+    /// The screen's changes, from a game about to start: the first move, no game (Home, then its
+    /// set-up screen), the e-board lost and found again (shown on that screen), the game again.
     fn changes() -> Vec<Change> {
         use std::time::Duration;
 
@@ -339,14 +340,21 @@ mod tests {
                 Duration::from_secs(3),
             ));
         };
-        let waiting = |screen: &Screen| {
+        let home = |screen: &Screen| {
             let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
             let session = Session::new(Settings::default());
+            screen.show(ui_model::view(&session, &ui, "Maia", Duration::ZERO));
+        };
+        let waiting = |screen: &Screen| {
+            let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+            let mut session = Session::new(Settings::default());
+            ui.apply(&mut session, ui_model::Command::SetUpPieces, Duration::ZERO);
             screen.show(ui_model::view(&session, &ui, "Maia", Duration::ZERO));
         };
         vec![
             Box::new(|screen| screen.show(sample::start_of_game())),
             Box::new(after_e4),
+            Box::new(home),
             Box::new(waiting),
             Box::new(|screen| screen.window().set_link_status("Board lost".into())),
             Box::new(|screen| screen.window().set_link_status("".into())),

@@ -246,4 +246,11 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     d.on_time_down(on(Command::TimeDown));
     d.on_time_up(on(Command::TimeUp));
     d.on_save_time(on(Command::SaveTime));
+
+    d.on_set_up_pieces(on(Command::SetUpPieces));
+    d.on_go_home(on(Command::Home));
+    d.on_home_tile(from_view(|view, i| match view {
+        View::Home(v) => v.tiles.get(i).filter(|t| t.enabled)?.command,
+        _ => None,
+    }));
 }

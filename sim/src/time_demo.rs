@@ -1,9 +1,10 @@
 //! `--time-demo DIR`: the time on the screens (#170). The device starts without a time and an
-//! empty board: the set-up screen's top bar says "--:--", the clock at rest that the time is not
-//! set; its button sets it by hand, to 14:32 on Wednesday 16 December 2026. Then the set-up
-//! screen with the time, the board set up and the clock at rest, Settings › Date and time, the
-//! time zones (Europe, then the Americas: New York chosen), the time set by hand again, the
-//! 12-hour format and its clock at rest. Saves each screen as a PPM image and quits.
+//! empty board: Home's top bar says "--:--", the clock at rest that the time is not set; its
+//! button sets it by hand, to 14:32 on Wednesday 16 December 2026. Then Home with the time, and
+//! with a setting chosen on the board; the board set up (the game shows) and the clock at rest,
+//! which wakes to Home; Settings › Date and time, the time zones (Europe, then the Americas: New
+//! York chosen), the time set by hand again, the 12-hour format and its clock at rest. Saves each
+//! screen as a PPM image and quits.
 //!
 //! The clock at rest comes after 3 s here (`Overrides::rest_after`), not the preferences'
 //! minutes.
@@ -13,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::shakmaty::Board;
+use femtochess_core::shakmaty::{Board, Color, Piece, Role, Square};
 use femtochess_eboard_proto::BoardEmulator;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition, Model};
@@ -28,13 +29,13 @@ pub const REST_AFTER: Duration = Duration::from_secs(3);
 const STALL: Duration = Duration::from_secs(30);
 
 /// The screens' numbers in `device.slint`.
-const SET_UP: i32 = 0;
 const GAME: i32 = 1;
 const NEW_GAME: i32 = 4;
 const SETTINGS: i32 = 12;
 const REST: i32 = 22;
 const TIME_ZONES: i32 = 23;
 const SET_TIME: i32 = 24;
+const HOME: i32 = 25;
 
 /// The settings list's row of the date and time, and the Date and time page's rows.
 const DATE_AND_TIME_ROW: i32 = 5;
@@ -74,8 +75,8 @@ impl TimeDemo {
         }
         let settled = waited > Duration::from_millis(400);
         let next = match self.step {
-            // The empty board read, the time unknown: the set-up screen's "--:--".
-            0 if screen == SET_UP && waited > Duration::from_millis(1500) => {
+            // The empty board read, the time unknown: Home's "--:--".
+            0 if screen == HOME && waited > Duration::from_millis(1500) => {
                 self.save(device, "00-home-unset");
                 true
             }
@@ -108,15 +109,33 @@ impl TimeDemo {
                 invoke(device, |d| d.invoke_save_time());
                 true
             }
-            // The set-up screen with the time; then the pieces set up: a game ready.
-            4 if screen == SET_UP && settled => {
+            // Home with the time; then a setting on the board, the starting position with a black
+            // queen on a6 (the first engine, Maia: nothing changes), which Home's card says.
+            4 if screen == HOME && settled => {
                 self.save(device, "04-home");
+                let mut board = Board::new();
+                let queen = Piece {
+                    color: Color::Black,
+                    role: Role::Queen,
+                };
+                board.set_piece_at(Square::A6, queen);
+                lock(&self.board).set_all(&codes_from_board(&board, Orientation::WhiteBottom));
+                self.step = 40;
+                self.since = now;
+                return true;
+            }
+            // The queen taken away, the pieces set up: a game ready, on the screen.
+            40 if screen == HOME && settled => {
+                self.save(device, "04a-home-setting-from-the-board");
                 let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
                 lock(&self.board).set_all(&codes);
-                true
+                self.step = 5;
+                self.since = now;
+                return true;
             }
             5 if screen == GAME && settled => true,
-            // Out of a game: the clock at rest; a touch wakes it, then New game and the settings.
+            // Out of a game: the clock at rest; a touch wakes it to Home, then New game and the
+            // settings.
             6 if screen == REST && settled => {
                 self.save(device, "05-rest");
                 invoke(device, |d| {

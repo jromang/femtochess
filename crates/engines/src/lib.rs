@@ -120,7 +120,9 @@ pub trait Engine: Send {
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
 
     /// Analyses `position` within `limits` (until stopped if they are infinite), telling
-    /// `report` what it sees as it goes deeper, its `lines` best lines. By default, one search,
+    /// `report` what it sees as it goes deeper, its `lines` best lines. `report` may be called
+    /// from a thread of the engine's own while it searches on the caller's (Gaia reads its lines
+    /// on a small thread, its search keeping the caller's stack). By default, one search,
     /// reported once.
     fn analyze(
         &mut self,
@@ -128,7 +130,7 @@ pub trait Engine: Send {
         history: &[Chess],
         limits: &Limits,
         _lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         let result = self.go(position, history, limits)?;
         report(Analysis {
@@ -169,7 +171,7 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         (**self).analyze(position, history, limits, lines, report)
     }

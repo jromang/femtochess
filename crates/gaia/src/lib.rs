@@ -5,10 +5,24 @@
 //!
 //! Its network is GaiaNet P4-B, the one sized for the board ([`NETWORK`]), on the PC as on the
 //! board. Gaia keeps its network and its stop flag process-wide: one Gaia at a time.
+//!
+//! Its threads, for a board that sizes them:
+//! - **the caller's**: [`Gaia::new`] builds Gaia's per-thread data on the stack, and every search
+//!   runs there too (one search thread, no worker of gaiachess's): a large stack, see
+//!   [`STACK`];
+//! - **a helper** for each search, started by the search with [`HELPER_STACK`]: it turns
+//!   FemtoChess's stop into Gaia's and, in an analysis, reads Gaia's lines and reports them;
+//! - **gaiachess's reporter** (`uci-currline`), started by [`Gaia::new`] with 64 KB of stack
+//!   (`embedded`): it waits for the whole of Gaia's life and is only woken by UCI's
+//!   `UCI_ShowCurrLine`, which FemtoChess never sets.
+//!
+//! The last two are started by std from the caller's thread without a board's say: a board
+//! that places the caller's stack (the ESP32-P4's PSRAM, its second core) has them inherit
+//! its settings.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use femtochess_engines::uci::InfoReader;
@@ -24,8 +38,27 @@ use shakmaty::{Chess, Color, EnPassantMode, Position};
 
 /// Where the network is on the card: GaiaNet P4-B, the network sized for the board (3.2 MB).
 pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n800.bin";
-/// The transposition table, in MB.
-const HASH_MB: usize = 16;
+/// The transposition table, in MB: the board's (decided on 2026-12-16), on the PC too, where the
+/// simulator has the board's Gaia.
+pub const HASH_MB: usize = 8;
+
+/// The stack Gaia's work needs on the caller's thread, with a margin: [`Gaia::new`] (its
+/// per-thread data built on the stack) and its searches. Measured on the PC (x86-64) with the
+/// firmware's optimisation (`opt-level = "s"`, fat LTO, gaiachess at 2), whose stack frames are
+/// those of the firmware's RV32 code within a few per cent (the search's 4.9 KB a ply on both,
+/// the per-thread data's 207 and 211 KB): [`Gaia::new`] 466 KB; a search about 220 KB, then
+/// 4.9 KB a ply, 230 to 320 KB at depths 18 to 22; an analysis 170 to 220 KB at depth 18. The
+/// deepest a search may go (128 plies) would take about 735 KB. The PC's own builds differ: its
+/// release build 353 KB for [`Gaia::new`], a debug build 842 KB, and 1 MB for a search to depth 8.
+pub const STACK: usize = 768 * 1024;
+
+/// The stack of the helper each search starts: it watches FemtoChess's stop and, in an
+/// analysis, reads Gaia's lines and reports them. Measured on the PC: 2.2 KB with the firmware's
+/// optimisation, 15 KB in a debug build.
+pub const HELPER_STACK: usize = 32 * 1024;
+
+/// How often the helper looks at FemtoChess's stop: well within the 50 ms an engine has to stop.
+const WATCH: Duration = Duration::from_millis(5);
 
 /// Whether the file at `path` is a network Gaia can load: a P4-B network's size, and its
 /// footer's architecture. Only 16 bytes are read; the weights' checksum is checked when they
@@ -157,13 +190,14 @@ impl Engine for Gaia {
     }
 
     /// Gaia's own lines, as it goes deeper: its protocol's `info` lines, read as it writes them.
+    /// The search runs on the caller's thread; its helper reads the lines and reports them.
     fn analyze(
         &mut self,
         position: &Chess,
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         let gaia = gaia_position(position, history)?;
         let gaia_limits = search_limits(position, limits);
@@ -172,34 +206,44 @@ impl Engine for Gaia {
             let _ = tx.send(line.to_string());
         })));
         self.pool.multi_pv = lines.max(1);
-        let pool = &mut self.pool;
-        let (best, ponder) = std::thread::scope(|scope| {
-            let search = scope.spawn(|| pool.start_search(&gaia, gaia_limits));
-            let mut seen = InfoReader::default();
-            let mut read = |text: String| {
-                if let Some(analysis) = seen.read(&text, position) {
-                    report(analysis.clone());
+        let done = AtomicBool::new(false);
+        let found = std::thread::scope(|scope| {
+            let done = &done;
+            let reader = move || {
+                let mut seen = InfoReader::default();
+                let mut read = |text: String| {
+                    if let Some(analysis) = seen.read(&text, position) {
+                        report(analysis.clone());
+                    }
+                };
+                loop {
+                    if limits.stop.is_stopped() {
+                        STOP.store(true, Ordering::Relaxed);
+                    }
+                    match rx.recv_timeout(WATCH) {
+                        Ok(text) => read(text),
+                        Err(RecvTimeoutError::Timeout) if !done.load(Ordering::Relaxed) => {}
+                        Err(_) => break,
+                    }
+                }
+                // The lines written before the search returned.
+                while let Ok(text) = rx.try_recv() {
+                    read(text);
                 }
             };
-            loop {
-                if limits.stop.is_stopped() {
-                    STOP.store(true, Ordering::Relaxed);
-                }
-                match rx.recv_timeout(Duration::from_millis(5)) {
-                    Ok(text) => read(text),
-                    Err(_) if search.is_finished() => break,
-                    Err(_) => {}
-                }
-            }
-            while let Ok(text) = rx.try_recv() {
-                read(text);
-            }
-            search
-                .join()
-                .unwrap_or_else(|e| std::panic::resume_unwind(e))
+            let helper = std::thread::Builder::new()
+                .name("gaia-helper".into())
+                .stack_size(HELPER_STACK)
+                .spawn_scoped(scope, reader);
+            // Without its helper, nothing would stop an analysis: none.
+            helper.ok()?;
+            let found = self.pool.start_search(&gaia, gaia_limits);
+            done.store(true, Ordering::Relaxed);
+            Some(found)
         });
         gaiachess::out::set_sink(None);
         self.pool.multi_pv = 1;
+        let (best, ponder) = found?;
         let to_move = |m: GaiaMove| {
             UciMove::from_ascii(m.to_uci().as_bytes())
                 .ok()?
@@ -228,25 +272,37 @@ impl Engine for Gaia {
         self.pool.clear();
     }
 
+    /// The search runs on the caller's thread; its helper turns FemtoChess's stop into Gaia's.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let gaia = gaia_position(position, history)?;
         let gaia_limits = search_limits(position, limits);
-        // The search blocks; a watcher turns FemtoChess's stop into Gaia's.
         let done = AtomicBool::new(false);
-        let (best, _ponder) = std::thread::scope(|scope| {
-            scope.spawn(|| {
+        let found = std::thread::scope(|scope| {
+            let done = &done;
+            // Stopped, it says so again until the search returns: the search lowers Gaia's flag
+            // as it starts, which may come after.
+            let watcher = move || {
                 while !done.load(Ordering::Relaxed) {
                     if limits.stop.is_stopped() {
                         STOP.store(true, Ordering::Relaxed);
-                        break;
                     }
-                    std::thread::sleep(Duration::from_millis(5));
+                    std::thread::sleep(WATCH);
                 }
-            });
-            let result = self.pool.start_search(&gaia, gaia_limits);
+            };
+            let helper = std::thread::Builder::new()
+                .name("gaia-helper".into())
+                .stack_size(HELPER_STACK)
+                .spawn_scoped(scope, watcher);
+            // Without its helper, a search within limits still ends at them, but nothing would
+            // stop an endless one (thinking on the player's time): none.
+            if helper.is_err() && limits.infinite {
+                return None;
+            }
+            let found = self.pool.start_search(&gaia, gaia_limits);
             done.store(true, Ordering::Relaxed);
-            result
+            Some(found)
         });
+        let (best, _ponder) = found?;
         let best = UciMove::from_ascii(best.to_uci().as_bytes())
             .ok()?
             .to_move(position)

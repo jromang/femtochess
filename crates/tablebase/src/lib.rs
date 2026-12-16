@@ -216,7 +216,7 @@ impl<E: Engine> Engine for WithTablebases<E> {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         let Some(moves) = self.tables.moves(position) else {
             return self

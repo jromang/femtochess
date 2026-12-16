@@ -3,8 +3,9 @@
 //! simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`): a frame drawn
 //! here is the board's pixels exactly, its pre-rendered glyphs, anti-aliasing and 16-bit colours.
 //!
-//! A window is drawn when asked ([`render`]); a board then hands the frame to its LCD. The event
-//! loop runs Slint's timers and what other threads send to it.
+//! A window is drawn when asked ([`render`]), or when it changed ([`render_if_needed`], a board's
+//! loop at each tick); a board then hands the frame to its LCD. The event loop runs Slint's timers
+//! and what other threads send to it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -118,6 +119,25 @@ pub fn set_size(window: &slint::Window, width: u32, height: u32) {
 /// them. Its size, or `None` when the window is not drawn by this platform or `frame` is smaller
 /// than it.
 pub fn render(window: &slint::Window, frame: &mut [Rgb565Pixel]) -> Option<PhysicalSize> {
+    let (adapter, size) = adapter(window, frame)?;
+    adapter.request_redraw();
+    draw(&adapter, frame);
+    Some(size)
+}
+
+/// Draws `window` whole into `frame` if anything on it changed since it was last drawn (a new
+/// view, an animation): a board's loop calls it at each tick and hands the frame to its LCD when
+/// it was drawn. Its size then, else `None` (nothing changed, or as [`render`]).
+pub fn render_if_needed(window: &slint::Window, frame: &mut [Rgb565Pixel]) -> Option<PhysicalSize> {
+    let (adapter, size) = adapter(window, frame)?;
+    draw(&adapter, frame).then_some(size)
+}
+
+/// The window's adapter and size, when this platform draws it and `frame` holds it.
+fn adapter(
+    window: &slint::Window,
+    frame: &[Rgb565Pixel],
+) -> Option<(Rc<MinimalSoftwareWindow>, PhysicalSize)> {
     let adapter = WINDOWS.with(|w| {
         w.borrow()
             .iter()
@@ -125,15 +145,15 @@ pub fn render(window: &slint::Window, frame: &mut [Rgb565Pixel]) -> Option<Physi
             .cloned()
     })?;
     let size = adapter.size();
-    let width = size.width as usize;
-    if frame.len() < width * size.height as usize {
-        return None;
-    }
-    adapter.request_redraw();
+    (frame.len() >= size.width as usize * size.height as usize).then_some((adapter, size))
+}
+
+/// Draws the window into `frame` if it needs it; whether it did.
+fn draw(adapter: &MinimalSoftwareWindow, frame: &mut [Rgb565Pixel]) -> bool {
+    let width = adapter.size().width as usize;
     adapter.draw_if_needed(|renderer| {
         renderer.render(frame, width);
-    });
-    Some(size)
+    })
 }
 
 /// A pixel widened back to 8 bits a channel, as an image file has it.
@@ -158,4 +178,53 @@ pub fn checksum(frame: &[Rgb565Pixel]) -> u32 {
             .iter()
             .fold(hash, |h, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use slint::ComponentHandle;
+
+    use super::*;
+    use crate::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+
+    /// A board's loop draws the window when it changed, and only then.
+    #[test]
+    fn a_window_is_drawn_again_only_when_it_changed() -> Result<(), PlatformError> {
+        use std::time::Duration;
+
+        use femtochess_core::preferences::{Opponent, Preferences};
+        use femtochess_core::session::{Session, Settings};
+        use femtochess_ui_model::{self as ui_model, Ui};
+
+        SoftwarePlatform::install()?;
+        let window = DeviceWindow::new()?;
+        set_size(window.window(), WIDTH, HEIGHT);
+        window.show()?;
+        let screen = Screen::new(window, |_| {});
+        let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
+        let window = screen.window().window();
+        screen.show(sample::start_of_game());
+        assert!(render_if_needed(window, &mut frame).is_some());
+        let game = checksum(&frame);
+        assert!(render_if_needed(window, &mut frame).is_none());
+        // The same view again: nothing to draw.
+        screen.show(sample::start_of_game());
+        assert!(render_if_needed(window, &mut frame).is_none());
+        // Another (no game yet, the pieces to set up): drawn again, as `render` draws it.
+        let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        let waiting = Session::new(Settings::default());
+        screen.show(ui_model::view(&waiting, &ui, "Maia", Duration::ZERO));
+        assert!(render_if_needed(window, &mut frame).is_some());
+        assert_ne!(checksum(&frame), game);
+        let mut again = vec![Rgb565Pixel::default(); frame.len()];
+        assert!(render(window, &mut again).is_some());
+        assert_eq!(checksum(&again), checksum(&frame));
+        // What the e-board's link says, shown on this screen: drawn again.
+        screen.window().set_link_status("Board lost".into());
+        assert!(render_if_needed(window, &mut frame).is_some());
+        // Too small a frame is not drawn into.
+        screen.window().set_link_status("".into());
+        assert!(render_if_needed(window, &mut frame[..10]).is_none());
+        Ok(())
+    }
 }

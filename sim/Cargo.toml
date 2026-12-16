@@ -12,23 +12,21 @@ license = "AGPL-3.0-or-later"
 [dependencies]
 bluer.workspace = true
 cpal.workspace = true
+# The application, the boards' (on the PC with Slint's std).
+femtochess-app.workspace = true
 femtochess-audio.workspace = true
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
-femtochess-engines.workspace = true
-femtochess-gaia.workspace = true
-femtochess-tablebase.workspace = true
 femtochess-lichess.workspace = true
 femtochess-maia3.workspace = true
 femtochess-nn.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
-femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-ui.workspace = true
 femtochess-ui-model.workspace = true
-femtochess-wifi.workspace = true
 futures.workspace = true
+log.workspace = true
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.

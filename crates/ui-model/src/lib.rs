@@ -177,6 +177,14 @@ pub enum Command {
     SaveTime,
     /// A touch on the clock at rest: it only wakes the screen.
     Wake,
+    /// Back to Home (#176): from the set-up screen, from a game no longer in progress (none
+    /// played yet, or over), from Gaia's analysis.
+    Home,
+    /// Home's "or set up the pieces": the set-up screen.
+    SetUpPieces,
+    /// Home's Analyse: Gaia watches the board's position (the analysis mode, as the board's white
+    /// queen on c5 or the settings' Mode row choose it).
+    Analyse,
 }
 
 pub use femtochess_lichess::service::{
@@ -217,6 +225,10 @@ pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, V
 mod time;
 pub use femtochess_core::zones::Region;
 pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
+
+mod home;
+use home::HomeAt;
+pub use home::{HomeTile, HomeView};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -347,6 +359,12 @@ pub struct Ui {
     capabilities: Capabilities,
     /// The wall clock's time, the time set by hand, and the clock at rest.
     time: time::TimeState,
+    /// Home is the root (#176), over the session's game as it was then; none: the game is.
+    home: Option<HomeAt>,
+    /// The set-up screen is open over Home.
+    set_up: bool,
+    /// The board has been read once: its first reading leaves Home where it is.
+    board_read: bool,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -429,6 +447,10 @@ impl Ui {
             pairing_problem: None,
             capabilities: device::everything(),
             time: time::TimeState::default(),
+            // At start, before any game.
+            home: Some(HomeAt::default()),
+            set_up: false,
+            board_read: false,
         }
     }
 
@@ -501,6 +523,7 @@ impl Ui {
     ) -> Applied {
         let mut applied = Applied::default();
         let before = self.prefs.clone();
+        let home = self.at_home(session);
         let mut mode_effects = Vec::new();
         let notice = match command {
             BoardCommand::Book(index) => {
@@ -585,6 +608,9 @@ impl Ui {
             applied.effects = session.new_game(session.human(), now);
         }
         applied.effects.splice(0..0, mode_effects);
+        if home {
+            self.after_board_command(session, command);
+        }
         applied
     }
 
@@ -983,6 +1009,17 @@ impl Ui {
         self.phone.as_deref()
     }
 
+    /// Opens the position setup screen, the board read as it stands: the game is suspended.
+    fn open_setup(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+        self.setup = Some(SetupDraft {
+            orientation: session.orientation(),
+            turn: Color::White,
+            castling: [None; 4],
+            error: None,
+        });
+        session.suspend(now)
+    }
+
     /// Applies a command to the screens and the session; one that needs a part the device lacks
     /// does nothing (its entry is greyed).
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
@@ -994,11 +1031,22 @@ impl Ui {
         let offered = self.offered();
         match (command, self.draft.as_mut()) {
             (Command::Undo, _) => applied.effects = session.undo(now),
-            (Command::ResumeInterrupted, _) => applied.effects = session.resume_interrupted(now),
-            (Command::ForgetInterrupted, _) => applied.effects = session.forget_interrupted(now),
+            (Command::ResumeInterrupted, _) => {
+                applied.effects = session.resume_interrupted(now);
+                self.home = None;
+            }
+            // Home, after the offer.
+            (Command::ForgetInterrupted, _) if session.interrupted_offer().is_some() => {
+                applied.effects = session.forget_interrupted(now);
+                self.enter_home(session);
+            }
             (Command::OpenNewGame, _) => {
                 let mut draft = self.prefs.clone();
                 draft.opponent = self.plays();
+                // Home's Play: a game against the opponent, not one that Gaia watches.
+                if self.at_home(session) && draft.mode.watching() {
+                    draft.mode = Mode::Normal;
+                }
                 self.draft = Some(draft);
             }
             (Command::CloseNewGame, _) => {
@@ -1121,15 +1169,7 @@ impl Ui {
                 self.prefs.vintage_speed = self.prefs.vintage_speed.next();
                 applied.preferences_changed = true;
             }
-            (Command::OpenSetup, _) => {
-                self.setup = Some(SetupDraft {
-                    orientation: session.orientation(),
-                    turn: Color::White,
-                    castling: [None; 4],
-                    error: None,
-                });
-                applied.effects = session.suspend(now);
-            }
+            (Command::OpenSetup, _) => applied.effects = self.open_setup(session, now),
             (Command::CloseSetup, _) => {
                 self.setup = None;
                 applied.effects = session.resume(now);
@@ -1366,6 +1406,19 @@ impl Ui {
             (Command::SaveTime, _) => applied.set_clock = self.save_time(),
             // The host wakes the screen ([`Ui::activity`]): nothing else.
             (Command::Wake, _) => {}
+            (Command::Home, _) => {
+                if !self.game_in_progress(session) {
+                    self.enter_home(session);
+                }
+            }
+            (Command::SetUpPieces, _) => self.set_up = self.at_home(session),
+            (Command::Analyse, _) => {
+                if self.offers(Opponent::Strong) {
+                    let before = self.prefs.mode;
+                    applied.effects = self.analyse(session, now);
+                    applied.preferences_changed = self.prefs.mode != before;
+                }
+            }
             (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
             (Command::OpenComputers, _) => {
                 self.settings = Some(SettingsScreen::Computers);
@@ -1474,6 +1527,8 @@ impl Ui {
                     Ok(position) => {
                         let orientation = setup.orientation;
                         self.setup = None;
+                        self.home = None;
+                        self.set_up = false;
                         applied.effects = session.new_game_from(position, orientation, now);
                     }
                     Err(e) => setup.error = Some(text::position_error(e.kinds())),
@@ -1511,7 +1566,14 @@ impl Ui {
                     session.set_cadence(draft.game_cadence());
                     applied.preferences_changed = draft != self.prefs;
                     self.prefs = draft;
-                    applied.effects = session.new_game(human, now);
+                    // The mode New game started with (from Home: a game against the opponent).
+                    if session.mode() != self.prefs.mode {
+                        self.show_analysis = false;
+                        applied.effects = session.set_mode(self.prefs.mode, now);
+                    }
+                    applied.effects.extend(session.new_game(human, now));
+                    self.home = None;
+                    self.set_up = false;
                 }
             }
             _ => {}
@@ -1527,6 +1589,9 @@ fn clamp_elo(elo: u32) -> u32 {
 /// The screen to show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
+    /// The root when no game is in progress (#176).
+    Home(HomeView),
+    /// Home's "or set up the pieces": waiting for the starting position.
     SetUp(SetUpView),
     Lichess(LichessView),
     Lobby(LobbyView),
@@ -1670,10 +1735,9 @@ pub struct SetupView {
     pub error: bool,
 }
 
-/// Waiting for the starting position: the device's home, with its top bar.
+/// The set-up screen, from Home: how to set up the pieces, its title bar's Back to Home.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetUpView {
-    pub bar: StatusBar,
     pub title: String,
     pub hint: String,
 }
@@ -1879,18 +1943,13 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(kept) = session.interrupted_offer() {
         return View::Interrupted(interrupted_view(kept));
     }
-    if session.phase() == Phase::WaitingForStart {
-        let hint = if session.board_lost() {
-            // A device without the link has no board to plug in.
-            ui.missing(Part::Eboard).unwrap_or(text::BOARD_LOST_SET_UP)
-        } else {
-            ui.notice(now).unwrap_or(text::SET_UP_HINT)
-        };
-        return View::SetUp(SetUpView {
-            bar: ui.status_bar(session),
-            title: text::SET_UP_TITLE.into(),
-            hint: hint.into(),
-        });
+    // No game in progress: Home, or the set-up screen over it; a game ready whose board is
+    // wrong gets its corrections.
+    if ui.at_home(session) && session.corrections().is_none() {
+        if ui.set_up {
+            return View::SetUp(ui.set_up_view(session, now));
+        }
+        return View::Home(ui.home_view(session, now));
     }
     if let Some(corrections) = session.corrections() {
         return View::FixBoard(fix_view(session, corrections));
@@ -1902,7 +1961,12 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         let actions = if ui.show_analysis && session.mode() != Mode::Analysis {
             vec![Action::new(text::CLOSE, Command::CloseAnalysis)]
         } else {
-            watch_actions(session.mode())
+            let mut actions = watch_actions(session.mode());
+            // Gaia analysing is no game in progress: Home.
+            if !ui.game_in_progress(session) {
+                home::with_home(&mut actions, session.game().ply_count() == 0);
+            }
+            actions
         };
         let position = session.game().current();
         let help = ui.current_help(session);
@@ -2219,7 +2283,7 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
         (r, true) => format!("{r} · {}", text::TO_MOVE),
         (r, false) => r,
     };
-    let actions = match online {
+    let mut actions = match online {
         Some(game) if !over => {
             let mut actions = vec![
                 Action::new(
@@ -2266,6 +2330,10 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             Action::new(text::SET_UP, Command::OpenSetup),
         ],
     };
+    // No game in progress (none played yet, or over): the way Home.
+    if !ui.game_in_progress(session) {
+        home::with_home(&mut actions, game.ply_count() == 0);
+    }
     // Depth and nodes have no clocks.
     let shown = |color: Color| {
         if clock.timed() {
@@ -2638,7 +2706,7 @@ mod tests {
     }
 
     /// A game a power cut interrupted, the board showing something else: its screen, Resume
-    /// (the corrections then), or New game (the board read again: a game starts).
+    /// (the corrections then), or New game (the board read again: a game ready, under Home).
     #[test]
     fn an_interrupted_game_is_offered() {
         let t = Duration::from_secs;
@@ -2651,8 +2719,8 @@ mod tests {
         let kept = s.interrupted().expect("a game in progress");
 
         let fix: fn(&View) -> bool = |v| matches!(v, View::FixBoard(_));
-        let game: fn(&View) -> bool = |v| matches!(v, View::Game(_));
-        for (choice, expected) in [(0, fix), (1, game)] {
+        let home: fn(&View) -> bool = |v| matches!(v, View::Home(_));
+        for (choice, expected) in [(0, fix), (1, home)] {
             let mut s = Session::new(Settings::default());
             s.offer_interrupted(kept.clone());
             s.on_board(
@@ -2668,6 +2736,9 @@ mod tests {
             assert_eq!(labels, ["Resume", "New game"]);
             ui.apply(&mut s, v.actions[choice].command, t(12));
             assert!(expected(&view(&s, &ui, "Maia", t(13))), "choice {choice}");
+            if choice == 1 {
+                assert_eq!(s.phase(), Phase::HumanToMove, "a game ready");
+            }
         }
     }
 
@@ -2855,7 +2926,7 @@ mod tests {
         let mut s = Session::new(Settings::default());
         let ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let t = Duration::from_millis;
-        assert!(matches!(view(&s, &ui, "Maia", t(0)), View::SetUp(_)));
+        assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Home(_)));
 
         s.on_board(
             &codes_from_board(&Board::new(), Orientation::WhiteBottom),

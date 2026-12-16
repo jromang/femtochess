@@ -9,15 +9,33 @@ use femtochess_ui_model::{
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine,
+    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, HomeTileData,
     LichessRowData, RowData, SquareData, StatusData, TileData, VintageItemData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
     match view {
+        View::Home(v) => {
+            d.set_screen(25);
+            d.set_home_bar(status(&v.bar));
+            d.set_hm_play(v.play.as_str().into());
+            d.set_hm_opponent(v.opponent.as_str().into());
+            d.set_hm_set_up(v.set_up.as_str().into());
+            d.set_hm_can_set_up(v.can_set_up);
+            d.set_hm_notice(v.notice.as_str().into());
+            let tiles: Vec<HomeTileData> = v
+                .tiles
+                .iter()
+                .map(|t| HomeTileData {
+                    label: t.label.as_str().into(),
+                    detail: t.detail.as_str().into(),
+                    enabled: t.enabled,
+                })
+                .collect();
+            d.set_hm_tiles(ModelRc::from(Rc::new(VecModel::from(tiles))));
+        }
         View::SetUp(v) => {
             d.set_screen(0);
-            d.set_home_bar(status(&v.bar));
             d.set_setup_title(v.title.as_str().into());
             d.set_setup_hint(v.hint.as_str().into());
         }

@@ -2129,3 +2129,52 @@ pub fn region(region: femtochess_core::zones::Region) -> &'static str {
 pub fn board_ready(opponent: &str, cadence: &femtochess_core::clock::Cadence) -> String {
     format!("Board ready · {opponent} · {}", cadence.text())
 }
+
+// The Home screen (#176).
+/// Back to it: from the set-up screen, a game no longer in progress, Gaia's analysis.
+pub const HOME: &str = "Home";
+/// Its card that opens New game.
+pub const PLAY_CARD: &str = "Play";
+/// Its card's way to the set-up screen.
+pub const OR_SET_UP: &str = "or set up the pieces";
+pub const ANALYSE: &str = "Analyse";
+pub const ONLINE: &str = "Online";
+pub const PUZZLES: &str = "Puzzles";
+pub const FROM_THE_CARD: &str = "From the SD card";
+/// Under Settings.
+pub const SETTINGS_DETAIL: &str = "Wi-Fi, voice…";
+/// What is not built yet (the puzzles, #100).
+pub const NOT_YET: &str = "Not yet";
+/// Analyse, without Gaia's network on the card (nor a computer of the network in its place).
+pub const NO_GAIA: &str = "Gaia not on card";
+
+/// The Play card's line: the opponent and the clock of the next game, "Maia 1500 · 15+10".
+pub fn next_game(opponent: &str, cadence: &femtochess_core::clock::Cadence) -> String {
+    format!("{opponent} · {}", cadence.text())
+}
+
+/// Why a tile of Home is greyed, short enough for it: the device has no such part.
+pub fn part_absent_short(part: femtochess_platform::Part) -> &'static str {
+    use femtochess_platform::Part;
+    match part {
+        Part::Eboard => "No e-board link",
+        Part::Card => "No SD card",
+        Part::Ble => "No Bluetooth",
+        Part::Wifi => "No Wi-Fi",
+        Part::AudioOut => "No sound",
+        Part::Microphone => "No microphone",
+    }
+}
+
+/// The same, the part did not start.
+pub fn part_failed_short(part: femtochess_platform::Part) -> &'static str {
+    use femtochess_platform::Part;
+    match part {
+        Part::Eboard => "E-board port failed",
+        Part::Card => "SD card failed",
+        Part::Ble => "Bluetooth failed",
+        Part::Wifi => "Wi-Fi failed",
+        Part::AudioOut => "Sound failed",
+        Part::Microphone => "Microphones failed",
+    }
+}

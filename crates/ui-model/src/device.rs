@@ -30,6 +30,15 @@ pub(crate) fn missing(capabilities: &Capabilities, part: Part) -> Option<&'stati
     }
 }
 
+/// The same, short enough for a tile of Home.
+pub(crate) fn missing_short(capabilities: &Capabilities, part: Part) -> Option<&'static str> {
+    match capabilities.presence(part) {
+        Presence::Present => None,
+        Presence::Absent => Some(text::part_absent_short(part)),
+        Presence::Failed => Some(text::part_failed_short(part)),
+    }
+}
+
 /// The part a command needs: the network for Lichess, the Wi-Fi set-up and the computers of the
 /// network; the loudspeaker for the sounds and the voice.
 pub(crate) fn needs(command: Command) -> Option<Part> {
@@ -252,23 +261,38 @@ mod tests {
         );
     }
 
-    /// Without an e-board link, the set-up screen says so, rather than to plug the board in.
+    /// Without an e-board link, Home's card and the set-up screen say so, rather than to plug
+    /// the board in; Home has no way to the set-up screen then.
     #[test]
-    fn without_an_eboard_link_the_set_up_screen_says_why() {
+    fn without_an_eboard_link_home_and_the_set_up_screen_say_why() {
         let mut s = Session::new(Settings::default());
         s.on_board_lost(T);
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        let hint = |ui: &Ui, s: &Session| {
+        let card = |ui: &Ui, s: &Session| {
+            let View::Home(v) = view(s, ui, "Maia", T) else {
+                panic!("Home")
+            };
+            assert!(!v.can_set_up);
+            v.set_up
+        };
+        let hint = |ui: &mut Ui, s: &mut Session| {
+            ui.apply(s, Command::SetUpPieces, T);
             let View::SetUp(v) = view(s, ui, "Maia", T) else {
                 panic!("the set-up screen")
             };
+            ui.apply(s, Command::Home, T);
             v.hint
         };
-        assert_eq!(hint(&ui, &s), text::BOARD_LOST_SET_UP);
-        ui.set_capabilities(without(&[Part::Eboard], false));
-        assert_eq!(hint(&ui, &s), "No e-board link on this device");
-        ui.set_capabilities(without(&[Part::Eboard], true));
-        assert_eq!(hint(&ui, &s), "The e-board's USB port did not start");
+        assert_eq!(card(&ui, &s), "Board disconnected");
+        assert_eq!(hint(&mut ui, &mut s), text::BOARD_LOST_SET_UP);
+        for (failed, why) in [
+            (false, "No e-board link on this device"),
+            (true, "The e-board's USB port did not start"),
+        ] {
+            ui.set_capabilities(without(&[Part::Eboard], failed));
+            assert_eq!(card(&ui, &s), why);
+            assert_eq!(hint(&mut ui, &mut s), why);
+        }
     }
 
     /// Lichess's help to the analysis is asked only with the network; the tree is read anyway.

@@ -58,6 +58,14 @@ export struct TileData {
     sub: string,
 }
 
+// A tile of Home: its name and a line under it. Not `enabled`: greyed, `detail` saying why, and
+// no touch.
+export struct HomeTileData {
+    label: string,
+    detail: string,
+    enabled: bool,
+}
+
 // A row of Lichess's part of the analysis: a move and its share (-1: a line, `text` its moves).
 export struct LichessRowData {
     label: string,
@@ -102,8 +110,8 @@ export struct VintageItemData {
     missing: bool,
 }
 
-// A top bar's state (the set-up screen's, the clock at rest's): the time and the short date, or
-// the name; the board's, Wi-Fi's and Bluetooth's icons, each 0 hidden, 1 off (dim), 2 on.
+// A top bar's state (Home's, the clock at rest's): the time and the short date, or the name; the
+// board's, Wi-Fi's and Bluetooth's icons, each 0 hidden, 1 off (dim), 2 on.
 export struct StatusData {
     title: string,
     time: string,

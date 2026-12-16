@@ -20,6 +20,7 @@
 
 mod card;
 mod engines;
+mod games;
 mod secrets;
 
 use std::cell::RefCell;
@@ -28,7 +29,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
@@ -47,8 +48,8 @@ use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, Files, Http, LocalNetwork, ReadSeek,
-    Secrets, Store, Threads, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, ReadSeek, Secrets, Store,
+    Threads, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -174,6 +175,8 @@ pub struct App {
     threads: Arc<dyn Threads>,
     /// The file of each game already saved, by the session's game id.
     saved: HashMap<u64, String>,
+    /// A card to save to (the games, the preferences).
+    card: bool,
     speaker: Option<Box<dyn AudioOut>>,
     /// Each cue rendered once, at the speaker's rate.
     sounds: HashMap<Cue, Vec<i16>>,
@@ -332,6 +335,10 @@ impl App {
         };
         if matches!(kind, Opponent::Vintage | Opponent::Strong) {
             prefs.opponent = kind;
+        }
+        let card = capabilities.card;
+        if !card {
+            info!("no SD card: nothing is saved");
         }
         let tables = femtochess_tablebase::Tablebases::open(&sd.join(femtochess_tablebase::DIR));
         match &tables {
@@ -511,6 +518,7 @@ impl App {
             secrets,
             threads,
             saved: HashMap::new(),
+            card,
             speaker,
             sounds: sounds_rendered,
             level,
@@ -749,19 +757,21 @@ impl App {
     /// Writes a game to `games/` on the card; a resumed game overwrites its own file.
     fn save(&mut self, finished: &FinishedGame) {
         // The scripted demos leave the card as they found it.
-        if self.scripted {
+        if self.scripted || !self.card {
             return;
         }
-        let now = DateTime::from_unix(
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
-        );
-        let path = self
-            .saved
-            .entry(finished.id)
-            .or_insert_with(|| format!("games/{}.pgn", now.stamp()))
-            .clone();
+        let date = games::now();
+        let path = match self.saved.get(&finished.id) {
+            Some(path) => path.clone(),
+            None => {
+                let root = self.files.root().to_path_buf();
+                let path = games::new_path(date.as_ref(), self.store.as_mut(), |p| {
+                    root.join(p).exists()
+                });
+                self.saved.insert(finished.id, path.clone());
+                path
+            }
+        };
         // The player's rating when it is known.
         let rating = self.ui.player_rating();
         let you = (
@@ -782,7 +792,7 @@ impl App {
         let mut tags = pgn::Tags {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
-            date: now.pgn_date(),
+            date: date.map_or_else(|| games::UNKNOWN_DATE.to_string(), |d| d.pgn_date()),
             white,
             black,
             white_elo,
@@ -839,7 +849,7 @@ impl App {
         if applied.preferences_changed {
             self.apply_preferences();
             // The scripted demos leave the card as they found it.
-            if !self.scripted {
+            if !self.scripted && self.card {
                 let text = self.ui.preferences().to_toml();
                 match self.files.write(preferences::PATH, text.as_bytes()) {
                     Ok(()) => info!("saved {}", preferences::PATH),

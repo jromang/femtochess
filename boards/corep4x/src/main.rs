@@ -1,20 +1,28 @@
 //! FemtoChess on the M5Stack CoreP4X: the whole application (`femtochess-app`, the simulator's)
-//! but the drivers.
+//! and the board's first drivers.
 //!
-//! At boot: the free heap; the network's blocked matrix product timed (#52); the screen's drawing
+//! At boot: the free heap; the board's bring-up (`board.rs`: the I2C bus, the power management
+//! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it),
+//! each step logged; the network's blocked matrix product timed (#52); the screen's drawing
 //! checked (`display.rs`); then the application, on its own thread ([`tasks`]): the card read,
 //! the engine of the preferences built, the game in progress from the NVS. Its loop then feeds
 //! the session, draws the screen when it changed and logs the memory and the stacks every
 //! [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no e-board link (#47: the board is lost from the start), no card mounted (#48:
-//! the provisional engine plays, the preferences are the defaults), no sound (#49), no Wi-Fi
-//! (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus), no LCD nor
-//! touch (#46: the screen is drawn into memory).
+//! does without: no e-board link (#47: the board is lost from the start), no sound (#49), no
+//! Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus), no LCD
+//! nor touch (#46: the screen is drawn into memory); without the card (none in the slot, or it
+//! failed to mount), the provisional engine plays with the default preferences and nothing is
+//! saved.
 
+mod board;
+mod chips;
+mod clock;
 mod display;
+mod i2c;
 mod nvs;
+mod sdcard;
 mod tasks;
 
 use std::cell::RefCell;
@@ -65,9 +73,9 @@ fn main() {
     }
 }
 
-/// What the board offers today: a screen (drawn into memory until the LCD's driver, #46), two
-/// cores, the PSRAM left; no driver yet for the rest.
-fn capabilities() -> Capabilities {
+/// What the board offers today: a screen (drawn into memory until the LCD's driver, #46), the
+/// card when it is mounted, two cores, the PSRAM left; no driver yet for the rest.
+fn capabilities(board: &board::Board) -> Capabilities {
     Capabilities {
         screen: Some(Screen {
             width: femtochess_ui::WIDTH as u16,
@@ -78,6 +86,7 @@ fn capabilities() -> Capabilities {
         }),
         // USB host and the e-board's CDC-ACM: #47.
         eboard: false,
+        card: board.card(),
         // NimBLE through ESP-Hosted: #51.
         ble: false,
         // The C6 module through ESP-Hosted: #50.
@@ -92,18 +101,17 @@ fn capabilities() -> Capabilities {
 
 /// The application and its loop, on the application's thread.
 fn run() -> Result<(), Error> {
-    time_matrix_product();
-    // #48: mount the SD card at `SD` here (SPI: CS 50, MOSI LP7, MISO LP8, SCK LP10; its power
-    // and card detect on the M5IOE1 expander), before the application reads it. Until then
-    // nothing is there: the application finds no file and plays without the card.
-    if !std::path::Path::new(SD).exists() {
-        warn!("no SD card at {SD} (#48): no Maia, no Gaia, no books, voices nor ROMs");
+    let board = board::bring_up();
+    tasks::report("bring-up");
+    if !board.card() {
+        warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
     }
+    time_matrix_product();
     let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;
     let (mut display, window) =
         display::Display::start().map_err(|e| format!("the screen: {e}"))?;
-    let capabilities = capabilities();
+    let capabilities = capabilities(&board);
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
@@ -142,7 +150,7 @@ fn run() -> Result<(), Error> {
         let due = app.borrow().power_due();
         if let Some(power) = due {
             app.borrow_mut().close();
-            power_off(power);
+            power_off(power, &board);
         }
         app.borrow().draw(&screen);
         if let Some(took) = display.refresh(screen.window().window())
@@ -161,16 +169,21 @@ fn run() -> Result<(), Error> {
 }
 
 /// Switches the board off or restarts it.
-fn power_off(power: Power) -> ! {
+fn power_off(power: Power, board: &board::Board) -> ! {
     match power {
         Power::Restart => {
             info!("restarting");
             esp_idf_svc::hal::reset::restart()
         }
-        // The M5PM1 power management chip would cut the power (its driver is to come); until
-        // then the board sleeps, with no way to wake up but its reset button.
+        // The M5PM1 power management chip cuts the power; when it cannot (not started, or the
+        // power kept by the USB-C input), the board sleeps, with no way to wake up but its
+        // buttons.
         Power::Off => {
             info!("switching off");
+            if board.power_off() {
+                std::thread::sleep(Duration::from_secs(1));
+                warn!("still powered a second after the power management chip's power off");
+            }
             // SAFETY: ESP-IDF's deep sleep, from a task, with no wake-up source set: it does not
             // return.
             unsafe { esp_idf_svc::sys::esp_deep_sleep_start() }

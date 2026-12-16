@@ -69,6 +69,7 @@ fn capabilities(eboard: bool) -> Capabilities {
             touch: true,
         }),
         eboard,
+        card: true,
         ble: false,
         wifi: false,
         audio_out: false,
@@ -87,8 +88,19 @@ fn empty_card(name: &str) -> PathBuf {
 
 /// The application on `card`, with `store` as its NVS and the e-board's events from `board`.
 fn app(card: &Path, store: SharedStore, board: Option<Receiver<BoardEvent>>) -> App {
+    let capabilities = capabilities(board.is_some());
+    app_with(card, store, board, capabilities)
+}
+
+/// The same, with these capabilities.
+fn app_with(
+    card: &Path,
+    store: SharedStore,
+    board: Option<Receiver<BoardEvent>>,
+    capabilities: Capabilities,
+) -> App {
     let parts = Parts {
-        capabilities: capabilities(board.is_some()),
+        capabilities,
         card: card.to_path_buf(),
         store: Box::new(store),
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
@@ -162,6 +174,50 @@ fn the_game_in_progress_is_kept_and_offered_again() {
     let second = app(&card, store, Some(board));
     let offer = second.session().interrupted_offer().expect("offered");
     assert_eq!(offer.game.ply_count(), 1);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Plays 1. e4 on a new application over `card` and `store`, then closes it: its game saved.
+fn play_and_close(card: &Path, store: SharedStore, capabilities: Capabilities) {
+    let (events, board) = mpsc::channel();
+    let mut app = app_with(card, store, Some(board), capabilities);
+    let mut position = Board::new();
+    let codes = |b: &Board| codes_from_board(b, Orientation::WhiteBottom);
+    events
+        .send(BoardEvent::Pieces(codes(&position)))
+        .expect("sent");
+    if let Some(pawn) = position.remove_piece_at(Square::E2) {
+        position.set_piece_at(Square::E4, pawn);
+    }
+    events
+        .send(BoardEvent::Pieces(codes(&position)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().game().ply_count() == 1);
+    app.close();
+}
+
+/// The games of two boots: two files, even saved within the same second (#160).
+#[test]
+fn two_games_never_share_a_file() {
+    let card = empty_card("two-games");
+    let store = SharedStore::default();
+    play_and_close(&card, store.clone(), capabilities(true));
+    play_and_close(&card, store, capabilities(true));
+    let games = std::fs::read_dir(card.join("games"))
+        .expect("games")
+        .count();
+    assert_eq!(games, 2);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Without a card, nothing is written where it would be.
+#[test]
+fn without_a_card_nothing_is_saved() {
+    let card = empty_card("no-card");
+    let mut without = capabilities(true);
+    without.card = false;
+    play_and_close(&card, SharedStore::default(), without);
+    assert!(!card.join("games").exists());
     let _ = std::fs::remove_dir_all(card);
 }
 

@@ -94,6 +94,14 @@ mod tests {
     }
 
     #[test]
+    fn the_time_zones_cities_and_offsets_are_drawn() {
+        for zone in &femtochess_core::zones::ZONES {
+            assert_eq!(missing(zone.city), "", "{}", zone.name);
+        }
+        assert_eq!(missing("UTC−3 · UTC+5:30 · --:-- · 2:32 PM"), "");
+    }
+
+    #[test]
     fn the_notation_is_drawn() {
         assert_eq!(missing("♔♕♖♗♘♙♚♛♜♝♞♟ ½–½ ± − ≈ × · →"), "");
     }

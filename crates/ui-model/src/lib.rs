@@ -157,6 +157,26 @@ pub enum Command {
     /// Observing: Gaia's analysis, on request.
     ShowAnalysis,
     CloseAnalysis,
+    /// Settings › Date and time.
+    OpenDateTime,
+    /// The time zones, on the chosen zone's region.
+    OpenTimeZones,
+    TimeZoneRegion(Region),
+    /// The zone of `femtochess_core::zones::ZONES` at this place.
+    PickTimeZone(usize),
+    NextTimeFormat,
+    NextClockAtRest,
+    ToggleTimeInBar,
+    /// Sets the time by hand: from Date and time, or from the clock at rest.
+    OpenSetTime,
+    /// The field of the time set by hand that − and + change.
+    TimeField(TimeField),
+    TimeDown,
+    TimeUp,
+    /// The time set by hand, kept.
+    SaveTime,
+    /// A touch on the clock at rest: it only wakes the screen.
+    Wake,
 }
 
 pub use femtochess_lichess::service::{
@@ -193,6 +213,10 @@ pub use settings::{
 
 mod vintage;
 pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
+
+mod time;
+pub use femtochess_core::zones::Region;
+pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -242,6 +266,8 @@ pub struct Applied {
     pub try_voice: bool,
     /// The board asked to be switched off or restarted.
     pub power: Option<Power>,
+    /// The time set by hand, for the wall clock: seconds since 1970, UTC.
+    pub set_clock: Option<u64>,
 }
 
 /// What the board asks of its power.
@@ -319,6 +345,8 @@ pub struct Ui {
     tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
     /// What the device has: what needs a part it lacks is greyed or hidden.
     capabilities: Capabilities,
+    /// The wall clock's time, the time set by hand, and the clock at rest.
+    time: time::TimeState,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -400,6 +428,7 @@ impl Ui {
             pairing: None,
             pairing_problem: None,
             capabilities: device::everything(),
+            time: time::TimeState::default(),
         }
     }
 
@@ -1296,11 +1325,47 @@ impl Ui {
                         SettingsScreen::Sound
                         | SettingsScreen::Books(_)
                         | SettingsScreen::Wifi
-                        | SettingsScreen::Computers,
+                        | SettingsScreen::Computers
+                        | SettingsScreen::DateTime,
                     ) => Some(SettingsScreen::List),
+                    Some(SettingsScreen::TimeZones(_)) => Some(SettingsScreen::DateTime),
+                    // Where it was opened from.
+                    Some(SettingsScreen::SetTime) => {
+                        self.close_set_time();
+                        self.settings
+                    }
                     _ => None,
                 }
             }
+            (Command::OpenDateTime, _) => self.settings = Some(SettingsScreen::DateTime),
+            (Command::OpenTimeZones, _) => {
+                self.settings = Some(SettingsScreen::TimeZones(self.zone().region));
+            }
+            (Command::TimeZoneRegion(region), _) => {
+                if let Some(SettingsScreen::TimeZones(_)) = self.settings {
+                    self.settings = Some(SettingsScreen::TimeZones(region));
+                }
+            }
+            (Command::PickTimeZone(i), _) => applied.preferences_changed = self.pick_zone(i),
+            (Command::NextTimeFormat, _) => {
+                self.prefs.time_format = self.prefs.time_format.next();
+                applied.preferences_changed = true;
+            }
+            (Command::NextClockAtRest, _) => {
+                self.prefs.next_clock_at_rest();
+                applied.preferences_changed = true;
+            }
+            (Command::ToggleTimeInBar, _) => {
+                self.prefs.time_in_bar = !self.prefs.time_in_bar;
+                applied.preferences_changed = true;
+            }
+            (Command::OpenSetTime, _) => self.open_set_time(),
+            (Command::TimeField(field), _) => self.time_field(field),
+            (Command::TimeDown, _) => self.time_step(false),
+            (Command::TimeUp, _) => self.time_step(true),
+            (Command::SaveTime, _) => applied.set_clock = self.save_time(),
+            // The host wakes the screen ([`Ui::activity`]): nothing else.
+            (Command::Wake, _) => {}
             (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
             (Command::OpenComputers, _) => {
                 self.settings = Some(SettingsScreen::Computers);
@@ -1482,6 +1547,12 @@ pub enum View {
     Setup(SetupView),
     /// A game a power cut interrupted, offered when the board is switched on again.
     Interrupted(InterruptedView),
+    /// The clock at rest, out of a game.
+    Rest(RestView),
+    /// The time zones, by region.
+    TimeZones(TimeZoneView),
+    /// The time set by hand.
+    SetTime(SetTimeView),
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
@@ -1599,9 +1670,10 @@ pub struct SetupView {
     pub error: bool,
 }
 
-/// Waiting for the starting position.
+/// Waiting for the starting position: the device's home, with its top bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetUpView {
+    pub bar: StatusBar,
     pub title: String,
     pub hint: String,
 }
@@ -1734,6 +1806,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if let Some(lights) = &ui.phone {
         return View::PhoneApp(phone_view(session, lights));
     }
+    if ui.resting() {
+        return View::Rest(ui.rest_view(session, opponent));
+    }
     match ui.lichess_screen {
         Some(LichessScreen::Account) => return View::Lichess(lichess_view(&ui.lichess)),
         Some(LichessScreen::Lobby) if ui.seeking || ui.starting => {
@@ -1755,7 +1830,17 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
                 &ui.books,
                 &ui.wifi,
                 &ui.capabilities,
+                ui.date_time_summary(),
             ));
+        }
+        Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
+        Some(SettingsScreen::TimeZones(region)) => {
+            return View::TimeZones(ui.time_zone_view(region));
+        }
+        Some(SettingsScreen::SetTime) => {
+            if let Some(set) = ui.set_time_view() {
+                return View::SetTime(set);
+            }
         }
         Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(&ui.wifi)),
         Some(SettingsScreen::Computers) => return View::Settings(ui.computers_view()),
@@ -1802,6 +1887,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             ui.notice(now).unwrap_or(text::SET_UP_HINT)
         };
         return View::SetUp(SetUpView {
+            bar: ui.status_bar(session),
             title: text::SET_UP_TITLE.into(),
             hint: hint.into(),
         });

@@ -152,6 +152,25 @@ fn app_clocked(
     capabilities: Capabilities,
     clock: TestClock,
 ) -> App {
+    app_overridden(
+        card,
+        store,
+        board,
+        capabilities,
+        clock,
+        Overrides::default(),
+    )
+}
+
+/// The same, with the host's `overrides`.
+fn app_overridden(
+    card: &Path,
+    store: SharedStore,
+    board: Option<Receiver<BoardEvent>>,
+    capabilities: Capabilities,
+    clock: TestClock,
+    overrides: Overrides,
+) -> App {
     let parts = Parts {
         capabilities,
         card: card.to_path_buf(),
@@ -167,6 +186,7 @@ fn app_clocked(
     };
     let config = Config {
         seed: 1,
+        overrides,
         ..Config::default()
     };
     App::new(config, parts).expect("the application")
@@ -324,6 +344,77 @@ fn games_are_dated_in_the_local_time() {
         !pgn.contains("UTCDate") && !pgn.contains("UTCTime"),
         "{pgn}"
     );
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Out of a game, after the delay without a touch or a piece moved, the clock at rest: a touch
+/// only wakes it; a move played wakes it, and in a game it does not come.
+#[test]
+fn the_clock_at_rest_comes_and_goes() {
+    let card = empty_card("rest");
+    let (events, board) = mpsc::channel();
+    let overrides = Overrides {
+        rest_after: Some(Duration::from_millis(100)),
+        ..Overrides::default()
+    };
+    let mut app = app_overridden(
+        &card,
+        SharedStore::default(),
+        Some(board),
+        capabilities(true),
+        TestClock::at(Some(DEC_15_2330)),
+        overrides,
+    );
+    let codes = |b: &Board| codes_from_board(b, Orientation::WhiteBottom);
+    let mut position = Board::new();
+    events
+        .send(BoardEvent::Pieces(codes(&position)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.ui().resting());
+    assert_eq!(app.session().phase(), Phase::HumanToMove);
+    // A touch: awake, and nothing else done.
+    app.command(Command::Wake);
+    assert!(!app.ui().resting());
+    assert_eq!(app.session().game().ply_count(), 0);
+    tick_until(&mut app, |app| app.ui().resting());
+    // A move: awake, and a game in progress keeps it away.
+    if let Some(pawn) = position.remove_piece_at(Square::E2) {
+        position.set_piece_at(Square::E4, pawn);
+    }
+    events
+        .send(BoardEvent::Pieces(codes(&position)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().game().ply_count() == 1);
+    assert!(!app.ui().resting());
+    let until = Instant::now() + Duration::from_millis(300);
+    while Instant::now() < until {
+        app.tick();
+        assert!(!app.ui().resting(), "in a game");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// The time set by hand goes to the wall clock, from the local time of the player's zone.
+#[test]
+fn the_time_set_by_hand_sets_the_clock() {
+    let card = empty_card("set-by-hand");
+    let clock = TestClock::at(None);
+    let mut app = app_clocked(
+        &card,
+        SharedStore::default(),
+        None,
+        capabilities(false),
+        clock.clone(),
+    );
+    app.tick();
+    // From noon on 1 January 2026, one hour more: 13:00 in Paris, 12:00 UTC.
+    app.command(Command::OpenSetTime);
+    app.command(Command::TimeUp);
+    app.command(Command::SaveTime);
+    assert_eq!(clock.now(), Some(1_767_268_800));
+    assert_eq!(clock.source(), Some(TimeSource::Hand));
+    assert!(app.ui().local_now().is_some_and(|t| t.hour == 13));
     let _ = std::fs::remove_dir_all(card);
 }
 

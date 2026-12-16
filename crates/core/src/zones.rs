@@ -89,7 +89,7 @@ pub static ZONES: [Zone; 141] = [
     zone(
         "Europe/Chisinau",
         Europe,
-        "Chișinău",
+        "Chişinău",
         "EET-2EEST,M3.5.0,M10.5.0/3",
     ),
     zone("Europe/Copenhagen", Europe, "Copenhagen", CET),

@@ -7,7 +7,8 @@ use std::rc::Rc;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Speak};
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
-    Command, RowSide, View, VintageItem, VintageRow, VintageTab, VoiceGender, VoiceLanguage,
+    Command, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab, VoiceGender,
+    VoiceLanguage,
 };
 
 use crate::DeviceWindow;
@@ -222,4 +223,27 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         View::Interrupted(v) => v.actions.get(i).map(|a| a.command),
         _ => None,
     }));
+
+    d.on_wake(on(Command::Wake));
+    d.on_set_time_by_hand(on(Command::OpenSetTime));
+    d.on_tz_region(pick(|i| {
+        Region::ALL
+            .get(index(i)?)
+            .map(|&r| Command::TimeZoneRegion(r))
+    }));
+    d.on_tz_row(from_view(|view, i| match view {
+        View::TimeZones(v) => match v.items.get(i)? {
+            VintageItem::Row(row) => Some(row.command),
+            _ => None,
+        },
+        _ => None,
+    }));
+    d.on_time_field(pick(|i| {
+        TimeField::ALL
+            .get(index(i)?)
+            .map(|&f| Command::TimeField(f))
+    }));
+    d.on_time_down(on(Command::TimeDown));
+    d.on_time_up(on(Command::TimeUp));
+    d.on_save_time(on(Command::SaveTime));
 }

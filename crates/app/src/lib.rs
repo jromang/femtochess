@@ -105,6 +105,8 @@ pub struct Overrides {
     pub voice: Option<Option<String>>,
     /// An opening book file, until one is chosen on the screen or the board.
     pub book: Option<PathBuf>,
+    /// The delay before the clock at rest, over the preferences' (a scripted run's, to show it).
+    pub rest_after: Option<Duration>,
 }
 
 /// Opens the loudspeaker, when the sounds are on at start-up.
@@ -295,6 +297,7 @@ impl App {
             sounds,
             voice,
             book,
+            rest_after,
         } = overrides;
         let files = FolderFiles::new(sd.clone());
         let mut prefs = match files.read(preferences::PATH) {
@@ -472,6 +475,8 @@ impl App {
         }
         let mut ui = Ui::new(prefs, available, seed);
         ui.set_capabilities(capabilities.clone());
+        ui.set_rest_after(rest_after);
+        ui.set_time(clock.now(), clock.source());
         ui.set_openings(openings);
         // The opening tree, for the analysis: what players do in each position.
         match files
@@ -930,9 +935,11 @@ impl App {
         }
     }
 
-    /// A touch on the screen, as the model's command.
+    /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
+    /// on the clock at rest only wakes it: [`Command::Wake`]).
     pub fn command(&mut self, command: Command) {
         let now = self.now();
+        self.ui.activity(now);
         let applied = self.ui.apply(&mut self.session, command, now);
         if applied.preferences_changed {
             // A voice or a book chosen on the screen wins over the overrides from now on.
@@ -955,6 +962,14 @@ impl App {
     fn applied(&mut self, applied: Applied) {
         if let Some(power) = applied.power {
             self.power = Some((power, self.now()));
+        }
+        // The time set by hand: the board's clock, and the screens at once.
+        if let Some(seconds) = applied.set_clock {
+            match self.clock.set(seconds) {
+                Ok(()) => info!("clock: set by hand"),
+                Err(e) => warn!("clock: the time set by hand not kept: {e}"),
+            }
+            self.ui.set_time(self.clock.now(), self.clock.source());
         }
         // The preferences first: a new game's first search goes to its opponent, at its level.
         if applied.preferences_changed {
@@ -1106,14 +1121,21 @@ impl App {
         }
     }
 
-    /// Feeds everything that arrived since the last tick, then lets time pass.
+    /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
+    /// time for the screens, the clock at rest when it is due.
     pub fn tick(&mut self) {
+        self.ui.set_time(self.clock.now(), self.clock.source());
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Pieces(codes) => {
                     if self.log_pieces {
                         self.log_pieces = false;
                         info!("board: its pieces {}", placement(&codes));
+                    }
+                    // A piece moved wakes the clock at rest.
+                    if self.last_codes != Some(codes) {
+                        let now = self.now();
+                        self.ui.activity(now);
                     }
                     self.last_codes = Some(codes);
                     if self.ui.phone_mode()
@@ -1180,6 +1202,7 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        self.ui.rest(&self.session, self.now());
         self.light_board();
     }
 

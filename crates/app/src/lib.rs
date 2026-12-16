@@ -581,6 +581,13 @@ impl App {
         &self.ui
     }
 
+    /// The Wi-Fi service, when the board has Wi-Fi: for a host that sets Wi-Fi up by other means
+    /// too (the installer over USB, `femtochess_wifi::improv`), which sends it requests and reads
+    /// its scans; its state is the screen's ([`Ui::wifi`]).
+    pub fn wifi(&self) -> Option<&femtochess_wifi::service::Service> {
+        self.wifi.as_ref()
+    }
+
     /// How long the start took.
     pub fn timings(&self) -> Timings {
         self.timings

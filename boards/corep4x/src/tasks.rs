@@ -9,6 +9,7 @@
 //! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 16 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module and Wi-Fi brought up, `net.rs`; ends after) | 0 | 5 | 12 KB |
+//! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |
 //!
 //! The sizes are guesses until the board reports its high-water marks ([`report`]: ours by name,
 //! then every task's, ESP-IDF's and the drivers' among them).

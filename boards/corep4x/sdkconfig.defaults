@@ -55,7 +55,7 @@ CONFIG_ESP_HOSTED_SDIO_RX_Q_SIZE=8
 # defaults restart it): the application goes on without Wi-Fi. As in the factory firmware.
 CONFIG_ESP_HOSTED_HOST_RESTART_NO_COMMUNICATION_WITH_SLAVE=n
 CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
-# No command line of ESP-Hosted's on the console.
+# No command line of ESP-Hosted's on the console (the console carries Improv's packets).
 CONFIG_ESP_HOSTED_CLI_ENABLED=n
 CONFIG_ESP_WIFI_REMOTE_ENABLED=y
 CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y

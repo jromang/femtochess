@@ -1,17 +1,19 @@
 //! FemtoChess on the M5Stack CoreP4X: the whole application (`femtochess-app`, the simulator's)
 //! and the board's drivers.
 //!
-//! At boot: the free heap; the board's bring-up (`board.rs`: the I2C bus, the power management
-//! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it,
-//! the LCD and the touch panel), each step logged, the C6 module and Wi-Fi started on a thread of
-//! their own once their rail is on (`net.rs`); the network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
+//! At boot: Improv Serial on the USB console (`improv.rs`); the free heap; the board's bring-up
+//! (`board.rs`: the I2C bus, the power management chip and the I/O expander, the rails, the SD
+//! card, the clock and the system's time from it, the LCD and the touch panel), each step logged,
+//! the C6 module and Wi-Fi started on a thread of their own once their rail is on (`net.rs`); the
+//! network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
 //! shown, then the backlight (`display.rs`); the USB host for the e-board and the e-board's
 //! reader (`usb.rs`); the sound's codec (`audio.rs`, and its thread when the application opens
 //! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP);
 //! then the application, on its own thread ([`tasks`]): the card read, the engine of the
 //! preferences built, the game in progress from the NVS, the network's services. Its loop then
 //! gives the touches to the window, feeds the session, draws the screen when it changed, sets the
-//! clock from the network's time and logs the memory and the stacks every [`REPORT_EVERY`].
+//! clock from the network's time, carries Improv's requests and logs the memory and the stacks
+//! every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no Bluetooth (#51: no Pegasus). Without the C6 module (its link or its Wi-Fi did
@@ -30,6 +32,7 @@ mod display;
 mod hosted;
 mod https;
 mod i2c;
+mod improv;
 mod lcd;
 mod localnet;
 mod net;
@@ -66,6 +69,8 @@ fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
+    // The installer's questions over USB answered from the start.
+    let console = improv::start();
     tasks::report("boot");
     // The application on the first core, with a stack of its own size (the main task's is set
     // by ESP-IDF's configuration).
@@ -74,8 +79,8 @@ fn main() {
         Core::Core0,
         5,
         tasks::APP_STACK,
-        Box::new(|| {
-            if let Err(e) = run() {
+        Box::new(move || {
+            if let Err(e) = run(console) {
                 error!("the application stopped: {e}");
             }
         }),
@@ -122,7 +127,7 @@ fn capabilities(
 }
 
 /// The application and its loop, on the application's thread.
-fn run() -> Result<(), Error> {
+fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
     let mut radio = None;
     let mut board = board::bring_up(|| radio = net::start());
@@ -220,6 +225,9 @@ fn run() -> Result<(), Error> {
         app.borrow_mut().tick();
         if let Some(clock) = clock.as_mut() {
             clock.poll(&board);
+        }
+        if let Some(console) = console.as_mut() {
+            console.tick(&app.borrow());
         }
         let due = app.borrow().power_due();
         if let Some(power) = due {

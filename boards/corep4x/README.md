@@ -98,10 +98,10 @@ the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the fac
 tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards on its USB-A
 port (Espressif's drivers), the sound (the ES8311 codec through Espressif's `esp_codec_dev`, the
 amplifier), the C6 module and the network (Espressif's ESP-Hosted and `esp_wifi_remote`: Wi-Fi,
-HTTPS, the local network with mDNS, the network's time). **None of it has run on a board yet** (the
-board has not arrived): it compiles, and follows M5Stack's factory firmware step by step. What the
-firmware has no driver for yet is declared absent in its `Capabilities` (`src/main.rs`) and the
-application does without:
+HTTPS, the local network with mDNS, the network's time), Improv Serial on the USB console. **None
+of it has run on a board yet** (the board has not arrived): it compiles, and follows M5Stack's
+factory firmware step by step. What the firmware has no driver for yet is declared absent in its
+`Capabilities` (`src/main.rs`) and the application does without:
 
 | Missing | Issue | The application |
 |---|---|---|
@@ -119,16 +119,16 @@ application does without:
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
 
-At boot it logs the free heap (internal RAM and PSRAM: free, lowest, largest block), brings the
-board up (`src/board.rs`, each step logged: the checklist below; from step 3 on, the C6 module on a
-thread of its own), times the network's blocked matrix product (#52), checks the drawing
-(`src/display.rs`: the screen of a game about to start, drawn the right way up into the LCD's
-hidden frame buffer, its time and its checksum, which `cargo run --release -p femtochess-ui
---example start_screen` prints on the PC: they should match), shows that screen and turns the
-backlight on, starts the USB host and the sound's codec, waits for the C6 module (step 18), then
-starts the application and logs how long it took (the card read, the first engine built), the time
-the first screen took to draw, the heap and the stacks' high-water marks (ours by name, then every
-task's); the heap and the stacks again every minute.
+At boot it starts Improv Serial on the USB console, logs the free heap (internal RAM and PSRAM:
+free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the checklist
+below; from step 3 on, the C6 module on a thread of its own), times the network's blocked matrix
+product (#52), checks the drawing (`src/display.rs`: the screen of a game about to start, drawn the
+right way up into the LCD's hidden frame buffer, its time and its checksum, which `cargo run
+--release -p femtochess-ui --example start_screen` prints on the PC: they should match), shows that
+screen and turns the backlight on, starts the USB host and the sound's codec, waits for the C6
+module (step 18), then starts the application and logs how long it took (the card read, the first
+engine built), the time the first screen took to draw, the heap and the stacks' high-water marks
+(ours by name, then every task's); the heap and the stacks again every minute.
 
 ### Threads
 
@@ -141,6 +141,7 @@ task's); the heap and the stacks again every minute.
 | `sound`: the samples written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 | `radio`: the C6 module and Wi-Fi brought up (`src/net.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
+| `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
 | the network's services, started by the application through std without a stack size: Lichess, each of its streams and their readers, Wi-Fi and the set-up page's clients, the computers of the network (`pthread` among the tasks) | any | 5 | ESP-IDF's default for threads, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`: 16 KB, internal RAM (a TLS handshake takes some 6 KB of stack, under the application's own frames) |
 | ESP-Hosted's (`sdio_rx_buf`, `sdio_read`, `sdio_process_rx`, `sdio_write`, its RPC tasks), started before `main` by its constructor; lwIP's `tiT`, ESP-IDF's `sys_evt`, mDNS's | any | ESP-Hosted's 23, lwIP's 18 | ESP-Hosted's 5 KB each (3 KB for `sdio_rx_buf`, `CONFIG_ESP_HOSTED_DFLT_TASK_STACK`), lwIP's 3 KB, the event loop's 6 KB (it runs our handlers of the Wi-Fi's events), mDNS's 4 KB |
 
@@ -167,7 +168,7 @@ joined. The `nvs_keys` partition stays, unused. Keys longer than the NVS's 15 ch
 
 ### Size
 
-The application image weighs 13.09 MB, 78.7 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.12 MB, 78.8 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -187,17 +188,19 @@ mbedTLS and the drivers of the chip's cryptography 169 KB and ESP-IDF's full cer
 66 KB, HTTPS's TLS, which nothing used before; lwIP's TCP, UDP, DHCP client and server, DNS and
 SNTP 45 KB; mDNS 28 KB; ESP-IDF's HTTP client 22 KB; ESP-Hosted's requests and the Wi-Fi's glue
 11 KB, ESP-Hosted itself being linked before, its constructor run at every boot; the network's
-Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings). From the symbols' sizes, roughly: the
-screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378 characters each as signed
-distance fields of 72 px; the code generated from the `.slint` files; Slint itself), the vintage
-machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at
-`opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed tables, the rooks' magic
-attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB.
-The emulated e-board's window, compiled with the UI, is left out by the linker. Static RAM is
-40.5 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with the
-sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the network), and IRAM 79 KB: the
-`bss` that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not
-RAM. See `crates/ui`'s documentation for what would make the glyphs smaller.
+Rust, ours, `esp-idf-svc`'s and std's, 87 KB; the strings), 13.09 MB before Improv Serial (29 KB
+more: its Rust 22 KB, the USB-Serial-JTAG driver and its ring buffer 6 KB). From the symbols'
+sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six fonts, 378
+characters each as signed distance fields of 72 px; the code generated from the `.slint` files;
+Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB),
+Gaia 1.25 MB (built at `opt-level = 3`, only 40 KB more than at `"s"`; 1.05 MB of it precomputed
+tables, the rooks' magic attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the
+application itself 0.11 MB. The emulated e-board's window, compiled with the UI, is left out by the
+linker. Static RAM is 40.5 KB (`.dram0.data` and `.dram0.bss`; about 32 KB before the USB host,
+0.2 KB more with the sound, which also takes 1.2 KB more of IRAM; 5.6 KB more with the network),
+and IRAM 82 KB (3 KB more with Improv Serial): the `bss` that `riscv32-esp-elf-size` prints is
+mostly `.flash_rodata_dummy`, an address range, not RAM. See `crates/ui`'s documentation for what
+would make the glyphs smaller.
 
 ## The drivers
 
@@ -525,8 +528,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
 
 ### The C6 module and the network
 
-`src/hosted.rs`, `src/net.rs`, `src/wifi.rs`, `src/https.rs`, `src/localnet.rs` and
-`components/femtochess_net/shim.c`.
+`src/hosted.rs`, `src/net.rs`, `src/wifi.rs`, `src/https.rs`, `src/localnet.rs`, `src/improv.rs`
+and `components/femtochess_net/shim.c`.
 
 - **The link** (ESP-Hosted over SDIO slot 1, 4 bits, 40 MHz; CLK 43, CMD 44, D0–D3 45–48, the
   module's reset on 42; the factory firmware's queues of 8): ESP-Hosted's constructor sets up its
@@ -598,6 +601,18 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   sets the system's time, and the application's loop sets the clock chip from it
   (`Board::set_clock`, which also clears its lost-time flag): `clock: set from the network's
   time, …`. The games are dated from then on, and after a power cut by the clock chip.
+- **Improv Serial on the USB console** (`src/improv.rs`, `femtochess_wifi::improv`): right after
+  flashing, the installer's page offers to set Wi-Fi up over the same cable. ESP-IDF's
+  USB-Serial-JTAG driver is installed at the start for the console's input, and the console's
+  output goes through it too (a log line still never blocks without a computer reading: the
+  driver drops what it cannot send after 50 ms). The `improv` thread reads the console and
+  answers the board's state and its firmware at once (`FemtoChess`, its version, `ESP32-P4`),
+  from the boot on; the application's loop hands it the installer's requests (join a network,
+  scan) for the Wi-Fi service, and the service's news back (joined, failed, the networks).
+  Packets are written whole, each after a newline, without the console's `\n` to `\r\n`
+  translation. Without Wi-Fi, a request to join fails at once ("unable to connect"). It takes
+  3 KB of IRAM (the ring buffer's interrupt-safe functions, which the driver needs) and its
+  thread's 8 KB of stack.
 - **Bluetooth LE** (#51) will go over the same link: ESP-Hosted's
   `esp_hosted_bt_controller_init()` and `_enable()` on the module, NimBLE on the host (its
   transport to the module, `CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, VHCI), and Wi-Fi's power saving
@@ -878,6 +893,11 @@ each pin set and read back).
       not matter), TLS 1.2 (1.3 is off), PSRAM for mbedTLS.
     - A computer of the network not found: mDNS (multicast blocked by the network: "client
       isolation" on guest networks), the bridge's announcement (`_femtochess-uci._tcp`).
+    - Improv (the installer's "Connect to Wi-Fi" right after flashing): `improv: Improv Serial on
+      the USB console …` at the start; the installer then says the board is ready, and its
+      networks list comes from a scan. Not offered by the installer: the console's driver
+      (`improv: no USB-Serial-JTAG driver`), the debug USB-C socket (USB-Serial-JTAG is on it with
+      `USB_PHY_SEL` = 1).
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 

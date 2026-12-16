@@ -636,8 +636,8 @@ and `components/femtochess_net/shim.c`.
 - **The network's time**: lwIP's SNTP (`0.pool.ntp.org`, through `esp-idf-svc`), started at step
   18, asked again as soon as the station gets an address; each synchronisation (then every hour)
   sets the system's time, and the application's loop sets the clock chip from it
-  (`clock::BoardClock::from_network`, which also clears its lost-time flag): `clock: set from the
-  network's time, …`. The games are dated from then on, and after a power cut by the clock chip.
+  (`clock::BoardClock::set_from_network`, which also clears its lost-time flag): `clock: set from
+  the network's time, …`. The games are dated from then on, and after a power cut by the clock chip.
 - **Improv Serial on the USB console** (`src/improv.rs`, `femtochess_wifi::improv`): right after
   flashing, the installer's page offers to set Wi-Fi up over the same cable. ESP-IDF's
   USB-Serial-JTAG driver is installed at the start for the console's input, and the console's

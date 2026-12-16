@@ -5,20 +5,22 @@
 //! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it,
 //! the LCD and the touch panel), each step logged; the network's blocked matrix product timed
 //! (#52); the screen's drawing checked and its first frame shown, then the backlight
-//! (`display.rs`); the USB host for the e-board and the e-board's reader (`usb.rs`); then the
+//! (`display.rs`); the USB host for the e-board and the e-board's reader (`usb.rs`); the sound's
+//! codec (`audio.rs`, and its thread when the application opens the loudspeaker); then the
 //! application, on its own thread ([`tasks`]): the card read, the engine of the preferences
 //! built, the game in progress from the NVS. Its loop then gives the touches to the window, feeds
 //! the session, draws the screen when it changed and logs the memory and the stacks every
 //! [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no sound (#49), no Wi-Fi (#50: no Lichess, no computers of the network), no
-//! Bluetooth (#51: no Pegasus). Without the USB host (its start failed) there is no e-board link:
-//! the board is lost from the start. Without the LCD (its set-up failed) the screen is drawn into
-//! memory, and without the touch panel no touch reaches it; without the card (none in the slot, or
-//! it failed to mount), the provisional engine plays with the default preferences and nothing is
-//! saved.
+//! does without: no Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no
+//! Pegasus). Without the USB host (its start failed) there is no e-board link: the board is lost
+//! from the start. Without the LCD (its set-up failed) the screen is drawn into memory, and
+//! without the touch panel no touch reaches it; without the codec (its set-up failed) the
+//! application is silent; without the card (none in the slot, or it failed to mount), the
+//! provisional engine plays with the default preferences and nothing is saved.
 
+mod audio;
 mod board;
 mod chips;
 mod clock;
@@ -39,9 +41,9 @@ use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
-use femtochess_app::{App, Config, Parts};
+use femtochess_app::{App, Config, OpenSpeaker, Parts};
 use femtochess_nn::Packed;
-use femtochess_platform::{Capabilities, Screen, Secrets};
+use femtochess_platform::{AudioOut, Capabilities, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::Power;
 use log::{error, info, warn};
@@ -80,9 +82,16 @@ fn main() {
 }
 
 /// What the board offers today: the screen and its touch panel when they started, the e-board's
-/// link when the USB host started (a board missing is then lost, as one unplugged), the card when
-/// it is mounted, two cores, the PSRAM left; no driver yet for the rest.
-fn capabilities(board: &board::Board, screen: bool, touch: bool, eboard: bool) -> Capabilities {
+/// link when the USB host started (a board missing is then lost, as one unplugged), the
+/// loudspeaker when the codec answered and its I2S started, the card when it is mounted, two
+/// cores, the PSRAM left; no driver yet for the rest.
+fn capabilities(
+    board: &board::Board,
+    screen: bool,
+    touch: bool,
+    eboard: bool,
+    audio_out: bool,
+) -> Capabilities {
     Capabilities {
         screen: screen.then_some(Screen {
             width: femtochess_ui::WIDTH as u16,
@@ -96,8 +105,8 @@ fn capabilities(board: &board::Board, screen: bool, touch: bool, eboard: bool) -
         ble: false,
         // The C6 module through ESP-Hosted: #50.
         wifi: false,
-        // The ES8311 and its amplifier: #49.
-        audio_out: false,
+        audio_out,
+        // The ES7210 and the microphones: #104.
         microphone: false,
         engine_memory: tasks::free_psram(),
         cores: 2,
@@ -132,7 +141,25 @@ fn run() -> Result<(), Error> {
         },
         None => false,
     };
-    let capabilities = capabilities(&board, lcd_started, touch.is_some(), eboard);
+    // 17. The sound's codec and its I2S; the loudspeaker's thread when the application opens it
+    // (when its sounds are on).
+    let speaker = audio::bring_up(&board).map(|codec| {
+        let amplifier = board.amplifier();
+        Box::new(move || {
+            audio::Speaker::start(codec, amplifier)
+                .map(|speaker| Box::new(speaker) as Box<dyn AudioOut>)
+                .map_err(|e| format!("no thread for the sound: {e}"))
+        }) as OpenSpeaker
+    });
+    #[cfg(feature = "test-sound")]
+    let speaker = speaker.and_then(test_sound);
+    let capabilities = capabilities(
+        &board,
+        lcd_started,
+        touch.is_some(),
+        eboard,
+        speaker.is_some(),
+    );
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
@@ -149,7 +176,7 @@ fn run() -> Result<(), Error> {
         threads: Arc::new(tasks::EngineThreads),
         board: eboard.then_some(board_rx),
         board_requests: eboard.then_some(requests_tx),
-        speaker: None,
+        speaker,
         phone: None,
         network: None,
     };
@@ -195,8 +222,31 @@ fn run() -> Result<(), Error> {
     }
 }
 
-/// Switches the board off or restarts it.
+/// Opens the loudspeaker at the boot and plays the test sound (`audio::test_tone`); the
+/// application then gets that loudspeaker.
+#[cfg(feature = "test-sound")]
+fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
+    match open() {
+        Ok(mut speaker) => {
+            info!("sound: the test sound queued (an A, 440 Hz, 600 ms)");
+            speaker.play(&audio::test_tone());
+            Some(Box::new(move || Ok(speaker)))
+        }
+        Err(e) => {
+            error!("sound: {e}");
+            None
+        }
+    }
+}
+
+/// Switches the board off or restarts it, the amplifier off first (against a pop as the codec's
+/// clocks stop).
 fn power_off(power: Power, board: &board::Board) -> ! {
+    if let Some(amplifier) = board.amplifier()
+        && let Err(e) = amplifier.set(false)
+    {
+        warn!("the amplifier not switched off: {e}");
+    }
     match power {
         Power::Restart => {
             info!("restarting");

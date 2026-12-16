@@ -332,6 +332,11 @@ impl Expander {
         Ok(value != 0)
     }
 
+    /// One of its outputs, for another thread: the pin `pin` (0 to 13 for IO1 to IO14).
+    pub fn output(&self, pin: u8) -> Output {
+        Output(pin)
+    }
+
     pub fn set_pwm_frequency(&self, hz: u16) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
         self.call(|| unsafe { ffi::fc_ioe1_set_pwm_frequency(hz) })
@@ -346,5 +351,33 @@ impl Expander {
     ) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
         self.call(|| unsafe { ffi::fc_ioe1_set_pwm_duty(channel, percent, inverted, enabled) })
+    }
+}
+
+/// One of the expander's outputs, its driver begun ([`Expander::output`]): to switch it from
+/// another thread (the loudspeaker's amplifier, from the sound's).
+#[derive(Clone, Copy, Debug)]
+pub struct Output(u8);
+
+impl Output {
+    /// The pin made a push-pull output at `high`, as the factory firmware's setters do
+    /// (`pinMode()`, then `digitalWrite()`, each read back).
+    pub fn set(&self, high: bool) -> Result<(), ChipError> {
+        let pin = self.0;
+        // SAFETY: calls to the begun driver (an output comes from a begun `Expander`), which
+        // checks its arguments, under its lock.
+        check(
+            "M5IOE1",
+            locked(&IOE1, || unsafe {
+                ffi::fc_ioe1_pin_mode(pin, ioe1::OUTPUT)
+            }),
+        )?;
+        // SAFETY: as above.
+        check(
+            "M5IOE1",
+            locked(&IOE1, || unsafe {
+                ffi::fc_ioe1_digital_write(pin, u8::from(high))
+            }),
+        )
     }
 }

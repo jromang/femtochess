@@ -16,6 +16,11 @@ name = "femtochess"
 path = "src/main.rs"
 harness = false
 
+[features]
+# A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
+# default, so that a normal boot is silent.
+test-sound = []
+
 [dependencies]
 log = "0.4"
 esp-idf-svc = "0.54.2"
@@ -64,7 +69,9 @@ opt-level = "z"
 # (src/chips.rs). M5Stack's drivers for the LCD and the touch panel (Apache-2.0), with our C
 # interface to them (src/lcd.rs, src/touch.rs). Espressif's USB host stack for the e-boards
 # (Apache-2.0, from Espressif's registry: components/femtochess_usb/idf_component.yml), with our C
-# interface to it (src/usb.rs).
+# interface to it (src/usb.rs). Espressif's esp_codec_dev for the sound (Apache-2.0, from
+# Espressif's registry: components/femtochess_audio/idf_component.yml), with our C interface to it
+# (src/audio.rs).
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
@@ -72,4 +79,5 @@ extra_components = [
   { component_dirs = ["components/m5stack_tools"] },
   { component_dirs = ["components/m5stack_display"] },
   { component_dirs = ["components/femtochess_usb"] },
+  { component_dirs = ["components/femtochess_audio"] },
 ]

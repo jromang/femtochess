@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{self, Opponent, Preferences};
-use femtochess_core::reader::BoardEvent;
-use femtochess_core::session::{Effect, Session, Settings};
+use femtochess_core::reader::{BoardEvent, BoardRequest};
+use femtochess_core::session::{Effect, Phase, Session, Settings};
 use femtochess_core::shakmaty::{Board, Color, Square};
 use femtochess_engines::Engine;
 use femtochess_engines::worker::EngineWorker;
@@ -106,6 +106,29 @@ fn app_with(
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board,
+        board_requests: None,
+        speaker: None,
+        phone: None,
+        network: None,
+    };
+    let config = Config {
+        seed: 1,
+        ..Config::default()
+    };
+    App::new(config, parts).expect("the application")
+}
+
+/// The application on an empty card, the e-board's events from `board`, its requests to
+/// `requests`.
+fn app_lit(card: &Path, board: Receiver<BoardEvent>, requests: Sender<BoardRequest>) -> App {
+    let parts = Parts {
+        capabilities: capabilities(true),
+        card: card.to_path_buf(),
+        store: Box::new(SharedStore::default()),
+        secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
+        threads: Arc::new(StdThreads),
+        board: Some(board),
+        board_requests: Some(requests),
         speaker: None,
         phone: None,
         network: None,
@@ -405,4 +428,41 @@ fn a_snapshot_is_logged_as_a_placement() {
     codes[4] = PieceCode::BlackKing;
     codes[63] = PieceCode::Other(13);
     assert_eq!(placement(&codes), "4k3/8/8/8/8/8/8/7?");
+}
+
+/// The engine's move to play is lit on the board, from then to, in the board's numbering (here
+/// the board turned round: the player has Black, the engine opens); once it stands on the board,
+/// the lights go out (PicoChess's `light_squares_on_revelation` and `clear_light_on_revelation`).
+#[test]
+fn the_engines_move_is_lit_on_the_board() {
+    let card = empty_card("lights");
+    let (events, board) = mpsc::channel();
+    let (requests, lights) = mpsc::channel();
+    let mut app = app_lit(&card, board, requests);
+    let codes = |b: &Board| codes_from_board(b, Orientation::BlackBottom);
+    events
+        .send(BoardEvent::Pieces(codes(&Board::new())))
+        .expect("sent");
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    app.tick();
+    let Phase::EngineMoveToPlay(m) = app.session().phase() else {
+        panic!("the engine's move to play");
+    };
+    let fields: Vec<Field> = move_squares(m)
+        .into_iter()
+        .map(|s| Orientation::BlackBottom.field(s))
+        .collect();
+    assert_eq!(lights.try_recv(), Ok(BoardRequest::Lights(fields.clone())));
+    assert_eq!(app.board_lights(), fields);
+    // Played on the board: off.
+    let after = app.session().expected_board();
+    events
+        .send(BoardEvent::Pieces(codes(&after)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    app.tick();
+    assert_eq!(lights.try_recv(), Ok(BoardRequest::Lights(Vec::new())));
+    let _ = std::fs::remove_dir_all(card);
 }

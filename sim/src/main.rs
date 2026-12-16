@@ -1,12 +1,14 @@
 //! FemtoChess on the desktop: the device's screen in a window, played on an emulated e-board
-//! (a second window) or on a real one plugged into a serial port.
+//! (a second window) or on a real board plugged into the PC: the e-board, a Certabo or a
+//! Millennium ChessLink on a serial port, a Chessnut on a Linux HID device.
 //!
 //! The application is the boards' (`femtochess-app`); the simulator is one more board: the PC's
 //! parts behind the platform's traits (folders for the SD card, the NVS and the secrets, the sound
 //! card, BlueZ, serial ports and the emulated e-board, the windows), the command line and the
 //! scripted runs.
 //!
-//! Usage: `femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR] [--engine NAME] [--elo N]`
+//! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
+//! [--snapshots DIR] [--engine NAME] [--elo N]`
 
 mod ble;
 mod demo;
@@ -34,7 +36,7 @@ use femtochess_audio::Level;
 use femtochess_core::reader;
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_eboard_proto::pegasus;
-use femtochess_platform::{AudioOut, BleUart, BoardLink, Capabilities, LinkError, Secrets};
+use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Secrets};
 use femtochess_ui::DeviceWindow;
 use femtochess_ui::platform::{self, SoftwarePlatform};
 use femtochess_ui_model::Power;
@@ -46,7 +48,12 @@ const WIFI_PORT: u16 = 8646;
 /// Where the pieces come from, and whether to run the scripted demo.
 enum Mode {
     Emulated,
-    Serial(String),
+    /// A real board: on this port (else the first known board plugged in), of this kind (else
+    /// as its USB IDs say).
+    Real {
+        port: Option<String>,
+        kind: Option<BoardKind>,
+    },
     Snapshots(std::path::PathBuf),
     /// A short casual game against the Lichess AI on the emulated board.
     LichessDemo(std::path::PathBuf),
@@ -71,7 +78,8 @@ struct Args {
     ble: Option<String>,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0 | --snapshots DIR | --lichess-demo DIR | --vintage-demo DIR] \
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -91,7 +99,20 @@ fn parse_args() -> Result<Args, String> {
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| USAGE.to_string());
         match flag.as_str() {
-            "--port" => parsed.mode = Mode::Serial(value()?),
+            "--port" | "--board" => {
+                let value = value()?;
+                let (mut port, mut kind) = match std::mem::replace(&mut parsed.mode, Mode::Emulated)
+                {
+                    Mode::Real { port, kind } => (port, kind),
+                    _ => (None, None),
+                };
+                if flag == "--port" {
+                    port = Some(value);
+                } else {
+                    kind = Some(links::parse_kind(&value).ok_or_else(|| USAGE.to_string())?);
+                }
+                parsed.mode = Mode::Real { port, kind };
+            }
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
             "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
@@ -208,22 +229,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let (board_tx, board_events) = mpsc::channel();
+    let (requests_tx, requests) = mpsc::channel();
     let mut demo = None;
     let mut lichess_demo = None;
     let mut vintage_demo = None;
+    let mut real = None;
     let eboard_window = match &mode {
-        Mode::Serial(path) => {
+        Mode::Real { port, kind } => {
+            let board = match port {
+                Some(path) => links::PcBoard::at(path, *kind),
+                None => links::PcBoard::find(*kind).ok_or(
+                    "no known board plugged in: give its port with --port (and its kind with \
+                     --board)",
+                )?,
+            };
+            eprintln!("board on {}: {}", board.path, board.how);
             // Unplugged, the board is looked for again until it is back.
-            let again = path.clone();
-            reader::spawn_reconnecting(
-                Box::new(links::SerialLink::open(path)?),
-                move || {
-                    links::SerialLink::open(&again)
-                        .map(|link| Box::new(link) as Box<dyn BoardLink>)
-                        .map_err(|e| LinkError::Io(e.into()))
-                },
-                board_tx,
-            )?;
+            let again = board.clone();
+            reader::spawn_reconnecting(board.open()?, move || again.open(), board_tx, requests)?;
+            real = Some(board);
             None
         }
         Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => {
@@ -233,6 +257,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Box::new(links::EmulatedLink::new(emulator.clone())),
                 move || links::EmulatedLink::open(again.clone()),
                 board_tx,
+                requests,
             )?;
             if let Mode::Snapshots(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -279,9 +304,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         seed: SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |d| d.as_nanos() as u64),
-        link_status: match &mode {
-            Mode::Serial(path) => format!("Waiting for the board on {path}…"),
-            _ => String::new(),
+        link_status: match &real {
+            Some(board) => format!("Waiting for the board on {}…", board.path),
+            None => String::new(),
         },
         maia_dir: Some(maia_dir()),
         overrides: Overrides {
@@ -299,6 +324,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         secrets: Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
         threads: Arc::new(threads::StdThreads),
         board: Some(board_events),
+        board_requests: Some(requests_tx),
         speaker: Some(Box::new(|| {
             speaker::Speaker::open().map(|s| Box::new(s) as Box<dyn AudioOut>)
         })),

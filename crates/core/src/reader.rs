@@ -1,42 +1,88 @@
-//! The thread that reads the chessboard.
+//! The thread that reads the chessboard, whichever it is: the USB e-board, a Certabo, a
+//! Millennium ChessLink or a Chessnut ([`protocol_for`]). The application gets the same events
+//! from all: who the board is, its whole positions (debounced as the board's protocol asks), what
+//! is worth the log, and the link's loss; and it asks the board to light fields
+//! ([`BoardRequest`]), which the reader sends in the board's own way.
+//!
+//! A link whose IDs are a USB-serial chip's own ([`BoardLink::probe`]) is probed first, as
+//! PicoChess finds its boards on serial ports: the reader listens (a Certabo talks by itself),
+//! then asks each candidate in turn (a ChessLink its version, an e-board its trademark), and the
+//! first board that answers is the one. A board sensing occupancy only (a Sentio, on Certabo's
+//! protocol) has its game followed from the occupied fields ([`crate::sentio`]).
 
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use femtochess_eboard_proto::{BoardState, Decoder, Field, Message, PieceCode, host};
+use femtochess_eboard_proto::certabo::{Certabo, is_start};
+use femtochess_eboard_proto::chesslink::ChessLink;
+use femtochess_eboard_proto::chessnut::Chessnut;
+use femtochess_eboard_proto::{EBoardHost, Field, PieceCode, Protocol, Reading};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
 
-/// A snapshot is sent once the pieces have not changed for this long, so that sliding a piece
-/// or the two halves of a capture do not show up as separate positions.
-pub const DEBOUNCE: Duration = Duration::from_millis(200);
+use crate::debounce::Debouncer;
+use crate::sentio::Sentio;
+
+pub use femtochess_eboard_proto::host::DEBOUNCE;
 
 /// What the reader reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BoardEvent {
-    /// The board answered with its trademark.
+    /// The board said who it is (the e-board its trademark, a ChessLink its version); a board
+    /// that does not say is named by its protocol as its first position comes. It may come
+    /// again, changed (a Certabo calibrates first, and says so).
     Connected { trademark: String },
     /// A stable snapshot of the pieces.
     Pieces([PieceCode; Field::COUNT]),
+    /// Something about the board worth the log: its battery, a calibration done, a probe's
+    /// answer.
+    Note(String),
     /// The link failed. A reader started with [`spawn`] stops; one started with
     /// [`spawn_reconnecting`] opens the link again, and the board's first snapshot then is a
     /// full one.
     Disconnected(String),
 }
 
+/// What the application asks of the board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BoardRequest {
+    /// Light these fields, in the board's numbering (from, then to, for a move); none switches
+    /// the lights off. Kept across the link's losses; a board without lights ignores it.
+    Lights(Vec<Field>),
+}
+
 /// How long a reconnecting reader waits between two tries to open the link again.
 pub const RETRY: Duration = Duration::from_secs(1);
+
+/// How long a read waits at most: the pace of the protocols' messages and of the debouncing.
+const POLL: Duration = Duration::from_millis(20);
+
+/// How long a probe listens before it asks (PicoChess reads a Certabo's port for 2 s).
+pub const LISTEN: Duration = Duration::from_secs(2);
+
+/// The protocol that speaks to a kind of board, if FemtoChess has one.
+pub fn protocol_for(kind: BoardKind) -> Option<Box<dyn Protocol>> {
+    match kind {
+        BoardKind::EBoard => Some(Box::new(EBoardHost::new())),
+        BoardKind::Certabo => Some(Box::new(Certabo::default())),
+        BoardKind::ChessLink => Some(Box::new(ChessLink::new())),
+        BoardKind::Chessnut => Some(Box::new(Chessnut::new())),
+        _ => None,
+    }
+}
 
 /// Starts reading the board on its own thread. The thread ends when the link fails or the
 /// receiver is dropped.
 pub fn spawn(
     mut link: Box<dyn BoardLink>,
     events: Sender<BoardEvent>,
+    requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("board-reader".into())
         .spawn(move || {
-            if let Err(e) = run(link.as_mut(), &events) {
+            let mut reader = Reader::new(&events, &requests);
+            if let Err(e) = reader.run(link.as_mut()) {
                 let _ = events.send(BoardEvent::Disconnected(e.to_string()));
             }
         })
@@ -50,10 +96,11 @@ pub fn spawn_reconnecting(
     link: Box<dyn BoardLink>,
     reopen: impl FnMut() -> Result<Box<dyn BoardLink>, LinkError> + Send + 'static,
     events: Sender<BoardEvent>,
+    requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("board-reader".into())
-        .spawn(move || read_reconnecting(link, reopen, &events))
+        .spawn(move || read_reconnecting(link, reopen, &events, &requests))
 }
 
 /// [`spawn_reconnecting`]'s work, on the calling thread: for a host that starts the reader's
@@ -62,21 +109,21 @@ pub fn read_reconnecting(
     mut link: Box<dyn BoardLink>,
     mut reopen: impl FnMut() -> Result<Box<dyn BoardLink>, LinkError>,
     events: &Sender<BoardEvent>,
+    requests: &Receiver<BoardRequest>,
 ) {
+    let mut reader = Reader::new(events, requests);
     loop {
-        match run(link.as_mut(), events) {
+        match reader.run(link.as_mut()) {
             Ok(()) => return,
             Err(e) => {
-                if events
-                    .send(BoardEvent::Disconnected(e.to_string()))
-                    .is_err()
-                {
+                if !reader.send(BoardEvent::Disconnected(e.to_string())) {
                     return;
                 }
             }
         }
         link = loop {
             thread::sleep(RETRY);
+            reader.take_requests();
             if let Ok(link) = reopen() {
                 break link;
             }
@@ -84,208 +131,272 @@ pub fn read_reconnecting(
     }
 }
 
-fn run(link: &mut dyn BoardLink, events: &Sender<BoardEvent>) -> Result<(), LinkError> {
-    let kind = link.kind();
-    if !kind.supported() {
-        return hold(link, kind, events);
-    }
-    let mut start = vec![femtochess_eboard_proto::Command::SendTrademark.byte()];
-    start.extend(host::start_bytes());
-    link.write(&start)?;
+/// A board sensing occupancy only: its game followed, the fields where the board differs from
+/// it, and whether its positions are reported yet (once the starting position was seen, as
+/// Certabo's protocol does).
+#[derive(Debug, Default)]
+struct Followed {
+    sentio: Sentio,
+    differ: Vec<Field>,
+    started: bool,
+}
 
-    let mut decoder = Decoder::new();
-    let mut state = BoardState::new();
-    let mut changed_at: Option<Instant> = None;
-    let mut buf = [0u8; 256];
-    loop {
-        let n = link.read(&mut buf, Duration::from_millis(20))?;
-        for message in decoder.feed(&buf[..n]) {
-            if let Message::Trademark(trademark) = &message
-                && events
-                    .send(BoardEvent::Connected {
-                        trademark: trademark.clone(),
-                    })
-                    .is_err()
+/// What the reader keeps across links.
+struct Reader<'a> {
+    events: &'a Sender<BoardEvent>,
+    requests: &'a Receiver<BoardRequest>,
+    origin: Instant,
+    /// What the application asked to light.
+    lights: Vec<Field>,
+    /// The board's protocol, kept across links to the same kind of board (what it learnt: a
+    /// Certabo's calibration, a Chessnut's model).
+    protocol: Option<(BoardKind, Box<dyn Protocol>)>,
+    followed: Option<Followed>,
+    /// A probe without answer has been reported.
+    unanswered: bool,
+}
+
+impl<'a> Reader<'a> {
+    fn new(events: &'a Sender<BoardEvent>, requests: &'a Receiver<BoardRequest>) -> Reader<'a> {
+        Reader {
+            events,
+            requests,
+            origin: Instant::now(),
+            lights: Vec::new(),
+            protocol: None,
+            followed: None,
+            unanswered: false,
+        }
+    }
+
+    fn now(&self) -> Duration {
+        self.origin.elapsed()
+    }
+
+    /// Sends an event; false once the receiver is gone.
+    fn send(&self, event: BoardEvent) -> bool {
+        self.events.send(event).is_ok()
+    }
+
+    /// Takes the application's requests; whether the lights changed.
+    fn take_requests(&mut self) -> bool {
+        let mut changed = false;
+        while let Ok(request) = self.requests.try_recv() {
+            match request {
+                BoardRequest::Lights(fields) => {
+                    changed |= fields != self.lights;
+                    self.lights = fields;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Lights what the application asked, and where an occupancy-only board differs from its
+    /// game.
+    fn show_lights(&self, protocol: &mut dyn Protocol, now: Duration) {
+        let mut fields = self.lights.clone();
+        if let Some(followed) = &self.followed {
+            for field in &followed.differ {
+                if !fields.contains(field) {
+                    fields.push(*field);
+                }
+            }
+        }
+        protocol.lights(&fields, now);
+    }
+
+    /// Reads a link until it fails (`Err`) or the receiver is gone (`Ok`).
+    fn run(&mut self, link: &mut dyn BoardLink) -> Result<(), LinkError> {
+        let mut kind = link.kind();
+        let candidates = link.probe();
+        if !candidates.is_empty() {
+            match self.identify(link, candidates)? {
+                Some(found) => kind = found,
+                None => return Ok(()),
+            }
+        }
+        let mut protocol = match self.protocol.take() {
+            Some((same, protocol)) if same == kind => protocol,
+            _ => {
+                self.followed = None;
+                match protocol_for(kind) {
+                    Some(protocol) => protocol,
+                    None => return self.hold(link, kind),
+                }
+            }
+        };
+        let result = self.session(link, protocol.as_mut());
+        self.protocol = Some((kind, protocol));
+        result
+    }
+
+    /// Finds which of the `candidates` the board is: listens, then probes each in turn, every
+    /// candidate hearing every answer; again and again until one answers (said lost once
+    /// meanwhile). `None` once the receiver is gone.
+    fn identify(
+        &mut self,
+        link: &mut dyn BoardLink,
+        candidates: &[BoardKind],
+    ) -> Result<Option<BoardKind>, LinkError> {
+        let mut buf = [0u8; 512];
+        loop {
+            let mut tried: Vec<(BoardKind, Box<dyn Protocol>)> = candidates
+                .iter()
+                .filter_map(|&kind| protocol_for(kind).map(|p| (kind, p)))
+                .collect();
+            if tried.is_empty() {
+                return Ok(Some(link.kind()));
+            }
+            for turn in 0..=tried.len() {
+                let begun = self.now();
+                // First the listening, then each probe.
+                let wait = match turn {
+                    0 => LISTEN,
+                    _ => {
+                        let probe = &mut tried[turn - 1].1;
+                        probe.probe(begun);
+                        for message in probe.outgoing(begun) {
+                            link.write(&message)?;
+                        }
+                        probe.probe_time()
+                    }
+                };
+                while self.now() < begun + wait {
+                    self.take_requests();
+                    let n = link.read(&mut buf, POLL)?;
+                    let now = self.now();
+                    for (_, protocol) in &mut tried {
+                        if n > 0 {
+                            protocol.receive(&buf[..n], now);
+                        }
+                    }
+                    if let Some((kind, _)) = tried.iter().find(|(_, p)| p.recognised()) {
+                        let kind = *kind;
+                        self.unanswered = false;
+                        let note = format!("probe: {kind} answers");
+                        return Ok(self.send(BoardEvent::Note(note)).then_some(kind));
+                    }
+                }
+            }
+            if !self.unanswered {
+                self.unanswered = true;
+                let names: Vec<String> = candidates.iter().map(ToString::to_string).collect();
+                let why = format!("no answer as {} yet", names.join(" or "));
+                if !self.send(BoardEvent::Disconnected(why)) {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    /// A session with the board: its protocol started, its readings turned into events, the
+    /// application's lights sent.
+    fn session(
+        &mut self,
+        link: &mut dyn BoardLink,
+        protocol: &mut dyn Protocol,
+    ) -> Result<(), LinkError> {
+        let now = self.now();
+        protocol.start(now);
+        // The lights as the application last asked (none: off, whatever an earlier session left).
+        self.take_requests();
+        self.show_lights(protocol, now);
+        let mut debouncer = Debouncer::new(protocol.debounce());
+        let mut connected = false;
+        let mut buf = [0u8; 512];
+        loop {
+            let now = self.now();
+            if self.take_requests() {
+                self.show_lights(protocol, now);
+            }
+            for message in protocol.outgoing(now) {
+                link.write(&message)?;
+            }
+            let n = link.read(&mut buf, POLL)?;
+            let now = self.now();
+            let readings = if n > 0 {
+                protocol.receive(&buf[..n], now)
+            } else {
+                Vec::new()
+            };
+            for reading in readings {
+                let mut positions = Vec::new();
+                let event = match reading {
+                    Reading::Identified(name) => {
+                        connected = true;
+                        Some(BoardEvent::Connected { trademark: name })
+                    }
+                    Reading::Pieces(codes) => {
+                        positions.push(codes);
+                        None
+                    }
+                    Reading::Occupancy(occupied) => {
+                        let followed = self.followed.get_or_insert_with(Followed::default);
+                        let out = followed.sentio.occupied(&occupied);
+                        for codes in out.positions {
+                            followed.started |= is_start(&codes);
+                            if followed.started {
+                                positions.push(codes);
+                            }
+                        }
+                        if let Some(differ) = out.lights {
+                            followed.differ = differ;
+                            self.show_lights(protocol, now);
+                        }
+                        None
+                    }
+                    Reading::Battery { percent, charging } => Some(BoardEvent::Note(format!(
+                        "{}: battery {percent} %{}",
+                        protocol.name(),
+                        if charging { ", charging" } else { "" }
+                    ))),
+                    Reading::Note(note) => Some(BoardEvent::Note(note)),
+                };
+                if let Some(event) = event
+                    && !self.send(event)
+                {
+                    return Ok(());
+                }
+                for codes in positions {
+                    if !connected {
+                        connected = true;
+                        let name = protocol.name().to_string();
+                        if !self.send(BoardEvent::Connected { trademark: name }) {
+                            return Ok(());
+                        }
+                    }
+                    if let Some(codes) = debouncer.update(codes, now)
+                        && !self.send(BoardEvent::Pieces(codes))
+                    {
+                        return Ok(());
+                    }
+                }
+            }
+            if let Some(codes) = debouncer.due(now)
+                && !self.send(BoardEvent::Pieces(codes))
             {
                 return Ok(());
             }
-            if state.apply(&message) {
-                changed_at = Some(Instant::now());
-            }
-        }
-        if let (Some(at), Some(squares)) = (changed_at, state.squares())
-            && at.elapsed() >= DEBOUNCE
-        {
-            changed_at = None;
-            if events.send(BoardEvent::Pieces(*squares)).is_err() {
-                return Ok(());
-            }
         }
     }
-}
 
-/// A board whose protocol FemtoChess does not speak yet: said once, as lost, and its link kept
-/// open (nothing sent to it, what it sends dropped: the link may log it) until it fails, so that
-/// it is not opened again every [`RETRY`].
-fn hold(
-    link: &mut dyn BoardLink,
-    kind: BoardKind,
-    events: &Sender<BoardEvent>,
-) -> Result<(), LinkError> {
-    if events
-        .send(BoardEvent::Disconnected(format!(
+    /// A board whose protocol FemtoChess does not speak: said once, as lost, and its link kept
+    /// open (nothing sent to it, what it sends dropped: the link may log it) until it fails, so
+    /// that it is not opened again every [`RETRY`].
+    fn hold(&mut self, link: &mut dyn BoardLink, kind: BoardKind) -> Result<(), LinkError> {
+        if !self.send(BoardEvent::Disconnected(format!(
             "{kind}: not supported yet"
-        )))
-        .is_err()
-    {
-        return Ok(());
-    }
-    let mut buf = [0u8; 256];
-    loop {
-        link.read(&mut buf, Duration::from_millis(100))?;
+        ))) {
+            return Ok(());
+        }
+        let mut buf = [0u8; 256];
+        loop {
+            self.take_requests();
+            link.read(&mut buf, Duration::from_millis(100))?;
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, mpsc};
-
-    use femtochess_eboard_proto::BoardEmulator;
-
-    use super::*;
-
-    /// A link to an emulated board, or one already unplugged.
-    struct TestLink {
-        board: Option<BoardEmulator>,
-    }
-
-    impl BoardLink for TestLink {
-        fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
-            let board = self.board.as_mut().ok_or(LinkError::Disconnected)?;
-            board.receive(bytes);
-            Ok(())
-        }
-
-        fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
-            let board = self.board.as_mut().ok_or(LinkError::Disconnected)?;
-            let out = board.take_output();
-            if out.is_empty() {
-                thread::sleep(timeout);
-                return Ok(0);
-            }
-            buf[..out.len()].copy_from_slice(&out);
-            Ok(out.len())
-        }
-    }
-
-    /// The link fails: it is said once, the link is opened again, and the board's pieces come
-    /// in full.
-    #[test]
-    fn a_lost_link_is_opened_again() {
-        let (tx, rx) = mpsc::channel();
-        let mut tries = 0;
-        spawn_reconnecting(
-            Box::new(TestLink { board: None }),
-            move || {
-                tries += 1;
-                if tries < 2 {
-                    return Err(LinkError::Disconnected);
-                }
-                let mut board = BoardEmulator::new();
-                let e2 = Field::from_file_rank(4, 1).expect("e2");
-                board.set(e2, PieceCode::WhitePawn);
-                Ok(Box::new(TestLink { board: Some(board) }))
-            },
-            tx,
-        )
-        .expect("thread");
-        let wait = Duration::from_secs(10);
-        assert!(matches!(
-            rx.recv_timeout(wait),
-            Ok(BoardEvent::Disconnected(_))
-        ));
-        assert!(matches!(
-            rx.recv_timeout(wait),
-            Ok(BoardEvent::Connected { .. })
-        ));
-        match rx.recv_timeout(wait) {
-            Ok(BoardEvent::Pieces(squares)) => {
-                assert_eq!(
-                    squares.iter().filter(|&&p| p != PieceCode::Empty).count(),
-                    1
-                )
-            }
-            other => panic!("expected the pieces, got {other:?}"),
-        }
-    }
-
-    /// A board of another maker, its link open until it is unplugged.
-    struct OtherBoard {
-        kind: BoardKind,
-        reads: Arc<AtomicUsize>,
-        written: Arc<AtomicUsize>,
-    }
-
-    impl BoardLink for OtherBoard {
-        fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
-            self.written.fetch_add(bytes.len(), Ordering::SeqCst);
-            Ok(())
-        }
-
-        fn read(&mut self, buf: &mut [u8], _timeout: Duration) -> Result<usize, LinkError> {
-            // A few reads of what it sends on its own, then unplugged.
-            if self.reads.fetch_add(1, Ordering::SeqCst) >= 3 {
-                return Err(LinkError::Disconnected);
-            }
-            buf[..3].copy_from_slice(b"L:0");
-            Ok(3)
-        }
-
-        fn kind(&self) -> BoardKind {
-            self.kind
-        }
-    }
-
-    /// A board whose protocol is not spoken yet is said to be lost, once, with its name; nothing
-    /// is sent to it, and its link is held until it fails, then opened again as any other.
-    #[test]
-    fn a_board_of_another_maker_is_not_supported_yet() {
-        let (tx, rx) = mpsc::channel();
-        let reads = Arc::new(AtomicUsize::new(0));
-        let written = Arc::new(AtomicUsize::new(0));
-        let link = OtherBoard {
-            kind: BoardKind::Chessnut,
-            reads: reads.clone(),
-            written: written.clone(),
-        };
-        spawn_reconnecting(
-            Box::new(link),
-            || {
-                Ok(Box::new(TestLink {
-                    board: Some(BoardEmulator::new()),
-                }))
-            },
-            tx,
-        )
-        .expect("thread");
-        let wait = Duration::from_secs(10);
-        match rx.recv_timeout(wait) {
-            Ok(BoardEvent::Disconnected(why)) => {
-                assert_eq!(why, "Chessnut board: not supported yet")
-            }
-            other => panic!("expected it not supported, got {other:?}"),
-        }
-        // Unplugged: lost again, then the e-board plugged in its place answers.
-        assert!(matches!(
-            rx.recv_timeout(wait),
-            Ok(BoardEvent::Disconnected(_))
-        ));
-        assert!(matches!(
-            rx.recv_timeout(wait),
-            Ok(BoardEvent::Connected { .. })
-        ));
-        assert_eq!(reads.load(Ordering::SeqCst), 4);
-        assert_eq!(written.load(Ordering::SeqCst), 0);
-    }
-}
+mod tests;

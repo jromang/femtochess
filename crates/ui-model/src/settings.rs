@@ -17,6 +17,12 @@ pub(crate) enum SettingsScreen {
     Wifi,
     /// The computers of the network, for their engines.
     Computers,
+    /// The date and time.
+    DateTime,
+    /// The time zones, on a region's tab.
+    TimeZones(femtochess_core::zones::Region),
+    /// The time set by hand.
+    SetTime,
 }
 
 /// The voices' languages, in the order of the screen; the voices' names start with their code.
@@ -60,7 +66,7 @@ pub struct SettingsRow {
 }
 
 impl SettingsRow {
-    fn new(label: &str, value: String, command: Command) -> SettingsRow {
+    pub(crate) fn new(label: &str, value: String, command: Command) -> SettingsRow {
         SettingsRow {
             label: label.to_string(),
             value,
@@ -210,6 +216,7 @@ pub(crate) fn list_view(
     books: &Books,
     wifi: &femtochess_wifi::service::State,
     capabilities: &Capabilities,
+    date_time: String,
 ) -> SettingsView {
     let missing = |part| device::missing(capabilities, part).map(str::to_string);
     let no_network = missing(Part::Wifi);
@@ -263,6 +270,7 @@ pub(crate) fn list_view(
                 .unless(no_network.clone()),
             SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount)
                 .unless(no_network),
+            SettingsRow::new(text::DATE_AND_TIME, date_time, Command::OpenDateTime),
             SettingsRow::new(
                 text::MODE,
                 text::mode_name(prefs.mode).to_string(),

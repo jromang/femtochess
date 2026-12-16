@@ -257,7 +257,7 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(crate::Analysis),
+        report: &mut (dyn FnMut(crate::Analysis) + Send),
     ) -> Option<SearchResult> {
         self.engine
             .analyze(position, history, limits, lines, report)

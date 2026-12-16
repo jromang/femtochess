@@ -210,6 +210,13 @@ const PREROLL_MS: u64 = 80;
 /// The rates an Opus decoder gives directly.
 const OPUS_RATES: [u32; 5] = [8_000, 12_000, 16_000, 24_000, 48_000];
 
+/// A clip of a voice: where it is in the voice's sound, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub start_ms: u32,
+    pub end_ms: u32,
+}
+
 /// An Ogg page of audio: where it is, and the position (48 kHz samples, pre-skip included)
 /// of its first packet.
 #[derive(Clone, Copy, Debug)]
@@ -319,21 +326,29 @@ impl<R: Read + Seek> Pack<R> {
 
     /// The sentence of `ids`, at `rate`; `None` if the voice lacks one of the clips.
     pub fn sentence(&mut self, ids: &[String], rate: u32) -> io::Result<Option<Vec<i16>>> {
+        let Some(clips) = self.clips(ids) else {
+            return Ok(None);
+        };
         let mut out = Vec::new();
-        for id in ids {
-            let Some(&(start, end)) = self.index.clips.get(id) else {
-                return Ok(None);
-            };
-            if end <= start {
-                return Ok(None);
-            }
-            out.extend(self.clip(start, end, rate)?);
+        for clip in clips {
+            out.extend(self.decode(clip, rate)?);
         }
         Ok(Some(out))
     }
 
-    /// The sound from `start_ms` to `end_ms`, at `rate`.
-    fn clip(&mut self, start_ms: u32, end_ms: u32, rate: u32) -> io::Result<Vec<i16>> {
+    /// The clips of `ids`, in turn; `None` if the voice lacks one of them.
+    pub fn clips(&self, ids: &[String]) -> Option<Vec<Clip>> {
+        ids.iter()
+            .map(|id| {
+                let &(start_ms, end_ms) = self.index.clips.get(id)?;
+                (end_ms > start_ms).then_some(Clip { start_ms, end_ms })
+            })
+            .collect()
+    }
+
+    /// A clip's sound at `rate`, decoded from the Ogg page before it, with the pre-roll.
+    pub fn decode(&mut self, clip: Clip, rate: u32) -> io::Result<Vec<i16>> {
+        let Clip { start_ms, end_ms } = clip;
         // The decoder's own rate: the speaker's when Opus gives it, else 48 kHz, resampled.
         let decode_rate = if OPUS_RATES.contains(&rate) {
             rate

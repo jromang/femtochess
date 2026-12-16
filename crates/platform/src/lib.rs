@@ -443,7 +443,36 @@ pub trait Store: Send {
     fn remove(&mut self, key: &str) -> std::io::Result<()>;
 }
 
-/// A calendar date and time (UTC), from the board's RTC or the PC's clock.
+/// The first second of 2026: a wall clock before it was never set (a board's starts at 1970).
+pub const KNOWN_FROM: u64 = 1_767_225_600;
+
+/// Where the wall clock's time came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeSource {
+    /// The network's time: SNTP on a board; on the PC its own clock, which follows it.
+    Network,
+    /// Set by hand on the device.
+    Hand,
+}
+
+/// The wall clock, in UTC: the board's RTC and its system time, the PC's clock. The time shown
+/// and the games' dates read it (in the player's time zone); the game clocks, the engines and the
+/// vintage machines keep the monotonic clock.
+pub trait WallClock: Send {
+    /// The seconds since 1970-01-01 00:00 UTC; `None` while the time is not known (never set, or
+    /// lost while the board was off): never 1970.
+    fn now(&self) -> Option<u64>;
+
+    /// Where the time came from, as the board knows it; `None` while it is not known.
+    fn source(&self) -> Option<TimeSource>;
+
+    /// Sets the time by hand, `seconds` since 1970 (UTC): the RTC and the system's time on a
+    /// board; on the PC an offset over its clock, which is left as it is.
+    fn set(&mut self, seconds: u64) -> std::io::Result<()>;
+}
+
+/// A calendar date and time: UTC from the board's RTC or the PC's clock, or the local time of a
+/// zone (`femtochess_core::zones`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {
     pub year: i32,
@@ -524,6 +553,11 @@ impl DateTime {
         format!("{:04}.{:02}.{:02}", self.year, self.month, self.day)
     }
 
+    /// "18:30:05", as PGN's `UTCTime`.
+    pub fn pgn_time(&self) -> String {
+        format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second)
+    }
+
     /// "2026-12-12-183005", for file names.
     pub fn stamp(&self) -> String {
         format!(
@@ -568,6 +602,7 @@ mod tests {
         // 2000-02-29 12:34:56 (a leap day).
         let leap = DateTime::from_unix(951_827_696);
         assert_eq!(leap.stamp(), "2000-02-29-123456");
+        assert_eq!(leap.pgn_time(), "12:34:56");
         // 2026-12-12 00:00:00.
         assert_eq!(DateTime::from_unix(1_797_033_600).pgn_date(), "2026.12.12");
     }

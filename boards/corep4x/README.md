@@ -354,9 +354,12 @@ and keeps the weekday as one bit a day (Epson's RX8130CE manual; the Linux drive
 `rx8130_tools` cites converts both): its calendar would give February 31 days and December 30.
 The shim keeps to the chip: the register's value is the month, and the weekday is written as its
 bit. A date the factory firmware wrote therefore reads one month early; a clock FemtoChess set
-is right. `Board::set_clock` sets the clock and the system's time, and clears the lost-time flag:
-from the network's time (SNTP, below, "The C6 module and the network"), at its first
-synchronisation and every hour after.
+is right. The application's wall clock, `clock::BoardClock` (`femtochess_platform::WallClock`),
+sets the clock and the system's time, and clears the lost-time flag: from the network's time
+(SNTP, below, "The C6 module and the network"), at its first synchronisation and every hour after,
+and by hand (Settings › Date and time). The clock keeps UTC; the time zone is the application's
+(`[device] time_zone`, read in Rust: no `TZ` is set). Whether the time was set by hand is kept in
+the NVS (`clock.hand` in the `femtochess` namespace) until the network's time replaces it.
 
 ### The SD card
 
@@ -633,8 +636,8 @@ and `components/femtochess_net/shim.c`.
 - **The network's time**: lwIP's SNTP (`0.pool.ntp.org`, through `esp-idf-svc`), started at step
   18, asked again as soon as the station gets an address; each synchronisation (then every hour)
   sets the system's time, and the application's loop sets the clock chip from it
-  (`Board::set_clock`, which also clears its lost-time flag): `clock: set from the network's
-  time, …`. The games are dated from then on, and after a power cut by the clock chip.
+  (`clock::BoardClock::from_network`, which also clears its lost-time flag): `clock: set from the
+  network's time, …`. The games are dated from then on, and after a power cut by the clock chip.
 - **Improv Serial on the USB console** (`src/improv.rs`, `femtochess_wifi::improv`): right after
   flashing, the installer's page offers to set Wi-Fi up over the same cable. ESP-IDF's
   USB-Serial-JTAG driver is installed at the start for the console's input, and the console's

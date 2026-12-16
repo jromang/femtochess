@@ -13,8 +13,11 @@ use crate::game::{Game, GameEnd};
 pub struct Tags {
     pub event: String,
     pub site: String,
-    /// "YYYY.MM.DD".
+    /// "YYYY.MM.DD", the local date.
     pub date: String,
+    /// The same instant in UTC: "YYYY.MM.DD" and "HH:MM:SS" (`UTCDate`, `UTCTime`), when known.
+    pub utc_date: Option<String>,
+    pub utc_time: Option<String>,
     pub white: String,
     pub black: String,
     pub white_elo: Option<u32>,
@@ -53,6 +56,12 @@ pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
     tag("White", &tags.white);
     tag("Black", &tags.black);
     tag("Result", result);
+    if let Some(date) = &tags.utc_date {
+        tag("UTCDate", date);
+    }
+    if let Some(time) = &tags.utc_time {
+        tag("UTCTime", time);
+    }
     if let Some(elo) = tags.white_elo {
         tag("WhiteElo", &elo.to_string());
     }
@@ -140,6 +149,8 @@ mod tests {
             event: "Casual game".into(),
             site: "FemtoChess".into(),
             date: "2026.12.12".into(),
+            utc_date: Some("2026.12.11".into()),
+            utc_time: Some("23:30:05".into()),
             white: "Player".into(),
             black: "Maia 1500".into(),
             black_elo: Some(1500),
@@ -152,7 +163,8 @@ mod tests {
         assert_eq!(
             pgn,
             "[Event \"Casual game\"]\n[Site \"FemtoChess\"]\n[Date \"2026.12.12\"]\n[Round \"-\"]\n\
-             [White \"Player\"]\n[Black \"Maia 1500\"]\n[Result \"0-1\"]\n[BlackElo \"1500\"]\n\
+             [White \"Player\"]\n[Black \"Maia 1500\"]\n[Result \"0-1\"]\n\
+             [UTCDate \"2026.12.11\"]\n[UTCTime \"23:30:05\"]\n[BlackElo \"1500\"]\n\
              [TimeControl \"900+10\"]\n[ECO \"A00\"]\n[Opening \"Amar Opening\"]\n\n\
              1. f3 e5 2. g4 Qh4# 0-1\n"
         );
@@ -169,6 +181,7 @@ mod tests {
         play(&mut game, &["e8d7", "e2e4"]);
         let pgn = write(&game, &Tags::default(), None);
         assert!(pgn.contains("[Result \"*\"]"));
+        assert!(!pgn.contains("UTCDate") && !pgn.contains("UTCTime"));
         assert!(pgn.contains("[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 b - - 0 30\"]"));
         assert!(pgn.ends_with("30... Kd7 31. e4 *\n"));
 

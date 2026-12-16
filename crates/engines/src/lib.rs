@@ -1,7 +1,7 @@
 //! The engine interface and the engines behind it.
 //!
 //! An engine searches on the caller's thread and returns when done; [`worker::EngineWorker`]
-//! runs one on its own thread. Stopping goes through the [`StopFlag`] in [`Limits`], which the
+//! runs one on its own thread, and can build it there. Stopping goes through the [`StopFlag`] in [`Limits`], which the
 //! engine polls (a `stop(&mut self)` method could not be called during a search).
 
 use std::sync::Arc;

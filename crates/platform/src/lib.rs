@@ -128,6 +128,87 @@ pub struct Capabilities {
     /// Memory available to the engines, in bytes.
     pub engine_memory: usize,
     pub cores: u8,
+    /// Of the parts the board lacks, those it has the hardware for but which did not start (a
+    /// driver's set-up failed, a module did not answer): the screens then say that it failed,
+    /// rather than that the device has none. Empty when the board cannot tell.
+    pub failed: Vec<Part>,
+}
+
+/// A part of a board that [`Capabilities`] says present or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// [`Capabilities::eboard`].
+    Eboard,
+    /// [`Capabilities::card`].
+    Card,
+    /// [`Capabilities::ble`].
+    Ble,
+    /// [`Capabilities::wifi`].
+    Wifi,
+    /// [`Capabilities::audio_out`].
+    AudioOut,
+    /// [`Capabilities::microphone`].
+    Microphone,
+}
+
+impl Part {
+    /// Every part, in the order of [`Capabilities`]' fields.
+    pub const ALL: [Part; 6] = [
+        Part::Eboard,
+        Part::Card,
+        Part::Ble,
+        Part::Wifi,
+        Part::AudioOut,
+        Part::Microphone,
+    ];
+}
+
+/// Whether a board has a part, and if not, why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    Present,
+    /// The device has none.
+    Absent,
+    /// The device has the hardware, but it did not start.
+    Failed,
+}
+
+impl Capabilities {
+    /// Whether the board has `part`.
+    pub fn has(&self, part: Part) -> bool {
+        match part {
+            Part::Eboard => self.eboard,
+            Part::Card => self.card,
+            Part::Ble => self.ble,
+            Part::Wifi => self.wifi,
+            Part::AudioOut => self.audio_out,
+            Part::Microphone => self.microphone,
+        }
+    }
+
+    /// Gives the board `part`, or takes it away.
+    pub fn set(&mut self, part: Part, present: bool) {
+        let flag = match part {
+            Part::Eboard => &mut self.eboard,
+            Part::Card => &mut self.card,
+            Part::Ble => &mut self.ble,
+            Part::Wifi => &mut self.wifi,
+            Part::AudioOut => &mut self.audio_out,
+            Part::Microphone => &mut self.microphone,
+        };
+        *flag = present;
+    }
+
+    /// Whether the board has `part`, has none, or has one that did not start.
+    pub fn presence(&self, part: Part) -> Presence {
+        if self.has(part) {
+            Presence::Present
+        } else if self.failed.contains(&part) {
+            Presence::Failed
+        } else {
+            Presence::Absent
+        }
+    }
 }
 
 /// Starts the engines' threads: a board gives them their stack size and their core (the
@@ -435,6 +516,30 @@ impl DateTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_is_present_absent_or_failed() {
+        let mut capabilities = Capabilities {
+            screen: None,
+            eboard: true,
+            card: true,
+            ble: true,
+            wifi: true,
+            audio_out: true,
+            microphone: true,
+            engine_memory: 0,
+            cores: 1,
+            failed: vec![Part::Wifi],
+        };
+        for part in Part::ALL {
+            assert_eq!(capabilities.presence(part), Presence::Present, "{part:?}");
+            capabilities.set(part, false);
+            assert!(!capabilities.has(part));
+        }
+        assert_eq!(capabilities.presence(Part::Wifi), Presence::Failed);
+        assert_eq!(capabilities.presence(Part::AudioOut), Presence::Absent);
+        assert!(!capabilities.wifi && !capabilities.audio_out && !capabilities.eboard);
+    }
 
     #[test]
     fn unix_time_to_calendar() {

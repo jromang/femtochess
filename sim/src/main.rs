@@ -298,6 +298,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         microphone: false,
         engine_memory: usize::MAX,
         cores: std::thread::available_parallelism().map_or(1, |n| n.get().min(255) as u8),
+        failed: Vec::new(),
     };
     let config = Config {
         scripted,

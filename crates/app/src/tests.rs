@@ -76,6 +76,7 @@ fn capabilities(eboard: bool) -> Capabilities {
         microphone: false,
         engine_memory: 32 << 20,
         cores: 2,
+        failed: Vec::new(),
     }
 }
 

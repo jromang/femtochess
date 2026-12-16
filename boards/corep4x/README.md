@@ -7,6 +7,23 @@ PSRAM) with the Stamp-AddOn C6 (Wi-Fi and Bluetooth LE through ESP-Hosted). Rust
 This crate is its own Cargo workspace: it is built for the board, while the repository's main
 workspace is built for the PC. The logic crates of `crates/` are shared by path.
 
+## eFuses: never written
+
+**FemtoChess never writes an eFuse.** eFuses are one-time bits in the chip: a write cannot be
+undone. So FemtoChess uses no Secure Boot, no flash encryption, no NVS encryption and no HMAC
+key, and none of its code or components programs an eFuse. It only reads some for its log (for
+example `USB_PHY_SEL`, step 16).
+
+`build.rs` enforces this. The build fails if a source file under `src/` or `components/` calls
+one of ESP-IDF's eFuse-writing functions, or if `sdkconfig.defaults` turns on Secure Boot, flash
+encryption or NVS encryption.
+
+**M5Stack's factory firmware writes one by itself.** The CoreP4X ships with it, and when it
+starts, a dialog "USB PHY eFuse configuration" says that `USB_PHY_SEL = 1 will be programmed in 3
+seconds`. If nobody answers, it burns the eFuse when the countdown ends. **Press "No" at once.**
+The dialog may come back at each start of the factory firmware until FemtoChess is flashed. Never
+press "Yes".
+
 ## Building
 
 Needs the pinned nightly (`rust-toolchain.toml`, installed by rustup when first used, with
@@ -373,12 +390,12 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   host library reports no over-current to its users (its root port's over-current shows as a
   disconnection), so a board the port cannot power shows as one that drops and comes back, or
   never enumerates (CLAUDE.md §12, point 4: measure with a USB tester).
-- **The eFuse `USB_PHY_SEL`**: the factory firmware, at its first start, offers to burn it (a
-  dialog that does so by itself after 3 s, `ui_usb_phy_guard.cpp`); it swaps the full-speed PHYs
-  of USB-Serial-JTAG and of the full-speed controller between GPIO 24/25 and 26/27. FemtoChess
-  only reads it, for the log (step 16), and never writes an eFuse. The USB-A port, on the
-  high-speed controller's own PHY, does not depend on it; which socket the debug console is on
-  does.
+- **The eFuse `USB_PHY_SEL`**: the factory firmware offers to burn it at its start (a dialog
+  that does so by itself after 3 s, `ui_usb_phy_guard.cpp`: press "No", see "eFuses: never
+  written" above). It would swap the full-speed PHYs of USB-Serial-JTAG and of the full-speed
+  controller between GPIO 24/25 and 26/27. FemtoChess only reads it, for the log (step 16), and
+  never writes an eFuse. The USB-A port, on the high-speed controller's own PHY, does not depend
+  on it; which socket the debug console is on does.
 
 ### Bring-up checklist
 

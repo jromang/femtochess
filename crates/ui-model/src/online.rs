@@ -728,7 +728,10 @@ mod tests {
         };
         assert!(g.game_over);
         let commands: Vec<Command> = g.actions.iter().map(|a| a.command).collect();
-        assert_eq!(commands, [Command::OpenLichess, Command::OpenNewGame]);
+        assert_eq!(
+            commands,
+            [Command::Home, Command::OpenLichess, Command::OpenNewGame]
+        );
     }
 
     const CHALLENGE: &str = r#"{"id":"c1","challenger":{"id":"friend","name":"Friend","rating":1600},"destUser":{"id":"jromang","name":"jromang"},"variant":{"key":"standard"},"rated":false,"speed":"rapid","timeControl":{"type":"clock","limit":600,"increment":5},"color":"white"}"#;

@@ -348,7 +348,7 @@ fn games_are_dated_in_the_local_time() {
 }
 
 /// Out of a game, after the delay without a touch or a piece moved, the clock at rest: a touch
-/// only wakes it; a move played wakes it, and in a game it does not come.
+/// only wakes it, to Home; a move played wakes it, and in a game it does not come.
 #[test]
 fn the_clock_at_rest_comes_and_goes() {
     let card = empty_card("rest");
@@ -372,10 +372,12 @@ fn the_clock_at_rest_comes_and_goes() {
         .expect("sent");
     tick_until(&mut app, |app| app.ui().resting());
     assert_eq!(app.session().phase(), Phase::HumanToMove);
-    // A touch: awake, and nothing else done.
+    // A touch: awake, on Home, and nothing else done.
     app.command(Command::Wake);
     assert!(!app.ui().resting());
     assert_eq!(app.session().game().ply_count(), 0);
+    let shown = ui_model::view(app.session(), app.ui(), &app.opponent, app.now());
+    assert!(matches!(shown, ui_model::View::Home(_)));
     tick_until(&mut app, |app| app.ui().resting());
     // A move: awake, and a game in progress keeps it away.
     if let Some(pawn) = position.remove_piece_at(Square::E2) {
@@ -392,6 +394,55 @@ fn the_clock_at_rest_comes_and_goes() {
         assert!(!app.ui().resting(), "in a game");
         std::thread::sleep(Duration::from_millis(10));
     }
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Home at start (#176): over the game the board's first reading makes ready, the pieces already
+/// in the starting position; a move played shows the game. The board first read without the
+/// starting position: Home, until it is set up, which starts a game that shows.
+#[test]
+fn home_at_start_until_the_board_starts_a_game() {
+    let codes = |b: &Board| codes_from_board(b, Orientation::WhiteBottom);
+    let shown = |app: &App| ui_model::view(app.session(), app.ui(), &app.opponent, app.now());
+    let card = empty_card("home");
+    let (events, board) = mpsc::channel();
+    let mut app = app(&card, SharedStore::default(), Some(board));
+    assert!(matches!(shown(&app), ui_model::View::Home(_)));
+    events
+        .send(BoardEvent::Pieces(codes(&Board::new())))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    assert!(
+        matches!(shown(&app), ui_model::View::Home(_)),
+        "a game ready"
+    );
+    let mut position = Board::new();
+    if let Some(pawn) = position.remove_piece_at(Square::E2) {
+        position.set_piece_at(Square::E4, pawn);
+    }
+    events
+        .send(BoardEvent::Pieces(codes(&position)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().game().ply_count() == 1);
+    assert!(!matches!(shown(&app), ui_model::View::Home(_)), "a game");
+
+    let (events, board) = mpsc::channel();
+    let mut app = self::app(&card, SharedStore::default(), Some(board));
+    events
+        .send(BoardEvent::Pieces(codes(&Board::empty())))
+        .expect("sent");
+    tick_until(&mut app, |app| {
+        app.session().board_seen(Orientation::WhiteBottom).is_some()
+    });
+    assert!(matches!(shown(&app), ui_model::View::Home(_)));
+    events
+        .send(BoardEvent::Pieces(codes(&Board::new())))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    assert!(
+        matches!(shown(&app), ui_model::View::Game(_)),
+        "the game started"
+    );
     let _ = std::fs::remove_dir_all(card);
 }
 

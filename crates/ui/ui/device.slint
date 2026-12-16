@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
+import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -59,6 +59,60 @@ component TitleBar inherits Rectangle {
     }
 }
 
+/// A tile of Home (mockup "Home with the time"): its icon, its name and a line under it; greyed,
+/// the line says why, and a touch does nothing.
+component HomeTileButton inherits Rectangle {
+    in property <HomeTileData> tile;
+    in property <image> icon;
+    callback clicked();
+    // Two tiles of a row share it equally, whatever their texts.
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    border-radius: 14px;
+    background: touch.pressed ? Theme.surface-pressed : #171C20;
+    touch := TouchArea {
+        enabled: root.tile.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        HorizontalLayout {
+            alignment: start;
+            Image {
+                width: 36px;
+                height: 36px;
+                source: root.icon;
+                colorize: root.tile.enabled ? Theme.text : Theme.dim;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        Text {
+            height: 38px;
+            text: root.tile.label;
+            font-size: 32px;
+            font-weight: 600;
+            color: root.tile.enabled ? Theme.text : Theme.dim;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            height: 30px;
+            text: root.tile.detail;
+            font-size: 24px;
+            color: root.tile.enabled ? Theme.muted : Theme.dim;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
 export component DeviceWindow inherits Window {
     title: @tr("FemtoChess");
     width: 480px;
@@ -66,10 +120,10 @@ export component DeviceWindow inherits Window {
     background: Theme.ground;
     default-font-family: Theme.sans;
 
-    // 0 waiting for the start position, 1 game, 2 engine move to play, 3 board to fix,
-    // 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the vintage picker's
-    // tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted game, 22 the clock
-    // at rest, 23 the time zones, 24 the time set by hand.
+    // 0 the set-up screen (waiting for the start position), 1 game, 2 engine move to play,
+    // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
+    // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
+    // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home.
     in property <int> screen;
     in property <string> link-status;
 
@@ -250,8 +304,16 @@ export component DeviceWindow inherits Window {
     in property <string> it-detail;
     in property <string> it-hint;
     in property <[string]> it-actions;
-    // The set-up screen's top bar (mockup "Home with the time").
+    // Home (mockup "Home with the time"): its top bar, the Play card (its title, the next game's
+    // opponent and clock, the set-up screen's way or why there is none, a setting chosen on the
+    // board in place of the last two), the tiles Analyse, Online, Puzzles, Settings.
     in property <StatusData> home-bar;
+    in property <string> hm-play;
+    in property <string> hm-opponent;
+    in property <string> hm-set-up;
+    in property <bool> hm-can-set-up;
+    in property <string> hm-notice;
+    in property <[HomeTileData]> hm-tiles;
     // The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown").
     in property <StatusData> rs-bar;
     in property <string> rs-time;
@@ -342,24 +404,150 @@ export component DeviceWindow inherits Window {
     callback time-down();
     callback time-up();
     callback save-time();
+    // Home's "or set up the pieces", its tiles, and Back to it from the set-up screen.
+    callback set-up-pieces();
+    callback home-tile(int);
+    callback go-home();
 
-    // Waiting for the start position, the device's home: its top bar, the time and the icons.
-    if root.screen == 0: VerticalLayout {
+    // Home (mockup "Home with the time"): the top bar; the Play card, which opens New game, its
+    // lower part the set-up screen; the four tiles.
+    if root.screen == 25: VerticalLayout {
         StatusBar {
             status: root.home-bar;
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding-top: 8px;
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+            Rectangle {
+                height: 136px;
+                border-radius: 14px;
+                border-width: 2px;
+                border-color: Theme.blue;
+                background: play-touch.pressed ? Theme.surface-pressed : #1A2228;
+                play-touch := TouchArea {
+                    clicked => {
+                        root.open-new-game();
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            height: 52px;
+                            text: root.hm-play;
+                            font-size: 48px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        if root.hm-notice == "": Text {
+                            height: 30px;
+                            text: root.hm-opponent;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.hm-notice == "": Text {
+                            height: 30px;
+                            text: root.hm-set-up;
+                            font-size: 24px;
+                            color: root.hm-can-set-up ? Theme.blue : Theme.dim;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        // A setting chosen on the board, on two lines at most.
+                        if root.hm-notice != "": Text {
+                            height: 60px;
+                            text: root.hm-notice;
+                            font-size: 24px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 48px;
+                            height: 48px;
+                            source: @image-url("icons/play.svg");
+                            colorize: Theme.blue;
+                        }
+                    }
+                }
+                // "or set up the pieces", the card's lower part: the set-up screen.
+                if root.hm-can-set-up && root.hm-notice == "": TouchArea {
+                    y: 90px;
+                    height: parent.height - 90px;
+                    clicked => {
+                        root.set-up-pieces();
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                HomeTileButton {
+                    tile: root.hm-tiles[0];
+                    icon: @image-url("icons/analyse.svg");
+                    clicked => {
+                        root.home-tile(0);
+                    }
+                }
+                HomeTileButton {
+                    tile: root.hm-tiles[1];
+                    icon: @image-url("icons/online.svg");
+                    clicked => {
+                        root.home-tile(1);
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                HomeTileButton {
+                    tile: root.hm-tiles[2];
+                    icon: @image-url("icons/puzzles.svg");
+                    clicked => {
+                        root.home-tile(2);
+                    }
+                }
+                HomeTileButton {
+                    tile: root.hm-tiles[3];
+                    icon: @image-url("icons/settings.svg");
+                    clicked => {
+                        root.home-tile(3);
+                    }
+                }
+            }
+        }
+    }
+
+    // The set-up screen, from Home: waiting for the start position, its title bar's Back to Home.
+    if root.screen == 0: VerticalLayout {
+        TitleBar {
+            title: root.setup-title;
+            back => {
+                root.go-home();
+            }
         }
         VerticalLayout {
             vertical-stretch: 1;
             padding: 32px;
             spacing: 16px;
             alignment: center;
-            Text {
-                text: root.setup-title;
-                font-size: 32px;
-                font-weight: 600;
-                color: Theme.text;
-                horizontal-alignment: center;
-            }
             Text {
                 text: root.setup-hint;
                 font-size: 24px;

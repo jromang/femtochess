@@ -2629,7 +2629,7 @@ mod tests {
         );
         let pc = Computer {
             id: "b1d9e".into(),
-            name: "Jeff's PC".into(),
+            name: "Study PC".into(),
             engine: "Gaia 4.5.1".into(),
             host: "192.168.1.20".into(),
             port: 8648,
@@ -2649,7 +2649,7 @@ mod tests {
             rows(&ui, &s)[0],
             (
                 "Code 123 456".to_string(),
-                "Accept it on Jeff's PC · tap to cancel".to_string()
+                "Accept it on Study PC · tap to cancel".to_string()
             )
         );
         assert!(!ui.offers(Opponent::Strong));
@@ -2657,7 +2657,7 @@ mod tests {
         assert!(applied.preferences_changed);
         assert_eq!(
             ui.preferences().computer,
-            Some(("b1d9e".to_string(), "Jeff's PC".to_string()))
+            Some(("b1d9e".to_string(), "Study PC".to_string()))
         );
         assert_eq!(rows(&ui, &s)[1].1, "In use · Gaia 4.5.1");
         assert!(ui.offers(Opponent::Strong), "Gaia's place, on the computer");

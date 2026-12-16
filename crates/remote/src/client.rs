@@ -133,7 +133,7 @@ pub fn pair(
 pub struct RemoteEngine {
     conn: Box<dyn Connection>,
     reader: LineReader,
-    /// The engine's name ("Gaia") and the computer's ("Jeff's PC").
+    /// The engine's name ("Gaia") and the computer's ("Study PC").
     name: String,
     computer: String,
     lines: usize,

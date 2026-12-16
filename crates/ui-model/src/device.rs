@@ -101,7 +101,7 @@ mod tests {
     /// The preferences of a player who chose a computer of the network, in Gaia's place.
     fn with_computer() -> Preferences {
         Preferences {
-            computer: Some(("b1d9e".into(), "Jeff's PC".into())),
+            computer: Some(("b1d9e".into(), "Study PC".into())),
             opponent: Opponent::Strong,
             ..Preferences::default()
         }
@@ -138,7 +138,7 @@ mod tests {
             assert_eq!(row(&ui, &s, "Lichess"), (why.to_string(), false));
             assert_eq!(
                 row(&ui, &s, "Computer engine"),
-                (format!("Jeff's PC · {why}"), false)
+                (format!("Study PC · {why}"), false)
             );
             assert!(row(&ui, &s, "Sound and voice").1);
             for command in [
@@ -168,7 +168,7 @@ mod tests {
         assert!(row(&ui, &s, "Wi-Fi").1 && row(&ui, &s, "Lichess").1);
         assert_eq!(
             row(&ui, &s, "Computer engine"),
-            ("Jeff's PC".to_string(), true)
+            ("Study PC".to_string(), true)
         );
         let applied = ui.apply(&mut s, Command::OpenComputers, T);
         assert!(!applied.computers.is_empty());

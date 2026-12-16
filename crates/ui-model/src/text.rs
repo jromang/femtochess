@@ -1493,7 +1493,7 @@ pub fn part_failed(part: femtochess_platform::Part) -> &'static str {
     }
 }
 
-/// A choice kept that the device cannot use now: "Jeff's PC · No Wi-Fi on this device".
+/// A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
 pub fn kept_unused(choice: &str, why: &str) -> String {
     format!("{choice} · {why}")
 }
@@ -1919,7 +1919,7 @@ pub fn pairing_code(code: &str) -> String {
     format!("Code {}", femtochess_remote::spaced(code))
 }
 
-/// Under the code: "Accept it on Jeff's PC · tap to cancel".
+/// Under the code: "Accept it on Study PC · tap to cancel".
 pub fn accept_on(computer: &str) -> String {
     format!("Accept it on {computer} · tap to cancel")
 }

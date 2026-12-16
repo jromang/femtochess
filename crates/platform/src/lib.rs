@@ -374,7 +374,7 @@ impl Connection for std::net::TcpStream {
 /// A service a computer announces on the local network (mDNS).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// Its instance's name, as its owner gave it ("Jeff's PC").
+    /// Its instance's name, as its owner gave it ("Study PC").
     pub name: String,
     /// Its address.
     pub host: String,

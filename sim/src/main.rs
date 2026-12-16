@@ -266,6 +266,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             touch: true,
         }),
         eboard: true,
+        card: true,
         ble: phone.is_some(),
         wifi: true,
         audio_out: true,

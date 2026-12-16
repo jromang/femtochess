@@ -65,7 +65,8 @@ The whole application, `crates/app`, the very code the simulator runs, with ever
 in (Maia-3, Gaia, the vintage machines' registry, the provisional engine), the books, the endgame
 tables, the voices, the preferences, the games saved on the card and the game in progress kept in
 the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip
-and the I/O expander (M5Stack's drivers), the rails, the SD card. **None of it has run on a board
+and the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory
+firmware's tools). **None of it has run on a board
 yet** (the board has not arrived): it compiles, and follows M5Stack's factory firmware step by
 step. What the firmware has no driver for yet is declared absent in its `Capabilities`
 (`src/main.rs`) and the application does without:
@@ -77,7 +78,7 @@ step. What the firmware has no driver for yet is declared absent in its `Capabil
 | Wi-Fi (C6 through ESP-Hosted) | #50 | no Lichess, no Wi-Fi set-up, no computer of the network |
 | Bluetooth LE | #51 | no Pegasus emulation |
 | LCD and touch | #46 | the screen is drawn into memory (`Lcd::flush` is where the LCD's driver goes); no touch |
-| The clock (RX8130CE) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
+| The clock, until it is set (none yet: the network's time #50, the phone's page) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
 | The SD card, when none is in the slot or it fails to mount | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved (`Capabilities::card`) |
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
@@ -117,12 +118,12 @@ than the NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 12.28 MB, 73.8 % of the 15.9 MB partition (`espflash save-image
+The application image weighs 12.30 MB, 73.9 % of the 15.9 MB partition (`espflash save-image
 --chip esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
-take some 48 KB of code, M5Stack's drivers and our interface 19 KB, the rest is their strings
-and the bring-up). From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB
+take some 48 KB of code, M5Stack's chip drivers and our interface 19 KB, the bus tools, the
+clock's driver and `i2c_bus` about 13 KB, the rest is their strings and the bring-up). From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB
 of pre-rendered glyphs, six fonts, 378 characters each as signed distance fields of 72 px; the
 code generated from the `.slint` files; Slint itself), the vintage machines 2.1 MB
 (`femtochess-retro` 1.55 MB, the 68k cores 0.55 MB), Gaia 1.25 MB (built at `opt-level = 3`, only
@@ -143,59 +144,84 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   as published, in `components/m5stack_chips/` with their `LICENSE`:
   github.com/m5stack/M5PM1 at `315d2899` (1.0.7) and github.com/m5stack/M5IOE1 at `8401119b`
   (1.0.9). Our `CMakeLists.txt` builds their sources without `espressif/i2c_bus`, which theirs
-  require for a mode the firmware does not use: they get ESP-IDF's I2C master bus. Their
-  transactions wait for ever (`xfer_timeout_ms` -1); `i2c_timeouts.h`, included before their
-  sources, defines in place of their I2C functions the same ones with a 100 ms timeout (their
-  headers define them only `#ifndef` their names). `shim.cpp` is our thin C interface to their
-  classes (one instance each, one function per method used), `src/chips.rs` its Rust side, every
-  call under a lock.
+  require for a mode not used here: they get ESP-IDF's I2C master bus. Their transactions wait
+  for ever (`xfer_timeout_ms` -1); `i2c_timeouts.h`, included before their sources, defines in
+  place of their I2C functions the same ones with a 100 ms timeout (their headers define them
+  only `#ifndef` their names). `shim.cpp` is our thin C interface to their classes (one instance
+  each, one function per method used), `src/chips.rs` its Rust side, every call under a lock.
+- **The bus tools and the clock's driver**: `i2c_bus_tools` and `rx8130_tools`, from the factory
+  firmware's `components/otool_esp_component` (`otool_i2c_bus`, `otool_ic_rx8130`), as published,
+  in `components/m5stack_tools/` with their `LICENSE`; they need `espressif/i2c_bus` (Apache-2.0,
+  from Espressif's registry at 1.5.2, the version the factory firmware locks). `shim.cpp` is our
+  thin C interface to them, `src/i2c.rs` and `src/clock.rs` its Rust side.
 - **The bring-up** (`src/board.rs`): the order, the pins and the delays of
   github.com/m5stack/M5CoreP4X-UserDemo's `components/m5_corep4_component`
   (`m5_corep4_component.cpp`'s `init()`, `p4_pm1_irq_init()` and setters, `m5_corep4_pinmap.h`)
   and `main/main.cpp`.
-- Not used, because they are in a component of the factory firmware that is not among the
-  sources fetched (`otool_esp_component`): its I2C bus set-up (`i2c_tools`, replaced by ESP-IDF's
-  `i2c_new_master_bus`), its SD card mounting (`sd_tools`, replaced by ESP-IDF's
-  `esp_vfs_fat_sdspi_mount`) and **its RX8130CE driver (`rx8130_tools`): the clock has no driver
-  yet** (#160).
+- **The SD card** (`src/sdcard.rs`): the settings and the order of the factory firmware's
+  `sd_tools` (`otool_sd`) in SPI mode, written with ESP-IDF's calls (the class is not built in).
+
+esp-idf-sys builds the C components again only when its build script runs again, which a change
+of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
+before `cargo build`.
 
 ### The I2C bus
 
-`src/i2c.rs`: ESP-IDF's I2C master bus on port 0 (SDA 11, SCL 9, internal pull-ups on, glitch
-filter 7), created once and never deleted. Its handle (`Bus::handle`, `Board::i2c`) is what the C
-drivers take: M5Stack's now, `esp_lcd_touch_cst3xx` and `esp_codec_dev` later. Each adds its own
-devices to it, each at its own clock (the M5PM1 at 100 kHz, the M5IOE1 at the clock it answered
-at); the driver takes the bus's lock for every transaction, so they may run from different
-tasks. Our transactions and M5Stack's give up after 100 ms. The bring-up scans the bus twice
-(before the rails and after), which lists what answers.
+`src/i2c.rs`: the factory firmware's `i2c_bus_tools` on port 0 (SDA 11, SCL 9, 400 kHz, internal
+pull-ups on), over `espressif/i2c_bus`, which creates ESP-IDF's I2C master bus (glitch filter 7);
+each scan registers the chips that answer at 400 kHz (the clock is used through its device). The
+master bus's handle (`Bus::handle`, `Board::i2c`) is what the C drivers take: M5Stack's power
+management and expander drivers now, `esp_lcd_touch_cst3xx` and `esp_codec_dev` later. Each adds
+its own devices to it, each at its own clock (the M5PM1 at 100 kHz, the M5IOE1 at the clock it
+answered at); ESP-IDF's driver takes the bus's lock for every transaction, so they may run from
+different tasks. M5Stack's chip drivers' transactions give up after 100 ms; `i2c_bus`'s after its
+`CONFIG_I2C_MS_TO_WAIT` (200) divided by the tick period, which it passes as milliseconds: 20 ms
+at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 
 ### The bring-up, compared with the factory firmware's
 
 | Step | The factory firmware | FemtoChess |
 |---|---|---|
-| 1 | I2C bus at 400 kHz, scanned | the same bus (a clock per device in ESP-IDF v6's driver), scanned |
+| 1 | `i2c_tools`: the bus at 400 kHz, internal pull-ups, scanned, the chips found registered | the same |
 | 2 | `pyb.begin(bus, 0xFF, 400 kHz, polling)`: the expander found among 0x4F, 0x6F, 0x70–0x76, 0x50 | the same call, without interrupt handling (it polls for the card detect's interrupt: card hot-plug is not handled yet) |
 | 3 | touch and LCD resets: open-drain outputs, released; L3B rail on, 50 ms; card detect pulled up (and its interrupt) | the same, no interrupt |
 | 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | the same |
-| 5 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
-| 6 | L3B on; USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset is ESP-Hosted's |
-| 7 | — | the supply logged: source, battery, 5 V input and port voltages, the charge status pin |
-| 8 | LCD power, LCD reset (100 ms low, 120 ms), touch reset (100 ms low), then the LCD's and touch panel's set-up and the backlight at 100 % | the power and the resets; the backlight stays off until the LCD's driver (#46), `Board::set_backlight` ready |
-| 9 | the bus scanned again | the same |
-| 10 | the card detect read; the card mounted in SPI mode at `/sdcard` when present | the same; mounted even when the expander could not be read |
-| 11 | the RX8130CE started, its backup battery set, its interrupt flags cleared, its time repaired if needed | nothing yet (#160) |
+| 5 | the bus scanned again | the same |
+| 6 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
+| 7 | L3B on; USB-A 5 V off, 200 ms, on; audio power on; amplifier off; LCD power on; Grove power on; USB-C 5 V off, 200 ms, on; charging at 180 mA | the same, in the same order; the C6 module's reset is ESP-Hosted's |
+| 8 | — | the supply logged: source, battery, 5 V input and port voltages, the charge status pin |
+| 9 | LCD power, LCD reset (100 ms low, 120 ms), touch reset (100 ms low), then the LCD's and touch panel's set-up and the backlight at 100 % | the power and the resets; the backlight stays off until the LCD's driver (#46), `Board::set_backlight` ready |
+| 10 | — | the bus scanned once more, everything powered |
+| 11 | the card detect read; `sd_tools` mounts the card in SPI mode at `/sdcard` when present | the same settings (below); mounted even when the expander could not be read |
+| 12 | `rtc.init(bus, &device, NC)` on the bus tools' device at 0x32, `initBat()`, `clearIrqFlags()`, its time repaired if needed (`repair_rtc_time_if_needed()`, not among the sources) | the same start; the registers and the time read first, the system's time set from them when they hold a date from 2026 on with neither the lost-time flag (VLF) nor the stop bit; then `initBat()`; the interrupt flags cleared but VLF, kept until the clock is set |
 
 The amplifier stays off until the sound's driver (#49): the factory firmware turns it on 500 ms
 after its DAC is set up (`Board::set_amplifier`). Ethernet, the IMU and the sleep paths are not
 used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep if
 the board is still powered a second later (as it may be on USB power).
 
+### The clock
+
+`src/clock.rs`: the factory firmware's `rx8130_tools`, the time in UTC. `initBat()` turns the
+backup supply's switch and its charging on (control register 1, bits 4 and 5), as the factory
+firmware does at every boot. **One correction**, in our shim: `rx8130_tools` writes `tm_mon`
+(0–11) to the month register as it is, and the weekday in BCD, where the chip counts months 1–12
+and keeps the weekday as one bit a day (Epson's RX8130CE manual; the Linux driver that
+`rx8130_tools` cites converts both): its calendar would give February 31 days and December 30.
+The shim keeps to the chip: the register's value is the month, and the weekday is written as its
+bit. A date the factory firmware wrote therefore reads one month early; a clock FemtoChess set
+is right. `Board::set_clock` (for the network's time, #50, or the phone's page) sets the clock and
+the system's time, and clears the lost-time flag.
+
 ### The SD card
 
-`src/sdcard.rs`: SPI2 (CS 50, MOSI 7, MISO 8, SCK 10, 20 MHz), `esp_vfs_fat_sdspi_mount` at
-`/sdcard`, never formatted, 32 files open at most (the books, the opening tree, a voice, the
-endgame tables, which `shakmaty-syzygy` keeps open once probed, a ROM set, a game being written).
-FatFS has long file names (`CONFIG_FATFS_LFN_HEAP`) and takes UTF-8 names
+`src/sdcard.rs`, as the factory firmware's `sd_tools` in SPI mode: SPI3 (its default host; CS 50,
+MOSI 7, MISO 8, SCK 10), transfers of 2048 bytes at most, `SDSPI_HOST_DEFAULT()` limited to
+20 MHz, no internal pull-ups; the SPI bus, then `esp_vfs_fat_sdspi_mount` at `/sdcard`, the bus
+freed if it fails; never formatted (its 64 KB allocation unit only serves a format). One
+difference: 32 files open at most where `sd_tools` allows 5 (the books, the opening tree, a voice,
+the endgame tables, which `shakmaty-syzygy` keeps open once probed, a ROM set, a game being
+written). FatFS has long file names (`CONFIG_FATFS_LFN_HEAP`) and takes UTF-8 names
 (`CONFIG_FATFS_API_ENCODING_UTF_8`, as Rust's paths are). **Positioned reads work**: ESP-IDF
 v6.1's FatFS VFS implements `pread` (`vfs_fat_pread`: a seek, a read and a seek back under the
 file system's lock), which std's `FileExt::read_at`, used by the endgame tables (#87), calls.
@@ -204,34 +230,41 @@ Not handled yet: a card inserted or removed while the board runs.
 ### Bring-up checklist
 
 Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
-logs `bring-up n/11 …`, `FAILED` or `skipped`; M5Stack's drivers log their own lines in between
-(`M5PM1`, `M5IOE1` tags: addresses tried, versions, each pin set and read back).
+logs `bring-up n/12 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
+between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
+each pin set and read back).
 
-1. **I2C bus**: `answering 0x18 0x32 0x40 0x58 0x6A 0x6E 0x6F` or so (some only once the rails
-   are up, in step 9). `FAILED` or `nothing`: the bus itself; check SDA 11 and SCL 9, the
-   pull-ups, a chip holding a line low; a timeout here means a stuck bus.
+1. **I2C bus**: the addresses found, `0x32 0x6E 0x6F` and more (the others once their rails are
+   up, step 10). `FAILED` or `nothing`: the bus itself; check SDA 11 and SCL 9, the pull-ups, a
+   chip holding a line low.
 2. **I/O expander M5IOE1**: its UID and firmware letter (`'A'` at 0x6F–0x76). `FAILED` with
    "rule violation"/I2C errors: its address and revision (the driver's log lists the addresses it
-   tried); without it, steps 3, 6 and 8 are skipped and the card is mounted blind.
+   tried); without it, steps 3, 7 and 9 are skipped and the card is mounted blind.
 3. **Expander's first settings**: a failure names the pin; the driver reads each setting back.
-4. **Power management M5PM1**: id, model, hardware, firmware. `FAILED`: it answers at 0x6E only
-   after a wake-up; the driver retries after 800 ms and at 400 kHz.
-5. **M5PM1 settings** and what woke it ("power button", "5 V input plugged", or "first
+4. **Power management M5PM1**: id, model, hardware, firmware; watchdog and LED off. `FAILED`: it
+   answers at 0x6E only after a wake-up; the driver retries after 800 ms and at 400 kHz.
+5. **I2C bus scanned again**.
+6. **M5PM1 interrupts** and what woke it ("power button", "5 V input plugged", or "first
    power-on").
-6. **Rails**: then the USB-A port has 5 V (the e-board's port, #47), the LCD, audio and Grove
+7. **Rails**: then the USB-A port has 5 V (the e-board's port, #47), the LCD, audio and Grove
    rails are on, the amplifier off. A failure names the rail.
-7. **Supply**: on USB, "from the 5 V input" and about 5000 mV; the battery's voltage if one is
+8. **Supply**: on USB, "from the 5 V input" and about 5000 mV; the battery's voltage if one is
    connected. The charge status pin's meaning is to be found (the factory firmware never reads
    it).
-8. **LCD and touch panel**: the reset pulses done; the screen stays dark (no backlight, #46).
-9. **I2C bus, rails up**: more chips than in step 1 (the codec, the ADC, the touch panel, the
-   IMU on the rails just powered).
-10. **SD card**: "none in the slot", or its name, size, clock and free space. `FAILED` with a
+9. **LCD and touch panel**: the reset pulses done; the screen stays dark (no backlight, #46).
+10. **I2C bus, rails up**: `0x18` (ES8311), `0x40` (ES7210), `0x58` (touch), `0x6A` (IMU) should be
+    there now.
+11. **SD card**: "none in the slot", or its name, size, clock and free space. `FAILED` with a
     card in: `ESP_ERR_TIMEOUT` or `0x107` (no answer: its power, the L3B rail of step 3, or its
     pins), `ESP_FAIL` (no FAT file system: the card is never formatted, format it on a PC as
     FAT32). Then the application's log says what it found on the card (preferences, openings,
     books, voices, ROMs, endgame tables, the engine built).
-11. **Clock**: no driver yet.
+12. **Clock RX8130CE**: the date in its registers and what was done with it: "the system's time
+    set from it" (the games are then dated), "it LOST its time (VLF set)", "STOPPED", or "never
+    set (before 2026)"; then its flags, control register and backup control register before and
+    after `initBat()` (bits 4 and 5 set after). `FAILED` with `ESP_ERR_NOT_FOUND`: no chip at
+    0x32 in the scans of steps 1 and 5. A month off by one: a date the factory firmware wrote
+    (see the clock, above).
 
 Then switch off from the screen (#46, once there is a touch panel) or press the power button
 twice: the board should switch off.
@@ -239,12 +272,15 @@ twice: the board should switch off.
 ## Credits
 
 The bring-up (`src/board.rs`: its order, the expander's and the power management chip's pins, the
-delays) follows M5Stack's factory firmware for the CoreP4X, github.com/m5stack/M5CoreP4X-UserDemo
-(`components/m5_corep4_component`, `main/main.cpp`), and `components/m5stack_chips/` holds
-M5Stack's M5PM1 and M5IOE1 drivers as published, each with its `LICENSE`. All under the MIT
+delays) and the SD card's settings (`src/sdcard.rs`) follow M5Stack's factory firmware for the
+CoreP4X, github.com/m5stack/M5CoreP4X-UserDemo (`components/m5_corep4_component`,
+`components/otool_esp_component/otool_sd`, `main/main.cpp`). `components/m5stack_chips/` holds
+M5Stack's M5PM1 and M5IOE1 drivers, and `components/m5stack_tools/` the same firmware's
+`i2c_bus_tools` and `rx8130_tools`, as published, each with its `LICENSE`. All under the MIT
 licence:
 
-> Copyright (c) 2025–2026 M5Stack Technology CO LTD
+> Copyright (c) 2025–2026 M5Stack Technology CO LTD; 2025 exia (`i2c_bus_tools` and the
+> factory firmware's tools); 2025 ESP-IDF Community (`rx8130_tools`)
 >
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software
 > and associated documentation files (the "Software"), to deal in the Software without
@@ -260,3 +296,6 @@ licence:
 > NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`espressif/i2c_bus` (Espressif's esp-iot-solution, Apache-2.0) comes from Espressif's component
+registry at build time; it is not in this repository.

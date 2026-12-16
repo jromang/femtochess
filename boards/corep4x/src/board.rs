@@ -8,14 +8,14 @@
 //! Left to other drivers: the audio codec (the amplifier is kept off, as the factory firmware
 //! does until its DAC is set up, #49), the LCD's and touch panel's own set-up and the backlight
 //! (#46; their power and reset lines are done here), the C6 module's reset (ESP-Hosted's, #50),
-//! the clock (#160: M5Stack's RX8130CE driver is not among the sources used yet), Ethernet, the
-//! IMU, the power button's interrupt task.
+//! Ethernet, the IMU, the power button's interrupt task.
 
 use std::time::Duration;
 
 use log::{info, warn};
 
 use crate::chips::{ChipError, Expander, Pmic, ioe1, pm1};
+use crate::clock::{Clock, Reading};
 use crate::i2c::Bus;
 use crate::sdcard::{self, Card};
 
@@ -61,7 +61,7 @@ const BACKLIGHT_PWM: u8 = 0;
 const BACKLIGHT_HZ: u16 = 50_000;
 
 /// The steps of the bring-up, for the log.
-const STEPS: u8 = 11;
+const STEPS: u8 = 12;
 
 /// What the bring-up found.
 #[derive(Debug, Default)]
@@ -69,6 +69,7 @@ pub struct Board {
     pmic: Option<Pmic>,
     expander: Option<Expander>,
     card: Option<Card>,
+    clock: Option<Clock>,
 }
 
 /// A setting of a sequence: its name, and what does it.
@@ -128,7 +129,8 @@ fn pulse(expander: &Expander, pin: u8, low: Duration, after: Duration) -> Result
 pub fn bring_up() -> Board {
     let mut board = Board::default();
 
-    // 1. The I2C bus (`init()`: the bus, then a scan of it).
+    // 1. The I2C bus (`init()`: the bus tools at 400 kHz, then a scan, each chip found
+    // registered).
     let bus = match Bus::get() {
         Ok(bus) => {
             match bus.scan() {
@@ -202,20 +204,36 @@ pub fn bring_up() -> Board {
         skipped(3, "expander's first settings", "no expander");
     }
 
-    // 4. The power management chip (`pm1.begin(bus, 0x6E, 100 kHz)`).
+    // 4. The power management chip (`init()`: `pm1.begin(bus, 0x6E, 100 kHz)`, its watchdog
+    // off, its LED off).
     board.pmic = bus.and_then(|bus| match Pmic::begin(bus) {
         Ok(pmic) => {
-            match pmic.identity() {
-                Ok([id, model, hardware, software]) => step(
+            let identity = match pmic.identity() {
+                Ok([id, model, hardware, software]) => format!(
+                    "id 0x{id:02X}, model 0x{model:02X}, hardware 0x{hardware:02X}, firmware {}",
+                    letter(software)
+                ),
+                Err(e) => format!("identity unknown ({e})"),
+            };
+            let mut failures = Vec::new();
+            if let Err(e) = pmic.set_watchdog(0) {
+                failures.push(("watchdog off", e));
+            }
+            if let Err(e) = pmic.set_power_config(pm1::LED_CTRL, 0) {
+                failures.push(("LED off", e));
+            }
+            if failures.is_empty() {
+                step(
                     4,
                     "power management M5PM1",
-                    format!(
-                        "id 0x{id:02X}, model 0x{model:02X}, hardware 0x{hardware:02X}, \
-                         firmware {}",
-                        letter(software)
-                    ),
-                ),
-                Err(e) => step(4, "power management M5PM1", format!("begun, identity: {e}")),
+                    format!("{identity}; watchdog and LED off"),
+                );
+            } else {
+                failed(
+                    4,
+                    "power management M5PM1",
+                    format!("{identity}; {}", report(&failures)),
+                );
             }
             Some(pmic)
         }
@@ -225,15 +243,23 @@ pub fn bring_up() -> Board {
         }
     });
 
-    // 5. Its settings (`init()`, `p4_pm1_irq_init()`): watchdog off, LED off, a single click of
-    // the power button no longer restarting the board, the interrupts of its GPIOs masked but the
+    // 5. The bus scanned again (`init()`, after the power management chip).
+    if let Some(bus) = bus {
+        match bus.scan() {
+            Ok(found) => step(5, "I2C bus scanned again", addresses(&found)),
+            Err(e) => failed(5, "I2C bus scanned again", e),
+        }
+    } else {
+        skipped(5, "I2C bus scanned again", "no bus");
+    }
+
+    // 6. The power management chip's interrupts (`p4_pm1_irq_init()`): a single click of the
+    // power button no longer restarting the board, the interrupts of its GPIOs masked but the
     // IMU's and those of the system all masked, their flags cleared, GPIO 2 its interrupt output
     // (pulled up, push-pull), GPIO 0 an input; then what woke it.
     if let Some(pmic) = &board.pmic {
         let mut failures = Vec::new();
-        let settings: [Step; 5] = [
-            ("watchdog off", &|| pmic.set_watchdog(0)),
-            ("LED off", &|| pmic.set_power_config(pm1::LED_CTRL, 0)),
+        let settings: [Step; 3] = [
             ("single click", &|| pmic.set_single_reset_disabled(true)),
             ("interrupts", &|| {
                 pmic.mask_gpio_interrupts(true)?;
@@ -267,22 +293,22 @@ pub fn bring_up() -> Board {
         };
         if failures.is_empty() {
             step(
-                5,
-                "M5PM1 settings",
-                format!("watchdog and LED off, interrupts set; woken by: {woken}"),
+                6,
+                "M5PM1 interrupts",
+                format!("single click off, interrupts set; woken by: {woken}"),
             );
         } else {
             failed(
-                5,
-                "M5PM1 settings",
+                6,
+                "M5PM1 interrupts",
                 format!("{}; woken by: {woken}", report(&failures)),
             );
         }
     } else {
-        skipped(5, "M5PM1 settings", "no power management chip");
+        skipped(6, "M5PM1 interrupts", "no power management chip");
     }
 
-    // 6. The rails (`app_main()`): L3B on; USB-A 5 V off, 200 ms, on; the audio chips' power on;
+    // 7. The rails (`app_main()`): L3B on; USB-A 5 V off, 200 ms, on; the audio chips' power on;
     // the amplifier off; the LCD's power on; the Grove port's on; USB-C 5 V off, 200 ms, on; the
     // charger on at 180 mA.
     if let Some(expander) = &board.expander {
@@ -322,19 +348,19 @@ pub fn bring_up() -> Board {
         }
         if failures.is_empty() {
             step(
-                6,
+                7,
                 "rails",
                 "L3B, USB-A 5 V, audio, LCD, Grove, USB-C 5 V on; amplifier off; charging at \
                  180 mA",
             );
         } else {
-            failed(6, "rails", report(&failures));
+            failed(7, "rails", report(&failures));
         }
     } else {
-        skipped(6, "rails", "no expander");
+        skipped(7, "rails", "no expander");
     }
 
-    // 7. The supply, as the power management chip measures it.
+    // 8. The supply, as the power management chip measures it (not in the factory firmware's boot).
     if let Some(pmic) = &board.pmic {
         let source = match pmic.power_source() {
             Ok(0) => "the 5 V input (USB-C)".to_string(),
@@ -354,12 +380,12 @@ pub fn bring_up() -> Board {
             Some(Err(e)) => format!("charge status pin unknown ({e})"),
             None => "charge status pin unknown (no expander)".to_string(),
         };
-        step(7, "supply", format!("from {source}; {voltages}; {charge}"));
+        step(8, "supply", format!("from {source}; {voltages}; {charge}"));
     } else {
-        skipped(7, "supply", "no power management chip");
+        skipped(8, "supply", "no power management chip");
     }
 
-    // 8. The LCD's and touch panel's power and resets (`app_main()` before their set-up): the
+    // 9. The LCD's and touch panel's power and resets (`app_main()` before their set-up): the
     // LCD's power on; its reset low 100 ms, then 120 ms for it to start; the touch panel's reset
     // low 100 ms. The backlight stays off until the LCD's driver (#46).
     if let Some(expander) = &board.expander {
@@ -382,36 +408,35 @@ pub fn bring_up() -> Board {
             });
         match done {
             Ok(()) => step(
-                8,
+                9,
                 "LCD and touch panel",
                 "powered, reset pulses done; backlight off until the LCD's driver (#46)",
             ),
-            Err(e) => failed(8, "LCD and touch panel", e),
+            Err(e) => failed(9, "LCD and touch panel", e),
         }
     } else {
-        skipped(8, "LCD and touch panel", "no expander");
+        skipped(9, "LCD and touch panel", "no expander");
     }
 
-    // 9. The bus again, the rails up (`init()` scans it again after the power chip).
+    // 10. The bus scanned once more, everything powered (not in the factory firmware's boot):
+    // the codec, the ADC, the touch panel and the IMU should answer now.
     if let Some(bus) = bus {
         match bus.scan() {
-            Ok(found) => step(
-                9,
-                "I2C bus, rails up",
-                format!("answering {}", addresses(&found)),
-            ),
-            Err(e) => failed(9, "I2C bus, rails up", e),
+            Ok(found) => step(10, "I2C bus, rails up", addresses(&found)),
+            Err(e) => failed(10, "I2C bus, rails up", e),
         }
+    } else {
+        skipped(10, "I2C bus, rails up", "no bus");
     }
 
-    // 10. The SD card (`app_main()`): its detect switch read, then mounted in SPI mode. Without
+    // 11. The SD card (`app_main()`): its detect switch read, then mounted in SPI mode. Without
     // the expander, mounted all the same.
     let detected = board
         .expander
         .as_ref()
         .map(|expander| expander.read(pin::SD_DETECT).map(|high| !high));
     match detected {
-        Some(Ok(false)) => step(10, "SD card", "none in the slot (detect switch open)"),
+        Some(Ok(false)) => step(11, "SD card", "none in the slot (detect switch open)"),
         _ => {
             let detect = match detected {
                 Some(Ok(_)) => "detected",
@@ -420,7 +445,7 @@ pub fn bring_up() -> Board {
             match sdcard::mount() {
                 Ok(card) => {
                     step(
-                        10,
+                        11,
                         "SD card",
                         format!(
                             "{detect}, \"{}\" {:.1} GB at {} kHz, mounted at {}: {:.1} GB free \
@@ -435,17 +460,26 @@ pub fn bring_up() -> Board {
                     );
                     board.card = Some(card);
                 }
-                Err(e) => failed(10, &format!("SD card ({detect})"), e),
+                Err(e) => failed(11, &format!("SD card ({detect})"), e),
             }
         }
     }
 
-    // 11. The clock (#160).
-    step(
-        11,
-        "clock RX8130CE",
-        "no driver yet (#160): the date is unknown, saved games are numbered",
-    );
+    // 12. The clock (`app_main()`): started on the bus tools' device, read before anything is
+    // written, the system's time set from it when it holds one; then its backup supply (switch
+    // and charging on) and its interrupt flags cleared, as the factory firmware does, but for the
+    // lost-time flag, kept until the clock is set.
+    if bus.is_some() {
+        match Clock::start() {
+            Ok((clock, reading)) => {
+                step(12, "clock RX8130CE", describe(&reading));
+                board.clock = Some(clock);
+            }
+            Err(e) => failed(12, "clock RX8130CE", e),
+        }
+    } else {
+        skipped(12, "clock RX8130CE", "no bus");
+    }
     board
 }
 
@@ -488,13 +522,23 @@ impl Board {
         set_output(expander, pin::AMPLIFIER, on)
     }
 
-    /// The I2C bus's handle, for the C drivers to come (touch #46, codec #49, clock #160).
-    #[allow(
-        dead_code,
-        reason = "for the touch panel (#46), the codec (#49), the clock (#160)"
-    )]
+    /// The I2C bus's handle, for the C drivers to come (touch #46, codec #49).
+    #[allow(dead_code, reason = "for the touch panel (#46) and the codec (#49)")]
     pub fn i2c(&self) -> Option<&'static Bus> {
         Bus::get().ok()
+    }
+
+    /// Sets the clock and the system's time to `seconds` since 1970 (UTC): for the network's
+    /// time (#50) and the phone's page.
+    #[allow(
+        dead_code,
+        reason = "for the network's time (#50) and the phone's page"
+    )]
+    pub fn set_clock(&self, seconds: u64) -> Result<(), Box<dyn std::error::Error>> {
+        self.clock
+            .as_ref()
+            .ok_or("the clock did not start")?
+            .set(seconds)
     }
 }
 
@@ -503,6 +547,30 @@ const NO_EXPANDER: ChipError = ChipError {
     chip: "M5IOE1",
     code: -8,
 };
+
+/// What the clock said, for the log.
+fn describe(reading: &Reading) -> String {
+    let time = match reading.time {
+        Some(t) => format!(
+            "{}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
+            t.year, t.month, t.day, t.hour, t.minute, t.second
+        ),
+        None => "no date in its registers".into(),
+    };
+    let state = if reading.applied {
+        "the system's time set from it".to_string()
+    } else if reading.lost() {
+        "it LOST its time (VLF set): the date is unknown until it is set".to_string()
+    } else if reading.stopped() {
+        "it is STOPPED: the date is unknown until it is set".to_string()
+    } else {
+        "never set (before 2026): the date is unknown until it is set".to_string()
+    };
+    format!(
+        "{time}; {state}; flags 0x{:02X}, control 0x{:02X}, backup control 0x{:02X} → 0x{:02X}",
+        reading.flags, reading.control0, reading.control1, reading.control1_after
+    )
+}
 
 fn addresses(found: &[u8]) -> String {
     if found.is_empty() {

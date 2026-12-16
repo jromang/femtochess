@@ -1,13 +1,16 @@
-//! The microSD card in SPI mode (SDMMC's host is ESP-Hosted's, for the C6 module): CS GPIO 50,
-//! MOSI GPIO 7, MISO GPIO 8, SCK GPIO 10 on SPI2, as M5Stack's factory firmware mounts it (its
-//! `sd_tools`, in a component that is not among the sources used, is replaced by ESP-IDF's own
-//! `esp_vfs_fat_sdspi_mount`, which it wraps). The card's power is the L3B rail and its detect
-//! switch is on the I/O expander (`board.rs`).
+//! The microSD card in SPI mode (SDMMC's host is ESP-Hosted's, for the C6 module), mounted as
+//! M5Stack's factory firmware's `sd_tools` mounts it in SPI mode (`init_spi_mode()`, with the
+//! settings its `app_main()` gives it): CS GPIO 50, MOSI GPIO 7, MISO GPIO 8, SCK GPIO 10 on SPI3
+//! (its default host) with transfers of 2048 bytes at most; `SDSPI_HOST_DEFAULT()` at 20 MHz (its
+//! 40 MHz default, which it limits to 20 MHz in SPI mode); no internal pull-ups in SPI mode; the
+//! SPI bus, then `esp_vfs_fat_sdspi_mount`, the bus freed if the mount fails. The card's power is
+//! the L3B rail and its detect switch is on the I/O expander (`board.rs`).
 //!
-//! FAT at `/sdcard`, never formatted, with long file names and UTF-8 names (`sdkconfig.defaults`)
-//! and up to [`MAX_FILES`] files open at once: the books, the opening tree, a voice, the endgame
-//! tables (`shakmaty-syzygy` keeps each table it probed open), a ROM set, a game being written.
-//! FatFS's VFS implements `pread` (`vfs_fat_pread` in ESP-IDF v6.1: a seek, a read and a seek
+//! FAT at `/sdcard`, never formatted (`sd_tools`' allocation unit, 64 KB, would only serve a
+//! format), with long file names and UTF-8 names (`sdkconfig.defaults`) and up to [`MAX_FILES`]
+//! files open at once, where `sd_tools` allows 5: the books, the opening tree, a voice, the
+//! endgame tables (`shakmaty-syzygy` keeps each table it probed open), a ROM set, a game being
+//! written. FatFS's VFS implements `pread` (`vfs_fat_pread` in ESP-IDF v6.1: a seek, a read and a seek
 //! back under the file system's lock), so std's `FileExt::read_at`, which the endgame tables use,
 //! works.
 
@@ -22,7 +25,7 @@ use esp_idf_svc::sys::{
     sdspi_host_check_buffer_alignment, sdspi_host_do_transaction, sdspi_host_get_real_freq,
     sdspi_host_init, sdspi_host_io_int_enable, sdspi_host_io_int_wait, sdspi_host_remove_device,
     sdspi_host_set_card_clk, spi_bus_config_t, spi_bus_free, spi_bus_initialize,
-    spi_common_dma_t_SPI_DMA_CH_AUTO, spi_host_device_t_SPI2_HOST,
+    spi_common_dma_t_SPI_DMA_CH_AUTO, spi_host_device_t_SPI3_HOST,
 };
 
 /// Where the card is mounted.
@@ -34,8 +37,10 @@ const MISO: gpio_num_t = 8;
 const SCK: gpio_num_t = 10;
 /// The most files open at once.
 pub const MAX_FILES: i32 = 32;
-/// The largest SPI transfer (ESP-IDF's SD SPI example's).
-const MAX_TRANSFER: i32 = 4000;
+/// The largest SPI transfer (`sd_tools`' `spi_max_transfer_sz`).
+const MAX_TRANSFER: i32 = 2048;
+/// `sd_tools`' allocation unit (used only to format, which is never done).
+const ALLOCATION_UNIT: usize = 64 * 1024;
 /// `SDMMC_HOST_FLAG_SPI` and `SDMMC_HOST_FLAG_DEINIT_ARG` (`sd_protocol_types.h`).
 const HOST_FLAG_SPI: u32 = 1 << 3;
 const HOST_FLAG_DEINIT_ARG: u32 = 1 << 5;
@@ -55,9 +60,9 @@ pub struct Card {
 }
 
 /// Mounts the card at [`MOUNT`]: the SPI bus, the SD SPI host (`SDSPI_HOST_DEFAULT()` and
-/// `SDSPI_DEVICE_CONFIG_DEFAULT()` with the board's pins: 20 MHz), the FAT file system.
+/// `SDSPI_DEVICE_CONFIG_DEFAULT()` with the board's pins and host: 20 MHz), the FAT file system.
 pub fn mount() -> Result<Card, EspError> {
-    let host = spi_host_device_t_SPI2_HOST;
+    let host = spi_host_device_t_SPI3_HOST;
     let mut bus = spi_bus_config_t {
         max_transfer_sz: MAX_TRANSFER,
         ..Default::default()
@@ -102,7 +107,7 @@ pub fn mount() -> Result<Card, EspError> {
     let fat = esp_vfs_fat_mount_config_t {
         format_if_mount_failed: false,
         max_files: MAX_FILES,
-        allocation_unit_size: 0,
+        allocation_unit_size: ALLOCATION_UNIT,
         disk_status_check_enable: false,
         use_one_fat: false,
     };

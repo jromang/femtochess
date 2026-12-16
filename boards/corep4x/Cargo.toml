@@ -65,4 +65,5 @@ extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
   { component_dirs = ["components/m5stack_chips"] },
+  { component_dirs = ["components/m5stack_tools"] },
 ]

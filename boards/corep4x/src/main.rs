@@ -2,28 +2,31 @@
 //! and the board's first drivers.
 //!
 //! At boot: the free heap; the board's bring-up (`board.rs`: the I2C bus, the power management
-//! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it),
-//! each step logged; the network's blocked matrix product timed (#52); the screen's drawing
-//! checked (`display.rs`); then the application, on its own thread ([`tasks`]): the card read,
-//! the engine of the preferences built, the game in progress from the NVS. Its loop then feeds
-//! the session, draws the screen when it changed and logs the memory and the stacks every
-//! [`REPORT_EVERY`].
+//! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it,
+//! the LCD and the touch panel), each step logged; the network's blocked matrix product timed
+//! (#52); the screen's drawing checked and its first frame shown, then the backlight
+//! (`display.rs`); then the application, on its own thread ([`tasks`]): the card read, the
+//! engine of the preferences built, the game in progress from the NVS. Its loop then gives the
+//! touches to the window, feeds the session, draws the screen when it changed and logs the memory
+//! and the stacks every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no e-board link (#47: the board is lost from the start), no sound (#49), no
-//! Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus), no LCD
-//! nor touch (#46: the screen is drawn into memory); without the card (none in the slot, or it
-//! failed to mount), the provisional engine plays with the default preferences and nothing is
-//! saved.
+//! Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus). Without
+//! the LCD (its set-up failed) the screen is drawn into memory, and without the touch panel no
+//! touch reaches it; without the card (none in the slot, or it failed to mount), the provisional
+//! engine plays with the default preferences and nothing is saved.
 
 mod board;
 mod chips;
 mod clock;
 mod display;
 mod i2c;
+mod lcd;
 mod nvs;
 mod sdcard;
 mod tasks;
+mod touch;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -73,16 +76,15 @@ fn main() {
     }
 }
 
-/// What the board offers today: a screen (drawn into memory until the LCD's driver, #46), the
-/// card when it is mounted, two cores, the PSRAM left; no driver yet for the rest.
-fn capabilities(board: &board::Board) -> Capabilities {
+/// What the board offers today: the screen and its touch panel when they started, the card when
+/// it is mounted, two cores, the PSRAM left; no driver yet for the rest.
+fn capabilities(board: &board::Board, screen: bool, touch: bool) -> Capabilities {
     Capabilities {
-        screen: Some(Screen {
+        screen: screen.then_some(Screen {
             width: femtochess_ui::WIDTH as u16,
             height: femtochess_ui::HEIGHT as u16,
             pixel_pitch_um: 99,
-            // The CST3530's driver: #46.
-            touch: false,
+            touch,
         }),
         // USB host and the e-board's CDC-ACM: #47.
         eboard: false,
@@ -101,7 +103,7 @@ fn capabilities(board: &board::Board) -> Capabilities {
 
 /// The application and its loop, on the application's thread.
 fn run() -> Result<(), Error> {
-    let board = board::bring_up();
+    let mut board = board::bring_up();
     tasks::report("bring-up");
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
@@ -109,9 +111,12 @@ fn run() -> Result<(), Error> {
     time_matrix_product();
     let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;
+    let lcd = board.take_lcd();
+    let mut touch = board.take_touch();
+    let lcd_started = lcd.is_some();
     let (mut display, window) =
-        display::Display::start().map_err(|e| format!("the screen: {e}"))?;
-    let capabilities = capabilities(&board);
+        display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
+    let capabilities = capabilities(&board, lcd_started, touch.is_some());
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
@@ -144,8 +149,12 @@ fn run() -> Result<(), Error> {
     loop {
         let tick = Instant::now();
         slint::platform::update_timers_and_animations();
-        // #46: the touch panel's touches go to the window here
-        // (`screen.window().window().dispatch_event(…)`), outside any borrow of the application.
+        // The touches, outside any borrow of the application (their callbacks borrow it).
+        if let Some(touch) = touch.as_mut() {
+            for event in touch.events() {
+                screen.window().window().dispatch_event(event);
+            }
+        }
         app.borrow_mut().tick();
         let due = app.borrow().power_due();
         if let Some(power) = due {

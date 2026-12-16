@@ -182,8 +182,9 @@ pub enum Command {
     Home,
     /// Home's "or set up the pieces": the set-up screen.
     SetUpPieces,
-    /// Home's Analyse: Gaia watches the board's position (the analysis mode, as the board's white
-    /// queen on c5 or the settings' Mode row choose it).
+    /// Home's Analyse: Gaia watches the board's position, for once: the mode goes back to the
+    /// preferences' on Home (the board's white queen on c5 and the settings' Mode row choose the
+    /// analysis mode for good).
     Analyse,
 }
 
@@ -365,6 +366,9 @@ pub struct Ui {
     set_up: bool,
     /// The board has been read once: its first reading leaves Home where it is.
     board_read: bool,
+    /// Gaia analyses for Home's Analyse: the preferences keep their mode, which the session
+    /// takes again on Home.
+    analysing_once: bool,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -451,6 +455,7 @@ impl Ui {
             home: Some(HomeAt::default()),
             set_up: false,
             board_read: false,
+            analysing_once: false,
         }
     }
 
@@ -647,6 +652,8 @@ impl Ui {
         }
         self.prefs.mode = mode;
         self.show_analysis = false;
+        // Chosen for good: no longer Home's analysis for once.
+        self.analysing_once = false;
         (text::mode_chosen(mode), session.set_mode(mode, now))
     }
 
@@ -1173,6 +1180,11 @@ impl Ui {
             (Command::CloseSetup, _) => {
                 self.setup = None;
                 applied.effects = session.resume(now);
+                // Back on Home from the setup Analyse opened: the mode as it was.
+                if self.at_home(session) {
+                    let effects = self.end_analysing_once(session, now);
+                    applied.effects.extend(effects);
+                }
             }
             (Command::SetupTurn(turn), _) => {
                 if let Some(setup) = self.setup.as_mut() {
@@ -1407,6 +1419,7 @@ impl Ui {
             // The host wakes the screen ([`Ui::activity`]): nothing else.
             (Command::Wake, _) => {}
             (Command::Home, _) => {
+                applied.effects = self.end_analysing_once(session, now);
                 if !self.game_in_progress(session) {
                     self.enter_home(session);
                 }
@@ -1414,9 +1427,7 @@ impl Ui {
             (Command::SetUpPieces, _) => self.set_up = self.at_home(session),
             (Command::Analyse, _) => {
                 if self.offers(Opponent::Strong) {
-                    let before = self.prefs.mode;
                     applied.effects = self.analyse(session, now);
-                    applied.preferences_changed = self.prefs.mode != before;
                 }
             }
             (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
@@ -1571,6 +1582,7 @@ impl Ui {
                         self.show_analysis = false;
                         applied.effects = session.set_mode(self.prefs.mode, now);
                     }
+                    self.analysing_once = false;
                     applied.effects.extend(session.new_game(human, now));
                     self.home = None;
                     self.set_up = false;

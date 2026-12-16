@@ -261,13 +261,15 @@ impl Ui {
     }
 
     /// The clock at rest may show: not in a game in progress ([`Ui::game_in_progress`]), nor
-    /// over Gaia's analysis of moves played (out of Home), nor while a phone app uses the board,
-    /// Lichess's screens or the network's set-up are open.
+    /// over Gaia's analysis of moves played (out of Home) or Home's analysis for once (it goes
+    /// back to Home's mode only through Home), nor while a phone app uses the board, Lichess's
+    /// screens or the network's set-up are open.
     fn may_rest(&self, session: &Session) -> bool {
-        let analysing = session.watching()
-            && session.mode() == Mode::Analysis
-            && session.game().ply_count() > 0
-            && !self.at_home(session);
+        let analysing = self.analysing_once
+            || (session.watching()
+                && session.mode() == Mode::Analysis
+                && session.game().ply_count() > 0
+                && !self.at_home(session));
         !self.game_in_progress(session)
             && !analysing
             && self.phone.is_none()

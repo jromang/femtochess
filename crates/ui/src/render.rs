@@ -185,6 +185,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 .map(|r| RowData {
                     label: r.label.as_str().into(),
                     value: r.value.as_str().into(),
+                    enabled: r.enabled,
                 })
                 .collect();
             d.set_st_rows(ModelRc::from(Rc::new(VecModel::from(rows))));

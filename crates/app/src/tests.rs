@@ -12,7 +12,10 @@ use femtochess_core::session::{Effect, Phase, Session, Settings};
 use femtochess_core::shakmaty::{Board, Color, Square};
 use femtochess_engines::Engine;
 use femtochess_engines::worker::EngineWorker;
-use femtochess_platform::{Capabilities, Secrets, Store, Threads};
+use femtochess_platform::{
+    Capabilities, Connection, Found, HttpRequest, HttpResponse, Secrets, Store, Threads,
+    WifiFailure, WifiNetwork,
+};
 
 use super::engines::{engine_limits, machine_rom, rom_programs};
 use super::*;
@@ -252,6 +255,193 @@ fn no_power_change_is_due_at_first() {
     let app = app(&card, SharedStore::default(), None);
     assert_eq!(app.power_due(), None);
     assert!(app.timings().start >= app.timings().engine);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Secrets shared by the applications of a test (a board switched off and on).
+#[derive(Clone, Debug, Default)]
+struct SharedSecrets(Arc<Mutex<HashMap<String, String>>>);
+
+impl Secrets for SharedSecrets {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().ok()?.get(key).cloned()
+    }
+
+    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
+        if let Ok(mut values) = self.0.lock() {
+            values.insert(key.to_string(), value.to_string());
+        }
+        Ok(())
+    }
+
+    fn remove(&mut self, key: &str) -> std::io::Result<()> {
+        if let Ok(mut values) = self.0.lock() {
+            values.remove(key);
+        }
+        Ok(())
+    }
+}
+
+/// A radio that finds no network, nor anything on it.
+#[derive(Debug)]
+struct Silent;
+
+impl Wifi for Silent {
+    fn scan(&mut self) -> std::io::Result<Vec<WifiNetwork>> {
+        Ok(Vec::new())
+    }
+
+    fn connect(&mut self, _: &str, _: &str) -> Result<std::net::IpAddr, WifiFailure> {
+        Err(WifiFailure::NotFound)
+    }
+
+    fn disconnect(&mut self) {}
+
+    fn is_connected(&mut self) -> bool {
+        false
+    }
+
+    fn start_access_point(&mut self, _: &str, _: &str) -> std::io::Result<std::net::IpAddr> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    fn stop_access_point(&mut self) {}
+}
+
+impl Http for Silent {
+    fn send(&self, _: &HttpRequest<'_>) -> std::io::Result<HttpResponse> {
+        Err(std::io::ErrorKind::NotConnected.into())
+    }
+}
+
+impl LocalNetwork for Silent {
+    fn connect(&self, _: &str, _: u16, _: Duration) -> std::io::Result<Box<dyn Connection>> {
+        Err(std::io::ErrorKind::NotConnected.into())
+    }
+
+    fn browse(&self, _: &str, _: Duration) -> Vec<Found> {
+        Vec::new()
+    }
+}
+
+/// The network's parts, on a radio that finds nothing.
+fn silent_network() -> Network {
+    Network {
+        wifi: Box::new(Silent),
+        wifi_port: 0,
+        http: Arc::new(Silent),
+        local: Arc::new(Silent),
+    }
+}
+
+/// The application on `card`, without an e-board, with `secrets` and the network's parts: Wi-Fi
+/// as `capabilities` say.
+fn app_on_network(card: &Path, secrets: &SharedSecrets, capabilities: Capabilities) -> App {
+    let secrets = secrets.clone();
+    let parts = Parts {
+        capabilities,
+        card: card.to_path_buf(),
+        store: Box::new(SharedStore::default()),
+        secrets: Box::new(move || Box::new(secrets.clone()) as Box<dyn Secrets>),
+        threads: Arc::new(StdThreads),
+        board: None,
+        board_requests: None,
+        speaker: None,
+        phone: None,
+        network: Some(silent_network()),
+    };
+    let config = Config {
+        seed: 1,
+        ..Config::default()
+    };
+    App::new(config, parts).expect("the application")
+}
+
+/// The preferences on the card.
+fn card_preferences(card: &Path) -> Preferences {
+    let text = std::fs::read_to_string(card.join(preferences::PATH)).expect("the preferences");
+    Preferences::from_toml(&text).0
+}
+
+/// The computer of the network chosen, its pairing's token in the secrets, and the strong
+/// opponent; a device without Wi-Fi keeps them through a save of another preference (Maia plays,
+/// no computer is used), and uses them again once Wi-Fi is up, or on a device that has it.
+#[test]
+fn a_start_without_the_network_keeps_the_computer_chosen() {
+    let card = empty_card("computer");
+    let computer = ("b1d9e".to_string(), "Jeff's PC".to_string());
+    let chosen = Preferences {
+        computer: Some(computer.clone()),
+        opponent: Opponent::Strong,
+        ..Preferences::default()
+    };
+    std::fs::create_dir_all(card.join("config")).expect("a folder");
+    std::fs::write(card.join(preferences::PATH), chosen.to_toml()).expect("written");
+    let mut secrets = SharedSecrets::default();
+    secrets
+        .set(&femtochess_remote::service::token_key("b1d9e"), "token")
+        .expect("kept");
+    let used = |app: &App| app.engines.computer.as_ref().map(|c| c.0.clone());
+
+    let mut app = app_on_network(&card, &secrets, capabilities(false));
+    assert!(!app.capabilities().wifi);
+    assert_eq!(used(&app), None, "no network: not used");
+    assert_eq!(
+        app.kind.0,
+        Opponent::HumanLike,
+        "Maia plays in Gaia's place"
+    );
+    assert_eq!(app.ui().preferences().computer, Some(computer.clone()));
+    assert_eq!(app.ui().preferences().opponent, Opponent::Strong);
+    // Another preference changed: the file keeps the computer and the strong opponent.
+    app.command(Command::ToggleHumanTime);
+    let saved = card_preferences(&card);
+    assert!(!saved.human_time);
+    assert_eq!(saved.computer, Some(computer.clone()));
+    assert_eq!(saved.opponent, Opponent::Strong);
+    // A new game against Maia a level up, the strong opponent not offered on New game: the
+    // strong one stays chosen.
+    app.command(Command::OpenNewGame);
+    app.command(Command::Stronger);
+    app.command(Command::Start);
+    let saved = card_preferences(&card);
+    assert_eq!(saved.elo, Preferences::default().elo + 100);
+    assert_eq!(saved.opponent, Opponent::Strong);
+    assert_eq!(app.kind.0, Opponent::HumanLike);
+
+    // Wi-Fi up late: its services start, and the computer is used again, in Gaia's place.
+    let mut with_wifi = capabilities(false);
+    with_wifi.wifi = true;
+    app.set_capabilities(with_wifi.clone());
+    assert!(app.capabilities().wifi && app.ui().capabilities().wifi);
+    assert!(app.lichess.is_some() && app.wifi().is_some());
+    assert_eq!(used(&app), Some(computer.0.clone()));
+    assert_eq!(app.kind.0, Opponent::Strong);
+    // Lost again: kept, unused.
+    app.set_capabilities(capabilities(false));
+    assert_eq!(used(&app), None);
+    assert_eq!(app.ui().preferences().computer, Some(computer.clone()));
+    drop(app);
+
+    // The same card in a device with Wi-Fi: used from the start.
+    let app = app_on_network(&card, &secrets, with_wifi);
+    assert_eq!(used(&app), Some(computer.0.clone()));
+    assert_eq!(app.kind.0, Opponent::Strong);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// What the host does not give, the device lacks: the screens are told so.
+#[test]
+fn the_parts_not_given_are_lacking() {
+    let card = empty_card("not-given");
+    let mut all = capabilities(true);
+    all.wifi = true;
+    all.ble = true;
+    all.audio_out = true;
+    let app = app_with(&card, SharedStore::default(), None, all);
+    let lacks = app.ui().capabilities();
+    assert!(!lacks.wifi && !lacks.ble && !lacks.audio_out && !lacks.eboard);
+    assert!(lacks.card);
     let _ = std::fs::remove_dir_all(card);
 }
 

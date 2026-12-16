@@ -8,6 +8,11 @@
 //!   [`finish`], on the application's thread: advertising started, step 19 logged.
 //! - [`Uart`]: the platform's [`BleUart`], the Pegasus emulation for phone apps (the Nordic UART
 //!   service, the name and the UUIDs of `femtochess_eboard_proto::pegasus`).
+//! - [`Boards`]: the e-boards over Bluetooth LE as a central (#138): a Chessnut board found by its
+//!   name, connected, its notifications subscribed to, read by the e-board's reader as a
+//!   [`BoardLink`] of kind Chessnut ([`BleLink`]) with the same protocol as over USB.
+//!
+//! Both roles run at once: a phone app on the Pegasus emulation, playing on a Chessnut board.
 //!
 //! `esp32-nimble` (crates.io, 0.14) is not used: it does not fit a host-only stack. Its
 //! `BLEDevice::init()` calls the controller's own functions (`esp_bt_controller_mem_release()`,
@@ -18,19 +23,20 @@
 //! the game in progress and the secrets live. esp-idf-svc's own NimBLE wrapper is left out of
 //! builds for the ESP32-P4 for the same reason (its `ble` module needs the chip's modem).
 
-use std::ffi::{CString, c_int};
+use std::ffi::{CString, c_char, c_int};
 use std::fmt;
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::sys::{
-    ESP_ERR_INVALID_STATE, ESP_OK, EspError, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM,
-    heap_caps_get_free_size,
+    ESP_ERR_INVALID_RESPONSE, ESP_ERR_INVALID_STATE, ESP_ERR_NOT_FOUND, ESP_ERR_TIMEOUT, ESP_OK,
+    EspError, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, esp_err_t, heap_caps_get_free_size,
 };
-use femtochess_eboard_proto::pegasus;
-use femtochess_platform::{BleEvent, BleUart};
-use log::{debug, warn};
+use femtochess_eboard_proto::{chessnut, pegasus};
+use femtochess_platform::{BleEvent, BleUart, BoardKind, BoardLink, LinkError};
+use log::{debug, info, warn};
 
 use crate::board;
+use crate::usb::hex;
 
 /// The bring-up's step.
 pub const STEP: u8 = 19;
@@ -42,6 +48,18 @@ const SYNC_WAIT: Duration = Duration::from_secs(5);
 
 /// The largest message of the shim's (`FC_BLE_MESSAGE`: ATT's largest value).
 const MESSAGE: usize = 512;
+
+/// How long a board is looked for each time, and how often while no board is connected.
+pub const SCAN: Duration = Duration::from_secs(3);
+pub const LOOK_EVERY: Duration = Duration::from_secs(10);
+/// How long a board found may take to connect, its characteristics to be found and subscribed
+/// to (NimBLE gives up connecting after 8 s).
+const CONNECT_WAIT: Duration = Duration::from_secs(15);
+/// How long a write to the board may wait for its response (PicoChess's `BOARD_WRITE_TIMEOUT`).
+const WRITE_WAIT: Duration = Duration::from_secs(2);
+/// How many notifications of the board are logged in full; then a summary now and then.
+const LOGGED_CHUNKS: u32 = 64;
+const SUMMARY_EVERY: Duration = Duration::from_secs(10);
 
 /// The phone's events, as `shim.c` numbers them (each message's first byte).
 mod uart {
@@ -92,6 +110,38 @@ mod ffi {
             mtu: *mut u16,
             rc: *mut c_int,
         ) -> esp_err_t;
+        pub fn fc_ble_board_find(
+            name_part: *const c_char,
+            scan_ms: u32,
+            name: *mut c_char,
+            name_len: usize,
+            address: *mut u8,
+            rssi: *mut i8,
+            rc: *mut c_int,
+        ) -> esp_err_t;
+        pub fn fc_ble_board_connect(
+            data: *const c_char,
+            write: *const c_char,
+            replies: *const c_char,
+            timeout_ms: u32,
+            step: *mut c_int,
+            status: *mut c_int,
+            mtu: *mut u16,
+        ) -> esp_err_t;
+        pub fn fc_ble_board_write(
+            data: *const u8,
+            len: usize,
+            timeout_ms: u32,
+            status: *mut c_int,
+        ) -> esp_err_t;
+        pub fn fc_ble_board_read(
+            buf: *mut u8,
+            cap: usize,
+            timeout_ms: u32,
+            len: *mut usize,
+            reason: *mut c_int,
+        ) -> esp_err_t;
+        pub fn fc_ble_board_close();
     }
 }
 
@@ -117,9 +167,10 @@ impl fmt::Debug for Up {
     }
 }
 
-/// Bluetooth LE ready for the application: the Pegasus emulation.
+/// Bluetooth LE ready for the application: the Pegasus emulation and the boards.
 pub struct Ready {
     pub uart: Uart,
+    pub boards: Boards,
 }
 
 fn free(caps: u32) -> isize {
@@ -233,14 +284,21 @@ pub fn finish(outcome: Result<Up, String>) -> Option<Ready> {
         WHAT,
         format!(
             "the module's controller started, NimBLE in sync {:.1} s after; {controller}; \
-             {advertising}; about {} KB of internal RAM and {} KB of PSRAM taken; {:.1} s in all",
+             {advertising}; Bluetooth boards: {}, looked for {} s every {} s while no board is \
+             connected; about {} KB of internal RAM and {} KB of PSRAM taken; {:.1} s in all",
             up.synced.as_secs_f32(),
+            chessnut::NAME,
+            SCAN.as_secs(),
+            LOOK_EVERY.as_secs(),
             up.internal / 1024,
             up.psram / 1024,
             up.took.as_secs_f32()
         ),
     );
-    Some(Ready { uart: Uart::new() })
+    Some(Ready {
+        uart: Uart::new(),
+        boards: Boards(()),
+    })
 }
 
 /// Our address and the controller's version, for step 19.
@@ -301,7 +359,7 @@ impl Uart {
         }
     }
 
-    /// Says when bytes from the phone found no room (read too slowly).
+    /// Says when bytes from the phone or the board found no room (read too slowly).
     fn check_dropped(&mut self) {
         // SAFETY: a counter's read.
         let dropped = unsafe { ffi::fc_ble_dropped() };
@@ -346,5 +404,257 @@ impl BleUart for Uart {
                 data.len()
             ),
         }
+    }
+}
+
+/// The e-boards over Bluetooth LE, as a central: Chessnut's (their name, their characteristics:
+/// `femtochess_eboard_proto::chessnut`), one at a time, for the e-board's reader.
+#[derive(Clone, Copy, Debug)]
+pub struct Boards(());
+
+impl Boards {
+    /// Looks for a Chessnut board for `scan` and connects to it: its link, or why not.
+    pub fn find(&self, scan: Duration) -> Result<BleLink, String> {
+        let part = CString::new(chessnut::BLE_NAME).map_err(|e| e.to_string())?;
+        let mut name = [0u8; 32];
+        let mut address = [0u8; 6];
+        let (mut rssi, mut rc) = (0i8, 0);
+        // SAFETY: the shim reads the zero-ended `part` and writes at most `name.len()` bytes of
+        // the name (zero-ended), the 6 bytes of `address` and the two numbers. It blocks this
+        // thread for the scan.
+        let code = unsafe {
+            ffi::fc_ble_board_find(
+                part.as_ptr(),
+                scan.as_millis() as u32,
+                name.as_mut_ptr().cast::<c_char>(),
+                name.len(),
+                address.as_mut_ptr(),
+                &mut rssi,
+                &mut rc,
+            )
+        };
+        match code {
+            ESP_OK => {}
+            ESP_ERR_NOT_FOUND => return Err("no Chessnut board over Bluetooth".into()),
+            other => {
+                return Err(format!(
+                    "the Bluetooth scan: {} (NimBLE error {rc})",
+                    error_text(other)
+                ));
+            }
+        }
+        let name = text(&name);
+        let address = address
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(":");
+        info!("e-board: \"{name}\" found over Bluetooth at {address}, {rssi} dBm; connecting");
+        let data = CString::new(chessnut::BLE_POSITION_UUID).map_err(|e| e.to_string())?;
+        let write = CString::new(chessnut::BLE_WRITE_UUID).map_err(|e| e.to_string())?;
+        let replies = CString::new(chessnut::BLE_REPLIES_UUID).map_err(|e| e.to_string())?;
+        let (mut step, mut status, mut mtu) = (0, 0, 0u16);
+        // SAFETY: the strings are zero-ended and outlive the call; the shim writes the three
+        // numbers. It blocks this thread until the board is ready, or `CONNECT_WAIT`.
+        let code = unsafe {
+            ffi::fc_ble_board_connect(
+                data.as_ptr(),
+                write.as_ptr(),
+                replies.as_ptr(),
+                CONNECT_WAIT.as_millis() as u32,
+                &mut step,
+                &mut status,
+                &mut mtu,
+            )
+        };
+        if code != ESP_OK {
+            let why = format!(
+                "\"{name}\" over Bluetooth: {} ({}, status 0x{status:x})",
+                board_step(step, status),
+                error_text(code)
+            );
+            warn!("e-board: {why}");
+            return Err(why);
+        }
+        info!(
+            "e-board: \"{name}\" connected over Bluetooth: MTU {mtu}, its notifications on (its \
+             position, its replies)"
+        );
+        Ok(BleLink {
+            name,
+            open: true,
+            chunks: 0,
+            bytes: 0,
+            summary: Instant::now(),
+            write_errors: 0,
+        })
+    }
+}
+
+/// Where a board's set-up stopped (`shim.c`'s `FC_BLE_STEP_*`).
+fn board_step(step: c_int, status: c_int) -> String {
+    match step {
+        1 => "its characteristics' UUIDs unreadable".into(),
+        2 => "the connection did not come up".into(),
+        3 => "the MTU's exchange".into(),
+        4 => "the search of its characteristics".into(),
+        5 => format!(
+            "{} not found among its characteristics",
+            match status {
+                1 => "the position's (1b7e8262…)",
+                2 => "the commands' (1b7e8272…)",
+                _ => "the position's and the commands'",
+            }
+        ),
+        6 => "its position's notifications not turned on".into(),
+        7 => "its replies' notifications not turned on".into(),
+        _ => format!("step {step}"),
+    }
+}
+
+/// An `esp_err_t` as text.
+fn error_text(code: esp_err_t) -> String {
+    match code {
+        ESP_ERR_TIMEOUT => "timed out".into(),
+        ESP_ERR_INVALID_STATE => "busy, or NimBLE not in sync".into(),
+        other => EspError::from(other).map_or_else(|| other.to_string(), |e| e.to_string()),
+    }
+}
+
+/// A zero-ended C string of the shim's.
+fn text(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+/// The link to a Chessnut board over Bluetooth LE: its commands written to its write
+/// characteristic (with a response, as PicoChess writes them), its notifications read (its
+/// position and its replies), with the same protocol as over USB HID. Closed when dropped.
+#[derive(Debug)]
+pub struct BleLink {
+    name: String,
+    open: bool,
+    chunks: u32,
+    bytes: u64,
+    summary: Instant,
+    write_errors: u32,
+}
+
+impl BleLink {
+    /// Closes the link, once.
+    fn close(&mut self) {
+        if self.open {
+            self.open = false;
+            // SAFETY: the shim disconnects from the board, if still connected.
+            unsafe { ffi::fc_ble_board_close() };
+        }
+    }
+
+    /// The board gone: said once, the link closed.
+    fn lost(&mut self, reason: c_int) -> LinkError {
+        if self.open {
+            info!(
+                "e-board: \"{}\" disconnected over Bluetooth (reason 0x{reason:x})",
+                self.name
+            );
+            self.close();
+        }
+        LinkError::Disconnected
+    }
+
+    /// Logs what the board sent, at first in full, then now and then how much: its protocol is
+    /// PicoChess's, still to be seen on a real board here.
+    fn log_received(&mut self, data: &[u8]) {
+        self.chunks += 1;
+        self.bytes += data.len() as u64;
+        if self.chunks <= LOGGED_CHUNKS {
+            info!(
+                "e-board: Chessnut board (Bluetooth) sent {} bytes: {}",
+                data.len(),
+                hex(data)
+            );
+        } else if self.summary.elapsed() >= SUMMARY_EVERY {
+            self.summary = Instant::now();
+            info!(
+                "e-board: Chessnut board (Bluetooth) has sent {} bytes in {} notifications",
+                self.bytes, self.chunks
+            );
+        }
+    }
+}
+
+impl Drop for BleLink {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+impl BoardLink for BleLink {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        if !self.open {
+            return Err(LinkError::Disconnected);
+        }
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let mut status = 0;
+        // SAFETY: the shim reads `bytes`, valid for the call, and writes `status`.
+        let code = unsafe {
+            ffi::fc_ble_board_write(
+                bytes.as_ptr(),
+                bytes.len(),
+                WRITE_WAIT.as_millis() as u32,
+                &mut status,
+            )
+        };
+        match code {
+            ESP_OK => Ok(()),
+            ESP_ERR_NOT_FOUND => Err(self.lost(0)),
+            // The board refused this command (an ATT error): it stays connected.
+            ESP_ERR_INVALID_RESPONSE => {
+                self.write_errors += 1;
+                if self.write_errors <= 8 {
+                    warn!(
+                        "e-board: \"{}\" refused a command over Bluetooth (status 0x{status:x}): \
+                         {}",
+                        self.name,
+                        hex(bytes)
+                    );
+                }
+                Ok(())
+            }
+            other => {
+                let e = format!(
+                    "a write over Bluetooth: {} (status 0x{status:x})",
+                    error_text(other)
+                );
+                warn!("e-board: \"{}\": {e}: closed, to be found again", self.name);
+                self.close();
+                Err(LinkError::Io(std::io::Error::other(e)))
+            }
+        }
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+        if !self.open {
+            return Err(LinkError::Disconnected);
+        }
+        let (mut n, mut reason) = (0, 0);
+        let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: the shim writes at most `buf.len()` bytes into `buf`, and the two numbers.
+        let code =
+            unsafe { ffi::fc_ble_board_read(buf.as_mut_ptr(), buf.len(), ms, &mut n, &mut reason) };
+        if code != ESP_OK {
+            return Err(self.lost(reason));
+        }
+        let n = n.min(buf.len());
+        if n > 0 {
+            self.log_received(&buf[..n]);
+        }
+        Ok(n)
+    }
+
+    fn kind(&self) -> BoardKind {
+        BoardKind::Chessnut
     }
 }

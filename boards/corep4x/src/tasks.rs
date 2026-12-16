@@ -6,7 +6,7 @@
 //! |---|---|---|---|
 //! | `app` (the screen, the session, the card) | 0 | 5 (ESP-IDF's default for threads) | [`APP_STACK`] |
 //! | `engine` (each engine, the analysing Gaia) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
-//! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 16 KB |
+//! | `board-reader` (the e-board's link, `usb.rs`; a Bluetooth board's, `ble.rs`) | 0 | 6 | 16 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
 //! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |

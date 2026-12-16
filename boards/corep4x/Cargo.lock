@@ -1612,6 +1612,7 @@ version = "0.1.0"
 dependencies = [
  "femtochess-core",
  "femtochess-ui-model",
+ "resvg",
  "skrifa 0.49.0",
  "slint",
  "slint-build",

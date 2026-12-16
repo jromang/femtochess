@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
+import { Theme, Icons, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -482,7 +482,7 @@ export component DeviceWindow inherits Window {
                         Image {
                             width: 48px;
                             height: 48px;
-                            source: @image-url("icons/play.svg");
+                            source: Icons.play;
                             colorize: Theme.blue;
                         }
                     }
@@ -501,14 +501,14 @@ export component DeviceWindow inherits Window {
                 spacing: 10px;
                 HomeTileButton {
                     tile: root.hm-tiles[0];
-                    icon: @image-url("icons/analyse.svg");
+                    icon: Icons.analyse;
                     clicked => {
                         root.home-tile(0);
                     }
                 }
                 HomeTileButton {
                     tile: root.hm-tiles[1];
-                    icon: @image-url("icons/online.svg");
+                    icon: Icons.online;
                     clicked => {
                         root.home-tile(1);
                     }
@@ -519,14 +519,14 @@ export component DeviceWindow inherits Window {
                 spacing: 10px;
                 HomeTileButton {
                     tile: root.hm-tiles[2];
-                    icon: @image-url("icons/puzzles.svg");
+                    icon: Icons.puzzles;
                     clicked => {
                         root.home-tile(2);
                     }
                 }
                 HomeTileButton {
                     tile: root.hm-tiles[3];
-                    icon: @image-url("icons/settings.svg");
+                    icon: Icons.settings;
                     clicked => {
                         root.home-tile(3);
                     }

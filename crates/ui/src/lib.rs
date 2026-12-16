@@ -37,6 +37,7 @@ mod generated {
     slint::include_modules!();
 }
 
+mod icons;
 pub mod platform;
 mod render;
 pub mod sample;

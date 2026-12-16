@@ -12,7 +12,7 @@ use femtochess_ui_model::{
 };
 
 use crate::DeviceWindow;
-use crate::render;
+use crate::{icons, render};
 
 /// The device's window and the view on it.
 pub struct Screen {
@@ -29,9 +29,11 @@ impl std::fmt::Debug for Screen {
 }
 
 impl Screen {
-    /// The window, whose touches become commands for `run`. Some buttons do what the view on
-    /// the screen says (a settings row, a game's action): they are read from the view shown.
+    /// The window, given its icons, whose touches become commands for `run`. Some buttons do what
+    /// the view on the screen says (a settings row, a game's action): they are read from the view
+    /// shown.
     pub fn new(window: DeviceWindow, run: impl Fn(Command) + 'static) -> Screen {
+        icons::set(&window);
         let shown = Rc::new(RefCell::new(None));
         connect(&window, &shown, Rc::new(run));
         Screen { window, shown }

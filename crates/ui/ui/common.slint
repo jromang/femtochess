@@ -34,6 +34,21 @@ export global Theme {
     out property <string> pieces: "Noto Sans Symbols 2";
 }
 
+// The icons (`icons/`): rendered when the firmware is built, at their own size, and given by the
+// Rust side (`src/icons.rs`), so that nothing decodes them at run time. Drawn at that size and
+// tinted, their pixels are the same whether the screen is drawn whole or in part.
+export global Icons {
+    in property <image> analyse;
+    in property <image> bluetooth;
+    in property <image> board;
+    in property <image> online;
+    in property <image> play;
+    in property <image> puzzles;
+    in property <image> settings;
+    in property <image> wifi;
+    in property <image> wifi-off;
+}
+
 // One square of a board. `mark`: 0 none, 1 last move, 2 move to play, 3 square to fix.
 export struct SquareData {
     col: int,
@@ -157,8 +172,7 @@ export component StatusBar inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
         }
-        // The icons (`icons/`, drawn when the firmware is built, as the glyphs): their pixels are
-        // the same whether the screen is drawn whole or in part.
+        // The icons (`Icons`).
         HorizontalLayout {
             spacing: 16px;
             // The board: lit when it answers.
@@ -167,7 +181,7 @@ export component StatusBar inherits Rectangle {
                 Image {
                     width: 24px;
                     height: 24px;
-                    source: @image-url("icons/board.svg");
+                    source: Icons.board;
                     colorize: root.status.board == 2 ? Theme.blue : Theme.dim;
                 }
             }
@@ -177,7 +191,7 @@ export component StatusBar inherits Rectangle {
                 Image {
                     width: 24px;
                     height: 24px;
-                    source: @image-url("icons/wifi.svg");
+                    source: Icons.wifi;
                     colorize: root.wifi-on;
                 }
             }
@@ -186,7 +200,7 @@ export component StatusBar inherits Rectangle {
                 Image {
                     width: 24px;
                     height: 24px;
-                    source: @image-url("icons/wifi-off.svg");
+                    source: Icons.wifi-off;
                     colorize: Theme.dim;
                 }
             }
@@ -196,7 +210,7 @@ export component StatusBar inherits Rectangle {
                 Image {
                     width: 24px;
                     height: 24px;
-                    source: @image-url("icons/bluetooth.svg");
+                    source: Icons.bluetooth;
                     colorize: root.status.bluetooth == 2 ? Theme.text : Theme.dim;
                 }
             }

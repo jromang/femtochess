@@ -8,17 +8,17 @@
 //! Then the LCD and the touch panel (steps 13 and 14, `lcd.rs` and `touch.rs`, as the factory
 //! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its
 //! first frame is shown (step 15, `display.rs`); then the USB host for the e-board (step 16,
-//! `usb.rs`).
+//! `usb.rs`); then the sound (step 17, `audio.rs`: the codec, its I2S; the amplifier, kept off
+//! here, is switched by the sound's thread).
 //!
-//! Left to other drivers: the audio codec (the amplifier is kept off, as the factory firmware
-//! does until its DAC is set up, #49), the C6 module's reset (ESP-Hosted's, #50), Ethernet, the
-//! IMU, the power button's interrupt task.
+//! Left to other drivers: the C6 module's reset (ESP-Hosted's, #50), Ethernet, the IMU, the
+//! microphones' ADC (#104), the power button's interrupt task.
 
 use std::time::Duration;
 
 use log::{info, warn};
 
-use crate::chips::{ChipError, Expander, Pmic, Voltmeter, ioe1, pm1};
+use crate::chips::{ChipError, Expander, Output, Pmic, Voltmeter, ioe1, pm1};
 use crate::clock::{Clock, Reading};
 use crate::i2c::Bus;
 use crate::lcd::Lcd;
@@ -67,8 +67,8 @@ const BACKLIGHT_PWM: u8 = 0;
 const BACKLIGHT_HZ: u16 = 50_000;
 
 /// The steps of the bring-up, for the log (the backlight's is the screen's, the USB host's
-/// `usb.rs`'s).
-const STEPS: u8 = 16;
+/// `usb.rs`'s, the sound's `audio.rs`'s).
+const STEPS: u8 = 17;
 
 /// The touch panel's I2C address (`ESP_LCD_TOUCH_IO_I2C_CST3XX_ADDRESS`).
 const TOUCH_ADDRESS: u8 = 0x58;
@@ -84,6 +84,8 @@ pub struct Board {
     touch: Option<Touch>,
     /// Whether the USB-A port's 5 V output was switched on (step 7): the e-board's power.
     usb_a_power: bool,
+    /// The addresses that answered the scan with every rail up (step 10).
+    answering: Option<Vec<u8>>,
 }
 
 /// A setting of a sequence: its name, and what does it.
@@ -435,12 +437,11 @@ pub fn bring_up() -> Board {
 
     // 10. The bus scanned once more, everything powered (not in the factory firmware's boot):
     // the codec, the ADC, the touch panel and the IMU should answer now.
-    let mut answering = None;
     if let Some(bus) = bus {
         match bus.scan() {
             Ok(found) => {
                 step(10, "I2C bus, rails up", addresses(&found));
-                answering = Some(found);
+                board.answering = Some(found);
             }
             Err(e) => failed(10, "I2C bus, rails up", e),
         }
@@ -537,8 +538,8 @@ pub fn bring_up() -> Board {
                 board.touch = Some(touch);
             }
             Err(e) => {
-                let scanned = match &answering {
-                    Some(found) if !found.contains(&TOUCH_ADDRESS) => {
+                let scanned = match board.answered(TOUCH_ADDRESS) {
+                    Some(false) => {
                         format!("; 0x{TOUCH_ADDRESS:02X} did not answer step 10's scan")
                     }
                     _ => String::new(),
@@ -602,18 +603,26 @@ impl Board {
         expander.set_drive_mode(pin::BACKLIGHT, ioe1::DRIVE_PUSH_PULL)
     }
 
-    /// The loudspeaker's amplifier (the factory firmware turns it on 500 ms after the codec's DAC
-    /// is set up, against a noise).
-    #[allow(dead_code, reason = "for the sound's driver (#49)")]
-    pub fn set_amplifier(&self, on: bool) -> Result<(), ChipError> {
-        let expander = self.expander.as_ref().ok_or(NO_EXPANDER)?;
-        set_output(expander, pin::AMPLIFIER, on)
+    /// The loudspeaker's amplifier (AW8737A), its enable on the expander, when the expander
+    /// started: for the sound's thread (`audio.rs`), which switches it on before a sound and off
+    /// after a silence (the factory firmware turns it on 500 ms after the codec's DAC is set up,
+    /// against a noise, and leaves it on).
+    pub fn amplifier(&self) -> Option<Output> {
+        self.expander
+            .as_ref()
+            .map(|expander| expander.output(pin::AMPLIFIER))
     }
 
-    /// The I2C bus's handle, for the C drivers to come (the codec, #49).
-    #[allow(dead_code, reason = "for the codec (#49)")]
+    /// The I2C bus's handle, for the C drivers (the codec's).
     pub fn i2c(&self) -> Option<&'static Bus> {
         Bus::get().ok()
+    }
+
+    /// Whether `address` answered the scan with every rail up (step 10); `None` without it.
+    pub fn answered(&self, address: u8) -> Option<bool> {
+        self.answering
+            .as_ref()
+            .map(|found| found.contains(&address))
     }
 
     /// Sets the clock and the system's time to `seconds` since 1970 (UTC): for the network's

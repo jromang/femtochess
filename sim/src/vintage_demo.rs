@@ -2,6 +2,10 @@
 //! Recent tab and a star, the Strength tab with − and +, the Maker tab, a maker's programs, a
 //! program's versions, a machine without its ROM; a finger scrolls the lists and taps rows.
 //! Chooses a machine, starts the game, saves each screen as a PPM image and quits.
+//!
+//! Each step takes its machine from what the card holds. A step the card cannot show (every ROM
+//! on the card, no program with several versions) is skipped, with a note on the standard error;
+//! a step that never sees its screen stops the demo.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,6 +15,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
 use crate::demo::snapshot;
 use femtochess_ui::{DeviceWindow, VintageItemData};
+use femtochess_ui_model::text;
 
 /// The screens' numbers in `device.slint`.
 const NEW_GAME: i32 = 4;
@@ -18,12 +23,22 @@ const TABS: i32 = 18;
 const MAKER: i32 = 19;
 const VERSIONS: i32 = 20;
 
+/// A row's `side` in `common.slint` when a touch opens the program's versions.
+const SIDE_VERSIONS: i32 = 4;
+
 /// Where the lists start: under the title bar and the tabs (and the Strength tab's Elo), under
 /// the title bar alone on a maker's programs.
 const LIST_TOP: f32 = 144.0;
 const STRENGTH_LIST_TOP: f32 = 216.0;
 const MAKER_LIST_TOP: f32 = 72.0;
 const ROW: f32 = 84.0;
+
+/// The program whose versions the demo shows, and its maker, when the card has them.
+const VERSIONS_MAKER: &str = "Novag";
+const VERSIONS_PROGRAM: &str = "Super Expert";
+
+/// How long a step waits for its screen before the demo gives up.
+const STALL: Duration = Duration::from_secs(60);
 
 /// A finger on the screen: pressed, moved a few pixels a tick, held still, lifted.
 #[derive(Debug)]
@@ -63,6 +78,14 @@ impl VintageDemo {
         }
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
+        if waited > STALL {
+            eprintln!(
+                "vintage demo: step {} waited {} s on screen {screen}: stopped",
+                self.step,
+                waited.as_secs()
+            );
+            return false;
+        }
         let settled = waited > Duration::from_millis(400);
         let next = match self.step {
             // The game on the board is ready: New game, against Maia, then Gaia, then a vintage
@@ -134,8 +157,17 @@ impl VintageDemo {
             // The first program with several versions on the card: its versions.
             8 if settled => {
                 self.save(device, "08-strength-scrolled");
-                let at = first(&device.get_vp_items(), |item| item.side == 4);
-                invoke(device, move |d| d.invoke_vintage_row(at));
+                let Some(at) = first(&rows(device.get_vp_items()), has_versions) else {
+                    invoke(device, |d| d.invoke_vintage_tab(2));
+                    self.skip_to(
+                        11,
+                        now,
+                        "no program has several versions on the card: no \
+                         09-versions-from-strength, 10-back-to-strength",
+                    );
+                    return true;
+                };
+                choose_row(device, at);
                 true
             }
             9 if screen == VERSIONS && settled => {
@@ -159,9 +191,11 @@ impl VintageDemo {
                 self.drag(device, LIST_TOP + 20.0, LIST_TOP + 560.0);
                 true
             }
-            // Back at the top, a finger opens the first maker.
+            // Back at the top, a finger opens the first maker with a machine whose ROM is not on
+            // the card, else the first maker.
             13 if settled => {
-                self.tap(device, 200.0, LIST_TOP + 0.5 * ROW);
+                let at = lacking_a_rom(&rows(device.get_vp_items())).unwrap_or(0);
+                self.touch_row(device, at, LIST_TOP);
                 true
             }
             14 if screen == MAKER && settled => {
@@ -172,18 +206,38 @@ impl VintageDemo {
             // A machine without its ROM: New game says so.
             15 if settled => {
                 self.save(device, "14-maker-not-on-card");
-                let at = first(&device.get_vm_items(), |item| item.missing);
-                invoke(device, move |d| d.invoke_vintage_row(at));
+                let Some(at) = without_rom(&rows(device.get_vm_items())) else {
+                    // Back to New game, and to the picker, as after such a machine.
+                    invoke(device, |d| {
+                        d.invoke_close_vintage_picker();
+                        d.invoke_close_vintage_picker();
+                        d.invoke_open_vintage_picker();
+                    });
+                    self.skip_to(
+                        17,
+                        now,
+                        "every machine's ROM is on the card: no 15-new-game-no-rom",
+                    );
+                    return true;
+                };
+                choose_row(device, at);
                 true
             }
-            // The first recent machine again (a row acts once its list is shown).
+            // The first recent machine again (a row acts once its list is shown); with none
+            // recent, the picker is on the Strength tab: its first program of one version.
             16 if screen == NEW_GAME && settled => {
                 self.save(device, "15-new-game-no-rom");
                 invoke(device, |d| d.invoke_open_vintage_picker());
                 true
             }
             17 if screen == TABS && settled => {
-                invoke(device, |d| d.invoke_vintage_row(0));
+                let one = |row: &VintageItemData| !has_versions(row);
+                let Some(at) = first(&rows(device.get_vp_items()), one) else {
+                    invoke(device, |d| d.invoke_close_vintage_picker());
+                    self.skip_to(18, now, "no program of one version on the card to choose");
+                    return true;
+                };
+                choose_row(device, at);
                 true
             }
             // Its versions, by its maker: the one of the game ticked; another one chosen.
@@ -194,21 +248,64 @@ impl VintageDemo {
                 });
                 true
             }
+            // Novag, else the first maker with programs on the card.
             19 if screen == TABS && settled => {
-                let at = first(&device.get_vp_items(), |item| item.name == "Novag");
-                invoke(device, move |d| d.invoke_vintage_row(at));
+                let makers = rows(device.get_vp_items());
+                let Some(at) = with_programs(&makers, VERSIONS_MAKER) else {
+                    invoke(device, |d| d.invoke_close_vintage_picker());
+                    self.skip_to(
+                        22,
+                        now,
+                        "no maker has a program on the card: no 16-novag, 17-versions",
+                    );
+                    return true;
+                };
+                if makers[at].name != VERSIONS_MAKER {
+                    eprintln!(
+                        "vintage demo: no program of {VERSIONS_MAKER} on the card: 16-novag opens \
+                         {} instead",
+                        makers[at].name
+                    );
+                }
+                choose_row(device, at);
                 true
             }
+            // Super Expert's versions, else those of another program with several.
             20 if screen == MAKER && settled => {
                 self.save(device, "16-novag");
-                let items = device.get_vm_items();
-                let at = first(&items, |item| item.name.starts_with("Super Expert"));
-                invoke(device, move |d| d.invoke_vintage_row(at));
+                let programs = rows(device.get_vm_items());
+                let Some(at) = with_versions(&programs, VERSIONS_PROGRAM) else {
+                    // A program of one version, chosen at once.
+                    match first(&programs, |row| !row.missing) {
+                        Some(at) => choose_row(device, at),
+                        None => invoke(device, |d| {
+                            d.invoke_close_vintage_picker();
+                            d.invoke_close_vintage_picker();
+                        }),
+                    }
+                    let why = format!(
+                        "no program of {} has several versions on the card: no 17-versions",
+                        device.get_vm_title()
+                    );
+                    self.skip_to(22, now, &why);
+                    return true;
+                };
+                if !programs[at].name.starts_with(VERSIONS_PROGRAM) {
+                    eprintln!(
+                        "vintage demo: {VERSIONS_PROGRAM} has fewer than two versions on the \
+                         card: 17-versions opens {} instead",
+                        programs[at].name
+                    );
+                }
+                choose_row(device, at);
                 true
             }
+            // The fourth version, or the last one when fewer.
             21 if screen == VERSIONS && settled => {
                 self.save(device, "17-versions");
-                invoke(device, |d| d.invoke_vintage_row(3));
+                if let Some(at) = fourth_or_last(&rows(device.get_vv_items())) {
+                    choose_row(device, at);
+                }
                 true
             }
             22 if screen == NEW_GAME && settled => {
@@ -237,6 +334,14 @@ impl VintageDemo {
         true
     }
 
+    /// On to the step `step`, the card lacking what the steps between need: `why` on the
+    /// standard error.
+    fn skip_to(&mut self, step: usize, now: Duration, why: &str) {
+        eprintln!("vintage demo: {why}");
+        self.step = step;
+        self.since = now;
+    }
+
     /// A finger dragged from `y` to `to`, across the middle of the screen.
     fn drag(&mut self, device: &DeviceWindow, y: f32, to: f32) {
         self.press(device, 240.0, y, to, 8, 6);
@@ -245,6 +350,17 @@ impl VintageDemo {
     /// A finger's touch at `x`, `y`.
     fn tap(&mut self, device: &DeviceWindow, x: f32, y: f32) {
         self.press(device, x, y, y, 0, 3);
+    }
+
+    /// A finger's touch on the row `at` of a list of rows from `top`, scrolled to its top; a row
+    /// below the screen acts as a touch on it would.
+    fn touch_row(&mut self, device: &DeviceWindow, at: usize, top: f32) {
+        let y = top + (at as f32 + 0.5) * ROW;
+        if y + ROW / 2.0 <= femtochess_ui::HEIGHT as f32 {
+            self.tap(device, 200.0, y);
+        } else {
+            choose_row(device, at);
+        }
     }
 
     fn press(&mut self, device: &DeviceWindow, x: f32, y: f32, to: f32, moves: u32, hold: u32) {
@@ -303,11 +419,201 @@ fn pointer(device: &DeviceWindow, event: WindowEvent) {
     invoke(device, move |d| d.window().dispatch_event(event));
 }
 
-/// The place of a list's first machine that is `wanted`, else 0.
-fn first(items: &ModelRc<VintageItemData>, wanted: impl Fn(&VintageItemData) -> bool) -> i32 {
-    items
-        .iter()
-        .position(|item| item.kind == 0 && wanted(&item))
-        .and_then(|i| i32::try_from(i).ok())
-        .unwrap_or(0)
+/// The row `at` of the picker's list acts, as a touch on it would.
+fn choose_row(device: &DeviceWindow, at: usize) {
+    if let Ok(at) = i32::try_from(at) {
+        invoke(device, move |d| d.invoke_vintage_row(at));
+    }
+}
+
+/// A list of the picker, as the screen shows it.
+fn rows(items: ModelRc<VintageItemData>) -> Vec<VintageItemData> {
+    items.iter().collect()
+}
+
+/// The place of a list's first machine (or maker) that is `wanted`.
+fn first(rows: &[VintageItemData], wanted: impl Fn(&VintageItemData) -> bool) -> Option<usize> {
+    rows.iter().position(|row| row.kind == 0 && wanted(row))
+}
+
+/// A program whose row opens its versions on the card.
+fn has_versions(row: &VintageItemData) -> bool {
+    row.side == SIDE_VERSIONS
+}
+
+/// The Maker tab's first maker with a program whose ROM is not on the card: one with none on
+/// the card, or whose line does not say all are ("28 programs · 26 on the card").
+fn lacking_a_rom(makers: &[VintageItemData]) -> Option<usize> {
+    first(makers, |maker| maker.missing || !all_on_card(&maker.detail))
+}
+
+/// A maker's line that says all its programs are on the card: "28 programs · 28 on the card".
+fn all_on_card(line: &str) -> bool {
+    line.split(' ')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .is_some_and(|n| line == text::maker_programs(n, n))
+}
+
+/// A maker's first program without its ROM.
+fn without_rom(programs: &[VintageItemData]) -> Option<usize> {
+    first(programs, |program| program.missing)
+}
+
+/// The maker `name` when the card has some of its programs, else the first maker that has.
+fn with_programs(makers: &[VintageItemData], name: &str) -> Option<usize> {
+    first(makers, |maker| maker.name == name && !maker.missing)
+        .or_else(|| first(makers, |maker| !maker.missing))
+}
+
+/// The program `name` ("Super Expert") when it has several versions on the card, else the
+/// first program that has.
+fn with_versions(programs: &[VintageItemData], name: &str) -> Option<usize> {
+    first(programs, |program| {
+        has_versions(program) && program.name.starts_with(name)
+    })
+    .or_else(|| first(programs, has_versions))
+}
+
+/// A program's fourth version, or its last one when it has fewer.
+fn fourth_or_last(versions: &[VintageItemData]) -> Option<usize> {
+    let places: Vec<usize> = (0..versions.len())
+        .filter(|&i| versions[i].kind == 0)
+        .collect();
+    places.get(3).or(places.last()).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn program(name: &str, side: i32, missing: bool) -> VintageItemData {
+        VintageItemData {
+            kind: 0,
+            name: name.into(),
+            side,
+            missing,
+            ..VintageItemData::default()
+        }
+    }
+
+    fn heading(text: &str) -> VintageItemData {
+        VintageItemData {
+            kind: 1,
+            name: text.into(),
+            ..VintageItemData::default()
+        }
+    }
+
+    /// A line of the Maker tab, as the picker writes it.
+    fn maker(name: &str, programs: usize, on_card: usize) -> VintageItemData {
+        VintageItemData {
+            kind: 0,
+            name: name.into(),
+            detail: text::maker_programs(programs, on_card).into(),
+            side: 5,
+            missing: on_card == 0,
+            ..VintageItemData::default()
+        }
+    }
+
+    fn makers() -> Vec<VintageItemData> {
+        vec![
+            maker("Mephisto", 43, 41),
+            maker("Fidelity", 28, 28),
+            maker("Novag", 23, 23),
+            maker(text::OTHER_MAKERS, 40, 40),
+            VintageItemData {
+                kind: 2,
+                name: text::NOT_AFFILIATED.into(),
+                ..VintageItemData::default()
+            },
+        ]
+    }
+
+    /// #159: every ROM on the card, the step looked for a machine without its ROM and touched
+    /// a heading instead.
+    #[test]
+    fn a_machine_without_its_rom_only_when_the_card_lacks_one() {
+        let mut mephisto = vec![
+            heading("1980"),
+            program("Mephisto", 0, false),
+            heading("1981"),
+            program("ESB II", SIDE_VERSIONS, false),
+        ];
+        assert_eq!(without_rom(&mephisto), None);
+        mephisto.push(heading(&text::not_on_card(2)));
+        mephisto.push(program("Glasgow", 0, true));
+        mephisto.push(program("Mondial 68000XL", 0, true));
+        assert_eq!(without_rom(&mephisto), Some(5));
+    }
+
+    #[test]
+    fn the_first_maker_lacking_a_rom_else_none() {
+        let mut makers = makers();
+        assert_eq!(lacking_a_rom(&makers), Some(0), "Mephisto lacks two");
+        makers[0] = maker("Mephisto", 43, 43);
+        assert_eq!(lacking_a_rom(&makers), None, "every ROM on the card");
+        makers[2] = maker("Novag", 23, 22);
+        assert_eq!(lacking_a_rom(&makers), Some(2));
+        makers[1] = maker("Fidelity", 28, 0);
+        assert_eq!(
+            lacking_a_rom(&makers),
+            Some(1),
+            "none of its programs on the card"
+        );
+
+        assert!(all_on_card(&text::maker_programs(1, 1)));
+        assert!(!all_on_card(&text::maker_programs(4, 3)));
+        assert!(!all_on_card(&text::maker_programs(4, 0)));
+        assert!(!all_on_card(""));
+    }
+
+    #[test]
+    fn novag_else_a_maker_with_programs_on_the_card() {
+        let mut makers = makers();
+        assert_eq!(with_programs(&makers, VERSIONS_MAKER), Some(2));
+        makers[2] = maker("Novag", 23, 0);
+        assert_eq!(with_programs(&makers, VERSIONS_MAKER), Some(0));
+        makers[0] = maker("Mephisto", 43, 0);
+        makers[1] = maker("Fidelity", 28, 0);
+        assert_eq!(
+            with_programs(&makers, VERSIONS_MAKER),
+            Some(3),
+            "the others"
+        );
+        makers[3] = maker(text::OTHER_MAKERS, 40, 0);
+        assert_eq!(with_programs(&makers, VERSIONS_MAKER), None);
+    }
+
+    #[test]
+    fn super_experts_versions_else_another_programs() {
+        let mut novag = vec![
+            heading("1984"),
+            program("Super Constellation", 0, false),
+            program("Constellation", SIDE_VERSIONS, false),
+            heading("1988"),
+            program("Super Expert", SIDE_VERSIONS, false),
+            heading(&text::not_on_card(1)),
+            program("Super VIP", 0, true),
+        ];
+        assert_eq!(with_versions(&novag, VERSIONS_PROGRAM), Some(4));
+        // A single version of Super Expert on the card.
+        novag[4].side = 0;
+        assert_eq!(with_versions(&novag, VERSIONS_PROGRAM), Some(2));
+        novag[2].side = 0;
+        assert_eq!(with_versions(&novag, VERSIONS_PROGRAM), None);
+        assert_eq!(first(&novag, |row| !row.missing), Some(1), "chosen instead");
+    }
+
+    #[test]
+    fn the_fourth_version_else_the_last() {
+        let versions = |n: usize| -> Vec<VintageItemData> {
+            (0..n).map(|i| program(&i.to_string(), 0, false)).collect()
+        };
+        assert_eq!(fourth_or_last(&versions(7)), Some(3));
+        assert_eq!(fourth_or_last(&versions(4)), Some(3));
+        assert_eq!(fourth_or_last(&versions(2)), Some(1));
+        assert_eq!(fourth_or_last(&versions(0)), None);
+    }
 }

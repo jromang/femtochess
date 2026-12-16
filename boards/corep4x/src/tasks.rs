@@ -6,14 +6,18 @@
 //! |---|---|---|---|
 //! | `app` (the screen, the session, the card) | 0 | 5 (ESP-IDF's default for threads) | [`APP_STACK`] |
 //! | `engine` (each engine, the analysing Gaia) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
-//! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 12 KB |
+//! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 16 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
+//! | `radio` (the C6 module and Wi-Fi brought up, `net.rs`; ends after) | 0 | 5 | 12 KB |
 //!
-//! The sizes are guesses until the board reports its high-water marks ([`report`]).
+//! The sizes are guesses until the board reports its high-water marks ([`report`]: ours by name,
+//! then every task's, ESP-IDF's and the drivers' among them).
 //!
-//! Not covered: Gaia's own search threads, which `gaiachess` starts when Gaia is built (on the
-//! application's thread, so with ESP-IDF's defaults: no core, its own stack sizes); and the
-//! services' threads (Lichess, Wi-Fi, the computers), started only with Wi-Fi (#50).
+//! Not started here: Gaia's own search threads, which `gaiachess` starts when Gaia is built (on
+//! the application's thread, so with ESP-IDF's defaults: no core, its own stack sizes); and the
+//! services' threads (Lichess and each of its streams, Wi-Fi, the set-up page's clients, the
+//! computers), which std starts without a size: ESP-IDF's default for threads,
+//! `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT` (16 KB, for TLS), named `pthread` among the tasks.
 
 use std::ffi::CStr;
 use std::sync::Mutex;
@@ -22,9 +26,9 @@ use std::thread::JoinHandle;
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::hal::task::thread::{MallocCap, ThreadSpawnConfiguration};
 use esp_idf_svc::sys::{
-    MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, TaskHandle_t, heap_caps_get_free_size,
-    heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetStackHighWaterMark,
-    xTaskGetCurrentTaskHandle,
+    MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, TaskHandle_t, TaskStatus_t, heap_caps_get_free_size,
+    heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
+    uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
 };
 use femtochess_platform::Threads;
 use log::info;
@@ -140,6 +144,58 @@ pub fn report(when: &str) {
         // before it ends.
         let left = unsafe { uxTaskGetStackHighWaterMark(task as TaskHandle_t) };
         info!("{when}: stack of {name}: {left} bytes never used");
+    }
+    drop(running);
+    every_task(when);
+}
+
+/// Logs every task's stack high-water mark, in bytes never used: ESP-IDF's (IDLE0 and 1, ipc,
+/// esp_timer, sys_evt, tiT for lwIP), the drivers' (usb_host, ESP-Hosted's sdio_* and rpc_*,
+/// mdns), ours, the services' (`pthread`).
+fn every_task(when: &str) {
+    // SAFETY: a count of the scheduler's.
+    let count = unsafe { uxTaskGetNumberOfTasks() } as usize;
+    // Room for tasks started meanwhile.
+    let mut tasks = vec![TaskStatus_t::default(); count + 4];
+    // SAFETY: the scheduler fills at most `tasks.len()` entries, each with its task's name (a
+    // string of the task's, alive while it is: read at once, below) and high-water mark.
+    let filled = unsafe {
+        uxTaskGetSystemState(tasks.as_mut_ptr(), tasks.len() as u32, std::ptr::null_mut())
+    };
+    let mut list: Vec<(String, u32)> = tasks[..(filled as usize).min(tasks.len())]
+        .iter()
+        .map(|task| {
+            let name = if task.pcTaskName.is_null() {
+                "?".to_string()
+            } else {
+                // SAFETY: a task's name, zero-ended, alive as the task is.
+                unsafe { CStr::from_ptr(task.pcTaskName) }
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            (name, task.usStackHighWaterMark)
+        })
+        .collect();
+    list.sort();
+    let text: Vec<String> = list
+        .iter()
+        .map(|(name, left)| format!("{name} {left}"))
+        .collect();
+    info!(
+        "{when}: {} tasks' stacks, bytes never used: {}",
+        list.len(),
+        text.join(", ")
+    );
+}
+
+/// The heap free now, in bytes: internal RAM, PSRAM.
+pub fn heap() -> (usize, usize) {
+    // SAFETY: read-only queries of ESP-IDF's heap, callable from any task at any time.
+    unsafe {
+        (
+            heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+            heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+        )
     }
 }
 

@@ -6,8 +6,8 @@
 //! At boot ([`Clock::start`]) the time is read before anything is written: when the clock did not
 //! lose it (the lost-time flag, VLF, clear; not stopped) and it is a date from 2026 on, it becomes
 //! the system's (`settimeofday`), which the application reads for the games' dates (#160). The
-//! lost-time flag is kept until the clock is set ([`Clock::set`], for the network's time, #50, or
-//! the phone's page), so that every boot until then says so.
+//! lost-time flag is kept until the clock is set ([`Clock::set`], from the network's time, SNTP,
+//! `net.rs`), so that every boot until then says so.
 
 use std::ffi::c_int;
 use std::ptr;
@@ -163,11 +163,7 @@ impl Clock {
     }
 
     /// Sets the clock and the system's time to `seconds` since 1970 (UTC), and clears the
-    /// clock's lost-time flag: for the network's time (#50) or the phone's page.
-    #[allow(
-        dead_code,
-        reason = "for the network's time (#50) and the phone's page"
-    )]
+    /// clock's lost-time flag: from the network's time (SNTP) or the phone's page.
     pub fn set(&self, seconds: u64) -> Result<(), Error> {
         let time = DateTime::from_unix(seconds);
         let weekday = time.weekday().ok_or("no weekday for this date")?;

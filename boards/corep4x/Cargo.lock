@@ -1501,6 +1501,7 @@ dependencies = [
  "femtochess-platform",
  "femtochess-ui",
  "femtochess-ui-model",
+ "femtochess-wifi",
  "getrandom",
  "log",
  "slint",

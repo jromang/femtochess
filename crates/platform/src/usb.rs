@@ -1,0 +1,264 @@
+//! The electronic chessboards a USB host recognises by their USB IDs: how to open each one (its
+//! transport and its serial settings) and which protocol speaks to it ([`BoardKind`]).
+//!
+//! A board with a USB host (the CoreP4X) opens the first attached device found here; a device
+//! that is not found is not an e-board FemtoChess knows. Several entries carry the generic IDs of
+//! a USB-serial chip (Silicon Labs' CP210x, FTDI's FT232R…): any board or plain converter built on
+//! that chip has the same IDs, so their [`BoardKind`] is the likeliest board, to be confirmed by
+//! its protocol.
+//!
+//! Each entry says where its IDs and settings come from. PicoChess finds its serial boards by
+//! trying every serial port of the system (DGT boards on any `ttyACM` or `ttyUSB`, Certabo and
+//! ChessLink by their answer at 38400 baud) and lists no USB ID: the IDs come from elsewhere, said
+//! entry by entry.
+
+use crate::BoardKind;
+
+/// How a USB e-board is driven: a class or a chip, and its settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    /// USB's communications class (CDC-ACM): a serial port in the board's own chip.
+    CdcAcm(Serial),
+    /// A Silicon Labs CP210x USB-serial chip.
+    Cp210x(Serial),
+    /// A WCH CH340/CH341 USB-serial chip.
+    Ch34x(Serial),
+    /// An FTDI USB-serial chip (FT232R, FT-X).
+    Ftdi(Serial),
+    /// USB's human interface class: reports rather than a byte stream. `usage_page`: the
+    /// interface to take, when the device has several (its report descriptor's first usage page).
+    Hid { usage_page: Option<u16> },
+}
+
+impl Transport {
+    /// The serial settings, but for HID.
+    pub fn serial(&self) -> Option<&Serial> {
+        match self {
+            Transport::CdcAcm(s)
+            | Transport::Cp210x(s)
+            | Transport::Ch34x(s)
+            | Transport::Ftdi(s) => Some(s),
+            Transport::Hid { .. } => None,
+        }
+    }
+
+    /// The transport's name, for the log.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Transport::CdcAcm(_) => "CDC-ACM",
+            Transport::Cp210x(_) => "CP210x",
+            Transport::Ch34x(_) => "CH34x",
+            Transport::Ftdi(_) => "FTDI",
+            Transport::Hid { .. } => "HID",
+        }
+    }
+}
+
+/// A serial line's settings, and the modem lines the host sets once it is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Serial {
+    pub baud: u32,
+    pub data_bits: u8,
+    pub parity: Parity,
+    pub stop_bits: StopBits,
+    /// Data terminal ready.
+    pub dtr: bool,
+    /// Request to send.
+    pub rts: bool,
+}
+
+/// A serial line's parity, as USB's communications class numbers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parity {
+    None = 0,
+    Odd = 1,
+    Even = 2,
+}
+
+/// A serial line's stop bits, as USB's communications class numbers them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopBits {
+    One = 0,
+    OneAndHalf = 1,
+    Two = 2,
+}
+
+/// 8N1 at `baud`, the modem lines as given.
+const fn line(baud: u32, dtr: bool, rts: bool) -> Serial {
+    Serial {
+        baud,
+        data_bits: 8,
+        parity: Parity::None,
+        stop_bits: StopBits::One,
+        dtr,
+        rts,
+    }
+}
+
+/// An e-board FemtoChess recognises on a USB host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KnownBoard {
+    /// What the log calls it.
+    pub name: &'static str,
+    pub vid: u16,
+    /// The product IDs it may have, from the first to the last.
+    pub pids: (u16, u16),
+    pub transport: Transport,
+    pub kind: BoardKind,
+}
+
+impl KnownBoard {
+    /// Whether a device with these IDs is this board.
+    pub fn matches(&self, vid: u16, pid: u16) -> bool {
+        vid == self.vid && (self.pids.0..=self.pids.1).contains(&pid)
+    }
+}
+
+/// The e-board protocol's line: 9600 baud 8N1, DTR and RTS on. PicoChess opens its e-board so
+/// (`dgt/board.py`, `_open_serial`: pyserial's 9600 baud by default, which raises both lines when
+/// it opens a port), and Linux's CDC-ACM driver raises both on opening.
+const EBOARD_LINE: Serial = line(9600, true, true);
+
+/// Certabo's and ChessLink's line: 38400 baud 8N1, DTR off (PicoChess sets `dtr = 0` after
+/// opening; RTS stays on, as pyserial leaves it).
+const LINE_38400: Serial = line(38400, false, true);
+
+/// The e-boards known by their USB IDs, the most certain first.
+pub const KNOWN: &[KnownBoard] = &[
+    // The developer's e-board, read on 2026-12-12 (Linux: `04d8:000a`, Microchip's VID, the
+    // board's own PID, native CDC-ACM, `ttyACM0`, firmware 3.01, 9600 8N1).
+    KnownBoard {
+        name: "USB e-board",
+        vid: 0x04D8,
+        pids: (0x000A, 0x000A),
+        transport: Transport::CdcAcm(EBOARD_LINE),
+        kind: BoardKind::EBoard,
+    },
+    // Chessnut's own SDK (github.com/chessnutech/EasyLinkSDK, MIT, `sdk/EasyLink.cpp`): VID
+    // 0x2D80, a product ID whose high byte is 0x80 to 0x86, the HID interface of usage page
+    // 0xFF00; its `fix_permissions_linux` shows a Chessnut Air at 2d80:8002. Which models each
+    // high byte is, the SDK does not say. PicoChess drives Chessnut boards over Bluetooth only
+    // (`eboard/chessnut/protocol.py`).
+    KnownBoard {
+        name: "Chessnut board",
+        vid: 0x2D80,
+        pids: (0x8000, 0x86FF),
+        transport: Transport::Hid {
+            usage_page: Some(0xFF00),
+        },
+        kind: BoardKind::Chessnut,
+    },
+    // Certabo: a Silicon Labs CP210x at 38400 baud. PicoChess (`eboard/certabo/usb_transport.py`):
+    // 38400 baud, DTR off. github.com/gkalab/cer2nut (GPL-3.0, `main/cer2nut.cpp`), an ESP32-S3
+    // host for a Certabo board: the CP210x driver, PID 0xEA60, 38400 8N1. 10c4:ea60 is the
+    // CP2102/CP2104's own ID: the Millennium e-One (a CP210x, HIARCS's driver page) and any plain
+    // CP210x converter look the same.
+    KnownBoard {
+        name: "Certabo board (or another CP210x device)",
+        vid: 0x10C4,
+        pids: (0xEA60, 0xEA60),
+        transport: Transport::Cp210x(LINE_38400),
+        kind: BoardKind::Certabo,
+    },
+    // Millennium's ChessLink module (the Exclusive and King Performance boards): an FTDI chip
+    // (HIARCS's ChessLink driver page, hiarcs.com/eboard/ChessLinkDrivers.htm, names FTDI's
+    // driver). PicoChess (`eboard/chesslink/chess_link_usb.py`): 38400 baud, DTR off, the
+    // protocol's 7 data bits and odd parity added by the host to 8-bit bytes. The PIDs are FTDI's
+    // own for the FT232R and the FT-X series, which the module's chip is not known to be: any
+    // FTDI converter looks the same.
+    KnownBoard {
+        name: "Millennium ChessLink (or another FT232R device)",
+        vid: 0x0403,
+        pids: (0x6001, 0x6001),
+        transport: Transport::Ftdi(LINE_38400),
+        kind: BoardKind::ChessLink,
+    },
+    KnownBoard {
+        name: "Millennium ChessLink (or another FT-X device)",
+        vid: 0x0403,
+        pids: (0x6015, 0x6015),
+        transport: Transport::Ftdi(LINE_38400),
+        kind: BoardKind::ChessLink,
+    },
+    // WCH's CH340 and CH341 (their own IDs, as Espressif's CH34x driver lists them): no e-board is
+    // known to have one; a converter in front of a serial board (an RS-232 e-board, a Novag
+    // Citrine at 57600 baud as PicoChess's `eboard/citrine/board.py` drives it, a Saitek OSA
+    // interface) may. Opened at the e-board protocol's line, as PicoChess opens any `ttyUSB` for
+    // its e-board.
+    KnownBoard {
+        name: "CH340 converter",
+        vid: 0x1A86,
+        pids: (0x7522, 0x7523),
+        transport: Transport::Ch34x(EBOARD_LINE),
+        kind: BoardKind::Unidentified,
+    },
+    KnownBoard {
+        name: "CH341 converter",
+        vid: 0x1A86,
+        pids: (0x5523, 0x5523),
+        transport: Transport::Ch34x(EBOARD_LINE),
+        kind: BoardKind::Unidentified,
+    },
+];
+
+/// The known board a device with these IDs is.
+pub fn known(vid: u16, pid: u16) -> Option<&'static KnownBoard> {
+    KNOWN.iter().find(|board| board.matches(vid, pid))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_usb_eboard_is_known_and_spoken_to() {
+        let board = known(0x04D8, 0x000A).expect("the e-board");
+        assert_eq!(board.kind, BoardKind::EBoard);
+        assert!(board.kind.supported());
+        assert_eq!(board.transport, Transport::CdcAcm(EBOARD_LINE));
+        assert_eq!(board.transport.serial().map(|s| s.baud), Some(9600));
+        assert_eq!(known(0x04D8, 0x000B), None);
+    }
+
+    #[test]
+    fn chessnut_boards_are_known_by_their_product_ids_high_byte() {
+        let air = known(0x2D80, 0x8002).expect("a Chessnut Air");
+        assert_eq!(air.kind, BoardKind::Chessnut);
+        assert_eq!(
+            air.transport,
+            Transport::Hid {
+                usage_page: Some(0xFF00)
+            }
+        );
+        assert_eq!(air.transport.serial(), None);
+        assert!(known(0x2D80, 0x86FF).is_some());
+        assert_eq!(known(0x2D80, 0x8700), None);
+        assert_eq!(known(0x2D80, 0x7FFF), None);
+    }
+
+    #[test]
+    fn only_the_eboard_is_supported_yet() {
+        for board in KNOWN {
+            assert_eq!(board.kind.supported(), board.kind == BoardKind::EBoard);
+        }
+    }
+
+    /// A device is one board at most: no two entries share an ID.
+    #[test]
+    fn entries_do_not_overlap() {
+        for (i, a) in KNOWN.iter().enumerate() {
+            assert!(a.pids.0 <= a.pids.1, "{}", a.name);
+            for b in &KNOWN[i + 1..] {
+                let overlap = a.vid == b.vid && a.pids.0 <= b.pids.1 && b.pids.0 <= a.pids.1;
+                assert!(!overlap, "{} and {}", a.name, b.name);
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_devices_are_not_boards() {
+        // A USB stick, a keyboard.
+        assert_eq!(known(0x0781, 0x5567), None);
+        assert_eq!(known(0x046D, 0xC31C), None);
+    }
+}

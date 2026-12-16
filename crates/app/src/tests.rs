@@ -392,3 +392,17 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
     assert!(spread < 0.2, "{ahead:?}");
     assert!(((base - left(Color::Black)) - thought).abs() < 0.1);
 }
+
+/// The board's first snapshot is logged as a FEN placement, its eighth rank first.
+#[test]
+fn a_snapshot_is_logged_as_a_placement() {
+    let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+    assert_eq!(
+        placement(&start),
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+    );
+    let mut codes = [PieceCode::Empty; 64];
+    codes[4] = PieceCode::BlackKing;
+    codes[63] = PieceCode::Other(13);
+    assert_eq!(placement(&codes), "4k3/8/8/8/8/8/8/7?");
+}

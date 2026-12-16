@@ -136,6 +136,11 @@ impl Radio {
             std::mem::forget(radio);
             return Err(e);
         }
+        // A module whose firmware joins a network of its own at its start (some ESP-Hosted
+        // builds keep one) leaves it: the station joins what the application asks, and a scan
+        // while the module joins comes back empty.
+        // SAFETY: ESP-IDF's Wi-Fi API, the driver started; an error (not joined) is ignored.
+        let _ = unsafe { sys::esp_wifi_disconnect() };
         Ok(radio)
     }
 
@@ -207,11 +212,12 @@ impl Radio {
     /// forgets the events that came.
     fn leave(&mut self) {
         self.joined = None;
-        if self.wifi.is_connected().unwrap_or(false) {
-            // SAFETY: ESP-IDF's Wi-Fi API, the driver started.
-            if esp!(unsafe { sys::esp_wifi_disconnect() }).is_ok() {
-                self.wait_for(SWITCH_TIMEOUT, |e| matches!(e, Event::Left(_)));
-            }
+        let joined = self.wifi.is_connected().unwrap_or(false);
+        // Even when the driver knows of no network: the module may be joining one.
+        // SAFETY: ESP-IDF's Wi-Fi API, the driver started.
+        let left = esp!(unsafe { sys::esp_wifi_disconnect() }).is_ok();
+        if joined && left {
+            self.wait_for(SWITCH_TIMEOUT, |e| matches!(e, Event::Left(_)));
         }
         self.drain();
     }
@@ -447,6 +453,9 @@ impl Wifi for Radio {
             match self.events.recv_timeout(left) {
                 Ok(Event::Address(ip)) => return Ok(IpAddr::V4(ip)),
                 Ok(Event::Joined) => associated = true,
+                // The station leaving a network itself (ours, before): not this one's answer.
+                Ok(Event::Left(reason))
+                    if u32::from(reason) == sys::wifi_err_reason_t_WIFI_REASON_ASSOC_LEAVE => {}
                 Ok(Event::Left(reason)) => {
                     self.joined = None;
                     return Err(failure(reason));

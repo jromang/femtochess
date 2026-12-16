@@ -162,9 +162,9 @@ whole or not at all. The secrets (the Lichess token, the Wi-Fi passwords, the co
 are in a namespace of their own, `secrets`, **unencrypted, by decision of 2026-12-15**: NVS
 encryption needs flash encryption or an HMAC key in eFuses, which this firmware never turns on.
 They never go to the SD card or to the logs, nor to the C6 module's flash: its Wi-Fi driver runs
-without its NVS (`src/wifi.rs`), so a network's password lives in the module's RAM only while it is
-joined. The `nvs_keys` partition stays, unused. Keys longer than the NVS's 15 characters are hashed
-(`src/nvs.rs`).
+without its NVS (`src/wifi.rs`), so a network's password lives in the module's RAM only, until the
+next network or the module's reset. The `nvs_keys` partition stays, unused. Keys longer than the
+NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
@@ -556,7 +556,9 @@ and `components/femtochess_net/shim.c`.
 - **Wi-Fi** (`platform::Wifi`, `src/wifi.rs`): ESP-IDF's `esp_wifi` API, forwarded to the
   module by `esp_wifi_remote`, through `esp-idf-svc`'s driver and network interfaces. The
   module's driver runs without its NVS: it keeps no network and never joins one by itself (the
-  networks are the application's, `femtochess_wifi::known`, in our secrets). The station joins
+  networks are the application's, `femtochess_wifi::known`, in our secrets); a network the
+  module's firmware joined by itself at its start (some ESP-Hosted builds keep one) is left as the
+  station starts. The station joins
   what the application's Wi-Fi service asks (the remembered networks at the boot, again when one
   drops, the one a phone chose): every channel scanned, the strongest access point of the name,
   WPA2 at least when there is a password (WPA3 too: SAE with both PWE methods), protected
@@ -596,7 +598,7 @@ and `components/femtochess_net/shim.c`.
   80 and the captive DNS on 53, `femtochess_wifi`; the Lichess sign-in's return page on 8645) are
   std's, opened by the application: lwIP has 16 sockets (`CONFIG_LWIP_MAX_SOCKETS`, 10 by
   default).
-- **The network's time**: lwIP's SNTP (`pool.ntp.org`, through `esp-idf-svc`), started at step
+- **The network's time**: lwIP's SNTP (`0.pool.ntp.org`, through `esp-idf-svc`), started at step
   18, asked again as soon as the station gets an address; each synchronisation (then every hour)
   sets the system's time, and the application's loop sets the clock chip from it
   (`Board::set_clock`, which also clears its lost-time flag): `clock: set from the network's
@@ -837,13 +839,15 @@ each pin set and read back).
     xx:xx:…; a scan: N access points, the strongest at −NN dBm on channel C; mDNS, SNTP; N s in
     all". Then `network:` lines: the heap and every task's stack (ESP-Hosted's `sdio_*`, lwIP's
     `tiT`, `sys_evt`, `mdns`). What to suspect:
-    - `FAILED: no answer from the module … after its reset on GPIO 42`, with ESP-Hosted's `card
-      init failed` (and `card init failed even after slave reset`): the module is not there or
-      not powered (it is fitted on the CoreP4X's SDIO connector; the L3B rail, step 3), its reset
-      line (GPIO 42: the factory firmware's `esp_hosted_manual_reset()`, low 100 ms then high), the
-      SDIO lines (CLK 43, CMD 44, D0–D3 45–48: their pull-ups are the module's; a bent pin or a
-      module badly seated), the clock (40 MHz: `CONFIG_ESP_HOSTED_SDIO_CLOCK_FREQ_KHZ` at 20000
-      to try a slower one).
+    - `FAILED: no answer from the module … after its reset on GPIO 42`, with ESP-IDF's
+      `sdmmc_init_ocr: send_op_cond (1) returned 0x107` and ESP-Hosted's `card init failed` (then
+      `card init failed even after slave reset`): the module is not there or not powered (it is
+      fitted on the CoreP4X's SDIO connector; the L3B rail, step 3), its reset line (GPIO 42: the
+      factory firmware's `esp_hosted_manual_reset()`, low 100 ms then high), the SDIO lines (CLK
+      43, CMD 44, D0–D3 45–48, and the external pull-ups SDIO needs on CMD and D0–D3, 51 kΩ by
+      ESP-Hosted's `docs/sdio.md`: the factory firmware sets no internal pull-up either, so the
+      boards must have them; a bent pin, a module badly seated), the clock (40 MHz:
+      `CONFIG_ESP_HOSTED_SDIO_CLOCK_FREQ_KHZ` at 20000 to try a slower one).
     - The card initialised (`Card init success`), then `Not able to connect with ESP-Hosted slave
       device` every 10 s, and `not up 12 s after its start`: the module answers SDIO but its
       firmware does not speak ESP-Hosted's SDIO protocol (another firmware, or ESP-Hosted's in SPI

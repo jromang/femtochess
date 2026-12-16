@@ -244,7 +244,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         secrets: Box::new(move || {
             Box::new(nvs::NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
         }),
-        threads: Arc::new(tasks::EngineThreads),
+        threads: Arc::new(tasks::AppThreads),
         board: eboard.then_some(board_rx),
         board_requests: eboard.then_some(requests_tx),
         speaker,
@@ -299,14 +299,21 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     }
 }
 
-/// Opens the loudspeaker at the boot and plays the test sound (`audio::test_tone`); the
-/// application then gets that loudspeaker.
+/// Opens the loudspeaker at the boot and plays the test sound (`audio::test_tone`), waiting for
+/// its end (about 1.2 s, the codec's settling included): the application then gets that
+/// loudspeaker, and its own sounds take it over.
 #[cfg(feature = "test-sound")]
 fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
     match open() {
         Ok(mut speaker) => {
-            info!("sound: the test sound queued (an A, 440 Hz, 600 ms)");
-            speaker.play(&audio::test_tone());
+            info!("sound: the test sound played (an A, 440 Hz, 600 ms)");
+            let tone = Arc::new(femtochess_audio::player::Mixer::default());
+            tone.cue(audio::test_tone().into());
+            speaker.play(tone.clone());
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while tone.busy() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             Some(Box::new(move || Ok(speaker)))
         }
         Err(e) => {

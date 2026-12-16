@@ -13,8 +13,8 @@ use femtochess_core::shakmaty::{Board, Color, Square};
 use femtochess_engines::Engine;
 use femtochess_engines::worker::EngineWorker;
 use femtochess_platform::{
-    Capabilities, Connection, Found, HttpRequest, HttpResponse, Secrets, Store, Threads,
-    WifiFailure, WifiNetwork,
+    AudioSource, Capabilities, Connection, Found, HttpRequest, HttpResponse, Secrets, Store,
+    Threads, WifiFailure, WifiNetwork,
 };
 
 use super::engines::{engine_limits, machine_rom, rom_programs};
@@ -655,5 +655,119 @@ fn the_engines_move_is_lit_on_the_board() {
     tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
     app.tick();
     assert_eq!(lights.try_recv(), Ok(BoardRequest::Lights(Vec::new())));
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// A loudspeaker at 24 kHz that keeps what it is given to play, for the test to take its samples.
+struct TestSpeaker(Arc<Mutex<Option<Arc<dyn AudioSource>>>>);
+
+impl AudioOut for TestSpeaker {
+    fn sample_rate(&self) -> u32 {
+        24_000
+    }
+
+    fn play(&mut self, source: Arc<dyn AudioSource>) {
+        if let Ok(mut given) = self.0.lock() {
+            *given = Some(source);
+        }
+    }
+}
+
+/// Everything `source` plays until nothing more is to come, 256 samples at a time.
+fn take_all(source: &dyn AudioSource) -> Vec<i16> {
+    let mut out = Vec::new();
+    loop {
+        let mut chunk = [0i16; 256];
+        let more = source.fill(&mut chunk);
+        out.extend(chunk);
+        if !more {
+            return out;
+        }
+    }
+}
+
+/// The engine's move is heard as before the voice had its own thread: its cue, then the voice's
+/// sentence (with the simulator card's English voice, when it has one), sample for sample, and
+/// the application's tick does not wait for the decoding.
+#[test]
+fn the_engines_move_is_heard_its_cue_then_the_voice() {
+    let card = empty_card("heard");
+    let (sound, index) = voice::paths("en-m");
+    let voiced = std::fs::create_dir_all(card.join(voice::DIR)).is_ok()
+        && [&sound, &index]
+            .iter()
+            .all(|path| std::fs::copy(pc_card().join(path), card.join(path)).is_ok());
+    if !voiced {
+        eprintln!("no voice on the simulator's card: the cue alone");
+    }
+    let given = Arc::new(Mutex::new(None));
+    let speaker = given.clone();
+    let mut capabilities = capabilities(true);
+    capabilities.audio_out = true;
+    let (events, board) = mpsc::channel();
+    let parts = Parts {
+        capabilities,
+        card: card.clone(),
+        store: Box::new(SharedStore::default()),
+        secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
+        threads: Arc::new(StdThreads),
+        board: Some(board),
+        board_requests: None,
+        speaker: Some(Box::new(move || {
+            Ok(Box::new(TestSpeaker(speaker)) as Box<dyn AudioOut>)
+        })),
+        phone: None,
+        network: None,
+    };
+    let config = Config {
+        seed: 1,
+        ..Config::default()
+    };
+    let mut app = App::new(config, parts).expect("the application");
+    let source = given
+        .lock()
+        .expect("given")
+        .clone()
+        .expect("the loudspeaker plays the application's sounds");
+    assert_eq!(app.voice.is_some(), voiced);
+    // The board turned round: the player has Black, the engine opens. What the start says is
+    // taken before the engine has moved (it thinks for 0.8 s at least).
+    let codes = codes_from_board(&Board::new(), Orientation::BlackBottom);
+    events.send(BoardEvent::Pieces(codes)).expect("sent");
+    app.tick();
+    take_all(source.as_ref());
+    let mut longest = Duration::ZERO;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !matches!(app.session().phase(), Phase::EngineMoveToPlay(_)) {
+        assert!(Instant::now() < deadline, "the engine did not move");
+        let tick = Instant::now();
+        app.tick();
+        longest = longest.max(tick.elapsed());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let Phase::EngineMoveToPlay(m) = app.session().phase() else {
+        panic!("the engine's move to play");
+    };
+    let mut expected = femtochess_audio::synth::render(Cue::EngineMove, 24_000);
+    if voiced {
+        let files = FolderFiles::new(card.clone());
+        let mut pack = open_voice(&files, "en-m").expect("the voice");
+        let ids = voice::move_clips(app.session().game().current(), m);
+        let said = pack.sentence(&ids, 24_000).expect("read");
+        expected.extend(said.expect("said"));
+        let player = app.speaker.as_ref().expect("the loudspeaker");
+        while !player.decoded() {
+            assert!(Instant::now() < deadline, "the voice decodes too slowly");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    let played = take_all(source.as_ref());
+    assert!(played.len() >= expected.len());
+    assert!(
+        played[..expected.len()] == expected[..],
+        "not the same sound"
+    );
+    assert!(played[expected.len()..].iter().all(|&s| s == 0));
+    eprintln!("the longest tick: {longest:?}");
     let _ = std::fs::remove_dir_all(card);
 }

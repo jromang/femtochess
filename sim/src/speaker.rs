@@ -1,16 +1,20 @@
-//! The PC's sound card as the board's loudspeaker.
+//! The PC's sound card as the board's loudspeaker: cpal's callback takes the samples it needs
+//! from what it plays (`femtochess_audio::player`'s mixer), already decoded by the voice's
+//! thread, as the board's sound thread does; it never decodes.
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cpal::SampleFormat;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use femtochess_platform::AudioOut;
+use femtochess_platform::{AudioOut, AudioSource};
 
-/// The default output, playing queued mono samples on every channel.
+/// What the loudspeaker plays, if anything yet.
+type Playing = Arc<Mutex<Option<Arc<dyn AudioSource>>>>;
+
+/// The default output, playing a mono source on every channel.
 pub struct Speaker {
     _stream: cpal::Stream,
-    queue: Arc<Mutex<VecDeque<i16>>>,
+    playing: Playing,
     rate: u32,
 }
 
@@ -26,19 +30,32 @@ fn report(e: cpal::Error) {
     eprintln!("sound: {e}");
 }
 
-/// Fills an output buffer from the queue, the same sample on each channel, silence when empty.
+/// Fills an output buffer from the source, the same sample on each channel, silence without
+/// one. `mono` is the callback's own buffer, grown to the largest buffer asked.
 fn fill<T: Copy + Default>(
-    queue: &Mutex<VecDeque<i16>>,
+    playing: &Mutex<Option<Arc<dyn AudioSource>>>,
+    mono: &mut Vec<i16>,
     data: &mut [T],
     channels: usize,
     convert: fn(i16) -> T,
 ) {
-    let mut queue = queue
+    let frames = data.len() / channels.max(1);
+    if mono.len() < frames {
+        mono.resize(frames, 0);
+    }
+    let mono = &mut mono[..frames];
+    let source = playing
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    for frame in data.chunks_mut(channels.max(1)) {
-        let value = queue.pop_front().map_or_else(T::default, convert);
-        frame.fill(value);
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    match source {
+        Some(source) => {
+            source.fill(mono);
+        }
+        None => mono.fill(0),
+    }
+    for (frame, &sample) in data.chunks_mut(channels.max(1)).zip(mono.iter()) {
+        frame.fill(convert(sample));
     }
 }
 
@@ -51,20 +68,24 @@ impl Speaker {
         let config = supported.config();
         let channels = usize::from(config.channels);
         let rate = config.sample_rate;
-        let queue = Arc::new(Mutex::new(VecDeque::new()));
-        let shared = queue.clone();
+        let playing: Playing = Arc::new(Mutex::new(None));
+        let shared = playing.clone();
+        // Room for the callback's usual buffers, so that it does not allocate.
+        let mut mono = vec![0i16; 8192];
         let stream = match supported.sample_format() {
             SampleFormat::F32 => device.build_output_stream(
                 config,
                 move |data: &mut [f32], _| {
-                    fill(&shared, data, channels, |s| f32::from(s) / 32768.0)
+                    fill(&shared, &mut mono, data, channels, |s| {
+                        f32::from(s) / 32768.0
+                    })
                 },
                 report,
                 None,
             ),
             SampleFormat::I16 => device.build_output_stream(
                 config,
-                move |data: &mut [i16], _| fill(&shared, data, channels, |s| s),
+                move |data: &mut [i16], _| fill(&shared, &mut mono, data, channels, |s| s),
                 report,
                 None,
             ),
@@ -74,7 +95,7 @@ impl Speaker {
         stream.play().map_err(|e| e.to_string())?;
         Ok(Speaker {
             _stream: stream,
-            queue,
+            playing,
             rate,
         })
     }
@@ -85,10 +106,7 @@ impl AudioOut for Speaker {
         self.rate
     }
 
-    fn play(&mut self, samples: &[i16]) {
-        self.queue
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .extend(samples);
+    fn play(&mut self, source: Arc<dyn AudioSource>) {
+        *self.playing.lock().unwrap_or_else(PoisonError::into_inner) = Some(source);
     }
 }

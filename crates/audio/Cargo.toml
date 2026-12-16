@@ -9,6 +9,8 @@ license.workspace = true
 
 [dependencies]
 femtochess-core.workspace = true
+femtochess-platform.workspace = true
+log.workspace = true
 opus-pure.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,16 +1,38 @@
 //! The game's sounds, to listen to: `femtochess-sounds DIR` writes one WAV file per cue,
 //! `femtochess-sounds --play` plays them in turn, `--check` only opens the sound card, and
 //! `--say fr-m [SD_DIR] [--out FILE.wav]` has a voice of the card say a few moves and ends,
-//! aloud or into a WAV file.
+//! aloud (through the application's player, its voice decoded on its own thread) or into a WAV
+//! file.
 
 #[path = "../speaker.rs"]
 mod speaker;
+#[path = "../threads.rs"]
+mod threads;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use femtochess_audio::Cue;
+use femtochess_audio::player::Player;
 use femtochess_audio::synth::render;
-use femtochess_platform::AudioOut;
+use femtochess_platform::{AudioOut, ReadSeek};
+
+/// Waits until the player has played everything, then a moment more.
+fn played(player: &Player, then: Duration) {
+    while player.busy() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(then);
+}
+
+/// The sound card, through the application's player.
+fn player() -> Result<Player, String> {
+    let speaker = speaker::Speaker::open()?;
+    Ok(Player::start(
+        Box::new(speaker),
+        Arc::new(threads::StdThreads),
+    ))
+}
 
 /// A 16-bit mono WAV file.
 fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
@@ -45,13 +67,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("sound card open at {} Hz", speaker.sample_rate());
         }
         "--play" => {
-            let mut speaker = speaker::Speaker::open()?;
+            let player = player()?;
             for cue in Cue::ALL {
                 println!("{cue:?}");
-                let samples = render(cue, speaker.sample_rate());
-                let seconds = samples.len() as f64 / f64::from(speaker.sample_rate());
-                speaker.play(&samples);
-                std::thread::sleep(Duration::from_secs_f64(seconds + 0.6));
+                player.cue(cue);
+                played(&player, Duration::from_millis(600));
             }
         }
         dir => {
@@ -96,7 +116,9 @@ fn say() -> Result<(), Box<dyn std::error::Error>> {
     );
     let (sound_path, json) = voice::paths(&name);
     let index = std::fs::read_to_string(card.join(json))?;
-    let sound = std::io::BufReader::new(std::fs::File::open(card.join(sound_path))?);
+    let sound: Box<dyn ReadSeek> = Box::new(std::io::BufReader::new(std::fs::File::open(
+        card.join(sound_path),
+    )?));
     let mut pack = Pack::open(sound, &index)?;
     let moves = [
         (
@@ -148,14 +170,15 @@ fn say() -> Result<(), Box<dyn std::error::Error>> {
         println!("{file}: {:.1} s", all.len() as f64 / f64::from(rate));
         return Ok(());
     }
-    let mut speaker = speaker::Speaker::open()?;
-    let rate = speaker.sample_rate();
+    if sentences.iter().any(|(_, ids)| pack.clips(ids).is_none()) {
+        return Err("a clip is missing".into());
+    }
+    let mut player = player()?;
+    player.set_voice(Some(pack))?;
     for (what, ids) in sentences {
         println!("{what}: {ids:?}");
-        let samples = pack.sentence(&ids, rate)?.ok_or("a clip is missing")?;
-        let seconds = samples.len() as f64 / f64::from(rate);
-        speaker.play(&samples);
-        std::thread::sleep(Duration::from_secs_f64(seconds + 0.5));
+        player.say(ids);
+        played(&player, Duration::from_millis(500));
     }
     Ok(())
 }

@@ -369,7 +369,7 @@ fn card_preferences(card: &Path) -> Preferences {
 #[test]
 fn a_start_without_the_network_keeps_the_computer_chosen() {
     let card = empty_card("computer");
-    let computer = ("b1d9e".to_string(), "Jeff's PC".to_string());
+    let computer = ("b1d9e".to_string(), "Study PC".to_string());
     let chosen = Preferences {
         computer: Some(computer.clone()),
         opponent: Opponent::Strong,

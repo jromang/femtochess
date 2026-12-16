@@ -663,6 +663,32 @@ fn a_start_without_the_network_keeps_the_computer_chosen() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+/// A file in the place of Gaia's network that is not its network (another network's, a copy cut
+/// short): Gaia is not offered and Maia plays in its place, as without the file; the strong
+/// opponent stays chosen.
+#[test]
+fn a_file_that_is_not_gaias_network_leaves_gaia_out() {
+    let card = empty_card("not-gaia");
+    let chosen = Preferences {
+        opponent: Opponent::Strong,
+        ..Preferences::default()
+    };
+    std::fs::create_dir_all(card.join("config")).expect("a folder");
+    std::fs::write(card.join(preferences::PATH), chosen.to_toml()).expect("written");
+    let network = card.join(femtochess_gaia::NETWORK);
+    std::fs::create_dir_all(network.parent().expect("its folder")).expect("a folder");
+    std::fs::write(&network, b"not a network").expect("written");
+    let app = app(&card, SharedStore::default(), None);
+    assert!(app.engines.gaia_network().exists() && !app.engines.has_gaia());
+    assert_eq!(
+        app.kind.0,
+        Opponent::HumanLike,
+        "Maia plays in Gaia's place"
+    );
+    assert_eq!(app.ui().preferences().opponent, Opponent::Strong);
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// What the host does not give, the device lacks: the screens are told so.
 #[test]
 fn the_parts_not_given_are_lacking() {

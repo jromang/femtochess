@@ -1,6 +1,6 @@
 [package]
 name = "femtochess-eboard-proto"
-description = "The USB protocol of electronic chessboards: host side, board side and message codec"
+description = "The protocols of electronic chessboards, without I/O: the USB e-board (host and board sides), the Pegasus emulation, Certabo, Millennium ChessLink and Chessnut (host side)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

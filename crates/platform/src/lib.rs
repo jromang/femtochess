@@ -61,9 +61,9 @@ pub enum BoardKind {
 }
 
 impl BoardKind {
-    /// Whether FemtoChess speaks this board's protocol yet.
+    /// Whether FemtoChess speaks this board's protocol: all but a converter not yet identified.
     pub fn supported(self) -> bool {
-        self == BoardKind::EBoard
+        self != BoardKind::Unidentified
     }
 }
 
@@ -92,6 +92,13 @@ pub trait BoardLink: Send {
     /// IDs, [`usb::known`]).
     fn kind(&self) -> BoardKind {
         BoardKind::EBoard
+    }
+
+    /// The boards to try in turn when the link's IDs do not tell which board it is (a USB-serial
+    /// chip's generic IDs, [`usb::KnownBoard::probe`]): the reader asks each as PicoChess finds
+    /// its boards, and the first that answers is the board. None: [`BoardLink::kind`] is sure.
+    fn probe(&self) -> &'static [BoardKind] {
+        &[]
     }
 }
 

@@ -1,11 +1,19 @@
-//! Links to a chessboard on the PC: a real one on a serial port, or the emulated one.
+//! Links to a chessboard on the PC: a real one on a serial port or, for a Chessnut, on a Linux
+//! HID device (`/dev/hidrawN`); or the emulated one.
+//!
+//! A real board's kind comes from `--board`, else from its USB IDs (the platform's table, as on
+//! the CoreP4X): a USB-serial chip's generic IDs are probed by the reader. A port whose IDs are
+//! not known is taken for the e-board, as before.
 
+use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use femtochess_eboard_proto::BoardEmulator;
-use femtochess_platform::{BoardLink, LinkError};
+use femtochess_platform::usb::{self, Parity, Serial, StopBits, Transport};
+use femtochess_platform::{BoardKind, BoardLink, LinkError};
 
 /// Locks the emulator; a panic in another holder leaves the board usable.
 pub fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
@@ -73,29 +81,256 @@ impl BoardLink for EmulatedLink {
     }
 }
 
-/// A real e-board on a USB serial port (9600 baud, 8N1).
+/// A real board plugged into the PC: where it is, which board, how its line is set.
+#[derive(Clone, Debug)]
+pub struct PcBoard {
+    pub path: String,
+    pub kind: BoardKind,
+    /// The boards to probe for, when its IDs do not tell.
+    pub probe: &'static [BoardKind],
+    /// Its serial line; none for a HID device.
+    pub serial: Option<Serial>,
+    /// What it was recognised by, for the screen.
+    pub how: String,
+}
+
+/// The kinds `--board` names.
+pub fn parse_kind(name: &str) -> Option<BoardKind> {
+    Some(match name {
+        "eboard" => BoardKind::EBoard,
+        "certabo" => BoardKind::Certabo,
+        "chesslink" | "millennium" => BoardKind::ChessLink,
+        "chessnut" => BoardKind::Chessnut,
+        _ => return None,
+    })
+}
+
+/// A board's own line, when its IDs are not known: the e-board's 9600 baud with DTR and RTS
+/// on, Certabo's and ChessLink's 38400 baud with DTR off (PicoChess's).
+fn default_line(kind: BoardKind) -> Serial {
+    let baud = match kind {
+        BoardKind::Certabo | BoardKind::ChessLink => 38400,
+        _ => 9600,
+    };
+    Serial {
+        baud,
+        data_bits: 8,
+        parity: Parity::None,
+        stop_bits: StopBits::One,
+        dtr: baud == 9600,
+        rts: true,
+    }
+}
+
+/// Whether a path is a Linux HID device.
+fn is_hidraw(path: &str) -> bool {
+    Path::new(path)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("hidraw"))
+}
+
+impl PcBoard {
+    /// The board at `path`: `kind` if given, else what its USB IDs say, else the e-board.
+    pub fn at(path: &str, kind: Option<BoardKind>) -> PcBoard {
+        let ids = if is_hidraw(path) {
+            hidraw_ids(path)
+        } else {
+            serial_ids(path)
+        };
+        let known = ids.and_then(|(vid, pid)| usb::known(vid, pid));
+        let how = match (kind, ids, known) {
+            (Some(kind), ..) => format!("{kind} (--board)"),
+            (None, Some((vid, pid)), Some(board)) => {
+                format!("{} ({vid:04x}:{pid:04x})", board.name)
+            }
+            (None, Some((vid, pid)), None) => {
+                format!("unknown USB device {vid:04x}:{pid:04x}, taken for an e-board")
+            }
+            (None, None, _) => "taken for an e-board".to_string(),
+        };
+        let serial = if is_hidraw(path) {
+            None
+        } else {
+            Some(match (kind, known.and_then(|b| b.transport.serial())) {
+                (None, Some(line)) => *line,
+                (Some(kind), Some(line)) if known.is_some_and(|b| b.probe.contains(&kind)) => *line,
+                (Some(kind), _) => default_line(kind),
+                (None, None) => default_line(BoardKind::EBoard),
+            })
+        };
+        PcBoard {
+            path: path.to_string(),
+            kind: kind.or(known.map(|b| b.kind)).unwrap_or(BoardKind::EBoard),
+            probe: if kind.is_some() {
+                &[]
+            } else {
+                known.map_or(&[], |b| b.probe)
+            },
+            serial,
+            how,
+        }
+    }
+
+    /// The first known board plugged in, of `kind` if given: serial ports, then HID devices.
+    pub fn find(kind: Option<BoardKind>) -> Option<PcBoard> {
+        let wanted = |board: &usb::KnownBoard| {
+            kind.is_none_or(|k| board.kind == k || board.probe.contains(&k))
+        };
+        let serial = serialport::available_ports()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|port| match port.port_type {
+                serialport::SerialPortType::UsbPort(info) => {
+                    Some((port.port_name, info.vid, info.pid))
+                }
+                _ => None,
+            });
+        let hid = hidraw_devices().into_iter();
+        serial
+            .chain(hid)
+            .find(|&(_, vid, pid)| usb::known(vid, pid).is_some_and(wanted))
+            .map(|(path, _, _)| PcBoard::at(&path, kind))
+    }
+
+    /// Opens the board.
+    pub fn open(&self) -> Result<Box<dyn BoardLink>, LinkError> {
+        match &self.serial {
+            Some(line) => Ok(Box::new(
+                SerialLink::open(&self.path, line, self.kind, self.probe)
+                    .map_err(|e| LinkError::Io(e.into()))?,
+            )),
+            None => Ok(Box::new(HidrawLink::open(&self.path, self.kind)?)),
+        }
+    }
+}
+
+/// A serial port's USB IDs, if it is a USB one (`/dev/serial/by-id/…` links followed).
+fn serial_ids(path: &str) -> Option<(u16, u16)> {
+    let wanted = std::fs::canonicalize(path).ok();
+    serialport::available_ports()
+        .ok()?
+        .into_iter()
+        .find(|port| {
+            port.port_name == path || std::fs::canonicalize(&port.port_name).ok() == wanted
+        })
+        .and_then(|port| match port.port_type {
+            serialport::SerialPortType::UsbPort(info) => Some((info.vid, info.pid)),
+            _ => None,
+        })
+}
+
+/// A HID device's USB IDs, from its `uevent` (`HID_ID=0003:00002D80:00008002`), and the
+/// first usage page of its report descriptor.
+fn hidraw_info(name: &str) -> Option<(u16, u16, Option<u16>)> {
+    let device = Path::new("/sys/class/hidraw").join(name).join("device");
+    let uevent = std::fs::read_to_string(device.join("uevent")).ok()?;
+    let id = uevent.lines().find_map(|l| l.strip_prefix("HID_ID="))?;
+    let mut parts = id.split(':');
+    let _bus = parts.next()?;
+    let vid = u32::from_str_radix(parts.next()?, 16).ok()?;
+    let pid = u32::from_str_radix(parts.next()?, 16).ok()?;
+    let page = std::fs::read(device.join("report_descriptor"))
+        .ok()
+        .and_then(|d| first_usage_page(&d));
+    Some((u16::try_from(vid).ok()?, u16::try_from(pid).ok()?, page))
+}
+
+fn hidraw_ids(path: &str) -> Option<(u16, u16)> {
+    let name = Path::new(path).file_name()?.to_string_lossy().into_owned();
+    hidraw_info(&name).map(|(vid, pid, _)| (vid, pid))
+}
+
+/// The HID devices whose IDs are a known board's, with the usage page its entry asks for.
+fn hidraw_devices() -> Vec<(String, u16, u16)> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/hidraw") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some((vid, pid, page)) = hidraw_info(&name) else {
+            continue;
+        };
+        let fits = usb::known(vid, pid).is_some_and(|board| match board.transport {
+            Transport::Hid { usage_page } => usage_page.is_none() || usage_page == page,
+            _ => false,
+        });
+        if fits {
+            found.push((format!("/dev/{name}"), vid, pid));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The first usage page a HID report descriptor declares (its short items: a global item of
+/// tag 0).
+fn first_usage_page(descriptor: &[u8]) -> Option<u16> {
+    let mut i = 0;
+    while let Some(&prefix) = descriptor.get(i) {
+        if prefix == 0xFE {
+            // A long item: its size, its tag, its data.
+            let size = usize::from(*descriptor.get(i + 1)?);
+            i += 3 + size;
+            continue;
+        }
+        let size = match prefix & 3 {
+            3 => 4,
+            n => usize::from(n),
+        };
+        let data = descriptor.get(i + 1..i + 1 + size)?;
+        if prefix & 0xFC == 0x04 {
+            let value = data.iter().rev().fold(0u32, |v, &b| v << 8 | u32::from(b));
+            return u16::try_from(value).ok();
+        }
+        i += 1 + size;
+    }
+    None
+}
+
+/// A real board on a USB serial port, at its line's settings.
 pub struct SerialLink {
     port: Box<dyn serialport::SerialPort>,
+    kind: BoardKind,
+    probe: &'static [BoardKind],
 }
 
 impl std::fmt::Debug for SerialLink {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SerialLink")
             .field("port", &self.port.name())
+            .field("kind", &self.kind)
             .finish()
     }
 }
 
 impl SerialLink {
-    pub fn open(path: &str) -> Result<SerialLink, serialport::Error> {
-        let port = serialport::new(path, 9600)
-            .data_bits(serialport::DataBits::Eight)
-            .parity(serialport::Parity::None)
-            .stop_bits(serialport::StopBits::One)
+    pub fn open(
+        path: &str,
+        line: &Serial,
+        kind: BoardKind,
+        probe: &'static [BoardKind],
+    ) -> Result<SerialLink, serialport::Error> {
+        let mut port = serialport::new(path, line.baud)
+            .data_bits(match line.data_bits {
+                7 => serialport::DataBits::Seven,
+                _ => serialport::DataBits::Eight,
+            })
+            .parity(match line.parity {
+                Parity::None => serialport::Parity::None,
+                Parity::Odd => serialport::Parity::Odd,
+                Parity::Even => serialport::Parity::Even,
+            })
+            .stop_bits(match line.stop_bits {
+                StopBits::Two => serialport::StopBits::Two,
+                _ => serialport::StopBits::One,
+            })
             .flow_control(serialport::FlowControl::None)
             .timeout(Duration::from_millis(20))
             .open()?;
-        Ok(SerialLink { port })
+        port.write_data_terminal_ready(line.dtr)?;
+        port.write_request_to_send(line.rts)?;
+        Ok(SerialLink { port, kind, probe })
     }
 }
 
@@ -114,5 +349,115 @@ impl BoardLink for SerialLink {
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(0),
             Err(e) => Err(e.into()),
         }
+    }
+
+    fn kind(&self) -> BoardKind {
+        self.kind
+    }
+
+    fn probe(&self) -> &'static [BoardKind] {
+        self.probe
+    }
+}
+
+/// Linux's `O_NONBLOCK`, for the HID device's reads.
+#[cfg(target_os = "linux")]
+const O_NONBLOCK: i32 = 0o4000;
+
+/// A board on a Linux HID device (`/dev/hidrawN`): a write is one output report, its first byte
+/// the report ID; a read is one input report (hidapi's way, as the CoreP4X's USB host does).
+#[derive(Debug)]
+pub struct HidrawLink {
+    file: std::fs::File,
+    kind: BoardKind,
+}
+
+impl HidrawLink {
+    #[cfg(target_os = "linux")]
+    pub fn open(path: &str, kind: BoardKind) -> Result<HidrawLink, LinkError> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(O_NONBLOCK)
+            .open(path)?;
+        Ok(HidrawLink { file, kind })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn open(_path: &str, _kind: BoardKind) -> Result<HidrawLink, LinkError> {
+        Err(LinkError::Io(std::io::Error::other(
+            "HID devices are opened on Linux only",
+        )))
+    }
+}
+
+impl BoardLink for HidrawLink {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        let n = self.file.write(bytes)?;
+        if n != bytes.len() {
+            return Err(LinkError::Io(std::io::Error::other("a report cut short")));
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            match self.file.read(buf) {
+                Ok(n) => return Ok(n),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Ok(0);
+                    }
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    fn kind(&self) -> BoardKind {
+        self.kind
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A vendor page's first item (Chessnut's 0xFF00), a generic desktop one's, and a long item
+    /// first.
+    #[test]
+    fn the_first_usage_page_is_read_from_a_descriptor() {
+        assert_eq!(
+            first_usage_page(&[0x06, 0x00, 0xFF, 0x09, 0x01]),
+            Some(0xFF00)
+        );
+        assert_eq!(first_usage_page(&[0x05, 0x01, 0x09, 0x06]), Some(0x0001));
+        assert_eq!(
+            first_usage_page(&[0xFE, 0x01, 0x10, 0xAA, 0x05, 0x0C]),
+            Some(0x000C)
+        );
+        assert_eq!(first_usage_page(&[0x09, 0x01]), None);
+    }
+
+    #[test]
+    fn board_names() {
+        assert_eq!(parse_kind("certabo"), Some(BoardKind::Certabo));
+        assert_eq!(parse_kind("millennium"), Some(BoardKind::ChessLink));
+        assert_eq!(parse_kind("dgt"), None);
+    }
+
+    /// A port of unknown IDs is an e-board at 9600 baud; `--board` sets its line.
+    #[test]
+    fn a_port_without_known_ids_takes_the_kinds_line() {
+        let board = PcBoard::at("/dev/nonexistent-board", None);
+        assert_eq!(board.kind, BoardKind::EBoard);
+        assert_eq!(board.serial.map(|s| s.baud), Some(9600));
+        let board = PcBoard::at("/dev/nonexistent-board", Some(BoardKind::ChessLink));
+        assert_eq!(board.kind, BoardKind::ChessLink);
+        assert_eq!(board.serial.map(|s| (s.baud, s.dtr)), Some((38400, false)));
+        assert!(board.probe.is_empty());
     }
 }

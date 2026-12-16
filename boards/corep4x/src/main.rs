@@ -121,8 +121,9 @@ fn run() -> Result<(), Error> {
         display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
     // 16. The USB host, then the e-board's reader on its own thread.
     let (board_tx, board_rx) = mpsc::channel();
+    let (requests_tx, requests_rx) = mpsc::channel();
     let eboard = match usb::bring_up(&board) {
-        Some(host) => match usb::spawn_reader(&host, board.voltmeter(), board_tx) {
+        Some(host) => match usb::spawn_reader(&host, board.voltmeter(), board_tx, requests_rx) {
             Ok(_) => true,
             Err(e) => {
                 error!("no thread for the e-board's reader: {e}");
@@ -147,6 +148,7 @@ fn run() -> Result<(), Error> {
         }),
         threads: Arc::new(tasks::EngineThreads),
         board: eboard.then_some(board_rx),
+        board_requests: eboard.then_some(requests_tx),
         speaker: None,
         phone: None,
         network: None,

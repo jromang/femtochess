@@ -296,8 +296,8 @@ pub struct Ui {
     rng: u64,
     /// Gaia's latest news, with the id of its analysis.
     analysis: Option<(u64, Analysis)>,
-    /// The hint, with the id it was asked with.
-    hint: Option<(u64, String)>,
+    /// The hint, with the id it was asked with, and its move.
+    hint: Option<(u64, String, Move)>,
     /// Observing: the analysis asked for is on screen.
     show_analysis: bool,
     /// Lichess's help to the analysis, with the id of the position it is for.
@@ -771,7 +771,7 @@ impl Ui {
         let position = session.game().current();
         if id != 0 && id == session.hint_id() && position.is_legal(best) {
             let san = SanPlus::from_move(position.clone(), best).to_string();
-            self.hint = Some((id, figurine(&san, position.turn())));
+            self.hint = Some((id, figurine(&san, position.turn()), best));
         }
     }
 
@@ -787,8 +787,16 @@ impl Ui {
     fn current_hint(&self, session: &Session) -> Option<&str> {
         self.hint
             .as_ref()
-            .filter(|(id, _)| *id != 0 && *id == session.hint_id())
-            .map(|(_, h)| h.as_str())
+            .filter(|(id, ..)| *id != 0 && *id == session.hint_id())
+            .map(|(_, h, _)| h.as_str())
+    }
+
+    /// The hint's move, while it is of the position on the board (for the board's lights).
+    pub fn hint_move(&self, session: &Session) -> Option<Move> {
+        self.hint
+            .as_ref()
+            .filter(|(id, ..)| *id != 0 && *id == session.hint_id())
+            .map(|&(_, _, m)| m)
     }
 
     /// The engines the board picks from, black queen on a6 … h6: Maia, Gaia, then the historical
@@ -882,6 +890,11 @@ impl Ui {
     /// Whether a phone app uses the board.
     pub fn phone_mode(&self) -> bool {
         self.phone.is_some()
+    }
+
+    /// The squares a phone app asks to light, while one uses the board.
+    pub fn lit_by_phone(&self) -> Option<&[Square]> {
+        self.phone.as_deref()
     }
 
     /// Applies a command to the screens and the session.

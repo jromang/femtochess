@@ -66,6 +66,9 @@ pub struct Capabilities {
     pub screen: Option<Screen>,
     /// A link to the e-board ([`BoardLink`]): USB host on the CoreP4X.
     pub eboard: bool,
+    /// The SD card ([`Files`]): mounted on a board, a folder on the PC. Without it, nothing is
+    /// saved to it.
+    pub card: bool,
     pub ble: bool,
     pub wifi: bool,
     pub audio_out: bool,

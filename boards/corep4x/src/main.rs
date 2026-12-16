@@ -5,17 +5,19 @@
 //! chip and the I/O expander, the rails, the SD card, the clock and the system's time from it,
 //! the LCD and the touch panel), each step logged; the network's blocked matrix product timed
 //! (#52); the screen's drawing checked and its first frame shown, then the backlight
-//! (`display.rs`); then the application, on its own thread ([`tasks`]): the card read, the
-//! engine of the preferences built, the game in progress from the NVS. Its loop then gives the
-//! touches to the window, feeds the session, draws the screen when it changed and logs the memory
-//! and the stacks every [`REPORT_EVERY`].
+//! (`display.rs`); the USB host for the e-board and the e-board's reader (`usb.rs`); then the
+//! application, on its own thread ([`tasks`]): the card read, the engine of the preferences
+//! built, the game in progress from the NVS. Its loop then gives the touches to the window, feeds
+//! the session, draws the screen when it changed and logs the memory and the stacks every
+//! [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no e-board link (#47: the board is lost from the start), no sound (#49), no
-//! Wi-Fi (#50: no Lichess, no computers of the network), no Bluetooth (#51: no Pegasus). Without
-//! the LCD (its set-up failed) the screen is drawn into memory, and without the touch panel no
-//! touch reaches it; without the card (none in the slot, or it failed to mount), the provisional
-//! engine plays with the default preferences and nothing is saved.
+//! does without: no sound (#49), no Wi-Fi (#50: no Lichess, no computers of the network), no
+//! Bluetooth (#51: no Pegasus). Without the USB host (its start failed) there is no e-board link:
+//! the board is lost from the start. Without the LCD (its set-up failed) the screen is drawn into
+//! memory, and without the touch panel no touch reaches it; without the card (none in the slot, or
+//! it failed to mount), the provisional engine plays with the default preferences and nothing is
+//! saved.
 
 mod board;
 mod chips;
@@ -27,11 +29,12 @@ mod nvs;
 mod sdcard;
 mod tasks;
 mod touch;
+mod usb;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
@@ -76,9 +79,10 @@ fn main() {
     }
 }
 
-/// What the board offers today: the screen and its touch panel when they started, the card when
+/// What the board offers today: the screen and its touch panel when they started, the e-board's
+/// link when the USB host started (a board missing is then lost, as one unplugged), the card when
 /// it is mounted, two cores, the PSRAM left; no driver yet for the rest.
-fn capabilities(board: &board::Board, screen: bool, touch: bool) -> Capabilities {
+fn capabilities(board: &board::Board, screen: bool, touch: bool, eboard: bool) -> Capabilities {
     Capabilities {
         screen: screen.then_some(Screen {
             width: femtochess_ui::WIDTH as u16,
@@ -86,8 +90,7 @@ fn capabilities(board: &board::Board, screen: bool, touch: bool) -> Capabilities
             pixel_pitch_um: 99,
             touch,
         }),
-        // USB host and the e-board's CDC-ACM: #47.
-        eboard: false,
+        eboard,
         card: board.card(),
         // NimBLE through ESP-Hosted: #51.
         ble: false,
@@ -116,10 +119,23 @@ fn run() -> Result<(), Error> {
     let lcd_started = lcd.is_some();
     let (mut display, window) =
         display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
-    let capabilities = capabilities(&board, lcd_started, touch.is_some());
+    // 16. The USB host, then the e-board's reader on its own thread.
+    let (board_tx, board_rx) = mpsc::channel();
+    let eboard = match usb::bring_up(&board) {
+        Some(host) => match usb::spawn_reader(&host, board.voltmeter(), board_tx) {
+            Ok(_) => true,
+            Err(e) => {
+                error!("no thread for the e-board's reader: {e}");
+                false
+            }
+        },
+        None => false,
+    };
+    let capabilities = capabilities(&board, lcd_started, touch.is_some(), eboard);
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
+        link_status: "Waiting for the board on the USB-A port…".into(),
         ..Config::default()
     };
     let parts = Parts {
@@ -130,7 +146,7 @@ fn run() -> Result<(), Error> {
             Box::new(nvs::NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
         }),
         threads: Arc::new(tasks::EngineThreads),
-        board: None,
+        board: eboard.then_some(board_rx),
         speaker: None,
         phone: None,
         network: None,

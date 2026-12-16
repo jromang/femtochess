@@ -7,7 +7,8 @@
 //!
 //! Then the LCD and the touch panel (steps 13 and 14, `lcd.rs` and `touch.rs`, as the factory
 //! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its
-//! first frame is shown (step 15, `display.rs`).
+//! first frame is shown (step 15, `display.rs`); then the USB host for the e-board (step 16,
+//! `usb.rs`).
 //!
 //! Left to other drivers: the audio codec (the amplifier is kept off, as the factory firmware
 //! does until its DAC is set up, #49), the C6 module's reset (ESP-Hosted's, #50), Ethernet, the
@@ -17,7 +18,7 @@ use std::time::Duration;
 
 use log::{info, warn};
 
-use crate::chips::{ChipError, Expander, Pmic, ioe1, pm1};
+use crate::chips::{ChipError, Expander, Pmic, Voltmeter, ioe1, pm1};
 use crate::clock::{Clock, Reading};
 use crate::i2c::Bus;
 use crate::lcd::Lcd;
@@ -65,8 +66,9 @@ mod pmic_pin {
 const BACKLIGHT_PWM: u8 = 0;
 const BACKLIGHT_HZ: u16 = 50_000;
 
-/// The steps of the bring-up, for the log (the last, the backlight, is the screen's).
-const STEPS: u8 = 15;
+/// The steps of the bring-up, for the log (the backlight's is the screen's, the USB host's
+/// `usb.rs`'s).
+const STEPS: u8 = 16;
 
 /// The touch panel's I2C address (`ESP_LCD_TOUCH_IO_I2C_CST3XX_ADDRESS`).
 const TOUCH_ADDRESS: u8 = 0x58;
@@ -80,6 +82,8 @@ pub struct Board {
     clock: Option<Clock>,
     lcd: Option<Lcd>,
     touch: Option<Touch>,
+    /// Whether the USB-A port's 5 V output was switched on (step 7): the e-board's power.
+    usb_a_power: bool,
 }
 
 /// A setting of a sequence: its name, and what does it.
@@ -343,6 +347,7 @@ pub fn bring_up() -> Board {
                 failures.push((name, e));
             }
         }
+        board.usb_a_power = !failures.iter().any(|(name, _)| *name == "USB-A 5 V");
         if let Some(pmic) = &board.pmic {
             // `set_charge_current(CHARGE_CURRENT_180MA)`: charging on, its current pin an
             // open-drain input (high impedance).
@@ -561,6 +566,16 @@ impl Board {
     /// The touch panel, for the application's loop, when it started (step 14).
     pub fn take_touch(&mut self) -> Option<Touch> {
         self.touch.take()
+    }
+
+    /// Whether the USB-A port has its 5 V (step 7).
+    pub fn usb_a_power(&self) -> bool {
+        self.usb_a_power
+    }
+
+    /// The power management chip's voltage readings, when it started (step 4).
+    pub fn voltmeter(&self) -> Option<Voltmeter> {
+        self.pmic.as_ref().map(Pmic::voltmeter)
     }
 
     /// Cuts the power through the power management chip; false without it.

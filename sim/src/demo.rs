@@ -1,5 +1,9 @@
 //! `--snapshots DIR`: plays a short scripted game on the emulated board and saves each screen
 //! as a PPM image, then quits. For checking the screens without clicking, and for the docs.
+//!
+//! The steps that need what the device lacks (the e-board, the sound output, the Wi-Fi) or the
+//! card (its opening books) are skipped, with a note on the standard error; a step that never
+//! sees what it waits for stops the demo.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -9,6 +13,7 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::{Board, Square};
 use femtochess_eboard_proto::{BoardEmulator, PieceCode};
+use femtochess_platform::Part;
 use slint::ComponentHandle;
 
 use femtochess_ui_model::{Ui, WifiState};
@@ -16,6 +21,13 @@ use femtochess_ui_model::{Ui, WifiState};
 use crate::links::lock;
 use femtochess_ui::platform::{self, Rgb565Pixel};
 use femtochess_ui::{DeviceWindow, EboardWindow};
+
+/// How long a step waits before the demo gives up.
+const STALL: Duration = Duration::from_secs(60);
+
+/// What the board's commands show, which a device without an e-board skips.
+const NO_BOARD_COMMANDS: &str = "no e-board: no 15-book-from-the-board, 15-level-from-the-board, \
+                                 15-analysis-from-the-board, 15-hint";
 
 #[derive(Debug)]
 pub struct Demo {
@@ -45,11 +57,33 @@ impl Demo {
         eboard: &EboardWindow,
     ) -> bool {
         let waited = now.saturating_sub(self.since);
+        if waited > STALL && self.step != usize::MAX {
+            eprintln!(
+                "snapshots demo: step {} waited {} s on screen {}: stopped",
+                self.step,
+                waited.as_secs(),
+                device.get_screen()
+            );
+            return false;
+        }
+        let has = |part| ui.capabilities().has(part);
         let next = match self.step {
             // The starting position is on the board: a new game.
             0 if waited > Duration::from_millis(1500) => {
                 self.save(eboard, "00-eboard");
                 self.save(device, "01-new-game");
+                if !has(Part::Eboard) {
+                    let _ = device
+                        .as_weak()
+                        .upgrade_in_event_loop(|d| d.invoke_open_new_game());
+                    self.skip_to(
+                        4,
+                        now,
+                        "no e-board: no 02-engine-move, 03-your-move, 03a-board-lost, \
+                         03b-board-back, 04-fix-the-board",
+                    );
+                    return true;
+                }
                 self.move_piece(Square::E2, Square::E4, session);
                 true
             }
@@ -140,6 +174,15 @@ impl Demo {
             // Started as Black: the board, still in the old game, must be set up again.
             6 if waited > Duration::from_millis(500) => {
                 self.save(device, "07-after-start");
+                if !has(Part::Eboard) {
+                    // On to Lichess, as from the set-up.
+                    let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                        d.invoke_open_new_game();
+                        d.invoke_open_lichess();
+                    });
+                    self.skip_to(9, now, "no e-board: no 08-setup, 09-from-setup");
+                    return true;
+                }
                 let _ = device
                     .as_weak()
                     .upgrade_in_event_loop(|d| d.invoke_open_setup());
@@ -160,6 +203,11 @@ impl Demo {
                     d.invoke_open_lichess();
                 });
                 true
+            }
+            // Lichess needs the Wi-Fi: on to the settings.
+            9 if !has(Part::Wifi) && waited > Duration::from_millis(300) => {
+                self.skip_to(11, now, "no Wi-Fi: no 10-lichess, 11-lichess-ai");
+                return true;
             }
             // Lichess: the sign-in's QR code, or the lobby if signed in on this PC.
             9 if (device.get_screen() == 7
@@ -198,6 +246,10 @@ impl Demo {
             }
             12 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
                 self.save(device, "12-settings");
+                if !has(Part::AudioOut) {
+                    self.skip_to(130, now, "no sound output: no 13-sound-and-voice");
+                    return true;
+                }
                 let _ = device
                     .as_weak()
                     .upgrade_in_event_loop(|d| d.invoke_settings_row(0));
@@ -214,6 +266,10 @@ impl Demo {
             }
             // Back on the list (its rows are known once shown): the opening books.
             130 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                if ui.books().is_empty() {
+                    self.skip_to(140, now, "no opening book on the card: no 14-opening-book");
+                    return true;
+                }
                 let _ = device
                     .as_weak()
                     .upgrade_in_event_loop(|d| d.invoke_settings_row(2));
@@ -235,6 +291,16 @@ impl Demo {
             }
             // The computers of the network, for their engines (none in a scripted run).
             140 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                if !has(Part::Wifi) {
+                    if has(Part::Eboard) {
+                        eprintln!("snapshots demo: no Wi-Fi: no 14b-computer-engine");
+                        self.new_game_on_the_board(device, now);
+                    } else {
+                        eprintln!("snapshots demo: no Wi-Fi: no 14b-computer-engine");
+                        self.skip_to(17, now, NO_BOARD_COMMANDS);
+                    }
+                    return true;
+                }
                 let _ = device
                     .as_weak()
                     .upgrade_in_event_loop(|d| d.invoke_settings_row(7));
@@ -244,16 +310,15 @@ impl Demo {
             }
             141 if waited > Duration::from_millis(2000) => {
                 self.save(device, "14b-computer-engine");
-                let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
-                    d.invoke_close_new_game();
-                });
-                self.step = 15;
-                self.since = now;
-                // The starting position: a new game.
-                let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
-                lock(&self.board).set_all(&codes);
+                if !has(Part::Eboard) {
+                    // Back to the settings list, for the Wi-Fi.
+                    let _ = device
+                        .as_weak()
+                        .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                    self.skip_to(17, now, NO_BOARD_COMMANDS);
+                    return true;
+                }
+                self.new_game_on_the_board(device, now);
                 return true;
             }
             // An extra black queen on a4 picks the fourth rank's first book.
@@ -330,6 +395,15 @@ impl Demo {
             }
             // Wi-Fi, from the settings' fourth row.
             17 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                if !has(Part::Wifi) {
+                    self.skip_to(
+                        22,
+                        now,
+                        "no Wi-Fi: no 16-wifi, 17-wifi-scan, 18-wifi-try-again, \
+                         19-wifi-connected",
+                    );
+                    return true;
+                }
                 let _ = device
                     .as_weak()
                     .upgrade_in_event_loop(|d| d.invoke_settings_row(3));
@@ -379,6 +453,11 @@ impl Demo {
             // An ending of the tables: king and rook against king, set up on the board, then Gaia
             // analysing (the settings' Mode row, twice: Brain, then Analysis).
             22 if waited > Duration::from_millis(300) => {
+                if !has(Part::Eboard) {
+                    eprintln!("snapshots demo: no e-board: no 20-endgame-analysis");
+                    self.step = usize::MAX;
+                    return false;
+                }
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     d.invoke_close_settings();
                     d.invoke_close_settings();
@@ -429,6 +508,28 @@ impl Demo {
             self.since = now;
         }
         true
+    }
+
+    /// On to the step `step`, the device or the card lacking what the steps between need: `why`
+    /// on the standard error.
+    fn skip_to(&mut self, step: usize, now: Duration, why: &str) {
+        eprintln!("snapshots demo: {why}");
+        self.step = step;
+        self.since = now;
+    }
+
+    /// From the settings, back to the game, and a new game set up on the board.
+    fn new_game_on_the_board(&mut self, device: &DeviceWindow, now: Duration) {
+        let _ = device.as_weak().upgrade_in_event_loop(|d| {
+            d.invoke_close_settings();
+            d.invoke_close_settings();
+            d.invoke_close_new_game();
+        });
+        self.step = 15;
+        self.since = now;
+        // The starting position: a new game.
+        let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+        lock(&self.board).set_all(&codes);
     }
 
     fn move_piece(&self, from: Square, to: Square, session: &Session) {

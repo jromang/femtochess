@@ -1731,6 +1731,8 @@ name = "femtochess-audio"
 version = "0.1.0"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
+ "log",
  "opus-pure",
  "serde",
  "serde_json",

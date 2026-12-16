@@ -142,8 +142,9 @@ minute.
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
 | `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
+| `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
-| `sound`: the samples written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
+| `sound`: the samples taken from the application's mixer and written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 | `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
 | `improv`: Improv Serial on the USB console (`src/improv.rs`) | 0 | 4 | 8 KB, internal RAM |
@@ -512,12 +513,17 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   straight at the speaker's rate when Opus gives it (8, 12, 16, 24 or 48 kHz): at 24 kHz nothing
   is resampled and nothing of the voices is lost, with half the samples of 48 kHz. The cues are
   rendered at it. The ES8311's driver has the coefficients of 6.144 MHz at 24 kHz.
-- **The loudspeaker** (`Speaker`, the platform's `AudioOut`): what the application plays (16-bit
-  mono) is copied and handed to the `sound` thread through a channel, never waited for. The thread
-  writes it to the codec 256 frames at a time, each sample on both channels in the top half of a
+- **The loudspeaker** (`Speaker`, the platform's `AudioOut`): the application gives the `sound`
+  thread what it plays, once (an `AudioSource`: `femtochess_audio::player`'s mixer, as in the
+  simulator, where cpal's callback takes from it). The thread takes 16-bit mono samples from it
+  256 at a time and writes them to the codec, each sample on both channels in the top half of a
   32-bit slot (the ES8311 plays the left one), waiting while the DMA's buffers are full (64 ms of
-  sound queued at most). It is started when the application opens the loudspeaker (when its
-  sounds are on at the start).
+  sound queued at most): the DMA sets the pace. The mixer plays what is handed to it in turn, but
+  a cue handed over while a sentence is being said sounds over it at once, so within 64 ms. The
+  application's cues are rendered once; its sentences are handed to the `voice` thread as the
+  names of their clips (below), and a sentence that waits for its next clip goes out as silence.
+  The thread is started when the application opens the loudspeaker (when its sounds are on at
+  the start).
 - **The amplifier** (AW8737A, its enable on the expander's IO3): off from step 7; switched on by
   the thread before a sound, never earlier than 500 ms after the codec's start (the factory
   firmware's delay after its DAC's set-up, against the noise of a DAC still settling) and 50 ms
@@ -533,18 +539,22 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   (`es7210_codec_new`, at 0x80 in 8 bits, an input device) on the same I2S interface, the
   factory firmware's gains; the two directions share BCLK and WS, so one rate for both (24 kHz
   suits speech).
-- **Memory**: the DMA's 12 KB and the thread's 8 KB stack in internal RAM; the sounds queued in
-  PSRAM (a sentence of the voices, about 2 s, is 96 KB).
-- **Decoding the voices** (`femtochess-audio`, on the application's thread, when a move is said),
-  measured on the PC with `opus-pure` 0.2.6 and the English man's voice, "Knight takes e5,
-  check" (4 clips, 2.1 s of sound, each clip decoded from its Ogg page with 80 ms of pre-roll):
+- **Memory**: the DMA's 12 KB and the `sound` thread's 8 KB stack in internal RAM; the `voice`
+  thread's 64 KB stack in PSRAM; the sounds queued in PSRAM (a sentence of the voices, about 2 s,
+  is 96 KB, decoded a clip at a time). A voice is never in memory whole: its index and its
+  pages' positions (a few KB), its clips read from the card as they are said.
+- **Decoding the voices** (`femtochess-audio`, on the `voice` thread, #166: the application
+  hands the clips' names over and goes on), measured on the PC with `opus-pure` 0.2.6 and the
+  English man's voice, "Knight takes e5, check" (4 clips, 2.1 s of sound, each clip decoded from
+  its Ogg page with 80 ms of pre-roll):
   42 M x86-64 instructions at 24 kHz with `opus-pure`'s x86 paths cut out and LLVM's vectorisers
   off (the code a RISC-V build compiles), 36 M with them (AVX2); 52 M at 48 kHz (24 % more).
   That is 20 M instructions a second of sound. On the P4 (RV32IMAFC, in order, 400 MHz), counting
   1.2 to 1.5 RISC-V instructions per x86 one and 0.7 to 0.9 instructions a cycle: about 0.14 to
   0.23 s a sentence (65 to 110 ms a second of sound), around #49's estimate of 100 to 200 ms; to
-  be timed on the board. The application's loop waits that long (its tick is 50 ms); if it shows,
-  the decoding can move to the sound's thread. Not counted under `qemu-riscv32`: the RISC-V
+  be timed on the board. The application's loop no longer waits for it; the sentence starts once
+  its first clip is decoded (some 50 ms) and plays while the next ones are, on the second core
+  (the `voice` thread holds an engine up that long). Not counted under `qemu-riscv32`: the RISC-V
   bench is `no_std`, and `opus-pure` needs std (its tables behind `LazyLock`, `std::io`, std's
   `f32` maths).
 

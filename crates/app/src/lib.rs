@@ -33,6 +33,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
+use femtochess_audio::player::{Player, Voice};
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
@@ -52,8 +53,8 @@ use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, Part, ReadSeek, Secrets,
-    Store, Threads, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, Part, Secrets, Store,
+    Threads, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -184,16 +185,15 @@ pub struct App {
     saved: HashMap<u64, String>,
     /// A card to save to (the games, the preferences).
     card: bool,
-    speaker: Option<Box<dyn AudioOut>>,
-    /// Each cue rendered once, at the speaker's rate.
-    sounds: HashMap<Cue, Vec<i16>>,
+    /// The loudspeaker: its cues, and its voice on a thread of its own.
+    speaker: Option<Player>,
     level: Level,
     /// The level forced over the preferences.
     level_override: Option<Level>,
     /// A scripted demo runs: no waiting for a human's time.
     scripted: bool,
-    /// The voice that says the moves, and its name.
-    voice: Option<(String, voice::Pack<Box<dyn ReadSeek>>)>,
+    /// The name of the voice that says the moves, which the loudspeaker holds.
+    voice: Option<String>,
     /// The voice forced over the preferences.
     voice_override: Option<Option<String>>,
     ui: Ui,
@@ -315,16 +315,8 @@ impl App {
                 open().map_err(|e| warn!("no sound: {e}")).ok()
             }
             _ => None,
-        };
-        let sounds_rendered = speaker
-            .as_ref()
-            .map(|s| {
-                Cue::ALL
-                    .into_iter()
-                    .map(|cue| (cue, femtochess_audio::synth::render(cue, s.sample_rate())))
-                    .collect()
-            })
-            .unwrap_or_default();
+        }
+        .map(|output| Player::start(output, threads.clone()));
         let phone = phone
             .filter(|_| capabilities.ble)
             .map(|uart| (uart, PegasusBoard::new(*b"10001", *b"1000000001")));
@@ -550,7 +542,6 @@ impl App {
             saved: HashMap::new(),
             card,
             speaker,
-            sounds: sounds_rendered,
             level,
             engine,
             started: Instant::now(),
@@ -830,12 +821,8 @@ impl App {
                 Effect::GameFinished(finished) => self.save(&finished),
                 Effect::Persist(kept) => self.persist(kept),
                 Effect::Announce(announcement) => {
-                    if let (Some(cue), Some(speaker)) = (
-                        femtochess_audio::cue_for(&announcement, self.level),
-                        self.speaker.as_mut(),
-                    ) && let Some(samples) = self.sounds.get(&cue)
-                    {
-                        speaker.play(samples);
+                    if let Some(cue) = femtochess_audio::cue_for(&announcement, self.level) {
+                        self.play(cue);
                     }
                     self.say(&announcement);
                 }
@@ -983,7 +970,7 @@ impl App {
             }
         }
         if applied.try_voice {
-            self.speak(&voice::sample());
+            self.speak(voice::sample());
         }
     }
 
@@ -1041,18 +1028,32 @@ impl App {
             }
         }
         self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
+        // The voice is opened here (its index and its pages' positions read) and handed to the
+        // loudspeaker, whose thread reads its clips from the card as it says them.
         let wanted = self.voice_override.clone().unwrap_or(prefs.voice.clone());
-        if wanted.as_deref() != self.voice.as_ref().map(|(name, _)| name.as_str()) {
-            self.voice = wanted.and_then(|name| match open_voice(&self.files, &name) {
-                Ok(pack) => {
-                    info!("voice: {name}");
-                    Some((name, pack))
-                }
+        if let Some(speaker) = self.speaker.as_mut()
+            && wanted != self.voice
+        {
+            let opened = wanted
+                .as_deref()
+                .and_then(|name| match open_voice(&self.files, name) {
+                    Ok(voice) => Some(voice),
+                    Err(e) => {
+                        warn!("no voice {name}: {e}");
+                        None
+                    }
+                });
+            let found = opened.is_some();
+            self.voice = match speaker.set_voice(opened) {
+                Ok(()) => wanted.filter(|_| found),
                 Err(e) => {
-                    warn!("no voice {name}: {e}");
+                    warn!("no voice: {e}");
                     None
                 }
-            });
+            };
+            if let Some(name) = &self.voice {
+                info!("voice: {name}");
+            }
         }
         if let Some(book) = self.book.as_mut()
             && !book.fixed
@@ -1254,7 +1255,7 @@ impl App {
     }
 
     /// Says a move or the end, after its cue.
-    fn say(&mut self, announcement: &Announcement) {
+    fn say(&self, announcement: &Announcement) {
         if self.level == Level::Off {
             return;
         }
@@ -1268,28 +1269,26 @@ impl App {
             Announcement::GameOver(end) => voice::end_clips(*end),
             _ => return,
         };
-        self.speak(&ids);
+        self.speak(ids);
     }
 
-    /// Says clips with the voice, after what is queued.
-    fn speak(&mut self, ids: &[String]) {
+    /// Says clips with the voice, after what is queued: the loudspeaker's voice thread decodes
+    /// them, the application does not wait.
+    fn speak(&self, ids: Vec<String>) {
         if self.level == Level::Off {
             return;
         }
-        if let (Some((_, pack)), Some(speaker)) = (self.voice.as_mut(), self.speaker.as_mut()) {
-            match pack.sentence(ids, speaker.sample_rate()) {
-                Ok(Some(samples)) => speaker.play(&samples),
-                Ok(None) => warn!("the voice lacks a clip of {ids:?}"),
-                Err(e) => warn!("the voice: {e}"),
-            }
+        if let (Some(_), Some(speaker)) = (&self.voice, &self.speaker) {
+            speaker.say(ids);
         }
     }
 
-    fn play(&mut self, cue: Cue) {
+    /// Plays a cue at once over what the voice says, else after what is queued.
+    fn play(&self, cue: Cue) {
         if self.level != Level::Off
-            && let (Some(speaker), Some(samples)) = (self.speaker.as_mut(), self.sounds.get(&cue))
+            && let Some(speaker) = &self.speaker
         {
-            speaker.play(samples);
+            speaker.cue(cue);
         }
     }
 
@@ -1378,12 +1377,12 @@ fn spawn(
     min_time: Duration,
 ) -> std::io::Result<EngineWorker> {
     EngineWorker::spawn_on(engine, replies, min_time, |run| {
-        threads.spawn("engine", run)
+        threads.spawn(femtochess_platform::ENGINE_THREAD, run)
     })
 }
 
 /// A voice of the card's `voices/`.
-fn open_voice(files: &FolderFiles, name: &str) -> std::io::Result<voice::Pack<Box<dyn ReadSeek>>> {
+fn open_voice(files: &FolderFiles, name: &str) -> std::io::Result<Voice> {
     let (wav, json) = voice::paths(name);
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
     voice::Pack::open(files.open(&wav)?, &index)

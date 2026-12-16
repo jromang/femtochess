@@ -1,11 +1,13 @@
 //! The firmware's threads (FreeRTOS tasks under std's threads): the application's on the first
-//! core, the engines' on the second, each with its stack in internal RAM; and what the board
-//! must tell of them, their stacks' high-water marks and the free heap.
+//! core, the engines' and the voice's on the second, each with its stack in internal RAM but the
+//! voice's, in PSRAM; and what the board must tell of them, their stacks' high-water marks and
+//! the free heap.
 //!
 //! | Thread | Core | Priority | Stack |
 //! |---|---|---|---|
 //! | `app` (the screen, the session, the card) | 0 | 5 (ESP-IDF's default for threads) | [`APP_STACK`] |
 //! | `engine` (each engine, the analysing Gaia) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
+//! | `voice` (the voice's clips decoded, `femtochess_audio::player`) | 1 | [`VOICE_PRIORITY`] | [`VOICE_STACK`], in PSRAM |
 //! | `board-reader` (the e-board's link, `usb.rs`; a Bluetooth board's, `ble.rs`) | 0 | 6 | 16 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
@@ -33,7 +35,7 @@ use esp_idf_svc::sys::{
     heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
     uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
 };
-use femtochess_platform::Threads;
+use femtochess_platform::{Threads, VOICE_THREAD};
 use log::info;
 
 /// The application's stack: Slint's drawing, the session, the engines built (a Maia read, a
@@ -42,6 +44,17 @@ pub const APP_STACK: usize = 96 * 1024;
 /// An engine's stack: Maia's inference (its buffers are on the heap), a vintage machine's
 /// emulation and its snapshots.
 pub const ENGINE_STACK: usize = 64 * 1024;
+/// The voice's stack: `opus-pure`'s decoder keeps its buffers on the stack, 37 KB deep on the PC
+/// with the firmware's optimisation (`opt-level = "s"`, fat LTO; 41 to 53 KB with others), and
+/// a margin. In PSRAM, where it costs nothing of the scarce internal RAM: the thread reads the
+/// card and decodes, never writes the flash (which turns the caches off), as ESP-IDF requires of
+/// a stack there (`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`, on by default).
+pub const VOICE_STACK: usize = 64 * 1024;
+/// The voice's priority on the second core: above the engines and the threads ESP-IDF places on
+/// either core at 5 (Gaia's search, the services'), which it holds up while it decodes a
+/// sentence (some 0.2 s), so that a search does not hold the voice up; the first core, the
+/// application's, is left alone.
+pub const VOICE_PRIORITY: u8 = 6;
 
 /// The threads started here, by their FreeRTOS task, while they run.
 static RUNNING: Mutex<Vec<(&'static str, usize)>> = Mutex::new(Vec::new());
@@ -72,6 +85,28 @@ pub fn spawn(
     stack: usize,
     run: Box<dyn FnOnce() + Send>,
 ) -> std::io::Result<JoinHandle<()>> {
+    spawn_in(name, core, priority, stack, MallocCap::Internal, run)
+}
+
+/// The same, with the stack in PSRAM: for a thread that never writes the flash.
+pub fn spawn_in_psram(
+    name: &'static CStr,
+    core: Core,
+    priority: u8,
+    stack: usize,
+    run: Box<dyn FnOnce() + Send>,
+) -> std::io::Result<JoinHandle<()>> {
+    spawn_in(name, core, priority, stack, MallocCap::Spiram, run)
+}
+
+fn spawn_in(
+    name: &'static CStr,
+    core: Core,
+    priority: u8,
+    stack: usize,
+    memory: MallocCap,
+    run: Box<dyn FnOnce() + Send>,
+) -> std::io::Result<JoinHandle<()>> {
     let label = name.to_str().unwrap_or("thread");
     // ESP-IDF's settings for the threads this one starts next; set back afterwards.
     let before = ThreadSpawnConfiguration::get();
@@ -81,7 +116,7 @@ pub fn spawn(
         priority,
         inherit: false,
         pin_to_core: Some(core),
-        stack_alloc_caps: MallocCap::Internal | MallocCap::Cap8bit,
+        stack_alloc_caps: memory | MallocCap::Cap8bit,
     }
     .set()
     .map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -103,13 +138,18 @@ pub fn spawn(
     spawned
 }
 
-/// The engines' threads: on the second core, under everything else.
+/// The application's threads, by their name: the voice's on the second core above the engines,
+/// its stack in PSRAM; an engine's on the second core, under everything else.
 #[derive(Debug)]
-pub struct EngineThreads;
+pub struct AppThreads;
 
-impl Threads for EngineThreads {
-    fn spawn(&self, _name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        spawn(c"engine", Core::Core1, 1, ENGINE_STACK, run)
+impl Threads for AppThreads {
+    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
+        if name == VOICE_THREAD {
+            spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run)
+        } else {
+            spawn(c"engine", Core::Core1, 1, ENGINE_STACK, run)
+        }
     }
 }
 

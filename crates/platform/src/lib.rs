@@ -66,6 +66,9 @@ pub struct Capabilities {
     pub screen: Option<Screen>,
     /// A link to the e-board ([`BoardLink`]): USB host on the CoreP4X.
     pub eboard: bool,
+    /// The SD card ([`Files`]): mounted on a board, a folder on the PC. Without it, nothing is
+    /// saved to it.
+    pub card: bool,
     pub ble: bool,
     pub wifi: bool,
     pub audio_out: bool,
@@ -323,6 +326,46 @@ impl DateTime {
         }
     }
 
+    /// The seconds since 1970-01-01 00:00 UTC; `None` before then or for a date that does not
+    /// exist.
+    pub fn to_unix(&self) -> Option<u64> {
+        let leap = self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0);
+        let month_days = match self.month {
+            2 if leap => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            1..=12 => 31,
+            _ => return None,
+        };
+        if self.day == 0
+            || self.day > month_days
+            || self.hour > 23
+            || self.minute > 59
+            || self.second > 59
+        {
+            return None;
+        }
+        // Civil date to days: Howard Hinnant's algorithm, the inverse of `from_unix`'s.
+        let (month, day) = (i64::from(self.month), i64::from(self.day));
+        let year = i64::from(self.year) - i64::from(month <= 2);
+        let era = year.div_euclid(400);
+        let yoe = year - era * 400;
+        let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146_097 + doe - 719_468;
+        let seconds = days * 86_400
+            + i64::from(self.hour) * 3600
+            + i64::from(self.minute) * 60
+            + i64::from(self.second);
+        u64::try_from(seconds).ok()
+    }
+
+    /// The day of the week, 0 for Sunday.
+    pub fn weekday(&self) -> Option<u8> {
+        // 1970-01-01 was a Thursday.
+        self.to_unix().map(|s| ((s / 86_400 + 4) % 7) as u8)
+    }
+
     /// "2026.12.12", as in PGN.
     pub fn pgn_date(&self) -> String {
         format!("{:04}.{:02}.{:02}", self.year, self.month, self.day)
@@ -350,5 +393,28 @@ mod tests {
         assert_eq!(leap.stamp(), "2000-02-29-123456");
         // 2026-12-12 00:00:00.
         assert_eq!(DateTime::from_unix(1_797_033_600).pgn_date(), "2026.12.12");
+    }
+
+    #[test]
+    fn calendar_to_unix_time_and_back() {
+        for seconds in [0, 951_827_696, 1_797_033_600, 4_102_444_799, 4_107_542_400] {
+            assert_eq!(DateTime::from_unix(seconds).to_unix(), Some(seconds));
+        }
+        let day = |year, month, day| DateTime {
+            year,
+            month,
+            day,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        };
+        assert_eq!(day(1969, 12, 31).to_unix(), None);
+        assert_eq!(day(2026, 2, 29).to_unix(), None);
+        assert_eq!(day(2026, 13, 1).to_unix(), None);
+        assert_eq!(day(2026, 4, 31).to_unix(), None);
+        assert_eq!(day(2024, 2, 29).to_unix(), Some(1_709_164_800));
+        // 2026-12-16 is a Wednesday, 1970-01-01 a Thursday.
+        assert_eq!(day(2026, 12, 16).weekday(), Some(3));
+        assert_eq!(day(1970, 1, 1).weekday(), Some(4));
     }
 }

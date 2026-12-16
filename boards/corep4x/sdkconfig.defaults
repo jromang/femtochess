@@ -48,3 +48,10 @@ CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
 # HTTPS (Lichess): ESP-IDF's certificate bundle.
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+
+# The SD card (FAT, mounted at /sdcard in SPI mode, src/sdcard.rs): long file names
+# (gaianet-t7-t8.bin, openings.tsv, the PGN files), their buffer on the heap (ESP-IDF v6.1's
+# default, made explicit).
+CONFIG_FATFS_LFN_HEAP=y
+# File names as UTF-8, as Rust's paths are (the default is the OEM code page 437).
+CONFIG_FATFS_API_ENCODING_UTF_8=y

@@ -1,0 +1,148 @@
+//! The microSD card in SPI mode (SDMMC's host is ESP-Hosted's, for the C6 module), mounted as
+//! M5Stack's factory firmware's `sd_tools` mounts it in SPI mode (`init_spi_mode()`, with the
+//! settings its `app_main()` gives it): CS GPIO 50, MOSI GPIO 7, MISO GPIO 8, SCK GPIO 10 on SPI3
+//! (its default host) with transfers of 2048 bytes at most; `SDSPI_HOST_DEFAULT()` at 20 MHz (its
+//! 40 MHz default, which it limits to 20 MHz in SPI mode); no internal pull-ups in SPI mode; the
+//! SPI bus, then `esp_vfs_fat_sdspi_mount`, the bus freed if the mount fails. The card's power is
+//! the L3B rail and its detect switch is on the I/O expander (`board.rs`).
+//!
+//! FAT at `/sdcard`, never formatted (`sd_tools`' allocation unit, 64 KB, would only serve a
+//! format), with long file names and UTF-8 names (`sdkconfig.defaults`) and up to [`MAX_FILES`]
+//! files open at once, where `sd_tools` allows 5: the books, the opening tree, a voice, the
+//! endgame tables (`shakmaty-syzygy` keeps each table it probed open), a ROM set, a game being
+//! written. FatFS's VFS implements `pread` (`vfs_fat_pread` in ESP-IDF v6.1: a seek, a read and a seek
+//! back under the file system's lock), so std's `FileExt::read_at`, which the endgame tables use,
+//! works.
+
+use std::ffi::CStr;
+use std::ptr;
+
+use esp_idf_svc::sys::{
+    EspError, SDMMC_FREQ_DEFAULT, esp, esp_vfs_fat_info, esp_vfs_fat_mount_config_t,
+    esp_vfs_fat_sdspi_mount, gpio_num_t, sdmmc_card_t,
+    sdmmc_current_limit_t_SDMMC_CURRENT_LIMIT_200MA, sdmmc_delay_phase_t_SDMMC_DELAY_PHASE_0,
+    sdmmc_driver_strength_t_SDMMC_DRIVER_STRENGTH_B, sdmmc_host_t, sdspi_device_config_t,
+    sdspi_host_check_buffer_alignment, sdspi_host_do_transaction, sdspi_host_get_real_freq,
+    sdspi_host_init, sdspi_host_io_int_enable, sdspi_host_io_int_wait, sdspi_host_remove_device,
+    sdspi_host_set_card_clk, spi_bus_config_t, spi_bus_free, spi_bus_initialize,
+    spi_common_dma_t_SPI_DMA_CH_AUTO, spi_host_device_t_SPI3_HOST,
+};
+
+/// Where the card is mounted.
+pub const MOUNT: &CStr = c"/sdcard";
+/// The card's pins.
+const CS: gpio_num_t = 50;
+const MOSI: gpio_num_t = 7;
+const MISO: gpio_num_t = 8;
+const SCK: gpio_num_t = 10;
+/// The most files open at once.
+pub const MAX_FILES: i32 = 32;
+/// The largest SPI transfer (`sd_tools`' `spi_max_transfer_sz`).
+const MAX_TRANSFER: i32 = 2048;
+/// `sd_tools`' allocation unit (used only to format, which is never done).
+const ALLOCATION_UNIT: usize = 64 * 1024;
+/// `SDMMC_HOST_FLAG_SPI` and `SDMMC_HOST_FLAG_DEINIT_ARG` (`sd_protocol_types.h`).
+const HOST_FLAG_SPI: u32 = 1 << 3;
+const HOST_FLAG_DEINIT_ARG: u32 = 1 << 5;
+/// No pin (`GPIO_NUM_NC`).
+const NO_PIN: gpio_num_t = -1;
+
+/// The card, mounted.
+#[derive(Debug)]
+pub struct Card {
+    /// The card's name (its CID's), its capacity in bytes and its clock in kHz.
+    pub name: String,
+    pub capacity: u64,
+    pub khz: i32,
+    /// The FAT file system's size and free space, in bytes.
+    pub total: u64,
+    pub free: u64,
+}
+
+/// Mounts the card at [`MOUNT`]: the SPI bus, the SD SPI host (`SDSPI_HOST_DEFAULT()` and
+/// `SDSPI_DEVICE_CONFIG_DEFAULT()` with the board's pins and host: 20 MHz), the FAT file system.
+pub fn mount() -> Result<Card, EspError> {
+    let host = spi_host_device_t_SPI3_HOST;
+    let mut bus = spi_bus_config_t {
+        max_transfer_sz: MAX_TRANSFER,
+        ..Default::default()
+    };
+    // mosi, miso, sclk, quadwp, quadhd, data4–data7.
+    bus.__bindgen_anon_1.iocfg = [
+        MOSI, MISO, SCK, NO_PIN, NO_PIN, NO_PIN, NO_PIN, NO_PIN, NO_PIN,
+    ];
+    // SAFETY: `bus` is a complete configuration, read during the call.
+    esp!(unsafe { spi_bus_initialize(host, &bus, spi_common_dma_t_SPI_DMA_CH_AUTO) })?;
+
+    let mut sd = sdmmc_host_t {
+        flags: HOST_FLAG_SPI | HOST_FLAG_DEINIT_ARG,
+        slot: host as i32,
+        max_freq_khz: SDMMC_FREQ_DEFAULT as i32,
+        io_voltage: 3.3,
+        driver_strength: sdmmc_driver_strength_t_SDMMC_DRIVER_STRENGTH_B,
+        current_limit: sdmmc_current_limit_t_SDMMC_CURRENT_LIMIT_200MA,
+        init: Some(sdspi_host_init),
+        set_card_clk: Some(sdspi_host_set_card_clk),
+        do_transaction: Some(sdspi_host_do_transaction),
+        io_int_enable: Some(sdspi_host_io_int_enable),
+        io_int_wait: Some(sdspi_host_io_int_wait),
+        command_timeout_ms: 0,
+        get_real_freq: Some(sdspi_host_get_real_freq),
+        input_delay_phase: sdmmc_delay_phase_t_SDMMC_DELAY_PHASE_0,
+        unaligned_multi_block_rw_max_chunk_size: 16,
+        check_buffer_alignment: Some(sdspi_host_check_buffer_alignment),
+        ..Default::default()
+    };
+    sd.__bindgen_anon_1.deinit_p = Some(sdspi_host_remove_device);
+    let slot = sdspi_device_config_t {
+        host_id: host,
+        gpio_cs: CS,
+        gpio_cd: NO_PIN,
+        gpio_wp: NO_PIN,
+        gpio_int: NO_PIN,
+        gpio_wp_polarity: false,
+        duty_cycle_pos: 0,
+        wait_for_miso: 0,
+    };
+    let fat = esp_vfs_fat_mount_config_t {
+        format_if_mount_failed: false,
+        max_files: MAX_FILES,
+        allocation_unit_size: ALLOCATION_UNIT,
+        disk_status_check_enable: false,
+        use_one_fat: false,
+    };
+    let mut card: *mut sdmmc_card_t = ptr::null_mut();
+    // SAFETY: the SPI bus is initialised; the configurations are complete and read during the
+    // call; `card` receives the driver's card, which lives as long as the mount (never undone).
+    let mounted =
+        esp!(unsafe { esp_vfs_fat_sdspi_mount(MOUNT.as_ptr(), &sd, &slot, &fat, &mut card) });
+    if let Err(e) = mounted {
+        // SAFETY: the bus initialised above, no device left on it after the failed mount.
+        if let Err(freed) = esp!(unsafe { spi_bus_free(host) }) {
+            log::warn!("SPI bus not freed: {freed}");
+        }
+        return Err(e);
+    }
+    let (mut total, mut free) = (0, 0);
+    // SAFETY: the file system is mounted at MOUNT; the call writes the two sizes.
+    if let Err(e) = esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &mut total, &mut free) }) {
+        log::warn!("the card's free space: {e}");
+    }
+    // SAFETY: the mount succeeded, so `card` points to the driver's card, which stays.
+    let card = unsafe { &*card };
+    // SAFETY: the card's CID was read by the mount; `name` is a zero-padded array of chars.
+    let cid = unsafe { card.__bindgen_anon_1.cid };
+    let name: String = cid
+        .name
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| char::from(c))
+        .collect();
+    Ok(Card {
+        name,
+        capacity: card.csd.capacity.max(0) as u64 * card.csd.sector_size.max(0) as u64,
+        khz: card.real_freq_khz,
+        total,
+        free,
+    })
+}

@@ -5,6 +5,7 @@
 //! audio, storage, network, BLE…).
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub mod usb;
@@ -211,9 +212,9 @@ impl Capabilities {
     }
 }
 
-/// Starts the engines' threads: a board gives them their stack size and their core (the
-/// ESP32-P4's second core), the PC std's defaults. An engine's thread runs as long as the engine
-/// plays: the thread ends when `run` returns.
+/// Starts the application's own threads, by their name: each engine's ([`ENGINE_THREAD`]) and the
+/// voice's ([`VOICE_THREAD`]). A board gives each its stack size, its core (the ESP32-P4's second
+/// core) and its priority; the PC std's defaults. A thread ends when `run` returns.
 pub trait Threads: Send + Sync {
     /// Starts `run` on a new thread named `name`.
     fn spawn(
@@ -222,6 +223,12 @@ pub trait Threads: Send + Sync {
         run: Box<dyn FnOnce() + Send>,
     ) -> std::io::Result<std::thread::JoinHandle<()>>;
 }
+
+/// An engine's thread: it runs as long as the engine plays (searches, a machine emulated).
+pub const ENGINE_THREAD: &str = "engine";
+/// The voice's thread: it decodes what the voice says, clip by clip, while the loudspeaker plays
+/// it (`femtochess_audio::player`).
+pub const VOICE_THREAD: &str = "voice";
 
 /// A file read in parts (opening books, network weights).
 pub trait ReadSeek: std::io::Read + std::io::Seek + Send {}
@@ -241,14 +248,27 @@ pub trait Files: Send {
     fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>>;
 }
 
-/// The loudspeaker: 16-bit mono samples, played after those already queued, without
+/// What the loudspeaker plays: 16-bit mono samples at its rate, which the loudspeaker's own
+/// thread (a sound card's callback, a thread feeding a codec) takes as it needs them.
+pub trait AudioSource: Send + Sync {
+    /// Fills `out` with the samples that come next, silence where there are none yet or no more:
+    /// whether more is still to come after them. It only takes what is ready (it never decodes):
+    /// it returns at once, but for a lock held briefly, and may be called from a sound card's
+    /// callback.
+    fn fill(&self, out: &mut [i16]) -> bool;
+
+    /// Waits at most `timeout` for something to play: whether something is there.
+    fn wait(&self, timeout: Duration) -> bool;
+}
+
+/// The loudspeaker: it plays what an [`AudioSource`] gives, from its own thread, without
 /// blocking the caller.
 pub trait AudioOut {
     /// The rate the samples must have, in Hz.
     fn sample_rate(&self) -> u32;
 
-    /// Queues samples.
-    fn play(&mut self, samples: &[i16]);
+    /// Plays what `source` gives from now on, in place of what it played.
+    fn play(&mut self, source: Arc<dyn AudioSource>);
 }
 
 /// What happens on a Bluetooth LE peripheral.

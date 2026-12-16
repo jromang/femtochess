@@ -47,14 +47,15 @@ use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
+use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, Part, Secrets, Store,
-    Threads, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, DateTime, Files, Http, KNOWN_FROM, LocalNetwork,
+    Part, Secrets, Store, Threads, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -120,6 +121,8 @@ pub struct Parts {
     pub card: PathBuf,
     /// The game in progress, across a power cut (the NVS).
     pub store: Box<dyn Store>,
+    /// The wall clock (UTC): the RTC and the system's time on a board.
+    pub clock: Box<dyn WallClock>,
     /// Opens the secrets (each service holds its own).
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
@@ -179,6 +182,8 @@ pub struct App {
     files: FolderFiles,
     /// What a power cut must not lose (the game in progress): the board's NVS.
     store: Box<dyn Store>,
+    /// The wall clock, for the time shown and the games' dates.
+    clock: Box<dyn WallClock>,
     secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
     /// The file of each game already saved, by the session's game id.
@@ -275,6 +280,7 @@ impl App {
             mut capabilities,
             card: sd,
             store,
+            clock,
             secrets,
             threads,
             board,
@@ -537,6 +543,7 @@ impl App {
             opponent_elo,
             files,
             store,
+            clock,
             secrets,
             threads,
             saved: HashMap::new(),
@@ -858,7 +865,11 @@ impl App {
         if self.scripted || !self.card {
             return;
         }
-        let date = games::now();
+        // The local date and time in the player's zone, and UTC's, when the clock knows them.
+        let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
+        let zone = zones::named(&self.ui.preferences().time_zone);
+        let date = utc.map(|s| zone.local(s));
+        let utc = utc.map(DateTime::from_unix);
         let path = match self.saved.get(&finished.id) {
             Some(path) => path.clone(),
             None => {
@@ -891,6 +902,8 @@ impl App {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
             date: date.map_or_else(|| games::UNKNOWN_DATE.to_string(), |d| d.pgn_date()),
+            utc_date: utc.map(|d| d.pgn_date()),
+            utc_time: utc.map(|d| d.pgn_time()),
             white,
             black,
             white_elo,

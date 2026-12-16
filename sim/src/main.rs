@@ -9,10 +9,11 @@
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
 //! [--snapshots DIR] [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card]
-//! [--failed wifi,…]`
+//! [--failed wifi,…] [--clock unset]`
 
 mod ble;
 mod capabilities_demo;
+mod clock;
 mod demo;
 mod eboard;
 mod lichess_demo;
@@ -84,11 +85,13 @@ struct Args {
     without: Vec<Part>,
     /// The parts the device is to have, but which did not start: `--failed`.
     failed: Vec<Part>,
+    /// The wall clock starts without a time, as a board's that lost it: `--clock unset`.
+    clock_unset: bool,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR] \
-[--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] \
+[--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -105,6 +108,7 @@ fn parse_args() -> Result<Args, String> {
         ble: None,
         without: Vec::new(),
         failed: Vec::new(),
+        clock_unset: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -130,6 +134,11 @@ fn parse_args() -> Result<Args, String> {
             "--capabilities-demo" => parsed.mode = Mode::CapabilitiesDemo(value()?.into()),
             "--without" => parsed.without.extend(parts(&value()?)?),
             "--failed" => parsed.failed.extend(parts(&value()?)?),
+            "--clock" => match value()?.as_str() {
+                "unset" => parsed.clock_unset = true,
+                "set" => parsed.clock_unset = false,
+                _ => return Err(USAGE.to_string()),
+            },
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -216,6 +225,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ble,
         without,
         failed,
+        clock_unset,
     } = parse_args()?;
     // A device that lacks a part, or whose part failed, has none.
     let lacks = |part| without.contains(&part) || failed.contains(&part);
@@ -376,6 +386,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         capabilities,
         card: sd,
         store: Box::new(store::FolderStore::new()),
+        clock: Box::new(clock::PcClock::new(!clock_unset)),
         secrets: Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
         threads: Arc::new(threads::StdThreads),
         board: Some(board_events),

@@ -14,7 +14,7 @@ use femtochess_engines::Engine;
 use femtochess_engines::worker::EngineWorker;
 use femtochess_platform::{
     AudioSource, Capabilities, Connection, Found, HttpRequest, HttpResponse, Secrets, Store,
-    Threads, WifiFailure, WifiNetwork,
+    Threads, TimeSource, WallClock, WifiFailure, WifiNetwork,
 };
 
 use super::engines::{engine_limits, machine_rom, rom_programs};
@@ -62,6 +62,38 @@ impl Store for SharedStore {
     }
 }
 
+/// 2026-12-15 23:30:05 UTC: 00:30 on the 16th in Paris.
+const DEC_15_2330: u64 = 1_797_377_405;
+
+/// A wall clock that stands still at its time (none: not known), shared by its copies; set by
+/// hand, it says so.
+#[derive(Clone, Debug)]
+struct TestClock(Arc<Mutex<(Option<u64>, Option<TimeSource>)>>);
+
+impl TestClock {
+    fn at(seconds: Option<u64>) -> TestClock {
+        let source = seconds.map(|_| TimeSource::Network);
+        TestClock(Arc::new(Mutex::new((seconds, source))))
+    }
+}
+
+impl WallClock for TestClock {
+    fn now(&self) -> Option<u64> {
+        self.0.lock().ok()?.0
+    }
+
+    fn source(&self) -> Option<TimeSource> {
+        self.0.lock().ok()?.1
+    }
+
+    fn set(&mut self, seconds: u64) -> std::io::Result<()> {
+        if let Ok(mut clock) = self.0.lock() {
+            *clock = (Some(seconds), Some(TimeSource::Hand));
+        }
+        Ok(())
+    }
+}
+
 /// A board with a screen and an e-board link, nothing else: no sound, no radio.
 fn capabilities(eboard: bool) -> Capabilities {
     Capabilities {
@@ -103,10 +135,28 @@ fn app_with(
     board: Option<Receiver<BoardEvent>>,
     capabilities: Capabilities,
 ) -> App {
+    app_clocked(
+        card,
+        store,
+        board,
+        capabilities,
+        TestClock::at(Some(DEC_15_2330)),
+    )
+}
+
+/// The same, on `clock`.
+fn app_clocked(
+    card: &Path,
+    store: SharedStore,
+    board: Option<Receiver<BoardEvent>>,
+    capabilities: Capabilities,
+    clock: TestClock,
+) -> App {
     let parts = Parts {
         capabilities,
         card: card.to_path_buf(),
         store: Box::new(store),
+        clock: Box::new(clock),
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board,
@@ -129,6 +179,7 @@ fn app_lit(card: &Path, board: Receiver<BoardEvent>, requests: Sender<BoardReque
         capabilities: capabilities(true),
         card: card.to_path_buf(),
         store: Box::new(SharedStore::default()),
+        clock: Box::new(TestClock::at(Some(DEC_15_2330))),
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board: Some(board),
@@ -206,8 +257,18 @@ fn the_game_in_progress_is_kept_and_offered_again() {
 
 /// Plays 1. e4 on a new application over `card` and `store`, then closes it: its game saved.
 fn play_and_close(card: &Path, store: SharedStore, capabilities: Capabilities) {
+    play_and_close_at(card, store, capabilities, TestClock::at(Some(DEC_15_2330)));
+}
+
+/// The same, on `clock`.
+fn play_and_close_at(
+    card: &Path,
+    store: SharedStore,
+    capabilities: Capabilities,
+    clock: TestClock,
+) {
     let (events, board) = mpsc::channel();
-    let mut app = app_with(card, store, Some(board), capabilities);
+    let mut app = app_clocked(card, store, Some(board), capabilities, clock);
     let mut position = Board::new();
     let codes = |b: &Board| codes_from_board(b, Orientation::WhiteBottom);
     events
@@ -234,6 +295,35 @@ fn two_games_never_share_a_file() {
         .expect("games")
         .count();
     assert_eq!(games, 2);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// A game is named and dated by the local time of the player's zone (Paris by default: 00:30 on
+/// the 16th for 23:30 UTC on the 15th), with UTC's date and time as PGN's `UTCDate` and
+/// `UTCTime`; without a time, numbered, its date unknown and no UTC tags.
+#[test]
+fn games_are_dated_in_the_local_time() {
+    let card = empty_card("local-date");
+    play_and_close(&card, SharedStore::default(), capabilities(true));
+    let pgn = std::fs::read_to_string(card.join("games/2026-12-16-003005.pgn")).expect("named");
+    assert!(pgn.contains("[Date \"2026.12.16\"]"), "{pgn}");
+    assert!(
+        pgn.contains("[UTCDate \"2026.12.15\"]\n[UTCTime \"23:30:05\"]"),
+        "{pgn}"
+    );
+
+    play_and_close_at(
+        &card,
+        SharedStore::default(),
+        capabilities(true),
+        TestClock::at(None),
+    );
+    let pgn = std::fs::read_to_string(card.join("games/game-0001.pgn")).expect("numbered");
+    assert!(pgn.contains("[Date \"????.??.??\"]"), "{pgn}");
+    assert!(
+        !pgn.contains("UTCDate") && !pgn.contains("UTCTime"),
+        "{pgn}"
+    );
     let _ = std::fs::remove_dir_all(card);
 }
 
@@ -342,6 +432,7 @@ fn app_on_network(card: &Path, secrets: &SharedSecrets, capabilities: Capabiliti
         capabilities,
         card: card.to_path_buf(),
         store: Box::new(SharedStore::default()),
+        clock: Box::new(TestClock::at(Some(DEC_15_2330))),
         secrets: Box::new(move || Box::new(secrets.clone()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board: None,
@@ -709,6 +800,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         capabilities,
         card: card.clone(),
         store: Box::new(SharedStore::default()),
+        clock: Box::new(TestClock::at(Some(DEC_15_2330))),
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board: Some(board),

@@ -8,14 +8,16 @@
 //! | `engine` (each engine, the analysing Gaia) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
 //! | `board-reader` (the e-board's link, `usb.rs`) | 0 | 6 | 16 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
-//! | `radio` (the C6 module and Wi-Fi brought up, `net.rs`; ends after) | 0 | 5 | 12 KB |
+//! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
 //! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |
 //!
 //! The sizes are guesses until the board reports its high-water marks ([`report`]: ours by name,
 //! then every task's, ESP-IDF's and the drivers' among them).
 //!
-//! Not started here: Gaia's own search threads, which `gaiachess` starts when Gaia is built (on
-//! the application's thread, so with ESP-IDF's defaults: no core, its own stack sizes); and the
+//! Not started here: NimBLE's host task (`nimble_host`, by ESP-IDF's NimBLE port at the bring-up's
+//! step 19: the first core, priority 21, `CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`); Gaia's own
+//! search threads, which `gaiachess` starts when Gaia is built (on the application's thread, so
+//! with ESP-IDF's defaults: no core, its own stack sizes); and the
 //! services' threads (Lichess and each of its streams, Wi-Fi, the set-up page's clients, the
 //! computers), which std starts without a size: ESP-IDF's default for threads,
 //! `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT` (16 KB, for TLS), named `pthread` among the tasks.

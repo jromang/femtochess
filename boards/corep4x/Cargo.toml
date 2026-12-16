@@ -41,7 +41,7 @@ slint = { version = "1.19", default-features = false, features = [
   "libm",
 ] }
 femtochess-ui-model = { path = "../../crates/ui-model" }
-# The Wi-Fi set-up page's port.
+# Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 
 [build-dependencies]

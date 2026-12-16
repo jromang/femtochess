@@ -1497,6 +1497,7 @@ dependencies = [
  "esp-idf-svc",
  "femtochess-app",
  "femtochess-core",
+ "femtochess-eboard-proto",
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui",

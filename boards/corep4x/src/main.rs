@@ -8,23 +8,27 @@
 //! network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
 //! shown, then the backlight (`display.rs`); the USB host for the e-board and the e-board's
 //! reader (`usb.rs`); the sound's codec (`audio.rs`, and its thread when the application opens
-//! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP);
-//! then the application, on its own thread ([`tasks`]): the card read, the engine of the
-//! preferences built, the game in progress from the NVS, the network's services. Its loop then
-//! gives the touches to the window, feeds the session, draws the screen when it changed, sets the
-//! clock from the network's time, carries Improv's requests and logs the memory and the stacks
-//! every [`REPORT_EVERY`].
+//! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP) and
+//! Bluetooth LE's on the same module (step 19, `ble.rs`: the Pegasus emulation for phone apps,
+//! Chessnut boards for the e-board's reader); then the application, on its own thread
+//! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
+//! NVS, the network's services. Its loop then gives the touches to the window, feeds the session,
+//! draws the screen when it changed, sets the clock from the network's time, carries Improv's
+//! requests and logs the memory and the stacks every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no Bluetooth (#51: no Pegasus). Without the C6 module (its link or its Wi-Fi did
-//! not come up) there is no network: no Lichess, no Wi-Fi set-up, no computers of the network.
-//! Without the USB host (its start failed) there is no e-board link: the board is lost from the
-//! start. Without the LCD (its set-up failed) the screen is drawn into memory, and without the
-//! touch panel no touch reaches it; without the codec (its set-up failed) the application is
-//! silent; without the card (none in the slot, or it failed to mount), the provisional engine
-//! plays with the default preferences and nothing is saved.
+//! does without: no microphones (#104). Without the C6 module (its link or its Wi-Fi did not come
+//! up) there is no network: no Lichess, no Wi-Fi set-up, no computers of the network; without its
+//! Bluetooth (its firmware without it, or NimBLE not in sync with it) no Pegasus emulation and no
+//! Bluetooth boards. Without the USB host (its start failed) there is no e-board link, neither on
+//! the USB port nor over Bluetooth: the board is lost from the start. Without the LCD (its set-up
+//! failed) the screen is drawn into memory, and without the touch panel no touch reaches it;
+//! without the codec (its set-up failed) the application is silent; without the card (none in the
+//! slot, or it failed to mount), the provisional engine plays with the default preferences and
+//! nothing is saved.
 
 mod audio;
+mod ble;
 mod board;
 mod chips;
 mod clock;
@@ -46,14 +50,14 @@ mod wifi;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Parts};
 use femtochess_nn::Packed;
-use femtochess_platform::{AudioOut, Capabilities, Screen, Secrets};
+use femtochess_platform::{AudioOut, BleUart, Capabilities, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::Power;
 use log::{error, info, warn};
@@ -97,7 +101,8 @@ fn main() {
 /// link when the USB host started (a board missing is then lost, as one unplugged), the
 /// loudspeaker when the codec answered and its I2S started, the card when it is mounted, Wi-Fi
 /// (and with it HTTPS and the local network) when the C6 module's link and its Wi-Fi came up,
-/// two cores, the PSRAM left; no driver yet for the rest.
+/// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left;
+/// no driver yet for the microphones.
 fn capabilities(
     board: &board::Board,
     screen: bool,
@@ -105,6 +110,7 @@ fn capabilities(
     eboard: bool,
     audio_out: bool,
     wifi: bool,
+    ble: bool,
 ) -> Capabilities {
     Capabilities {
         screen: screen.then_some(Screen {
@@ -115,8 +121,7 @@ fn capabilities(
         }),
         eboard,
         card: board.card(),
-        // NimBLE through ESP-Hosted, on the same link: #51.
-        ble: false,
+        ble,
         wifi,
         audio_out,
         // The ES7210 and the microphones: #104.
@@ -143,11 +148,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     let lcd_started = lcd.is_some();
     let (mut display, window) =
         display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
-    // 16. The USB host, then the e-board's reader on its own thread.
+    // 16. The USB host, then the e-board's reader on its own thread; it looks for Bluetooth boards
+    // too once Bluetooth LE is up (step 19).
     let (board_tx, board_rx) = mpsc::channel();
     let (requests_tx, requests_rx) = mpsc::channel();
+    let bluetooth_boards = Arc::new(OnceLock::new());
     let eboard = match usb::bring_up(&board) {
-        Some(host) => match usb::spawn_reader(&host, board.voltmeter(), board_tx, requests_rx) {
+        Some(host) => match usb::spawn_reader(
+            &host,
+            board.voltmeter(),
+            Arc::clone(&bluetooth_boards),
+            board_tx,
+            requests_rx,
+        ) {
             Ok(_) => true,
             Err(e) => {
                 error!("no thread for the e-board's reader: {e}");
@@ -169,11 +182,28 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     #[cfg(feature = "test-sound")]
     let speaker = speaker.and_then(test_sound);
     // 18. The C6 module and Wi-Fi, waited for.
-    let (network, mut clock) = match radio.and_then(net::Pending::finish) {
-        Some((network, clock)) => (Some(network), Some(clock)),
-        None => (None, None),
+    let (network, mut clock, bluetooth) = match radio.map(net::Pending::finish) {
+        Some((Some((network, clock)), bluetooth)) => (Some(network), Some(clock), Some(bluetooth)),
+        Some((None, bluetooth)) => (None, None, Some(bluetooth)),
+        None => (None, None, None),
     };
     tasks::report("network");
+    // 19. Bluetooth LE on the same module, waited for.
+    let bluetooth = match bluetooth {
+        Some(bluetooth) => bluetooth.finish(),
+        None => {
+            board::skipped(ble::STEP, ble::WHAT, "no radio's thread (step 18)");
+            None
+        }
+    };
+    let phone = bluetooth.map(|ready| {
+        if eboard {
+            // Bluetooth boards for the e-board's reader, looked for while no board is connected.
+            let _ = bluetooth_boards.set(ready.boards);
+        }
+        tasks::report("bluetooth");
+        Box::new(ready.uart) as Box<dyn BleUart>
+    });
     let capabilities = capabilities(
         &board,
         lcd_started,
@@ -181,11 +211,16 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         eboard,
         speaker.is_some(),
         network.is_some(),
+        phone.is_some(),
     );
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
-        link_status: "Waiting for the board on the USB-A port…".into(),
+        link_status: if phone.is_some() {
+            "Waiting for the board on the USB-A port or over Bluetooth…".into()
+        } else {
+            "Waiting for the board on the USB-A port…".into()
+        },
         ..Config::default()
     };
     let parts = Parts {
@@ -199,7 +234,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         board: eboard.then_some(board_rx),
         board_requests: eboard.then_some(requests_tx),
         speaker,
-        phone: None,
+        phone,
         network,
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));

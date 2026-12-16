@@ -54,7 +54,7 @@ pub enum BoardKind {
     Certabo,
     /// Millennium's ChessLink module: USB serial, 7 data bits and odd parity added by the host.
     ChessLink,
-    /// A Chessnut board: USB HID reports.
+    /// A Chessnut board: USB HID reports, or Bluetooth LE notifications.
     Chessnut,
     /// A USB-serial converter whose IDs do not tell which board is behind it.
     Unidentified,

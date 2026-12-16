@@ -720,7 +720,8 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                Rectangle {
+                // Lichess, when the device has a network.
+                if root.ng-online != "": Rectangle {
                     width: 144px;
                     background: online-touch.pressed ? Theme.surface-pressed : transparent;
                     Text {
@@ -1941,6 +1942,7 @@ export component DeviceWindow inherits Window {
                 content-height: settings-column.preferred-height;
                 settings-column := VerticalLayout {
                     width: settings-list.width;
+                    // A row greyed: what it needs, the device lacks; its value says why.
                     for row[i] in root.st-rows: Rectangle {
                         height: 80px;
                         background: row-touch.pressed ? Theme.surface-pressed : transparent;
@@ -1953,19 +1955,19 @@ export component DeviceWindow inherits Window {
                                 Text {
                                     text: row.label;
                                     font-size: 32px;
-                                    color: Theme.text;
+                                    color: row.enabled ? Theme.text : Theme.dim;
                                 }
                                 Text {
                                     text: row.value;
                                     font-size: 24px;
-                                    color: Theme.muted;
+                                    color: row.enabled ? Theme.muted : Theme.dim;
                                     overflow: elide;
                                 }
                             }
                             Text {
                                 text: "›";
                                 font-size: 40px;
-                                color: Theme.dim;
+                                color: row.enabled ? Theme.dim : transparent;
                                 vertical-alignment: center;
                             }
                         }
@@ -1975,6 +1977,7 @@ export component DeviceWindow inherits Window {
                             background: Theme.line;
                         }
                         row-touch := TouchArea {
+                            enabled: row.enabled;
                             clicked => {
                                 root.settings-row(i);
                             }

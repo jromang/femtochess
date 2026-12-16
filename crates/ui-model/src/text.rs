@@ -1466,6 +1466,37 @@ pub const OPENING_BOOK: &str = "Opening book";
 pub const NO_BOOK: &str = "No book";
 pub const NOT_FOR_MAIA: &str = "not used by Maia";
 pub const NO_BOOKS_ON_CARD: &str = "None on the card";
+
+/// Why what needs a part is greyed: the device has none.
+pub fn part_absent(part: femtochess_platform::Part) -> &'static str {
+    use femtochess_platform::Part;
+    match part {
+        Part::Eboard => "No e-board link on this device",
+        Part::Card => "No SD card",
+        Part::Ble => "No Bluetooth on this device",
+        Part::Wifi => "No Wi-Fi on this device",
+        Part::AudioOut => "No sound on this device",
+        Part::Microphone => "No microphone on this device",
+    }
+}
+
+/// Why what needs a part is greyed: the device has it, but it did not start.
+pub fn part_failed(part: femtochess_platform::Part) -> &'static str {
+    use femtochess_platform::Part;
+    match part {
+        Part::Eboard => "The e-board's USB port did not start",
+        Part::Card => "The SD card could not be read",
+        Part::Ble => "Bluetooth did not start",
+        Part::Wifi => "The radio module did not start",
+        Part::AudioOut => "The sound chip did not start",
+        Part::Microphone => "The microphones did not start",
+    }
+}
+
+/// A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
+pub fn kept_unused(choice: &str, why: &str) -> String {
+    format!("{choice} · {why}")
+}
 pub const WIFI: &str = "Wi-Fi";
 pub const CHECKING_WIFI: &str = "Looking for your network…";
 pub const NOT_SET_UP: &str = "Not set up";
@@ -1888,7 +1919,7 @@ pub fn pairing_code(code: &str) -> String {
     format!("Code {}", femtochess_remote::spaced(code))
 }
 
-/// Under the code: "Accept it on Jeff's PC · tap to cancel".
+/// Under the code: "Accept it on Study PC · tap to cancel".
 pub fn accept_on(computer: &str) -> String {
     format!("Accept it on {computer} · tap to cancel")
 }

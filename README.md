@@ -31,7 +31,12 @@ cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real board on a ser
 cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through
+cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
 ```
+
+`--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
+`--failed …` one that has them but whose drivers did not start: the screens grey what needs them,
+with the reason ("No Wi-Fi on this device", "The radio module did not start"), as on a board.
 
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black). Unplug pulls its cable out, as
@@ -63,18 +68,21 @@ events and the screen's touches given to the game's session, the engines and the
 endgame tables, the voices and sounds, the preferences, the games saved and the game in progress
 kept, Lichess, Wi-Fi and the computers of the network. It knows the hardware only through the
 traits of `crates/platform`, and does without what a board declares it lacks (no e-board link:
-the board is lost; no Wi-Fi: no Lichess). The simulator is one more board: its own parts are the
-PC's (folders for the SD card, the NVS and the secrets, the sound card, BlueZ, serial ports and
-the emulated e-board, the windows), its command line and its scripted runs.
+the board is lost; no Wi-Fi: no Lichess); the screens grey what needs it, saying why, and the
+preferences that need it (the computer of the network, the strong opponent it plays) are kept as
+they are, for another device or for when it comes back (Wi-Fi up late starts its services). The
+simulator is one more board: its own parts are the PC's (folders for the SD card, the NVS and the
+secrets, the sound card, BlueZ, serial ports and the emulated e-board, the windows), its command
+line and its scripted runs.
 
-The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI,
-the model's views drawn on it, its touches turned into commands, and the drawing into memory with
+The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI, the
+model's views drawn on it, its touches turned into commands, and the drawing into memory with
 Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
-the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`) draw
-with no window, at 480 × 480 into a 16-bit RGB565 buffer like the board's: their snapshots are
-the board's pixels. They leave the card as they found it.
+the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
+`--capabilities-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer like the
+board's: their snapshots are the board's pixels. They leave the card as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
 prints its time and checksum.
 

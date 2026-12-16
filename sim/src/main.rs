@@ -8,9 +8,11 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
-//! [--snapshots DIR] [--engine NAME] [--elo N]`
+//! [--snapshots DIR] [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card]
+//! [--failed wifi,…]`
 
 mod ble;
+mod capabilities_demo;
 mod demo;
 mod eboard;
 mod lichess_demo;
@@ -36,7 +38,7 @@ use femtochess_audio::Level;
 use femtochess_core::reader;
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_eboard_proto::pegasus;
-use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Secrets};
+use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Part, Secrets};
 use femtochess_ui::DeviceWindow;
 use femtochess_ui::platform::{self, SoftwarePlatform};
 use femtochess_ui_model::Power;
@@ -59,6 +61,8 @@ enum Mode {
     LichessDemo(std::path::PathBuf),
     /// The vintage opponent's picker, walked through.
     VintageDemo(std::path::PathBuf),
+    /// The screens that follow what the device has (with `--without`, `--failed`).
+    CapabilitiesDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -76,10 +80,15 @@ struct Args {
     book: Option<std::path::PathBuf>,
     /// The name to advertise as a Pegasus board, when the emulation is on.
     ble: Option<String>,
+    /// The parts the device is to lack, as a board without them: `--without`.
+    without: Vec<Part>,
+    /// The parts the device is to have, but which did not start: `--failed`.
+    failed: Vec<Part>,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR] \
+[--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice en-m|fr-f|…|off] \
 [--ble] [--ble-name NAME]";
@@ -94,6 +103,8 @@ fn parse_args() -> Result<Args, String> {
         voice: None,
         book: None,
         ble: None,
+        without: Vec::new(),
+        failed: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -116,6 +127,9 @@ fn parse_args() -> Result<Args, String> {
             "--snapshots" => parsed.mode = Mode::Snapshots(value()?.into()),
             "--lichess-demo" => parsed.mode = Mode::LichessDemo(value()?.into()),
             "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
+            "--capabilities-demo" => parsed.mode = Mode::CapabilitiesDemo(value()?.into()),
+            "--without" => parsed.without.extend(parts(&value()?)?),
+            "--failed" => parsed.failed.extend(parts(&value()?)?),
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -140,6 +154,20 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     Ok(parsed)
+}
+
+/// The parts a list names: `wifi,ble,audio,eboard,card`.
+fn parts(list: &str) -> Result<Vec<Part>, String> {
+    list.split(',')
+        .map(|name| match name.trim() {
+            "wifi" => Ok(Part::Wifi),
+            "ble" | "bluetooth" => Ok(Part::Ble),
+            "audio" | "sound" => Ok(Part::AudioOut),
+            "eboard" => Ok(Part::Eboard),
+            "card" => Ok(Part::Card),
+            _ => Err(USAGE.to_string()),
+        })
+        .collect()
 }
 
 /// Where tools/maia3 writes Maia's weights, after the card: `$FEMTOCHESS_MAIA3_DIR`, by default
@@ -186,8 +214,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         voice,
         book,
         ble,
+        without,
+        failed,
     } = parse_args()?;
-    let phone = match ble {
+    // A device that lacks a part, or whose part failed, has none.
+    let lacks = |part| without.contains(&part) || failed.contains(&part);
+    // No card in the slot: a folder that is not there.
+    let sd = if lacks(Part::Card) {
+        std::env::temp_dir().join(format!("femtochess-no-card-{}", std::process::id()))
+    } else {
+        sd
+    };
+    let phone = match ble.filter(|_| !lacks(Part::Ble)) {
         Some(name) => {
             let uuids = ble::UartUuids {
                 service: pegasus::SERVICE_UUID.parse()?,
@@ -211,7 +249,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // are then the board's pixels; in windows on the desktop otherwise.
     let scripted = matches!(
         mode,
-        Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_)
+        Mode::Snapshots(_)
+            | Mode::LichessDemo(_)
+            | Mode::VintageDemo(_)
+            | Mode::CapabilitiesDemo(_)
     );
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let sounds = sounds.or(scripted.then_some(Level::Off));
@@ -233,6 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut demo = None;
     let mut lichess_demo = None;
     let mut vintage_demo = None;
+    let mut capabilities_demo = None;
     let mut real = None;
     let eboard_window = match &mode {
         Mode::Real { port, kind } => {
@@ -250,7 +292,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             real = Some(board);
             None
         }
-        Mode::Emulated | Mode::Snapshots(_) | Mode::LichessDemo(_) | Mode::VintageDemo(_) => {
+        Mode::Emulated
+        | Mode::Snapshots(_)
+        | Mode::LichessDemo(_)
+        | Mode::VintageDemo(_)
+        | Mode::CapabilitiesDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             let again = emulator.clone();
             reader::spawn_reconnecting(
@@ -267,6 +313,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::fs::create_dir_all(dir)?;
                 vintage_demo = Some(vintage_demo::VintageDemo::new(dir.clone()));
             }
+            if let Mode::CapabilitiesDemo(dir) = &mode {
+                std::fs::create_dir_all(dir)?;
+                capabilities_demo = Some(capabilities_demo::CapabilitiesDemo::new(dir.clone()));
+            }
             if let Mode::LichessDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
                 lichess_demo = Some(lichess_demo::LichessDemo::new(
@@ -282,8 +332,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // The PC has it all but a microphone; the radio is the PC's network.
-    let capabilities = Capabilities {
+    // The PC has it all but a microphone, less what the command line takes away; the radio is
+    // the PC's network.
+    let mut capabilities = Capabilities {
         screen: Some(femtochess_platform::Screen {
             width: femtochess_ui::WIDTH as u16,
             height: femtochess_ui::HEIGHT as u16,
@@ -298,7 +349,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         microphone: false,
         engine_memory: usize::MAX,
         cores: std::thread::available_parallelism().map_or(1, |n| n.get().min(255) as u8),
+        failed: failed.clone(),
     };
+    for part in Part::ALL.into_iter().filter(|&part| lacks(part)) {
+        capabilities.set(part, false);
+    }
     let config = Config {
         scripted,
         seed: SystemTime::now()
@@ -370,6 +425,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = slint::quit_event_loop();
                 }
                 if let Some(script) = vintage_demo.as_mut()
+                    && !script.advance(app.now(), device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
+                if let Some(script) = capabilities_demo.as_mut()
                     && !script.advance(app.now(), device)
                 {
                     let _ = slint::quit_event_loop();

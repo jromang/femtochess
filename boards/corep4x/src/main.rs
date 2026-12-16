@@ -17,15 +17,17 @@
 //! requests and logs the memory and the stacks every [`REPORT_EVERY`].
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no microphones (#104). Without the C6 module (its link or its Wi-Fi did not come
-//! up) there is no network: no Lichess, no Wi-Fi set-up, no computers of the network; without its
-//! Bluetooth (its firmware without it, or NimBLE not in sync with it) no Pegasus emulation and no
-//! Bluetooth boards. Without the USB host (its start failed) there is no e-board link, neither on
-//! the USB port nor over Bluetooth: the board is lost from the start. Without the LCD (its set-up
-//! failed) the screen is drawn into memory, and without the touch panel no touch reaches it;
-//! without the codec (its set-up failed) the application is silent; without the card (none in the
-//! slot, or it failed to mount), the provisional engine plays with the default preferences and
-//! nothing is saved.
+//! does without: no microphones (#104). What it has but did not start is declared failed, and the
+//! screens grey what needs it with the reason (the radio module or the sound chip that did not
+//! start…); the preferences that need it are kept for the next start. Without the C6 module (its
+//! link or its Wi-Fi did not come up) there is no network: no Lichess, no Wi-Fi set-up, no
+//! computers of the network; without its Bluetooth (its firmware without it, or NimBLE not in sync
+//! with it) no Pegasus emulation and no Bluetooth boards. Without the USB host (its start failed)
+//! there is no e-board link, neither on the USB port nor over Bluetooth: the board is lost from the
+//! start. Without the LCD (its set-up failed) the screen is drawn into memory, and without the
+//! touch panel no touch reaches it; without the codec (its set-up failed) the application is
+//! silent; without the card (none in the slot, or it failed to mount), the provisional engine plays
+//! with the default preferences and nothing is saved.
 
 mod audio;
 mod ble;
@@ -57,7 +59,7 @@ use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Parts};
 use femtochess_nn::Packed;
-use femtochess_platform::{AudioOut, BleUart, Capabilities, Screen, Secrets};
+use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::Power;
 use log::{error, info, warn};
@@ -102,7 +104,9 @@ fn main() {
 /// loudspeaker when the codec answered and its I2S started, the card when it is mounted, Wi-Fi
 /// (and with it HTTPS and the local network) when the C6 module's link and its Wi-Fi came up,
 /// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left;
-/// no driver yet for the microphones.
+/// no driver yet for the microphones. Of these, the e-board's link, Wi-Fi, Bluetooth and the
+/// loudspeaker are on the board (the C6 module with it): missing, they failed at the start (the
+/// card is not: an empty slot is no failure).
 fn capabilities(
     board: &board::Board,
     screen: bool,
@@ -128,6 +132,16 @@ fn capabilities(
         microphone: false,
         engine_memory: tasks::free_psram(),
         cores: 2,
+        failed: [
+            (Part::Eboard, eboard),
+            (Part::Wifi, wifi),
+            (Part::Ble, ble),
+            (Part::AudioOut, audio_out),
+        ]
+        .into_iter()
+        .filter(|&(_, up)| !up)
+        .map(|(part, _)| part)
+        .collect(),
     }
 }
 

@@ -2512,7 +2512,7 @@ mod tests {
             ai_level: 6,
             mode: Mode::Kibitz,
             player_elo: Some(1650),
-            computer: Some(("b1d9e".into(), "Jeff's PC".into())),
+            computer: Some(("b1d9e".into(), "Study PC".into())),
         };
         let (read, problems) = Preferences::from_toml(&prefs.to_toml());
         assert_eq!(read, prefs);

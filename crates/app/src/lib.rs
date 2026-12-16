@@ -7,7 +7,9 @@
 //! The application knows the hardware only through the [`femtochess_platform`] traits, which a
 //! host hands it as [`Parts`], with the [`Capabilities`] it declares: what a board lacks is left
 //! out (no e-board link: the board is lost from the start; no loudspeaker: silence; no Wi-Fi: no
-//! Lichess, no computers of the network). The host runs it from its own loop:
+//! Lichess, no computers of the network), and the screens grey what needs it, with the reason.
+//! The preferences that need it are kept as they are, unused, for another device or for when it
+//! comes ([`App::set_capabilities`]: Wi-Fi up late). The host runs it from its own loop:
 //!
 //! - [`App::new`] reads the card and builds the first engine;
 //! - [`screen`] connects the device's window: its touches become [`App::command`]s;
@@ -50,8 +52,8 @@ use femtochess_engines::worker::{EngineWorker, Info, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, ReadSeek, Secrets, Store,
-    Threads, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Files, Http, LocalNetwork, Part, ReadSeek, Secrets,
+    Store, Threads, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
@@ -107,7 +109,8 @@ pub struct Overrides {
 pub type OpenSpeaker = Box<dyn FnOnce() -> Result<Box<dyn AudioOut>, String>>;
 
 /// The hardware, as the platform's traits. What the [`Capabilities`] say a board lacks is not
-/// used, given or not.
+/// used, given or not; and what is not given, the board lacks. The network's parts given without
+/// Wi-Fi wait for it ([`App::set_capabilities`]).
 pub struct Parts {
     pub capabilities: Capabilities,
     /// The SD card's root in the file system (`/sdcard` on a board, a folder on the PC). Gaia's
@@ -228,6 +231,11 @@ pub struct App {
     wifi: Option<femtochess_wifi::service::Service>,
     /// The computers of the network, off the screen's thread.
     computers: Option<femtochess_remote::service::Service>,
+    /// The network's parts, while the device has no Wi-Fi: its services start when it has.
+    waiting_network: Option<Network>,
+    /// What the device has, as the application uses it: as the host declares it, less the parts
+    /// it did not give.
+    capabilities: Capabilities,
     /// Switched off or restarted from the board, at this time: the host does it a moment later,
     /// its notice read.
     power: Option<(Power, Duration)>,
@@ -264,7 +272,7 @@ impl App {
             overrides,
         } = config;
         let Parts {
-            capabilities,
+            mut capabilities,
             card: sd,
             store,
             secrets,
@@ -294,6 +302,11 @@ impl App {
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
         }
+        // What is not given, the board lacks.
+        capabilities.audio_out &= speaker.is_some();
+        capabilities.ble &= phone.is_some();
+        capabilities.wifi &= network.is_some();
+        capabilities.eboard &= board.is_some();
         let level_override = sounds;
         let level = level_override.unwrap_or(sound_level(prefs.sound));
         let speaker = match (level, speaker) {
@@ -315,7 +328,12 @@ impl App {
         let phone = phone
             .filter(|_| capabilities.ble)
             .map(|uart| (uart, PegasusBoard::new(*b"10001", *b"1000000001")));
-        let network = network.filter(|_| capabilities.wifi);
+        // Without Wi-Fi, the network's parts wait for it.
+        let (network, waiting_network) = if capabilities.wifi {
+            (network, None)
+        } else {
+            (None, network)
+        };
         // No link to an e-board: the board is lost from the start, as one unplugged.
         let board_events = match board.filter(|_| capabilities.eboard) {
             Some(events) => events,
@@ -367,13 +385,20 @@ impl App {
             }),
             None => None,
         };
-        if scripted || remote.is_none() {
+        // The scripted runs use no computer of the network (and never save the preferences).
+        if scripted {
             prefs.computer = None;
         }
-        let computer = prefs.computer.as_ref().and_then(|(id, _)| {
-            let token = secrets().get(&femtochess_remote::service::token_key(id))?;
-            Some((id.clone(), token))
-        });
+        // The computer chosen, when the device has the network; else kept in the preferences,
+        // unused, for when it has.
+        let computer = prefs
+            .computer
+            .as_ref()
+            .filter(|_| remote.is_some())
+            .and_then(|(id, _)| {
+                let token = secrets().get(&femtochess_remote::service::token_key(id))?;
+                Some((id.clone(), token))
+            });
         let engines = Engines {
             tables: tables.map(Arc::new),
             choice,
@@ -435,15 +460,20 @@ impl App {
             }
             Err(_) => Openings::default(),
         };
-        if prefs.opponent == Opponent::Strong && !strong {
-            prefs.opponent = Opponent::HumanLike;
-        }
-        let kind = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
+        // The strong opponent the device cannot offer now stays in the preferences; the
+        // human-like one plays in its place.
+        let plays = if prefs.opponent == Opponent::Strong && !strong {
+            Opponent::HumanLike
+        } else {
+            prefs.opponent
+        };
+        let kind = (plays, prefs.vintage.clone(), prefs.vintage_level);
         let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
         if engines.gaia_network().exists() {
             available.insert(1, Opponent::Strong);
         }
         let mut ui = Ui::new(prefs, available, seed);
+        ui.set_capabilities(capabilities.clone());
         ui.set_openings(openings);
         // The opening tree, for the analysis: what players do in each position.
         match files
@@ -481,27 +511,14 @@ impl App {
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);
         let (lichess, computers, wifi) = match network {
-            Some(network) => (
-                Some(Service::start(
-                    network.http,
-                    secrets(),
-                    femtochess_lichess::signin::PORT,
-                )),
-                Some(femtochess_remote::service::Service::start(
-                    network.local,
-                    secrets(),
-                )),
-                // The scripted runs remember no network, and take any free port.
-                Some(femtochess_wifi::service::Service::start(
-                    network.wifi,
-                    if scripted {
-                        Box::new(MemorySecrets::default())
-                    } else {
-                        secrets()
-                    },
-                    if scripted { 0 } else { network.wifi_port },
-                )),
-            ),
+            Some(network) => {
+                let services = Services::start(network, secrets.as_ref(), scripted);
+                (
+                    Some(services.lichess),
+                    Some(services.computers),
+                    Some(services.wifi),
+                )
+            }
             None => (None, None, None),
         };
         let mut app = App {
@@ -543,6 +560,8 @@ impl App {
             lichess,
             computers,
             wifi,
+            waiting_network,
+            capabilities,
             power: None,
             timings: Timings::default(),
         };
@@ -591,6 +610,78 @@ impl App {
     /// How long the start took.
     pub fn timings(&self) -> Timings {
         self.timings
+    }
+
+    /// What the device has, as the application uses it.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
+    /// The device's capabilities changed while it runs (its radio up late, or lost): the screens
+    /// follow, with the reasons of what it lacks now. Wi-Fi's services start when it comes, with
+    /// the network's parts given to [`App::new`], and what the preferences chose of the network
+    /// (the computer in Gaia's place) is used again; without Wi-Fi, nothing is asked of them. The
+    /// other parts stay as they were at the start, when their drivers' parts were taken or left.
+    pub fn set_capabilities(&mut self, mut capabilities: Capabilities) {
+        for part in Part::ALL.into_iter().filter(|&p| p != Part::Wifi) {
+            capabilities.set(part, self.capabilities.has(part));
+        }
+        if capabilities.wifi
+            && let Some(network) = self.waiting_network.take()
+        {
+            info!("Wi-Fi: its services start");
+            match femtochess_remote::service::board((self.secrets)().as_mut()) {
+                Ok(board) => {
+                    self.engines.remote = Some(Remote {
+                        network: network.local.clone(),
+                        board,
+                    })
+                }
+                Err(e) => warn!("the computers of the network: {e}"),
+            }
+            let services = Services::start(network, self.secrets.as_ref(), self.scripted);
+            self.lichess = Some(services.lichess);
+            self.computers = Some(services.computers);
+            self.wifi = Some(services.wifi);
+        }
+        capabilities.wifi &= self.lichess.is_some();
+        if capabilities == self.capabilities {
+            return;
+        }
+        info!("capabilities: {capabilities:?}");
+        self.capabilities = capabilities.clone();
+        self.ui.set_capabilities(capabilities);
+        self.apply_preferences();
+        // Gaia watching as the preferences say when it is there now, else only playing.
+        let mode = if self.strong() {
+            self.ui.preferences().mode
+        } else {
+            femtochess_core::commands::Mode::Normal
+        };
+        if self.session.mode() != mode {
+            let effects = self.session.set_mode(mode, self.now());
+            self.run(effects);
+        }
+    }
+
+    /// The network, for the computers of the network: Wi-Fi, and its services started.
+    fn has_network(&self) -> bool {
+        self.capabilities.wifi && self.engines.remote.is_some()
+    }
+
+    /// Gaia's place can be played: Gaia's network on the card, or a computer of the network.
+    fn strong(&self) -> bool {
+        self.engines.computer.is_some() || self.engines.gaia_network().exists()
+    }
+
+    /// The opponent that plays for the preferences' `opponent`: the human-like one in place of
+    /// the strong one the device cannot offer now.
+    fn plays(&self, opponent: Opponent) -> Opponent {
+        if opponent == Opponent::Strong && !self.strong() {
+            Opponent::HumanLike
+        } else {
+            opponent
+        }
     }
 
     /// Switched off or restarted from the board, its notice on the screen or not yet.
@@ -754,7 +845,7 @@ impl App {
 
     /// A request for Lichess, when the board has a network.
     fn online(&self, request: femtochess_lichess::service::Request) {
-        if let Some(lichess) = &self.lichess {
+        if let Some(lichess) = self.lichess.as_ref().filter(|_| self.capabilities.wifi) {
             lichess.send(request);
         }
     }
@@ -881,12 +972,12 @@ impl App {
         for request in applied.online {
             self.online(request);
         }
-        if let Some(wifi) = &self.wifi {
+        if let Some(wifi) = self.wifi.as_ref().filter(|_| self.capabilities.wifi) {
             for request in applied.wifi {
                 wifi.send(request);
             }
         }
-        if let Some(computers) = &self.computers {
+        if let Some(computers) = self.computers.as_ref().filter(|_| self.capabilities.wifi) {
             for request in applied.computers {
                 computers.send(request);
             }
@@ -899,9 +990,13 @@ impl App {
     /// Engine, level and sounds from the preferences.
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
-        let wanted = (prefs.opponent, prefs.vintage.clone(), prefs.vintage_level);
-        // Another computer, or none: Gaia's place is built again.
-        let computer = prefs.computer.as_ref().map(|c| c.0.clone());
+        // Another computer, or none: Gaia's place is built again. Without the network, the
+        // computer chosen stays in the preferences, unused.
+        let computer = prefs
+            .computer
+            .as_ref()
+            .filter(|_| self.has_network())
+            .map(|c| c.0.clone());
         let new_computer = computer != self.engines.computer.as_ref().map(|c| c.0.clone());
         if new_computer {
             let secrets = &self.secrets;
@@ -911,17 +1006,20 @@ impl App {
             });
             self.analyst = None;
         }
+        let wanted = (
+            self.plays(prefs.opponent),
+            prefs.vintage.clone(),
+            prefs.vintage_level,
+        );
         if wanted != self.kind || (new_computer && self.kind.0 == Opponent::Strong) {
             // One Gaia at a time: its network and its stop flag are the process's.
-            if prefs.opponent == Opponent::Strong {
+            if wanted.0 == Opponent::Strong {
                 self.analyst = None;
             }
-            match self.engines.build(
-                prefs.opponent,
-                &prefs.vintage,
-                prefs.vintage_level,
-                prefs.elo,
-            ) {
+            match self
+                .engines
+                .build(wanted.0, &prefs.vintage, prefs.vintage_level, prefs.elo)
+            {
                 Ok(Built { engine, elo, book }) => {
                     self.opponent = engine.name().to_string();
                     self.opponent_elo = elo;
@@ -1020,7 +1118,12 @@ impl App {
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     info!("board lost: {why}");
-                    self.link_status = format!("Board lost: {why}");
+                    // Without a link, the screen says why itself.
+                    self.link_status = if self.capabilities.eboard {
+                        format!("Board lost: {why}")
+                    } else {
+                        String::new()
+                    };
                     let effects = self.session.on_board_lost(self.now());
                     self.run(effects);
                 }
@@ -1238,6 +1341,32 @@ fn move_squares(m: Move) -> Vec<Square> {
     match m.to_uci(CastlingMode::Standard) {
         UciMove::Normal { from, to, .. } => vec![from, to],
         _ => Vec::new(),
+    }
+}
+
+/// The network's services, each on its own thread.
+struct Services {
+    lichess: Service,
+    computers: femtochess_remote::service::Service,
+    wifi: femtochess_wifi::service::Service,
+}
+
+impl Services {
+    fn start(network: Network, secrets: &dyn Fn() -> Box<dyn Secrets>, scripted: bool) -> Services {
+        Services {
+            lichess: Service::start(network.http, secrets(), femtochess_lichess::signin::PORT),
+            computers: femtochess_remote::service::Service::start(network.local, secrets()),
+            // The scripted runs remember no network, and take any free port.
+            wifi: femtochess_wifi::service::Service::start(
+                network.wifi,
+                if scripted {
+                    Box::new(MemorySecrets::default())
+                } else {
+                    secrets()
+                },
+                if scripted { 0 } else { network.wifi_port },
+            ),
+        }
     }
 }
 

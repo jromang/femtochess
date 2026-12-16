@@ -1,7 +1,10 @@
 //! The board's way of drawing: Slint's software renderer into memory, at scale 1, in the 16-bit
 //! RGB565 of the CoreP4X's LCD, with no window system. The boards draw with it, and so do the
 //! simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`): a frame drawn
-//! here is the board's pixels exactly, its pre-rendered glyphs, anti-aliasing and 16-bit colours.
+//! here is the board's pixels exactly, its glyphs, anti-aliasing and 16-bit colours.
+//!
+//! The text is drawn from the fonts the UI embeds only ([`embedded_fonts_only`]): never from the
+//! system's, which the PC has and a board has not.
 //!
 //! A window is drawn when asked ([`render`]), or when it changed ([`render_if_needed`], a board's
 //! loop at each tick); a board then hands the frame to its LCD. The event loop runs Slint's timers
@@ -58,9 +61,11 @@ impl std::fmt::Debug for SoftwarePlatform {
 }
 
 impl SoftwarePlatform {
-    /// Makes Slint draw into memory from now on; before any window is created. Once a process:
-    /// Slint keeps the event loop's proxy for good.
+    /// Makes Slint draw into memory from now on, with the embedded fonts only
+    /// ([`embedded_fonts_only`]); before any window is created. Once a process: Slint keeps the
+    /// event loop's proxy for good.
     pub fn install() -> Result<(), PlatformError> {
+        embedded_fonts_only()?;
         let (wake, woken) = mpsc::channel();
         let started = Instant::now();
         slint::platform::set_platform(Box::new(SoftwarePlatform {
@@ -130,6 +135,22 @@ impl EventLoopProxy for Proxy {
     ) -> Result<(), EventLoopError> {
         self.send(Wake::Run(event))
     }
+}
+
+/// Makes Slint draw the text from the fonts the UI embeds only (`ui/fonts/`, which the `.slint`
+/// files import), on this thread: a font collection without the system's fonts. On the PC, Slint's
+/// std would otherwise find the machine's fonts, and could draw with them a character the embedded
+/// fonts lack, which a board cannot; with none, such a character is drawn as the font's missing
+/// glyph (the crate's tests check that every character the screens show is in their fonts).
+/// `SLINT_DEFAULT_FONT` and `SLINT_FONT_PATH` are ignored too. Before Slint's platform is set
+/// ([`SoftwarePlatform::install`] does it; the simulator's windows call it before theirs).
+pub fn embedded_fonts_only() -> Result<(), PlatformError> {
+    use slint::fontique_012::{fontique, set_shared_collection};
+
+    set_shared_collection(fontique::Collection::new(fontique::CollectionOptions {
+        shared: true,
+        system_fonts: false,
+    }))
 }
 
 /// Gives a window its size: there is no window manager to do it.
@@ -257,7 +278,29 @@ mod tests {
     fn drawing() -> Result<(), PlatformError> {
         SoftwarePlatform::install()?;
         a_window_is_drawn_again_only_when_it_changed()?;
+        only_the_embedded_fonts_are_known();
         frames_drawn_upside_down_into_swapped_buffers_are_the_pcs()
+    }
+
+    /// The text is drawn from the fonts the UI embeds: Slint knows their families, and none of
+    /// the system's, not even as the generic families it falls back to.
+    fn only_the_embedded_fonts_are_known() {
+        use slint::fontique_012::{fontique, shared_collection};
+
+        let mut collection = shared_collection();
+        let mut families: Vec<String> = collection.family_names().map(str::to_owned).collect();
+        families.sort();
+        assert_eq!(
+            families,
+            ["DejaVu Sans Mono", "Noto Sans", "Noto Sans Symbols 2"]
+        );
+        for generic in [
+            fontique::GenericFamily::SansSerif,
+            fontique::GenericFamily::SystemUi,
+            fontique::GenericFamily::Monospace,
+        ] {
+            assert_eq!(collection.generic_families(generic).count(), 0);
+        }
     }
 
     /// A board's loop draws the window when it changed, and only then.

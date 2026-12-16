@@ -8,8 +8,9 @@ publish = false
 license = "AGPL-3.0-or-later"
 
 # Its own workspace: built for the ESP32-P4 with ESP-IDF, while the main workspace builds for the
-# host. The logic crates are shared by path.
+# host. The logic crates are shared by path; memmap2/ is the stand-in patched in below.
 [workspace]
+members = ["memmap2"]
 
 [[bin]]
 name = "femtochess"
@@ -26,10 +27,9 @@ log = "0.4"
 esp-idf-svc = "0.54.2"
 # The seed of the engines' chance, from the chip's random number generator (MIT OR Apache-2.0).
 getrandom = "0.4"
-# The application (the simulator's), with Slint without its std feature: that brings the system's
-# fonts, memory-mapped (memmap2), which ESP-IDF cannot build. It links every engine: Maia, Gaia
-# and the vintage machines' registry.
-femtochess-app = { path = "../../crates/app", default-features = false }
+# The application (the simulator's). It links every engine: Maia, Gaia and the vintage machines'
+# registry.
+femtochess-app = { path = "../../crates/app" }
 # The test sound (the `test-sound` feature), played through the application's mixer.
 femtochess-audio = { path = "../../crates/audio", optional = true }
 femtochess-core = { path = "../../crates/core" }
@@ -37,19 +37,20 @@ femtochess-core = { path = "../../crates/core" }
 femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-nn = { path = "../../crates/nn" }
 femtochess-platform = { path = "../../crates/platform" }
-# The screen (Slint's software renderer, GPL-3.0-only for this use). The screen is drawn from one
-# task (unsafe-single-threaded), with libm's arithmetic.
-femtochess-ui = { path = "../../crates/ui", default-features = false }
-slint = { version = "1.19", default-features = false, features = [
-  "unsafe-single-threaded",
-  "libm",
-] }
+# The screen (Slint's software renderer with its std, GPL-3.0-only for this use): its text drawn
+# from the embedded TTF files at run time; with the memmap2 stand-in below.
+femtochess-ui = { path = "../../crates/ui" }
 femtochess-ui-model = { path = "../../crates/ui-model" }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 
 [build-dependencies]
 embuild = "0.33.7"
+
+# Slint's font stack (fontique) depends on memmap2, which does not build for ESP-IDF (no mmap):
+# memmap2/ stands in for it, in this workspace only (see its src/lib.rs).
+[patch.crates-io]
+memmap2 = { path = "memmap2" }
 
 [profile.release]
 opt-level = "s"

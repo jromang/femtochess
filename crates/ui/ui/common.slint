@@ -1,6 +1,5 @@
-// The fonts the screens use, bundled as the board will have them (tools/fonts/subset.py).
-// Noto Sans Regular comes last: Slint 1.19 pre-renders the windows' default family from the file
-// of that family imported last, and would then leave that file's own weight out.
+// The fonts the screens use, bundled as the board has them (tools/fonts/subset.py): embedded in
+// the binary as they are, and the only fonts the text is drawn from (src/platform.rs).
 import "fonts/NotoSans-SemiBold.ttf";
 import "fonts/NotoSans-Bold.ttf";
 import "fonts/NotoSans-Regular.ttf";

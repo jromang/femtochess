@@ -8,11 +8,6 @@ publish.workspace = true
 # It includes the Maia-3 port (crates/maia3), under the AGPL.
 license = "AGPL-3.0-or-later"
 
-[features]
-default = ["std"]
-# Slint's std, on the PC (see crates/ui): a board turns it off.
-std = ["femtochess-ui/std"]
-
 [dependencies]
 femtochess-audio.workspace = true
 femtochess-core.workspace = true
@@ -26,7 +21,7 @@ femtochess-platform.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-tablebase.workspace = true
-femtochess-ui = { path = "../ui", default-features = false }
+femtochess-ui.workspace = true
 femtochess-ui-model.workspace = true
 femtochess-wifi.workspace = true
 log.workspace = true

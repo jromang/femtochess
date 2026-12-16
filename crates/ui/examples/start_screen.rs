@@ -1,6 +1,7 @@
 //! Draws the boards' boot screen (`sample::start_of_game`) as the CoreP4X does, and prints the
-//! time a frame takes on this PC, the frame's checksum (the board logs its own) and the memory
-//! the screen takes.
+//! time a frame takes on this PC, the first (cold: its glyphs rasterised from the fonts into
+//! Slint's glyph cache) and the next ones (warm: from the cache), the frame's checksum (the board
+//! logs its own) and the memory the screen takes.
 //!
 //! `cargo run --release -p femtochess-ui --example start_screen [FILE.ppm]`
 
@@ -22,8 +23,6 @@ fn anonymous_kb() -> u64 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // After the platform: on the PC, Slint's std reads the system's fonts then (about 2 MB),
-    // which the boards' Slint, without std, does not.
     SoftwarePlatform::install()?;
     let before = anonymous_kb();
     let window = DeviceWindow::new()?;
@@ -43,11 +42,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let each = start.elapsed() / runs;
     println!(
-        "start screen: first frame {first:?}, then {each:?} a frame; checksum {:08x}",
+        "start screen: first frame {first:?} (cold), then {each:?} a frame (warm); checksum {:08x}",
         platform::checksum(&frame)
     );
     println!(
-        "heap: +{} KB with the window, the view and the frame ({} KB)",
+        "heap: +{} KB with the window, the view, the frame ({} KB) and the glyphs drawn",
         anonymous_kb().saturating_sub(before),
         frame.len() * 2 / 1024
     );

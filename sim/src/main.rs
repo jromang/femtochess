@@ -273,12 +273,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let clock_unset = clock_unset || matches!(mode, Mode::TimeDemo(_));
     // The scripted demo is silent unless asked; a missing sound card is not an error.
     let sounds = sounds.or(scripted.then_some(Level::Off));
+    // The windows' text drawn from the fonts the UI embeds, as the board's: never from the PC's.
     if scripted {
         SoftwarePlatform::install()?;
-    } else if let Err(e) = slint::BackendSelector::new()
-        .renderer_name("software".into())
-        .select()
-    {
+    } else if let Err(e) = platform::embedded_fonts_only().and_then(|()| {
+        slint::BackendSelector::new()
+            .renderer_name("software".into())
+            .select()
+    }) {
         eprintln!("software renderer: {e}; drawing with the default one");
     }
     let device = DeviceWindow::new()?;

@@ -1,0 +1,11 @@
+[package]
+# Stands in for memmap2 (Dan Burkert, Yevhenii Reizner and contributors, MIT OR Apache-2.0), whose
+# interface it reproduces in part, under the same terms (LICENSE-MIT, LICENSE-APACHE): patched in
+# by this firmware's workspace only ([patch.crates-io] in ../Cargo.toml). See src/lib.rs.
+name = "memmap2"
+# The version Slint's font stack asks for (fontique 0.12 wants ^0.9.11).
+version = "0.9.12"
+description = "memmap2's Mmap without memory mapping, for ESP-IDF, which has no mmap"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false

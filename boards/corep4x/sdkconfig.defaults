@@ -59,6 +59,29 @@ CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE=n
 CONFIG_ESP_HOSTED_CLI_ENABLED=n
 CONFIG_ESP_WIFI_REMOTE_ENABLED=y
 CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
+# Bluetooth LE: NimBLE's host on the P4 (the P4 has no controller), the C6 module's controller
+# through ESP-Hosted's HCI transport over the same SDIO link (VHCI), as ESP-Hosted's example
+# host_nimble_bleprph_host_only_vhci sets it up.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=n
+CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE=y
+CONFIG_ESP_HOSTED_NIMBLE_HCI_VHCI=y
+# One phone (the Pegasus emulation) and one board (a Chessnut) at once (NimBLE's default is 3).
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2
+# NimBLE's buffers and pools in PSRAM, its GATT, GAP and FreeRTOS-port code in flash rather than
+# IRAM: a few small messages a second.
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_BT_NIMBLE_LOW_SPEED_MODE=y
+# NimBLE's host task, on the first core with the radio's work; its stack for our callbacks' log
+# lines (ESP-IDF's default is 4 KB).
+CONFIG_BT_NIMBLE_PINNED_TO_CORE_0=y
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=6144
+# NimBLE's own log at warnings: at INFO it logs every notification and GAP procedure (our shim
+# logs the connections, the subscriptions and the MTUs).
+CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
+
 # lwIP's sockets: the phone's page and its clients, the captive DNS, the Lichess sign-in page,
 # two or three HTTPS streams, a computer of the network (ESP-IDF's default is 10).
 CONFIG_LWIP_MAX_SOCKETS=16

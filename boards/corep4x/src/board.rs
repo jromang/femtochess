@@ -70,7 +70,7 @@ const BACKLIGHT_HZ: u16 = 50_000;
 
 /// The steps of the bring-up, for the log (the backlight's is the screen's, the USB host's
 /// `usb.rs`'s, the sound's `audio.rs`'s, the C6 module's `net.rs`'s).
-const STEPS: u8 = 18;
+const STEPS: u8 = 19;
 
 /// The touch panel's I2C address (`ESP_LCD_TOUCH_IO_I2C_CST3XX_ADDRESS`).
 const TOUCH_ADDRESS: u8 = 0x58;

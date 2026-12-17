@@ -51,10 +51,16 @@ Then, from this folder:
 cargo build --release
 ```
 
-The first build clones ESP-IDF (the version is `ESP_IDF_VERSION` in `.cargo/config.toml`) and
-installs its tools into `.embuild/`: allow 20 to 30 minutes and a few gigabytes. A change of
-`sdkconfig.defaults` is only seen once ESP-IDF's build folder is removed:
-`rm -rf target/riscv32imafc-esp-espidf/release/build/esp-idf-sys/`.
+The first build clones ESP-IDF and installs its tools into `.embuild/`: allow 20 to 30 minutes
+and a few gigabytes. The version is `ESP_IDF_VERSION` in `.cargo/config.toml`: **v6.1.1** (#193),
+the bug-fix release of v6.1, which is the version of M5Stack's factory firmware. A change of
+`sdkconfig.defaults` or of the version is only seen once ESP-IDF's build folder is removed:
+`rm -rf target/riscv32imafc-esp-espidf/release/build/esp-idf-sys/`. The component manager's lock,
+`components_esp32p4.lock`, records the version and the registry's components.
+
+Since v6.1.1, ESP-IDF builds its C for the ESP32-P4 from revision v3 (`CONFIG_ESP32P4_REV_MIN_300`)
+with the bit-manipulation extensions, Zba, Zbb and Zbs (`-march=rv32imafcb_…`, where v6.1 had
+`rv32imafc_…`); our components with it. The Rust is still built for `riscv32imafc`, without them.
 
 ## Flashing
 
@@ -264,14 +270,16 @@ block 30 KB, and the engine's thread found no room for its 64 KB stack (`pthread
 task!`, then `the application stopped: Not enough space`); reading Maia's int8 file took its last
 blocks, and the SD card's SPI driver, which needs internal RAM for its DMA, faulted (ESP-IDF v6.1's
 `spi_master` copies from a null pointer, `uninstall_priv_desc`, when
-`spicommon_dma_setup_priv_buffer` cannot allocate; fixed upstream in v6.1.1, espressif/esp-idf
-7f591008b3, where it is a read error instead). The board, with the same heap, would have done the
-same. So Rust's allocations go to the PSRAM first, whatever their size, and to internal RAM only
-when the PSRAM has none; C keeps ESP-IDF's rule. Nothing of Rust's needs internal RAM: no Rust data
-is touched by an interrupt that runs with the caches off, the buffers Rust hands to the drivers are
-copied into their DMA buffers or bounced by them, and the threads' stacks are not the allocator's
-(`src/tasks.rs` puts them). Under esp-emu, the internal RAM free after the screen's start went from
-60 to 305 KB, and after Maia's f32 file was read it is 252 KB (233 KB at its lowest).
+`spicommon_dma_setup_priv_buffer` cannot allocate). The board, with the same heap, would have done
+the same. ESP-IDF v6.1.1, which the firmware builds with since #193, has the fix (espressif/esp-idf
+7f591008b3, 6c857b01c7 on its release branch): there the same shortage is a read error, no longer
+a fault, but still a shortage. So Rust's allocations go to the PSRAM first, whatever their size,
+and to internal RAM only when the PSRAM has none; C keeps ESP-IDF's rule. Nothing of Rust's needs
+internal RAM: no Rust data is touched by an interrupt that runs with the caches off, the buffers
+Rust hands to the drivers are copied into their DMA buffers or bounced by them, and the threads'
+stacks are not the allocator's (`src/tasks.rs` puts them). Under esp-emu, the internal RAM free
+after the screen's start went from 60 to 305 KB, and after Maia's f32 file was read it is 252 KB
+(233 KB at its lowest).
 
 ### Maia's int8 kernels (#155)
 
@@ -317,7 +325,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.41 MB, 80.53 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 14.02 MB, 84.23 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -350,7 +358,12 @@ bytes) before the int8 kernels' hook (#155: 1.7 KB more, 14,012,832 bytes; built
 `pie-check` feature, 14,069,952 bytes: the check, the three kernels and shakmaty's FEN reading,
 57 KB more), 14,018,896 bytes with Rust's heap in PSRAM first and the game's log lines (#190: 6 KB
 more; built with the `emu` feature for esp-emu, 13,965,840 bytes: the USB e-boards' reader and the
-Bluetooth boards left out).
+Bluetooth boards left out), before ESP-IDF v6.1.1 (#193: 2.3 KB more; 13,968,736 bytes with `emu`,
+14,077,808 with `pie-check`; by their symbols, roughly: NimBLE's host 8 KB more, its connections'
+events held until their connection is announced, and its pairing and privacy fixes; the
+certificate check 0.6 KB more, for cross-signed roots; the P4's Key Manager, taken out, 1.2 KB
+less; the certificate bundle 1.7 KB and mbedTLS 4.1.1 1.9 KB less; the rest of ESP-IDF's C, built
+with the bit-manipulation instructions, about 3 KB less).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -360,7 +373,9 @@ The emulated e-board's window, compiled with the UI, is left out by the linker. 
 KB (`.dram0.data` and
 `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with the sound, which also takes 1.2 KB
 more of IRAM; 5.6 KB more with the network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB
-more with Improv Serial, 0.5 KB more with Bluetooth LE, NimBLE's code being in flash): the `bss`
+more with Improv Serial, 0.5 KB more with Bluetooth LE, NimBLE's code being in flash; ESP-IDF
+v6.1.1 takes 2 KB off `.dram0.data`, its sleep retention's table allocated when used, and puts
+0.5 KB more in IRAM): the `bss`
 that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address range, not RAM. See
 `crates/ui`'s documentation for what would make the glyphs smaller.
 
@@ -368,7 +383,8 @@ that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address r
 
 ### Sources
 
-M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the MIT licence:
+M5Stack's factory firmware for this board, on ESP-IDF v6.1 (FemtoChess builds with its bug-fix
+release, v6.1.1), under the MIT licence:
 
 - **M5PM1** (power management chip) and **M5IOE1** (I/O expander): M5Stack's own drivers, C++,
   as published, in `components/m5stack_chips/` with their `LICENSE`:
@@ -437,7 +453,7 @@ M5Stack's factory firmware for this board, on the same ESP-IDF v6.1, under the M
   approach (`esp-idf-svc`'s Wi-Fi on top of `esp_wifi_remote`) is the one of
   github.com/lilidm-lab/ESP32-P4-JC4880P443C, from which no code is taken (it has no licence).
 - **Bluetooth LE**: ESP-IDF's own NimBLE (its `bt` component, Apache Mynewt NimBLE as Espressif
-  maintains it, Apache-2.0; built from ESP-IDF v6.1, the host alone,
+  maintains it, Apache-2.0; built from ESP-IDF v6.1.1, the host alone,
   `CONFIG_BT_CONTROLLER_DISABLED`) over ESP-Hosted's HCI transport
   (`CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE`, its VHCI driver). `femtochess_ble/shim.c` is our thin C
   interface to them: the module's controller started and NimBLE set up in the order of
@@ -521,9 +537,10 @@ freed if it fails; never formatted (its 64 KB allocation unit only serves a form
 difference: 32 files open at most where `sd_tools` allows 5 (the books, the opening tree, a voice,
 the endgame tables, which `shakmaty-syzygy` keeps open once probed, a ROM set, a game being
 written). FatFS has long file names (`CONFIG_FATFS_LFN_HEAP`) and takes UTF-8 names
-(`CONFIG_FATFS_API_ENCODING_UTF_8`, as Rust's paths are). **Positioned reads work**: ESP-IDF
-v6.1's FatFS VFS implements `pread` (`vfs_fat_pread`: a seek, a read and a seek back under the
-file system's lock), which std's `FileExt::read_at`, used by the endgame tables (#87), calls.
+(`CONFIG_FATFS_API_ENCODING_UTF_8`, as Rust's paths are). **Positioned reads work**: ESP-IDF's
+FatFS VFS (v6.1, v6.1.1) implements `pread` (`vfs_fat_pread`: a seek, a read and a seek back
+under the file system's lock), which std's `FileExt::read_at`, used by the endgame tables (#87),
+calls.
 Not handled yet: a card inserted or removed while the board runs.
 
 ### The screen
@@ -536,7 +553,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   2 data lanes at 700 Mbps; the commands through the DBI interface (8-bit commands and
   parameters); the DPI panel, 480 × 480 in RGB565, its pixel clock 24 MHz from the default source
   (PLL_F240M), its timings hsync 2, back porch 40, front porch 40, vsync 4, back porch 8, front
-  porch 200 (562 × 692 with the blanking: 61.7 frames a second), two frame buffers in PSRAM; the
+  porch 200 (562 × 692 with the blanking: 61.7 frames a second), in burst mode with sync pulses
+  (ESP-IDF v6.1's only mode, a setting since v6.1.1), two frame buffers in PSRAM; the
   ST7102's driver with M5Stack's initialisation sequence in video mode (the DPI's stream started
   before the sequence), RGB order, 16 bits a pixel, its reset by command (its reset line is the
   expander's, step 9); display on. The frame buffers start black, the backlight off.
@@ -546,8 +564,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   drawn, this frame's changes and the previous one's), which is then shown from the end of the
   frame being sent (`esp_lcd_panel_draw_bitmap` given the driver's own buffer copies nothing: it
   writes the cache back and points the DMA at it). Drawing into a frame of our own and copying what
-  changed through the 2D DMA (`esp_lcd_dpi_panel_enable_dma2d`, ESP-IDF v6.1's form of
-  `use_dma2d`) would take a third frame (450 KB more), the copy's PSRAM traffic, and would tear
+  changed through the 2D DMA (`esp_lcd_dpi_panel_enable_dma2d`, ESP-IDF v6.1's and v6.1.1's form
+  of `use_dma2d`) would take a third frame (450 KB more), the copy's PSRAM traffic, and would tear
   unless both frame buffers were kept as well. No tearing here: a buffer is shown only once drawn,
   and drawn only once the DMA has left it (two frame ends after the switch, `Lcd::wait_frames`;
   the application's tick, 50 ms, leaves time for three). What remains: while the DMA's interrupt
@@ -852,7 +870,7 @@ and `components/femtochess_net/shim.c`.
   over the transport, `CONFIG_BT_LE_HCI_INTERFACE_USE_RAM`), flashed as "The module's firmware
   from the card" above would.
 - **esp-idf-sys's bindings**: they include the controller's header, `esp_bt.h`, whenever
-  `CONFIG_BT_ENABLED` is set, and ESP-IDF v6.1 has none for the ESP32-P4.
+  `CONFIG_BT_ENABLED` is set, and ESP-IDF (v6.1, v6.1.1) has none for the ESP32-P4.
   `components/femtochess_ble/bindgen/esp_bt.h` is an empty one in its stead, seen by the bindings'
   compilation only; ESP-IDF's own sources include `esp_bt.h` only with a controller.
 - **Why not `esp32-nimble`** (crates.io, 0.14): its `BLEDevice::init()` calls the controller's own
@@ -1411,6 +1429,17 @@ panel mounted upside down. The start screen (`sample::start_of_game`, the first 
 PC's drawing pixel for pixel, both turned (`cargo run --release -p femtochess-ui --example
 start_screen FILE.ppm --turned`) and upright then turned (`compare.py FRAME.png FILE.ppm --turn`):
 0 pixels differ either way.
+
+**With ESP-IDF v6.1.1** (#193), the same run gives the same results: every step of the checklist,
+the game, the PIE's check (all equal, the kernels' best cycle counts the same), Wi-Fi, SNTP, HTTPS,
+mDNS and Bluetooth LE, the same warnings in the log; esp-emu 1.6.0 runs v6.1.1's C, built with the
+bit-manipulation instructions, and the C6's slave, rebuilt with v6.1.1. The frames are the same
+pixels wherever they show the same thing: Home's bar shows the time, and Maia draws its moves
+(temperature 1), so that the game's frames follow its choice. What else differs: emulated time (the
+application up in 8.8 s, Maia's file read in 5.8 s, some 0.2 s sooner each), the frame buffers'
+addresses in PSRAM (v6.1.1's DPI driver allocates them aligned for the 2D DMA, and what is allocated
+before them changed), and both sides' Wi-Fi capabilities, which have WPA3 OWE for a station since
+v6.1.1.
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10

@@ -37,8 +37,8 @@ def author(detail):
         if k in detail: return v
     return ''
 MAKERS = [('Hegener', 'Mephisto'), ('Richard Lang', 'Mephisto'), ('Remote Control', 'Remote Control Systems'),
-          ('Fidelity', 'Fidelity'), ('Novag', 'Novag'), ('SciSys', 'Saitek and SciSys'), ('Saitek', 'Saitek and SciSys'),
-          ('Tandy', 'Saitek and SciSys'), ('CXG', 'CXG'), ('Newcrest', 'CXG'), ('Yeno', 'Yeno'), ('Princhess', 'Conchess'),
+          ('Fidelity', 'Fidelity'), ('Novag', 'Novag'), ('SciSys', 'Saitek & SciSys'), ('Saitek', 'Saitek & SciSys'),
+          ('Tandy', 'Saitek & SciSys'), ('CXG', 'CXG'), ('Newcrest', 'CXG'), ('Yeno', 'Yeno'), ('Princhess', 'Conchess'),
           ('Consumenta', 'Conchess'), ('Systemhuset', 'Conchess'), ('Chafitz', 'Applied Concepts'), ('Applied Concepts', 'Applied Concepts'),
           ('AVE', 'AVE Micro Systems'), ('Steve Braid', 'AVE Micro Systems'), ('Commodore', 'Commodore'), ('Conic', 'Conic'),
           ('Intelligent', 'Intelligent Games')]
@@ -52,14 +52,14 @@ def maker(s):
     return m
 FAMILY = {'granits': 'granits', 'sargon25': 'sargon25', 'sargon35': 'sargon35', 'gms30': 'gms30', 'gms40': 'gms40', 'arbv2': 'arbv2',
           'bupa': 'bup', 'bupb': 'bup', 'bupp': 'bup', 'bup25': 'bup', 'csce': 'csc', 'cscet': 'csc', 'berl32t8p': 'berlinp'}
-MAKER = {'avrmax': 'Elektor', 'avrmaxg': 'Elektor', 'atm18mcc': 'Elektor', 'cc2schach': 'Elektor', 'smchess': 'Saitek and SciSys', 'tschess': 'Saitek and SciSys',
-'chessmst': 'VEB Mikroelektronik (GDR)', 'chessmsta': 'VEB Mikroelektronik (GDR)', 'chessmstdm': 'VEB Mikroelektronik (GDR)',
-         'sc2': 'VEB Mikroelektronik (GDR)', 'sc2a': 'VEB Mikroelektronik (GDR)', 'slc1': 'Dieter Scheuschner', 'regence': 'France Double R',
+MAKER = {'avrmax': 'Elektor', 'avrmaxg': 'Elektor', 'atm18mcc': 'Elektor', 'cc2schach': 'Elektor', 'smchess': 'Saitek & SciSys', 'tschess': 'Saitek & SciSys',
+'chessmst': 'VEB Mikroelektronik', 'chessmsta': 'VEB Mikroelektronik', 'chessmstdm': 'VEB Mikroelektronik',
+         'sc2': 'VEB Mikroelektronik', 'sc2a': 'VEB Mikroelektronik', 'slc1': 'Dieter Scheuschner', 'regence': 'France Double R',
 'im01': 'Elektronika', 'im01t': 'Elektronika', 'im05': 'Elektronika', 'debutm': 'Energopribor', 'chesskng': 'I-Star',
 'mephisto': 'Mephisto', 'mephistoa': 'Mephisto', 'mephisto1x': 'Mephisto', 'mephisto2': 'Mephisto', 'mephisto2a': 'Mephisto', 'mephisto2b': 'Mephisto',
          'mephistoe2': 'Mephisto', 'mephistoe2a': 'Mephisto', 'mephistoe2o': 'Mephisto', 'mephistoj': 'Mephisto', 'mephisto3': 'Mephisto', 'mephisto3a': 'Mephisto',
          'mephisto3b': 'Mephisto', 'mephisto3c': 'Mephisto', 'mephisto3d': 'Mephisto', 'mm1': 'Mephisto', 'mm1a': 'Mephisto', 'mmirage': 'Mephisto',
-         'chesstrv': 'Saitek and SciSys', 'chesstrvi': 'Saitek and SciSys', 'ccdelta1': 'Saitek and SciSys', 'cp2000': 'Saitek and SciSys', 'exechess': 'Saitek and SciSys',
+         'chesstrv': 'Saitek & SciSys', 'chesstrvi': 'Saitek & SciSys', 'ccdelta1': 'Saitek & SciSys', 'cp2000': 'Saitek & SciSys', 'exechess': 'Saitek & SciSys',
          'tchess': 'Tryom', 'mchess': 'Mattel', 'nmicro': 'Novag', 'nmicro2': 'Novag', 'ccmk1': 'Novag', 'cmpchess': 'DataCash Systems', 'cmpchess2': 'DataCash Systems',
          'cncchess': 'Conic', 'feldo': 'Fidelity', 'miniscc': 'Fidelity', 'classic': 'Fidelity', 'classica': 'Fidelity', 'gambitv': 'Fidelity',
 'bup': 'Mephisto', 'bupa': 'Mephisto', 'bupb': 'Mephisto', 'bupp': 'Mephisto', 'bup25': 'Mephisto', 'mm4tk': 'Mephisto',
@@ -95,7 +95,8 @@ pub struct VintageProgram {
     pub set: &'static str,
     /// The program it is a version of: the set of the family's parent.
     pub family: &'static str,
-    /// Who made the machine, for the picker's groups (empty: none, or a program without one).
+    /// Who made the machine, for the picker's groups (empty: none, or a program without one),
+    /// written alike in every language ("Saitek & SciSys").
     pub maker: &'static str,
     /// Who wrote the program, short (empty if unknown).
     pub author: &'static str,

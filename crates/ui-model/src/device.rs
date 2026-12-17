@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(hint(&mut ui, &mut s), text::board_lost_set_up(Language::En));
         for (failed, why) in [
             (false, "No e-board link on this device"),
-            (true, "The e-board's USB port did not start"),
+            (true, "The e-board port did not start"),
         ] {
             ui.set_capabilities(without(&[Part::Eboard], failed));
             assert_eq!(card(&ui, &s), why);

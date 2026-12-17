@@ -358,7 +358,8 @@ sounds = Sons
 sounds-off = Désactivés
 voice-off = Aucune
 voice = Voix
-speaker = Type de voix
+voice-in-use = Utilisée
+no-voices = Aucune de cette langue sur la carte
 moves-said = Coups annoncés
 essential = Essentiels
 all = Tous
@@ -368,8 +369,6 @@ opponents = Adversaire
 both-sides = Les deux
 try-voice = Essayer
 no-voice = pas de voix
-voice-summary-woman = { $language }, voix de femme
-voice-summary-man = { $language }, voix d'homme
 
 ## Settings › Opening book
 

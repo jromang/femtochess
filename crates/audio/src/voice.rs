@@ -237,11 +237,10 @@ impl About {
 
 /// The voices on a card, by their packs' names.
 ///
-/// The settings name a voice by its language and gender ("fr-f": French, a woman's), as
-/// rookstudio's packs were named; PicoChess's packs are named by their speaker
-/// ("fr-christina"), their index saying the language and gender. Such a name is the card's
-/// first pack (by name) of that language and gender, until the settings name voices by their
-/// speakers.
+/// The settings name a voice by its pack ("fr-christina"). They named it once by its language
+/// and gender ("fr-f": French, a woman's), as rookstudio's packs were named: such a name is the
+/// card's first pack (by name) of that language and gender, which the settings keep from then
+/// on ([`Voices::pack`]).
 #[derive(Clone, Debug, Default)]
 pub struct Voices(Vec<(String, About)>);
 
@@ -267,16 +266,6 @@ impl Voices {
             .iter()
             .find(|(_, about)| about.language == language && about.gender() == Some(gender))
             .map(|(pack, _)| pack.as_str())
-    }
-
-    /// The names of a language and a gender ("en-m", "fr-f"…) the card has a voice for, in the
-    /// order of `languages`, a man's voice first.
-    pub fn by_language_and_gender(&self, languages: &[&str]) -> Vec<String> {
-        languages
-            .iter()
-            .flat_map(|code| ["m", "f"].map(|g| format!("{code}-{g}")))
-            .filter(|name| self.pack(name).is_some())
-            .collect()
     }
 }
 
@@ -706,10 +695,6 @@ pub(crate) mod tests {
         assert_eq!(voices.pack("fr-f"), Some("fr-christina"));
         assert_eq!(voices.pack("fr-m"), None);
         assert_eq!(voices.pack("off"), None);
-        assert_eq!(
-            voices.by_language_and_gender(&["en", "fr", "de"]),
-            ["en-m", "en-f", "fr-f"]
-        );
     }
 
     /// An Ogg Opus voice of three tones, 120 ms of silence apart, on small pages, and its

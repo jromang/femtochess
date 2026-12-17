@@ -366,8 +366,8 @@ sounds = Suoni
 sounds-off = No
 voice-off = No
 voice = Voce
-# The voice's speaker: a man or a woman.
-speaker = Chi parla
+voice-in-use = In uso
+no-voices = Nessuna di questa lingua sulla scheda
 moves-said = Mosse annunciate
 essential = Essenziali
 all = Tutti
@@ -378,8 +378,6 @@ opponents = Avversario
 both-sides = Tutte
 try-voice = Prova
 no-voice = nessuna voce
-voice-summary-woman = { $language }, voce femminile
-voice-summary-man = { $language }, voce maschile
 
 ## Settings › Opening book
 

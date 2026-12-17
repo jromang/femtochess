@@ -246,10 +246,6 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_sv_title(v.title.as_str().into());
             d.set_sv_sounds_label(v.sounds_label.as_str().into());
             d.set_sv_sounds(choices(&v.sounds));
-            d.set_sv_voice_label(v.voice_label.as_str().into());
-            d.set_sv_languages(choices(&v.languages));
-            d.set_sv_gender_label(v.gender_label.as_str().into());
-            d.set_sv_genders(choices(&v.genders));
             d.set_sv_speak_label(v.speak_label.as_str().into());
             d.set_sv_speak(choices(&v.speak));
             d.set_sv_try(v.try_voice.as_deref().unwrap_or("").into());

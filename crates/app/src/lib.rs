@@ -59,9 +59,7 @@ use femtochess_platform::{
     LocalNetwork, Part, Secrets, Store, Threads, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
-use femtochess_ui_model::{
-    self as ui_model, Applied, Command, LinkStatus, Power, Ui, VOICE_LANGUAGES,
-};
+use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
 use log::{info, warn};
 
 pub use card::FolderFiles;
@@ -223,8 +221,6 @@ pub struct App {
     voice: Option<String>,
     /// The voice forced over the preferences.
     voice_override: Option<Option<String>>,
-    /// The voices on the card, which a voice's name stands for.
-    voices: voice::Voices,
     ui: Ui,
     /// The Pegasus emulation, when it is on.
     phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
@@ -333,6 +329,23 @@ impl App {
         };
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
+        }
+        // The voices on the card. A voice named by its language and gender ("en-m", "fr-f"), as
+        // rookstudio's packs were, is the card's first pack of that language and gender: its
+        // name is kept from now on.
+        let voices = card_voices(&files);
+        let migrate = |name: &mut String| {
+            if let Some(pack) = voices.pack(name).filter(|pack| pack != name) {
+                info!("voice {name}: {pack}");
+                *name = pack.to_string();
+            }
+        };
+        if let Some(name) = prefs.voice.as_mut() {
+            migrate(name);
+        }
+        let mut voice = voice;
+        if let Some(Some(name)) = voice.as_mut() {
+            migrate(name);
         }
         // What is not given, the board lacks.
         capabilities.audio_out &= speaker.is_some();
@@ -518,9 +531,19 @@ impl App {
             .unwrap_or_default();
         info!("opening books: {}", books.len());
         ui.set_books(books);
-        // The voices on the card, for the settings, which name them by language and gender.
-        let voices = card_voices(&files);
-        ui.set_voices(voices.by_language_and_gender(&VOICE_LANGUAGES.map(|(code, _)| code)));
+        // The voices on the card, by their packs' names, for the settings.
+        ui.set_voices(
+            voices
+                .packs()
+                .iter()
+                .map(|(pack, about)| CardVoice {
+                    pack: pack.clone(),
+                    language: about.language.clone(),
+                    name: about.name.clone().unwrap_or_else(|| pack.clone()),
+                    woman: about.gender().map(|g| g == "f"),
+                })
+                .collect(),
+        );
         // The language forced for this run, the voice following it.
         if let Some(language) = language {
             ui.set_language(language);
@@ -559,7 +582,6 @@ impl App {
             scripted,
             voice: None,
             voice_override: voice,
-            voices,
             opponent,
             opponent_elo,
             files,
@@ -1064,7 +1086,7 @@ impl App {
         if applied.preferences_changed {
             // A voice or a book chosen on the screen wins over the overrides from now on.
             match command {
-                Command::SetVoiceLanguage(_) | Command::SetVoiceGender(_) => {
+                Command::SetVoice(_) | Command::SetLanguage(_) => {
                     self.voice_override = None;
                 }
                 Command::PickBook(_) => {
@@ -1158,15 +1180,15 @@ impl App {
         if let Some(speaker) = self.speaker.as_mut()
             && wanted != self.voice
         {
-            let opened = wanted.as_deref().and_then(|name| {
-                match open_voice(&self.files, &self.voices, name) {
+            let opened = wanted
+                .as_deref()
+                .and_then(|name| match open_voice(&self.files, name) {
                     Ok(voice) => Some(voice),
                     Err(e) => {
                         warn!("no voice {name}: {e}");
                         None
                     }
-                }
-            });
+                });
             let found = opened.is_some();
             self.voice = match speaker.set_voice(opened) {
                 Ok(()) => wanted.filter(|_| found),
@@ -1592,9 +1614,9 @@ fn card_voices(files: &FolderFiles) -> voice::Voices {
     voice::Voices::new(packs)
 }
 
-/// A voice of the card's `voices/`: its pack, or the pack a language and gender stand for.
-fn open_voice(files: &FolderFiles, voices: &voice::Voices, name: &str) -> std::io::Result<Voice> {
-    let (wav, json) = voice::paths(voices.pack(name).unwrap_or(name));
+/// A voice of the card's `voices/`, by its pack's name.
+fn open_voice(files: &FolderFiles, pack: &str) -> std::io::Result<Voice> {
+    let (wav, json) = voice::paths(pack);
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
     voice::Pack::open(files.open(&wav)?, &index)
 }

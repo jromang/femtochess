@@ -127,8 +127,10 @@ pub enum Command {
     SetLanguage(Language),
     OpenSoundSettings,
     SetSound(SoundLevel),
-    SetVoiceLanguage(VoiceLanguage),
-    SetVoiceGender(VoiceGender),
+    /// The card's voices of the screens' language.
+    OpenVoices,
+    /// The voice: the language's voice at this place on its page, or none.
+    SetVoice(Option<usize>),
     SetSpeak(Speak),
     /// The opening book screen, on the chosen book's page.
     OpenBooks,
@@ -221,9 +223,7 @@ mod device;
 
 mod analysis;
 pub use analysis::{AnalysisLine, AnalysisView};
-pub use settings::{
-    SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
-};
+pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 
 mod vintage;
 pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
@@ -349,8 +349,8 @@ pub struct Ui {
     settings: Option<SettingsScreen>,
     /// The clock screen is open, on this mode.
     clock_mode: Option<usize>,
-    /// The voices on the card ("fr-m"…).
-    voices: Vec<String>,
+    /// The voices on the card, by their packs' names.
+    voices: Vec<CardVoice>,
     /// The engines' opening books on the card.
     books: Books,
     /// The historical programs offered (names of [`VINTAGE`]).
@@ -503,7 +503,12 @@ impl Ui {
                 self.settings = Some(SettingsScreen::List);
             }
         }
-        if self.missing(Part::AudioOut).is_some() && self.settings == Some(SettingsScreen::Sound) {
+        if self.missing(Part::AudioOut).is_some()
+            && matches!(
+                self.settings,
+                Some(SettingsScreen::Sound | SettingsScreen::Voices)
+            )
+        {
             self.settings = Some(SettingsScreen::List);
         }
     }
@@ -1013,8 +1018,8 @@ impl Ui {
         changed
     }
 
-    /// The voices on the card, that the settings offer.
-    pub fn set_voices(&mut self, voices: Vec<String>) {
+    /// The voices on the card, by their packs' names: the settings offer the language's.
+    pub fn set_voices(&mut self, voices: Vec<CardVoice>) {
         self.voices = voices;
     }
 
@@ -1431,6 +1436,7 @@ impl Ui {
                 self.settings = match self.settings {
                     Some(
                         SettingsScreen::Languages
+                        | SettingsScreen::Voices
                         | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
                         | SettingsScreen::Wifi
@@ -1552,15 +1558,12 @@ impl Ui {
                 applied.preferences_changed = self.prefs.sound != level;
                 self.prefs.sound = level;
             }
-            (Command::SetVoiceLanguage(language), _) => {
+            (Command::OpenVoices, _) => self.settings = Some(SettingsScreen::Voices),
+            // A voice chosen says a move, to be heard; the page stays, for another.
+            (Command::SetVoice(index), _) => {
                 applied.preferences_changed =
-                    settings::set_language(&mut self.prefs, language, &self.voices);
-                applied.try_voice = applied.preferences_changed && self.prefs.voice.is_some();
-            }
-            (Command::SetVoiceGender(gender), _) => {
-                applied.preferences_changed =
-                    settings::set_gender(&mut self.prefs, gender, &self.voices);
-                applied.try_voice = applied.preferences_changed;
+                    settings::set_voice(&mut self.prefs, index, &self.voices);
+                applied.try_voice = index.is_some() && self.prefs.voice.is_some();
             }
             (Command::SetSpeak(speak), _) => {
                 applied.preferences_changed = self.prefs.speak != speak;
@@ -1968,15 +1971,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     match ui.settings {
         Some(SettingsScreen::List) => {
-            return View::Settings(settings::list_view(
-                &ui.prefs,
-                &ui.player_rating(),
-                &ui.lichess,
-                &ui.books,
-                &ui.wifi,
-                &ui.capabilities,
-                ui.date_time_summary(),
-            ));
+            return View::Settings(settings::list_view(ui));
         }
         Some(SettingsScreen::Languages) => return View::Settings(settings::languages_view(lang)),
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
@@ -1993,9 +1988,10 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::Books(page)) => {
             return View::Books(books::books_view(lang, &ui.books, &ui.prefs, page));
         }
-        Some(SettingsScreen::Sound) => {
-            return View::Sound(settings::sound_view(lang, &ui.prefs, &ui.voices));
+        Some(SettingsScreen::Voices) => {
+            return View::Settings(settings::voices_view(lang, &ui.prefs, &ui.voices));
         }
+        Some(SettingsScreen::Sound) => return View::Sound(settings::sound_view(lang, &ui.prefs)),
         None => {}
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {

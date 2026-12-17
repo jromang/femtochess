@@ -1055,8 +1055,12 @@ texts! {
     /// The voice: none.
     voice_off = "voice-off";
     sounds = "sounds";
+    /// The settings' row of the voice, and its page's title.
     voice = "voice";
-    speaker = "speaker";
+    /// On the voice's page, under the voice chosen.
+    voice_in_use = "voice-in-use";
+    /// The voice's row, the card having none of the screens' language.
+    no_voices = "no-voices";
     moves_said = "moves-said";
     essential = "essential";
     all = "all";
@@ -1067,16 +1071,6 @@ texts! {
     /// Says a sample move.
     try_voice = "try-voice";
     no_voice = "no-voice";
-}
-
-/// "English, a woman's voice".
-pub fn voice_summary(lang: Language, language: &str, woman: bool) -> String {
-    let id = if woman {
-        "voice-summary-woman"
-    } else {
-        "voice-summary-man"
-    };
-    lang.format(id, &[("language", language.into())])
 }
 
 // The settings: the opening book.

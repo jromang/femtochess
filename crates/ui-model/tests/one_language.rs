@@ -19,7 +19,12 @@ fn the_screens_in_french_parse_french_alone() {
         vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage],
         1,
     );
-    ui.set_voices(vec!["en-m".into(), "fr-f".into()]);
+    ui.set_voices(vec![femtochess_ui_model::CardVoice {
+        pack: "fr-christina".into(),
+        language: "fr".into(),
+        name: "Christina".into(),
+        woman: Some(true),
+    }]);
     let mut s = Session::new(Settings::default());
     let t = Duration::ZERO;
     let mut shown = Vec::new();
@@ -41,6 +46,9 @@ fn the_screens_in_french_parse_french_alone() {
         Command::CloseClock,
         Command::OpenSettings,
         Command::OpenLanguages,
+        Command::CloseSettings,
+        Command::OpenVoices,
+        Command::SetVoice(Some(0)),
         Command::CloseSettings,
         Command::OpenSoundSettings,
         Command::CloseSettings,

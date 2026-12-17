@@ -416,12 +416,12 @@ sounds = Töne
 sounds-off = Aus
 voice-off = Aus
 voice = Stimme
-speaker = Sprecher
+voice-in-use = Aktiv
+no-voices = Keine dieser Sprache auf der Karte
 moves-said = Züge ansagen
 # The sounds: none, the essential ones, all.
 essential = Wichtige
 all = Alle
-# The voice's speaker.
 man = Mann
 woman = Frau
 # Whose moves the voice says: the opponent's, or both sides'.
@@ -429,9 +429,6 @@ opponents = Gegner
 both-sides = Beide
 try-voice = Anhören
 no-voice = keine Stimme
-# $language: the voice's language, in its own name: "Deutsch, Frauenstimme".
-voice-summary-woman = { $language }, Frauenstimme
-voice-summary-man = { $language }, Männerstimme
 
 ## Settings › Opening book
 

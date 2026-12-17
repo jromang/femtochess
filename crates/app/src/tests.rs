@@ -946,12 +946,14 @@ fn take_all(source: &dyn AudioSource) -> Vec<i16> {
 }
 
 /// The engine's move is heard as before the voice had its own thread: its cue, then the voice's
-/// sentence (with the simulator card's English voice, when it has one), sample for sample, and
-/// the application's tick does not wait for the decoding.
+/// sentence (with the simulator card's English man's voice, which the preferences' "en-m" stands
+/// for, when it has one), sample for sample, and the application's tick does not wait for the
+/// decoding.
 #[test]
 fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let card = empty_card("heard");
-    let (sound, index) = voice::paths("en-m");
+    let pc_voices = card_voices(&FolderFiles::new(pc_card()));
+    let (sound, index) = voice::paths(pc_voices.pack("en-m").unwrap_or("en-m"));
     let voiced = std::fs::create_dir_all(card.join(voice::DIR)).is_ok()
         && [&sound, &index]
             .iter()
@@ -1011,7 +1013,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let mut expected = femtochess_audio::synth::render(Cue::EngineMove, 24_000);
     if voiced {
         let files = FolderFiles::new(card.clone());
-        let mut pack = open_voice(&files, "en-m").expect("the voice");
+        let mut pack = open_voice(&files, &card_voices(&files), "en-m").expect("the voice");
         let ids = voice::move_clips(app.session().game().current(), m);
         let said = pack.sentence(&ids, 24_000).expect("read");
         expected.extend(said.expect("said"));

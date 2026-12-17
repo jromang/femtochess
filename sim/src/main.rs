@@ -8,7 +8,7 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
-//! [--snapshots DIR | --time-demo DIR] [--engine NAME] [--elo N]
+//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR] [--engine NAME] [--elo N]
 //! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset] [--language fr]`
 
 mod ble;
@@ -20,8 +20,10 @@ mod lichess_demo;
 mod links;
 mod localnet;
 mod net;
+mod screens_demo;
 mod secrets;
 mod speaker;
+mod stand_ins;
 mod storage;
 mod store;
 mod threads;
@@ -67,6 +69,9 @@ enum Mode {
     CapabilitiesDemo(std::path::PathBuf),
     /// The time on the screens: unknown, set by hand, the clock at rest, the settings.
     TimeDemo(std::path::PathBuf),
+    /// The screens the other runs do not show, with stand-ins for the board's reader, Lichess,
+    /// the computers of the network and the secrets.
+    ScreensDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -95,7 +100,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
@@ -139,6 +144,7 @@ fn parse_args() -> Result<Args, String> {
             "--vintage-demo" => parsed.mode = Mode::VintageDemo(value()?.into()),
             "--capabilities-demo" => parsed.mode = Mode::CapabilitiesDemo(value()?.into()),
             "--time-demo" => parsed.mode = Mode::TimeDemo(value()?.into()),
+            "--screens-demo" => parsed.mode = Mode::ScreensDemo(value()?.into()),
             "--without" => parsed.without.extend(parts(&value()?)?),
             "--failed" => parsed.failed.extend(parts(&value()?)?),
             "--clock" => match value()?.as_str() {
@@ -276,6 +282,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | Mode::VintageDemo(_)
             | Mode::CapabilitiesDemo(_)
             | Mode::TimeDemo(_)
+            | Mode::ScreensDemo(_)
     );
     // The time demo starts as a board whose clock lost its time.
     let clock_unset = clock_unset || matches!(mode, Mode::TimeDemo(_));
@@ -301,6 +308,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut vintage_demo = None;
     let mut capabilities_demo = None;
     let mut time_demo = None;
+    let mut screens_demo = None;
+    // The screens demo's stand-ins for the network's far ends and the secrets.
+    let stand_ins = match &mode {
+        Mode::ScreensDemo(_) => Some((
+            stand_ins::PretendLichess::new(),
+            stand_ins::PretendNetwork::start()?,
+            stand_ins::MemorySecrets::default(),
+        )),
+        _ => None,
+    };
     let mut real = None;
     let eboard_window = match &mode {
         Mode::Real { port, kind } => {
@@ -316,6 +333,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let again = board.clone();
             reader::spawn_reconnecting(board.open()?, move || again.open(), board_tx, requests)?;
             real = Some(board);
+            None
+        }
+        // The script is the board's reader.
+        Mode::ScreensDemo(dir) => {
+            std::fs::create_dir_all(dir)?;
+            if let Some((lichess, network, secrets)) = &stand_ins {
+                screens_demo = Some(screens_demo::ScreensDemo::new(
+                    dir.clone(),
+                    board_tx.clone(),
+                    requests,
+                    lichess.clone(),
+                    network.clone(),
+                    secrets.clone(),
+                ));
+            }
             None
         }
         Mode::Emulated
@@ -398,9 +430,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         seed: SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |d| d.as_nanos() as u64),
-        link_status: match &real {
-            Some(board) => LinkStatus::WaitingOn(board.path.clone()),
-            None => LinkStatus::Quiet,
+        link_status: match (&real, &mode) {
+            (Some(board), _) => LinkStatus::WaitingOn(board.path.clone()),
+            // As a board looking for its e-board on its USB port and over Bluetooth.
+            (None, Mode::ScreensDemo(_)) => LinkStatus::WaitingOnDevice { bluetooth: true },
+            (None, _) => LinkStatus::Quiet,
         },
         maia_dir: Some(maia_dir()),
         overrides: Overrides {
@@ -409,7 +443,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sounds,
             voice,
             book,
-            rest_after: time_demo.is_some().then_some(time_demo::REST_AFTER),
+            rest_after: if time_demo.is_some() {
+                Some(time_demo::REST_AFTER)
+            } else {
+                screens_demo.is_some().then_some(screens_demo::REST_AFTER)
+            },
             language,
         },
     };
@@ -418,7 +456,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         card: sd,
         store: Box::new(store::FolderStore::new()),
         clock: Box::new(clock::PcClock::new(!clock_unset)),
-        secrets: Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
+        secrets: match &stand_ins {
+            Some((_, _, memory)) => {
+                let memory = memory.clone();
+                Box::new(move || Box::new(memory.clone()) as Box<dyn Secrets>)
+            }
+            None => Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
+        },
         threads: Arc::new(threads::StdThreads),
         board: Some(board_events),
         board_requests: Some(requests_tx),
@@ -427,11 +471,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })),
         phone,
         // The computers of the network, for their engines: never in the scripted runs.
-        network: Some(Network {
-            wifi: Box::new(wifi::SimWifi),
-            wifi_port: WIFI_PORT,
-            http: Arc::new(net::UreqHttp::new()),
-            local: Arc::new(localnet::PcNetwork::new()),
+        network: Some(match &stand_ins {
+            Some((lichess, network, _)) => Network {
+                wifi: Box::new(wifi::SimWifi),
+                wifi_port: WIFI_PORT,
+                http: Arc::new(lichess.clone()),
+                local: Arc::new(network.clone()),
+            },
+            None => Network {
+                wifi: Box::new(wifi::SimWifi),
+                wifi_port: WIFI_PORT,
+                http: Arc::new(net::UreqHttp::new()),
+                local: Arc::new(localnet::PcNetwork::new()),
+            },
         }),
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
@@ -478,6 +530,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(script) = time_demo.as_mut()
                     && !script.advance(app.now(), device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
+                if let Some(script) = screens_demo.as_mut()
+                    && !script.advance(&app, device)
                 {
                     let _ = slint::quit_event_loop();
                 }

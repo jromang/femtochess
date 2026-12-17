@@ -59,7 +59,9 @@ use femtochess_platform::{
     LocalNetwork, Part, Secrets, Store, Threads, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
-use femtochess_ui_model::{self as ui_model, Applied, Command, Power, Ui, VOICE_LANGUAGES};
+use femtochess_ui_model::{
+    self as ui_model, Applied, Command, LinkStatus, Power, Ui, VOICE_LANGUAGES,
+};
 use log::{info, warn};
 
 pub use card::FolderFiles;
@@ -86,7 +88,7 @@ pub struct Config {
     /// The seed of the engines' and the screens' chance (Maia's moves, the books' choices).
     pub seed: u64,
     /// What the screen says of the e-board until it answers ("Waiting for the board on…").
-    pub link_status: String,
+    pub link_status: LinkStatus,
     /// Where else Maia's weights may be, after the card's `engines/maia3/`.
     pub maia_dir: Option<PathBuf>,
     pub overrides: Overrides,
@@ -246,7 +248,7 @@ pub struct App {
     started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
-    link_status: String,
+    link_status: LinkStatus,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Option<Service>,
     /// Wi-Fi, off the screen's thread.
@@ -1255,16 +1257,16 @@ impl App {
                 BoardEvent::Connected { trademark } => {
                     info!("board: connected, {trademark:?}");
                     self.log_pieces = true;
-                    self.link_status = format!("Board: {trademark}")
+                    self.link_status = LinkStatus::Connected(trademark)
                 }
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     info!("board lost: {why}");
                     // Without a link, the screen says why itself.
                     self.link_status = if self.capabilities.eboard {
-                        format!("Board lost: {why}")
+                        LinkStatus::Lost(why)
                     } else {
-                        String::new()
+                        LinkStatus::Quiet
                     };
                     let effects = self.session.on_board_lost(self.now());
                     self.run(effects);
@@ -1459,9 +1461,9 @@ impl App {
             &self.opponent,
             self.now(),
         ));
-        screen
-            .window()
-            .set_link_status(self.link_status.as_str().into());
+        screen.window().set_link_status(
+            ui_model::text::link_status(self.ui.language(), &self.link_status).into(),
+        );
     }
 }
 

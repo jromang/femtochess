@@ -28,6 +28,7 @@ use femtochess_lichess::board::{AiChallenge, Seek};
 use femtochess_platform::{Capabilities, Part};
 
 pub mod text;
+pub use femtochess_i18n::Language;
 
 /// What the player asks for from the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,6 +284,28 @@ pub struct Applied {
     pub set_clock: Option<u64>,
 }
 
+/// What the set-up screen says of the link to the e-board (the host's news of it).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LinkStatus {
+    /// Nothing to say.
+    #[default]
+    Quiet,
+    /// Waiting for a board on the device's USB-A port, and over Bluetooth if it has it.
+    WaitingOnDevice { bluetooth: bool },
+    /// Waiting for a board on a serial port of the PC: its path (the simulator).
+    WaitingOn(String),
+    /// A board answered: its name, as it gives it.
+    Connected(String),
+    /// The link was lost, and why (the link's own words).
+    Lost(String),
+}
+
+/// The language of the screens that `prefs` choose (English for a code the device does not
+/// know).
+pub(crate) fn language_of(prefs: &Preferences) -> Language {
+    Language::from_code(&prefs.language).unwrap_or_default()
+}
+
 /// What the board asks of its power.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Power {
@@ -486,9 +509,15 @@ impl Ui {
         &self.capabilities
     }
 
+    /// The language of the screens, from the preferences (English for a code the device does
+    /// not know).
+    pub fn language(&self) -> Language {
+        language_of(&self.prefs)
+    }
+
     /// Why what needs `part` cannot be done on this device: none when it can.
-    fn missing(&self, part: Part) -> Option<&'static str> {
-        device::missing(&self.capabilities, part)
+    fn missing(&self, part: Part) -> Option<String> {
+        device::missing(self.language(), &self.capabilities, part)
     }
 
     /// The opening books on the card, as `books.ini` lists them.
@@ -526,6 +555,7 @@ impl Ui {
         command: BoardCommand,
         now: Duration,
     ) -> Applied {
+        let lang = self.language();
         let mut applied = Applied::default();
         let before = self.prefs.clone();
         let home = self.at_home(session);
@@ -537,13 +567,13 @@ impl Ui {
                 };
                 self.prefs.book = Some(book.file.clone());
                 let maia = self.plays() == Opponent::HumanLike;
-                text::book_chosen(&book.name, maia)
+                text::book_chosen(lang, &book.name, maia)
             }
             BoardCommand::Level(index) => match self.plays() {
                 Opponent::HumanLike => {
                     let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
                     self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
-                    text::level_chosen(&text::maia(self.prefs.elo))
+                    text::level_chosen(lang, &text::maia(self.prefs.elo))
                 }
                 Opponent::Vintage => {
                     let levels = vintage_levels(&self.prefs.vintage);
@@ -552,9 +582,9 @@ impl Ui {
                     }
                     let level = commands::spread(index, levels.len());
                     self.prefs.vintage_level = level as u8 + 1;
-                    text::vintage_level(level as u8 + 1, levels[level].pace)
+                    text::vintage_level(lang, level as u8 + 1, levels[level].pace)
                 }
-                Opponent::Strong => text::FULL_STRENGTH.to_string(),
+                Opponent::Strong => text::full_strength(lang),
             },
             BoardCommand::Engine(index) => {
                 let Some((opponent, vintage)) = self.board_engines().into_iter().nth(index) else {
@@ -568,7 +598,7 @@ impl Ui {
                         self.prefs.vintage = vintage;
                     }
                 }
-                text::engine_chosen(&self.opponent_name(&self.prefs))
+                text::engine_chosen(lang, &self.opponent_name(&self.prefs))
             }
             BoardCommand::Mode(mode) => {
                 let (notice, effects) = self.choose_mode(session, mode, now);
@@ -579,16 +609,16 @@ impl Ui {
                 self.prefs.cadence = cadence;
                 // A vintage program keeps its level's clocks.
                 session.set_cadence(self.prefs.game_cadence());
-                let (name, value) = cadence::summary(cadence);
-                format!("{name}: {value}")
+                let (name, value) = cadence::summary(lang, cadence);
+                text::setting_chosen(lang, &name, &value)
             }
             BoardCommand::PowerOff => {
                 applied.power = Some(Power::Off);
-                text::SWITCHING_OFF.to_string()
+                text::switching_off(lang)
             }
             BoardCommand::Restart => {
                 applied.power = Some(Power::Restart);
-                text::RESTARTING.to_string()
+                text::restarting(lang)
             }
         };
         self.notice = Some((notice, now));
@@ -642,11 +672,12 @@ impl Ui {
         mode: Mode,
         now: Duration,
     ) -> (String, Vec<Effect>) {
+        let lang = self.language();
         if !self.modes().contains(&mode) {
             let notice = if mode.watching() {
-                text::needs_gaia(mode)
+                text::needs_gaia(lang, mode)
             } else {
-                text::mode_unavailable(mode)
+                text::mode_unavailable(lang, mode)
             };
             return (notice, Vec::new());
         }
@@ -654,7 +685,7 @@ impl Ui {
         self.show_analysis = false;
         // Chosen for good: no longer Home's analysis for once.
         self.analysing_once = false;
-        (text::mode_chosen(mode), session.set_mode(mode, now))
+        (text::mode_chosen(lang, mode), session.set_mode(mode, now))
     }
 
     /// Gaia's news of the analysis `id`: kept while it is the session's.
@@ -702,6 +733,7 @@ impl Ui {
     /// The computers of the network, as a list of the settings: the pairing under way, the
     /// board alone, each computer heard, and a new search.
     fn computers_view(&self) -> settings::SettingsView {
+        let lang = self.language();
         let chosen = self.prefs.computer.as_ref().map(|c| c.0.as_str());
         let mut rows = Vec::new();
         if let Some((id, code)) = &self.pairing {
@@ -711,18 +743,19 @@ impl Ui {
                 .find(|c| c.id == *id)
                 .map_or("", |c| c.name.as_str());
             rows.push(settings::SettingsRow {
-                label: code
-                    .as_deref()
-                    .map_or(text::PAIRING.to_string(), text::pairing_code),
-                value: text::accept_on(name),
+                label: code.as_deref().map_or_else(
+                    || text::pairing(lang),
+                    |code| text::pairing_code(lang, code),
+                ),
+                value: text::accept_on(lang, name),
                 command: Command::CancelPairing,
                 enabled: true,
             });
         }
         rows.push(settings::SettingsRow {
-            label: text::BOARD_ONLY.to_string(),
+            label: text::board_only(lang),
             value: if chosen.is_none() {
-                text::IN_USE.to_string()
+                text::in_use(lang)
             } else {
                 String::new()
             },
@@ -731,11 +764,11 @@ impl Ui {
         });
         for (i, c) in self.computers.iter().enumerate() {
             let state = if chosen == Some(c.id.as_str()) {
-                text::IN_USE
+                text::in_use(lang)
             } else if c.paired {
-                text::PAIRED
+                text::paired(lang)
             } else {
-                text::TAP_TO_PAIR
+                text::tap_to_pair(lang)
             };
             rows.push(settings::SettingsRow {
                 label: c.name.clone(),
@@ -749,23 +782,23 @@ impl Ui {
         {
             rows.push(settings::SettingsRow {
                 label: name.clone(),
-                value: text::IN_USE_NOT_FOUND.to_string(),
+                value: text::in_use_not_found(lang),
                 command: Command::FindComputers,
                 enabled: true,
             });
         }
         rows.push(settings::SettingsRow {
-            label: text::SEARCH_AGAIN.to_string(),
+            label: text::search_again(lang),
             value: match (&self.pairing_problem, self.computers.is_empty()) {
-                (Some(why), _) => text::not_paired(why),
-                (None, true) => text::NO_COMPUTER.to_string(),
+                (Some(why), _) => text::not_paired(lang, why),
+                (None, true) => text::no_computer(lang),
                 (None, false) => String::new(),
             },
             command: Command::FindComputers,
             enabled: true,
         });
         settings::SettingsView {
-            title: text::COMPUTER_ENGINE.to_string(),
+            title: text::computer_engine(lang),
             rows,
         }
     }
@@ -942,8 +975,8 @@ impl Ui {
     fn opponent_name(&self, prefs: &Preferences) -> String {
         match prefs.opponent {
             Opponent::HumanLike => text::maia(prefs.elo),
-            Opponent::Strong => text::GAIA.0.to_string(),
-            Opponent::Vintage => text::vintage(&prefs.vintage).0.to_string(),
+            Opponent::Strong => text::GAIA.to_string(),
+            Opponent::Vintage => text::vintage_name(&prefs.vintage).to_string(),
         }
     }
 
@@ -1030,6 +1063,7 @@ impl Ui {
     /// Applies a command to the screens and the session; one that needs a part the device lacks
     /// does nothing (its entry is greyed).
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
+        let lang = self.language();
         let mut applied = Applied::default();
         if device::needs(command).is_some_and(|part| self.missing(part).is_some()) {
             return applied;
@@ -1224,7 +1258,7 @@ impl Ui {
                     }
                     Account::SignedOut | Account::Failed(_) => {
                         self.lichess_screen = Some(LichessScreen::Account);
-                        applied.online.push(OnlineRequest::SignIn);
+                        applied.online.push(OnlineRequest::SignIn(lang));
                     }
                     Account::Checking | Account::Waiting { .. } => {
                         self.lichess_screen = Some(LichessScreen::Account);
@@ -1254,7 +1288,7 @@ impl Ui {
             (Command::LichessAction, _) => match self.lichess {
                 Account::SignedIn { .. } => applied.online.push(OnlineRequest::SignOut),
                 Account::SignedOut | Account::Failed(_) => {
-                    applied.online.push(OnlineRequest::SignIn)
+                    applied.online.push(OnlineRequest::SignIn(lang))
                 }
                 Account::Checking | Account::Waiting { .. } => {}
             },
@@ -1273,7 +1307,7 @@ impl Ui {
                     }));
                     self.seeking = true;
                     self.problem = None;
-                    self.seek_label = text::online_caption(rated, tc);
+                    self.seek_label = text::online_caption(lang, rated, tc);
                 }
             }
             (Command::CancelSeek, _) => {
@@ -1312,8 +1346,11 @@ impl Ui {
                     }));
                     self.starting = true;
                     self.problem = None;
-                    self.seek_label =
-                        format!("{} · {}", text::ai_name(self.prefs.ai_level), tc.label());
+                    self.seek_label = format!(
+                        "{} · {}",
+                        text::ai_name(lang, self.prefs.ai_level),
+                        tc.label()
+                    );
                     self.lichess_screen = Some(LichessScreen::Lobby);
                 }
             }
@@ -1457,7 +1494,7 @@ impl Ui {
                     }
                 }
             }
-            (Command::WifiSetup, _) => applied.wifi.push(WifiRequest::Setup),
+            (Command::WifiSetup, _) => applied.wifi.push(WifiRequest::Setup(lang)),
             (Command::WifiCancel, _) => applied.wifi.push(WifiRequest::Cancel),
             (Command::WifiForget, _) => {
                 if let WifiState::Connected { ssid, .. } = &self.wifi {
@@ -1542,7 +1579,7 @@ impl Ui {
                         self.set_up = false;
                         applied.effects = session.new_game_from(position, orientation, now);
                     }
-                    Err(e) => setup.error = Some(text::position_error(e.kinds())),
+                    Err(e) => setup.error = Some(text::position_error(lang, e.kinds())),
                 }
             }
             // Not without the program's ROM.
@@ -1752,6 +1789,8 @@ pub struct SetupView {
 pub struct SetUpView {
     pub title: String,
     pub hint: String,
+    /// The button that opens the position setup.
+    pub button: String,
 }
 
 /// One player's line: name, detail, clock.
@@ -1787,9 +1826,9 @@ pub struct Action {
 }
 
 impl Action {
-    pub(crate) fn new(label: &str, command: Command) -> Action {
+    pub(crate) fn new(label: impl Into<String>, command: Command) -> Action {
         Action {
-            label: label.to_string(),
+            label: label.into(),
             command,
         }
     }
@@ -1828,6 +1867,8 @@ pub struct FixView {
     pub status: String,
     pub corrections: Vec<CorrectionLine>,
     pub board: BoardView,
+    /// Under the board: the other way out, taking moves back.
+    pub hint: String,
 }
 
 /// One change to make on the board.
@@ -1879,14 +1920,15 @@ pub enum Mark {
 
 /// The view for the session's state at `now`; `opponent` is the engine's name.
 pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
+    let lang = ui.language();
     if let Some(lights) = &ui.phone {
-        return View::PhoneApp(phone_view(session, lights));
+        return View::PhoneApp(phone_view(lang, session, lights));
     }
     if ui.resting() {
         return View::Rest(ui.rest_view(session, opponent));
     }
     match ui.lichess_screen {
-        Some(LichessScreen::Account) => return View::Lichess(lichess_view(&ui.lichess)),
+        Some(LichessScreen::Account) => return View::Lichess(lichess_view(lang, &ui.lichess)),
         Some(LichessScreen::Lobby) if ui.seeking || ui.starting => {
             return View::Seeking(ui.seeking_view());
         }
@@ -1918,24 +1960,24 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
                 return View::SetTime(set);
             }
         }
-        Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(&ui.wifi)),
+        Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(lang, &ui.wifi)),
         Some(SettingsScreen::Computers) => return View::Settings(ui.computers_view()),
         Some(SettingsScreen::Books(page)) => {
-            return View::Books(books::books_view(&ui.books, &ui.prefs, page));
+            return View::Books(books::books_view(lang, &ui.books, &ui.prefs, page));
         }
         Some(SettingsScreen::Sound) => {
-            return View::Sound(settings::sound_view(&ui.prefs, &ui.voices));
+            return View::Sound(settings::sound_view(lang, &ui.prefs, &ui.voices));
         }
         None => {}
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
-        return View::Clock(cadence::clock_view(mode, draft.cadence));
+        return View::Clock(cadence::clock_view(lang, mode, draft.cadence));
     }
     if let (Some(draft), Some(picker)) = (&ui.draft, &ui.vintage_picker) {
-        return View::Vintage(vintage::picker_view(picker, draft, &ui.vintages));
+        return View::Vintage(vintage::picker_view(lang, picker, draft, &ui.vintages));
     }
     if let Some(draft) = &ui.draft {
-        let mut view = new_game_view(draft, &ui.offered(), &ui.vintages);
+        let mut view = new_game_view(lang, draft, &ui.offered(), &ui.vintages);
         // No way to Lichess without the network.
         if ui.missing(Part::Wifi).is_some() {
             view.online = String::new();
@@ -1945,15 +1987,15 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             && rating.source != RatingSource::Maia
             && rating.elo != draft.elo
         {
-            view.player = text::you_rated(rating.elo);
+            view.player = text::you_rated(lang, rating.elo);
         }
         return View::NewGame(view);
     }
     if let Some(setup) = &ui.setup {
-        return View::Setup(setup_view(session, setup));
+        return View::Setup(setup_view(lang, session, setup));
     }
     if let Some(kept) = session.interrupted_offer() {
-        return View::Interrupted(interrupted_view(kept));
+        return View::Interrupted(interrupted_view(lang, kept));
     }
     // No game in progress: Home, or the set-up screen over it; a game ready whose board is
     // wrong gets its corrections.
@@ -1964,19 +2006,19 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Home(ui.home_view(session, now));
     }
     if let Some(corrections) = session.corrections() {
-        return View::FixBoard(fix_view(session, corrections));
+        return View::FixBoard(fix_view(lang, session, corrections));
     }
     if session.watching()
         && session.phase() == Phase::HumanToMove
         && (session.mode() == Mode::Analysis || ui.show_analysis)
     {
         let actions = if ui.show_analysis && session.mode() != Mode::Analysis {
-            vec![Action::new(text::CLOSE, Command::CloseAnalysis)]
+            vec![Action::new(text::close(lang), Command::CloseAnalysis)]
         } else {
-            let mut actions = watch_actions(session.mode());
+            let mut actions = watch_actions(lang, session.mode());
             // Gaia analysing is no game in progress: Home.
             if !ui.game_in_progress(session) {
-                home::with_home(&mut actions, session.game().ply_count() == 0);
+                home::with_home(lang, &mut actions, session.game().ply_count() == 0);
             }
             actions
         };
@@ -1999,39 +2041,44 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         let rating = ui.player_rating().elo;
         let lichess = ui
             .current_tree(session)
-            .and_then(|(moves, header)| analysis::tree_section(position, moves, header, rating))
-            .or_else(|| help.and_then(|h| analysis::lichess_section(position, h, rating)));
-        return View::Analysis(analysis::analysis_view(position, shown, lichess, actions));
+            .and_then(|(moves, header)| {
+                analysis::tree_section(lang, position, moves, header, rating)
+            })
+            .or_else(|| help.and_then(|h| analysis::lichess_section(lang, position, h, rating)));
+        return View::Analysis(analysis::analysis_view(
+            lang, position, shown, lichess, actions,
+        ));
     }
     let online = ui.online_game(session);
     let opponent = online.map_or(opponent, |g| g.opponent());
     match session.phase() {
         Phase::EngineMoveToPlay(m) => View::EngineMove(engine_move_view(
+            lang,
             session,
             m,
             opponent,
             online.is_some(),
             now,
         )),
-        _ => View::Game(game_view(session, ui, opponent, now)),
+        _ => View::Game(game_view(lang, session, ui, opponent, now)),
     }
 }
 
 /// The buttons while Gaia watches: observing, its analysis on request; back to playing.
-fn watch_actions(mode: Mode) -> Vec<Action> {
+fn watch_actions(lang: Language, mode: Mode) -> Vec<Action> {
     let mut actions = vec![
-        Action::new(text::UNDO, Command::Undo),
-        Action::new(text::NEW_GAME, Command::OpenNewGame),
-        Action::new(text::PLAY, Command::SetMode(Mode::Normal)),
+        Action::new(text::undo(lang), Command::Undo),
+        Action::new(text::new_game(lang), Command::OpenNewGame),
+        Action::new(text::play(lang), Command::SetMode(Mode::Normal)),
     ];
     if mode == Mode::Observe {
-        actions.insert(0, Action::new(text::ANALYSIS, Command::ShowAnalysis));
+        actions.insert(0, Action::new(text::analysis(lang), Command::ShowAnalysis));
         actions.remove(2);
     }
     actions
 }
 
-fn phone_view(session: &Session, lights: &[Square]) -> PhoneView {
+fn phone_view(lang: Language, session: &Session, lights: &[Square]) -> PhoneView {
     let board = session
         .board_seen(session.orientation())
         .unwrap_or_else(Board::empty);
@@ -2045,26 +2092,25 @@ fn phone_view(session: &Session, lights: &[Square]) -> PhoneView {
         _ => None,
     };
     PhoneView {
-        title: text::PHONE_APP.to_string(),
-        status: text::CONNECTED.to_string(),
+        title: text::phone_app(lang),
+        status: text::connected(lang),
         board: board_view(&board, facing, &marks, &[], arrow),
         asks: if lights.is_empty() {
             String::new()
         } else {
-            text::APP_ASKS.to_string()
+            text::app_asks(lang)
         },
         from: lights.first().map(Square::to_string).unwrap_or_default(),
         to: lights.get(1).map(|s| format!("→ {s}")).unwrap_or_default(),
         hint: if lights.is_empty() {
-            text::PHONE_HINT
+            text::phone_hint(lang)
         } else {
-            text::PHONE_LIGHTS
-        }
-        .to_string(),
+            text::phone_lights(lang)
+        },
     }
 }
 
-fn setup_view(session: &Session, setup: &SetupDraft) -> SetupView {
+fn setup_view(lang: Language, session: &Session, setup: &SetupDraft) -> SetupView {
     let board = session
         .board_seen(setup.orientation)
         .unwrap_or_else(Board::empty);
@@ -2073,73 +2119,78 @@ fn setup_view(session: &Session, setup: &SetupDraft) -> SetupView {
         Orientation::BlackBottom => Color::Black,
     };
     let rights = setup.castling(&board);
-    let choice = |label: &str, selected: bool| Choice {
-        label: label.to_string(),
+    let choice = |label: String, selected: bool| Choice {
+        label,
         selected,
         enabled: true,
     };
     SetupView {
-        title: text::SET_UP_POSITION.to_string(),
-        turn_label: text::TO_MOVE_LABEL.to_string(),
+        title: text::set_up_position(lang),
+        turn_label: text::to_move_label(lang),
         turns: vec![
-            choice(text::WHITE, setup.turn == Color::White),
-            choice(text::BLACK, setup.turn == Color::Black),
+            choice(text::white(lang), setup.turn == Color::White),
+            choice(text::black(lang), setup.turn == Color::Black),
         ],
-        castling_label: text::CASTLING.to_string(),
+        castling_label: text::castling(lang),
         castling: vec![
-            choice("O-O", rights[0]),
-            choice("O-O-O", rights[1]),
-            choice("O-O", rights[2]),
-            choice("O-O-O", rights[3]),
+            choice("O-O".into(), rights[0]),
+            choice("O-O-O".into(), rights[1]),
+            choice("O-O".into(), rights[2]),
+            choice("O-O-O".into(), rights[3]),
         ],
-        flip: text::FLIP.to_string(),
-        start: text::START.to_string(),
+        flip: text::flip(lang),
+        start: text::start(lang),
         message: setup
             .error
             .clone()
-            .unwrap_or_else(|| text::SETUP_HINT.to_string()),
+            .unwrap_or_else(|| text::setup_hint(lang)),
         error: setup.error.is_some(),
         board: board_view(&board, facing, &[], &[], None),
     }
 }
 
-fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String]) -> NewGameView {
+fn new_game_view(
+    lang: Language,
+    draft: &Preferences,
+    available: &[Opponent],
+    vintages: &[String],
+) -> NewGameView {
     let vintage = draft.opponent == Opponent::Vintage;
     let missing = vintage && !vintages.contains(&draft.vintage);
     let level = vintage
-        .then(|| vintage::level(draft))
+        .then(|| vintage::level(lang, draft))
         .flatten()
         .filter(|_| !missing);
     let opponents = [
-        (Opponent::HumanLike, text::HUMAN_LIKE),
-        (Opponent::Strong, text::STRONG),
-        (Opponent::Vintage, text::VINTAGE),
+        (Opponent::HumanLike, text::human_like(lang)),
+        (Opponent::Strong, text::strong(lang)),
+        (Opponent::Vintage, text::vintage(lang)),
     ];
     let colors = [
-        (ColorChoice::White, text::WHITE),
-        (ColorChoice::Random, text::RANDOM),
-        (ColorChoice::Black, text::BLACK),
+        (ColorChoice::White, text::white(lang)),
+        (ColorChoice::Random, text::random(lang)),
+        (ColorChoice::Black, text::black(lang)),
     ];
     NewGameView {
-        title: text::NEW_GAME.to_string(),
+        title: text::new_game(lang),
         opponents: opponents
-            .iter()
-            .map(|&(o, label)| Choice {
-                label: label.to_string(),
+            .into_iter()
+            .map(|(o, label)| Choice {
+                label,
                 selected: draft.opponent == o,
                 enabled: available.contains(&o),
             })
             .collect(),
         elo: draft.elo.to_string(),
-        elo_unit: text::ELO.to_string(),
+        elo_unit: text::elo(lang),
         elo_fraction: (draft.elo - ELO_MIN) as f32 / (ELO_MAX - ELO_MIN) as f32,
         program: if draft.opponent == Opponent::Strong {
-            text::GAIA.0.to_string()
+            text::GAIA.to_string()
         } else {
             String::new()
         },
         program_detail: if draft.opponent == Opponent::Strong {
-            text::GAIA.1.to_string()
+            text::gaia_about(lang)
         } else {
             String::new()
         },
@@ -2147,23 +2198,23 @@ fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String
         program_level: level.clone().map(|l| l.0).unwrap_or_default(),
         program_pace: level.map(|l| l.1).unwrap_or_default(),
         program_note: if missing {
-            text::ROM_MISSING.to_string()
+            text::rom_missing(lang)
         } else if vintage && vintage_levels(&draft.vintage).is_empty() {
-            text::vintage(&draft.vintage).1.to_string()
+            text::vintage_about(lang, &draft.vintage)
         } else {
             String::new()
         },
         colors: colors
-            .iter()
-            .map(|&(c, label)| Choice {
-                label: label.to_string(),
+            .into_iter()
+            .map(|(c, label)| Choice {
+                label,
                 selected: draft.color == c,
                 enabled: true,
             })
             .collect(),
-        clock_label: cadence::summary(draft.cadence).0,
-        time_control: cadence::summary(draft.cadence).1,
-        start: text::START.to_string(),
+        clock_label: cadence::summary(lang, draft.cadence).0,
+        time_control: cadence::summary(lang, draft.cadence).1,
+        start: text::start(lang),
         can_start: !missing,
         program_missing: missing,
         online: text::LICHESS.to_string(),
@@ -2171,7 +2222,7 @@ fn new_game_view(draft: &Preferences, available: &[Opponent], vintages: &[String
     }
 }
 
-fn lichess_view(status: &Account) -> LichessView {
+fn lichess_view(lang: Language, status: &Account) -> LichessView {
     let mut view = LichessView {
         title: text::LICHESS.to_string(),
         status: String::new(),
@@ -2182,60 +2233,70 @@ fn lichess_view(status: &Account) -> LichessView {
         action: None,
     };
     match status {
-        Account::Checking => view.headline = text::CHECKING.to_string(),
+        Account::Checking => view.headline = text::checking(lang),
         Account::SignedOut => {
-            view.headline = text::NOT_SIGNED_IN.to_string();
-            view.action = Some(text::SIGN_IN.to_string());
+            view.headline = text::not_signed_in(lang);
+            view.action = Some(text::sign_in(lang));
         }
         Account::Waiting { qr_text, address } => {
             view.qr = Qr::new(qr_text);
-            view.headline = text::SCAN.to_string();
-            view.text = text::SCAN_HINT.to_string();
-            view.address = text::or_open(address);
+            view.headline = text::scan(lang);
+            view.text = text::scan_hint(lang);
+            view.address = text::or_open(lang, address);
         }
         Account::SignedIn { user } => {
-            view.status = text::SIGNED_IN.to_string();
+            view.status = text::signed_in(lang);
             view.headline = user.clone();
-            view.text = text::READY_ONLINE.to_string();
-            view.action = Some(text::SIGN_OUT.to_string());
+            view.text = text::ready_online(lang);
+            view.action = Some(text::sign_out(lang));
         }
         Account::Failed(why) => {
-            view.headline = text::CANNOT_SIGN_IN.to_string();
-            view.text = text::failure(why);
-            view.action = Some(text::TRY_AGAIN.to_string());
+            view.headline = text::cannot_sign_in(lang);
+            view.text = text::failure(lang, why);
+            view.action = Some(text::try_again(lang));
         }
     }
     view
 }
 
-fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameView {
+fn game_view(
+    lang: Language,
+    session: &Session,
+    ui: &Ui,
+    opponent: &str,
+    now: Duration,
+) -> GameView {
     let human = session.human();
     let clock = session.clock();
     let game = session.game();
     let watched = ui.current_analysis(session);
     let ponder_best = (session.mode() == Mode::Ponder && session.watching())
-        .then(|| watched.and_then(|a| analysis::best(game.current(), a)))
+        .then(|| watched.and_then(|a| analysis::best(lang, game.current(), a)))
         .flatten();
     let (caption, headline) = match (game.last_san(), game.last_move_number()) {
         _ if ponder_best.is_some() => (
-            text::BEST_MOVE.to_string(),
+            text::best_move(lang),
             ponder_best.clone().map(|(san, _)| san).unwrap_or_default(),
         ),
         (Some(san), Some(number)) => {
             let mover = !game.current().turn();
-            let who = if mover == human { text::YOU } else { opponent };
-            (text::played(who, number), figurine(&san.to_string(), mover))
+            let caption = if mover == human {
+                text::you_played(lang, number)
+            } else {
+                text::played(lang, opponent, number)
+            };
+            (caption, figurine(&san.to_string(), mover))
         }
         _ => {
             let colour = match human {
-                Color::White => text::YOU_PLAY_WHITE,
-                Color::Black => text::YOU_PLAY_BLACK,
+                Color::White => text::you_play_white(lang),
+                Color::Black => text::you_play_black(lang),
             };
             let pawn = figure(Piece {
                 color: human,
                 role: Role::Pawn,
             });
-            (colour.to_string(), pawn.to_string())
+            (colour, pawn.to_string())
         }
     };
     let online = ui.online_game(session);
@@ -2243,39 +2304,41 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     let claimable = online.is_some_and(|g| g.claim_at.is_some_and(|at| now >= at)) && !over;
     let news = online.and_then(|g| {
         if ui.connection_lost && !over {
-            Some(text::RECONNECTING.to_string())
+            Some(text::reconnecting(lang))
         } else if claimable {
-            Some(text::CLAIM_HINT.to_string())
+            Some(text::claim_hint(lang))
         } else if let Some(problem) = ui.problem.as_ref().filter(|_| !over) {
-            Some(text::failure(problem))
+            Some(text::failure(lang, problem))
         } else if g.opponent_offers_draw && !over {
-            Some(text::DRAW_OFFERED.to_string())
+            Some(text::draw_offered(lang))
         } else if g.opponent_gone && !over {
-            Some(text::OPPONENT_GONE.to_string())
+            Some(text::opponent_gone(lang))
         } else if ui.confirm_resign {
-            Some(text::CONFIRM_RESIGN_HINT.to_string())
+            Some(text::confirm_resign_hint(lang))
         } else {
             None
         }
     });
     let detail = match (session.phase(), news) {
-        (Phase::Over(end), _) => text::game_end(end, human),
-        _ if session.board_lost() && session.remote() => text::BOARD_LOST_ONLINE.to_string(),
-        _ if session.board_lost() => text::BOARD_LOST.to_string(),
+        (Phase::Over(end), _) => text::game_end(lang, end, human),
+        _ if session.board_lost() && session.remote() => text::board_lost_online(lang),
+        _ if session.board_lost() => text::board_lost(lang),
         (_, Some(news)) => news,
         _ => match (ui.notice(now), session.note(now)) {
             (Some(notice), _) => notice.to_string(),
-            (None, Some(note)) => text::note(note),
-            (None, None) if session.phase() == Phase::EngineThinking => text::thinking(opponent),
+            (None, Some(note)) => text::note(lang, note),
+            (None, None) if session.phase() == Phase::EngineThinking => {
+                text::thinking(lang, opponent)
+            }
             // Gaia kibitzing: its evaluation and depth.
             (None, None) if session.watching() && session.mode() != Mode::Observe => {
                 match watched {
-                    Some(a) if !a.lines.is_empty() => analysis::kibitz(game.current(), a),
-                    _ => analysis::engine_line(None),
+                    Some(a) if !a.lines.is_empty() => analysis::kibitz(lang, game.current(), a),
+                    _ => analysis::engine_line(lang, None),
                 }
             }
             (None, None) if ui.current_hint(session).is_some() => {
-                text::hint(ui.current_hint(session).unwrap_or_default())
+                text::hint_move(lang, ui.current_hint(session).unwrap_or_default())
             }
             (None, None) => ui
                 .opening(session)
@@ -2291,8 +2354,8 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
     };
     let to_move = session.phase() == Phase::HumanToMove;
     let you_detail = match (rating(human), to_move) {
-        (r, true) if r.is_empty() => text::TO_MOVE.to_string(),
-        (r, true) => format!("{r} · {}", text::TO_MOVE),
+        (r, true) if r.is_empty() => text::to_move(lang),
+        (r, true) => format!("{r} · {}", text::to_move(lang)),
         (r, false) => r,
     };
     let mut actions = match online {
@@ -2300,51 +2363,54 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             let mut actions = vec![
                 Action::new(
                     if game.opponent_offers_draw {
-                        text::ACCEPT_DRAW
+                        text::accept_draw(lang)
                     } else {
-                        text::OFFER_DRAW
+                        text::offer_draw(lang)
                     },
                     Command::OfferDraw,
                 ),
                 Action::new(
                     if ui.confirm_resign {
-                        text::CONFIRM_RESIGN
+                        text::confirm_resign(lang)
                     } else {
-                        text::RESIGN
+                        text::resign(lang)
                     },
                     Command::Resign,
                 ),
             ];
             if session.game().ply_count() < 2 {
-                actions.push(Action::new(text::ABORT, Command::Abort));
+                actions.push(Action::new(text::abort(lang), Command::Abort));
             }
             if claimable {
-                actions.insert(0, Action::new(text::CLAIM_VICTORY, Command::ClaimVictory));
+                actions.insert(
+                    0,
+                    Action::new(text::claim_victory(lang), Command::ClaimVictory),
+                );
                 actions.truncate(3);
             }
             actions
         }
         Some(_) => vec![
             Action::new(text::LICHESS, Command::OpenLichess),
-            Action::new(text::NEW_GAME, Command::OpenNewGame),
+            Action::new(text::new_game(lang), Command::OpenNewGame),
         ],
-        None if session.watching() => watch_actions(session.mode()),
+        None if session.watching() => watch_actions(lang, session.mode()),
         // A hint from Gaia, never online.
         None if ui.offers(Opponent::Strong) && !over => vec![
-            Action::new(text::HINT, Command::Hint),
-            Action::new(text::UNDO, Command::Undo),
-            Action::new(text::NEW_GAME, Command::OpenNewGame),
-            Action::new(text::SET_UP, Command::OpenSetup),
+            Action::new(text::hint(lang), Command::Hint),
+            Action::new(text::undo(lang), Command::Undo),
+            Action::new(text::new_game(lang), Command::OpenNewGame),
+            Action::new(text::set_up(lang), Command::OpenSetup),
         ],
         None => vec![
-            Action::new(text::UNDO, Command::Undo),
-            Action::new(text::NEW_GAME, Command::OpenNewGame),
-            Action::new(text::SET_UP, Command::OpenSetup),
+            Action::new(text::undo(lang), Command::Undo),
+            Action::new(text::new_game(lang), Command::OpenNewGame),
+            Action::new(text::set_up(lang), Command::OpenSetup),
         ],
     };
     // No game in progress (none played yet, or over): the way Home.
     if !ui.game_in_progress(session) {
-        home::with_home(&mut actions, game.ply_count() == 0);
+        home::with_home(lang, &mut actions, game.ply_count() == 0);
     }
     // Depth and nodes have no clocks.
     let shown = |color: Color| {
@@ -2362,7 +2428,7 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
             running: clock.running() == Some(!human),
         },
         you: PlayerLine {
-            name: text::YOU.to_string(),
+            name: text::you(lang),
             detail: you_detail,
             clock: shown(human),
             running: clock.running() == Some(human),
@@ -2376,6 +2442,7 @@ fn game_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> GameV
 }
 
 fn engine_move_view(
+    lang: Language,
     session: &Session,
     m: Move,
     opponent: &str,
@@ -2393,14 +2460,15 @@ fn engine_move_view(
         .collect();
     let arrow = from.zip(to);
     EngineMoveView {
-        title: text::plays(opponent),
+        title: text::plays(lang, opponent),
         // Online, the player's clock runs from the opponent's move.
         status: if online {
-            text::your_clock(&format_clock(
-                session.clock().remaining(session.human(), now),
-            ))
+            text::your_clock(
+                lang,
+                &format_clock(session.clock().remaining(session.human(), now)),
+            )
         } else {
-            text::CLOCKS_PAUSED.to_string()
+            text::clocks_paused(lang)
         },
         san: figurine(&SanPlus::from_move(current.clone(), m).to_string(), mover),
         from_to: format!(
@@ -2408,28 +2476,28 @@ fn engine_move_view(
             uci.get(0..2).unwrap_or(""),
             uci.get(2..4).unwrap_or("")
         ),
-        spoken: text::spoken(current, m),
+        spoken: text::spoken(lang, current, m),
         board: board_view(current.board(), session.human(), &marks, &[], arrow),
-        undo: (!online).then(|| text::UNDO_MY_MOVE.to_string()),
+        undo: (!online).then(|| text::undo_my_move(lang)),
     }
 }
 
-fn interrupted_view(kept: &Interrupted) -> InterruptedView {
+fn interrupted_view(lang: Language, kept: &Interrupted) -> InterruptedView {
     let position = kept.game.current();
     let arrow = kept.engine_move.and_then(|m| Some((m.from()?, m.to())));
     InterruptedView {
-        title: text::INTERRUPTED_TITLE.to_string(),
-        detail: text::interrupted_detail(position.fullmoves().get(), kept.human),
-        hint: text::INTERRUPTED_HINT.to_string(),
+        title: text::interrupted_title(lang),
+        detail: text::interrupted_detail(lang, position.fullmoves().get(), kept.human),
+        hint: text::interrupted_hint(lang),
         board: board_view(position.board(), kept.human, &[], &[], arrow),
         actions: vec![
-            Action::new(text::RESUME, Command::ResumeInterrupted),
-            Action::new(text::NEW_GAME, Command::ForgetInterrupted),
+            Action::new(text::resume(lang), Command::ResumeInterrupted),
+            Action::new(text::new_game(lang), Command::ForgetInterrupted),
         ],
     }
 }
 
-fn fix_view(session: &Session, corrections: &[Correction]) -> FixView {
+fn fix_view(lang: Language, session: &Session, corrections: &[Correction]) -> FixView {
     let mut marks = Vec::new();
     let mut ghosts = Vec::new();
     let mut lines = Vec::new();
@@ -2439,14 +2507,14 @@ fn fix_view(session: &Session, corrections: &[Correction]) -> FixView {
                 marks.push((square, Mark::Wrong));
                 ghosts.push((square, piece));
                 lines.push(CorrectionLine {
-                    verb: text::PUT.to_string(),
+                    verb: text::put(lang),
                     target: format!("{}{square}", figure(piece)),
                 });
             }
             Correction::Clear { square } => {
                 marks.push((square, Mark::Wrong));
                 lines.push(CorrectionLine {
-                    verb: text::CLEAR.to_string(),
+                    verb: text::clear(lang),
                     target: square.to_string(),
                 });
             }
@@ -2455,14 +2523,15 @@ fn fix_view(session: &Session, corrections: &[Correction]) -> FixView {
     let empty = Board::empty();
     let actual = session.actual_board().unwrap_or(&empty);
     FixView {
-        title: text::FIX_THE_BOARD.to_string(),
+        title: text::fix_the_board(lang),
         status: if session.clock().running().is_none() {
-            text::CLOCKS_PAUSED.to_string()
+            text::clocks_paused(lang)
         } else {
             String::new()
         },
         corrections: lines,
         board: board_view(actual, session.human(), &marks, &ghosts, None),
+        hint: text::fix_the_board_hint(lang),
     }
 }
 
@@ -2652,7 +2721,10 @@ mod tests {
         let mut ui = Ui::new(prefs, vec![Opponent::Strong], 1);
         let applied = ui.on_board_command(&mut s, BoardCommand::Level(3), t(1));
         assert!(!applied.preferences_changed);
-        assert_eq!(ui.notice(t(2)), Some(text::FULL_STRENGTH));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::full_strength(Language::En).as_str())
+        );
     }
 
     /// A black queen on the 6th rank: the engines this board has, Maia, Gaia, then the
@@ -2793,7 +2865,7 @@ mod tests {
             rows(&ui, &s),
             [
                 ("This board only".to_string(), "In use".to_string()),
-                ("Search again".into(), text::NO_COMPUTER.into())
+                ("Search again".into(), text::no_computer(Language::En))
             ]
         );
         let pc = Computer {
@@ -3032,7 +3104,10 @@ mod tests {
             (RowSide::More, Command::OpenVintagePicker)
         );
         assert_eq!(v.program_level, "", "Turochamp has no levels");
-        assert_eq!(v.program_note, text::vintage("turochamp").1);
+        assert_eq!(
+            v.program_note,
+            text::vintage_about(Language::En, "turochamp")
+        );
 
         // Nothing chosen yet: the picker opens on the Strength tab; the Recent tab says why.
         ui.apply(&mut s, Command::OpenVintagePicker, t);
@@ -3045,7 +3120,7 @@ mod tests {
         ui.apply(&mut s, Command::VintageTab(VintageTab::Recent), t);
         assert_eq!(
             picker(&s, &ui).items,
-            [VintageItem::Note(text::NO_RECENT.to_string())]
+            [VintageItem::Note(text::no_recent(Language::En))]
         );
         ui.apply(&mut s, Command::VintageTab(VintageTab::Strength), t);
         let command = row_command(&picker(&s, &ui), "MicroChess");
@@ -3144,9 +3219,15 @@ mod tests {
     /// Every vintage program has its own name and, but Turochamp, its levels.
     #[test]
     fn every_vintage_program_has_a_name_and_levels() {
-        let turochamp = text::vintage("turochamp");
+        let text = |set| {
+            (
+                text::vintage_name(set),
+                text::vintage_about(Language::En, set),
+            )
+        };
+        let turochamp = text("turochamp");
         for program in &VINTAGE[1..] {
-            assert_ne!(text::vintage(program), turochamp, "{program} has no name");
+            assert_ne!(text(program), turochamp, "{program} has no name");
             assert!(
                 !vintage_levels(program).is_empty(),
                 "{program} has no levels"
@@ -3192,7 +3273,7 @@ mod tests {
         let card = v.machine.expect("the machine's card");
         assert_eq!((card.name.as_str(), card.missing), ("Rebel 5.0", true));
         assert!(v.program_missing && !v.can_start);
-        assert_eq!(v.program_note, text::ROM_MISSING);
+        assert_eq!(v.program_note, text::rom_missing(Language::En));
         assert_eq!(v.program_level, "", "no level without the program");
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(!applied.preferences_changed && applied.effects.is_empty());
@@ -3278,7 +3359,7 @@ mod tests {
         };
         assert!(v.opponents[1].selected && v.opponents[1].enabled);
         assert_eq!(v.program, "Gaia");
-        assert_eq!(v.program_detail, text::GAIA.1);
+        assert_eq!(v.program_detail, text::gaia_about(Language::En));
         assert_eq!((v.program_level.as_str(), v.machine), ("", None));
         assert!(v.can_start);
     }
@@ -3469,7 +3550,7 @@ mod tests {
 
         // Signed out, the screen starts a sign-in at once.
         let applied = ui.apply(&mut s, Command::OpenLichess, t);
-        assert_eq!(applied.online, [OnlineRequest::SignIn]);
+        assert_eq!(applied.online, [OnlineRequest::SignIn(Language::En)]);
         account(
             &mut ui,
             &mut s,

@@ -16,7 +16,7 @@ use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::Chess;
 use femtochess_platform::Part;
 
-use crate::{Action, Command, SetUpView, StatusBar, Ui, device, text};
+use crate::{Action, Command, Language, SetUpView, StatusBar, Ui, device, text};
 
 /// Where Home was shown: the session's game and its moves then. Home stays the root while they
 /// are the same and no game is in progress; a game started or a move played shows the game.
@@ -164,49 +164,55 @@ impl Ui {
 
     /// The Home screen.
     pub(crate) fn home_view(&self, session: &Session, now: Duration) -> HomeView {
+        let lang = self.language();
         let mut next = self.prefs.clone();
         next.opponent = self.plays();
         let (set_up, can_set_up) = if session.board_lost() {
             // A device without the link has no board to plug in.
             let why = self
                 .missing(Part::Eboard)
-                .unwrap_or(text::BOARD_DISCONNECTED);
+                .unwrap_or_else(|| text::board_disconnected(lang));
             (why, false)
         } else {
-            (text::OR_SET_UP, true)
+            (text::or_set_up(lang), true)
         };
-        let tile = |label: &str, detail: &str, why: Option<&str>, command| HomeTile {
-            label: label.to_string(),
-            detail: why.unwrap_or(detail).to_string(),
+        let tile = |label: String, detail: String, why: Option<String>, command| HomeTile {
+            label,
             enabled: why.is_none(),
+            detail: why.unwrap_or(detail),
             command,
         };
-        let no_gaia = (!self.offers(Opponent::Strong)).then_some(text::NO_GAIA);
-        let no_network = device::missing_short(&self.capabilities, Part::Wifi);
+        let no_gaia = (!self.offers(Opponent::Strong)).then(|| text::no_gaia(lang));
+        let no_network = device::missing_short(lang, &self.capabilities, Part::Wifi);
         HomeView {
             bar: self.status_bar(session),
-            play: text::PLAY_CARD.to_string(),
-            opponent: text::next_game(&self.opponent_name(&next), &next.game_cadence()),
-            set_up: set_up.to_string(),
+            play: text::play_card(lang),
+            opponent: text::next_game(lang, &self.opponent_name(&next), &next.game_cadence()),
+            set_up,
             can_set_up,
             notice: self.notice(now).unwrap_or_default().to_string(),
             tiles: vec![
-                tile(text::ANALYSE, text::GAIA.0, no_gaia, Some(Command::Analyse)),
                 tile(
-                    text::ONLINE,
-                    text::LICHESS,
+                    text::analyse(lang),
+                    text::GAIA.to_string(),
+                    no_gaia,
+                    Some(Command::Analyse),
+                ),
+                tile(
+                    text::online(lang),
+                    text::LICHESS.to_string(),
                     no_network,
                     Some(Command::OpenLichess),
                 ),
                 tile(
-                    text::PUZZLES,
-                    text::FROM_THE_CARD,
-                    Some(text::NOT_YET),
+                    text::puzzles(lang),
+                    text::from_the_card(lang),
+                    Some(text::not_yet(lang)),
                     None,
                 ),
                 tile(
-                    text::SETTINGS,
-                    text::SETTINGS_DETAIL,
+                    text::settings(lang),
+                    text::settings_detail(lang),
                     None,
                     Some(Command::OpenSettings),
                 ),
@@ -216,23 +222,26 @@ impl Ui {
 
     /// The set-up screen: how to set up the pieces; why it cannot be done without the board.
     pub(crate) fn set_up_view(&self, session: &Session, now: Duration) -> SetUpView {
+        let lang = self.language();
         let hint = if session.board_lost() {
             self.missing(Part::Eboard)
-                .unwrap_or(text::BOARD_LOST_SET_UP)
+                .unwrap_or_else(|| text::board_lost_set_up(lang))
         } else {
-            self.notice(now).unwrap_or(text::SET_UP_HINT)
+            self.notice(now)
+                .map_or_else(|| text::set_up_hint(lang), str::to_string)
         };
         SetUpView {
-            title: text::SET_UP_TITLE.to_string(),
-            hint: hint.to_string(),
+            title: text::set_up_title(lang),
+            hint,
+            button: text::set_up_a_position_button(lang),
         }
     }
 }
 
 /// The way Home among a screen's buttons, no game being in progress: in Undo's place when there
 /// is nothing to take back, else first; four buttons at most.
-pub(crate) fn with_home(actions: &mut Vec<Action>, nothing_played: bool) {
-    let home = Action::new(text::HOME, Command::Home);
+pub(crate) fn with_home(lang: Language, actions: &mut Vec<Action>, nothing_played: bool) {
+    let home = Action::new(text::home(lang), Command::Home);
     match actions.iter().position(|a| a.command == Command::Undo) {
         Some(undo) if nothing_played => actions[undo] = home,
         _ => actions.insert(0, home),

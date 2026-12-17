@@ -114,7 +114,7 @@ component HomeTileButton inherits Rectangle {
 }
 
 export component DeviceWindow inherits Window {
-    title: @tr("FemtoChess");
+    title: "FemtoChess";
     width: 480px;
     height: 480px;
     background: Theme.ground;
@@ -129,6 +129,7 @@ export component DeviceWindow inherits Window {
 
     in property <string> setup-title;
     in property <string> setup-hint;
+    in property <string> setup-button;
 
     in property <string> opp-name;
     in property <string> opp-clock;
@@ -150,6 +151,7 @@ export component DeviceWindow inherits Window {
 
     in property <string> fix-title;
     in property <string> fix-status;
+    in property <string> fix-hint;
     in property <[FixLine]> fixes;
 
     in property <string> ng-title;
@@ -565,7 +567,7 @@ export component DeviceWindow inherits Window {
             FlatButton {
                 height: 80px;
                 border-radius: 12px;
-                text: @tr("Set up a position");
+                text: root.setup-button;
                 clicked => {
                     root.open-setup();
                 }
@@ -1120,7 +1122,7 @@ export component DeviceWindow inherits Window {
             padding-right: 16px;
             padding-bottom: 16px;
             Text {
-                text: @tr("Or set up an earlier position of the game to take moves back.");
+                text: root.fix-hint;
                 font-size: 24px;
                 color: Theme.muted;
                 wrap: word-wrap;

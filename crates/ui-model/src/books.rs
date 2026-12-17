@@ -5,7 +5,7 @@
 use femtochess_core::books::Books;
 use femtochess_core::preferences::{Opponent, Preferences};
 
-use crate::{Choice, ClockTile, text};
+use crate::{Choice, ClockTile, Language, text};
 
 /// Books on a page: two columns of four.
 pub const PER_PAGE: usize = 8;
@@ -43,10 +43,15 @@ fn square(index: usize) -> Option<String> {
     (index < 16).then(|| format!("{file}{}", 3 + index / 8))
 }
 
-pub(crate) fn books_view(books: &Books, prefs: &Preferences, page: usize) -> BooksView {
+pub(crate) fn books_view(
+    lang: Language,
+    books: &Books,
+    prefs: &Preferences,
+    page: usize,
+) -> BooksView {
     let page = page.min(pages(books).saturating_sub(1));
     BooksView {
-        title: text::OPENING_BOOK.to_string(),
+        title: text::opening_book(lang),
         pages: (0..pages(books))
             .map(|p| Choice {
                 label: (p + 1).to_string(),
@@ -70,13 +75,13 @@ pub(crate) fn books_view(books: &Books, prefs: &Preferences, page: usize) -> Boo
 }
 
 /// The settings list's line for the book.
-pub(crate) fn summary(books: &Books, prefs: &Preferences) -> String {
+pub(crate) fn summary(lang: Language, books: &Books, prefs: &Preferences) -> String {
     let name = match prefs.book.as_deref() {
         Some(file) => books.name_of(file).to_string(),
-        None => text::NO_BOOK.to_string(),
+        None => text::no_book(lang),
     };
     if prefs.opponent == Opponent::HumanLike {
-        format!("{name} · {}", text::NOT_FOR_MAIA)
+        format!("{name} · {}", text::not_for_maia(lang))
     } else {
         name
     }

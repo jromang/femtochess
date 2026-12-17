@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use femtochess_core::preferences::{Preferences, default_vintage_level, vintage_levels};
 use femtochess_core::vintage::{PROGRAMS, VintageProgram};
 
-use crate::{Choice, Command, text};
+use crate::{Choice, Command, Language, text};
 
 /// The picker's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,10 +23,13 @@ pub enum VintageTab {
     Maker,
 }
 
-const TABS: [(VintageTab, &str); 3] = [
-    (VintageTab::Recent, text::RECENT),
-    (VintageTab::Strength, text::STRENGTH),
-    (VintageTab::Maker, text::MAKER),
+/// A text of the screens, in a language.
+type Text = fn(Language) -> String;
+
+const TABS: [(VintageTab, Text); 3] = [
+    (VintageTab::Recent, text::recent),
+    (VintageTab::Strength, text::strength),
+    (VintageTab::Maker, text::maker),
 ];
 
 /// The Strength tab's step.
@@ -212,7 +215,7 @@ pub(crate) fn index(set: &str) -> Option<usize> {
 /// A program's name without its year: "Super Expert C 3.6".
 pub(crate) fn name(i: usize) -> &'static str {
     let p = &PROGRAMS[i];
-    let full = text::vintage(p.set).0;
+    let full = text::vintage_name(p.set);
     full.strip_suffix(p.year.to_string().as_str())
         .and_then(|n| n.strip_suffix(' '))
         .unwrap_or(full)
@@ -405,11 +408,11 @@ fn makers() -> &'static [Maker] {
     })
 }
 
-fn maker_name(maker: &Maker) -> &'static str {
+fn maker_name(lang: Language, maker: &Maker) -> String {
     if maker.name.is_empty() {
-        text::OTHER_MAKERS
+        text::other_makers(lang)
     } else {
-        maker.name
+        maker.name.to_string()
     }
 }
 
@@ -467,19 +470,20 @@ pub(crate) fn card(draft: &Preferences, installed: &[String]) -> VintageRow {
 }
 
 /// New game's level line: "Level 3" and "30 s a move", or none for a program without levels.
-pub(crate) fn level(draft: &Preferences) -> Option<(String, String)> {
+pub(crate) fn level(lang: Language, draft: &Preferences) -> Option<(String, String)> {
     let levels = vintage_levels(&draft.vintage);
     if levels.is_empty() {
         return None;
     }
     let n = draft.vintage_level.clamp(1, levels.len() as u8);
     Some((
-        text::level_number(n),
-        text::vintage_pace(levels[usize::from(n - 1)].pace),
+        text::level_number(lang, n),
+        text::vintage_pace(lang, levels[usize::from(n - 1)].pace),
     ))
 }
 
 pub(crate) fn picker_view(
+    lang: Language,
     picker: &Picker,
     draft: &Preferences,
     installed: &[String],
@@ -487,7 +491,7 @@ pub(crate) fn picker_view(
     let on = OnCard::new(installed);
     let mut view = VintageView {
         screen: VintageScreen::Tabs,
-        title: text::VINTAGE.to_string(),
+        title: text::vintage(lang),
         status: String::new(),
         tabs: Vec::new(),
         near: String::new(),
@@ -498,24 +502,24 @@ pub(crate) fn picker_view(
     if let Some(family) = picker.family.and_then(family) {
         view.screen = VintageScreen::Versions;
         view.title = family_title(family);
-        view.items = versions(family, draft, &on);
+        view.items = versions(lang, family, draft, &on);
         return view;
     }
     if let Some(maker) = picker.maker.and_then(|m| makers().get(m)) {
         view.screen = VintageScreen::Maker;
-        view.title = maker_name(maker).to_string();
-        view.status = text::BY_YEAR.to_string();
-        view.items = maker_programs(maker, draft, &on);
+        view.title = maker_name(lang, maker);
+        view.status = text::by_year(lang);
+        view.items = maker_programs(lang, maker, draft, &on);
         return view;
     }
     let offered = |families: &mut dyn Iterator<Item = &Family>| {
         families.filter(|f| !on.versions(f).is_empty()).count()
     };
-    view.status = text::on_card(offered(&mut families().iter()));
+    view.status = text::on_card(lang, offered(&mut families().iter()));
     view.tabs = TABS
         .iter()
         .map(|&(tab, label)| Choice {
-            label: label.to_string(),
+            label: label(lang),
             selected: picker.tab == tab,
             enabled: true,
         })
@@ -537,15 +541,15 @@ pub(crate) fn picker_view(
                 })
                 .collect();
             if rows.is_empty() {
-                vec![VintageItem::Note(text::NO_RECENT.to_string())]
+                vec![VintageItem::Note(text::no_recent(lang))]
             } else {
                 rows
             }
         }
         VintageTab::Strength => {
-            view.near = text::NEAR.to_string();
+            view.near = text::near(lang);
             view.elo = picker.elo.to_string();
-            view.elo_unit = text::ELO.to_string();
+            view.elo_unit = text::elo(lang);
             nearest(picker.elo, draft, &on)
         }
         VintageTab::Maker => {
@@ -556,8 +560,8 @@ pub(crate) fn picker_view(
                     let mut programs = maker.families.iter().map(|&f| &families()[f]);
                     let on_card = offered(&mut programs);
                     VintageItem::Row(VintageRow {
-                        name: maker_name(maker).to_string(),
-                        detail: text::maker_programs(maker.families.len(), on_card),
+                        name: maker_name(lang, maker),
+                        detail: text::maker_programs(lang, maker.families.len(), on_card),
                         elo: String::new(),
                         side: RowSide::More,
                         selected: false,
@@ -566,7 +570,7 @@ pub(crate) fn picker_view(
                     })
                 })
                 .collect();
-            items.push(VintageItem::Note(text::NOT_AFFILIATED.to_string()));
+            items.push(VintageItem::Note(text::not_affiliated(lang)));
             items
         }
     };
@@ -597,7 +601,12 @@ fn nearest(elo: u32, draft: &Preferences, on: &OnCard) -> Vec<VintageItem> {
 
 /// A maker's programs by year, the year as each row shows it; then, greyed, those with no ROM
 /// on the card.
-fn maker_programs(maker: &Maker, draft: &Preferences, on: &OnCard) -> Vec<VintageItem> {
+fn maker_programs(
+    lang: Language,
+    maker: &Maker,
+    draft: &Preferences,
+    on: &OnCard,
+) -> Vec<VintageItem> {
     let mut rows: Vec<(bool, u16, u16, VintageRow)> = maker
         .families
         .iter()
@@ -627,7 +636,7 @@ fn maker_programs(maker: &Maker, draft: &Preferences, on: &OnCard) -> Vec<Vintag
         if heading != Some(wanted) {
             items.push(VintageItem::Heading(match wanted {
                 Some(year) => year.to_string(),
-                None => text::not_on_card(missing),
+                None => text::not_on_card(lang, missing),
             }));
             heading = Some(wanted);
         }
@@ -638,7 +647,7 @@ fn maker_programs(maker: &Maker, draft: &Preferences, on: &OnCard) -> Vec<Vintag
 
 /// A program's versions on the card by [`rank`], the recommended one first; the one of the game
 /// ticked; the author of a version by other hands than the parent's.
-fn versions(family: &Family, draft: &Preferences, on: &OnCard) -> Vec<VintageItem> {
+fn versions(lang: Language, family: &Family, draft: &Preferences, on: &OnCard) -> Vec<VintageItem> {
     let mut versions = on.versions(family);
     versions.sort_by_key(|&i| rank(i));
     let author = PROGRAMS[family.parent].author;
@@ -658,7 +667,7 @@ fn versions(family: &Family, draft: &Preferences, on: &OnCard) -> Vec<VintageIte
                 row.detail = p.year.to_string();
             }
             if n == 0 {
-                row.detail = format!("{} · {}", row.detail, text::RECOMMENDED);
+                row.detail = format!("{} · {}", row.detail, text::recommended(lang));
             }
             VintageItem::Row(row)
         })
@@ -755,7 +764,7 @@ mod tests {
         assert_eq!(picker.elo, 1500, "Maia's level: Turochamp has no rating");
         picker.step(true);
         picker.step(true);
-        let view = picker_view(&picker, &draft, &all());
+        let view = picker_view(Language::En, &picker, &draft, &all());
         assert_eq!((view.near.as_str(), view.elo.as_str()), ("near", "1700"));
         let elos: Vec<u32> = rows(&view.items)
             .iter()
@@ -784,7 +793,7 @@ mod tests {
             .to_vec();
         let mut picker = Picker::open(&draft, &installed);
         picker.tab(VintageTab::Maker, &draft, &installed);
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         let makers = rows(&view.items);
         assert_eq!(makers[0].name, "Mephisto");
         let programs = super::makers()
@@ -803,11 +812,11 @@ mod tests {
         assert!(fidelity.missing && fidelity.detail.ends_with("none on the card"));
         assert_eq!(
             view.items.last(),
-            Some(&VintageItem::Note(text::NOT_AFFILIATED.to_string()))
+            Some(&VintageItem::Note(text::not_affiliated(Language::En)))
         );
 
         picker.open_maker(0);
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         assert_eq!(view.screen, VintageScreen::Maker);
         assert_eq!(
             (view.title.as_str(), view.status.as_str()),
@@ -844,7 +853,7 @@ mod tests {
         };
         let picker = Picker::open(&draft, &installed);
         assert_eq!(picker.tab, VintageTab::Recent);
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         let names: Vec<(&str, RowSide, bool)> = rows(&view.items)
             .iter()
             .map(|r| (r.name.as_str(), r.side, r.selected))
@@ -862,7 +871,7 @@ mod tests {
             ]
         );
         draft.toggle_favourite("fexcelp");
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         assert_eq!(
             rows(&view.items)[0].side,
             star("fexcelp", false),
@@ -880,7 +889,7 @@ mod tests {
         let mut picker = Picker::open(&draft, &installed);
         let parent = index("sexpertc").expect("Super Expert");
         picker.open_versions(parent, &installed);
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         assert_eq!(view.screen, VintageScreen::Versions);
         assert_eq!(view.title, "Super Expert");
         let versions: Vec<(&str, &str, &str, RowSide)> = rows(&view.items)
@@ -909,7 +918,7 @@ mod tests {
         let draft = Preferences::default();
         let mut picker = Picker::open(&draft, &installed);
         picker.open_versions(index("bup").expect("B&P"), &installed);
-        let view = picker_view(&picker, &draft, &installed);
+        let view = picker_view(Language::En, &picker, &draft, &installed);
         let details: Vec<(&str, &str)> = rows(&view.items)
             .iter()
             .map(|r| (r.name.as_str(), r.detail.as_str()))

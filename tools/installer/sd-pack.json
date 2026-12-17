@@ -3,10 +3,24 @@
   "comment": "What the web installer puts on FemtoChess's SD card: each file from its own source, at a pinned version, checked by SHA-256.",
   "items": [
     {
-      "id": "maia3-5m",
+      "id": "maia3-5m-int8",
       "title": "Maia-3 5M",
-      "detail": "the human-like opponent, 600 to 2600 Elo (CSSLab, converted for FemtoChess)",
+      "detail": "the human-like opponent, 600 to 2600 Elo, in 8-bit integers for the board (CSSLab, converted and quantized for FemtoChess)",
       "default": true,
+      "files": [
+        {
+          "path": "engines/maia3/maia3-5m-int8.safetensors",
+          "url": "https://huggingface.co/jromanghf/femtochess-maia3/resolve/2869062166fbd4ecc3ea455fa52f8011ef6016d5/maia3-5m-int8.safetensors",
+          "size": 5363496,
+          "sha256": "1d14759e37694b76578b5a6bad534b44732abc96b5319a8402a6f587f04fd11f"
+        }
+      ]
+    },
+    {
+      "id": "maia3-5m",
+      "title": "Maia-3 5M in f32",
+      "detail": "the same network in 32-bit floats: the simulator's and the reference's (the board reads the int8 one)",
+      "default": false,
       "files": [
         {
           "path": "engines/maia3/maia3-5m.safetensors",

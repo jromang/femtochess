@@ -62,6 +62,28 @@ test("the pack's small files are as pinned", { skip: !process.env.FEMTOCHESS_ONL
   }
 });
 
+/** The pack's item `id`. */
+function packItem(id) {
+  const pack = JSON.parse(readFileSync(new URL("./sd-pack.json", import.meta.url)));
+  return pack.items.find((item) => item.id === id);
+}
+
+test("Maia in int8 by default, the board's; in f32 to choose", () => {
+  const int8 = packItem("maia3-5m-int8");
+  assert.equal(int8.default, true);
+  assert.deepEqual(
+    int8.files.map((f) => f.path),
+    ["engines/maia3/maia3-5m-int8.safetensors"],
+  );
+  const f32 = packItem("maia3-5m");
+  assert.equal(f32.default, false);
+  assert.deepEqual(f32.files.map((f) => f.path), ["engines/maia3/maia3-5m.safetensors"]);
+});
+
+test("Maia's int8 file is as pinned", { skip: !process.env.FEMTOCHESS_ONLINE }, async () => {
+  for (const file of packItem("maia3-5m-int8").files) await fetchFile(file);
+});
+
 /** A zip whose files are deflated, as most archives are. */
 function deflatedZip(files) {
   const encoder = new TextEncoder();

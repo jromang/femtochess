@@ -9,13 +9,10 @@
 //!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
 //!   reader with the same protocols (`femtochess_core::reader`): only the link differs. The USB
 //!   host is still brought up (step 16), to see that it starts.
-//! - **Maia in int8** when its file is on the card ([`overrides`]): the board's default is still
-//!   Maia's f32 file until the switch (README, "Once it passes on the board, the switch").
 //! - **A request to a neutral site** and **an mDNS query** once Wi-Fi has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
@@ -27,7 +24,6 @@ use esp_idf_svc::sys::{
     uart_parity_t_UART_PARITY_DISABLE, uart_port_t, uart_stop_bits_t_UART_STOP_BITS_1,
     uart_word_length_t_UART_DATA_8_BITS,
 };
-use femtochess_app::Overrides;
 use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_platform::{BoardLink, Http, HttpRequest, LinkError, LocalNetwork, Method};
 use log::{info, warn};
@@ -57,20 +53,6 @@ const ADDRESS_WAIT: Duration = Duration::from_secs(180);
 /// for them).
 const SERVICE: &str = "_femtochess-uci._tcp";
 const BROWSE_WAIT: Duration = Duration::from_secs(3);
-
-/// Maia's int8 network by name, when its file is on the card.
-pub fn overrides(card: &Path) -> Overrides {
-    let int8 = card.join("engines/maia3/maia3-5m-int8.safetensors");
-    let engine = int8.exists().then(|| "maia3-5m-int8".to_string());
-    match &engine {
-        Some(name) => info!("emu: Maia in int8 ({name}), its file being on the card"),
-        None => info!("emu: no Maia int8 file on the card: the default engine"),
-    }
-    Overrides {
-        engine,
-        ..Overrides::default()
-    }
-}
 
 /// The e-board's link on UART1.
 #[derive(Debug)]

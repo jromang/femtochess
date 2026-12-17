@@ -211,7 +211,7 @@ impl Ui {
                     None,
                 ),
                 tile(
-                    text::settings(lang),
+                    text::settings_tile(lang),
                     text::settings_detail(lang),
                     None,
                     Some(Command::OpenSettings),

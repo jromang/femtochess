@@ -51,6 +51,7 @@ or-set-up = o coloque las piezas
 analyse = Analizar
 online = En línea
 puzzles = Ejercicios
+settings-tile = Ajustes
 from-the-card = De la tarjeta SD
 # Under Settings.
 settings-detail = Wi-Fi, voz…
@@ -84,6 +85,8 @@ set-up-a-position-button = Preparar una posición
 
 ## New game
 
+# "Nueva partida" (222 px) does not fit the title's room (about 190 px).
+new-game-title = Partida
 human-like = Humano
 strong = Fuerte
 vintage = Retro

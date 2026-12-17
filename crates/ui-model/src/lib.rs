@@ -2195,7 +2195,7 @@ fn new_game_view(
         (ColorChoice::Black, text::black(lang)),
     ];
     NewGameView {
-        title: text::new_game(lang),
+        title: text::new_game_title(lang),
         opponents: opponents
             .into_iter()
             .map(|(o, label)| Choice {

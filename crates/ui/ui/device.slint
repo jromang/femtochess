@@ -1153,6 +1153,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
+                // The title has the room the link to Lichess leaves; cut, if longer still.
                 Text {
                     text: root.ng-title;
                     font-size: 32px;
@@ -1160,6 +1161,7 @@ export component DeviceWindow inherits Window {
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                    overflow: elide;
                 }
                 Rectangle {
                     width: 72px;
@@ -1180,18 +1182,19 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                // Lichess, when the device has a network.
+                // Lichess, when the device has a network: as wide as its name.
                 if root.ng-online != "": Rectangle {
-                    width: 144px;
+                    horizontal-stretch: 0;
                     background: online-touch.pressed ? Theme.surface-pressed : transparent;
-                    Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: root.ng-online + " ›";
-                        font-size: 24px;
-                        color: Theme.blue;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: root.ng-online + " ›";
+                            font-size: 24px;
+                            color: Theme.blue;
+                            vertical-alignment: center;
+                        }
                     }
                     online-touch := TouchArea {
                         clicked => {
@@ -1264,7 +1267,7 @@ export component DeviceWindow inherits Window {
                     height: 80px;
                     spacing: 12px;
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "−";
                         font-size: 48px;
@@ -1291,7 +1294,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "+";
                         font-size: 48px;
@@ -1300,15 +1303,17 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                // No levels (Turochamp), or no ROM: what it is, or how to add it.
+                // No levels (Turochamp), or no ROM: what it is, or how to add it, in the room
+                // left (three lines), cut if longer.
                 if root.ng-program-level == "": Text {
-                    height: 80px;
+                    height: 112px;
                     text: root.ng-program-note;
                     font-size: 24px;
                     color: root.ng-program-missing ? Theme.coral : Theme.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     wrap: word-wrap;
+                    overflow: elide;
                 }
             }
             if root.ng-program == "" && !root.ng-vintage: VerticalLayout {
@@ -1318,7 +1323,7 @@ export component DeviceWindow inherits Window {
                     height: 80px;
                     spacing: 12px;
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "−";
                         font-size: 48px;
@@ -1352,7 +1357,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "+";
                         font-size: 48px;
@@ -2934,8 +2939,9 @@ export component DeviceWindow inherits Window {
                             }
                         }
                     }
+                    // "100 %" in the languages that space it.
                     if row.share >= 0: Text {
-                        width: 64px;
+                        width: 76px;
                         text: row.text;
                         font-family: Theme.mono;
                         font-size: 24px;

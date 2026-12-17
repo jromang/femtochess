@@ -34,6 +34,7 @@ cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' pic
 cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
 cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
 cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
+cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
 ```
 
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
@@ -83,7 +84,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
-`--capabilities-demo`, `--time-demo`, `--screens-demo`) draw with no window, at 480 × 480 into a
+`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -209,17 +210,44 @@ stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD instruct
 
 Its transposition table is 8 MB, the board's, in the simulator too. With it Gaia takes about
 16 MiB (the table, 4.5 MiB of histories and search data, its 3.1 MiB network, its stack on the
-board) and Maia about 21: on the board's 32 MiB of PSRAM, **one big engine at a time**, in the
-simulator as on the board. Gaia is built and searches on a thread of its own (`gaia`), whose stack
+board) and Maia about 21: on the board's 32 MiB of PSRAM, **one big engine at a time**. A board
+says whether they fit together (`Capabilities::maia_and_gaia`): not the CoreP4X while Maia's
+weights are in f32; the PC holds both, and keeps Maia beside the analysing Gaia. Gaia is built and searches on a thread of its own (`gaia`), whose stack
 the board sizes and places in PSRAM: Gaia builds its search's data on the stack (375 KB) and
-searches deep (up to 320 KB measured). During a game against Maia, the analysing Gaia (a hint, the
-analysis modes, Home's Analyse) takes Maia's place: Maia is dropped before Gaia is built, and read
+searches deep (up to 320 KB measured). During a game against Maia on the board, the analysing Gaia
+(a hint, the analysis modes, Home's Analyse) takes Maia's place: Maia is dropped before Gaia is built, and read
 again from the card once Gaia is done (the hint given, the engine no longer watching) or when it
 must play, Gaia dropped first. A change of opponent drops the old engine before it builds the new
 one. A Gaia opponent is its own analyst; the vintage machines and the provisional engine are small
 and stay. On the PC Maia reads in 4 to 8 ms and Gaia builds in 1 to 6 ms; on the board the card's
 SPI link makes it seconds, mostly Maia's 20.9 MB (estimated 11 to 21 s: `boards/corep4x/README.md`,
 "The engines: memory, stacks and load times").
+
+### The tutor
+
+Settings › Tutor (off by default, as PicoChess's tutor) watches the player's moves and judges them
+as PicoChess's PicoTutor does: a move far worse than the best is a mistake (`?`, more than 1.5
+pawns lost) or a blunder (`??`, more than 2.5), and stops the game on the tutor's screen: the
+evaluation before and after, a small board with the threat or the better move, why the move is
+bad ("loses a piece", "allows mate"…), how many players of your rating play it, and *Take back*
+(the game's takeback, the board then set back) or *Keep it*. The voice says it with PicoChess's
+tutor clips. A dubious move (`?!`) is only said and shown in the game's news; the good marks
+(`!!`, `!`, `!?`) only go into the saved game. Its second level adds, after each of your moves,
+the share of players of your rating who play it, in the game's news. Every saved game gets the
+marks as NAGs and short comments (the evaluation, the better move, the players' share) with the
+better line as a variation, which Lichess's import reads. Never in an online game, nor while a
+phone app uses the board, nor while Gaia shows its own view (the analysis, kibitz and ponder
+modes); in Observe it judges both players.
+
+The judge is Gaia (or the computer of the network in its place): it analyses your position while
+you think (three lines, to depth 14), never while the opponent searches, and judges a move among
+its lines at once; one outside them by the score after it, from the opponent's own search when
+Gaia plays, else from a short search of its own once the opponent has answered. The players'
+share comes from the card's opening tree (your rating's band) while it knows the position, else
+from Maia (its probabilities for your rating against your opponent's). On a board where Maia and
+Gaia do not fit together, there is no verdict against Maia (but a computer of the network's), and
+against the others the share comes from the tree only: Settings › Tutor says what is missing.
+`--tutor-demo DIR` plays a game with a blunder taken back and a mistake kept, and writes its PGN.
 
 ### Vintage opponents
 

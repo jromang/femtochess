@@ -8,7 +8,7 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
-//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR] [--engine NAME] [--elo N]
+//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR] [--engine NAME] [--elo N]
 //! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset] [--language fr]`
 
 mod ble;
@@ -28,6 +28,7 @@ mod storage;
 mod store;
 mod threads;
 mod time_demo;
+mod tutor_demo;
 mod vintage_demo;
 mod wifi;
 
@@ -72,6 +73,9 @@ enum Mode {
     /// The screens the other runs do not show, with stand-ins for the board's reader, Lichess,
     /// the computers of the network and the secrets.
     ScreensDemo(std::path::PathBuf),
+    /// The tutor (#90): its settings, a blunder taken back, a mistake kept, the players' share,
+    /// the game's PGN with its comments.
+    TutorDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -100,7 +104,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
@@ -145,6 +149,7 @@ fn parse_args() -> Result<Args, String> {
             "--capabilities-demo" => parsed.mode = Mode::CapabilitiesDemo(value()?.into()),
             "--time-demo" => parsed.mode = Mode::TimeDemo(value()?.into()),
             "--screens-demo" => parsed.mode = Mode::ScreensDemo(value()?.into()),
+            "--tutor-demo" => parsed.mode = Mode::TutorDemo(value()?.into()),
             "--without" => parsed.without.extend(parts(&value()?)?),
             "--failed" => parsed.failed.extend(parts(&value()?)?),
             "--clock" => match value()?.as_str() {
@@ -283,6 +288,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | Mode::CapabilitiesDemo(_)
             | Mode::TimeDemo(_)
             | Mode::ScreensDemo(_)
+            | Mode::TutorDemo(_)
     );
     // The time demo starts as a board whose clock lost its time.
     let clock_unset = clock_unset || matches!(mode, Mode::TimeDemo(_));
@@ -309,6 +315,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut capabilities_demo = None;
     let mut time_demo = None;
     let mut screens_demo = None;
+    let mut tutor_demo = None;
     // The screens demo's stand-ins for the network's far ends and the secrets.
     let stand_ins = match &mode {
         Mode::ScreensDemo(_) => Some((
@@ -341,6 +348,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
         // The script is the board's reader.
+        Mode::TutorDemo(dir) => {
+            std::fs::create_dir_all(dir)?;
+            tutor_demo = Some(tutor_demo::TutorDemo::new(
+                dir.clone(),
+                board_tx.clone(),
+                requests,
+            ));
+            None
+        }
         Mode::ScreensDemo(dir) => {
             std::fs::create_dir_all(dir)?;
             if let Some((lichess, network, secrets, app)) = &stand_ins {
@@ -437,9 +453,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let config = Config {
         scripted,
-        seed: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(1, |d| d.as_nanos() as u64),
+        // The tutor's run plays the same game each time.
+        seed: if tutor_demo.is_some() {
+            tutor_demo::SEED
+        } else {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64)
+        },
         link_status: match (&real, &mode) {
             (Some(board), _) => LinkStatus::WaitingOn(board.path.clone()),
             // As a board looking for its e-board on its USB port and over Bluetooth.
@@ -544,6 +565,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = slint::quit_event_loop();
                 }
                 if let Some(script) = screens_demo.as_mut()
+                    && !script.advance(&app, device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
+                if let Some(script) = tutor_demo.as_mut()
                     && !script.advance(&app, device)
                 {
                     let _ = slint::quit_event_loop();

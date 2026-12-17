@@ -17,7 +17,7 @@ use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits, StopFlag};
-use femtochess_maia3::{Maia3, Model};
+use femtochess_maia3::{Int8, Maia3, Model};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
 use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
 use log::{info, warn};
@@ -34,7 +34,25 @@ pub(crate) struct Remote {
 
 /// Builds Maia from its weights at an Elo, with a seed; the stop asks it to give up reading.
 pub(crate) type MakeMaia =
-    Arc<dyn Fn(&Path, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+    Arc<dyn Fn(&MaiaWeights, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+
+/// Maia's weights: a file (f32, or int8 as `femtochess-maia3 quantize` writes it), or an f32
+/// file to quantize to int8 while it is read (`quantize`: an int8 Maia asked for, `maia3-5m-int8`,
+/// whose own file is not there; #155).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MaiaWeights {
+    pub path: PathBuf,
+    pub quantize: bool,
+}
+
+impl MaiaWeights {
+    fn file(path: PathBuf) -> MaiaWeights {
+        MaiaWeights {
+            path,
+            quantize: false,
+        }
+    }
+}
 /// Builds Gaia from its network.
 pub(crate) type MakeGaia = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, String> + Send + Sync>;
 
@@ -51,8 +69,8 @@ pub(crate) struct Makers {
 impl Default for Makers {
     fn default() -> Makers {
         Makers {
-            maia: Arc::new(|path, elo, seed, stop| {
-                read_maia(path, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
+            maia: Arc::new(|weights, elo, seed, stop| {
+                read_maia(weights, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
             }),
             gaia: Arc::new(|path| {
                 femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
@@ -65,8 +83,8 @@ impl Default for Makers {
 /// What builds the engine for an opponent.
 #[derive(Clone)]
 pub(crate) struct Engines {
-    /// The engine asked for (`--engine` on the PC): Maia's weights by name or file, or the
-    /// provisional engine.
+    /// The engine asked for (`--engine` on the PC): Maia's weights by name (`maia3-5m`, its int8
+    /// network `maia3-5m-int8`) or file, or the provisional engine.
     pub choice: Option<String>,
     /// Where else Maia's weights may be, after the card.
     pub maia_dir: Option<PathBuf>,
@@ -193,11 +211,11 @@ impl Engines {
     /// A Maia of the tutor's own, for the players' share beside another opponent (#90): where
     /// Maia and Gaia fit together. Built on its thread.
     pub fn tutor_maia(&self, elo: u32) -> Option<Ready> {
-        let path = self.maia_file()?;
+        let weights = self.maia_file()?;
         let (maia, seed) = (self.makers.maia.clone(), self.seed);
         Some(Ready::Make {
             thread: ENGINE_THREAD,
-            make: Box::new(move |stop| maia(&path, elo, seed, stop)),
+            make: Box::new(move |stop| maia(&weights, elo, seed, stop)),
         })
     }
 
@@ -287,12 +305,12 @@ impl Engines {
             });
         }
         // Maia at its level, read on its thread; else the provisional engine with a book.
-        if let Some(path) = self.maia_file() {
+        if let Some(weights) = self.maia_file() {
             let (maia, seed) = (self.makers.maia.clone(), self.seed);
             return Ok(Plan {
                 ready: Ready::Make {
                     thread: ENGINE_THREAD,
-                    make: Box::new(move |stop| maia(&path, elo, seed, stop)),
+                    make: Box::new(move |stop| maia(&weights, elo, seed, stop)),
                 },
                 elo: Some(elo),
                 book: None,
@@ -330,26 +348,52 @@ impl Engines {
     }
 
     /// Maia's weights for the engine asked for; by default Maia-3 5M's when they are there.
-    /// `None`: the provisional engine plays.
-    fn maia_file(&self) -> Option<PathBuf> {
+    /// `None`: the provisional engine plays. An int8 network by name (`maia3-5m-int8`) without
+    /// its file: its f32 file (`maia3-5m`), quantized while read.
+    fn maia_file(&self) -> Option<MaiaWeights> {
         match self.choice.as_deref() {
             Some("provisional") => None,
-            Some(file) if file.ends_with(".safetensors") => Some(PathBuf::from(file)),
-            Some(name) => Some(self.maia_weights(name)),
-            None => Some(self.maia_weights("maia3-5m")).filter(|default| default.exists()),
+            Some(file) if file.ends_with(".safetensors") => {
+                Some(MaiaWeights::file(PathBuf::from(file)))
+            }
+            Some(name) => {
+                let path = self.maia_weights(name);
+                Some(match name.strip_suffix(INT8_SUFFIX) {
+                    Some(f32_name) if !path.exists() => MaiaWeights {
+                        path: self.maia_weights(f32_name),
+                        quantize: true,
+                    },
+                    _ => MaiaWeights::file(path),
+                })
+            }
+            None => Some(self.maia_weights("maia3-5m"))
+                .filter(|default| default.exists())
+                .map(MaiaWeights::file),
         }
     }
 }
 
-/// Maia from its weights at `path`, tensor by tensor; `stop` makes it give up between two reads
-/// (an engine put away while it is still being read).
-fn read_maia(path: &Path, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
+/// The name of Maia's int8 network after its f32 one's: `maia3-5m-int8`.
+pub(crate) const INT8_SUFFIX: &str = "-int8";
+
+/// Maia from its weights, tensor by tensor; `stop` makes it give up between two reads (an
+/// engine put away while it is still being read).
+fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
+    let path = &weights.path;
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut source = Stoppable {
         inner: std::io::BufReader::new(file),
         stop,
     };
-    let model = Model::read_from(&mut source).map_err(|e| format!("{}: {e}", path.display()))?;
+    let model = if weights.quantize {
+        Model::read_quantized(&mut source, Int8::ALL)
+    } else {
+        Model::read_from(&mut source)
+    }
+    .map_err(|e| format!("{}: {e}", path.display()))?;
+    if model.int8().any() {
+        info!("Maia's network in int8 ({})", model.int8().to_names());
+    }
     let mut maia = Maia3::new(model, seed);
     maia.set_elo(elo);
     maia.set_opponent_elo(elo);
@@ -488,5 +532,47 @@ pub fn engine_limits(limits: SearchLimits) -> Limits {
             moves_to_go: c.moves_to_go,
         }),
         ..Limits::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `maia3-5m-int8` (#155): its int8 file when it is on the card, else Maia-3 5M's f32 file
+    /// quantized while it is read.
+    #[test]
+    fn an_int8_maia_is_its_file_or_the_f32_one_quantized() {
+        let card = std::env::temp_dir().join(format!("femtochess-app-int8-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&card);
+        let folder = card.join("engines/maia3");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        std::fs::write(folder.join("maia3-5m.safetensors"), b"f32").expect("written");
+        let engines = |choice: &str| Engines {
+            choice: Some(choice.to_string()),
+            maia_dir: None,
+            tables: None,
+            sd: card.clone(),
+            book: None,
+            seed: 1,
+            computer: None,
+            remote: None,
+            makers: Makers::default(),
+        };
+        let quantized = MaiaWeights {
+            path: folder.join("maia3-5m.safetensors"),
+            quantize: true,
+        };
+        assert_eq!(engines("maia3-5m-int8").maia_file(), Some(quantized));
+        assert_eq!(
+            engines("maia3-5m").maia_file(),
+            Some(MaiaWeights::file(folder.join("maia3-5m.safetensors")))
+        );
+        std::fs::write(folder.join("maia3-5m-int8.safetensors"), b"int8").expect("written");
+        assert_eq!(
+            engines("maia3-5m-int8").maia_file(),
+            Some(MaiaWeights::file(folder.join("maia3-5m-int8.safetensors")))
+        );
+        let _ = std::fs::remove_dir_all(card);
     }
 }

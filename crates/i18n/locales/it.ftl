@@ -251,7 +251,9 @@ mode = Modalità
 best-move = La mossa migliore di Gaia
 white-to-move = Tratto al Bianco
 black-to-move = Tratto al Nero
-depth-value = profondità { $depth }
+# Short: Gaia's line in the analysis header ("Gaia · prof. 22") shares it with an evaluation
+# such as "−12.34".
+depth-value = prof. { $depth }
 thinking-short = sta pensando…
 lichess-cloud = Cloud di Lichess
 players = Giocatori
@@ -306,7 +308,8 @@ claim-hint = Avversario uscito: rivendichi la vittoria
 reconnecting = Connessione persa, riconnessione…
 challenge = Sfida
 random-colours = Colori casuali
-your-clock = Il Suo orologio: { $clock }
+# The player's time left, beside the opponent's move to play: "orologio" would cut the title off.
+your-clock = Il Suo tempo: { $clock }
 speed-ultra-bullet = UltraBullet
 speed-bullet = Bullet
 speed-blitz = Blitz
@@ -357,7 +360,7 @@ mode-training = Allenamento
 mode-remote = Remoto
 mode-brain = Brain
 mode-unavailable = { $mode }: non ancora disponibile
-mode-needs-gaia = { $mode }: richiede la rete di Gaia
+mode-needs-gaia = { $mode }: richiede Gaia sulla scheda
 
 ## Settings › Sound and voice
 
@@ -402,10 +405,10 @@ accept-on = Accetti su { $computer }
 tap-to-cancel = Tocchi per annullare
 not-paired = Non associato: { $why }
 pairing-cancelled = annullato
-pairing-not-in-time = non accettato in tempo
-pairing-refused = rifiutato sul computer
+pairing-not-in-time = tempo scaduto
+pairing-refused = rifiutato sul PC
 pairing-not-found = non trovato in rete
-pairing-not-a-bridge = non risponde come femtochess-bridge
+pairing-not-a-bridge = risposta sconosciuta
 
 ## Settings › Wi-Fi
 
@@ -546,7 +549,7 @@ part-absent-ble = Nessun Bluetooth sul dispositivo
 part-absent-wifi = Nessun Wi-Fi sul dispositivo
 part-absent-audio-out = Nessun audio sul dispositivo
 part-absent-microphone = Nessun microfono sul dispositivo
-part-failed-eboard = Porta della scacchiera non avviata
+part-failed-eboard = Porta scacchiera non avviata
 part-failed-card = Impossibile leggere la scheda SD
 part-failed-ble = Il Bluetooth non si è avviato
 part-failed-wifi = Il modulo radio non si è avviato

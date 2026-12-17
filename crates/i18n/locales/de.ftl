@@ -53,7 +53,7 @@ from-the-card = Von der Karte
 settings-detail = WLAN, Stimme…
 # What is not built yet (the puzzles).
 not-yet = Noch nicht
-# Analyse, without Gaia's network on the card; a tile's line has room for little more.
+# Analyse, without Gaia's file (its neural network) on the card; a tile's line has little room.
 no-gaia = Gaia fehlt
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
@@ -203,7 +203,7 @@ board-lost-online = Brett getrennt: Ihre Uhr läuft
 # How a game ended, then its outcome: "Matt · Sie gewinnen".
 game-end-checkmate = Matt
 game-end-stalemate = Patt
-game-end-insufficient-material = Ungenügendes Material
+game-end-insufficient-material = Zu wenig Material
 game-end-timeout = Zeit abgelaufen
 game-end-resignation = Aufgabe
 game-end-abandoned = Partie verlassen
@@ -345,7 +345,7 @@ confirm-resign-hint = Zum Aufgeben erneut tippen
 abort = Abbrechen
 # Shares a row with "Remis anbieten" and "Aufgeben": "Sieg beanspruchen" would not fit.
 claim-victory = Sieg fordern
-claim-hint = Ihr Gegner ist weg: Sie können den Sieg fordern
+claim-hint = Gegner ist weg: Sieg fordern möglich
 reconnecting = Verbindung verloren, neuer Versuch…
 challenge = Herausforderung
 random-colours = Zufällige Farben
@@ -406,8 +406,8 @@ mode-remote = Remote
 mode-brain = Brain
 # A mode that does not exist yet.
 mode-unavailable = { $mode }: noch nicht verfügbar
-# A mode that needs Gaia, without its network on the card.
-mode-needs-gaia = { $mode }: braucht Gaias Netz
+# A mode that needs Gaia, without Gaia's file (its neural network) on the card.
+mode-needs-gaia = { $mode }: braucht Gaia auf der Karte
 
 ## Settings › Sound and voice
 
@@ -454,10 +454,10 @@ accept-on = Auf { $computer } annehmen
 tap-to-cancel = Zum Abbrechen tippen
 not-paired = Nicht gekoppelt: { $why }
 pairing-cancelled = abgebrochen
-pairing-not-in-time = nicht rechtzeitig angenommen
-pairing-refused = am Computer abgelehnt
-pairing-not-found = nicht im Netzwerk gefunden
-pairing-not-a-bridge = antwortet nicht wie femtochess-bridge
+pairing-not-in-time = nicht rechtzeitig
+pairing-refused = am PC abgelehnt
+pairing-not-found = nicht im Netz
+pairing-not-a-bridge = falsche Antwort
 
 ## Settings › Wi-Fi
 
@@ -590,7 +590,7 @@ restarting = Wird neu gestartet
 
 ## Why what needs a part of the device is greyed: it has none, or the part did not start
 
-part-absent-eboard = Kein E-Board-Port auf diesem Gerät
+part-absent-eboard = Kein E-Board-Port am Gerät
 part-absent-card = Keine SD-Karte
 part-absent-ble = Kein Bluetooth auf diesem Gerät
 part-absent-wifi = Kein WLAN auf diesem Gerät

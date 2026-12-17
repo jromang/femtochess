@@ -621,7 +621,7 @@ texts! {
     recommended = "recommended";
 }
 
-/// The picker's title line: "103 on card", the programs it offers.
+/// The picker's title line: "103 on the card", the programs it offers.
 pub fn on_card(lang: Language, programs: usize) -> String {
     lang.format("on-card", &[("count", Arg::Count(programs as u64))])
 }

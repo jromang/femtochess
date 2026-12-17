@@ -96,8 +96,8 @@ pub struct Config {
 /// What the host forces over the preferences (the simulator's command line).
 #[derive(Clone, Debug, Default)]
 pub struct Overrides {
-    /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`), a weights file, `gaia`, or
-    /// a vintage program.
+    /// `provisional`, a Maia-3 model name (`maia3-5m`, `maia3-23m`; in int8 `maia3-5m-int8`,
+    /// its file or its f32 one quantized at load), a weights file, `gaia`, or a vintage program.
     pub engine: Option<String>,
     /// Maia's Elo at start-up.
     pub elo: Option<u32>,

@@ -315,8 +315,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stand_ins::PretendLichess::new(),
             stand_ins::PretendNetwork::start()?,
             stand_ins::MemorySecrets::default(),
+            stand_ins::PretendPhone::default(),
         )),
         _ => None,
+    };
+    let phone = match &stand_ins {
+        Some((_, _, _, app)) => Some(Box::new(app.clone()) as Box<dyn BleUart>),
+        None => phone,
     };
     let mut real = None;
     let eboard_window = match &mode {
@@ -338,14 +343,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // The script is the board's reader.
         Mode::ScreensDemo(dir) => {
             std::fs::create_dir_all(dir)?;
-            if let Some((lichess, network, secrets)) = &stand_ins {
+            if let Some((lichess, network, secrets, app)) = &stand_ins {
                 screens_demo = Some(screens_demo::ScreensDemo::new(
                     dir.clone(),
                     board_tx.clone(),
                     requests,
-                    lichess.clone(),
-                    network.clone(),
-                    secrets.clone(),
+                    screens_demo::StandIns {
+                        lichess: lichess.clone(),
+                        network: network.clone(),
+                        secrets: secrets.clone(),
+                        phone: app.clone(),
+                    },
                 ));
             }
             None
@@ -457,7 +465,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         store: Box::new(store::FolderStore::new()),
         clock: Box::new(clock::PcClock::new(!clock_unset)),
         secrets: match &stand_ins {
-            Some((_, _, memory)) => {
+            Some((_, _, memory, _)) => {
                 let memory = memory.clone();
                 Box::new(move || Box::new(memory.clone()) as Box<dyn Secrets>)
             }
@@ -472,7 +480,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         phone,
         // The computers of the network, for their engines: never in the scripted runs.
         network: Some(match &stand_ins {
-            Some((lichess, network, _)) => Network {
+            Some((lichess, network, _, _)) => Network {
                 wifi: Box::new(wifi::SimWifi),
                 wifi_port: WIFI_PORT,
                 http: Arc::new(lichess.clone()),

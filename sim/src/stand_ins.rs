@@ -1,8 +1,9 @@
-//! What `--screens-demo` puts in place of the network's far ends and of the secrets: a pretend
-//! Lichess behind the platform's HTTPS client, a pretend computer of the network with its
-//! bridge on this PC, secrets in memory. The application talks to them through the platform's
-//! traits as to the real ones; the script decides how they answer, so that each failure the
-//! screens can tell shows, the same way every time, without the network.
+//! What `--screens-demo` puts in place of the network's far ends, of a phone and of the secrets:
+//! a pretend Lichess behind the platform's HTTPS client, a pretend computer of the network with
+//! its bridge on this PC, a pretend phone app on the Pegasus emulation, secrets in memory. The
+//! application talks to them through the platform's traits as to the real ones; the script
+//! decides how they answer, so that each failure the screens can tell shows, the same way every
+//! time, without the network.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -14,7 +15,8 @@ use std::time::Duration;
 
 use femtochess_lichess::TOKEN_KEY;
 use femtochess_platform::{
-    Connection, Found, Http, HttpRequest, HttpResponse, LocalNetwork, Method, Secrets,
+    BleEvent, BleUart, Connection, Found, Http, HttpRequest, HttpResponse, LocalNetwork, Method,
+    Secrets,
 };
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -58,8 +60,9 @@ pub enum AiAnswer {
 struct LichessState {
     token: TokenAnswer,
     ai: AiAnswer,
-    /// The open streams: the account's events, the game's.
+    /// The open streams: the account's events, a seek's, the game's.
     events: Option<Sender<String>>,
+    seek: Option<Sender<String>>,
     game: Option<Sender<String>>,
     /// The game's stream cannot be opened again (the connection is lost).
     game_down: bool,
@@ -131,6 +134,7 @@ impl PretendLichess {
                 token: TokenAnswer::Granted,
                 ai: AiAnswer::Unreachable,
                 events: None,
+                seek: None,
                 game: None,
                 game_down: false,
                 moves: Vec::new(),
@@ -227,6 +231,12 @@ impl PretendLichess {
             (Method::Get, ["api", "stream", "event"]) => {
                 let (tx, rx) = mpsc::channel();
                 state.events = Some(tx);
+                stream(rx)
+            }
+            // A seek no one answers: keep-alives until it is cancelled.
+            (Method::Post, ["api", "board", "seek"]) => {
+                let (tx, rx) = mpsc::channel();
+                state.seek = Some(tx);
                 stream(rx)
             }
             (Method::Post, ["api", "challenge", "ai"]) => match state.ai {
@@ -409,6 +419,43 @@ impl LocalNetwork for PretendNetwork {
             ],
         }]
     }
+}
+
+/// A phone app on the Pegasus emulation: it connects, unlocks the board and lights squares as
+/// the script says.
+#[derive(Clone, Debug, Default)]
+pub struct PretendPhone {
+    events: Arc<Mutex<VecDeque<BleEvent>>>,
+}
+
+/// The developer key the apps send first.
+const DEVELOPER_KEY: [u8; 9] = [99, 7, 190, 245, 174, 221, 169, 95, 0];
+
+impl PretendPhone {
+    /// The app connects and unlocks the board.
+    pub fn connect(&self) {
+        let mut events = locked(&self.events);
+        events.push_back(BleEvent::Connected);
+        events.push_back(BleEvent::Received(DEVELOPER_KEY.to_vec()));
+    }
+
+    /// The app lights two squares, in the board's numbering (0 = a8 … 63 = h1).
+    pub fn light(&self, from: u8, to: u8) {
+        let command = vec![96, 7, 5, 7, 0, 1, from, to, 0];
+        locked(&self.events).push_back(BleEvent::Received(command));
+    }
+
+    pub fn disconnect(&self) {
+        locked(&self.events).push_back(BleEvent::Disconnected);
+    }
+}
+
+impl BleUart for PretendPhone {
+    fn poll(&mut self) -> Option<BleEvent> {
+        locked(&self.events).pop_front()
+    }
+
+    fn notify(&mut self, _: &[u8]) {}
 }
 
 /// Secrets in memory, shared by the services; the Lichess token can be refused, as a full

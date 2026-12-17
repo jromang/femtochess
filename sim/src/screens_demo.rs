@@ -1,16 +1,18 @@
 //! `--screens-demo DIR`: the screens no other scripted run shows, with stand-ins for what they
-//! need ([`crate::stand_ins`]). The script is the board's reader: it reports the link (waiting,
-//! connected, then lost for each reason) and the pieces. Then:
+//! need ([`crate::stand_ins`]): Lichess, a computer of the network, a phone app, the secrets.
+//! The script is the board's reader: it reports the link (waiting, connected, then lost for
+//! each reason) and the pieces. Then:
 //! - the game's buttons in each of their states: playing, Gaia watching (Kibitz, Observe, its
 //!   analysis on request, the analysis mode), the game over, a game ready;
 //! - a game against the vintage program with the longest name on the card;
 //! - the voice's page, and the computers of the network: a pairing waiting for its owner, then
 //!   refused, too late, with a computer that is not a bridge, with one that is off;
 //! - Lichess: its sign-in page that cannot open, the sign-in refused by the player, by Lichess,
-//!   its token refused or not kept, then signed in; the lobby's failures, a challenge, and an
-//!   online game: its buttons, a draw offered, the resignation confirmed, the opponent gone, the
-//!   connection lost, the board lost, the end;
-//! - New game with the player's rating, and the clock at rest on 12 hours.
+//!   its token refused or not kept, then signed in; the lobby's failures, a seek, a challenge,
+//!   and an online game: its buttons, a draw offered, the resignation confirmed, the opponent
+//!   gone, the connection lost, the board lost, the end;
+//! - New game with the player's rating, the clock at rest on 12 hours and Home's top bar;
+//! - a phone app on the board, which lights a move.
 //!
 //! Saves each screen as a PPM image and quits. A step the card cannot show (no Gaia: no hint,
 //! no watching) is skipped, with a note on the standard error; a step that never sees what it
@@ -35,7 +37,8 @@ use slint::{ComponentHandle, Model};
 
 use crate::demo::snapshot;
 use crate::stand_ins::{
-    AiAnswer, BridgeAnswer, MemorySecrets, PretendLichess, PretendNetwork, TokenAnswer,
+    AiAnswer, BridgeAnswer, MemorySecrets, PretendLichess, PretendNetwork, PretendPhone,
+    TokenAnswer,
 };
 
 /// The delay before the clock at rest, in this run: longer than any step out of a game.
@@ -47,9 +50,11 @@ const STALL: Duration = Duration::from_secs(60);
 const SET_UP: i32 = 0;
 const GAME: i32 = 1;
 const NEW_GAME: i32 = 4;
+const PHONE: i32 = 6;
 const LICHESS: i32 = 7;
 const LOBBY: i32 = 8;
 const AI: i32 = 9;
+const SEEKING: i32 = 10;
 const CHALLENGE: i32 = 11;
 const SETTINGS: i32 = 12;
 const ANALYSIS: i32 = 17;
@@ -84,6 +89,15 @@ enum OnLichess {
     Accepts,
 }
 
+/// What the run puts in place of the network's far ends, of a phone and of the secrets.
+#[derive(Debug)]
+pub struct StandIns {
+    pub lichess: PretendLichess,
+    pub network: PretendNetwork,
+    pub secrets: MemorySecrets,
+    pub phone: PretendPhone,
+}
+
 #[derive(Debug)]
 pub struct ScreensDemo {
     dir: PathBuf,
@@ -93,6 +107,7 @@ pub struct ScreensDemo {
     lichess: PretendLichess,
     network: PretendNetwork,
     secrets: MemorySecrets,
+    phone: PretendPhone,
     /// Lichess's sign-in port, held for a moment.
     port: Option<TcpListener>,
     /// Gaia's network is on the card (Home's Analyse says so).
@@ -106,10 +121,14 @@ impl ScreensDemo {
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
-        lichess: PretendLichess,
-        network: PretendNetwork,
-        secrets: MemorySecrets,
+        stand_ins: StandIns,
     ) -> ScreensDemo {
+        let StandIns {
+            lichess,
+            network,
+            secrets,
+            phone,
+        } = stand_ins;
         ScreensDemo {
             dir,
             board,
@@ -117,6 +136,7 @@ impl ScreensDemo {
             lichess,
             network,
             secrets,
+            phone,
             port: None,
             gaia: false,
             step: 0,
@@ -526,13 +546,29 @@ impl ScreensDemo {
                 });
                 true
             }
-            // A player's challenge, accepted: the game starts.
+            // A seek, cancelled.
             47 if screen == LOBBY && waited > Duration::from_millis(1000) => {
                 self.save(device, "47-lobby-refused");
+                invoke(device, |d| d.invoke_seek(0));
+                self.step = 470;
+                self.since = now;
+                return true;
+            }
+            470 if screen == SEEKING && settled => {
+                self.save(device, "47b-lobby-seeking");
+                invoke(device, |d| d.invoke_cancel_seek());
+                self.step = 471;
+                self.since = now;
+                return true;
+            }
+            // A player's challenge, accepted: the game starts.
+            471 if screen == LOBBY && waited > Duration::from_millis(1000) => {
                 if !self.lichess.challenge() {
                     eprintln!("screens demo: the account's event stream is not open");
                 }
-                true
+                self.step = 48;
+                self.since = now;
+                return true;
             }
             48 if screen == CHALLENGE && settled => {
                 self.save(device, "48-challenge");
@@ -640,8 +676,30 @@ impl ScreensDemo {
                 }
                 true
             }
+            // A touch wakes it to Home, its top bar on 12 hours too.
             65 if screen == REST && settled => {
                 self.save(device, "70-rest-12-hour");
+                invoke(device, |d| d.invoke_wake());
+                true
+            }
+            // A phone app on the board: it asks for a move, lit on its squares (g1, f3); gone.
+            66 if screen == HOME && settled => {
+                self.save(device, "71-home-12-hour");
+                self.phone.connect();
+                true
+            }
+            67 if screen == PHONE && settled => {
+                self.save(device, "72-phone-app");
+                self.phone.light(62, 45);
+                true
+            }
+            68 if settled => {
+                self.save(device, "73-phone-app-lights");
+                self.phone.disconnect();
+                true
+            }
+            69 if screen != PHONE && settled => {
+                self.save(device, "74-phone-app-gone");
                 return false;
             }
             _ => false,

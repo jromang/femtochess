@@ -152,6 +152,9 @@ link-waiting-on-device-or-bluetooth = In attesa della scacchiera sulla porta USB
 link-waiting-on = In attesa della scacchiera su { $port }…
 link-connected = Scacchiera: { $name }
 link-lost = Scacchiera scollegata: { $why }
+link-unplugged = Scacchiera scollegata
+link-unanswered = La scacchiera non risponde ancora
+link-not-supported = Questa scacchiera non è ancora supportata
 
 ## The game
 
@@ -277,6 +280,9 @@ or-open = Da un computer: { $address }
 lichess-denied = Accesso rifiutato su Lichess.
 lichess-no-network = La scacchiera non è in rete.
 lichess-unreachable = Lichess non è raggiungibile.
+lichess-expired = L'accesso non è più valido.
+lichess-no-page = Impossibile aprire la pagina di accesso: { $detail }
+lichess-not-kept = Impossibile conservare l'accesso: { $detail }
 lichess-refused = Lichess: { $detail }
 lichess-ai = IA di Lichess
 # Also the opponent's name in the game's top bar, beside the clock: "liv." keeps it short.
@@ -398,6 +404,11 @@ pairing-code = Codice { $code }
 accept-on = Accetti su { $computer }
 tap-to-cancel = Tocchi per annullare
 not-paired = Non associato: { $why }
+pairing-cancelled = annullato
+pairing-not-in-time = non accettato in tempo
+pairing-refused = rifiutato sul computer
+pairing-not-found = non trovato in rete
+pairing-not-a-bridge = non risponde come femtochess-bridge
 
 ## Settings › Wi-Fi
 

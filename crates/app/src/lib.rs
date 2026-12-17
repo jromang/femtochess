@@ -43,7 +43,7 @@ use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
-use femtochess_core::reader::{BoardEvent, BoardRequest};
+use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
@@ -361,9 +361,7 @@ impl App {
             Some(events) => events,
             None => {
                 let (lost, events) = mpsc::channel();
-                let _ = lost.send(BoardEvent::Disconnected(
-                    "no link to an e-board on this device".into(),
-                ));
+                let _ = lost.send(BoardEvent::Disconnected(Lost::NoLink));
                 events
             }
         };

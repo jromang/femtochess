@@ -114,16 +114,11 @@ impl Gaia {
         // Its protocol lines (`info`, `bestmove`) are not wanted: the move comes back from the
         // search itself. Without a sink they are dropped.
         gaiachess::out::set_sink(None);
-        // Its table at 1 MB while the pool builds its thread's data, then at its size: the pool
-        // allocates a table, then its thread's data after it, then the table again, freeing it
-        // first, so that built at 8 MB it needs room for two tables, one after the other. On the
-        // board, beside Maia, that is more PSRAM in one block than is left (under esp-emu: 23 MB
-        // free in one block, two 8 MB tables, the network and 4.7 MB of thread's data): the second
-        // table's allocation failed, the first's hole just too small. The same table, cleared,
-        // and the same search.
-        let mut pool = ThreadPool::new(1, 1);
-        pool.resize_hash(HASH_MB);
-        Ok(Gaia { pool })
+        // Under `embedded`, the pool allocates its table once, after its thread's data
+        // (gaiachess #501): one PSRAM block of the table's size, beside Maia on the board.
+        Ok(Gaia {
+            pool: ThreadPool::new(1, HASH_MB),
+        })
     }
 }
 

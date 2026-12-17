@@ -205,11 +205,12 @@ huge pages, as the board's plain heap allocations are):
   (768 KB, below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
   into its weights. The network then stays: gaiachess keeps it for the process (a search on another
   thread could still be reading it), so Gaia's later constructions read nothing from the card.
-  `femtochess_gaia::Gaia::new` builds gaiachess's pool with a table of 1 MB, then sizes it: the
-  pool allocates its table, its thread's data after it, then the table again, the old one freed
-  first, so that built at 8 MB at once it needs one PSRAM block for two tables, which beside Maia
-  there is not (under esp-emu the second table's allocation failed, 15.8 MB free but its largest
-  block, the first table's hole, 8 MiB to the byte, too small for an aligned block of 8 MiB).
+  Under `embedded`, gaiachess's pool allocates its table once, after its thread's data
+  (gaiachess #501, from `cd09e886`): one PSRAM block of 8 MiB. Before, it allocated the table,
+  then its thread's data, then the table again (the old one freed first), so that it needed a
+  second block of 8 MiB, which beside Maia there was not (under esp-emu: 15.8 MB free, but its
+  largest block, the first table's hole, 8 MiB to the byte, too small for an aligned block of
+  8 MiB); `Gaia::new` built the pool at 1 MB and then sized it, until #501.
 
 **Under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
 firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and

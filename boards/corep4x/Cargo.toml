@@ -33,6 +33,8 @@ femtochess-app = { path = "../../crates/app", default-features = false }
 # The test sound (the `test-sound` feature), played through the application's mixer.
 femtochess-audio = { path = "../../crates/audio", optional = true }
 femtochess-core = { path = "../../crates/core" }
+# Gaia's stack, which its thread gets (src/tasks.rs).
+femtochess-gaia = { path = "../../crates/gaia" }
 # The Pegasus emulation's and the Chessnut boards' Bluetooth names and UUIDs (src/ble.rs).
 femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-nn = { path = "../../crates/nn" }

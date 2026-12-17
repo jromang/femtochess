@@ -1501,6 +1501,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-gaia",
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui",

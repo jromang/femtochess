@@ -140,8 +140,10 @@ minute.
 | Thread | Core | Priority | Stack |
 |---|---|---|---|
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
-| `app`: the screen, the session, the card, the engines built | 0 | 5 | 96 KB, internal RAM |
-| `engine`: each engine's searches (and the analysing Gaia's) | 1 | 1 | 64 KB, internal RAM |
+| `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 96 KB, internal RAM |
+| `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), a vintage machine, the provisional engine | 1 | 1 | 64 KB, internal RAM |
+| `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
+| `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
 | `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `sound`: the samples taken from the application's mixer and written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
@@ -156,11 +158,96 @@ minute.
 (`ThreadSpawnConfiguration`) and logs their stacks' high-water marks, then every task's
 (`uxTaskGetSystemState`, `CONFIG_FREERTOS_USE_TRACE_FACILITY`); the USB tasks are created by
 `components/femtochess_usb/shim.c` and Espressif's drivers. The sizes are guesses until the board
-reports its high-water marks. Gaia's own search threads are started by `gaiachess` when Gaia is
-built, on the `app` thread, with ESP-IDF's defaults (no core of their own). An engine at work
-starves the second core's idle task: the task watchdog will complain while Gaia thinks or a
-vintage machine runs in real time, unless its check of that core is turned off
-(`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1`).
+reports its high-water marks, but Gaia's and Maia's, measured on the PC with the firmware's
+optimisation (below). `gaia` sets the settings the threads it starts inherit (ESP-IDF's
+`ThreadSpawnConfiguration`, `inherit`): Gaia's helpers are then named `gaia-helper` among the
+tasks, on the second core at priority 1, their stacks in PSRAM (without it, gaiachess's reporter
+would take 64 KB of internal RAM, and ESP-IDF's defaults: no core, priority 5).
+
+**The task watchdog does not watch the second core's idle task**
+(`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`): that core is the engines', and one at work at
+priority 1 (Gaia's search, an analysis without end, a vintage machine emulated, Maia's inference)
+keeps its idle task waiting, as it should. Watched, the idle task would only say that an engine
+works, every 5 s, with both cores' backtraces on the console that carries Improv's packets; having
+the engines yield a tick (10 ms at `CONFIG_FREERTOS_HZ` 100) now and then would need a hook in
+every engine's loop, gaiachess's search among them, and would cost them that time. An engine still
+stops within 50 ms: it watches its stop flag (Gaia's helper, at the same priority, runs within a
+tick; the search checks Gaia's flag every 512 nodes). The first core's idle task is still watched:
+the application, the screen and the drivers. The idle task also frees the memory of the tasks
+that ended by themselves: the engines' threads are joined instead (`EngineWorker::close`), which
+frees theirs at once.
+
+### The engines: memory, stacks and load times
+
+Measured on the PC (the heap's allocations counted, and the pages resident without transparent
+huge pages, as the board's plain heap allocations are):
+
+- **Maia-3 5M**: 20.6 MiB (its weights in panels, its work space); 21.4 MiB at the peak of its
+  reading (the weights and one tensor's bytes: never the whole file).
+- **Gaia**, its table at 8 MB (decided on 2026-12-16): 12.5 MiB for its search (the table 8 MiB,
+  its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
+  (768 KB, below), about 16.4 MiB. Its first construction peaks at 6.2 MiB while the network is
+  read (the file's 3.25 MB, then the network unpacked from it), before the search's 12.5 MiB. The
+  network then stays: gaiachess keeps it for the process (a search on another thread could still
+  be reading it), so Gaia's later constructions read nothing from the card, and Maia, back, has
+  the network's 3.1 MiB beside it (23.7 MiB in all).
+
+Together they would take some 37 MiB of the 32 (the screen's frame buffers, the network's and
+the voice's buffers besides): **one big engine at a time** (`crates/app`, `App`). An engine goes,
+its thread joined and its memory given back, before the next is built: a new opponent replaces
+the old one; the analysing Gaia (a hint, the analysis modes, Home's Analyse) takes Maia's place
+during a game against Maia, and Maia comes back, Gaia gone first, once Gaia is done with (the hint
+given, the engine no longer watching) or when it must play. A Gaia opponent is its own analyst;
+the vintage machines, the provisional engine and a computer of the network alone are small and
+stay beside the analysing Gaia.
+
+**Stacks** (the threads above), measured on the PC with the firmware's optimisation by a probe
+that fills a thread's stack and finds the deepest word written; the RV32 stack frames of the
+firmware's code are those of the PC's within a few per cent (`riscv32-esp-elf-objdump`: Gaia's
+search 4,928 bytes a ply on the board, 5,064 on the PC; its per-thread data 211 KB against
+207 KB):
+
+| Work | Thread | Measured | Its stack |
+|---|---|---|---|
+| Gaia's construction (its per-thread data built on the stack) | `gaia` | 466 KB | 768 KB |
+| A Gaia search: about 220 KB, then 4.9 KB a ply; depths 18 to 22 | `gaia` | 230 to 320 KB | |
+| A Gaia analysis, 3 lines, to depth 18 | `gaia` | 170 to 220 KB | |
+| The deepest search Gaia allows (128 plies), computed | `gaia` | about 735 KB | |
+| The endgame tables' probe (a 5-piece ending's best move and lines) | `gaia` | 130 KB | |
+| Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
+| Maia's weights read; one move | `engine` | 4.3 KB; 5.1 KB | 64 KB |
+
+**Load times.** On the PC, from the page cache (without the disk): Maia's 20.9 MB read and packed
+in 4 to 8 ms; Gaia built in 4 to 6 ms with its network read, 1 to 2.5 ms without. On the board
+the card is read in SPI mode at 20 MHz, 2.5 MB/s on the wire at most, by ESP-IDF's SDSPI driver,
+which reads a 512-byte block at a time (its command, its data token polled, its CRC). Until the
+board tells, **these are estimates**, at 1 to 2 MB/s from the card:
+
+| | Estimated on the board |
+|---|---|
+| Maia (its 20.9 MB read; 20 MB of panels written in PSRAM, some 0.2 s) | 11 to 21 s |
+| Gaia, the first time (its network's 3.25 MB read and checked; 12.5 MiB zeroed in PSRAM) | 2 to 4 s |
+| Gaia, the next times (no card: 12.5 MiB zeroed in PSRAM) | 0.1 to 0.2 s |
+
+The log has the real ones: `the application started in …, its engine built in …` (the first
+engine), `engine: …, in …` (a new opponent, the old one's end included), `engine: … built in …`
+(Maia back), `analysis: Gaia built in …`.
+
+**What swaps the big engines during a game against Maia**, and what it costs on the board, with
+the times above:
+
+| What | Swaps | Cost |
+|---|---|---|
+| A hint | Maia out, Gaia in (0.1 to 0.2 s after the first time), the hint's 1.5 s search; Maia read again once the hint is given | 11 to 21 s of Maia's reading for each hint, in the player's time; a move played sooner makes Maia's reply wait for the rest, on Maia's clock |
+| The analysis modes (Analysis, Kibitz, Observe, Ponder) and Home's Analyse | once on entering, once on leaving | none for each move |
+| Brain mode (only a Gaia opponent thinks on the player's time), online games, the phone apps | none | none |
+| The tutor (#90, to come: Maia's probabilities and Gaia's verdict at each move) | would be at each move | 11 to 21 s a move: not this way |
+
+Nothing is greyed for it. To make the hint cheaper, or the tutor possible, once the board has told
+the real times: Maia's weights kept in half precision (some 10 MiB: Maia and Gaia then fit
+together, nothing to swap; the 4×6 kernel would convert each weight 16 times a move, some 80
+million conversions, to be measured, #155); or the card's clock at SPI mode's 25 MHz (a quarter
+faster).
 
 ### The NVS
 
@@ -175,7 +262,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.38 MB, 80.4 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.40 MB, 80.47 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -201,7 +288,8 @@ Bluetooth LE (139 KB more: 117 KB of code, NimBLE's host about 84 KB of it, the 
 some 19 KB, our interface about 6 KB, tinycrypt's elliptic curve for LE Secure Connections 4 KB,
 ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings),
 13.51 MB before Gaia's P4-B network (126 KB less: Gaia's code 43 KB smaller at `opt-level = 2`,
-the tables of T7's network gone, 74 KB).
+the tables of T7's network gone, 74 KB), 13.38 MB (13,380,272 bytes) before the engines were built
+on their own threads, one big engine at a time (#157: 15 KB more, 13,395,856 bytes).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1099,6 +1187,32 @@ each pin set and read back).
     - With a phone on the Pegasus emulation at the same time: both connections in the log; if the
       second fails (`the connection did not come up`, status 0x…), the module's controller limits
       its roles: one at a time is then the rule.
+
+Then the engines (#157), with the memory and the stacks of the `running:` reports (every minute:
+the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tasks' list, with
+`gaia-helper`):
+- **At the start**, Maia (the human-like opponent, by default): `the application started in …, its
+  engine built in …` is Maia's reading from the card (11 to 21 s estimated, above): the card's
+  speed, for #48.
+- **Strong**: New game, Strong, Start: `engine: Gaia, in …` (Maia gone first; Gaia's first
+  construction, 2 to 4 s estimated). Play a few moves: `stack of gaia` (of 786,432 bytes: some
+  300,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
+  32 KB, and gaiachess's reporter, of 64 KB), no `engine`; the PSRAM free some 4 MiB more than with
+  Maia. `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth cadence times Gaia's
+  moves, its stack in PSRAM, against the PC's (#83).
+- **Analyse** (Home's Analyse, or the analysis mode) for two minutes or more: the depth goes on;
+  no `task_wdt` line (the second core's idle task is not watched), the screen and the touches stay
+  smooth (the first core); `stack of gaia` during an analysis. Back on Home, the analysis stops at
+  once.
+- **A hint during a game against Maia** (New game, Human-like): Hint logs `engine: Maia … put
+  away for the analysing Gaia`, `analysis: Gaia built in …` (0.1 to 0.2 s expected once its network
+  is read), the hint after its 1.5 s; then `engine: Maia … comes back` and `engine: Maia … built in
+  …`: Maia read again, the hint's real cost (report it in #48). The PSRAM's lowest free since the
+  boot is then Maia's reading beside Gaia's network, which stays (some 24.5 MiB for the engines):
+  Maia and Gaia together would not fit, an allocation would fail. A move played at once after the
+  hint: Maia's reply waits for its reading.
+- **A vintage machine live** (the Stratos, a 68000 machine): `stack of engine`, no `task_wdt`
+  line while it thinks.
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 

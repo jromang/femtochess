@@ -253,16 +253,24 @@ to the reference bit for bit under Espressif's emulator; the `pie-check` feature
 them on the board (the bring-up checklist, at its end), before int8 Maia becomes the board's. Or
 the card's clock at SPI mode's 25 MHz (a quarter faster).
 
-**Maia's small allocations.** Reading Maia makes many allocations of 1 KB or less (the file's
-header, each layer's biases, norms and, in int8, scales), which ESP-IDF puts in internal RAM
-(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`): on the PC, up to 201 KB at once for the f32 file (42
-KB kept with the network), 308 KB for the int8 file (93 KB kept). Under esp-emu, reading the int8
-file that way took the internal RAM's last blocks, and the SD card's SPI driver, which needs
-internal RAM for its DMA, faulted: ESP-IDF v6.1's `spi_master` copies from a null pointer
-(`uninstall_priv_desc`) when `spicommon_dma_setup_priv_buffer` cannot allocate. The `pie-check`
-feature reads Maia with every allocation in the PSRAM first (`src/pie_check.rs`, `in_psram`); the
-application reads it as before. To watch at the first boot with Maia on the card: a `Load access
-fault` in `uninstall_priv_desc`, or `Failed to allocate priv RX buffer`, while the engine is built.
+**Rust's heap in PSRAM first** (`src/heap.rs`, the firmware's global allocator). ESP-IDF's
+`malloc` puts every allocation of 1 KB or less in internal RAM first
+(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`), and Rust makes many of them: the screen's tree of
+Slint items (444 KB of heap besides its frame, 294 KB of it in blocks of 1 KB or less), the
+application's state, Maia's biases, norms and scales while it is read (on the PC, up to 201 KB at
+once for the f32 file, 42 KB kept with the network; 308 KB for the int8 file, 93 KB kept). Under
+esp-emu (#190) they took the internal RAM: 60 KB were left after the screen's start, the largest
+block 30 KB, and the engine's thread found no room for its 64 KB stack (`pthread: Failed to create
+task!`, then `the application stopped: Not enough space`); reading Maia's int8 file took its last
+blocks, and the SD card's SPI driver, which needs internal RAM for its DMA, faulted (ESP-IDF v6.1's
+`spi_master` copies from a null pointer, `uninstall_priv_desc`, when
+`spicommon_dma_setup_priv_buffer` cannot allocate). The board, with the same heap, would have done
+the same. So Rust's allocations go to the PSRAM first, whatever their size, and to internal RAM only
+when the PSRAM has none; C keeps ESP-IDF's rule. Nothing of Rust's needs internal RAM: no Rust data
+is touched by an interrupt that runs with the caches off, the buffers Rust hands to the drivers are
+copied into their DMA buffers or bounced by them, and the threads' stacks are not the allocator's
+(`src/tasks.rs` puts them). Under esp-emu, the internal RAM free after the screen's start went from
+60 to 305 KB, and after Maia's f32 file was read it is 252 KB (233 KB at its lowest).
 
 ### Maia's int8 kernels (#155)
 
@@ -559,7 +567,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   in the window's coordinates (the scale is 1), so that a tap, a long press and a drag reach the
   sliders and the lists. Each I2C transaction gives up after 100 ms.
 - **Memory**: the two frame buffers take 900 KB of PSRAM (2 × 480 × 480 × 2 bytes, the design's
-  budget); there is no frame of ours besides (without the LCD, one of 450 KB).
+  budget); there is no frame of ours besides (without the LCD, one of 450 KB). Slint's tree of the
+  screens takes 444 KB more, in PSRAM as all of Rust's heap ("Rust's heap in PSRAM first", above).
 
 ### The USB host and the e-boards
 
@@ -1307,19 +1316,17 @@ quantize` (`crates/maia3/README.md`). The check holds the boot up some 2 s befor
   (all equal: a game against `maia3-5m-int8`, chosen in the preferences, then runs them), or `…
   not installed …`.
 - A `Load access fault` in `uninstall_priv_desc` while Maia is read: the internal RAM ran out
-  (Maia's small allocations, above), though the check reads Maia with them in the PSRAM.
+  (above, "Rust's heap in PSRAM first"), with Rust's allocations in the PSRAM.
 
 **Once it passes on the board, the switch** (one PR, after the developer publishes the int8 file in
 the SD pack):
 1. `mod pie` out of the feature, and `femtochess_nn::int8::install(Some(pie::KERNELS))` at the
    start of `run()` in `src/main.rs`, before the application builds its engine.
-2. Maia read by the application with its small allocations in the PSRAM (`pie_check::in_psram`
-   moved where the engines are built), unless the first boots showed the internal RAM enough.
-3. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
+2. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
    (`crates/app/src/engines.rs`, `Engines::maia_file`), to become a `Config` field the board sets.
-4. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
+3. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
    workspace beside Gaia's 16.4 MiB, so the tutor is whole.
-5. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
+4. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 

@@ -31,12 +31,18 @@
 //! silent; without the card (none in the slot, or it failed to mount), the provisional engine plays
 //! with the default preferences and nothing is saved.
 
+// Built for esp-emu, the USB e-board's reader and the Bluetooth boards it looks for are left out
+// (`emu.rs`): their code stays, unused.
+#![cfg_attr(feature = "emu", allow(dead_code))]
+
 mod audio;
 mod ble;
 mod board;
 mod chips;
 mod clock;
 mod display;
+#[cfg(feature = "emu")]
+mod emu;
 mod heap;
 mod hosted;
 mod https;
@@ -198,7 +204,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     let (board_tx, board_rx) = mpsc::channel();
     let (requests_tx, requests_rx) = mpsc::channel();
     let bluetooth_boards = Arc::new(OnceLock::new());
-    let eboard = match usb::bring_up(&board) {
+    #[cfg_attr(feature = "emu", allow(unused_variables))]
+    let usb = usb::bring_up(&board);
+    // Built for esp-emu: the e-board on UART1, esp-emu's USB being a device only.
+    #[cfg(feature = "emu")]
+    let eboard = match emu::spawn_reader(board_tx, requests_rx) {
+        Ok(_) => true,
+        Err(e) => {
+            error!("no thread for the e-board's reader: {e}");
+            false
+        }
+    };
+    #[cfg(not(feature = "emu"))]
+    let eboard = match usb {
         Some(host) => match usb::spawn_reader(
             &host,
             board.voltmeter(),
@@ -259,11 +277,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         phone.is_some(),
     );
     info!("capabilities: {capabilities:?}");
+    #[cfg(feature = "emu")]
+    if let Some(network) = &network
+        && let Err(e) = emu::spawn_network_check(network.http.clone(), network.local.clone())
+    {
+        warn!("emu: no thread for the network's check: {e}");
+    }
     let config = Config {
         seed: getrandom::u64()?,
         link_status: LinkStatus::WaitingOnDevice {
             bluetooth: phone.is_some(),
         },
+        #[cfg(feature = "emu")]
+        overrides: emu::overrides(std::path::Path::new(SD)),
         ..Config::default()
     };
     let parts = Parts {

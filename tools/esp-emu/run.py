@@ -4,6 +4,7 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
+                       [--scenario tutor|game] [--no-int8]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -20,12 +21,28 @@ What it runs, each process's output in OUT (default: target/esp-emu/run):
   (`pegasus_central.py`, `ble.log`).
 
 The script plays the user: it joins Wi-Fi from Improv Serial on the USB console (as the installer
-does), taps Play then Start on the screen, plays a game against Maia in int8 on the e-board (the
-engine's moves played on the board as they are announced, a takeback, the result declared with the
-two kings in the centre); once the game is over and Wi-Fi's checks are done, the phone looks for
-the board; at the end the script reads the game saved on the card. With `--pie-check`, the
-firmware is built with the `pie-check` feature too (Maia's int8 kernels checked at the boot,
-#155); with `--test-sound`, with the test sound (an A at the boot), whose pitch is measured.
+does), then plays one of two scenarios on the screen and the e-board, the engine's moves played on
+the board as they are announced:
+- `tutor` (the default; #155, #90): Maia in int8 and Gaia in memory together, the tutor at
+  "Mistakes and players", 10 s a move (`make-card.py --tutor`). Wi-Fi's checks first (with the
+  radio); then the tutor's mock-up's Ruy Lopez, on the board from the start, set up from the
+  screen (Home's "or set up the pieces", "Set up a position", Start; the log counts its moves
+  from 1); once the judge (Gaia beside Maia) sees the position to depth 10, Bb5??, Maia's answer
+  left off the board, the tutor's screen, Take back and the board set back; O-O, its players'
+  share; a hint (Gaia beside Maia, Maia never read again), played; then New game, Strong, Start: a
+  game against Gaia with the tutor's own Maia beside it for the shares, 1. e4, 2. Ke2 and 3. Ke1
+  (out of the opening tree), each once the judge sees the position to depth 10 (or after five
+  minutes); the result declared with the two kings in the centre. The summary picks the frames of
+  the tutor's screens and sums the heap's lowest marks up. Some 8 minutes with the builds. With
+  the radio, run it with `--pie-check`: without the check's hold at the boot, the emulated
+  station's DHCP never answered (`boards/corep4x/README.md`, "What esp-emu lacks for us").
+- `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
+  with the two kings in the centre).
+Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
+script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
+the firmware is built with the `pie-check` feature too (Maia's int8 kernels checked at the boot);
+with `--test-sound`, with the test sound (an A at the boot), whose pitch is measured; with
+`--no-int8`, the card holds Maia's f32 file only, which the firmware quantizes while it reads it.
 
 Needs: esp-emu 1.6.0 (`--esp-emu`, `$ESP_EMU`, or on the PATH; `install-esp-emu.sh` installs it),
 Espressif's esp-emulator repository at v1.6.0 for its co-simulation tools (`--emu-tools`, cloned
@@ -65,6 +82,24 @@ START = (241, 433)
 # The game: the player's moves, then a takeback of the second, then another.
 FIRST, SECOND, AFTER_TAKEBACK = "e2e4", "d2d4", "g1f3"
 DRAW_BY_KINGS = "8/8/8/3kK3/8/8/8/8"
+
+# The tutor's run: the screens' buttons (as PLAY and START, from the PC's drawing of the screens,
+# `cargo run -p femtochess-sim -- --snapshots DIR` and `--tutor-demo DIR`).
+HOME_SET_UP = (241, 171)      # Home: the Play card's lower part, "or set up the pieces"
+SET_UP_POSITION = (241, 341)  # Set up the pieces: "Set up a position"
+SETUP_START = (366, 426)      # Set up a position: Start
+BAR_HINT = (54, 438)          # a game's bar: Hint, its first button
+BAR_NEW_GAME = (291, 438)     # and New game, its third
+STRONG = (266, 122)           # New game: Strong
+TUTOR_TAKE_BACK = (119, 422)  # the tutor's screen: Take back (its "Undo")
+# The tutor's mock-up's Ruy Lopez (`sim/src/tutor_demo.rs`), White to play its fifth move.
+RUY = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5"
+BLUNDER, CASTLE = "a4b5", "e1g1"  # 5. Bb5?? (the bishop given to a6xb5), then 5. O-O
+# Against Gaia: 1. e4, then moves out of the opening tree, legal whatever Gaia answers.
+GAIA_MOVES = ["e2e4", "e1e2", "e2e1"]
+# How long (real seconds) the script waits for the judge's lines at depth 10 before a move, and
+# for a step to happen before it gives up on it.
+JUDGE_WAIT, STEP_WAIT = 300, 900
 
 
 def say(text):
@@ -243,6 +278,168 @@ class Game:
             self.board(f"move {FIRST}")
 
 
+class TutorGame:
+    """The tutor's run (the module's notes): a step at a time, driven by the firmware's log lines
+    (the `game:` lines, and the tutor's: its judge's lines, its verdicts and shares, the hint),
+    the taps and the board's moves scheduled in emulated time."""
+
+    def __init__(self, p4, eboard, ctrl, radio):
+        self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
+        self.step = "boot"
+        self.since = time.monotonic()
+        self.pending = []           # (emulated ms, what, action), in order
+        self.polled = 0.0
+        # When the judge last saw a position to depth 10, and when the board's position the
+        # player moves from came (a position set up from the screen counts its moves from 1).
+        self.judged_at = 0.0
+        self.position_at = 0.0
+        self.waiting = None         # the player's next move against Gaia, until the judge sees
+        self.gaia_moves = list(GAIA_MOVES)
+        self.done = False
+        self.events = []
+
+    def note(self, what):
+        self.events.append(what)
+        say(what)
+
+    def to(self, step):
+        self.step = step
+        self.since = time.monotonic()
+        say(f"step: {step}")
+
+    def board(self, command):
+        self.eboard.send(command + "\n")
+        say(f"e-board: {command}")
+
+    def tap(self, xy, what):
+        answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
+        self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
+
+    def later(self, ms, what, action):
+        """`action` once `ms` more of emulated time have passed."""
+        self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
+
+    def line(self, text):
+        if "emu: the e-board on UART1" in text:
+            # The Ruy Lopez on the board from the start (the pieces at their start would start a
+            # game at once): Home offers to set it up.
+            self.board(f"setup {RUY}")
+        elif "femtochess: the application started" in text:
+            if self.radio:
+                self.join()
+        elif "femtochess: the first screen drawn" in text and self.step == "boot":
+            if self.radio:
+                # Wi-Fi's checks first, then the engines' work.
+                self.to("network")
+            else:
+                self.set_up()
+        elif ("emu: mDNS" in text or "emu: no Wi-Fi address" in text) and self.step == "network":
+            self.set_up()
+        if m := re.search(r"tutor: the judge's lines before (\d+\.+), depth (\d+)", text):
+            if int(m.group(2)) >= 10 and self.judged_at < self.position_at:
+                self.judged_at = time.monotonic()
+                self.note(f"the judge sees the position before {m.group(1)} to depth {m.group(2)}")
+        if "game: a new game" in text and self.step == "ruy":
+            self.position_at = time.monotonic()
+            self.to("ruy-judge")
+        elif m := re.search(r"game: the engine plays (\S+) \((\w+)\)", text):
+            self.engine_plays(m.group(1), m.group(2))
+        elif "on the board, by the engine" in text:
+            self.engine_on_board()
+        elif "stops the game on the tutor's screen" in text and self.step == "blunder":
+            self.note(f"the tutor's screen: {text.split('tutor: ', 1)[-1]}")
+            self.later(1500, "Take back", lambda: self.tap(TUTOR_TAKE_BACK, "Take back"))
+            self.to("take-back")
+        elif re.search(r"game: \d+ move\(s\) taken back", text) and self.step == "take-back":
+            # The board set back by hand, then 5. O-O.
+            self.board("back")
+            self.later(4000, "5. O-O", lambda: self.board(f"move {CASTLE}"))
+            self.to("castled")
+        elif (m := re.search(r"game: the hint, (\S+) \((\w+)\)", text)) and self.step == "hinting":
+            self.note(f"the hint: {m.group(1)}")
+            uci = m.group(2)
+            self.later(3000, "the hint played", lambda: self.board(f"move {uci}"))
+            self.to("after-hint")
+        elif re.search(r"engine: Gaia[ ,]", text) and self.step == "to-gaia":
+            self.note("Gaia the opponent")
+            self.to("gaia-start")
+        elif "game: a new game" in text and self.step == "gaia-start":
+            self.to("gaia")
+            self.waiting = self.gaia_moves.pop(0)
+        elif "game: over" in text:
+            self.done = True
+
+    def join(self):
+        self.p4.send(improv_join(SSID, PASSWORD))
+        self.note(f"Improv: asked the board to join {SSID!r}")
+
+    def set_up(self):
+        """Home's "or set up the pieces", "Set up a position", Start: a game from the Ruy Lopez
+        already on the board."""
+        self.later(3000, "Home's set-up", lambda: self.tap(HOME_SET_UP, "Home's set-up"))
+        self.later(5500, "Set up a position",
+                   lambda: self.tap(SET_UP_POSITION, "Set up a position"))
+        self.later(8000, "Start", lambda: self.tap(SETUP_START, "the set-up's Start"))
+        self.to("ruy")
+
+    def engine_plays(self, san, uci):
+        if self.step == "blunder":
+            self.note(f"Maia answers {san}: left off the board, for the tutor's Take back")
+        elif self.step in ("castled", "after-hint", "gaia"):
+            self.board(f"move {uci}")
+
+    def engine_on_board(self):
+        if self.step == "castled":
+            self.later(3000, "Hint", lambda: self.tap(BAR_HINT, "Hint"))
+            self.to("hinting")
+        elif self.step == "after-hint":
+            # The pieces at the start (a new game against Maia, from the board), then New game,
+            # Strong and Start on the screen: a game against Gaia.
+            self.board("start")
+            self.position_at = time.monotonic()
+            self.later(5000, "New game", lambda: self.tap(BAR_NEW_GAME, "New game"))
+            self.later(7500, "Strong", lambda: self.tap(STRONG, "Strong"))
+            self.later(10000, "Start", lambda: self.tap(START, "Start"))
+            self.to("to-gaia")
+        elif self.step == "gaia":
+            if self.gaia_moves:
+                self.waiting = self.gaia_moves.pop(0)
+                self.since = self.position_at = time.monotonic()
+            else:
+                self.board(f"setup {DRAW_BY_KINGS}")
+                self.to("kings")
+
+    def tick(self):
+        if time.monotonic() - self.polled < 1:
+            return
+        self.polled = time.monotonic()
+        if self.pending:
+            now = emulated_ms(self.ctrl)
+            for due in [p for p in self.pending if p[0] <= now]:
+                self.pending.remove(due)
+                due[2]()
+        waited = time.monotonic() - self.since
+        seen = self.judged_at >= self.position_at
+        if self.step == "ruy-judge" and (seen or waited > JUDGE_WAIT):
+            if not seen:
+                self.note(f"no judge's lines at depth 10 after {JUDGE_WAIT} s: Bb5 all the same")
+            self.board(f"move {BLUNDER}")
+            self.to("blunder")
+        elif self.step == "gaia" and self.waiting:
+            # The position may have been judged already, before the game (its lines kept).
+            if seen or waited > JUDGE_WAIT:
+                if not seen:
+                    self.note(f"no new judge's lines at depth 10 after {JUDGE_WAIT} s: "
+                              f"{self.waiting} all the same")
+                self.board(f"move {self.waiting}")
+                self.waiting = None
+                self.since = time.monotonic()
+        elif self.step not in ("boot", "network", "done") and not self.done and waited > STEP_WAIT:
+            self.note(f"step {self.step}: nothing after {STEP_WAIT} s; the run gives up")
+            self.to("done")
+            self.done = True
+
+
 def emulated_ms(port):
     """The emulated time, from the control channel."""
     answer = control(port, "part clock")
@@ -291,7 +488,52 @@ def pitch(path):
 STEP = re.compile(r"bring-up (\d+)/19 ([^:]+): (.*)")
 
 
-def summary(out, game, radio, ble, test_sound):
+def logged_at(log, index):
+    """The emulated time (ms since the boot) of the firmware's log line holding `index`."""
+    start = log.rfind("\n", 0, index) + 1
+    m = re.match(r"[IWE] \((\d+)\)", log[start:])
+    return int(m.group(1)) if m else None
+
+
+HEAP = re.compile(r"\((\d+)\) femtochess::tasks: ([^:\n]+): (internal RAM|PSRAM) (\d+) KB free "
+                  r"\(lowest (\d+) KB, largest block (\d+) KB\)")
+
+
+def heap_marks(log):
+    """The heap's reports: for the internal RAM and the PSRAM, the lowest free since the boot,
+    the smallest largest block, and the last report."""
+    marks = []
+    for kind in ("PSRAM", "internal RAM"):
+        reports = [(int(t), when, int(free), int(lowest), int(largest))
+                   for t, when, k, free, lowest, largest in HEAP.findall(log) if k == kind]
+        if not reports:
+            marks.append((f"heap: {kind}", None))
+            continue
+        lowest = min(reports, key=lambda r: r[3])
+        block = min(reports, key=lambda r: r[4])
+        last = reports[-1]
+        marks.append((f"heap: {kind}", f"lowest free since the boot {lowest[3]} KB (by \"{lowest[1]}\", "
+                      f"{lowest[0] / 1000:.0f} s); smallest largest block {block[4]} KB (\"{block[1]}\", "
+                      f"{block[0] / 1000:.0f} s); last report \"{last[1]}\" at {last[0] / 1000:.0f} s: "
+                      f"{last[2]} KB free, largest block {last[4]} KB"))
+    return marks
+
+
+def frame_after(out, ms, name):
+    """The first frame drawn after the log line at `ms` of emulated time (the screen is drawn in
+    the same tick), copied as `tutor-frames/NAME.png`."""
+    if ms is None:
+        return None
+    for frame in sorted((out / "frames").glob("frame-*ms.png")):
+        m = re.search(r"-(\d+)ms\.png$", frame.name)
+        if m and int(m.group(1)) > ms:
+            (out / "tutor-frames").mkdir(exist_ok=True)
+            shutil.copy(frame, out / "tutor-frames" / f"{name}.png")
+            return f"tutor-frames/{name}.png ({frame.name})"
+    return None
+
+
+def summary(out, game, radio, ble, test_sound, scenario, int8):
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
     steps = {}
@@ -303,21 +545,69 @@ def summary(out, game, radio, ble, test_sound):
         what, status, rest = steps.get(n, ("?", "not reached", ""))
         lines.append(f"{n:2}. {what}: {status} — {rest}")
 
-    def found(pattern):
-        m = re.search(pattern, log)
-        return m.group(0)[:160] if m else None
+    def found(pattern, after=0):
+        m = re.compile(pattern).search(log, after)
+        return m.group(0)[:200] if m else None
+
+    def at(pattern, after=0):
+        m = re.compile(pattern).search(log, after)
+        return (m.start(), logged_at(log, m.start())) if m else (None, None)
 
     checks = [
         ("application started", found(r"the application started in [^\n]*")),
+        ("PIE kernels installed", found(r"Maia's int8 kernels on the PIE installed[^\n]*")),
         ("Maia in int8", found(r"Maia's network in int8[^\n]*")),
         ("the e-board on UART1", found(r"board: connected, [^\n]*")),
-        ("touch", found(r"its interrupt works[^\n]*|a finger found without the interrupt[^\n]*")),
-        ("game: new game", found(r"game: a new game")),
-        ("game: engine's move", found(r"game: the engine plays [^\n]*")),
-        ("game: takeback", found(r"game: \d+ move\(s\) taken back")),
-        ("game: over", found(r"game: over[^\n]*")),
+        # A tap's interrupt may come after the tick that read the panel first: the line that
+        # it works, if it ever does.
+        ("touch", found(r"its interrupt works[^\n]*")
+         or found(r"a finger found without the interrupt[^\n]*")),
         ("PIE check", found(r"PIE check: (all equal|DIFFERENT)[^\n]*")),
     ]
+    if not int8:
+        checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
+    if scenario == "game":
+        checks += [
+            ("game: new game", found(r"game: a new game")),
+            ("game: engine's move", found(r"game: the engine plays [^\n]*")),
+            ("game: takeback", found(r"game: \d+ move\(s\) taken back")),
+            ("game: over", found(r"game: over[^\n]*")),
+        ]
+    else:
+        gaia_at, _ = at(r"engine: Gaia, in ")
+        maia_part = log[:gaia_at] if gaia_at is not None else log
+        reread = re.findall(r"put away for the analysing Gaia|engine: Maia[^\n]* comes back", maia_part)
+        maia_built = len(re.findall(r"Maia's network in int8", maia_part))
+        _, blunder_ms = at(r"tutor: \d+\. Bb5 \?[^\n]*stops the game")
+        _, castle_ms = at(r"tutor: \d+\. O-O: ")
+        _, hint_ms = at(r"game: the hint, ")
+        maia_share_at, maia_share_ms = at(r"tutor: \d+\.+ [^:\n]+: [^\n]*\(from Maia\)", gaia_at or 0)
+        checks += [
+            ("game from the Ruy Lopez", found(r"game: a new game")),
+            ("Gaia built beside Maia", found(r"analysis: Gaia built in [^\n]*beside Maia[^\n]*")),
+            ("the judge's lines", found(r"tutor: the judge's lines before \d+\.[^\n]*")),
+            ("Bb5: its players' share", found(r"tutor: \d+\. Bb5: [^\n]*")),
+            ("Bb5: its verdict", found(r"tutor: \d+\. Bb5 \?[^\n]*")),
+            ("the tutor's screen, its frame", frame_after(out, blunder_ms, "blunder")),
+            ("Take back", found(r"game: \d+ move\(s\) taken back")),
+            ("O-O: its players' share", found(r"tutor: \d+\. O-O: [^\n]*")),
+            ("the share in the game's news, its frame", frame_after(out, castle_ms, "players-share")),
+            ("the hint", found(r"game: the hint, [^\n]*")),
+            ("the hint, its frame", frame_after(out, hint_ms, "hint")),
+            ("Maia read once, never put away against Maia",
+             f"Maia built {maia_built} time(s), never put away" if maia_built == 1 and not reread
+             else None),
+            ("Gaia the opponent", found(r"engine: Gaia, in [^\n]*")),
+            ("the tutor's Maia beside Gaia", found(r"tutor: its Maia built in [^\n]*beside Gaia[^\n]*")),
+            ("a share from Maia against Gaia", found(r"tutor: \d+\.+ [^:\n]+: [^\n]*\(from Maia\)",
+                                                    gaia_at or 0)),
+            ("the share from Maia, its frame", frame_after(out, maia_share_ms, "maia-share")),
+            ("a verdict against Gaia", (found(r"tutor: \d+\.+ \S+ \?+: [^\n]*", gaia_at)
+                                        or found(r"tutor: \d+\.+ [^\n]* at depth [^\n]*", gaia_at))
+             if gaia_at is not None else None),
+            ("game: over", found(r"game: over[^\n]*")),
+        ]
+    checks += heap_marks(log)
     if radio:
         checks += [
             ("Wi-Fi joined", found(r"wifi: joined[^\n]*|joined \"[^\n]*")),
@@ -355,17 +645,24 @@ def read_games(out):
     if not files:
         return None
     (out / "games").mkdir(exist_ok=True)
+    saved = []
     for f in files:
         subprocess.run(["mcopy", "-o", "-i", str(out / "card.img"), f, str(out / "games")], env=env)
-    text = (out / "games" / pathlib.PurePosixPath(files[-1]).name).read_text(errors="replace")
-    moves = " ".join(l for l in text.splitlines() if l and not l.startswith("["))
-    return f"{pathlib.PurePosixPath(files[-1]).name}: {moves[:120]}"
+        text = (out / "games" / pathlib.PurePosixPath(f).name).read_text(errors="replace")
+        moves = " ".join(l for l in text.splitlines() if l and not l.startswith("["))
+        saved.append(f"{pathlib.PurePosixPath(f).name}: {moves[:160]}")
+    return " | ".join(saved)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "target/esp-emu/run")
-    ap.add_argument("--seconds", type=int, default=900, help="the emulators' wall-clock limit")
+    ap.add_argument("--seconds", type=int,
+                    help="the emulators' wall-clock limit (default 3600 for the tutor, 900 for the game)")
+    ap.add_argument("--scenario", choices=("tutor", "game"), default="tutor",
+                    help="the tutor's run (Maia and Gaia together) or a plain game (the module's notes)")
+    ap.add_argument("--no-int8", action="store_true",
+                    help="Maia's f32 file only on the card, quantized by the firmware while it reads it")
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
     ap.add_argument("--emu-tools", help="the esp-emulator repository's tools/ (default: cloned)")
     ap.add_argument("--no-radio", action="store_true", help="the P4 alone, without the C6 module")
@@ -377,6 +674,8 @@ def main():
     ap.add_argument("--wifi-auth", default="wpa2-wpa3",
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
+    if args.seconds is None:
+        args.seconds = 3600 if args.scenario == "tutor" else 900
     if not args.esp_emu:
         sys.exit("no esp-emu: --esp-emu PATH, $ESP_EMU, or tools/esp-emu/install-esp-emu.sh")
     out = args.out.resolve()
@@ -386,8 +685,10 @@ def main():
     radio = not args.no_radio
     image, elf = build(args, out)
     tools = emu_tools(args)
-    subprocess.run([sys.executable, str(HERE / "make-card.py"), str(out / "card.img")], check=True,
-                   stdout=subprocess.DEVNULL)
+    card = [sys.executable, str(HERE / "make-card.py"), str(out / "card.img")]
+    card += ["--tutor"] if args.scenario == "tutor" else []
+    card += ["--no-int8"] if args.no_int8 else []
+    subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
     (out / "board.json").write_text(
         '{ "parts": {\n'
         f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
@@ -435,11 +736,13 @@ def main():
         procs.append(p4)
         time.sleep(1)
         procs.append(Process("frames", [sys.executable, "-I", str(HERE / "frames.py"), str(ports["frames"]),
-                                        str(out / "frames"), "--emu-tools", str(tools)], out))
+                                        str(out / "frames"), "--emu-tools", str(tools),
+                                        "--max", "4000" if args.scenario == "tutor" else "400"], out))
         eboard = Process("eboard", [str(ROOT / "target/debug/femtochess-eboard"),
                                     f"127.0.0.1:{ports['eboard']}"], out, stdin=True)
         procs.append(eboard)
-        game = Game(p4, eboard, ports["control"], radio)
+        kind = TutorGame if args.scenario == "tutor" else Game
+        game = kind(p4, eboard, ports["control"], radio)
         deadline = time.monotonic() + args.seconds
         network_done = not radio
         ble_done = not radio
@@ -478,7 +781,7 @@ def main():
         emulators = [p for p in procs if p.name in ("p4", "c6")]
         for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
             proc.stop(wait=60 if proc.name == "frames" else 15, interrupt=proc in emulators or proc.name == "ble")
-    summary(out, game, radio, ble_result, args.test_sound)
+    summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8)
 
 
 if __name__ == "__main__":

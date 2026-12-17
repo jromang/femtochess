@@ -265,6 +265,18 @@ impl Engine for Gaia {
         })
     }
 
+    /// Its search as [`Engine::go`]'s, its line read as it goes deeper: the one-line analysis
+    /// within the same limits (the same search, its protocol's lines read).
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        self.analyze(position, history, limits, 1, report)
+    }
+
     /// None: Gaia plays at full strength.
     fn set_option(&mut self, _name: &str, _value: &str) {}
 

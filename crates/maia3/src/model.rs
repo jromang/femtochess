@@ -490,6 +490,23 @@ impl Model {
     /// `self_elo` against `oppo_elo`. The policy logits (4352) and the loss/draw/win logits are
     /// left in `ws.policy` and `ws.value`.
     pub fn forward(&self, tokens: &[f32], self_elo: f32, oppo_elo: f32, ws: &mut Workspace) {
+        self.forward_until(tokens, self_elo, oppo_elo, ws, &|| false);
+    }
+
+    /// As [`Model::forward`], giving up when `stop` says so: it is asked between two of the
+    /// network's products, so that a pass given up ends within one of them (the largest, each of
+    /// a block's two feed-forward products: 64 × 256 × 512 = 8.4 M multiply-adds for Maia-3 5M,
+    /// some 30 to 40 ms on one of the ESP32-P4's cores at the 0.5 to 0.7 multiply-adds a cycle
+    /// its kernel is estimated to reach). Whether it went to its end; if not, `ws` holds nothing
+    /// of use.
+    pub fn forward_until(
+        &self,
+        tokens: &[f32],
+        self_elo: f32,
+        oppo_elo: f32,
+        ws: &mut Workspace,
+        stop: &dyn Fn() -> bool,
+    ) -> bool {
         let c = &self.cfg;
         let (width, e) = (PLANES * c.history, c.dim_emb);
         let input_dim = c.input_dim();
@@ -509,10 +526,25 @@ impl Model {
         self.token.apply(&ws.input, &mut ws.x);
 
         for block in &self.blocks {
+            if stop() {
+                return false;
+            }
             self.attention_bias(&block.gab, ws);
+            if stop() {
+                return false;
+            }
             block.q.apply(&ws.x, &mut ws.q);
+            if stop() {
+                return false;
+            }
             block.k.apply(&ws.x, &mut ws.k);
+            if stop() {
+                return false;
+            }
             block.v.apply(&ws.x, &mut ws.v);
+            if stop() {
+                return false;
+            }
             nn::attention(
                 &ws.q,
                 &ws.k,
@@ -527,8 +559,14 @@ impl Model {
             nn::add_assign(&mut ws.x, &ws.tmp);
             block.norm1.apply(&mut ws.x);
 
+            if stop() {
+                return false;
+            }
             block.lin1.apply(&ws.x, &mut ws.ff);
             nn::gelu(&mut ws.ff);
+            if stop() {
+                return false;
+            }
             block.lin2.apply(&ws.ff, &mut ws.tmp);
             nn::add_assign(&mut ws.x, &ws.tmp);
             block.norm2.apply(&mut ws.x);
@@ -542,6 +580,7 @@ impl Model {
         self.value_hid.apply(&ws.pooled, &mut ws.value_hid);
         nn::relu(&mut ws.value_hid);
         self.value.apply(&ws.value_hid, &mut ws.value);
+        true
     }
 
     /// The geometric attention bias of a block, from the block's input `ws.x`, into `ws.bias`.

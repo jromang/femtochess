@@ -316,6 +316,12 @@ The simulator looks for them on its card, then in `~/.cache/femtochess` (or
 `$FEMTOCHESS_MAIA3_DIR`, where the golden tests look); without them it plays a provisional engine.
 `cargo run -p femtochess-sim -- --engine maia3-5m --elo 1100` chooses the engine and its level.
 
+Maia also runs in int8 (#155), for the ESP32-P4's PIE: a quarter of the memory (5.1 MiB of weights
+instead of 19.9), matching the human moves as well as in f32. `femtochess-maia3 quantize` makes its
+weights file (5.4 MB) from the f32 one; `--engine maia3-5m-int8` plays it (that file, else the f32
+one quantized at load). The f32 network stays the default. Its arithmetic, accuracy, memory and
+speed: [crates/maia3/README.md](crates/maia3/README.md).
+
 ## License
 
 FemtoChess is free software under the GNU General Public License, version 3 or (at your option)

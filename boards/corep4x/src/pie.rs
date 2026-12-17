@@ -1,8 +1,8 @@
 //! Maia's int8 kernels on the ESP32-P4 (#155), for `femtochess_nn::int8`'s hook ([`KERNELS`],
-//! installed with `femtochess_nn::int8::install`), in assembly: the panel product on the PIE
-//! (`components/femtochess_pie/int8_panel.S`), a row's quantization and a panel's
-//! dequantization on the FPU (`int8_scale.S`); and the core's cycle counter for their timing
-//! (`cycles.c`).
+//! installed with `femtochess_nn::int8::install` at every boot, `main.rs`), in assembly: the panel
+//! product on the PIE (`components/femtochess_pie/int8_panel.S`), a row's quantization and a
+//! panel's dequantization on the FPU (`int8_scale.S`); and the core's cycle counter for their
+//! timing by the `pie-check` feature (`cycles.c`).
 //!
 //! A task that runs a PIE instruction is pinned by FreeRTOS to the core it runs on (ESP-IDF saves
 //! the PIE's registers lazily, per core): the engines' threads already are (`tasks.rs`).
@@ -31,6 +31,7 @@ mod ffi {
             width: u32,
             stride: u32,
         );
+        #[cfg(feature = "pie-check")]
         pub fn femtochess_pie_cycles() -> u32;
     }
 }
@@ -155,6 +156,7 @@ pub fn dequantize(
 }
 
 /// The calling core's cycle counter (400 MHz: it wraps every 10.7 s).
+#[cfg(feature = "pie-check")]
 pub fn cycles() -> u32 {
     // SAFETY: ESP-IDF's `esp_cpu_get_cycle_count()`, a read of the core's cycle counter.
     unsafe { ffi::femtochess_pie_cycles() }

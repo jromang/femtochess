@@ -2,10 +2,10 @@
 //! place, the vintage machines from their ROMs on the card, the provisional engine; their
 //! opening books and the endgame tables.
 //!
-//! Maia and Gaia are the big engines (some 21 and 15 MiB, a board's PSRAM is 32): they are built
-//! on their own threads ([`Ready::Make`]), Gaia on a thread of its own name
-//! ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its construction and
-//! its searches; the small ones by the caller ([`Ready::Built`]).
+//! Maia and Gaia are the big engines (Maia some 21 MiB in f32, 6 in int8; Gaia some 16; a board's
+//! PSRAM is 32): they are built on their own threads ([`Ready::Make`]), Gaia on a thread of its
+//! own name ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its
+//! construction and its searches; the small ones by the caller ([`Ready::Built`]).
 
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
@@ -88,6 +88,8 @@ pub(crate) struct Engines {
     pub choice: Option<String>,
     /// Where else Maia's weights may be, after the card.
     pub maia_dir: Option<PathBuf>,
+    /// Maia's networks in int8, a network named in f32 too ([`crate::Config::maia_int8`]).
+    pub int8: bool,
     /// The Syzygy tables on the card, for Gaia (never for Maia).
     pub tables: Option<Arc<femtochess_tablebase::Tablebases>>,
     /// The card's root in the file system.
@@ -209,7 +211,7 @@ impl Engines {
     }
 
     /// A Maia of the tutor's own, for the players' share beside another opponent (#90): where
-    /// Maia and Gaia fit together. Built on its thread.
+    /// Maia and Gaia fit together (the PC, the CoreP4X). Built on its thread.
     pub fn tutor_maia(&self, elo: u32) -> Option<Ready> {
         let weights = self.maia_file()?;
         let (maia, seed) = (self.makers.maia.clone(), self.seed);
@@ -317,9 +319,17 @@ impl Engines {
             });
         }
         if self.choice.is_none() {
+            let mut files = vec![self.maia_weights(DEFAULT_MAIA)];
+            if self.int8 {
+                files.insert(
+                    0,
+                    self.maia_weights(&format!("{DEFAULT_MAIA}{INT8_SUFFIX}")),
+                );
+            }
+            let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
             warn!(
                 "{} not found: playing the provisional engine (see tools/installer or tools/maia3)",
-                self.maia_weights("maia3-5m").display()
+                files.join(" nor ")
             );
         }
         Ok(self.provisional())
@@ -347,31 +357,41 @@ impl Engines {
         }
     }
 
-    /// Maia's weights for the engine asked for; by default Maia-3 5M's when they are there.
-    /// `None`: the provisional engine plays. An int8 network by name (`maia3-5m-int8`) without
-    /// its file: its f32 file (`maia3-5m`), quantized while read.
+    /// Maia's weights for the engine asked for; by default Maia-3 5M's when they are there (in
+    /// int8 where Maia runs in int8: its int8 file, or its f32 file to quantize). `None`: the
+    /// provisional engine plays.
     fn maia_file(&self) -> Option<MaiaWeights> {
         match self.choice.as_deref() {
             Some("provisional") => None,
             Some(file) if file.ends_with(".safetensors") => {
                 Some(MaiaWeights::file(PathBuf::from(file)))
             }
-            Some(name) => {
-                let path = self.maia_weights(name);
-                Some(match name.strip_suffix(INT8_SUFFIX) {
-                    Some(f32_name) if !path.exists() => MaiaWeights {
-                        path: self.maia_weights(f32_name),
-                        quantize: true,
-                    },
-                    _ => MaiaWeights::file(path),
-                })
-            }
-            None => Some(self.maia_weights("maia3-5m"))
-                .filter(|default| default.exists())
-                .map(MaiaWeights::file),
+            Some(name) => Some(self.network(name)),
+            None => Some(self.network(DEFAULT_MAIA)).filter(|default| default.path.exists()),
+        }
+    }
+
+    /// Maia's network `name` as this device reads it: a name in f32 (`maia3-5m`) is its int8
+    /// network's (`maia3-5m-int8`) where Maia runs in int8 ([`Engines::int8`]); an int8 network
+    /// is its own file, else its f32 network's file, quantized while it is read.
+    fn network(&self, name: &str) -> MaiaWeights {
+        let name = match name.strip_suffix(INT8_SUFFIX) {
+            None if self.int8 => format!("{name}{INT8_SUFFIX}"),
+            _ => name.to_string(),
+        };
+        let path = self.maia_weights(&name);
+        match name.strip_suffix(INT8_SUFFIX) {
+            Some(f32_name) if !path.exists() => MaiaWeights {
+                path: self.maia_weights(f32_name),
+                quantize: true,
+            },
+            _ => MaiaWeights::file(path),
         }
     }
 }
+
+/// Maia-3 5M: the human-like opponent's network by default.
+const DEFAULT_MAIA: &str = "maia3-5m";
 
 /// The name of Maia's int8 network after its f32 one's: `maia3-5m-int8`.
 pub(crate) const INT8_SUFFIX: &str = "-int8";
@@ -381,6 +401,12 @@ pub(crate) const INT8_SUFFIX: &str = "-int8";
 fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
     let path = &weights.path;
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if weights.quantize {
+        info!(
+            "Maia: no int8 file, so {} is quantized to int8 while it is read",
+            path.display()
+        );
+    }
     let mut source = Stoppable {
         inner: std::io::BufReader::new(file),
         stop,
@@ -539,6 +565,22 @@ pub fn engine_limits(limits: SearchLimits) -> Limits {
 mod tests {
     use super::*;
 
+    /// Engines on `card`, `choice` asked for, Maia's networks in int8 or not.
+    fn engines_on(card: &Path, choice: Option<&str>, int8: bool) -> Engines {
+        Engines {
+            choice: choice.map(str::to_string),
+            maia_dir: None,
+            int8,
+            tables: None,
+            sd: card.to_path_buf(),
+            book: None,
+            seed: 1,
+            computer: None,
+            remote: None,
+            makers: Makers::default(),
+        }
+    }
+
     /// `maia3-5m-int8` (#155): its int8 file when it is on the card, else Maia-3 5M's f32 file
     /// quantized while it is read.
     #[test]
@@ -548,17 +590,7 @@ mod tests {
         let folder = card.join("engines/maia3");
         std::fs::create_dir_all(&folder).expect("a folder");
         std::fs::write(folder.join("maia3-5m.safetensors"), b"f32").expect("written");
-        let engines = |choice: &str| Engines {
-            choice: Some(choice.to_string()),
-            maia_dir: None,
-            tables: None,
-            sd: card.clone(),
-            book: None,
-            seed: 1,
-            computer: None,
-            remote: None,
-            makers: Makers::default(),
-        };
+        let engines = |choice: &str| engines_on(&card, Some(choice), false);
         let quantized = MaiaWeights {
             path: folder.join("maia3-5m.safetensors"),
             quantize: true,
@@ -572,6 +604,58 @@ mod tests {
         assert_eq!(
             engines("maia3-5m-int8").maia_file(),
             Some(MaiaWeights::file(folder.join("maia3-5m-int8.safetensors")))
+        );
+        let _ = std::fs::remove_dir_all(card);
+    }
+
+    /// Where Maia runs in int8 (the CoreP4X, #155): Maia-3 5M by default, and by its f32 name
+    /// too, is its int8 file; without it, its f32 file quantized while read; with neither, the
+    /// provisional engine. A file named is read as it is. In f32 (the simulator), the f32 file.
+    #[test]
+    fn where_maia_runs_in_int8_its_names_are_its_int8_networks() {
+        let card =
+            std::env::temp_dir().join(format!("femtochess-app-board-int8-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&card);
+        let folder = card.join("engines/maia3");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let (f32_file, int8_file) = (
+            folder.join("maia3-5m.safetensors"),
+            folder.join("maia3-5m-int8.safetensors"),
+        );
+        // Neither file: the provisional engine.
+        assert_eq!(engines_on(&card, None, true).maia_file(), None);
+        assert!(!engines_on(&card, None, true).has_maia());
+        // The f32 file only: quantized while read, by default and by either name.
+        std::fs::write(&f32_file, b"f32").expect("written");
+        let quantized = MaiaWeights {
+            path: f32_file.clone(),
+            quantize: true,
+        };
+        for choice in [None, Some("maia3-5m"), Some("maia3-5m-int8")] {
+            assert_eq!(
+                engines_on(&card, choice, true).maia_file(),
+                Some(quantized.clone()),
+                "{choice:?}"
+            );
+        }
+        // The int8 file too: read as it is.
+        std::fs::write(&int8_file, b"int8").expect("written");
+        for choice in [None, Some("maia3-5m"), Some("maia3-5m-int8")] {
+            assert_eq!(
+                engines_on(&card, choice, true).maia_file(),
+                Some(MaiaWeights::file(int8_file.clone())),
+                "{choice:?}"
+            );
+        }
+        // A file named, and the simulator's default.
+        let named = f32_file.display().to_string();
+        assert_eq!(
+            engines_on(&card, Some(&named), true).maia_file(),
+            Some(MaiaWeights::file(f32_file.clone()))
+        );
+        assert_eq!(
+            engines_on(&card, None, false).maia_file(),
+            Some(MaiaWeights::file(f32_file))
         );
         let _ = std::fs::remove_dir_all(card);
     }

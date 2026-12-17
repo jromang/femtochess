@@ -129,8 +129,10 @@ pub struct Capabilities {
     /// Memory available to the engines, in bytes.
     pub engine_memory: usize,
     /// Maia and Gaia fit in the engines' memory together: the tutor judges a game against Maia
-    /// with Gaia, and shows the players' share from Maia in a game against Gaia (#90). Not on
-    /// the CoreP4X while Maia's weights are in f32 (20.8 MiB, and Gaia's 10).
+    /// with Gaia, and shows the players' share from Maia in a game against Gaia (#90); a hint or
+    /// an analysis during a game against Maia leaves Maia in memory. The PC; the CoreP4X since
+    /// Maia's weights are in int8 there (#155: 5.1 MiB, where in f32 they took 20.8 beside Gaia's
+    /// 16). Without it, one big engine at a time.
     pub maia_and_gaia: bool,
     pub cores: u8,
     /// Of the parts the board lacks, those it has the hardware for but which did not start (a

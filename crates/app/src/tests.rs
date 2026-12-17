@@ -1117,7 +1117,8 @@ impl Drop for Counted {
 
 /// An application whose Maia and Gaia are stand-ins counted in `census`, Maia's weights and
 /// Gaia's network on its card: `opponent` plays (Maia, unless told otherwise); the e-board's
-/// events from `board`, the board at its start, the player White and to move.
+/// events from `board`, the board at its start, the player White and to move. Maia and Gaia do
+/// not fit together (one big engine at a time).
 fn counted_app(
     name: &str,
     census: &Census,
@@ -1125,8 +1126,22 @@ fn counted_app(
     board: Receiver<BoardEvent>,
     events: &Sender<BoardEvent>,
 ) -> (App, PathBuf) {
+    counted_app_fitting(name, census, opponent, false, board, events)
+}
+
+/// [`counted_app`], Maia and Gaia fitting `together` or not.
+fn counted_app_fitting(
+    name: &str,
+    census: &Census,
+    opponent: Opponent,
+    together: bool,
+    board: Receiver<BoardEvent>,
+    events: &Sender<BoardEvent>,
+) -> (App, PathBuf) {
     let card = empty_card(name);
-    let mut app = app(&card, SharedStore::default(), Some(board));
+    let mut caps = capabilities(true);
+    caps.maia_and_gaia = together;
+    let mut app = app_with(&card, SharedStore::default(), Some(board), caps);
     for file in [
         "engines/maia3/maia3-5m.safetensors",
         femtochess_gaia::NETWORK,
@@ -1285,12 +1300,143 @@ fn a_new_opponent_is_built_once_the_old_one_is_gone() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+/// Where Maia and Gaia fit together (the PC, the CoreP4X with Maia in int8): a hint against Maia
+/// builds Gaia beside it, Maia never dropped nor read again; Maia then plays at once, and a second
+/// hint asks the same Gaia.
+#[test]
+fn a_hint_against_maia_keeps_maia_where_both_fit() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app_fitting(
+        "hint-together",
+        &census,
+        Opponent::HumanLike,
+        true,
+        board,
+        &events,
+    );
+    assert_eq!(census.events(), ["Maia built"]);
+    let hint = app.session.hint();
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    tick_until(&mut app, |_| census.events().len() == 2);
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
+    assert!(app.engine.is_some(), "Maia stays beside Gaia");
+    // Maia plays: nothing built or dropped for it.
+    play_on_board(&events, &app, "e2e4");
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    let Phase::EngineMoveToPlay(reply) = app.session().phase() else {
+        unreachable!("Maia's move");
+    };
+    let uci = reply.to_uci(CastlingMode::Standard).to_string();
+    play_on_board(&events, &app, &uci);
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    // Another hint: the same Gaia.
+    let hint = app.session.hint();
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
+    assert_eq!(census.most(), 2, "together");
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Where both fit, Gaia watching a game against Maia (the analysis mode) is built beside Maia,
+/// which stays: back to the game, Maia plays without being read again.
+#[test]
+fn gaia_watching_a_game_against_maia_stays_beside_it_where_both_fit() {
+    use femtochess_core::commands::Mode;
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app_fitting(
+        "watching-together",
+        &census,
+        Opponent::HumanLike,
+        true,
+        board,
+        &events,
+    );
+    let effects = app.session.set_mode(Mode::Analysis, app.now());
+    app.run(effects);
+    for uci in ["e2e4", "e7e5", "g1f3"] {
+        let plies = app.session().game().ply_count();
+        play_on_board(&events, &app, uci);
+        tick_until(&mut app, |app| {
+            app.session().game().ply_count() == plies + 1
+        });
+    }
+    tick_until(&mut app, |_| census.events().len() == 2);
+    assert!(app.engine.is_some(), "Maia stays");
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
+    let effects = app.session.set_mode(Mode::Normal, app.now());
+    app.run(effects);
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
+    assert_eq!(census.most(), 2, "together");
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Where both fit, a new opponent: the old one goes first, and the analysing Gaia before Gaia
+/// (one Gaia at a time) but not before Maia, beside which it stays.
+#[test]
+fn a_new_opponent_where_both_fit() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app_fitting(
+        "opponents-together",
+        &census,
+        Opponent::Vintage,
+        true,
+        board,
+        &events,
+    );
+    assert!(census.events().is_empty(), "Turochamp is small");
+    // A hint against Turochamp: Gaia built beside it.
+    let hint = app.session.hint();
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    assert_eq!(census.events(), ["Gaia built"]);
+    // Maia now: the analysing Gaia stays beside it.
+    let maia = (Opponent::HumanLike, "turochamp".to_string(), 1);
+    app.replace_opponent(maia, 1500);
+    assert_eq!(census.events(), ["Gaia built", "Maia built"]);
+    assert!(app.analyst.is_some(), "Gaia stays beside Maia");
+    // Gaia in Maia's place: Maia goes, and the analysing Gaia before the new one.
+    let strong = (Opponent::Strong, "turochamp".to_string(), 1);
+    app.replace_opponent(strong, 1500);
+    assert_eq!(
+        census.events()[2..],
+        ["Maia dropped", "Gaia dropped", "Gaia built"]
+    );
+    assert_eq!(census.most(), 2, "{:?}", census.events());
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// The tutor's stand-in judge (Gaia in its place): before 1. g4 it sees three lines, e4, d4 and
 /// Nf3, at first sight (depth 5) then deeper (12, 14); after 1. g4, Black's e5 at +3.0; anywhere
-/// else, its first legal move at 0. Its moves the provisional engine's.
+/// else, its first legal move at 0. Its moves the provisional engine's. It takes `pause` between
+/// its first sight and its deeper lines, and over a move with a time (a hint's), unless stopped.
 struct Seer {
     census: Census,
     engine: femtochess_engines::provisional::Provisional,
+    pause: Duration,
+}
+
+impl Seer {
+    /// Waits for its pause, or until `stop`; whether it was stopped.
+    fn wait(&self, stop: &femtochess_engines::StopFlag) -> bool {
+        let until = Instant::now() + self.pause;
+        while Instant::now() < until {
+            if stop.is_stopped() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.is_stopped()
+    }
 }
 
 /// What the Seer sees of `position`.
@@ -1347,6 +1493,9 @@ impl Engine for Seer {
         history: &[Chess],
         limits: &femtochess_engines::Limits,
     ) -> Option<femtochess_engines::SearchResult> {
+        if limits.movetime.is_some() && self.wait(&limits.stop) {
+            return None;
+        }
         self.engine.go(position, history, limits)
     }
 
@@ -1359,11 +1508,14 @@ impl Engine for Seer {
         report: &mut (dyn FnMut(femtochess_engines::Analysis) + Send),
     ) -> Option<femtochess_engines::SearchResult> {
         for depth in [5, 12, 14] {
+            if depth > 5 && self.wait(&limits.stop) {
+                return None;
+            }
             let mut seen = seen_by_seer(position);
             seen.truncate(lines.max(1));
             report(femtochess_engines::Analysis { depth, lines: seen });
         }
-        self.go(position, history, limits)
+        self.engine.go(position, history, limits)
     }
 
     fn go_reporting(
@@ -1414,8 +1566,8 @@ impl Engine for Policied {
     }
 }
 
-/// The tutor's makers: Maia with a policy, the Seer for Gaia, counted.
-fn tutor_makers(census: &Census) -> engines::Makers {
+/// The tutor's makers: Maia with a policy, the Seer for Gaia (taking `pause`), counted.
+fn tutor_makers(census: &Census, pause: Duration) -> engines::Makers {
     let (maia, gaia) = (census.clone(), census.clone());
     engines::Makers {
         maia: Arc::new(move |_, _, _, _| {
@@ -1426,6 +1578,7 @@ fn tutor_makers(census: &Census) -> engines::Makers {
             Ok(Box::new(Seer {
                 census: gaia.clone(),
                 engine: femtochess_engines::provisional::Provisional::new(1),
+                pause,
             }) as Box<dyn Engine>)
         }),
         is_network: Arc::new(|path| path.exists()),
@@ -1443,6 +1596,27 @@ fn tutor_app(
     board: Receiver<BoardEvent>,
     events: &Sender<BoardEvent>,
 ) -> (App, PathBuf) {
+    tutor_app_pausing(
+        name,
+        census,
+        opponent,
+        together,
+        board,
+        events,
+        Duration::ZERO,
+    )
+}
+
+/// [`tutor_app`], its Gaia taking `pause` over its deeper lines and its hints.
+fn tutor_app_pausing(
+    name: &str,
+    census: &Census,
+    opponent: Opponent,
+    together: bool,
+    board: Receiver<BoardEvent>,
+    events: &Sender<BoardEvent>,
+    pause: Duration,
+) -> (App, PathBuf) {
     let card = empty_card(name);
     let mut caps = capabilities(true);
     caps.maia_and_gaia = together;
@@ -1455,7 +1629,7 @@ fn tutor_app(
         std::fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
         std::fs::write(&path, b"a stand-in").expect("written");
     }
-    app.engines.makers = tutor_makers(census);
+    app.engines.makers = tutor_makers(census, pause);
     let kind = (opponent, app.kind.1.clone(), app.kind.2);
     app.replace_opponent(kind, 1500);
     // The screens as they would be with these on the card at the start.
@@ -1478,10 +1652,11 @@ fn shown(app: &App) -> ui_model::View {
     ui_model::view(app.session(), app.ui(), &app.opponent, app.now())
 }
 
-/// The whole tutor, as on the PC (Maia and Gaia together): Gaia beside Maia judges the player's
-/// position while they think, Maia gives its policy; 1. g4, outside Gaia's lines, waits for the
-/// score after it, which Gaia's search gives once Maia has answered: a blunder, the tutor's
-/// screen; Take back sets the game back to the start, Maia and Gaia both kept.
+/// The whole tutor, as on the PC and the CoreP4X (Maia and Gaia together): Gaia beside Maia
+/// judges the player's position while they think, Maia gives its policy; 1. g4, outside Gaia's
+/// lines, waits for the score after it, which Gaia's search gives once Maia has answered: a
+/// blunder, the tutor's screen; Take back sets the game back to the start, Maia and Gaia both
+/// kept.
 #[test]
 fn the_tutor_against_maia_with_gaia_beside() {
     let census = Census::default();
@@ -1564,11 +1739,45 @@ fn the_tutor_against_maia_with_gaia_beside() {
     let _ = std::fs::remove_dir_all(card);
 }
 
-/// On the board (Maia and Gaia never together), against Maia without a computer of the network:
-/// Maia's policy only, no Gaia ever built for the tutor, and the game's news says once that
-/// there is no verdict.
+/// A hint while the tutor's judge analyses on the same Gaia (Maia and Gaia together): the judge
+/// waits for the hint, which comes (its analysis would have taken the hint's place), then goes
+/// on to its end.
 #[test]
-fn the_tutor_against_maia_on_the_board() {
+fn a_hint_while_the_tutors_judge_works() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = tutor_app_pausing(
+        "tutor-hint",
+        &census,
+        Opponent::HumanLike,
+        true,
+        board,
+        &events,
+        Duration::from_millis(300),
+    );
+    // The judge at work, its deeper lines to come.
+    tick_until(&mut app, |app| {
+        app.analyst
+            .as_ref()
+            .is_some_and(|gaia| gaia.current_id().is_some())
+    });
+    assert!(app.ui().tutor_work(app.session()).judge.is_some());
+    let hint = app.session.hint();
+    assert!(!hint.is_empty());
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    tick_until(&mut app, |app| {
+        app.ui().tutor_work(app.session()).judge.is_none()
+    });
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Where Maia and Gaia do not fit together (other boards; the CoreP4X while Maia was in f32),
+/// against Maia without a computer of the network: Maia's policy only, no Gaia ever built for the
+/// tutor, and the game's news says once that there is no verdict.
+#[test]
+fn the_tutor_against_maia_where_gaia_does_not_fit() {
     let census = Census::default();
     let (events, board) = mpsc::channel();
     let (mut app, card) = tutor_app(
@@ -1600,6 +1809,46 @@ fn the_tutor_against_maia_on_the_board() {
     let ui_model::View::EngineMove(_) = shown(&app) else {
         panic!("the engine's move: {:?}", shown(&app))
     };
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// Against Gaia where Maia and Gaia fit together (the PC, the CoreP4X): a Maia of the tutor's own
+/// beside Gaia gives the players' share, Gaia judging as the opponent.
+#[test]
+fn the_tutor_against_gaia_with_its_maia_beside() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = tutor_app(
+        "tutor-gaia-maia",
+        &census,
+        Opponent::Strong,
+        true,
+        board,
+        &events,
+    );
+    let sources = app.ui().tutor_sources(app.session());
+    assert_eq!(
+        (sources.judge, sources.share),
+        (
+            ui_model::tutor::Judge::Opponent,
+            ui_model::tutor::ShareFrom::Beside
+        )
+    );
+    tick_until(&mut app, |app| {
+        let work = app.ui().tutor_work(app.session());
+        work.judge.is_none() && work.share.is_none()
+    });
+    play_on_board(&events, &app, "g2g4");
+    tick_until(&mut app, |app| app.ui().tutor_verdict(0).is_some());
+    assert_eq!(
+        app.ui().tutor_verdict(0).and_then(|v| v.mark),
+        Some(ui_model::tutor::Mark::Blunder)
+    );
+    let share = app.ui().tutor_share(0).cloned().expect("a share");
+    assert!(share.maia, "from the tutor's Maia");
+    assert_eq!((share.share * 20.0).round(), 1.0, "1 move in 20");
+    assert_eq!(census.events(), ["Gaia built", "Maia built"]);
+    assert_eq!(census.most(), 2, "together");
     let _ = std::fs::remove_dir_all(card);
 }
 

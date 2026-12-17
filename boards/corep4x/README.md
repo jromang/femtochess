@@ -147,7 +147,7 @@ minute.
 |---|---|---|---|
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 96 KB, internal RAM |
-| `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), a vintage machine, the provisional engine | 1 | 1 | 64 KB, internal RAM |
+| `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, internal RAM |
 | `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
 | `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |
@@ -185,27 +185,86 @@ frees theirs at once.
 
 ### The engines: memory, stacks and load times
 
+**Maia in int8 and Gaia together** (#155, #90; decided on 2026-12-17). Maia runs in int8 on the
+PIE (below, "Maia's int8 kernels"), which leaves room for Gaia beside it: `capabilities()` says
+`maia_and_gaia: true`, and the application keeps both in memory (`crates/app`, `App`). The
+analysing Gaia (the tutor's judge, a hint, the analysis modes, Home's Analyse) is built beside Maia
+the opponent and stays; a Maia of the tutor's own is built beside a Gaia opponent or a vintage
+machine, for the players' share. Nothing is put away or read again any more. One Gaia at a time
+all the same (its network and its stop flag are the process's): Gaia the opponent replaces the
+analysing one; and one Maia.
+
 Measured on the PC (the heap's allocations counted, and the pages resident without transparent
 huge pages, as the board's plain heap allocations are):
 
-- **Maia-3 5M**: 20.6 MiB (its weights in panels, its work space); 21.4 MiB at the peak of its
-  reading (the weights and one tensor's bytes: never the whole file).
+- **Maia-3 5M in int8**: 5.1 MiB of weights and 0.84 MiB of workspace; its reading peaks 5.9 MB
+  above it (one tensor's bytes besides; 6.2 MB when its f32 file is quantized while it is read,
+  without the int8 file on the card). In f32 it took 20.6 MiB (`crates/maia3/README.md`).
 - **Gaia**, its table at 8 MB (decided on 2026-12-16): 12.5 MiB for its search (the table 8 MiB,
   its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
-  (768 KB, below), about 16.4 MiB. Its first construction peaks at 3.3 MiB while the network is read
-  (the network itself: gaiachess reads the file in 4 KB parts straight into its weights), before the
-  search's 12.5 MiB. The network then stays: gaiachess keeps it for the process (a search on another
-  thread could still be reading it), so Gaia's later constructions read nothing from the card, and
-  Maia, back, has the network's 3.1 MiB beside it (23.7 MiB in all).
+  (768 KB, below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
+  into its weights. The network then stays: gaiachess keeps it for the process (a search on another
+  thread could still be reading it), so Gaia's later constructions read nothing from the card.
+  `femtochess_gaia::Gaia::new` builds gaiachess's pool with a table of 1 MB, then sizes it: the
+  pool allocates its table, its thread's data after it, then the table again, the old one freed
+  first, so that built at 8 MB at once it needs one PSRAM block for two tables, which beside Maia
+  there is not (under esp-emu the second table's allocation failed, 15.8 MB free but its largest
+  block, the first table's hole, 8 MiB to the byte, too small for an aligned block of 8 MiB).
 
-Together they would take some 37 MiB of the 32 (the screen's frame buffers, the network's and
-the voice's buffers besides): **one big engine at a time** (`crates/app`, `App`). An engine goes,
-its thread joined and its memory given back, before the next is built: a new opponent replaces
-the old one; the analysing Gaia (a hint, the analysis modes, Home's Analyse) takes Maia's place
-during a game against Maia, and Maia comes back, Gaia gone first, once Gaia is done with (the hint
-given, the engine no longer watching) or when it must play. A Gaia opponent is its own analyst;
-the vintage machines, the provisional engine and a computer of the network alone are small and
-stay beside the analysing Gaia.
+**Under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
+firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and
+Bluetooth LE up, the PSRAM free (`tasks::report`, every minute; every 20 s under esp-emu):
+
+| When | PSRAM free | Its largest block |
+|---|---|---|
+| At the boot | 32,711 KB | 32,256 KB |
+| Maia read, the application started | 24,304 KB | 23,552 KB |
+| Gaia built beside Maia (the tutor's judge), a hint | 6,635 to 6,936 KB | 5,888 to 6,016 KB |
+| Gaia the opponent, the tutor's Maia beside it | 6,951 KB | 3,712 KB |
+| **The lowest since the boot** | **6,211 KB** | **3,712 KB** |
+
+(the run of 2026-12-17 with `--pie-check`; three runs gave the same within 100 KB). The internal
+RAM's lowest since the boot is 141 to 148 KB, its largest block 110 to 114 KB, but 62 KB in one
+run (Maia's thread's 64 KB stack freed for Gaia, the tutor's Maia's taken elsewhere).
+**The margin**: some 6 MB of PSRAM stay free with both engines, in blocks of 3.7 MB at most once
+the engines have been built and freed a few times: enough for what the application allocates while
+it runs (the network's requests, Lichess's streams, a vintage machine's ROM beside Gaia, some
+100 KB to 1 MB), not for a third big engine. **The risk** is the PSRAM's fragmentation, not its
+total: an engine built again after others (Gaia after a change of opponent) needs its table's 8 MB
+in one block. The run's changes of opponent (Maia to Gaia) built it; should a longer game of
+changes fail on the board,
+the log says so (`heap: N bytes not allocated in PSRAM …: F free, the largest block B`, then the
+abort), and the table's size (`femtochess_gaia::HASH_MB`, 8) is what would give: 6 MB would leave
+2 MB more and a smaller block to find. In internal RAM, an engine's thread whose 64 KB stack finds
+no block (`pthread: Failed to create task!`, its engine then not built, the provisional one in its
+place for an opponent) would come first: the `engine` thread uses 8 KB of it (`stack of engine`),
+and a stack of 32 KB, or in PSRAM as Gaia's, would give that room back.
+
+**Load times.** On the PC, from the page cache (without the disk): Maia's int8 file read in 5 to
+7.5 ms; Gaia built in 4 to 6 ms with its network read, 1 to 2.5 ms without. On the board the card
+is read in SPI mode at 20 MHz, 2.5 MB/s on the wire at most, by ESP-IDF's SDSPI driver, which
+reads a 512-byte block at a time (its command, its data token polled, its CRC). Until the board
+tells, **these are estimates**, at 1 to 2 MB/s from the card:
+
+| | Estimated on the board | Under esp-emu (not the board's time) |
+|---|---|---|
+| Maia in int8 (its 5.4 MB file read) | 3 to 5 s | 5.9 to 6.0 s |
+| Maia from its f32 file, without the int8 one (20.9 MB read, quantized while read) | 11 to 21 s | 19.0 s |
+| Gaia, the first time (its network's 3.25 MB read and checked; 12.5 MiB zeroed in PSRAM) | 2 to 4 s | 3.0 to 3.1 s |
+| Gaia, the next times (no card: 12.5 MiB zeroed in PSRAM) | 0.1 to 0.2 s | 0.05 to 0.07 s |
+| The tutor's Maia, beside Gaia (on the second core, beside Gaia's analysis) | 3 to 5 s | 10.7 to 12.4 s |
+
+The log has the real ones: `the application started in …, its engine built in …` (the first
+engine), `engine: …, in …` (a new opponent, the old one's end included), `analysis: Gaia built in
+…, beside …`, `tutor: its Maia built in …, beside …`.
+
+**On a board where Maia and Gaia would not fit** (`maia_and_gaia` false: the CoreP4X while its
+Maia was in f32, some other board), **one big engine at a time**: an engine goes, its thread
+joined and its memory given back, before the next is built: a new opponent replaces the old one;
+the analysing Gaia takes Maia's place during a game against Maia, and Maia comes back, Gaia gone
+first, once Gaia is done with (the hint given, the engine no longer watching) or when it must play;
+the tutor gives no verdict against Maia but a computer's, and the players' share against the
+others from the opening tree alone. The application's tests keep both ways.
 
 **Stacks** (the threads above), measured on the PC with the firmware's optimisation by a probe
 that fills a thread's stack and finds the deepest word written; the RV32 stack frames of the
@@ -224,40 +283,6 @@ than at 2.
 | The endgame tables' probe (a 5-piece ending's best move and lines) | `gaia` | 130 KB | |
 | Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
 | Maia's weights read; one move | `engine` | 4.3 KB; 5.1 KB | 64 KB |
-
-**Load times.** On the PC, from the page cache (without the disk): Maia's 20.9 MB read and packed
-in 4 to 8 ms; Gaia built in 4 to 6 ms with its network read, 1 to 2.5 ms without. On the board
-the card is read in SPI mode at 20 MHz, 2.5 MB/s on the wire at most, by ESP-IDF's SDSPI driver,
-which reads a 512-byte block at a time (its command, its data token polled, its CRC). Until the
-board tells, **these are estimates**, at 1 to 2 MB/s from the card:
-
-| | Estimated on the board |
-|---|---|
-| Maia (its 20.9 MB read; 20 MB of panels written in PSRAM, some 0.2 s) | 11 to 21 s |
-| Gaia, the first time (its network's 3.25 MB read and checked; 12.5 MiB zeroed in PSRAM) | 2 to 4 s |
-| Gaia, the next times (no card: 12.5 MiB zeroed in PSRAM) | 0.1 to 0.2 s |
-
-The log has the real ones: `the application started in …, its engine built in …` (the first
-engine), `engine: …, in …` (a new opponent, the old one's end included), `engine: … built in …`
-(Maia back), `analysis: Gaia built in …`.
-
-**What swaps the big engines during a game against Maia**, and what it costs on the board, with
-the times above:
-
-| What | Swaps | Cost |
-|---|---|---|
-| A hint | Maia out, Gaia in (0.1 to 0.2 s after the first time), the hint's 1.5 s search; Maia read again once the hint is given | 11 to 21 s of Maia's reading for each hint, in the player's time; a move played sooner makes Maia's reply wait for the rest, on Maia's clock |
-| The analysis modes (Analysis, Kibitz, Observe, Ponder) and Home's Analyse | once on entering, once on leaving | none for each move |
-| Brain mode (only a Gaia opponent thinks on the player's time), online games, the phone apps | none | none |
-| The tutor (#90, to come: Maia's probabilities and Gaia's verdict at each move) | would be at each move | 11 to 21 s a move: not this way |
-
-Nothing is greyed for it. To make the hint cheaper, and the tutor possible: Maia in int8 on the PIE
-(#155: 5.1 MiB of weights, a 5.4 MB file read in some 3 to 5 s; Maia and Gaia then fit together,
-nothing to swap). Its pure-Rust reference, its weights file and its accuracy are done
-(`crates/nn`'s `int8`, `crates/maia3/README.md`). The board's kernels are written (below), equal
-to the reference bit for bit under Espressif's emulator; the `pie-check` feature checks and times
-them on the board (the bring-up checklist, at its end), before int8 Maia becomes the board's. Or
-the card's clock at SPI mode's 25 MHz (a quarter faster).
 
 **Rust's heap in PSRAM first** (`src/heap.rs`, the firmware's global allocator). ESP-IDF's
 `malloc` puts every allocation of 1 KB or less in internal RAM first
@@ -279,16 +304,22 @@ internal RAM: no Rust data is touched by an interrupt that runs with the caches 
 Rust hands to the drivers are copied into their DMA buffers or bounced by them, and the threads'
 stacks are not the allocator's (`src/tasks.rs` puts them). Under esp-emu, the internal RAM free
 after the screen's start went from 60 to 305 KB, and after Maia's f32 file was read it is 252 KB
-(233 KB at its lowest).
+(233 KB at its lowest). A failed allocation of 64 KB or more in PSRAM is told on the console, with
+the PSRAM's free bytes and largest block then (`heap::log_failures`, ESP-IDF's failed-allocation
+hook): `heap: 8388608 bytes not allocated in PSRAM (heap_caps_aligned_alloc): … free, the largest
+block …`, before Rust's abort.
 
 ### Maia's int8 kernels (#155)
 
 `crates/nn`'s `int8` takes a board's kernels at start-up (`int8::install`, a `Kernels` of three
 function pointers); every product then runs them, and without them its pure-Rust references run,
-as on the PC. Ours are in assembly, built by ESP-IDF's GCC 15.2 with the PIE and the hardware loops
-(`-march=…_xesploop_xespv`, as for every component on this chip), in
-`components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its invariants
-checked there: lengths, alignments by the types):
+as on the PC. The firmware installs ours at the start of the application's thread, at every boot,
+before the application builds its engine (`src/main.rs`; the log says `Maia's int8 kernels on the
+PIE installed`), without a check (decided on 2026-12-17): the `pie-check` feature is the board's
+diagnostic (the bring-up checklist, at its end). Ours are in assembly, built by ESP-IDF's GCC 15.2
+with the PIE and the hardware loops (`-march=…_xesploop_xespv`, as for every component on this
+chip), in `components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its
+invariants checked there: lengths, alignments by the types):
 
 - **The panel product** (`int8_panel.S`, `PanelKernel`): the 16 sums of a panel of 16 outputs
   for every row, in the PIE's accumulator: `esp.zero.qacc`, then for each block of 16 inputs
@@ -325,7 +356,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 14.02 MB, 84.23 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 14.03 MB, 84.30 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -363,7 +394,10 @@ Bluetooth boards left out), before ESP-IDF v6.1.1 (#193: 2.3 KB more; 13,968,736
 events held until their connection is announced, and its pairing and privacy fixes; the
 certificate check 0.6 KB more, for cross-signed roots; the P4's Key Manager, taken out, 1.2 KB
 less; the certificate bundle 1.7 KB and mbedTLS 4.1.1 1.9 KB less; the rest of ESP-IDF's C, built
-with the bit-manipulation instructions, about 3 KB less).
+with the bit-manipulation instructions, about 3 KB less), 14,021,232 bytes before Maia in int8
+became the board's (#155: 11.3 KB more, 14,032,560 bytes; 13,980,144 with `emu`, 14,085,872 with
+`pie-check`, 14,033,472 with both: the PIE's three kernels, 1.5 KB, now in every build; the
+tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed allocations' log).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1271,41 +1305,45 @@ each pin set and read back).
 Then the engines (#157), with the memory and the stacks of the `running:` reports (every minute:
 the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tasks' list, with
 `gaia-helper`):
-- **At the start**, Maia (the human-like opponent, by default): `the application started in …, its
-  engine built in …` is Maia's reading from the card (11 to 21 s estimated, above): the card's
-  speed, for #48.
+- **At the start**, Maia (the human-like opponent, by default, in int8): `the application started
+  in …, its engine built in …` is Maia's reading from the card (its 5.4 MB file, 3 to 5 s
+  estimated, above): the card's speed, for #48.
 - **Strong**: New game, Strong, Start: `engine: Gaia, in …` (Maia gone first; Gaia's first
   construction, 2 to 4 s estimated). Play a few moves: `stack of gaia` (of 786,432 bytes: some
   400,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
-  32 KB, and gaiachess's reporter, of 64 KB), no `engine`; the PSRAM free some 4 MiB more than with
-  Maia. `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth cadence times Gaia's
-  moves, its stack in PSRAM, against the PC's (#83).
+  32 KB, and gaiachess's reporter, of 64 KB), no `engine` unless the tutor is on (its own Maia,
+  beside Gaia, on `engine`). `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth
+  cadence times Gaia's moves, its stack in PSRAM, against the PC's (#83).
 - **Analyse** (Home's Analyse, or the analysis mode) for two minutes or more: the depth goes on;
   no `task_wdt` line (the second core's idle task is not watched), the screen and the touches stay
   smooth (the first core); `stack of gaia` during an analysis. Back on Home, the analysis stops at
   once.
-- **A hint during a game against Maia** (New game, Human-like): Hint logs `engine: Maia … put
-  away for the analysing Gaia`, `analysis: Gaia built in …` (0.1 to 0.2 s expected once its network
-  is read), the hint after its 1.5 s; then `engine: Maia … comes back` and `engine: Maia … built in
-  …`: Maia read again, the hint's real cost (report it in #48). The PSRAM's lowest free since the
-  boot is then Maia's reading beside Gaia's network, which stays (some 24.5 MiB for the engines):
-  Maia and Gaia together would not fit, an allocation would fail. A move played at once after the
-  hint: Maia's reply waits for its reading.
+- **A hint during a game against Maia** (New game, Human-like): Hint logs `analysis: Gaia built in
+  …, beside Maia …` (0.1 to 0.2 s expected once its network is read; nothing when the tutor's judge
+  built it already), then `game: the hint, …` after its 1.5 s. No `put away` nor `comes back` line:
+  Maia stays beside Gaia (#155), and replies at once to a move played after the hint. The PSRAM's
+  lowest free since the boot is then both engines' (some 6 MB left under esp-emu: "The engines:
+  memory, stacks and load times").
 - **A vintage machine live** (the Stratos, a 68000 machine): `stack of engine`, no `task_wdt`
   line while it thinks.
 
-Then **Maia in int8 on the PIE** (#155): the board's kernels (above) against the references, bit
-for bit, and their timing. Build with the check, and put Maia's int8 weights on the card for its
-second half:
+Then **Maia in int8 on the PIE** (#155). Maia runs in int8 on the board by default, its kernels
+installed at every boot without a check: in the log, `Maia's int8 kernels on the PIE installed`
+before the bring-up, then `Maia's network in int8 (…)` as the application starts (or, without the
+int8 file on the card, `Maia: no int8 file, so …maia3-5m.safetensors is quantized to int8 while it
+is read` first). The `pie-check` build is the diagnostic: the board's kernels (above) against the
+references, bit for bit, and their timing. Build with the check, and keep Maia's int8 weights on
+the card for its second half:
 
 ```sh
 cargo build --release --features pie-check   # then flash it as above
 ```
 
-`engines/maia3/maia3-5m-int8.safetensors` on the card: from Hugging Face
-`jromanghf/femtochess-maia3` (commit 28690621), or made from the f32 file by `femtochess-maia3
-quantize` (`crates/maia3/README.md`). The check holds the boot up some 2 s before step 1, and some
-10 s after step 14 with the file. In the log:
+`engines/maia3/maia3-5m-int8.safetensors` on the card: the installer's pack has it (Hugging Face
+`jromanghf/femtochess-maia3`, commit 28690621), or `femtochess-maia3 quantize` makes it from the
+f32 file (`crates/maia3/README.md`). The check holds the boot up some 2 s before step 1, and some
+10 s after step 14 with the file; the kernels are installed after its first half, as without it.
+In the log:
 
 - **Before `bring-up 1/19`**: `PIE check: all equal (1123 cases, 347926 values, in …)`. Otherwise
   `PIE check: DIFFERENT, first in <case>: <where>: board …, Rust …`, the case naming the kernel:
@@ -1333,21 +1371,30 @@ quantize` (`crates/maia3/README.md`). The check holds the boot up some 2 s befor
   the heads), each in all and in the products, the quantization and the dequantization, with the
   Rust kernels and the board's. Under esp-emu: 3.36 s and 0.29 s (above). Without the file: `no
   …maia3-5m-int8.safetensors on the card: no pass of Maia`.
-- **Last**: `PIE check: the board's kernels installed: Maia in int8 (maia3-5m-int8) runs them`
-  (all equal: a game against `maia3-5m-int8`, chosen in the preferences, then runs them), or `…
-  not installed …`.
+- **Last**: `PIE check: passed: Maia in int8 runs the board's kernels (installed)`, or `PIE check:
+  FAILED (the difference above): Maia in int8 runs the board's kernels all the same (installed);
+  report it in #155`: a difference is a bug to report, not a switch.
 - A `Load access fault` in `uninstall_priv_desc` while Maia is read: the internal RAM ran out
   (above, "Rust's heap in PSRAM first"), with Rust's allocations in the PSRAM.
 
-**Once it passes on the board, the switch** (one PR, after the developer publishes the int8 file in
-the SD pack):
-1. `mod pie` out of the feature, and `femtochess_nn::int8::install(Some(pie::KERNELS))` at the
-   start of `run()` in `src/main.rs`, before the application builds its engine.
-2. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
-   (`crates/app/src/engines.rs`, `Engines::maia_file`), to become a `Config` field the board sets.
-3. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
-   workspace beside Gaia's 16.4 MiB, so the tutor is whole.
-4. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
+**The switch is made** (decided on 2026-12-17, before the board arrived, and proved under esp-emu
+only): the kernels installed at every boot (`src/main.rs`), `maia3-5m-int8` Maia's default on the
+board (`femtochess_app::Config::maia_int8`), `maia_and_gaia: true` in `capabilities()`, and the
+int8 file in `tools/installer/sd-pack.json`, on by default. What only the board can tell: the
+`pie-check` run above (the kernels bit for bit on the real chip, and their cycles, #52); Maia's
+time a move in int8 (estimated 0.35 s a pass, with the PSRAM's reads); the card's speed (Maia's
+5.4 MB file, Gaia's network); the PSRAM's lowest free with the real Wi-Fi and Bluetooth LE
+(`running:` reports; under esp-emu, "The engines: memory, stacks and load times"); and the
+tutor's judge's time to depth 10 and 14 (estimated 3 to 12 s and 30 to 90 s).
+
+Then **the tutor, whole** (#90), Maia and Gaia together: Settings › Tutor, "Mistakes and
+players", then a game against Maia: `analysis: Gaia built in …, beside Maia …` (the judge), then
+`tutor: the judge's lines before 1., depth 10: …` (and 14) while you think, its times the board's;
+a blunder (from a set-up position, the move numbers start at 1): `tutor: 1. Bb5: …% of players at
+1500 play it (from Maia)` and `tutor: 1. Bb5 ??: … at depth 10, LosesPiece; it stops the game on
+the tutor's screen`; a hint: `game: the hint, …`, and no `put away` nor `comes back` line. Then
+New game, Strong, Start: `engine: Gaia, in …`, `tutor: its Maia built in …, beside Gaia`, the
+shares `(from Maia)` out of the opening tree. Settings › Tutor shows no "not against Maia".
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 
@@ -1361,7 +1408,8 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 ```sh
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
 rustup target add wasm32-unknown-unknown
-tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio]
+tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
+    [--scenario tutor|game] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -1369,8 +1417,10 @@ the parts, the e-board and the C6's firmware, makes the card image, starts every
 in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the checks below),
 `p4.log` (the firmware's console), `c6.log`, `ble.log`, `eboard.log`, `frames/` (the screen),
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
-saved on the card), `card.img`. A run takes some 15 minutes with the builds; emulated time runs at
-about half the real time on a desktop. Needs, besides the firmware's toolchain: mtools and
+saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
+scenario: `tutor` by default (below), or `game` (Play, Start, a game against Maia with a takeback
+by hand, the kings in the centre); `--no-int8` leaves Maia's int8 file off the card. A run takes
+some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
 `mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
 `~/.cache/femtochess/esp-emu`), and some 300 MB of disk.
 
@@ -1379,7 +1429,7 @@ What `tools/esp-emu/` holds:
 | File | What |
 |---|---|
 | `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
-| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse): Maia in int8 and in f32, Gaia's network, the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once; the files pinned and checked by SHA-256 |
+| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256 |
 | `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
 | `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |
 | `compare.py` | a captured frame against the PC's drawing of the same screen, pixel by pixel in RGB565 |
@@ -1394,10 +1444,10 @@ its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), 
 **The `emu` feature** (`src/emu.rs`), never built for a board: esp-emu's USB-OTG is a device only
 (espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
 host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
-USB host is still started (step 16). It also plays Maia in int8 when its file is on the card, and
-once Wi-Fi has an address makes one HTTPS request to a neutral site (example.com) and one mDNS
-query. The application's log has a line for each move, takeback and end of game
-(`game: …`), which the script reads to play the engine's moves on the e-board.
+USB host is still started (step 16). Once Wi-Fi has an address it makes one HTTPS request to a
+neutral site (example.com) and one mDNS query. The application's log has a line for each move,
+takeback, hint and end of game (`game: …`) and for what the tutor finds (`tutor: …`), which the
+script reads to play the engine's moves on the e-board and to know when to move or tap.
 
 **The bring-up checklist under esp-emu** (run of 2026-12-17, `--pie-check`):
 
@@ -1410,19 +1460,51 @@ query. The application's log has a line for each move, takeback and end of game
 | 11. SD card | passes: SPI, CS 50, detected, mounted | `--sd card.img,cs=50` | the card's speed (#48), a real card |
 | 12. Clock | passes: the system's time set from it | `corep4x-chips`'s clock, from the PC's time | the chip, its backup supply |
 | 13, 15. LCD, backlight | passes: the DSI bus, the DPI panel, the first frame shown | `frames.py`: the frames as the firmware draws them | the panel lit (its initialisation sequence is sent, not obeyed), the pixel clock, underruns |
-| 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start) | `cst3530` | the real controller's report format and coordinates |
+| 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start; in the tutor's run Home's set-up, Set up a position, Start, Take back, Hint, New game, Strong) | `cst3530` | the real controller's report format and coordinates |
 | 16. USB host | starts, but no device can be attached (USB-OTG is a device only) | the `emu` feature's UART1 | the USB host driver and the e-boards on it (#47) |
 | 17. Sound | passes: ES8311, I2S 0 at 24 kHz; the cues and Maia's moves said, recorded (`--i2s-wav`) | `corep4x-chips`'s ES8311 identity | the codec's analog side, the amplifier, the loudspeaker |
 | 18. C6, Wi-Fi | passes: the link up 1.8 s after the reset, 2.13.1 on both sides, a scan; Improv on the USB console joins the emulator's network, DHCP, SNTP sets the clock, HTTPS 200 with the certificate bundle, mDNS | a second esp-emu with ESP-Hosted's slave (`--hosted`, `--hosted-reset-gpio 42`), its access point and user-mode network | the module's own firmware (#50), the antenna, real networks |
 | 19. Bluetooth LE | passes: NimBLE in sync with the module's controller, advertising as `PCS-REVII-081500`; a phone connects, subscribes, unlocks the board with the developer key and reads its trademark and pieces | Bumble's controller (`--ble-hci`) and a Bumble central | the C6's real controller and radio, phone apps (#51) |
 
-Then the application: started in 9 s of emulated time with Maia's int8 file read (6 s); a game
-against Maia in int8 on the e-board over UART1: Play and Start tapped on the screen, the player's
-moves and the engine's played on the board as announced, a takeback by hand (the board set back
-before the player's last move: `game: 1 move(s) taken back`), the result declared with the two kings
-in the centre (`game: over, Draw`), the game saved on the card. With `--pie-check`: `PIE check: all
-equal (1123 cases, 347926 values)`, both positions' 4355 logits equal, the kernels installed, and
-the game's Maia runs them.
+Then the application: started in 9 s of emulated time with Maia's int8 file read (6 s), the
+PIE's kernels installed before. The `game` scenario: a game against Maia in int8 on the e-board
+over UART1, Play and Start tapped on the screen, the player's moves and the engine's played on the
+board as announced, a takeback by hand (`game: 1 move(s) taken back`), the result declared with the
+two kings in the centre (`game: over, Draw`), the game saved on the card. With `--pie-check`: `PIE
+check: all equal (1123 cases, 347926 values)`, both positions' 4355 logits equal, `PIE check:
+passed: Maia in int8 runs the board's kernels (installed)`.
+
+**The tutor's run** (`--scenario tutor`, the default; #155, #90; run of 2026-12-17 with
+`--pie-check`, 7 minutes with the builds, 150 s of emulated time), **Maia in int8 and Gaia in
+memory together**, the tutor at "Mistakes and players", 10 s a move:
+- the Ruy Lopez of the tutor's mock-up set up from the screen (Home's "or set up the pieces", "Set
+  up a position", Start); `analysis: Gaia built in 3.1s, beside Maia 1500`, the judge's lines to
+  depth 10 9 s of emulated time later (`tutor: the judge's lines before 1., depth 10: O-O +0.2,
+  d3 +0.1, Nc3 +0.1`; depth 14 some 30 s after that, in another run);
+- Bb5?? (`tutor: 1. Bb5: <0.1% of players at 1500 play it (from Maia)`; `tutor: 1. Bb5 ??: +0.2 →
+  −4.8 at depth 10, LosesPiece; it stops the game on the tutor's screen`), the tutor's screen, Take
+  back, the board set back; O-O, its share in the game's news (`51% of players at 1400–1599 play
+  it (from the opening tree)`);
+- a hint against Maia (`game: the hint, …`), played: Maia read once in the whole game, never put
+  away nor read again;
+- New game, Strong, Start: `engine: Gaia, in 53ms` (its network kept), `tutor: its Maia built in
+  11.6s, beside Gaia`; 1. e4, 2. Ke2, 3. Ke1, each judged by Gaia, the last one's share from the
+  tutor's Maia (`3. Ke1: 18% of players at 1500 play it (from Maia)`); the kings in the centre, both
+  games saved with the tutor's marks;
+- the PSRAM's lowest free since the boot 6,211 KB, its largest block 3,712 KB at the smallest; the
+  internal RAM's lowest 146 KB ("The engines: memory, stacks and load times").
+
+`tutor-frames/` has the tutor's screen, the share in the game's news, the hint and the share from
+Maia against Gaia, as the summary finds them after their log lines. With `--no-int8` (the `game`
+scenario, without the radio), Maia's f32 file is quantized while it is read: `Maia: no int8 file,
+so /sdcard/engines/maia3/maia3-5m.safetensors is quantized to int8 while it is read`, then
+`Maia's network in int8 (…)`, Maia built in 19 s of emulated time instead of 6 (its 20.9 MB read
+instead of 5.4), and the same PSRAM after it as from the int8 file (24,404 KB free, 24,100 KB at
+the lowest while it was read).
+
+Found by these runs and fixed: Gaia could not be built beside Maia (its table's allocation, above,
+"Maia in int8 and Gaia together"), and a hint during the tutor's analysis never came (the judge's
+analysis took its place on the same Gaia; it now waits for the hint).
 
 **The screen.** The frame buffers are captured as the firmware fills them, turned by 180° for the
 panel mounted upside down. The start screen (`sample::start_of_game`, the first frame shown) is the
@@ -1460,6 +1542,12 @@ the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviou
   USB-Serial-JTAG secondary), `--console auto` sends the standard input to UART0, so Improv on
   USB-Serial-JTAG gets it only with `--console usb-jtag`, which drops UART0's output (the ROM's and
   the bootloader's lines).
+- **Wi-Fi's DHCP early after the boot**: built without `--pie-check`, whose check holds the boot
+  up some 15 s, the firmware brings the C6 module's link up 4 s after the boot instead of 19; the
+  station then joins (WPA3-SAE) but DHCP never answers (three runs of 2026-12-17, the station
+  joining 16 or 37 s after the boot, the engines at work or not; `wifi: left … (reason 8)` after
+  the firmware's 25 s). With the check, it works throughout. The tutor's run is therefore made
+  with `--pie-check`; on the board, the module's own firmware and a real network (#50).
 - **The default EEPROM at 0x50** answers on every HP I2C port without parts; a driver that probes
   0x50 (M5Stack's M5IOE1) takes it for a device. A way to leave it out would help register-file
   boards (`--i2c-dev`).

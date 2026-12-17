@@ -1,0 +1,16 @@
+[package]
+name = "femtochess-i18n"
+description = "The screens' and the phone pages' texts in each language: Fluent files, English the reference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# Project Fluent (Apache-2.0 OR MIT): the messages, their variables and plural choices.
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+
+[lints]
+workspace = true

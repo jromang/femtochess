@@ -298,6 +298,7 @@ What FemtoChess uses from others keeps its own terms:
 |---|---|---|
 | Maia-3 weights | CSSLab, University of Toronto | as published by the authors |
 | Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
+| The translations' engine (`crates/i18n`): `fluent-bundle`, `fluent-syntax`, `fluent-langneg`, `intl-memoizer`, `intl_pluralrules` (CLDR's plural rules), `unic-langid` | Project Fluent (Mozilla), Zibi Braniecki and contributors | Apache-2.0 OR MIT |
 | Screen fonts (`crates/ui/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
 | Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
 | Opening names | lichess-org/chess-openings | CC0 |

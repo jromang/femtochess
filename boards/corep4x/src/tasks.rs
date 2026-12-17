@@ -11,6 +11,7 @@
 //! | `gaia-helper` (started from `gaia`: each search's helper, gaiachess's reporter) | 1 | 1 | theirs: 32 KB and 64 KB, in PSRAM |
 //! | `voice` (the voice's clips decoded, `femtochess_audio::player`) | 1 | [`VOICE_PRIORITY`] | [`VOICE_STACK`], in PSRAM |
 //! | `board-reader` (the e-board's link, `usb.rs`; a Bluetooth board's, `ble.rs`) | 0 | 6 | 16 KB |
+//! | `touch` (the touch panel read, its touches queued for `app`, `touch.rs`) | 0 | 6 | 6 KB |
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
 //! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |

@@ -198,13 +198,16 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
     let lang = crate::language_of(prefs);
     let missing = |part| device::missing(lang, &ui.capabilities, part);
     let no_network = missing(Part::Wifi);
-    // The voice: its name; none of the language on the card, that.
-    let voice = if prefs.voice.is_none() && voices_in(voices, lang.code()).next().is_none() {
+    // The voice: its name; none of the language on the card, that (the voice chosen is not
+    // there either: its pack's name, "en-m", would mean nothing), and none says the moves.
+    let unheard =
+        current(prefs, voices).is_none() && voices_in(voices, lang.code()).next().is_none();
+    let voice = if unheard {
         text::no_voices(lang)
     } else {
         voice_name(lang, prefs, voices)
     };
-    let said = if prefs.voice.is_some() {
+    let said = if prefs.voice.is_some() && !unheard {
         voice_name(lang, prefs, voices)
     } else {
         text::no_voice(lang)
@@ -502,6 +505,35 @@ mod tests {
         assert!(matches!(view(&s, &ui, "Maia", t), View::Settings(_)));
         ui.apply(&mut s, Command::CloseSettings, t);
         assert!(matches!(view(&s, &ui, "Maia", t), View::NewGame(_)));
+    }
+
+    /// A card without a voice of the language: the voice chosen (by the old name "en-m", as at
+    /// first) is not shown by that name; none says the moves.
+    #[test]
+    fn no_voice_on_the_card() {
+        let mut s = Session::new(Settings::default());
+        let prefs = Preferences {
+            voice: Some("en-m".into()),
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenSettings, t);
+        let list = rows(view(&s, &ui, "Maia", t));
+        assert_eq!(list[1].1, "None in this language on the card");
+        assert_eq!(list[2].1, "Essential · no voice");
+        assert_eq!(
+            ui.preferences().voice.as_deref(),
+            Some("en-m"),
+            "kept for the card"
+        );
+        // Another voice of the language on the card: the name kept, as a hint.
+        ui.set_voices(card());
+        let list = rows(view(&s, &ui, "Maia", t));
+        assert_eq!(
+            (list[1].1.as_str(), list[2].1.as_str()),
+            ("en-m", "Essential · en-m")
+        );
     }
 
     /// The language's page lists the languages by their own names; one chosen, every screen

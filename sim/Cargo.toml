@@ -79,5 +79,9 @@ path = "src/bin/otree.rs"
 name = "femtochess-maia3"
 path = "src/bin/maia3.rs"
 
+[[bin]]
+name = "femtochess-eboard"
+path = "src/bin/eboard.rs"
+
 [lints]
 workspace = true

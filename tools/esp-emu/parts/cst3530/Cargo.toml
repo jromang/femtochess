@@ -1,0 +1,13 @@
+[package]
+name = "cst3530"
+description = "The CoreP4X's touch panel controller, a CST3530, as an esp-emu part a script touches"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+esp-part.workspace = true

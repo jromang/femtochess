@@ -253,16 +253,25 @@ to the reference bit for bit under Espressif's emulator; the `pie-check` feature
 them on the board (the bring-up checklist, at its end), before int8 Maia becomes the board's. Or
 the card's clock at SPI mode's 25 MHz (a quarter faster).
 
-**Maia's small allocations.** Reading Maia makes many allocations of 1 KB or less (the file's
-header, each layer's biases, norms and, in int8, scales), which ESP-IDF puts in internal RAM
-(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`): on the PC, up to 201 KB at once for the f32 file (42
-KB kept with the network), 308 KB for the int8 file (93 KB kept). Under esp-emu, reading the int8
-file that way took the internal RAM's last blocks, and the SD card's SPI driver, which needs
-internal RAM for its DMA, faulted: ESP-IDF v6.1's `spi_master` copies from a null pointer
-(`uninstall_priv_desc`) when `spicommon_dma_setup_priv_buffer` cannot allocate. The `pie-check`
-feature reads Maia with every allocation in the PSRAM first (`src/pie_check.rs`, `in_psram`); the
-application reads it as before. To watch at the first boot with Maia on the card: a `Load access
-fault` in `uninstall_priv_desc`, or `Failed to allocate priv RX buffer`, while the engine is built.
+**Rust's heap in PSRAM first** (`src/heap.rs`, the firmware's global allocator). ESP-IDF's
+`malloc` puts every allocation of 1 KB or less in internal RAM first
+(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`), and Rust makes many of them: the screen's tree of
+Slint items (444 KB of heap besides its frame, 294 KB of it in blocks of 1 KB or less), the
+application's state, Maia's biases, norms and scales while it is read (on the PC, up to 201 KB at
+once for the f32 file, 42 KB kept with the network; 308 KB for the int8 file, 93 KB kept). Under
+esp-emu (#190) they took the internal RAM: 60 KB were left after the screen's start, the largest
+block 30 KB, and the engine's thread found no room for its 64 KB stack (`pthread: Failed to create
+task!`, then `the application stopped: Not enough space`); reading Maia's int8 file took its last
+blocks, and the SD card's SPI driver, which needs internal RAM for its DMA, faulted (ESP-IDF v6.1's
+`spi_master` copies from a null pointer, `uninstall_priv_desc`, when
+`spicommon_dma_setup_priv_buffer` cannot allocate; fixed upstream in v6.1.1, espressif/esp-idf
+7f591008b3, where it is a read error instead). The board, with the same heap, would have done the
+same. So Rust's allocations go to the PSRAM first, whatever their size, and to internal RAM only
+when the PSRAM has none; C keeps ESP-IDF's rule. Nothing of Rust's needs internal RAM: no Rust data
+is touched by an interrupt that runs with the caches off, the buffers Rust hands to the drivers are
+copied into their DMA buffers or bounced by them, and the threads' stacks are not the allocator's
+(`src/tasks.rs` puts them). Under esp-emu, the internal RAM free after the screen's start went from
+60 to 305 KB, and after Maia's f32 file was read it is 252 KB (233 KB at its lowest).
 
 ### Maia's int8 kernels (#155)
 
@@ -339,7 +348,9 @@ on their own threads, one big engine at a time (#157: 15 KB more, 13,395,856 byt
 before gaiachess was built at `opt-level = 3` (9 KB more, 13,405,088 bytes), 14.01 MB (14,011,088
 bytes) before the int8 kernels' hook (#155: 1.7 KB more, 14,012,832 bytes; built with the
 `pie-check` feature, 14,069,952 bytes: the check, the three kernels and shakmaty's FEN reading,
-57 KB more).
+57 KB more), 14,018,896 bytes with Rust's heap in PSRAM first and the game's log lines (#190: 6 KB
+more; built with the `emu` feature for esp-emu, 13,965,840 bytes: the USB e-boards' reader and the
+Bluetooth boards left out).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -559,7 +570,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   in the window's coordinates (the scale is 1), so that a tap, a long press and a drag reach the
   sliders and the lists. Each I2C transaction gives up after 100 ms.
 - **Memory**: the two frame buffers take 900 KB of PSRAM (2 × 480 × 480 × 2 bytes, the design's
-  budget); there is no frame of ours besides (without the LCD, one of 450 KB).
+  budget); there is no frame of ours besides (without the LCD, one of 450 KB). Slint's tree of the
+  screens takes 444 KB more, in PSRAM as all of Rust's heap ("Rust's heap in PSRAM first", above).
 
 ### The USB host and the e-boards
 
@@ -1307,21 +1319,123 @@ quantize` (`crates/maia3/README.md`). The check holds the boot up some 2 s befor
   (all equal: a game against `maia3-5m-int8`, chosen in the preferences, then runs them), or `…
   not installed …`.
 - A `Load access fault` in `uninstall_priv_desc` while Maia is read: the internal RAM ran out
-  (Maia's small allocations, above), though the check reads Maia with them in the PSRAM.
+  (above, "Rust's heap in PSRAM first"), with Rust's allocations in the PSRAM.
 
 **Once it passes on the board, the switch** (one PR, after the developer publishes the int8 file in
 the SD pack):
 1. `mod pie` out of the feature, and `femtochess_nn::int8::install(Some(pie::KERNELS))` at the
    start of `run()` in `src/main.rs`, before the application builds its engine.
-2. Maia read by the application with its small allocations in the PSRAM (`pie_check::in_psram`
-   moved where the engines are built), unless the first boots showed the internal RAM enough.
-3. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
+2. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
    (`crates/app/src/engines.rs`, `Engines::maia_file`), to become a `Config` field the board sets.
-4. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
+3. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
    workspace beside Gaia's 16.4 MiB, so the tutor is whole.
-5. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
+4. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
+
+## In Espressif's emulator (esp-emu, #190)
+
+Before the board, the whole firmware runs in Espressif's emulator, esp-emu (Apache-2.0,
+github.com/espressif/esp-emulator, v1.6.0): the release build's merged image, ROM and bootloader
+included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 for the radio.
+`tools/esp-emu/run.py` runs it headless, plays the user, and sums the bring-up checklist up.
+
+```sh
+tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
+rustup target add wasm32-unknown-unknown
+tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio]
+```
+
+It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
+the parts, the e-board and the C6's firmware, makes the card image, starts everything, and leaves
+in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the checks below),
+`p4.log` (the firmware's console), `c6.log`, `ble.log`, `eboard.log`, `frames/` (the screen),
+`sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
+saved on the card), `card.img`. A run takes some 15 minutes with the builds; emulated time runs at
+about half the real time on a desktop. Needs, besides the firmware's toolchain: mtools and
+`mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
+`~/.cache/femtochess/esp-emu`), and some 300 MB of disk.
+
+What `tools/esp-emu/` holds:
+
+| File | What |
+|---|---|
+| `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
+| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse): Maia in int8 and in f32, Gaia's network, the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once; the files pinned and checked by SHA-256 |
+| `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
+| `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |
+| `compare.py` | a captured frame against the PC's drawing of the same screen, pixel by pixel in RGB565 |
+| `pegasus_central.py` | Bumble's virtual Bluetooth controller for the C6, and a phone on the same link that does what the phone apps do first |
+| `build-c6.sh` | the C6's firmware: ESP-Hosted's slave (`network_adapter`) from the `esp_hosted` the firmware builds with (2.13.1), with the firmware's ESP-IDF |
+| `install-esp-emu.sh` | esp-emu 1.6.0, by Espressif's `install.sh` (which checks the release's SHA-256) |
+
+`sim`'s `femtochess-eboard` is the e-board: the simulator's emulated board on the emulator's UART1,
+its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), or with `--real
+/dev/ttyACM0` a real e-board's bytes passed through.
+
+**The `emu` feature** (`src/emu.rs`), never built for a board: esp-emu's USB-OTG is a device only
+(espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
+host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
+USB host is still started (step 16). It also plays Maia in int8 when its file is on the card, and
+once Wi-Fi has an address makes one HTTPS request to a neutral site (example.com) and one mDNS
+query. The application's log has a line for each move, takeback and end of game
+(`game: …`), which the script reads to play the engine's moves on the e-board.
+
+**The bring-up checklist under esp-emu** (run of 2026-12-17, `--pie-check`):
+
+| Step | Under esp-emu | What stands in for the board | Still for the board |
+|---|---|---|---|
+| 1, 5, 10. I2C bus | passes: 0x18 0x32 0x40 0x58 0x6A 0x6E 0x6F | the parts (alone on the port: the emulator's own EEPROM at 0x50 then does not answer; without parts it does, and the M5IOE1's driver, which tries 0x50 last, gives up there) | the real chips, the pull-ups, the rails' timing |
+| 2, 3. M5IOE1 | passes: UID, firmware `'A'`; every setting read back | `corep4x-chips` | its firmware's real revision |
+| 4, 6, 8. M5PM1 | passes: 5 V input 5000 mV, woken by the 5 V input | `corep4x-chips` (its values preloaded) | the supply's real voltages, the battery, the button, the power-off |
+| 7, 9. Rails, resets | passes | `corep4x-chips` records the pins (`part chips state`) | the rails themselves |
+| 11. SD card | passes: SPI, CS 50, detected, mounted | `--sd card.img,cs=50` | the card's speed (#48), a real card |
+| 12. Clock | passes: the system's time set from it | `corep4x-chips`'s clock, from the PC's time | the chip, its backup supply |
+| 13, 15. LCD, backlight | passes: the DSI bus, the DPI panel, the first frame shown | `frames.py`: the frames as the firmware draws them | the panel lit (its initialisation sequence is sent, not obeyed), the pixel clock, underruns |
+| 14. Touch | passes: its interrupt works; taps reach the screen (Play, Start) | `cst3530` | the real controller's report format and coordinates |
+| 16. USB host | starts, but no device can be attached (USB-OTG is a device only) | the `emu` feature's UART1 | the USB host driver and the e-boards on it (#47) |
+| 17. Sound | passes: ES8311, I2S 0 at 24 kHz; the cues and Maia's moves said, recorded (`--i2s-wav`) | `corep4x-chips`'s ES8311 identity | the codec's analog side, the amplifier, the loudspeaker |
+| 18. C6, Wi-Fi | passes: the link up 1.8 s after the reset, 2.13.1 on both sides, a scan; Improv on the USB console joins the emulator's network, DHCP, SNTP sets the clock, HTTPS 200 with the certificate bundle, mDNS | a second esp-emu with ESP-Hosted's slave (`--hosted`, `--hosted-reset-gpio 42`), its access point and user-mode network | the module's own firmware (#50), the antenna, real networks |
+| 19. Bluetooth LE | passes: NimBLE in sync with the module's controller, advertising as `PCS-REVII-081500`; a phone connects, subscribes, unlocks the board with the developer key and reads its trademark and pieces | Bumble's controller (`--ble-hci`) and a Bumble central | the C6's real controller and radio, phone apps (#51) |
+
+Then the application: started in 9 s of emulated time with Maia's int8 file read (6 s); a game
+against Maia in int8 on the e-board over UART1: Play and Start tapped on the screen, the player's
+moves and the engine's played on the board as announced, a takeback by hand (the board set back
+before the player's last move: `game: 1 move(s) taken back`), the result declared with the two kings
+in the centre (`game: over, Draw`), the game saved on the card. With `--pie-check`: `PIE check: all
+equal (1123 cases, 347926 values)`, both positions' 4355 logits equal, the kernels installed, and
+the game's Maia runs them.
+
+**The screen.** The frame buffers are captured as the firmware fills them, turned by 180° for the
+panel mounted upside down. The start screen (`sample::start_of_game`, the first frame shown) is the
+PC's drawing pixel for pixel, both turned (`cargo run --release -p femtochess-ui --example
+start_screen FILE.ppm --turned`) and upright then turned (`compare.py FRAME.png FILE.ppm --turn`):
+0 pixels differ either way.
+
+**What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
+instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10
+multiply-adds a cycle; Maia's pass 0.29 s with the PIE, 3.4 s without; Wi-Fi's link 1.8 s after the
+reset): none of these is a measure of the board. Nor the USB host driver, the analog parts (power,
+the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviour.
+
+**What esp-emu lacks for us** (worth a request to Espressif):
+- **USB host**: USB-OTG is a device only (espressif/esp-emulator#104, filed): the e-board's USB link,
+  the CDC-ACM, CP210x, CH34x, FTDI and HID drivers cannot be exercised.
+- **Wi-Fi while a Bluetooth central is active on the C6's virtual controller**: with Bumble's phone
+  scanning while the station joins, the station joins (WPA3-SAE) but DHCP never answers (`wifi:
+  joined`, then no address, `left … (reason 8)` after the firmware's 25 s); with the phone connected
+  (12.5 ms interval) while it joins, the join fails (`reason 36`). With no central, or one that
+  scans and connects once the station has its address, Wi-Fi works throughout. `run.py` sequences
+  them so.
+- **Standard input to USB-Serial-JTAG with UART0's output**: with ESP-IDF's default console (UART0,
+  USB-Serial-JTAG secondary), `--console auto` sends the standard input to UART0, so Improv on
+  USB-Serial-JTAG gets it only with `--console usb-jtag`, which drops UART0's output (the ROM's and
+  the bootloader's lines).
+- **The default EEPROM at 0x50** answers on every HP I2C port without parts; a driver that probes
+  0x50 (M5Stack's M5IOE1) takes it for a device. A way to leave it out would help register-file
+  boards (`--i2c-dev`).
+- (Bumble's, not esp-emu's: its link carries no scan response, so the board's name, in the scan
+  response, is not seen; and it routes a controller's data by its random address.)
 
 ## Credits
 

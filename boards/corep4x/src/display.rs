@@ -76,7 +76,7 @@ impl Display {
         lcd: Option<Lcd>,
         board: &Board,
     ) -> Result<(Display, DeviceWindow), PlatformError> {
-        let free = free_heap();
+        let free = crate::tasks::heap();
         SoftwarePlatform::install()?;
         let window = DeviceWindow::new()?;
         platform::set_size(window.window(), WIDTH, HEIGHT);
@@ -98,7 +98,7 @@ impl Display {
                 };
                 (output, drawn, checksum)
             }
-            // Allocations over 1 KB go to PSRAM (sdkconfig.defaults).
+            // In PSRAM, as Rust's allocations (`heap.rs`).
             None => {
                 let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
                 let drawn = platform::render(window.window(), &mut frame);
@@ -108,15 +108,18 @@ impl Display {
         };
         let took = start.elapsed();
         info!("the start screen {drawn:?} drawn in {took:?}, checksum {checksum:08x}");
-        let used = free.saturating_sub(free_heap()) / 1024;
+        let now = crate::tasks::heap();
+        let internal = free.0.saturating_sub(now.0) / 1024;
+        let psram = free.1.saturating_sub(now.1) / 1024;
         match &output {
             Output::Panel { lcd, .. } => info!(
-                "the screen takes {used} KB of heap, besides the LCD's two frame buffers of {} \
-                 KB",
+                "the screen takes {internal} KB of internal RAM and {psram} KB of PSRAM, besides \
+                 the LCD's two frame buffers of {} KB",
                 lcd.frame_bytes() / 1024
             ),
             Output::Memory(frame) => info!(
-                "the screen takes {used} KB of heap, of which {} KB of frame (no LCD)",
+                "the screen takes {internal} KB of internal RAM and {psram} KB of PSRAM, of which \
+                 {} KB of frame (no LCD)",
                 frame.len() * 2 / 1024
             ),
         }
@@ -215,13 +218,5 @@ impl Display {
                 Some(start.elapsed())
             }
         }
-    }
-}
-
-/// The heap's free bytes, internal RAM and PSRAM together.
-fn free_heap() -> usize {
-    // SAFETY: a read-only query of ESP-IDF's heap, callable from any task at any time.
-    unsafe {
-        esp_idf_svc::sys::heap_caps_get_free_size(esp_idf_svc::sys::MALLOC_CAP_DEFAULT) as usize
     }
 }

@@ -43,6 +43,7 @@ or-set-up = ou placez les pièces
 analyse = Analyser
 online = En ligne
 puzzles = Problèmes
+settings-tile = Réglages
 from-the-card = Depuis la carte SD
 settings-detail = Wi-Fi, voix…
 not-yet = Pas encore
@@ -71,6 +72,8 @@ set-up-a-position-button = Configurer une position
 
 ## New game
 
+# "Nouvelle partie" (240 px) does not fit the title's room (about 190 px).
+new-game-title = Partie
 human-like = Humain
 strong = Fort
 vintage = Rétro

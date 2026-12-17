@@ -48,6 +48,8 @@ or-set-up = o disporre i pezzi
 analyse = Analisi
 online = Online
 puzzles = Problemi
+# "Impostazioni" (204 px) does not fit the tile (191 px).
+settings-tile = Opzioni
 from-the-card = Dalla scheda SD
 settings-detail = Wi-Fi, voce…
 not-yet = In arrivo
@@ -75,6 +77,8 @@ set-up-a-position-button = Impostare una posizione
 
 ## New game
 
+# "Nuova partita" (216 px) does not fit the title's room (about 190 px).
+new-game-title = Partita
 human-like = Umano
 strong = Forte
 vintage = Vintage

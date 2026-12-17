@@ -47,6 +47,8 @@ or-set-up = oder Figuren aufstellen
 analyse = Analyse
 online = Online
 puzzles = Puzzles
+# "Einstellungen" (213 px) does not fit the tile (191 px).
+settings-tile = Optionen
 # A tile's line: "Von der SD-Karte" would be elided.
 from-the-card = Von der Karte
 # Under Settings.
@@ -82,6 +84,7 @@ set-up-a-position-button = Stellung aufbauen
 
 ## New game
 
+new-game-title = Neue Partie
 human-like = Menschlich
 strong = Stark
 vintage = Vintage

@@ -27,9 +27,7 @@ close = Sluiten
 undo = Zet terug
 set-up = Opzetten
 try-again = Opnieuw proberen
-# "Nieuwe partij" would be the chess term, but it does not fit the New game screen's title
-# (180 px between its buttons).
-new-game = Nieuw spel
+new-game = Nieuwe partij
 accept = Accepteren
 decline = Weigeren
 forget = Vergeten
@@ -47,6 +45,7 @@ or-set-up = of zet de stukken op
 analyse = Analyseren
 online = Online
 puzzles = Puzzels
+settings-tile = Instellingen
 from-the-card = Van de SD-kaart
 settings-detail = Wi-Fi, stem…
 not-yet = Nog niet
@@ -74,6 +73,8 @@ set-up-a-position-button = Stelling opzetten
 
 ## New game
 
+# "Nieuwe partij" does not fit the title's room (about 190 px); "Nieuw spel" does.
+new-game-title = Nieuw spel
 human-like = Menselijk
 strong = Sterk
 vintage = Vintage

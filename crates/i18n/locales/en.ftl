@@ -24,6 +24,7 @@ close = Close
 undo = Undo
 set-up = Set up
 try-again = Try again
+# The buttons that open the New game screen, and the note under the board when a game begins.
 new-game = New game
 accept = Accept
 decline = Decline
@@ -46,6 +47,8 @@ or-set-up = or set up the pieces
 analyse = Analyse
 online = Online
 puzzles = Puzzles
+# Home's tile that opens the settings: shorter than their title if need be (about 190 px at 32 px).
+settings-tile = Settings
 from-the-card = From the SD card
 # Under Settings.
 settings-detail = Wi-Fi, voice…
@@ -79,6 +82,8 @@ set-up-a-position-button = Set up a position
 
 ## New game
 
+# The New game screen's title: short, the link to Lichess shares its bar (about 190 px at 32 px).
+new-game-title = New game
 human-like = Human-like
 strong = Strong
 vintage = Vintage

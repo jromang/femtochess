@@ -35,6 +35,7 @@ texts! {
     undo = "undo";
     set_up = "set-up";
     try_again = "try-again";
+    /// On the buttons that open the New game screen, and under the board when a game begins.
     new_game = "new-game";
     accept = "accept";
     decline = "decline";
@@ -95,6 +96,8 @@ texts! {
     analyse = "analyse";
     online = "online";
     puzzles = "puzzles";
+    /// Its tile that opens the settings: shorter than their title, if need be.
+    settings_tile = "settings-tile";
     from_the_card = "from-the-card";
     /// Under Settings.
     settings_detail = "settings-detail";
@@ -142,6 +145,8 @@ pub fn interrupted_detail(lang: Language, move_number: u32, human: Color) -> Str
 
 // The New game screen.
 texts! {
+    /// Its title, short: the link to Lichess shares its bar.
+    new_game_title = "new-game-title";
     human_like = "human-like";
     strong = "strong";
     vintage = "vintage";

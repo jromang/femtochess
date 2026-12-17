@@ -378,6 +378,17 @@ rating-maia = Nivel de Maia
 # A choice kept that the device cannot use now: "Study PC · Sin Wi-Fi en este aparato".
 kept-unused = { $choice } · { $why }
 
+## Settings › Language
+
+language = Idioma
+language-in-use = En uso
+language-name-en = Inglés
+language-name-fr = Francés
+language-name-de = Alemán
+language-name-nl = Neerlandés
+language-name-es = Español
+language-name-it = Italiano
+
 ## Settings › Mode (PicoChess's modes)
 
 # Kibitz, Ponder and Brain keep PicoChess's names: Spanish has no short word for them.

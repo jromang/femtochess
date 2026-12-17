@@ -993,6 +993,19 @@ pub fn kept_unused(lang: Language, choice: &str, why: &str) -> String {
     )
 }
 
+// The settings: the language.
+texts! {
+    /// The settings' row, and its page's title.
+    language = "language";
+    /// On the language page, under the language in use.
+    language_in_use = "language-in-use";
+}
+
+/// Under a language on the language page: its name in the language of the screens, "French".
+pub fn language_name(lang: Language, language: Language) -> String {
+    lang.text(&format!("language-name-{}", language.code()))
+}
+
 /// PicoChess's modes.
 pub fn mode_name(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     use femtochess_core::commands::Mode;

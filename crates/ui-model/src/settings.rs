@@ -11,6 +11,8 @@ use crate::{Choice, Command, Language, device, text};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsScreen {
     List,
+    /// The languages of the screens.
+    Languages,
     Sound,
     /// The opening books, on this page.
     Books(usize),
@@ -168,6 +170,28 @@ pub(crate) fn set_language(
     changed
 }
 
+/// The voice, once the screens' language is `language`: kept if it speaks it, or if there is
+/// none; else that language's voice of the same speaker (a man's, a woman's), else its other,
+/// else none when the card has no voice of that language. Whether anything changed.
+pub(crate) fn follow_language(
+    prefs: &mut Preferences,
+    language: Language,
+    available: &[String],
+) -> bool {
+    let Some((code, _)) = prefs.voice.as_deref().and_then(parts) else {
+        return false;
+    };
+    if code == language.code() {
+        return false;
+    }
+    let (_, gender) = current(prefs);
+    prefs.voice = [gender, VoiceGender::Man, VoiceGender::Woman]
+        .iter()
+        .map(|g| format!("{}-{}", language.code(), g.code()))
+        .find(|name| available.contains(name));
+    true
+}
+
 /// Changes the voice's gender, in its language; whether anything changed.
 pub(crate) fn set_gender(
     prefs: &mut Preferences,
@@ -246,6 +270,11 @@ pub(crate) fn list_view(
         title: text::settings(lang),
         rows: vec![
             SettingsRow::new(
+                text::language(lang),
+                lang.name().to_string(),
+                Command::OpenLanguages,
+            ),
+            SettingsRow::new(
                 text::sound_and_voice(lang),
                 format!("{} · {voice}", sound_name(lang, prefs.sound)),
                 Command::OpenSoundSettings,
@@ -297,6 +326,25 @@ pub(crate) fn list_view(
                 Command::NextVintageSpeed,
             ),
         ],
+    }
+}
+
+/// The languages of the screens, each by its own name: under the one in use, that it is; under
+/// the others, their names in it.
+pub(crate) fn languages_view(lang: Language) -> SettingsView {
+    SettingsView {
+        title: text::language(lang),
+        rows: Language::ALL
+            .iter()
+            .map(|&language| {
+                let value = if language == lang {
+                    text::language_in_use(lang)
+                } else {
+                    text::language_name(lang, language)
+                };
+                SettingsRow::new(language.name(), value, Command::SetLanguage(language))
+            })
+            .collect(),
     }
 }
 
@@ -401,11 +449,12 @@ mod tests {
         let View::Settings(list) = view(&s, &ui, "Maia", t) else {
             panic!("settings")
         };
-        assert_eq!(list.rows[0].value, "Essential · English, a man's voice");
-        assert_eq!(list.rows[1].value, "As a human would, from the clock");
-        assert_eq!(list.rows[2].value, "None on the card");
-        assert_eq!(list.rows[3].value, "Looking for your network…");
-        assert_eq!(list.rows[4].value, "Connecting to Lichess…");
+        assert_eq!(list.rows[0].value, "English");
+        assert_eq!(list.rows[1].value, "Essential · English, a man's voice");
+        assert_eq!(list.rows[2].value, "As a human would, from the clock");
+        assert_eq!(list.rows[3].value, "None on the card");
+        assert_eq!(list.rows[4].value, "Looking for your network…");
+        assert_eq!(list.rows[5].value, "Connecting to Lichess…");
 
         ui.apply(&mut s, Command::OpenSoundSettings, t);
         let View::Sound(page) = view(&s, &ui, "Maia", t) else {
@@ -458,5 +507,75 @@ mod tests {
         assert!(matches!(view(&s, &ui, "Maia", t), View::Settings(_)));
         ui.apply(&mut s, Command::CloseSettings, t);
         assert!(matches!(view(&s, &ui, "Maia", t), View::NewGame(_)));
+    }
+
+    /// The language's page lists the languages by their own names; one chosen, every screen
+    /// is in it at once, and the voice follows it.
+    #[test]
+    fn chooses_the_language_and_the_voice_follows() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
+        // English and French voices on the card; French only a woman's.
+        ui.set_voices(vec!["en-m".into(), "en-f".into(), "fr-f".into()]);
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenSettings, t);
+        let View::Settings(list) = view(&s, &ui, "Maia", t) else {
+            panic!("settings")
+        };
+        assert_eq!(
+            (list.rows[0].label.as_str(), list.rows[0].value.as_str()),
+            ("Language", "English")
+        );
+        ui.apply(&mut s, list.rows[0].command, t);
+        let View::Settings(page) = view(&s, &ui, "Maia", t) else {
+            panic!("languages")
+        };
+        let rows: Vec<(&str, &str)> = page
+            .rows
+            .iter()
+            .map(|r| (r.label.as_str(), r.value.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("English", "In use"),
+                ("Français", "French"),
+                ("Deutsch", "German"),
+                ("Nederlands", "Dutch"),
+                ("Español", "Spanish"),
+                ("Italiano", "Italian"),
+            ]
+        );
+
+        // French: the list again, in French; the man's voice becomes the French woman's.
+        let applied = ui.apply(&mut s, page.rows[1].command, t);
+        assert!(applied.preferences_changed);
+        assert_eq!(ui.preferences().language, "fr");
+        assert_eq!(ui.preferences().voice.as_deref(), Some("fr-f"));
+        let View::Settings(list) = view(&s, &ui, "Maia", t) else {
+            panic!("settings")
+        };
+        assert_eq!(list.title, "Réglages");
+        assert_eq!(
+            (list.rows[0].label.as_str(), list.rows[0].value.as_str()),
+            ("Langue", "Français")
+        );
+
+        // Dutch: no Dutch voice on the card, so none.
+        ui.apply(&mut s, Command::SetLanguage(Language::Nl), t);
+        assert_eq!(ui.preferences().voice, None);
+        // English again: no voice stays no voice.
+        ui.apply(&mut s, Command::SetLanguage(Language::En), t);
+        assert_eq!(ui.preferences().voice, None);
+        // A voice of the language chosen stays as it is.
+        ui.apply(
+            &mut s,
+            Command::SetVoiceLanguage(VoiceLanguage::Language(0)),
+            t,
+        );
+        ui.apply(&mut s, Command::SetVoiceGender(VoiceGender::Woman), t);
+        let applied = ui.apply(&mut s, Command::SetLanguage(Language::En), t);
+        assert!(!applied.preferences_changed);
+        assert_eq!(ui.preferences().voice.as_deref(), Some("en-f"));
     }
 }

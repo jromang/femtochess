@@ -110,7 +110,8 @@ pub struct Overrides {
     pub book: Option<PathBuf>,
     /// The delay before the clock at rest, over the preferences' (a scripted run's, to show it).
     pub rest_after: Option<Duration>,
-    /// The screens' language at start-up, over the preferences' (a scripted run's in each).
+    /// The screens' language at start-up, over the preferences' (a scripted run's in each); the
+    /// voice follows it.
     pub language: Option<femtochess_ui_model::Language>,
 }
 
@@ -331,9 +332,6 @@ impl App {
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
         }
-        if let Some(language) = language {
-            prefs.language = language.code().to_string();
-        }
         // What is not given, the board lacks.
         capabilities.audio_out &= speaker.is_some();
         capabilities.ble &= phone.is_some();
@@ -530,6 +528,10 @@ impl App {
             })
             .collect();
         ui.set_voices(voices);
+        // The language forced for this run, the voice following it.
+        if let Some(language) = language {
+            ui.set_language(language);
+        }
         let offered = engines::vintages(&sd);
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);

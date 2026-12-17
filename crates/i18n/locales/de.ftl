@@ -376,6 +376,17 @@ rating-maia = Maias Spielstärke
 # A choice kept that the device cannot use now: "Study PC · Kein WLAN auf diesem Gerät".
 kept-unused = { $choice } · { $why }
 
+## Settings › Language
+
+language = Sprache
+language-in-use = Aktiv
+language-name-en = Englisch
+language-name-fr = Französisch
+language-name-de = Deutsch
+language-name-nl = Niederländisch
+language-name-es = Spanisch
+language-name-it = Italienisch
+
 ## Settings › Mode (PicoChess's modes)
 
 mode-normal = Normal

@@ -94,6 +94,18 @@ fn gaia_plays_finds_mates_and_stops() {
     assert!(took < Duration::from_secs(2), "stopped after {took:?}");
     eprintln!("stopped after {took:?}");
 
+    // Stopped before it starts (cancelled as it was asked for), an endless search still ends at
+    // once: the search lowers Gaia's own flag as it starts, its helper raises it again.
+    let limits = Limits {
+        infinite: true,
+        ..Limits::default()
+    };
+    limits.stop.stop();
+    let start = Instant::now();
+    gaia.go(&position, &history, &limits);
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(2), "stopped after {took:?}");
+
     // An analysis until stopped: its three best lines, deeper and deeper. Stopped once depth 6
     // is reached (a minute at most, should it never be).
     let start = Chess::default();

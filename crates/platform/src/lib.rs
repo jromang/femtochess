@@ -212,9 +212,10 @@ impl Capabilities {
     }
 }
 
-/// Starts the application's own threads, by their name: each engine's ([`ENGINE_THREAD`]) and the
-/// voice's ([`VOICE_THREAD`]). A board gives each its stack size, its core (the ESP32-P4's second
-/// core) and its priority; the PC std's defaults. A thread ends when `run` returns.
+/// Starts the application's own threads, by their name: each engine's ([`ENGINE_THREAD`],
+/// [`GAIA_THREAD`]) and the voice's ([`VOICE_THREAD`]). A board gives each its stack size, its
+/// core (the ESP32-P4's second core) and its priority; the PC std's defaults. A thread ends when
+/// `run` returns.
 pub trait Threads: Send + Sync {
     /// Starts `run` on a new thread named `name`.
     fn spawn(
@@ -224,8 +225,14 @@ pub trait Threads: Send + Sync {
     ) -> std::io::Result<std::thread::JoinHandle<()>>;
 }
 
-/// An engine's thread: it runs as long as the engine plays (searches, a machine emulated).
+/// An engine's thread: it runs as long as the engine plays (searches, a machine emulated), and
+/// builds Maia (its weights read from the card).
 pub const ENGINE_THREAD: &str = "engine";
+/// Gaia's thread, the opponent's or the analysing Gaia's: it builds Gaia, whose per-thread data
+/// is built on the stack, and runs its searches, which are deep (`femtochess_gaia::STACK`). The
+/// threads Gaia starts from it (a helper for each search, gaiachess's reporter) take std's
+/// settings from it, or a board's: the board gives it settings they inherit.
+pub const GAIA_THREAD: &str = "gaia";
 /// The voice's thread: it decodes what the voice says, clip by clip, while the loudspeaker plays
 /// it (`femtochess_audio::player`).
 pub const VOICE_THREAD: &str = "voice";

@@ -348,7 +348,7 @@ impl Engine for RemoteEngine {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         self.search(position, history, limits, lines, report)
     }
@@ -447,7 +447,7 @@ impl RemoteOrLocal {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         if let Some(remote) = self.remote() {
             let result = remote.analyze(position, history, limits, lines, report);
@@ -495,7 +495,7 @@ impl Engine for RemoteOrLocal {
         history: &[Chess],
         limits: &Limits,
         lines: usize,
-        report: &mut dyn FnMut(Analysis),
+        report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
         self.run(position, history, limits, lines, report)
     }

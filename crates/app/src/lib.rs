@@ -1072,6 +1072,10 @@ impl App {
                 path
             }
         };
+        // The tutor's verdict on the game's last move too (a move that ends the game is saved at
+        // once), and its waiting ones given.
+        let now = self.now();
+        self.ui.tutor_follow(&self.session, now);
         let text = self.pgn(finished);
         match self.files.write(&path, text.as_bytes()) {
             Ok(()) => info!("saved {path}"),

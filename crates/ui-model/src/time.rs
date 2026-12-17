@@ -431,7 +431,7 @@ impl Ui {
                     if self.prefs.time_in_bar {
                         text::time_and_date(lang)
                     } else {
-                        text::off(lang)
+                        text::bar_off(lang)
                     },
                     Command::ToggleTimeInBar,
                 ),

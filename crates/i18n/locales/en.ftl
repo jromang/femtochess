@@ -29,9 +29,7 @@ new-game = New game
 accept = Accept
 decline = Decline
 forget = Forget
-off = Off
 never = Never
-connected = Connected
 # The setting just chosen, as a notice: "Clock: 15+10".
 setting-chosen = { $name }: { $value }
 # "Level 3": a vintage program's level, Lichess AI's.
@@ -260,14 +258,17 @@ position-illegal = This position is not legal
 ## A phone app on the board
 
 phone-app = Phone app
+# The app's state, under its title: the app is connected.
+phone-app-connected = Connected
 app-asks = The app asks
 phone-hint = Play on the board: the app follows.
 phone-lights = The board's lights, drawn here.
 
 ## Gaia watching, and the hint
 
+# The game's button that asks Gaia for a move (a short word: the bar has four buttons).
 hint = Hint
-# "Hint: ♘f3".
+# The notice that shows the move asked for, apart from the button: "Hint: ♘f3".
 hint-move = Hint: { $move }
 analysis = Analysis
 # Back to a game against the engine, from a mode where Gaia watches.
@@ -394,6 +395,10 @@ mode-needs-gaia = { $mode }: needs Gaia's network
 
 sound-and-voice = Sound and voice
 sounds = Sounds
+# The sounds' level: none (beside Essential and All).
+sounds-off = Off
+# The voice: none (beside the voices' languages).
+voice-off = Off
 voice = Voice
 speaker = Speaker
 moves-said = Moves said
@@ -432,7 +437,9 @@ search-again = Search again
 no-computer = Start femtochess-bridge on a PC
 # The pairing's code, as the computer shows it too: "Code 123 456".
 pairing-code = Code { $code }
-accept-on = Accept it on { $computer } · tap to cancel
+# Under the pairing's code; then, on a line of its own, tap-to-cancel.
+accept-on = Accept it on { $computer }
+tap-to-cancel = Tap to cancel
 # $why: the computer's own words, in English.
 not-paired = Not paired: { $why }
 
@@ -447,6 +454,8 @@ setting-up = Setting up…
 on-it = connected
 connecting = Connecting…
 offline = Offline
+# The board on the network, before its address: "Connected · 192.168.1.20".
+wifi-connected = Connected
 none-in-range = None of your networks is in range.
 wifi-why = Set up Wi-Fi with your phone, to play on Lichess without it.
 set-up-a-network = Set up a network
@@ -477,6 +486,8 @@ format-label = Format
 clock-at-rest = Clock at rest
 in-the-top-bar = In the top bar
 time-and-date = Time and date
+# Neither the time nor the date in the top bar.
+bar-off = Off
 # Where the time came from, after it: "14:32 · from the network".
 from-network = from the network
 set-by-hand = set by hand

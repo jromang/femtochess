@@ -2414,7 +2414,7 @@ export component DeviceWindow inherits Window {
                     width: settings-list.width;
                     // A row greyed: what it needs, the device lacks; its value says why.
                     for row[i] in root.st-rows: Rectangle {
-                        height: 80px;
+                        height: row.hint == "" ? 80px : 112px;
                         background: row-touch.pressed ? Theme.surface-pressed : transparent;
                         HorizontalLayout {
                             padding-left: 20px;
@@ -2431,6 +2431,12 @@ export component DeviceWindow inherits Window {
                                     text: row.value;
                                     font-size: 24px;
                                     color: row.enabled ? Theme.muted : Theme.dim;
+                                    overflow: elide;
+                                }
+                                if row.hint != "": Text {
+                                    text: row.hint;
+                                    font-size: 24px;
+                                    color: Theme.blue;
                                     overflow: elide;
                                 }
                             }

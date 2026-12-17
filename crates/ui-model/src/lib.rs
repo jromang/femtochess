@@ -752,6 +752,7 @@ impl Ui {
                     |code| text::pairing_code(lang, code),
                 ),
                 value: text::accept_on(lang, name),
+                hint: text::tap_to_cancel(lang),
                 command: Command::CancelPairing,
                 enabled: true,
             });
@@ -763,6 +764,7 @@ impl Ui {
             } else {
                 String::new()
             },
+            hint: String::new(),
             command: Command::UseComputer(None),
             enabled: true,
         });
@@ -777,6 +779,7 @@ impl Ui {
             rows.push(settings::SettingsRow {
                 label: c.name.clone(),
                 value: format!("{state} · {}", c.engine),
+                hint: String::new(),
                 command: Command::UseComputer(Some(i)),
                 enabled: true,
             });
@@ -787,6 +790,7 @@ impl Ui {
             rows.push(settings::SettingsRow {
                 label: name.clone(),
                 value: text::in_use_not_found(lang),
+                hint: String::new(),
                 command: Command::FindComputers,
                 enabled: true,
             });
@@ -798,6 +802,7 @@ impl Ui {
                 (None, true) => text::no_computer(lang),
                 (None, false) => String::new(),
             },
+            hint: String::new(),
             command: Command::FindComputers,
             enabled: true,
         });
@@ -2116,7 +2121,7 @@ fn phone_view(lang: Language, session: &Session, lights: &[Square]) -> PhoneView
     };
     PhoneView {
         title: text::phone_app(lang),
-        status: text::connected(lang),
+        status: text::phone_app_connected(lang),
         board: board_view(&board, facing, &marks, &[], arrow),
         asks: if lights.is_empty() {
             String::new()
@@ -2913,9 +2918,15 @@ mod tests {
             rows(&ui, &s)[0],
             (
                 "Code 123 456".to_string(),
-                "Accept it on Study PC · tap to cancel".to_string()
+                "Accept it on Study PC".to_string()
             )
         );
+        // The way to cancel, on a line of its own.
+        let View::Settings(v) = view(&s, &ui, "Maia", t(1)) else {
+            panic!("a list")
+        };
+        assert_eq!(v.rows[0].hint, "Tap to cancel");
+        assert!(v.rows[1..].iter().all(|r| r.hint.is_empty()));
         assert!(!ui.offers(Opponent::Strong));
         let applied = ui.on_computers(ComputerEvent::Paired("b1d9e".into()));
         assert!(applied.preferences_changed);

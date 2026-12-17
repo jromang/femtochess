@@ -569,7 +569,6 @@ pub fn vintage_about(lang: Language, set: &str) -> String {
 // The clock screen.
 texts! {
     clock = "clock";
-    tournament = "tournament";
     per_move = "per-move";
     depth = "depth";
     nodes = "nodes";
@@ -861,6 +860,7 @@ pub fn percent(lang: Language, percent: f32) -> String {
 // Lichess.
 texts! {
     signed_in = "signed-in";
+    /// Over a QR code: Lichess's sign-in, the board's own network.
     scan = "scan";
     scan_hint = "scan-hint";
     checking = "checking";
@@ -1142,7 +1142,6 @@ texts! {
     wifi_why = "wifi-why";
     set_up_a_network = "set-up-a-network";
     another_network = "another-network";
-    scan_with_phone = "scan-with-phone";
     scan_wifi_hint = "scan-wifi-hint";
     on_your_phone = "on-your-phone";
     choose_on_phone = "choose-on-phone";
@@ -1433,9 +1432,9 @@ pub fn book_chosen(lang: Language, name: &str, maia: bool) -> String {
     lang.format(id, &[("name", name.into())])
 }
 
-/// A level chosen on the board.
-pub fn level_chosen(lang: Language, level: &str) -> String {
-    lang.format("level-chosen", &[("level", level.into())])
+/// Maia's level chosen on the board: "Maia plays at 1500 Elo".
+pub fn maia_level_chosen(lang: Language, elo: u32) -> String {
+    lang.format("maia-level-chosen", &[("elo", elo.into())])
 }
 
 /// An engine chosen on the board.
@@ -1612,6 +1611,11 @@ mod tests {
         assert_eq!(maker_programs(EN, 1, 0), "1 program · none on the card");
         assert_eq!(maker_programs(EN, 41, 22), "41 programs · 22 on the card");
         assert_eq!(games(EN, 12_345), "12\u{a0}345 games");
+        assert_eq!(games(EN, 1), "1 game");
+        assert_eq!(
+            vintage_pace(EN, femtochess_core::preferences::Pace::Moves(1, 30)),
+            "1 move in 30 min"
+        );
         assert_eq!(percent(EN, 37.5), "38%");
         assert_eq!(
             kept_unused(EN, "Study PC", &part_absent(EN, Part::Wifi)),

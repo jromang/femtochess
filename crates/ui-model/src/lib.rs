@@ -577,7 +577,7 @@ impl Ui {
                 Opponent::HumanLike => {
                     let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
                     self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
-                    text::level_chosen(lang, &text::maia(self.prefs.elo))
+                    text::maia_level_chosen(lang, self.prefs.elo)
                 }
                 Opponent::Vintage => {
                     let levels = vintage_levels(&self.prefs.vintage);
@@ -2727,7 +2727,7 @@ mod tests {
         let applied = ui.on_board_command(&mut s, BoardCommand::Level(2), t(1));
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().elo, 1200);
-        assert_eq!(ui.notice(t(2)), Some("Level: Maia 1200"));
+        assert_eq!(ui.notice(t(2)), Some("Maia plays at 1200 Elo"));
         ui.on_board_command(&mut s, BoardCommand::Level(7), t(1));
         assert_eq!(ui.preferences().elo, 2600);
 

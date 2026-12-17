@@ -96,7 +96,6 @@ vintage-pace-moves-in-minutes =
 ## The clock screen
 
 clock = Pendule
-tournament = Tournoi
 per-move = Par coup
 depth = Profondeur
 nodes = Nœuds
@@ -319,10 +318,10 @@ vintage-fast = Le plus vite possible
 your-rating = Votre classement
 rating-lichess =
     Lichess { $pool ->
-        [bullet] bullet
-        [blitz] blitz
-        [classical] classique
-       *[rapid] rapide
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classique
+       *[rapid] Rapide
     } { $elo }
 rating-maia = Niveau de Maia
 kept-unused = { $choice } · { $why }
@@ -415,7 +414,6 @@ none-in-range = Aucun de vos réseaux n'est à portée.
 wifi-why = Configurez le Wi-Fi avec votre téléphone, pour jouer sur Lichess sans lui.
 set-up-a-network = Configurer un réseau
 another-network = Autre réseau
-scan-with-phone = Scannez avec votre téléphone
 scan-wifi-hint = Il rejoint le réseau de l'échiquier, puis une page s'ouvre pour choisir le vôtre.
 on-your-phone = Sur votre téléphone
 choose-on-phone = Choisissez votre réseau sur la page et tapez son mot de passe.
@@ -424,7 +422,7 @@ wrong-password = mot de passe incorrect
 not-in-range = hors de portée
 no-address = aucune adresse reçue du réseau
 wifi-failed = { $ssid } : { $why }
-connecting-to = Connexion à { $ssid }…
+connecting-to = Connexion à « { $ssid } »…
 could-not-join = Impossible de rejoindre « { $ssid } » : { $why }.
 # "clé" (the Wi-Fi key), shorter than "mot de passe", for the narrow column beside the QR code.
 own-network = { $network } · clé { $password }
@@ -524,7 +522,7 @@ month-short-december = déc.
 
 book-chosen = Livre : { $name }
 book-chosen-not-for-maia = Livre : { $name } ({ not-for-maia })
-level-chosen = Niveau : { $level }
+maia-level-chosen = Maia joue à { $elo } Elo
 full-strength = Gaia joue à pleine puissance
 engine-chosen = Moteur : { $name }
 mode-chosen = Mode : { $mode }
@@ -588,7 +586,7 @@ signin-page-done = Votre échiquier peut maintenant jouer sur Lichess. Vous pouv
 signin-page-signed-in-as = Connecté en tant que { $user }
 signin-page-not-found = Page introuvable
 
-## The vintage programs: what each is, under its name (never translated) on New game and in the picker.
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
 ## Names of people, makers, machines and places stay as they are.
 
 vintage-about-microchess = Programme de Peter Jennings pour le KIM-1, le premier vendu pour un ordinateur personnel
@@ -802,10 +800,10 @@ vintage-about-fpresb = Autre jeu de ROM du programme d'origine du Fidelity Prest
 vintage-about-fpresc = Autre jeu de ROM du programme d'origine du Fidelity Prestige Challenger, par Dan et Kathe Spracklen, depuis votre ROM
 vintage-about-fpresd = Autre jeu de ROM du programme d'origine du Fidelity Prestige Challenger, par Dan et Kathe Spracklen, depuis votre ROM
 vintage-about-fprese = Autre jeu de ROM du programme d'origine du Fidelity Prestige Challenger, par Dan et Kathe Spracklen, depuis votre ROM
-vintage-about-fscc9b = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger "9", révision B, depuis votre ROM
-vintage-about-fscc9c = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger "9", révision C, depuis votre ROM
-vintage-about-fscc9 = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger "9" (rév. D), depuis votre ROM
-vintage-about-super9cc = Programme de l'Elite A/S sur le Fidelity Super "9" Sensory Chess Challenger, depuis votre ROM
+vintage-about-fscc9b = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger « 9 », révision B, depuis votre ROM
+vintage-about-fscc9c = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger « 9 », révision C, depuis votre ROM
+vintage-about-fscc9 = Programme de Dan et Kathe Spracklen pour le Fidelity Sensory Chess Challenger « 9 » (rév. D), depuis votre ROM
+vintage-about-super9cc = Programme de l'Elite A/S sur le Fidelity Super « 9 » Sensory Chess Challenger, depuis votre ROM
 vintage-about-feas = Programme de Dan et Kathe Spracklen pour le Fidelity Elite A/S Challenger, depuis votre ROM
 vintage-about-fpresbu = Programme Budapest des Spracklen pour le Fidelity Prestige Challenger, depuis votre ROM
 vintage-about-feasbu = Programme Budapest des Spracklen pour le Fidelity Elite A/S Challenger, depuis votre ROM
@@ -815,7 +813,7 @@ vintage-about-fpresgla = Programme Glasgow des Spracklen pour le Fidelity Presti
 vintage-about-feasgla = Programme Glasgow des Spracklen pour le Fidelity Elite A/S Challenger, depuis votre ROM
 vintage-about-feasglaa = Programme Glasgow des Spracklen pour le Fidelity Elite A/S Challenger, autre jeu de ROM, depuis votre ROM
 vintage-about-feasglab = Programme Glasgow des Spracklen pour le Fidelity Elite A/S Challenger, troisième jeu de ROM, depuis votre ROM
-vintage-about-fscc12a = Programme des Spracklen pour le Fidelity Sensory Chess Challenger "12", depuis votre ROM
+vintage-about-fscc12a = Programme des Spracklen pour le Fidelity Sensory Chess Challenger « 12 », depuis votre ROM
 vintage-about-felega = Programme des Spracklen pour le Fidelity Elegance Chess Challenger (modèle AS12), depuis votre ROM
 vintage-about-felega1 = Programme des Spracklen pour le Fidelity Elegance Chess Challenger (modèle AS12), autre jeu de ROM, depuis votre ROM
 vintage-about-felega2 = Programme des Spracklen pour le Fidelity Elegance Chess Challenger (modèle AS12), troisième jeu de ROM, depuis votre ROM
@@ -829,7 +827,7 @@ vintage-about-feagpriv = Conversion de l'Elite Avant Garde par Fidelity Deutschl
 vintage-about-feag2100 = Programme des Spracklen pour le Fidelity Elite Avant Garde 2100, depuis votre ROM
 vintage-about-feag2100a = Programme des Spracklen pour le Fidelity Elite Avant Garde 2100, autre jeu de ROM, depuis votre ROM
 vintage-about-feleg = Programme des Spracklen pour le Fidelity Elegance Chess Challenger (modèle 6085), depuis votre ROM
-vintage-about-fscc12 = Programme des Spracklen pour le Fidelity Sensory Chess Challenger "12 B" (modèle 6086), depuis votre ROM
+vintage-about-fscc12 = Programme des Spracklen pour le Fidelity Sensory Chess Challenger « 12 B » (modèle 6086), depuis votre ROM
 vintage-about-chesstera = Le Chesster Challenger de Fidelity, un ordinateur parlant, depuis votre ROM
 vintage-about-chesster = Le Chesster Challenger de Fidelity, un ordinateur parlant, version 1.3, depuis votre ROM
 vintage-about-kishona = Le Kishon Chesster allemand (Fidelity), version 2.2, depuis votre ROM
@@ -860,7 +858,7 @@ vintage-about-mentor16 = Programme de David Kittinger pour le Novag Mentor 16, d
 vintage-about-beluga = Programme de David Kittinger pour le Novag Beluga, depuis votre ROM
 vintage-about-nsnova = Programme de David Kittinger pour le Novag Super Nova, depuis votre ROM
 vintage-about-nsnovaa = Programme de David Kittinger pour le Novag Super Nova, deuxième ROM, depuis votre ROM
-vintage-about-enterp = LogiChess de Kaare Danielsen pour le CXG Enterprise "S" de Newcrest, depuis votre ROM
+vintage-about-enterp = LogiChess de Kaare Danielsen pour le CXG Enterprise « S » de Newcrest, depuis votre ROM
 vintage-about-senterp = Programme de Kaare Danielsen pour le Super Enterprise de CXG (modèle 210), depuis votre ROM
 vintage-about-senterpc = Programme de Kaare Danielsen pour le Super Enterprise de CXG (modèle 210.C), depuis votre ROM
 vintage-about-scprof = Programme de Frans Morsch pour le Sphinx Chess Professor de CXG, depuis votre ROM
@@ -914,15 +912,15 @@ vintage-about-debutm = Programme Mirage de Vladimir Rybinkin pour le Debut-M d'E
 vintage-about-chesskng = Programme d'échecs du Chess King de poche d'I-Star, depuis votre ROM
 vintage-about-cc1 = Programme de Ron Nelson pour le Fidelity Chess Challenger, le premier ordinateur d'échecs vendu, depuis votre ROM
 vintage-about-cc3 = Programme de Ron Nelson pour le Fidelity Chess Challenger amélioré (3 niveaux), depuis votre ROM
-vintage-about-cc10a = Premier programme de Ron Nelson pour le Fidelity Chess Challenger "10", depuis votre ROM
-vintage-about-cc10 = Programme de Ron Nelson pour le Fidelity Chess Challenger "10" (modèle CCX, rév. B), depuis votre ROM
+vintage-about-cc10a = Premier programme de Ron Nelson pour le Fidelity Chess Challenger « 10 », depuis votre ROM
+vintage-about-cc10 = Programme de Ron Nelson pour le Fidelity Chess Challenger « 10 » (modèle CCX, rév. B), depuis votre ROM
 vintage-about-cc10c = Programme de Ron Nelson pour le Fidelity Chess Challenger UCC10 (10 niveaux), depuis votre ROM
-vintage-about-cc7a = Programme de Ron Nelson pour le Fidelity Chess Challenger "7" (révision B), depuis votre ROM
+vintage-about-cc7a = Programme de Ron Nelson pour le Fidelity Chess Challenger « 7 » (révision B), depuis votre ROM
 vintage-about-vcca = Programme de Ron Nelson pour le Fidelity Voice Chess Challenger, sa première ROM (sans la voix), depuis votre ROM
 vintage-about-vcc = Programme de Ron Nelson pour le Fidelity Voice Chess Challenger (sans la voix), depuis votre ROM
-vintage-about-cc7 = Programme de Ron Nelson pour le Fidelity Chess Challenger "7", depuis votre ROM
+vintage-about-cc7 = Programme de Ron Nelson pour le Fidelity Chess Challenger « 7 », depuis votre ROM
 vintage-about-avcc = Programme de Ron Nelson pour le Fidelity Advanced Voice Chess Challenger (sans la voix), depuis votre ROM
-vintage-about-fscc8 = Programme de Ron Nelson pour le Fidelity Sensory Chess Challenger "8", le premier échiquier sensitif, depuis votre ROM
+vintage-about-fscc8 = Programme de Ron Nelson pour le Fidelity Sensory Chess Challenger « 8 », le premier échiquier sensitif, depuis votre ROM
 vintage-about-vsc = Programme de Ron Nelson pour le Fidelity Voice Sensory Chess Challenger (sans la voix), depuis votre ROM
 vintage-about-sc2a = Programme du Chess Challenger 10 C de Fidelity, adapté pour le Schachcomputer SC 2 de la RDA, sa première ROM, depuis votre ROM
 vintage-about-sc2 = Programme du Chess Challenger 10 C de Fidelity, adapté pour le Schachcomputer SC 2 de la RDA (rév. E), depuis votre ROM

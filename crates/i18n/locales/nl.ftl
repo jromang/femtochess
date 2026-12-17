@@ -98,7 +98,6 @@ vintage-pace-moves-in-minutes =
 ## The clock screen
 
 clock = Bedenktijd
-tournament = Toernooi
 per-move = Per zet
 depth = Diepte
 nodes = Knopen
@@ -317,10 +316,10 @@ vintage-fast = Zo snel mogelijk
 your-rating = Uw rating
 rating-lichess =
     Lichess { $pool ->
-        [bullet] bullet
-        [blitz] blitz
-        [classical] klassiek
-       *[rapid] rapid
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Klassiek
+       *[rapid] Rapid
     } { $elo }
 rating-maia = Niveau van Maia
 kept-unused = { $choice } · { $why }
@@ -414,7 +413,6 @@ none-in-range = Geen van uw netwerken is binnen bereik.
 wifi-why = Stel Wi-Fi in met uw telefoon om daarna zonder telefoon op Lichess te spelen.
 set-up-a-network = Netwerk instellen
 another-network = Ander netwerk
-scan-with-phone = Scan met uw telefoon
 # "Hij": the phone of the line above.
 scan-wifi-hint = Hij verbindt met het netwerk van het bord; daarna opent een pagina om het uwe te kiezen.
 on-your-phone = Op uw telefoon
@@ -424,7 +422,7 @@ wrong-password = verkeerd wachtwoord
 not-in-range = niet binnen bereik
 no-address = geen adres van het netwerk
 wifi-failed = { $ssid }: { $why }
-connecting-to = Verbinden met { $ssid }…
+connecting-to = Verbinden met “{ $ssid }”…
 could-not-join = Verbinden met “{ $ssid }” mislukt: { $why }.
 own-network = { $network } · wachtwoord { $password }
 page-address = Geen pagina? Open { $address }
@@ -512,7 +510,7 @@ month-short-december = dec
 
 book-chosen = Boek: { $name }
 book-chosen-not-for-maia = Boek: { $name } ({ not-for-maia })
-level-chosen = Niveau: { $level }
+maia-level-chosen = Maia speelt op { $elo } Elo
 full-strength = Gaia speelt op volle sterkte
 engine-chosen = Engine: { $name }
 mode-chosen = Modus: { $mode }
@@ -576,7 +574,7 @@ signin-page-done = Uw bord kan nu op Lichess spelen. U kunt deze pagina sluiten.
 signin-page-signed-in-as = Aangemeld als { $user }
 signin-page-not-found = Niet gevonden
 
-## The vintage programs: what each is, under its name (never translated) on New game and in the picker.
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
 ## Names of people, makers, machines and places stay as they are.
 
 vintage-about-microchess = Het KIM-1-programma van Peter Jennings, het eerste dat voor een thuiscomputer werd verkocht

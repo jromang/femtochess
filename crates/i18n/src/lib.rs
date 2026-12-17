@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(en.text("new-game"), "New game");
         assert_eq!(
             en.format("connecting-to", &[("ssid", "Home".into())]),
-            "Connecting to Home…"
+            "Connecting to “Home”…"
         );
         assert_eq!(
             en.text("set-up-hint"),

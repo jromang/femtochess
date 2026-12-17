@@ -97,13 +97,20 @@ vintage-level = Level { $level } · { $pace }
 vintage-pace-seconds-a-move = { $seconds } s a move
 vintage-pace-minutes-a-move = { $minutes } min a move
 vintage-pace-minutes-a-game = { $minutes } min a game
-vintage-pace-moves-in-hours = { $moves } moves in { $hours } h
-vintage-pace-moves-in-minutes = { $moves } moves in { $minutes } min
+vintage-pace-moves-in-hours =
+    { $moves ->
+        [one] { $moves } move
+       *[other] { $moves } moves
+    } in { $hours } h
+vintage-pace-moves-in-minutes =
+    { $moves ->
+        [one] { $moves } move
+       *[other] { $moves } moves
+    } in { $minutes } min
 
 ## The clock screen
 
 clock = Clock
-tournament = Tournament
 per-move = Per move
 depth = Depth
 nodes = Nodes
@@ -289,14 +296,19 @@ thinking-short = thinking…
 lichess-cloud = Lichess cloud
 # The opening tree's section: "Players 1400–1599 · 12 345 games".
 players = Players
-games = { $count } games
-# A move's share of the games.
+games =
+    { $count ->
+        [one] { $count } game
+       *[other] { $count } games
+    }
+# A move's share of the games: "38%" (wifi-page-signal writes it alike).
 percent = { $percent }%
 
 ## Lichess
 
 signed-in = Signed in
 signed-in-as = Signed in as { $user }
+# Over a QR code: Lichess's sign-in, and the board's own network on the Wi-Fi screen.
 scan = Scan with your phone
 scan-hint = Then tap Authorize on Lichess. Same Wi-Fi as the board.
 checking = Connecting to Lichess…
@@ -337,6 +349,7 @@ abort = Abort
 claim-victory = Claim win
 claim-hint = Your opponent left: you can claim the win
 reconnecting = Connection lost, reconnecting…
+# A screen's title, a noun: a player's challenge to a game, to accept or decline.
 challenge = Challenge
 random-colours = Random colours
 # The player's clock, while they make the opponent's move: "Your clock: 8:05".
@@ -359,13 +372,13 @@ vintage-live = Always on, thinking on your time
 vintage-real = Real time, off on your time
 vintage-fast = As fast as possible
 your-rating = Your rating
-# The player's rating from Lichess: "Lichess rapid 1720".
+# The player's rating from Lichess, its pool named as speed-* names it: "Lichess Rapid 1720".
 rating-lichess =
     Lichess { $pool ->
-        [bullet] bullet
-        [blitz] blitz
-        [classical] classical
-       *[rapid] rapid
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classical
+       *[rapid] Rapid
     } { $elo }
 rating-maia = Maia's level
 # A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
@@ -476,7 +489,6 @@ none-in-range = None of your networks is in range.
 wifi-why = Set up Wi-Fi with your phone, to play on Lichess without it.
 set-up-a-network = Set up a network
 another-network = Another network
-scan-with-phone = Scan with your phone
 scan-wifi-hint = It joins the board's network, then a page opens to choose yours.
 on-your-phone = On your phone
 choose-on-phone = Choose your network on the page, and type its password.
@@ -486,7 +498,7 @@ not-in-range = not in range
 no-address = no address from the network
 # A network that failed: "Home: wrong password".
 wifi-failed = { $ssid }: { $why }
-connecting-to = Connecting to { $ssid }…
+connecting-to = Connecting to “{ $ssid }”…
 could-not-join = Could not join “{ $ssid }”: { $why }.
 # The board's own network, under the QR code.
 own-network = { $network } · password { $password }
@@ -583,7 +595,8 @@ month-short-december = Dec
 # A book chosen on the board.
 book-chosen = Book: { $name }
 book-chosen-not-for-maia = Book: { $name } ({ not-for-maia })
-level-chosen = Level: { $level }
+# Maia's level chosen on the board.
+maia-level-chosen = Maia plays at { $elo } Elo
 # A level asked of Gaia on the board.
 full-strength = Gaia plays at full strength
 engine-chosen = Engine: { $name }
@@ -638,7 +651,7 @@ wifi-page-wrong-password = wrong password
 wifi-page-not-found = the board does not see it
 wifi-page-no-address = it gave the board no address
 # Read aloud by a phone's screen reader, for a network's bars.
-wifi-page-signal = signal { $percent } %
+wifi-page-signal = signal { $percent }%
 
 ## The phone's page that signs in to Lichess
 
@@ -650,7 +663,7 @@ signin-page-done = Your board can play on Lichess now. You can close this page.
 signin-page-signed-in-as = Signed in as { $user }
 signin-page-not-found = Not found
 
-## The vintage programs: what each is, under its name (never translated) on New game and in the picker.
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
 ## Names of people, makers, machines and places stay as they are.
 
 vintage-about-microchess = Peter Jennings's KIM-1 program, the first sold for a home computer
@@ -725,6 +738,7 @@ vintage-about-mm2nona = Frans Morsch's Nona on the Mephisto MM II's board, Dutch
 vintage-about-smondial = Frans Morsch's program for the Mephisto Super Mondial, from your ROM
 vintage-about-smondialab = Frans Morsch's program for the Mephisto Super Mondial (AB), from your ROM
 vintage-about-smondialb = Frans Morsch's program for the Mephisto Super Mondial (B), from your ROM
+# "Mephisto Rebell 5,0": the machine, as it was sold and as MAME names it; the program is Rebel 5.0.
 vintage-about-rebel5a = Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM
 vintage-about-rebel5b = Ed Schröder's program for the Mephisto Rebell 5,0, another set, from your ROM
 vintage-about-mm4a = Ed Schröder's program for the Mephisto MM IV (v7.00), from your ROM
@@ -864,10 +878,10 @@ vintage-about-fpresb = Another set of the Fidelity Prestige Challenger's origina
 vintage-about-fpresc = Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM
 vintage-about-fpresd = Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM
 vintage-about-fprese = Another set of the Fidelity Prestige Challenger's original program by Dan and Kathe Spracklen, from your ROM
-vintage-about-fscc9b = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger "9", revision B, from your ROM
-vintage-about-fscc9c = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger "9", revision C, from your ROM
-vintage-about-fscc9 = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger "9" (rev. D), from your ROM
-vintage-about-super9cc = The Elite A/S program on the Fidelity Super "9" Sensory Chess Challenger, from your ROM
+vintage-about-fscc9b = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger “9”, revision B, from your ROM
+vintage-about-fscc9c = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger “9”, revision C, from your ROM
+vintage-about-fscc9 = Dan and Kathe Spracklen's program for the Fidelity Sensory Chess Challenger “9” (rev. D), from your ROM
+vintage-about-super9cc = The Elite A/S program on the Fidelity Super “9” Sensory Chess Challenger, from your ROM
 vintage-about-feas = Dan and Kathe Spracklen's program for the Fidelity Elite A/S Challenger, from your ROM
 vintage-about-fpresbu = The Spracklens' Budapest program for the Fidelity Prestige Challenger, from your ROM
 vintage-about-feasbu = The Spracklens' Budapest program for the Fidelity Elite A/S Challenger, from your ROM
@@ -877,7 +891,7 @@ vintage-about-fpresgla = The Spracklens' Glasgow program for the Fidelity Presti
 vintage-about-feasgla = The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, from your ROM
 vintage-about-feasglaa = The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, another set, from your ROM
 vintage-about-feasglab = The Spracklens' Glasgow program for the Fidelity Elite A/S Challenger, a third set, from your ROM
-vintage-about-fscc12a = The Spracklens' program for the Fidelity Sensory Chess Challenger "12", from your ROM
+vintage-about-fscc12a = The Spracklens' program for the Fidelity Sensory Chess Challenger “12”, from your ROM
 vintage-about-felega = The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), from your ROM
 vintage-about-felega1 = The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), another set, from your ROM
 vintage-about-felega2 = The Spracklens' program for the Fidelity Elegance Chess Challenger (model AS12), a third set, from your ROM
@@ -891,7 +905,7 @@ vintage-about-feagpriv = Fidelity Deutschland's conversion of the Elite Avant Ga
 vintage-about-feag2100 = The Spracklens' program for the Fidelity Elite Avant Garde 2100, from your ROM
 vintage-about-feag2100a = The Spracklens' program for the Fidelity Elite Avant Garde 2100, another set, from your ROM
 vintage-about-feleg = The Spracklens' program for the Fidelity Elegance Chess Challenger (model 6085), from your ROM
-vintage-about-fscc12 = The Spracklens' program for the Fidelity Sensory Chess Challenger "12 B" (model 6086), from your ROM
+vintage-about-fscc12 = The Spracklens' program for the Fidelity Sensory Chess Challenger “12 B” (model 6086), from your ROM
 vintage-about-chesstera = Fidelity's talking Chesster Challenger, from your ROM
 vintage-about-chesster = Fidelity's talking Chesster Challenger, version 1.3, from your ROM
 vintage-about-kishona = The German Kishon Chesster (Fidelity), version 2.2, from your ROM
@@ -922,7 +936,7 @@ vintage-about-mentor16 = David Kittinger's program for the Novag Mentor 16, from
 vintage-about-beluga = David Kittinger's program for the Novag Beluga, from your ROM
 vintage-about-nsnova = David Kittinger's program for the Novag Super Nova, from your ROM
 vintage-about-nsnovaa = David Kittinger's program for the Novag Super Nova, second ROM, from your ROM
-vintage-about-enterp = Kaare Danielsen's LogiChess for the CXG Enterprise "S" by Newcrest, from your ROM
+vintage-about-enterp = Kaare Danielsen's LogiChess for the CXG Enterprise “S” by Newcrest, from your ROM
 vintage-about-senterp = Kaare Danielsen's program for CXG's Super Enterprise (model 210), from your ROM
 vintage-about-senterpc = Kaare Danielsen's program for CXG's Super Enterprise (model 210.C), from your ROM
 vintage-about-scprof = Frans Morsch's program for CXG's Sphinx Chess Professor, from your ROM
@@ -976,15 +990,15 @@ vintage-about-debutm = Vladimir Rybinkin's Mirage program for Energopribor's Deb
 vintage-about-chesskng = The chess program of I-Star's Chess King handheld, from your ROM
 vintage-about-cc1 = Ron Nelson's program for the Fidelity Chess Challenger, the first chess computer sold, from your ROM
 vintage-about-cc3 = Ron Nelson's program for the Fidelity upgraded Chess Challenger (3 levels), from your ROM
-vintage-about-cc10a = Ron Nelson's first program for the Fidelity Chess Challenger "10", from your ROM
-vintage-about-cc10 = Ron Nelson's program for the Fidelity Chess Challenger "10" (model CCX, rev. B), from your ROM
+vintage-about-cc10a = Ron Nelson's first program for the Fidelity Chess Challenger “10”, from your ROM
+vintage-about-cc10 = Ron Nelson's program for the Fidelity Chess Challenger “10” (model CCX, rev. B), from your ROM
 vintage-about-cc10c = Ron Nelson's program for the Fidelity Chess Challenger UCC10 (10 levels), from your ROM
-vintage-about-cc7a = Ron Nelson's program for the Fidelity Chess Challenger "7" (revision B), from your ROM
+vintage-about-cc7a = Ron Nelson's program for the Fidelity Chess Challenger “7” (revision B), from your ROM
 vintage-about-vcca = Ron Nelson's program for the Fidelity Voice Chess Challenger, its first ROM (voice left out), from your ROM
 vintage-about-vcc = Ron Nelson's program for the Fidelity Voice Chess Challenger (voice left out), from your ROM
-vintage-about-cc7 = Ron Nelson's program for the Fidelity Chess Challenger "7", from your ROM
+vintage-about-cc7 = Ron Nelson's program for the Fidelity Chess Challenger “7”, from your ROM
 vintage-about-avcc = Ron Nelson's program for the Fidelity Advanced Voice Chess Challenger (voice left out), from your ROM
-vintage-about-fscc8 = Ron Nelson's program for the Fidelity Sensory Chess Challenger "8", the first sensory board, from your ROM
+vintage-about-fscc8 = Ron Nelson's program for the Fidelity Sensory Chess Challenger “8”, the first sensory board, from your ROM
 vintage-about-vsc = Ron Nelson's program for the Fidelity Voice Sensory Chess Challenger (voice left out), from your ROM
 vintage-about-sc2a = Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2, its first ROM, from your ROM
 vintage-about-sc2 = Fidelity's Chess Challenger 10 C program as patched for the GDR's Schachcomputer SC 2 (rev. E), from your ROM

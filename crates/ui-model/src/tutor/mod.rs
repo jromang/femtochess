@@ -152,6 +152,8 @@ pub struct PlayersShare {
     pub rating: String,
     /// The player's own rating, which the band holds: the game's news says it, its line short.
     pub near: u32,
+    /// From Maia's policy (else from the opening tree).
+    pub maia: bool,
 }
 
 /// The verdict on a move.
@@ -681,6 +683,7 @@ impl Ui {
                 share,
                 rating: band_text(low, high),
                 near: rating,
+                maia: false,
             });
         }
         if let Some(policy) = self
@@ -692,12 +695,14 @@ impl Ui {
                 share: policy_share(policy, m).unwrap_or(0.0),
                 rating: rating.to_string(),
                 near: rating,
+                maia: true,
             });
         }
         tree.map(|(share, low, high, _)| PlayersShare {
             share,
             rating: band_text(low, high),
             near: rating,
+            maia: false,
         })
     }
 

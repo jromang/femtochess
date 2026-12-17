@@ -1767,6 +1767,7 @@ fn the_tutor_against_gaia_with_its_maia_beside() {
         Some(ui_model::tutor::Mark::Blunder)
     );
     let share = app.ui().tutor_share(0).cloned().expect("a share");
+    assert!(share.maia, "from the tutor's Maia");
     assert_eq!((share.share * 20.0).round(), 1.0, "1 move in 20");
     assert_eq!(census.events(), ["Gaia built", "Maia built"]);
     assert_eq!(census.most(), 2, "together");

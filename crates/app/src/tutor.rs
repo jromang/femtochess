@@ -14,12 +14,22 @@
 //!   Maia of the tutor's own beside the opponent where both fit (the PC).
 //!
 //! Each job has an id of its own (above [`IDS`], far from the session's), which routes its news.
+//!
+//! **The log** says what the tutor found, for a board's console: the judge's lines once deep
+//! enough to judge a move ([`MIN_DEPTH`]) and once at their end ([`DEEP_DEPTH`]); each move's
+//! players' share, and where it came from; each verdict, and whether it stops the game.
 
 use femtochess_core::session::Phase;
-use femtochess_core::shakmaty::Chess;
-use femtochess_engines::Limits;
+use femtochess_core::shakmaty::san::SanPlus;
+use femtochess_core::shakmaty::{Chess, Color, Move, Position};
 use femtochess_engines::worker::EngineWorker;
-use femtochess_ui_model::tutor::{Judge, JudgeWork, Lines, Said, ShareFrom, ShareWork};
+use femtochess_engines::{Analysis, Limits};
+use femtochess_ui_model::Language;
+use femtochess_ui_model::tutor::judge::{DEEP_DEPTH, MIN_DEPTH};
+use femtochess_ui_model::tutor::{
+    Judge, JudgeWork, Lines, Said, ShareFrom, ShareWork, pawns, players_text,
+};
+use log::info;
 
 use crate::App;
 
@@ -59,6 +69,14 @@ enum What {
     Policy,
 }
 
+/// What the log told of a move: its players' share, its verdict.
+#[derive(Clone, Copy, Debug)]
+struct Told {
+    m: Move,
+    share: bool,
+    verdict: bool,
+}
+
 /// The tutor's jobs.
 #[derive(Debug, Default)]
 pub(crate) struct Runner {
@@ -68,6 +86,10 @@ pub(crate) struct Runner {
     /// The jobs whose news are routed (the opponent's searches telling their line too), the
     /// latest last.
     routes: Vec<Job>,
+    /// The judge's lines the log told last: their job, their depth.
+    told_lines: Option<(u64, u32)>,
+    /// What the log told of the moves: the session's game, and each move's by its place.
+    told: (u64, Vec<Option<Told>>),
 }
 
 impl Runner {
@@ -188,6 +210,7 @@ impl App {
     pub(crate) fn tutor_tick(&mut self) {
         let now = self.now();
         self.ui.tutor_follow(&self.session, now);
+        self.tell_moves();
         for said in self.ui.take_tutor_said() {
             self.say_tutor(&said);
         }
@@ -343,6 +366,9 @@ impl App {
         let Some(job) = self.tutor.job(info.id).cloned() else {
             return Some(info);
         };
+        if job.what == What::Lines {
+            self.tell_lines(&job, &info.analysis);
+        }
         let kind = match job.what {
             What::Lines => Lines::Many,
             What::After | What::Policy => Lines::One,
@@ -368,6 +394,115 @@ impl App {
         };
         if let Some(moves) = policy.moves {
             self.ui.on_tutor_policy(job.ply, &job.position, moves);
+        }
+    }
+
+    /// The judge's lines in the log: the first deep enough to judge a move, then the deepest it
+    /// goes (one line or two a position).
+    fn tell_lines(&mut self, job: &Job, analysis: &Analysis) {
+        if analysis.depth < MIN_DEPTH {
+            return;
+        }
+        let told = self
+            .tutor
+            .told_lines
+            .filter(|&(id, _)| id == job.id)
+            .map(|(_, depth)| depth);
+        if told.is_some_and(|depth| depth >= DEEP_DEPTH || analysis.depth < DEEP_DEPTH) {
+            return;
+        }
+        self.tutor.told_lines = Some((job.id, analysis.depth));
+        let mover = job.position.turn();
+        let lines: Vec<String> = analysis
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let m = *line.moves.first()?;
+                let san = SanPlus::from_move(job.position.clone(), m);
+                Some(match line.score {
+                    Some(score) => format!("{san} {}", pawns(score, mover)),
+                    None => san.to_string(),
+                })
+            })
+            .collect();
+        info!(
+            "tutor: the judge's lines before {}, depth {}: {}",
+            move_number(&job.position),
+            analysis.depth,
+            lines.join(", ")
+        );
+    }
+
+    /// The moves' players' shares and verdicts in the log, each once, as they come.
+    fn tell_moves(&mut self) {
+        let game = self.session.game();
+        if self.tutor.told.0 != self.session.game_id() {
+            self.tutor.told = (self.session.game_id(), Vec::new());
+        }
+        let told = &mut self.tutor.told.1;
+        told.resize(game.ply_count(), None);
+        for (ply, (&m, before)) in game.moves().iter().zip(game.positions()).enumerate() {
+            let slot = told[ply].get_or_insert(Told {
+                m,
+                share: false,
+                verdict: false,
+            });
+            // Taken back and played again: another move.
+            if slot.m != m {
+                *slot = Told {
+                    m,
+                    share: false,
+                    verdict: false,
+                };
+            }
+            let moved = || {
+                format!(
+                    "{} {}",
+                    move_number(before),
+                    SanPlus::from_move(before.clone(), m)
+                )
+            };
+            if !slot.share
+                && let Some(share) = self.ui.tutor_share(ply)
+            {
+                slot.share = true;
+                info!(
+                    "tutor: {}: {} (from {})",
+                    moved(),
+                    players_text(Language::En, share),
+                    if share.maia {
+                        "Maia"
+                    } else {
+                        "the opening tree"
+                    }
+                );
+            }
+            if !slot.verdict
+                && let Some(verdict) = self.ui.tutor_verdict(ply)
+            {
+                slot.verdict = true;
+                let mover = before.turn();
+                let after = verdict
+                    .after
+                    .map(|after| format!(" → {}", pawns(after, mover)))
+                    .unwrap_or_default();
+                let reason = verdict
+                    .reason
+                    .map(|reason| format!(", {reason:?}"))
+                    .unwrap_or_default();
+                info!(
+                    "tutor: {} {}: {}{after} at depth {}{reason}{}",
+                    moved(),
+                    verdict.mark.map_or("(no mark)", |mark| mark.symbol()),
+                    pawns(verdict.before, mover),
+                    verdict.depth,
+                    if verdict.mark.is_some_and(|mark| mark.stops()) {
+                        "; it stops the game on the tutor's screen"
+                    } else {
+                        ""
+                    }
+                );
+            }
         }
     }
 
@@ -409,4 +544,14 @@ pub(crate) fn sentences(said: &Said) -> Vec<Vec<String>> {
         }
     }
     sentences
+}
+
+/// The move number before a move from `position`: "5." for White's, "5..." for Black's.
+fn move_number(position: &Chess) -> String {
+    let dots = if position.turn() == Color::White {
+        "."
+    } else {
+        "..."
+    };
+    format!("{}{dots}", position.fullmoves())
 }

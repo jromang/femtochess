@@ -621,6 +621,7 @@ fn the_opening_tree_goes_first() {
         share: 0.0003,
         rating: "1500".into(),
         near: 1500,
+        maia: true,
     };
     assert_eq!(
         players_news(Language::En, &few),

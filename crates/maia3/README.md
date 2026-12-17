@@ -151,18 +151,27 @@ before an int8 product; the dequantization fused with what follows it).
 These are instructions, not cycles: PSRAM misses and the FPU's latencies add to them (the f32
 products alone were estimated at 1.1 to 1.4 s from the kernel's 0.5 to 0.7 multiply-adds a cycle).
 
-## On the board (to do)
+## On the board
 
-1. **The PIE kernel**, in assembly built by ESP-IDF's GCC (`-march=…_xespv`), called through FFI from
-   `boards/corep4x` (the only crate allowed `unsafe`): `PackedI8::panel_product`'s contract, one panel
-   of 16 outputs for all the rows, `esp.zero.qacc`, `esp.vsmulas.s8.qacc.ld.incp` 16 per block of
-   inputs, `esp.st.qacc.*` (`crates/nn/src/int8.rs`). `crates/nn` takes it as a function the board
-   hands it, the pure-Rust kernel staying the reference and the PC's.
-2. **Bit for bit**: the board's PIE kernel against the Rust one on random int8 (−128 and 127
-   included, every remainder of rows, of 16 outputs and of 16 inputs), every `i32` sum equal; then
-   whole forward passes, PIE against Rust on the board, every logit equal (the f32 code is the same
-   on the same target).
-3. **Timing** (#52): a pass, and its parts (products, quantization, dequantization, GELU, softmax).
-4. **The switch**: `engines/maia3/maia3-5m-int8.safetensors` in the SD pack (published by the
-   developer), Maia's default name on the board `maia3-5m-int8`, and `maia_and_gaia: true` in
-   `boards/corep4x/src/main.rs` (5.1 MiB of weights, 0.86 MiB of workspace beside Gaia's 16.4 MiB).
+1. **The kernels** (`boards/corep4x/components/femtochess_pie`, reached from
+   `boards/corep4x/src/pie.rs`, the only crate allowed `unsafe`), in assembly built by ESP-IDF's GCC
+   (`-march=…_xesploop_xespv`), installed through `crates/nn`'s hook (`int8::install`, a `Kernels`):
+   the panel product on the PIE (`esp.zero.qacc`, `esp.vsmulas.s8.qacc.ld.incp` 16 per block of 16
+   inputs in a hardware loop, `esp.st.qacc.*`: 1.12 instructions per 16 multiply-accumulates at
+   256 inputs), a row's quantization and a panel's dequantization on the FPU. The pure-Rust kernels
+   stay the reference, and the PC's.
+2. **Bit for bit**, the firmware's `pie-check` feature (`boards/corep4x/src/pie_check.rs`): each
+   kernel against its reference on random and extreme values (−128 and 127, every remainder of rows,
+   of 16 outputs and of 16 inputs, saturation; ties, zeros, infinities and NaNs for the scalar
+   ones), every value equal; then whole forward passes, the board's kernels against Rust's, every
+   logit equal. All equal under Espressif's emulator, esp-emu 1.6.0 (which runs the PIE): 1123
+   cases, and the 4355 logits of two positions.
+3. **Timing** (#52): each product's cycles, a pass in all and by part, in the same check. Under
+   esp-emu (about one cycle an instruction, not the board's timing): a pass in 0.29 s against 3.36 s
+   with the Rust kernels; products 56 ms, quantization 31 ms, dequantization 23 ms, the rest (GELU,
+   softmax, norms, the attention's other work) 183 ms.
+4. **The switch**, once the check passes on the board (`boards/corep4x/README.md`, the bring-up
+   checklist's end): the kernels installed at every boot, `engines/maia3/maia3-5m-int8.safetensors`
+   in the SD pack (published by the developer), Maia's default name on the board `maia3-5m-int8`,
+   and `maia_and_gaia: true` in `boards/corep4x/src/main.rs` (5.1 MiB of weights, 0.86 MiB of
+   workspace beside Gaia's 16.4 MiB).

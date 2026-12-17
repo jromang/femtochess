@@ -90,6 +90,12 @@ pub struct Config {
     pub link_status: LinkStatus,
     /// Where else Maia's weights may be, after the card's `engines/maia3/`.
     pub maia_dir: Option<PathBuf>,
+    /// Maia's networks in int8 (#155): a board's whose kernels compute them (the CoreP4X's PIE).
+    /// Maia-3 5M is then `maia3-5m-int8` by default, and a network named in f32 (`maia3-5m`) is
+    /// read in int8 too: from its int8 file, else from its f32 file quantized while it is read.
+    /// `false`: the networks as they are named, Maia-3 5M in f32 by default (the simulator's, and
+    /// the reference's).
+    pub maia_int8: bool,
     pub overrides: Overrides,
 }
 
@@ -182,10 +188,16 @@ pub struct Timings {
 
 /// The application.
 ///
-/// **One big engine at a time.** Maia (some 21 MiB) and Gaia (some 15 MiB) do not fit together in
-/// a board's 32 MiB of PSRAM, with the rest: they are never built at the same time. An engine
-/// goes, its thread ended and its memory given back ([`EngineWorker::close`]), before the next is
-/// built:
+/// **Maia and Gaia together, where they fit** (`Capabilities::maia_and_gaia`: the PC, and the
+/// CoreP4X with Maia in int8, some 6 MiB beside Gaia's 16): the analysing Gaia (a hint, an
+/// analysis, the tutor's judge) is built beside Maia the opponent and stays; a Maia of the
+/// tutor's own beside Gaia or a vintage machine. One Gaia at a time all the same (its network
+/// and its stop flag are the process's), and one Maia.
+///
+/// **Elsewhere, one big engine at a time.** Maia in f32 (some 21 MiB) and Gaia do not fit
+/// together in a board's 32 MiB of PSRAM, with the rest: they are never built at the same time.
+/// An engine goes, its thread ended and its memory given back ([`EngineWorker::close`]), before
+/// the next is built:
 /// - the opponent changed: the old one goes, and the analysing Gaia too before a big one;
 /// - the analysing Gaia (a hint, an analysis) wanted during a game against Maia: Maia is put
 ///   away, then Gaia built; Maia comes back, Gaia gone first, when it must play (its search
@@ -302,6 +314,7 @@ impl App {
             seed,
             link_status,
             maia_dir,
+            maia_int8,
             overrides,
         } = config;
         let Parts {
@@ -447,6 +460,7 @@ impl App {
             tables: tables.map(Arc::new),
             choice,
             maia_dir,
+            int8: maia_int8,
             sd: sd.clone(),
             book,
             seed,
@@ -761,8 +775,8 @@ impl App {
     }
 
     /// Gaia for the analysis and the hints: the opponent itself when it is Gaia, else its own,
-    /// built when first needed (Maia put away first: one big engine at a time). `None` without
-    /// its network or a computer of the network in its place.
+    /// built when first needed: beside Maia where both fit, else Maia put away first (one big
+    /// engine at a time). `None` without its network or a computer of the network in its place.
     fn analyst(&mut self) -> Option<&mut EngineWorker> {
         if self.kind.0 == Opponent::Strong {
             return self.engine.as_mut();
@@ -792,7 +806,8 @@ impl App {
         self.analyst.as_mut()
     }
 
-    /// Maia goes for the analysing Gaia, its memory given back before Gaia is built.
+    /// Maia goes for the analysing Gaia, its memory given back before Gaia is built (where they do
+    /// not fit together).
     fn put_away(&mut self) {
         if let Some(maia) = self.engine.take() {
             maia.close();
@@ -843,8 +858,9 @@ impl App {
 
     /// `wanted` (the kind of opponent, the vintage program at its level) plays from now on, Maia
     /// at `elo`. The opponent before goes first, its memory given back, and the analysing Gaia
-    /// too before a big one (one big engine at a time; and Gaia's network and stop flag are the
-    /// process's: one Gaia at a time). The provisional engine plays if it cannot be built.
+    /// too before Gaia (Gaia's network and stop flag are the process's: one Gaia at a time), or
+    /// before Maia where they do not fit together (one big engine at a time); the tutor's own
+    /// Maia before Maia. The provisional engine plays if it cannot be built.
     fn replace_opponent(&mut self, wanted: (Opponent, String, u8), elo: u32) {
         let begun = Instant::now();
         if let Some(old) = self.engine.take() {

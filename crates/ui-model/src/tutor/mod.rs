@@ -14,8 +14,9 @@
 //!
 //! **The engines** ([`sources`], the one place that decides it): the judge is Gaia, or the
 //! computer of the network in its place, as the opponent or beside it; the players' share comes
-//! from Maia (the opponent, or one of the tutor's own) or from the opening tree. A board where
-//! Maia and Gaia do not fit together (`Capabilities::maia_and_gaia`) gives no verdict against
+//! from Maia (the opponent, or one of the tutor's own) or from the opening tree. The PC and the
+//! CoreP4X (Maia in int8 there, #155) hold Maia and Gaia together: the whole tutor. A device
+//! where they do not fit together (`Capabilities::maia_and_gaia` false) gives no verdict against
 //! Maia but a computer's, and the share only from the tree against the others.
 //!
 //! **The judge's time**: it analyses the position the player moves from while they think
@@ -108,9 +109,9 @@ pub struct Sources {
     pub share: ShareFrom,
 }
 
-/// The engines the tutor may use: decided here only. Maia in int8 on the PIE (5.1 MiB of weights,
-/// #155) will make Maia and Gaia fit together on the CoreP4X: `together` then, and nothing else to
-/// change.
+/// The engines the tutor may use: decided here only. `together` on the PC and on the CoreP4X,
+/// where Maia's int8 weights (5.1 MiB, #155) leave room for Gaia; a device without the room for
+/// both gets the rest.
 pub fn sources(have: Have) -> Sources {
     let maia_plays = have.plays == Opponent::HumanLike && have.maia;
     let strong = have.gaia || have.computer;

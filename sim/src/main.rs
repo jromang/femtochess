@@ -469,6 +469,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (None, _) => LinkStatus::Quiet,
         },
         maia_dir: Some(maia_dir()),
+        // Maia as it is named, in f32 by default: the reference's network (`--engine
+        // maia3-5m-int8` for the board's).
+        maia_int8: false,
         overrides: Overrides {
             engine,
             elo,

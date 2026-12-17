@@ -14,9 +14,11 @@
 //! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
 //! NVS, the network's services. Its loop then gives the touches to the window, feeds the session,
 //! draws the screen when it changed, sets the clock from the network's time, carries Improv's
-//! requests and logs the memory and the stacks every [`REPORT_EVERY`]. Built with the `pie-check`
-//! feature, Maia's int8 kernels (`pie.rs`) are checked against their references and timed before
-//! the bring-up, and Maia's forward passes after it (`pie_check.rs`).
+//! requests and logs the memory and the stacks every [`REPORT_EVERY`]. Maia's int8 kernels on the
+//! PIE (`pie.rs`) are installed at the start of the application's thread, at every boot: Maia runs
+//! in int8 on the board (#155), beside Gaia. Built with the `pie-check` feature, they are first
+//! checked against their references and timed, before the bring-up, and Maia's forward passes
+//! after it (`pie_check.rs`).
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no microphones (#104). What it has but did not start is declared failed, and the
@@ -52,7 +54,6 @@ mod lcd;
 mod localnet;
 mod net;
 mod nvs;
-#[cfg(feature = "pie-check")]
 mod pie;
 #[cfg(feature = "pie-check")]
 mod pie_check;
@@ -79,8 +80,9 @@ use log::{error, info, warn};
 
 /// Where the SD card is mounted.
 const SD: &str = "/sdcard";
-/// How often the memory and the stacks are logged.
-const REPORT_EVERY: Duration = Duration::from_secs(60);
+/// How often the memory and the stacks are logged: more often under esp-emu, whose runs are
+/// short in emulated time.
+const REPORT_EVERY: Duration = Duration::from_secs(if cfg!(feature = "emu") { 20 } else { 60 });
 
 type Error = Box<dyn std::error::Error>;
 
@@ -92,6 +94,7 @@ fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
+    heap::log_failures();
     // The installer's questions over USB answered from the start.
     let console = improv::start();
     tasks::report("boot");
@@ -120,10 +123,10 @@ fn main() {
 /// link when the USB host started (a board missing is then lost, as one unplugged), the
 /// loudspeaker when the codec answered and its I2S started, the card when it is mounted, Wi-Fi
 /// (and with it HTTPS and the local network) when the C6 module's link and its Wi-Fi came up,
-/// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left;
-/// no driver yet for the microphones. Of these, the e-board's link, Wi-Fi, Bluetooth and the
-/// loudspeaker are on the board (the C6 module with it): missing, they failed at the start (the
-/// card is not: an empty slot is no failure).
+/// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left,
+/// Maia and Gaia together; no driver yet for the microphones. Of these, the e-board's link, Wi-Fi,
+/// Bluetooth and the loudspeaker are on the board (the C6 module with it): missing, they failed at
+/// the start (the card is not: an empty slot is no failure).
 fn capabilities(
     board: &board::Board,
     screen: bool,
@@ -148,11 +151,12 @@ fn capabilities(
         // The ES7210 and the microphones: #104.
         microphone: false,
         engine_memory: tasks::free_psram(),
-        // Maia's weights in f32 (20.8 MiB) and Gaia (some 10 MiB with its table) do not fit in
-        // the PSRAM together (one big engine at a time): the tutor uses the one in memory, or a
-        // computer of the network (#90). Maia in int8 on the PIE (5.1 MiB of weights, #155) will
-        // make them fit.
-        maia_and_gaia: false,
+        // Maia in int8 on the PIE (#155: 5.1 MiB of weights, 0.9 MiB of workspace) and Gaia (its
+        // 8 MB table, its search's data, its network and its stack: some 16.4 MiB) fit in the
+        // PSRAM together, with the screen's frames, the network's and the voice's buffers
+        // (README, "The engines: memory, stacks and load times", measured under esp-emu): the
+        // tutor is whole (#90), and a hint or an analysis against Maia leaves Maia in memory.
+        maia_and_gaia: true,
         cores: 2,
         failed: [
             (Part::Eboard, eboard),
@@ -170,9 +174,15 @@ fn capabilities(
 /// The application and its loop, on the application's thread.
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // Maia's int8 kernels checked and timed (the `pie-check` feature), before the drivers:
-    // nothing needs to be plugged in.
+    // nothing needs to be plugged in; and before they are installed, since the check compares
+    // them with the Rust references.
     #[cfg(feature = "pie-check")]
     let pie_equal = pie_check::kernels();
+    // Maia's int8 products on the PIE from now on, at every boot (#155; decided on 2026-12-17: no
+    // check at the boot, the `pie-check` feature is the board's diagnostic), before the
+    // application builds its engine.
+    femtochess_nn::int8::install(Some(pie::KERNELS));
+    info!("Maia's int8 kernels on the PIE installed (#155)");
     // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
     let mut radio = None;
     let mut board = board::bring_up(|| radio = net::start());
@@ -180,8 +190,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
     }
-    // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card;
-    // the board's installed if everything was equal.
+    // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card,
+    // and the check's verdict; the board's kernels stay installed whatever it says.
     #[cfg(feature = "pie-check")]
     pie_check::maia(std::path::Path::new(SD), pie_equal);
     time_matrix_product();
@@ -288,8 +298,9 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         link_status: LinkStatus::WaitingOnDevice {
             bluetooth: phone.is_some(),
         },
-        #[cfg(feature = "emu")]
-        overrides: emu::overrides(std::path::Path::new(SD)),
+        // Maia in int8 (#155): `maia3-5m-int8` from the card, else `maia3-5m` quantized while
+        // it is read; the PIE's kernels compute it.
+        maia_int8: true,
         ..Config::default()
     };
     let parts = Parts {

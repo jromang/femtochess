@@ -108,55 +108,26 @@ fn tutor_screen(s: &Session, ui: &Ui) -> Option<TutorView> {
     }
 }
 
-/// The engines the tutor uses, by what the device has: Maia only (a board where Gaia does not
-/// fit beside it, or no Gaia on the card), Gaia only (no Maia's weights), both (the PC), and a
-/// computer of the network paired; the engine watching in Observe.
+/// The engines the tutor uses, by what the device has: both (the PC and the CoreP4X, whose Maia
+/// is in int8, #155), Maia only (a device where Gaia does not fit beside it, or no Gaia on the
+/// card), Gaia only (no Maia's weights), and a computer of the network paired; the engine
+/// watching in Observe.
 #[test]
 fn the_engines_the_tutor_uses() {
-    let board = |plays| Have {
+    let both = |plays| Have {
         plays,
         maia: true,
         gaia: true,
         computer: false,
-        together: false,
+        together: true,
         watching: false,
     };
     let of = |have: Have| {
         let s = sources(have);
         (s.judge, s.share)
     };
-    // The CoreP4X today: against Maia, its share but no verdict; against Gaia, a vintage machine
-    // or the provisional engine, Gaia's verdict, the share from the tree.
-    assert_eq!(
-        of(board(Opponent::HumanLike)),
-        (Judge::Missing(Missing::Room), ShareFrom::Opponent)
-    );
-    assert_eq!(
-        of(board(Opponent::Strong)),
-        (Judge::Opponent, ShareFrom::Tree)
-    );
-    assert_eq!(
-        of(board(Opponent::Vintage)),
-        (Judge::Beside, ShareFrom::Tree)
-    );
-    // A computer of the network paired: its verdict against Maia.
-    let paired = |plays| Have {
-        computer: true,
-        ..board(plays)
-    };
-    assert_eq!(
-        of(paired(Opponent::HumanLike)),
-        (Judge::Computer, ShareFrom::Opponent)
-    );
-    assert_eq!(
-        of(paired(Opponent::Strong)),
-        (Judge::Opponent, ShareFrom::Tree)
-    );
-    // Both fit (the PC, Maia in int8 on the PIE next, #155): the whole tutor.
-    let both = |plays| Have {
-        together: true,
-        ..board(plays)
-    };
+    // The PC and the CoreP4X: the whole tutor. Against Maia, Gaia's verdict beside it and Maia's
+    // share; against Gaia or a vintage machine, Gaia's verdict and a Maia of the tutor's own.
     assert_eq!(
         of(both(Opponent::HumanLike)),
         (Judge::Beside, ShareFrom::Opponent)
@@ -168,6 +139,46 @@ fn the_engines_the_tutor_uses() {
     assert_eq!(
         of(both(Opponent::Vintage)),
         (Judge::Beside, ShareFrom::Beside)
+    );
+    // A device where Maia and Gaia do not fit together (the CoreP4X while Maia was in f32; other
+    // boards may be so): against Maia, its share but no verdict; against Gaia, a vintage machine
+    // or the provisional engine, Gaia's verdict, the share from the tree.
+    let apart = |plays| Have {
+        together: false,
+        ..both(plays)
+    };
+    assert_eq!(
+        of(apart(Opponent::HumanLike)),
+        (Judge::Missing(Missing::Room), ShareFrom::Opponent)
+    );
+    assert_eq!(
+        of(apart(Opponent::Strong)),
+        (Judge::Opponent, ShareFrom::Tree)
+    );
+    assert_eq!(
+        of(apart(Opponent::Vintage)),
+        (Judge::Beside, ShareFrom::Tree)
+    );
+    // A computer of the network paired there: its verdict against Maia.
+    let paired = |plays| Have {
+        computer: true,
+        ..apart(plays)
+    };
+    assert_eq!(
+        of(paired(Opponent::HumanLike)),
+        (Judge::Computer, ShareFrom::Opponent)
+    );
+    assert_eq!(
+        of(paired(Opponent::Strong)),
+        (Judge::Opponent, ShareFrom::Tree)
+    );
+    // Together, a computer paired: Gaia's place is the computer's, beside Maia.
+    assert_eq!(
+        of(Have {
+            computer: true,
+            ..both(Opponent::HumanLike)
+        }),
+        (Judge::Beside, ShareFrom::Opponent)
     );
     // Gaia only (no Maia's weights: the provisional engine plays the human-like opponent).
     let gaia_only = |plays| Have {
@@ -191,17 +202,18 @@ fn the_engines_the_tutor_uses() {
         of(maia_only(Opponent::Vintage)),
         (Judge::Missing(Missing::Gaia), ShareFrom::Beside)
     );
-    // Observe: the engine watching judges; on the board, Maia goes for it (the tree's share).
+    // Observe: the engine watching judges, Maia beside it; where they do not fit together, Maia
+    // goes for it (the tree's share).
     let observe = Have {
         watching: true,
-        ..board(Opponent::HumanLike)
+        ..both(Opponent::HumanLike)
     };
-    assert_eq!(of(observe), (Judge::Watching, ShareFrom::Tree));
-    let observe_pc = Have {
-        together: true,
+    assert_eq!(of(observe), (Judge::Watching, ShareFrom::Opponent));
+    let observe_apart = Have {
+        together: false,
         ..observe
     };
-    assert_eq!(of(observe_pc), (Judge::Watching, ShareFrom::Opponent));
+    assert_eq!(of(observe_apart), (Judge::Watching, ShareFrom::Tree));
 }
 
 /// A blunder outside the judge's lines: waiting for the score after it, which the opponent's
@@ -488,12 +500,13 @@ fn the_tutors_settings() {
     let applied = ui.apply(&mut s, page.rows[1].command, T);
     assert!(applied.preferences_changed);
     assert_eq!(ui.preferences().tutor, TutorLevel::Mistakes);
-    // Back on the list, the level in use; Maia and Gaia together (the screens' assumption).
+    // Back on the list, the level in use; Maia and Gaia together (the PC, the CoreP4X): nothing
+    // missing said on the row.
     assert_eq!(row(&ui, &s).0, "Your mistakes");
-    // A board where Gaia does not fit beside Maia: no verdict against Maia, said on the row.
-    let mut board = crate::device::everything();
-    board.maia_and_gaia = false;
-    ui.set_capabilities(board);
+    // A device where Gaia does not fit beside Maia: no verdict against Maia, said on the row.
+    let mut apart = crate::device::everything();
+    apart.maia_and_gaia = false;
+    ui.set_capabilities(apart);
     assert_eq!(row(&ui, &s).0, "Your mistakes · not against Maia");
     // Without Gaia's network: none at all.
     let mut ui = Ui::new(
@@ -608,6 +621,7 @@ fn the_opening_tree_goes_first() {
         share: 0.0003,
         rating: "1500".into(),
         near: 1500,
+        maia: true,
     };
     assert_eq!(
         players_news(Language::En, &few),

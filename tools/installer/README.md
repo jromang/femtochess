@@ -14,13 +14,15 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
 
 | On the card | From |
 |---|---|
-| `engines/maia3/maia3-5m.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3) (CSSLab's Maia-3 5M, converted by `tools/maia3/convert.py`) |
+| `engines/maia3/maia3-5m-int8.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3): CSSLab's Maia-3 5M in 8-bit integers, the board's (its PIE computes it, #155), made by `femtochess-maia3 quantize` (`crates/maia3/README.md`) |
+| `engines/maia3/maia3-5m.safetensors`, off by default | the same repository: Maia-3 5M in 32-bit floats, converted by `tools/maia3/convert.py`; the simulator's and the reference's (the board, without the int8 file, quantizes it while it reads it) |
 | `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
 | `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
 | `voices/<language>-<voice>.{opus,json}` | [jromanghf/femtochess-voices](https://huggingface.co/datasets/jromanghf/femtochess-voices): PicoChess's voices (`talker/voices/`), recorded by its contributors, made into packs by `tools/voices/convert.py`; English, French and German by default, Dutch, Spanish and Italian to choose |
 
-About 158 MB in all (153 MB by default), 84 MB of them books, 40 MB the opening tree and 13 MB the voices.
+About 163 MB in all (137 MB by default), 84 MB of them books, 40 MB the opening tree, 13 MB the
+voices, 5.4 MB Maia in int8 and 21 MB Maia in f32 (off by default).
 
 ## Use it
 

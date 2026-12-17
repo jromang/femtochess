@@ -20,8 +20,11 @@
 //!   (`engines/maia3/maia3-5m-int8.safetensors`): whole forward passes, with the pure-Rust
 //!   kernels then the board's, every logit compared bit for bit; each pass's time in all and by
 //!   part (the segments between the network's products, `Model::forward_until`'s stops), and the
-//!   kernels' share of each. If everything was equal, the board's kernels stay installed
-//!   (`femtochess_nn::int8::install`): Maia in int8 (`maia3-5m-int8`) then runs them.
+//!   kernels' share of each. Then the check's verdict, all equal or not.
+//!
+//! The board's kernels are installed at every boot whatever the check says (`main.rs`, decided on
+//! 2026-12-17): it runs first, against the Rust references, and puts them back after Maia's
+//! passes. A difference is a bug to report (#155), not a switch.
 //!
 //! Both run on a thread of their own on the second core, the engines', which the PIE pins them
 //! to (the cycle counter is that core's), and joined: the boot waits for them.
@@ -41,7 +44,7 @@ use femtochess_nn::int8::{
     self, Activations, DequantizeKernel, Kernels, LANES, Lanes, PackedI8, PanelKernel,
     QuantizeKernel, Sums, dequantize_reference, panel_reference, quantize_row_reference,
 };
-use log::{error, info, warn};
+use log::{error, info};
 use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
 
@@ -760,8 +763,10 @@ impl Timing {
     }
 }
 
-/// A forward pass of `model` on `tokens` with `kernels` installed, timed by part.
+/// A forward pass of `model` on `tokens` with `kernels` installed, timed by part; the kernels
+/// installed before put back after.
 fn timed_pass(model: &Model, tokens: &[f32], ws: &mut Workspace, kernels: Kernels) -> Timing {
+    let installed = int8::installed().then(int8::kernels);
     int8::install(Some(kernels));
     let stops = Cell::new(0usize);
     let timing = RefCell::new(Timing::default());
@@ -788,13 +793,13 @@ fn timed_pass(model: &Model, tokens: &[f32], ws: &mut Workspace, kernels: Kernel
     };
     model.forward_until(tokens, 1500.0, 1500.0, ws, &stop);
     segment(PARTS.len() - 1);
-    int8::install(None);
+    int8::install(installed);
     timing.into_inner()
 }
 
-/// Maia's forward passes, Rust's then the board's, after the bring-up (the card mounted).
-/// Installs the board's kernels if they and the passes were equal (`kernels_equal`: [`kernels`]'s
-/// verdict).
+/// Maia's forward passes, Rust's then the board's, after the bring-up (the card mounted), and
+/// the check's verdict with [`kernels`]'s (`kernels_equal`). The board's kernels stay installed
+/// either way (`main.rs`).
 pub fn maia(card: &Path, kernels_equal: bool) {
     let path = card.join(WEIGHTS);
     let equal = if path.exists() {
@@ -806,11 +811,18 @@ pub fn maia(card: &Path, kernels_equal: bool) {
         );
         true
     };
-    if kernels_equal && equal {
-        int8::install(Some(pie::KERNELS));
-        info!("PIE check: the board's kernels installed: Maia in int8 (maia3-5m-int8) runs them");
+    let installed = if int8::installed() {
+        "installed"
     } else {
-        warn!("PIE check: the board's kernels not installed: Maia in int8 runs the Rust ones");
+        "NOT installed"
+    };
+    if kernels_equal && equal {
+        info!("PIE check: passed: Maia in int8 runs the board's kernels ({installed})");
+    } else {
+        error!(
+            "PIE check: FAILED (the difference above): Maia in int8 runs the board's kernels all \
+             the same ({installed}); report it in #155"
+        );
     }
 }
 

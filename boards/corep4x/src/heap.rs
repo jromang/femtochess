@@ -19,12 +19,52 @@
 //! `tasks.rs` says). C keeps ESP-IDF's rule: its small allocations in internal RAM.
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 
 use esp_idf_svc::sys::{
-    MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, heap_caps_aligned_alloc,
-    heap_caps_free, heap_caps_malloc, heap_caps_realloc,
+    MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, esp_rom_printf,
+    heap_caps_aligned_alloc, heap_caps_free, heap_caps_get_free_size,
+    heap_caps_get_largest_free_block, heap_caps_malloc, heap_caps_realloc,
+    heap_caps_register_failed_alloc_callback,
 };
+
+/// The smallest failed allocation [`log_failures`] tells of: an engine's tables, a network, a
+/// stack; not the small ones a driver tries and copes without.
+const TOLD_FROM: usize = 64 * 1024;
+
+/// Has ESP-IDF's heap tell, on the console, of every failed allocation of [`TOLD_FROM`] or more:
+/// its size, where it was asked for, and the PSRAM's free bytes and largest block then (an
+/// engine's memory missing on the board, before Rust's abort on it).
+pub fn log_failures() {
+    // SAFETY: registers a function of the right signature, which ESP-IDF calls after an
+    // allocation failed, outside its heap's lock.
+    unsafe { heap_caps_register_failed_alloc_callback(Some(failed)) };
+}
+
+/// ESP-IDF's hook on a failed allocation.
+unsafe extern "C" fn failed(size: usize, caps: u32, function: *const c_char) {
+    if size < TOLD_FROM || caps & MALLOC_CAP_SPIRAM == 0 {
+        return;
+    }
+    // SAFETY: reads of the heap's statistics, which take its lock (not held here), and the ROM's
+    // printf, which allocates nothing, with a format whose conversions match the arguments
+    // (`function` is ESP-IDF's static name of the allocating function, or null).
+    unsafe {
+        let free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+        let largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+        esp_rom_printf(
+            c"heap: %u bytes not allocated in PSRAM (%s): %u free, the largest block %u\n".as_ptr(),
+            size as u32,
+            if function.is_null() {
+                c"?".as_ptr()
+            } else {
+                function
+            },
+            free as u32,
+            largest as u32,
+        );
+    }
+}
 
 /// The PSRAM, then the internal RAM.
 const PLACES: [u32; 2] = [

@@ -46,8 +46,9 @@ use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
 use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
+use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
+use femtochess_core::shakmaty::{CastlingMode, Color, Move, Position, Square};
 use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
@@ -90,6 +91,12 @@ pub struct Config {
     pub link_status: LinkStatus,
     /// Where else Maia's weights may be, after the card's `engines/maia3/`.
     pub maia_dir: Option<PathBuf>,
+    /// Maia's networks in int8 (#155): a board's whose kernels compute them (the CoreP4X's PIE).
+    /// Maia-3 5M is then `maia3-5m-int8` by default, and a network named in f32 (`maia3-5m`) is
+    /// read in int8 too: from its int8 file, else from its f32 file quantized while it is read.
+    /// `false`: the networks as they are named, Maia-3 5M in f32 by default (the simulator's, and
+    /// the reference's).
+    pub maia_int8: bool,
     pub overrides: Overrides,
 }
 
@@ -182,10 +189,16 @@ pub struct Timings {
 
 /// The application.
 ///
-/// **One big engine at a time.** Maia (some 21 MiB) and Gaia (some 15 MiB) do not fit together in
-/// a board's 32 MiB of PSRAM, with the rest: they are never built at the same time. An engine
-/// goes, its thread ended and its memory given back ([`EngineWorker::close`]), before the next is
-/// built:
+/// **Maia and Gaia together, where they fit** (`Capabilities::maia_and_gaia`: the PC, and the
+/// CoreP4X with Maia in int8, some 6 MiB beside Gaia's 16): the analysing Gaia (a hint, an
+/// analysis, the tutor's judge) is built beside Maia the opponent and stays; a Maia of the
+/// tutor's own beside Gaia or a vintage machine. One Gaia at a time all the same (its network
+/// and its stop flag are the process's), and one Maia.
+///
+/// **Elsewhere, one big engine at a time.** Maia in f32 (some 21 MiB) and Gaia do not fit
+/// together in a board's 32 MiB of PSRAM, with the rest: they are never built at the same time.
+/// An engine goes, its thread ended and its memory given back ([`EngineWorker::close`]), before
+/// the next is built:
 /// - the opponent changed: the old one goes, and the analysing Gaia too before a big one;
 /// - the analysing Gaia (a hint, an analysis) wanted during a game against Maia: Maia is put
 ///   away, then Gaia built; Maia comes back, Gaia gone first, when it must play (its search
@@ -250,6 +263,9 @@ pub struct App {
     tutor: tutor::Runner,
     judge: Option<EngineWorker>,
     tutor_maia: Option<EngineWorker>,
+    /// The hint Gaia is searching, until it answers (or its Gaia is gone): the tutor's judge
+    /// waits for it on the same Gaia.
+    hinting: Option<u64>,
     policies_tx: Sender<Policy>,
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
@@ -302,6 +318,7 @@ impl App {
             seed,
             link_status,
             maia_dir,
+            maia_int8,
             overrides,
         } = config;
         let Parts {
@@ -447,6 +464,7 @@ impl App {
             tables: tables.map(Arc::new),
             choice,
             maia_dir,
+            int8: maia_int8,
             sd: sd.clone(),
             book,
             seed,
@@ -590,6 +608,7 @@ impl App {
             tutor: tutor::Runner::default(),
             judge: None,
             tutor_maia: None,
+            hinting: None,
             policies_tx,
             policies,
             book: engine_book,
@@ -761,8 +780,8 @@ impl App {
     }
 
     /// Gaia for the analysis and the hints: the opponent itself when it is Gaia, else its own,
-    /// built when first needed (Maia put away first: one big engine at a time). `None` without
-    /// its network or a computer of the network in its place.
+    /// built when first needed: beside Maia where both fit, else Maia put away first (one big
+    /// engine at a time). `None` without its network or a computer of the network in its place.
     fn analyst(&mut self) -> Option<&mut EngineWorker> {
         if self.kind.0 == Opponent::Strong {
             return self.engine.as_mut();
@@ -792,7 +811,17 @@ impl App {
         self.analyst.as_mut()
     }
 
-    /// Maia goes for the analysing Gaia, its memory given back before Gaia is built.
+    /// The opponent in memory, for the log of an engine built beside it.
+    fn beside(&self) -> &str {
+        if self.engine.is_some() {
+            &self.opponent
+        } else {
+            "no opponent (put away)"
+        }
+    }
+
+    /// Maia goes for the analysing Gaia, its memory given back before Gaia is built (where they do
+    /// not fit together).
     fn put_away(&mut self) {
         if let Some(maia) = self.engine.take() {
             maia.close();
@@ -843,8 +872,9 @@ impl App {
 
     /// `wanted` (the kind of opponent, the vintage program at its level) plays from now on, Maia
     /// at `elo`. The opponent before goes first, its memory given back, and the analysing Gaia
-    /// too before a big one (one big engine at a time; and Gaia's network and stop flag are the
-    /// process's: one Gaia at a time). The provisional engine plays if it cannot be built.
+    /// too before Gaia (Gaia's network and stop flag are the process's: one Gaia at a time), or
+    /// before Maia where they do not fit together (one big engine at a time); the tutor's own
+    /// Maia before Maia. The provisional engine plays if it cannot be built.
     fn replace_opponent(&mut self, wanted: (Opponent, String, u8), elo: u32) {
         let begun = Instant::now();
         if let Some(old) = self.engine.take() {
@@ -998,6 +1028,7 @@ impl App {
                             ..Limits::default()
                         };
                         gaia.search(id, position, history, limits);
+                        self.hinting = Some(id);
                     }
                 }
                 Effect::Command(command) => {
@@ -1386,8 +1417,20 @@ impl App {
         }
         if let Some(built) = self.analyst.as_mut().and_then(EngineWorker::try_built) {
             match built {
-                Ok(took) => info!("analysis: Gaia built in {took:.1?}"),
+                Ok(took) => info!(
+                    "analysis: Gaia built in {took:.1?}, beside {}",
+                    self.beside()
+                ),
                 Err(e) => warn!("analysis: {e}"),
+            }
+        }
+        if let Some(built) = self.tutor_maia.as_mut().and_then(EngineWorker::try_built) {
+            match built {
+                Ok(took) => info!(
+                    "tutor: its Maia built in {took:.1?}, beside {}",
+                    self.beside()
+                ),
+                Err(e) => warn!("tutor: {e}"),
             }
         }
         while let Ok(info) = self.infos.try_recv() {
@@ -1406,9 +1449,20 @@ impl App {
                 self.tutor_searched(reply.id);
                 continue;
             }
+            if self.hinting == Some(reply.id) {
+                self.hinting = None;
+            }
             // A hint, not a move of the game.
             if reply.id != 0 && reply.id == self.session.hint_id() {
                 if let Some(result) = reply.result {
+                    let position = self.session.game().current();
+                    if position.is_legal(result.best) {
+                        info!(
+                            "game: the hint, {} ({})",
+                            SanPlus::from_move(position.clone(), result.best),
+                            result.best.to_uci(CastlingMode::Standard)
+                        );
+                    }
                     self.ui.on_hint(&self.session, reply.id, result.best);
                 }
                 // The hint given: Maia, put away for it, comes back while the player thinks.

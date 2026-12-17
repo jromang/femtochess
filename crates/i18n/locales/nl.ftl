@@ -353,6 +353,41 @@ mode-brain = Brain
 mode-unavailable = { $mode }: nog niet beschikbaar
 mode-needs-gaia = { $mode }: vereist Gaia op de kaart
 
+## Settings › Tutor, the tutor's screen, its news and its comments in the saved game
+
+tutor = Tutor
+tutor-level-off = Uit
+tutor-level-mistakes = Uw fouten
+tutor-level-players = Fouten en spelers
+tutor-about-off = Niets gezegd, niets genoteerd
+tutor-about-mistakes = ? en ?? stoppen de partij
+tutor-about-players = En wat spelers van uw rating spelen
+tutor-in-use = In gebruik
+tutor-row-no-gaia = vereist Gaia
+tutor-row-no-room = niet tegen Maia
+tutor-row-tree-only = alleen openingen
+tutor-notice-no-gaia = Tutor: geen oordeel zonder Gaia
+tutor-notice-no-room = Tutor: hier geen oordeel tegen Maia
+tutor-notice-tree-only = Tutor: spelers alleen in de opening
+tutor-blunder = Blunder
+tutor-mistake = Fout
+tutor-dubious = Twijfelachtige zet
+tutor-allows-mate = laat mat toe
+tutor-misses-mate = mist een mat
+tutor-loses-queen = verliest de dame
+tutor-loses-rook = verliest een toren
+tutor-loses-exchange = verliest de kwaliteit
+tutor-loses-piece = verliest een stuk
+tutor-loses-pawn = verliest een pion
+tutor-loses-advantage = geeft uw voordeel weg
+tutor-better-move = er was een betere zet
+tutor-threat = Dreiging { $move }
+tutor-better = Beter { $move }
+tutor-players-share = { $percent } van de { $rating }-spelers speelt dit
+tutor-take-back = Zet terug
+tutor-keep = Houden
+tutor-pgn-better = Beter: { $move } ({ $eval })
+
 ## Settings › Sound and voice
 
 sound-and-voice = Geluid en stem

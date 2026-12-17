@@ -156,4 +156,28 @@ fn gaia_plays_finds_mates_and_stops() {
         .expect("a move")
         .best;
     assert!(start.is_legal(m));
+
+    // A search that tells what it sees (the tutor reads the score after the player's move from
+    // the opponent's own search): the same move as the search that tells nothing, its line
+    // deeper and deeper, to the depth asked.
+    let middle: Chess = "r1bqkb1r/pppp1ppp/2n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 5"
+        .parse::<Fen>()
+        .expect("FEN")
+        .into_position(CastlingMode::Standard)
+        .expect("position");
+    let history = std::slice::from_ref(&middle);
+    gaia.new_game();
+    let silent = gaia.go(&middle, history, &depth(9)).expect("a move").best;
+    gaia.new_game();
+    let mut told: Vec<Analysis> = Vec::new();
+    let reporting = gaia
+        .go_reporting(&middle, history, &depth(9), &mut |a| told.push(a))
+        .expect("a move")
+        .best;
+    assert_eq!(reporting, silent);
+    let last = told.last().expect("its lines");
+    assert_eq!((last.depth, last.lines.len()), (9, 1));
+    assert_eq!(last.lines[0].moves[0], reporting);
+    assert!(last.lines[0].score.is_some());
+    assert!(told.windows(2).all(|w| w[0].depth <= w[1].depth));
 }

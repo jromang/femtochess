@@ -214,6 +214,18 @@ impl<E, R> WithBook<E, R> {
     }
 }
 
+impl<E, R: Read + Seek> WithBook<E, R> {
+    /// The book's move in `position`, drawn by its weights; none out of the book (or when it
+    /// cannot be read: the engine plays).
+    fn book_move(&mut self, position: &Chess) -> Option<Move> {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        let mut book = self.book.lock().ok()?;
+        book.as_mut()?.pick(position, self.rng).ok()?
+    }
+}
+
 impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
     fn name(&self) -> &str {
         self.engine.name()
@@ -232,22 +244,44 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        // A book that cannot be read is ignored: the engine plays.
-        let picked = match self.book.lock() {
-            Ok(mut book) => book.as_mut().map(|b| b.pick(position, self.rng)),
-            Err(_) => None,
-        };
-        if let Some(Ok(Some(best))) = picked {
-            return Some(SearchResult {
+        match self.book_move(position) {
+            Some(best) => Some(SearchResult {
                 best,
                 ponder: None,
                 score: None,
-            });
+            }),
+            None => self.engine.go(position, history, limits),
         }
-        self.engine.go(position, history, limits)
+    }
+
+    /// As [`Engine::go`]: the book's move, which tells nothing, else the engine's search.
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(crate::Analysis) + Send),
+    ) -> Option<SearchResult> {
+        match self.book_move(position) {
+            Some(best) => Some(SearchResult {
+                best,
+                ponder: None,
+                score: None,
+            }),
+            None => self.engine.go_reporting(position, history, limits, report),
+        }
+    }
+
+    fn policy(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        rating: u32,
+        opponent: u32,
+        stop: &crate::StopFlag,
+    ) -> Option<Vec<(Move, f32)>> {
+        self.engine
+            .policy(position, history, rating, opponent, stop)
     }
 
     /// The engine's own analysis: the book plays, it does not analyse.

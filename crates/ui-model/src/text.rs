@@ -1047,6 +1047,113 @@ pub fn needs_gaia(lang: Language, mode: femtochess_core::commands::Mode) -> Stri
     lang.format("mode-needs-gaia", &[("mode", mode.as_str().into())])
 }
 
+// The tutor (#90): its settings, its screen, its news, its comments in the saved game.
+texts! {
+    /// The settings' row, and its page.
+    tutor = "tutor";
+    /// On the page, under the level in use.
+    tutor_in_use = "tutor-in-use";
+    /// The tutor's screen's buttons: the move taken back, or left as it is.
+    tutor_take_back = "tutor-take-back";
+    tutor_keep = "tutor-keep";
+    /// A `?!`, in the game's news.
+    tutor_dubious = "tutor-dubious";
+}
+
+/// A level's name: "Off", "Your mistakes".
+pub fn tutor_level(lang: Language, level: femtochess_core::preferences::TutorLevel) -> String {
+    use femtochess_core::preferences::TutorLevel;
+    lang.text(match level {
+        TutorLevel::Off => "tutor-level-off",
+        TutorLevel::Mistakes => "tutor-level-mistakes",
+        TutorLevel::Players => "tutor-level-players",
+    })
+}
+
+/// What a level does, under its name on the tutor's page.
+pub fn tutor_about(lang: Language, level: femtochess_core::preferences::TutorLevel) -> String {
+    use femtochess_core::preferences::TutorLevel;
+    lang.text(match level {
+        TutorLevel::Off => "tutor-about-off",
+        TutorLevel::Mistakes => "tutor-about-mistakes",
+        TutorLevel::Players => "tutor-about-players",
+    })
+}
+
+/// A bad mark's name: "Blunder", "Mistake", "Dubious move"; the good ones have none.
+pub fn tutor_mark(lang: Language, mark: crate::tutor::Mark) -> String {
+    use crate::tutor::Mark;
+    match mark {
+        Mark::Blunder => lang.text("tutor-blunder"),
+        Mark::Mistake => lang.text("tutor-mistake"),
+        Mark::Dubious => lang.text("tutor-dubious"),
+        Mark::Brilliant | Mark::Good | Mark::Interesting => String::new(),
+    }
+}
+
+/// Why a move is bad: "loses a piece".
+pub fn tutor_reason(lang: Language, reason: crate::tutor::Reason) -> String {
+    use crate::tutor::Reason;
+    lang.text(match reason {
+        Reason::AllowsMate => "tutor-allows-mate",
+        Reason::MissesMate => "tutor-misses-mate",
+        Reason::LosesQueen => "tutor-loses-queen",
+        Reason::LosesRook => "tutor-loses-rook",
+        Reason::LosesExchange => "tutor-loses-exchange",
+        Reason::LosesPiece => "tutor-loses-piece",
+        Reason::LosesPawn => "tutor-loses-pawn",
+        Reason::LosesAdvantage => "tutor-loses-advantage",
+        Reason::BetterMove => "tutor-better-move",
+    })
+}
+
+/// The opponent's answer to fear: "Threat …♞xe5".
+pub fn tutor_threat(lang: Language, m: &str) -> String {
+    lang.format("tutor-threat", &[("move", m.into())])
+}
+
+/// The better move: "Better ♗b5".
+pub fn tutor_better(lang: Language, m: &str) -> String {
+    lang.format("tutor-better", &[("move", m.into())])
+}
+
+/// What players of a rating play: "6% of players at 1500 play it" (`percent` as [`percent`]
+/// writes it, `rating` a rating or a band).
+pub fn tutor_players(lang: Language, percent: &str, rating: &str) -> String {
+    lang.format(
+        "tutor-players-share",
+        &[("percent", percent.into()), ("rating", rating.into())],
+    )
+}
+
+/// The better move in the saved game's comments: "Better: Bb5 (+0.4)".
+pub fn tutor_pgn_better(lang: Language, m: &str, eval: &str) -> String {
+    lang.format(
+        "tutor-pgn-better",
+        &[("move", m.into()), ("eval", eval.into())],
+    )
+}
+
+/// What the tutor lacks, after its level on the settings' row: "no verdict against Maia".
+pub fn tutor_row_missing(lang: Language, why: Option<crate::tutor::Missing>) -> String {
+    use crate::tutor::Missing;
+    lang.text(match why {
+        Some(Missing::Gaia) => "tutor-row-no-gaia",
+        Some(Missing::Room) => "tutor-row-no-room",
+        None => "tutor-row-tree-only",
+    })
+}
+
+/// The same, once in a game's news.
+pub fn tutor_missing_notice(lang: Language, why: Option<crate::tutor::Missing>) -> String {
+    use crate::tutor::Missing;
+    lang.text(match why {
+        Some(Missing::Gaia) => "tutor-notice-no-gaia",
+        Some(Missing::Room) => "tutor-notice-no-room",
+        None => "tutor-notice-tree-only",
+    })
+}
+
 // The settings: sound and voice.
 texts! {
     sound_and_voice = "sound-and-voice";

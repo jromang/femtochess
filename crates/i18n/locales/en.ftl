@@ -414,6 +414,61 @@ mode-unavailable = { $mode }: not available yet
 # A mode that needs Gaia, without Gaia's file (its neural network) on the card.
 mode-needs-gaia = { $mode }: needs Gaia on the card
 
+## Settings › Tutor, the tutor's screen, its news and its comments in the saved game (PicoChess's
+## tutor: the player's mistakes caught as they are played, marked ?? ? ?! !! ! !? as chess books do)
+
+# The settings' row, and its page.
+tutor = Tutor
+# The tutor's levels, on the row and on the page.
+tutor-level-off = Off
+tutor-level-mistakes = Your mistakes
+tutor-level-players = Mistakes and players
+# On the page, under each level but the one in use: what it does.
+tutor-about-off = Nothing said, nothing written
+tutor-about-mistakes = ? and ?? stop the game
+tutor-about-players = And what players of your rating play
+# On the page, under the level in use.
+tutor-in-use = In use
+# On the row, after the level, short, when the tutor lacks an engine: "Your mistakes · not
+# against Maia" (Gaia, the strong engine that judges the moves, does not fit beside Maia in this
+# device's memory); "· needs Gaia" (Gaia is not on the card); "· openings only" (Maia is not there
+# to say what players play but in the openings, from the card's opening tree).
+tutor-row-no-gaia = needs Gaia
+tutor-row-no-room = not against Maia
+tutor-row-tree-only = openings only
+# The same, once in a game's news (one line of the game's screen).
+tutor-notice-no-gaia = Tutor: no verdict without Gaia
+tutor-notice-no-room = Tutor: no verdict against Maia here
+tutor-notice-tree-only = Tutor: players only in the openings
+# The marks' names: on the tutor's screen after the mark ("?? Blunder"); in the game's news
+# ("?! Dubious move").
+tutor-blunder = Blunder
+tutor-mistake = Mistake
+tutor-dubious = Dubious move
+# Why the move is bad, under it on the tutor's screen (lower case, after the move "♘xe5").
+tutor-allows-mate = allows mate
+tutor-misses-mate = misses a mate
+tutor-loses-queen = loses the queen
+tutor-loses-rook = loses a rook
+tutor-loses-exchange = loses the exchange
+tutor-loses-piece = loses a piece
+tutor-loses-pawn = loses a pawn
+tutor-loses-advantage = gives your advantage away
+tutor-better-move = a better move was there
+# The opponent's answer to fear, or the better move, in figurines: "Threat …♞xe5", "Better ♗b5".
+tutor-threat = Threat { $move }
+tutor-better = Better { $move }
+# What players of the player's rating play: "6% of players at 1500 play it" ($percent as
+# `percent` writes it, or "<0.1%"; $rating a rating, or on the tutor's screen and in the saved game
+# a band of ratings "1400–1599"). In the game's news after a move, on one line of the screen.
+tutor-players-share = { $percent } of players at { $rating } play it
+# The tutor's screen's buttons: the move taken back (the game's takeback, the board set back
+# after it), or left as it is.
+tutor-take-back = Take back
+tutor-keep = Keep it
+# In the saved game's comments, after the evaluation: "Better: Bb5 (+0.4)" ($move in letters).
+tutor-pgn-better = Better: { $move } ({ $eval })
+
 ## Settings › Sound and voice
 
 sound-and-voice = Sound and voice

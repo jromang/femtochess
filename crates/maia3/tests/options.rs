@@ -36,3 +36,40 @@ fn elo_sets_both_players_selfelo_and_oppoelo_one_each() {
     let against_weak = maia.evaluate(&start).expect("moves");
     assert_ne!(against_strong.candidates, against_weak.candidates);
 }
+
+/// The policy the tutor asks for: the network's probabilities for the ratings it gives, the
+/// engine's own left as they were; given up when stopped before the network is done.
+#[test]
+fn the_policy_is_the_networks_for_the_ratings_asked() {
+    use femtochess_engines::StopFlag;
+    let Some(mut maia) = engine() else { return };
+    maia.set_option("SelfElo", "1900");
+    maia.set_option("OppoElo", "1100");
+    let start = Chess::default();
+    let policy = maia
+        .policy(
+            &start,
+            std::slice::from_ref(&start),
+            1100,
+            1900,
+            &StopFlag::new(),
+        )
+        .expect("a policy");
+    assert_eq!((maia.elo(), maia.opponent_elo()), (1900, 1100), "unchanged");
+    maia.set_option("SelfElo", "1100");
+    maia.set_option("OppoElo", "1900");
+    let evaluation = maia.evaluate(std::slice::from_ref(&start)).expect("moves");
+    let expected: Vec<_> = evaluation
+        .candidates
+        .iter()
+        .map(|c| (c.m, c.probability))
+        .collect();
+    assert_eq!(policy, expected);
+    assert!((policy.iter().map(|m| m.1).sum::<f32>() - 1.0).abs() < 1e-4);
+    let stopped = StopFlag::new();
+    stopped.stop();
+    assert_eq!(
+        maia.policy(&start, std::slice::from_ref(&start), 1100, 1900, &stopped),
+        None
+    );
+}

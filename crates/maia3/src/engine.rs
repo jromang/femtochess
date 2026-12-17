@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use femtochess_engines::{Engine, Limits, Score, SearchResult};
+use femtochess_engines::{Engine, Limits, Score, SearchResult, StopFlag};
 use shakmaty::{Chess, Color, Move, Position};
 
 use crate::encode::{PLANES, SQUARES, encode, move_index};
@@ -103,14 +103,32 @@ impl Maia3 {
 
     /// The network's opinion of the last position of `window` (oldest first).
     pub fn evaluate(&mut self, window: &[Chess]) -> Option<Evaluation> {
+        let (elo, opponent) = (self.elo, self.opponent_elo);
+        self.evaluate_for(window, elo, opponent, &StopFlag::default())
+    }
+
+    /// The network's opinion of the last position of `window` for a side to move rated `elo`
+    /// against `opponent` (the engine's own ratings left as they are); `None` when `stop` is
+    /// raised before the network is done.
+    pub fn evaluate_for(
+        &mut self,
+        window: &[Chess],
+        elo: u32,
+        opponent: u32,
+        stop: &StopFlag,
+    ) -> Option<Evaluation> {
         let position = window.last()?;
         encode(window, self.model.config().history, &mut self.tokens);
-        self.model.forward(
+        let done = self.model.forward_until(
             &self.tokens,
-            self.elo as f32,
-            self.opponent_elo as f32,
+            elo as f32,
+            opponent as f32,
             &mut self.ws,
+            &|| stop.is_stopped(),
         );
+        if !done {
+            return None;
+        }
         let turn = position.turn();
         let mut candidates: Vec<Candidate> = position
             .legal_moves()
@@ -222,6 +240,15 @@ pub fn think_time(
     Duration::from_secs_f64((budget * difficulty * spread).max(0.0)).min(ceiling)
 }
 
+/// The positions the network reads for `position`: the game's (`history`, the current one last)
+/// when it leads there, else the position alone (`single`).
+fn window<'a>(position: &Chess, history: &'a [Chess], single: &'a [Chess]) -> &'a [Chess] {
+    let matches = history
+        .last()
+        .is_some_and(|last| last.board() == position.board() && last.turn() == position.turn());
+    if matches { history } else { single }
+}
+
 impl Engine for Maia3 {
     fn name(&self) -> &str {
         &self.name
@@ -265,13 +292,33 @@ impl Engine for Maia3 {
         }
     }
 
+    /// The probabilities of its network for a player rated `rating` against `opponent`: the
+    /// moves players of that rating play, as the reference reads them (the game's last eight
+    /// positions in).
+    fn policy(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        rating: u32,
+        opponent: u32,
+        stop: &StopFlag,
+    ) -> Option<Vec<(Move, f32)>> {
+        let single = [position.clone()];
+        let window = window(position, history, &single);
+        let evaluation = self.evaluate_for(window, rating, opponent, stop)?;
+        Some(
+            evaluation
+                .candidates
+                .iter()
+                .map(|c| (c.m, c.probability))
+                .collect(),
+        )
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let started = Instant::now();
-        let matches = history
-            .last()
-            .is_some_and(|last| last.board() == position.board() && last.turn() == position.turn());
         let single = [position.clone()];
-        let window = if matches { history } else { &single[..] };
+        let window = window(position, history, &single);
         let evaluation = self.evaluate(window)?;
         let best = self.choose(&evaluation.candidates);
         if self.human_time {

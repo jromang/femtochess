@@ -313,6 +313,21 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 a.actions.iter().map(|x| x.label.as_str().into()).collect();
             d.set_an_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
         }
+        View::Tutor(v) => {
+            d.set_screen(26);
+            d.set_tu_mark(v.mark.as_str().into());
+            d.set_tu_name(v.name.as_str().into());
+            d.set_tu_eval(v.eval.as_str().into());
+            d.set_tu_san(v.san.as_str().into());
+            d.set_tu_reason(v.reason.as_str().into());
+            d.set_tu_line(v.line.as_str().into());
+            d.set_tu_threat(v.threat);
+            d.set_tu_players(v.players.as_str().into());
+            let actions: Vec<SharedString> =
+                v.actions.iter().map(|x| x.label.as_str().into()).collect();
+            d.set_tu_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
+            set_board(d, &v.board);
+        }
         View::Interrupted(v) => {
             d.set_screen(21);
             d.set_it_title(v.title.as_str().into());

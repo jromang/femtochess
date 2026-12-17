@@ -209,6 +209,33 @@ impl<E: Engine> Engine for WithTablebases<E> {
         }
     }
 
+    /// As [`Engine::go`]: the tables' move, telling their verdict, else the engine's search.
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        match self.tables.best(position) {
+            Some((best, verdict)) => {
+                report(Analysis {
+                    depth: 0,
+                    lines: vec![Line {
+                        score: Some(verdict.score()),
+                        moves: vec![best],
+                    }],
+                });
+                Some(SearchResult {
+                    best,
+                    ponder: None,
+                    score: Some(verdict.score()),
+                })
+            }
+            None => self.engine.go_reporting(position, history, limits, report),
+        }
+    }
+
     /// The tables' verdict of each move, the best first, at once.
     fn analyze(
         &mut self,

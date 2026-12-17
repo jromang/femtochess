@@ -119,6 +119,35 @@ pub trait Engine: Send {
     /// last (human-like engines need it). Returns `None` when there is no legal move.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
 
+    /// Searches `position` as [`Engine::go`] does, its book and its tables included, telling
+    /// `report` what it sees as it goes deeper (its best line): the tutor reads the score of the
+    /// position after the player's move from the opponent's own search. By default, a search that
+    /// tells nothing.
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        _report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        self.go(position, history, limits)
+    }
+
+    /// The moves a player rated `rating` plays in `position` against an opponent rated
+    /// `opponent`, each with its probability, the most likely first: a human-like engine's
+    /// policy (Maia's), which the tutor shows as the share of players who play a move. None for
+    /// the other engines (the default), or when `stop` is raised before it is done.
+    fn policy(
+        &mut self,
+        _position: &Chess,
+        _history: &[Chess],
+        _rating: u32,
+        _opponent: u32,
+        _stop: &StopFlag,
+    ) -> Option<Vec<(Move, f32)>> {
+        None
+    }
+
     /// Analyses `position` within `limits` (until stopped if they are infinite), telling
     /// `report` what it sees as it goes deeper, its `lines` best lines. `report` may be called
     /// from a thread of the engine's own while it searches on the caller's (Gaia reads its lines
@@ -163,6 +192,27 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         (**self).go(position, history, limits)
+    }
+
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        (**self).go_reporting(position, history, limits, report)
+    }
+
+    fn policy(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        rating: u32,
+        opponent: u32,
+        stop: &StopFlag,
+    ) -> Option<Vec<(Move, f32)>> {
+        (**self).policy(position, history, rating, opponent, stop)
     }
 
     fn analyze(

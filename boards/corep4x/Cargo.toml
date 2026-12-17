@@ -24,6 +24,11 @@ test-sound = ["dep:femtochess-audio"]
 # bit, and timed; with Maia's int8 weights on the card, whole forward passes too (src/pie_check.rs).
 # Off by default: the check holds the boot up for some seconds.
 pie-check = ["dep:femtochess-maia3", "dep:shakmaty"]
+# Built for Espressif's emulator, esp-emu, never for a board (#190, src/emu.rs): the e-board on
+# UART1 in place of the USB host (esp-emu's USB-OTG is a device only), Maia in int8 when its file
+# is on the card, and one HTTPS request to a neutral site and one mDNS query once Wi-Fi has an
+# address. tools/esp-emu/ runs it.
+emu = []
 
 [dependencies]
 log = "0.4"

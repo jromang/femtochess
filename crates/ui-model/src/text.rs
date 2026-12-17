@@ -35,13 +35,12 @@ texts! {
     undo = "undo";
     set_up = "set-up";
     try_again = "try-again";
+    /// On the buttons that open the New game screen, and under the board when a game begins.
     new_game = "new-game";
     accept = "accept";
     decline = "decline";
     forget = "forget";
-    off = "off";
     never = "never";
-    connected = "connected";
 }
 
 /// The setting just chosen, as a notice: "Clock: 15+10".
@@ -95,6 +94,8 @@ texts! {
     analyse = "analyse";
     online = "online";
     puzzles = "puzzles";
+    /// Its tile that opens the settings: shorter than their title, if need be.
+    settings_tile = "settings-tile";
     from_the_card = "from-the-card";
     /// Under Settings.
     settings_detail = "settings-detail";
@@ -142,6 +143,8 @@ pub fn interrupted_detail(lang: Language, move_number: u32, human: Color) -> Str
 
 // The New game screen.
 texts! {
+    /// Its title, short: the link to Lichess shares its bar.
+    new_game_title = "new-game-title";
     human_like = "human-like";
     strong = "strong";
     vintage = "vintage";
@@ -553,10 +556,11 @@ pub fn vintage_name(set: &str) -> &'static str {
     }
 }
 
-/// What a vintage program is, under its name.
+/// What a vintage program is, under its name. Asked of the language's own file (which has every
+/// message: the tests see to it), so that the English bundle is not parsed besides.
 pub fn vintage_about(lang: Language, set: &str) -> String {
     let id = format!("vintage-about-{set}");
-    if Language::En.has(&id) {
+    if lang.has(&id) {
         lang.text(&id)
     } else {
         lang.text("vintage-about-turochamp")
@@ -566,7 +570,6 @@ pub fn vintage_about(lang: Language, set: &str) -> String {
 // The clock screen.
 texts! {
     clock = "clock";
-    tournament = "tournament";
     per_move = "per-move";
     depth = "depth";
     nodes = "nodes";
@@ -809,6 +812,8 @@ pub fn position_error(
 // A phone app on the board.
 texts! {
     phone_app = "phone-app";
+    /// The app's state, under its title.
+    phone_app_connected = "phone-app-connected";
     app_asks = "app-asks";
     phone_hint = "phone-hint";
     phone_lights = "phone-lights";
@@ -856,6 +861,7 @@ pub fn percent(lang: Language, percent: f32) -> String {
 // Lichess.
 texts! {
     signed_in = "signed-in";
+    /// Over a QR code: Lichess's sign-in, the board's own network.
     scan = "scan";
     scan_hint = "scan-hint";
     checking = "checking";
@@ -937,6 +943,13 @@ pub fn failure(lang: Language, why: &crate::Failure) -> String {
         crate::Failure::Denied => lang.text("lichess-denied"),
         crate::Failure::NoNetwork => lang.text("lichess-no-network"),
         crate::Failure::Unreachable => lang.text("lichess-unreachable"),
+        crate::Failure::Expired => lang.text("lichess-expired"),
+        crate::Failure::NoSignInPage(detail) => {
+            lang.format("lichess-no-page", &[("detail", detail.into())])
+        }
+        crate::Failure::NotKept(detail) => {
+            lang.format("lichess-not-kept", &[("detail", detail.into())])
+        }
         crate::Failure::Refused(detail) => {
             lang.format("lichess-refused", &[("detail", detail.into())])
         }
@@ -993,6 +1006,19 @@ pub fn kept_unused(lang: Language, choice: &str, why: &str) -> String {
     )
 }
 
+// The settings: the language.
+texts! {
+    /// The settings' row, and its page's title.
+    language = "language";
+    /// On the language page, under the language in use.
+    language_in_use = "language-in-use";
+}
+
+/// Under a language on the language page: its name in the language of the screens, "French".
+pub fn language_name(lang: Language, language: Language) -> String {
+    lang.text(&format!("language-name-{}", language.code()))
+}
+
 /// PicoChess's modes.
 pub fn mode_name(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     use femtochess_core::commands::Mode;
@@ -1024,9 +1050,17 @@ pub fn needs_gaia(lang: Language, mode: femtochess_core::commands::Mode) -> Stri
 // The settings: sound and voice.
 texts! {
     sound_and_voice = "sound-and-voice";
+    /// The sounds' level: none.
+    sounds_off = "sounds-off";
+    /// The voice: none.
+    voice_off = "voice-off";
     sounds = "sounds";
+    /// The settings' row of the voice, and its page's title.
     voice = "voice";
-    speaker = "speaker";
+    /// On the voice's page, under the voice chosen.
+    voice_in_use = "voice-in-use";
+    /// The voice's row, the card having none of the screens' language.
+    no_voices = "no-voices";
     moves_said = "moves-said";
     essential = "essential";
     all = "all";
@@ -1037,16 +1071,6 @@ texts! {
     /// Says a sample move.
     try_voice = "try-voice";
     no_voice = "no-voice";
-}
-
-/// "English, a woman's voice".
-pub fn voice_summary(lang: Language, language: &str, woman: bool) -> String {
-    let id = if woman {
-        "voice-summary-woman"
-    } else {
-        "voice-summary-man"
-    };
-    lang.format(id, &[("language", language.into())])
 }
 
 // The settings: the opening book.
@@ -1066,6 +1090,8 @@ texts! {
     paired = "paired";
     tap_to_pair = "tap-to-pair";
     pairing = "pairing";
+    /// Under a pairing's code and the computer that accepts it.
+    tap_to_cancel = "tap-to-cancel";
     search_again = "search-again";
     no_computer = "no-computer";
 }
@@ -1076,13 +1102,23 @@ pub fn pairing_code(lang: Language, code: &str) -> String {
     lang.format("pairing-code", &[("code", code.as_str().into())])
 }
 
-/// Under the code: "Accept it on Study PC · tap to cancel".
+/// Under the code: "Accept it on Study PC", then [`tap_to_cancel`] on a line of its own.
 pub fn accept_on(lang: Language, computer: &str) -> String {
     lang.format("accept-on", &[("computer", computer.into())])
 }
 
-pub fn not_paired(lang: Language, why: &str) -> String {
-    lang.format("not-paired", &[("why", why.into())])
+/// Why a pairing failed: "Not paired: refused on the computer".
+pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
+    use crate::NotPaired;
+    let why = match why {
+        NotPaired::Cancelled => lang.text("pairing-cancelled"),
+        NotPaired::NotInTime => lang.text("pairing-not-in-time"),
+        NotPaired::Refused => lang.text("pairing-refused"),
+        NotPaired::NotFound => lang.text("pairing-not-found"),
+        NotPaired::NotABridge => lang.text("pairing-not-a-bridge"),
+        NotPaired::Failed(why) => why.clone(),
+    };
+    lang.format("not-paired", &[("why", why.as_str().into())])
 }
 
 // The settings: Wi-Fi.
@@ -1095,11 +1131,12 @@ texts! {
     on_it = "on-it";
     connecting = "connecting";
     offline = "offline";
+    /// The board on the network, before its address: "Connected · 192.168.1.20".
+    wifi_connected = "wifi-connected";
     none_in_range = "none-in-range";
     wifi_why = "wifi-why";
     set_up_a_network = "set-up-a-network";
     another_network = "another-network";
-    scan_with_phone = "scan-with-phone";
     scan_wifi_hint = "scan-wifi-hint";
     on_your_phone = "on-your-phone";
     choose_on_phone = "choose-on-phone";
@@ -1147,6 +1184,8 @@ texts! {
     clock_at_rest = "clock-at-rest";
     in_the_top_bar = "in-the-top-bar";
     time_and_date = "time-and-date";
+    /// Nothing in the top bar: neither the time nor the date.
+    bar_off = "bar-off";
     /// Where the time came from, after it: "14:32 · from the network".
     from_network = "from-network";
     set_by_hand = "set-by-hand";
@@ -1251,9 +1290,10 @@ fn date(
     } else {
         month(lang, t.month)
     };
+    // The day as a count: a language may write the first apart ("1er", "1º").
     let mut args = vec![
         ("weekday", Arg::Text(&weekday)),
-        ("day", t.day.into()),
+        ("day", Arg::Count(t.day.into())),
         ("month", Arg::Text(&month)),
     ];
     if year {
@@ -1356,7 +1396,16 @@ pub fn link_status(lang: Language, status: &crate::LinkStatus) -> String {
         }
         LinkStatus::WaitingOn(port) => lang.format("link-waiting-on", &[("port", port.into())]),
         LinkStatus::Connected(name) => lang.format("link-connected", &[("name", name.into())]),
-        LinkStatus::Lost(why) => lang.format("link-lost", &[("why", why.into())]),
+        LinkStatus::Lost(why) => {
+            use femtochess_core::reader::Lost;
+            match why {
+                Lost::Unplugged => lang.text("link-unplugged"),
+                Lost::Unanswered(_) => lang.text("link-unanswered"),
+                Lost::NotSupported(_) => lang.text("link-not-supported"),
+                Lost::NoLink => part_absent(lang, femtochess_platform::Part::Eboard),
+                Lost::Failed(why) => lang.format("link-lost", &[("why", why.into())]),
+            }
+        }
     }
 }
 
@@ -1378,9 +1427,9 @@ pub fn book_chosen(lang: Language, name: &str, maia: bool) -> String {
     lang.format(id, &[("name", name.into())])
 }
 
-/// A level chosen on the board.
-pub fn level_chosen(lang: Language, level: &str) -> String {
-    lang.format("level-chosen", &[("level", level.into())])
+/// Maia's level chosen on the board: "Maia plays at 1500 Elo".
+pub fn maia_level_chosen(lang: Language, elo: u32) -> String {
+    lang.format("maia-level-chosen", &[("elo", elo.into())])
 }
 
 /// An engine chosen on the board.
@@ -1526,6 +1575,15 @@ mod tests {
             second: 0,
         };
         assert_eq!(short_date(EN, &t), "Wed 16 Dec");
+        // The first day of a month, as French and Italian write it.
+        let first = DateTime { day: 1, ..t };
+        assert_eq!(long_date(Language::Fr, &first), "mardi 1er décembre");
+        assert_eq!(long_date(Language::It, &first), "Martedì 1º dicembre");
+        assert_eq!(long_date(Language::Fr, &t), "mercredi 16 décembre");
+        assert_eq!(
+            full_date(Language::De, &first),
+            "Dienstag, 1. Dezember 2026"
+        );
         assert_eq!(full_date(EN, &t), "Wednesday 16 December 2026");
         assert_eq!(
             time_of_day(EN, &t, true),
@@ -1548,6 +1606,11 @@ mod tests {
         assert_eq!(maker_programs(EN, 1, 0), "1 program · none on the card");
         assert_eq!(maker_programs(EN, 41, 22), "41 programs · 22 on the card");
         assert_eq!(games(EN, 12_345), "12\u{a0}345 games");
+        assert_eq!(games(EN, 1), "1 game");
+        assert_eq!(
+            vintage_pace(EN, femtochess_core::preferences::Pace::Moves(1, 30)),
+            "1 move in 30 min"
+        );
         assert_eq!(percent(EN, 37.5), "38%");
         assert_eq!(
             kept_unused(EN, "Study PC", &part_absent(EN, Part::Wifi)),

@@ -227,10 +227,6 @@ export component DeviceWindow inherits Window {
     in property <string> sv-title;
     in property <string> sv-sounds-label;
     in property <[ChoiceData]> sv-sounds;
-    in property <string> sv-voice-label;
-    in property <[ChoiceData]> sv-languages;
-    in property <string> sv-gender-label;
-    in property <[ChoiceData]> sv-genders;
     in property <string> sv-speak-label;
     in property <[ChoiceData]> sv-speak;
     in property <string> sv-try;
@@ -389,8 +385,6 @@ export component DeviceWindow inherits Window {
     callback close-settings();
     callback settings-row(int);
     callback set-sound(int);
-    callback set-voice-language(int);
-    callback set-voice-gender(int);
     callback set-speak(int);
     callback try-voice();
     callback books-page(int);
@@ -1153,6 +1147,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
+                // The title has the room the link to Lichess leaves; cut, if longer still.
                 Text {
                     text: root.ng-title;
                     font-size: 32px;
@@ -1160,6 +1155,7 @@ export component DeviceWindow inherits Window {
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                    overflow: elide;
                 }
                 Rectangle {
                     width: 72px;
@@ -1180,18 +1176,19 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                // Lichess, when the device has a network.
+                // Lichess, when the device has a network: as wide as its name.
                 if root.ng-online != "": Rectangle {
-                    width: 144px;
+                    horizontal-stretch: 0;
                     background: online-touch.pressed ? Theme.surface-pressed : transparent;
-                    Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: root.ng-online + " ›";
-                        font-size: 24px;
-                        color: Theme.blue;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: root.ng-online + " ›";
+                            font-size: 24px;
+                            color: Theme.blue;
+                            vertical-alignment: center;
+                        }
                     }
                     online-touch := TouchArea {
                         clicked => {
@@ -1264,7 +1261,7 @@ export component DeviceWindow inherits Window {
                     height: 80px;
                     spacing: 12px;
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "−";
                         font-size: 48px;
@@ -1291,7 +1288,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "+";
                         font-size: 48px;
@@ -1300,15 +1297,17 @@ export component DeviceWindow inherits Window {
                         }
                     }
                 }
-                // No levels (Turochamp), or no ROM: what it is, or how to add it.
+                // No levels (Turochamp), or no ROM: what it is, or how to add it, in the room
+                // left (three lines), cut if longer.
                 if root.ng-program-level == "": Text {
-                    height: 80px;
+                    height: 112px;
                     text: root.ng-program-note;
                     font-size: 24px;
                     color: root.ng-program-missing ? Theme.coral : Theme.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     wrap: word-wrap;
+                    overflow: elide;
                 }
             }
             if root.ng-program == "" && !root.ng-vintage: VerticalLayout {
@@ -1318,7 +1317,7 @@ export component DeviceWindow inherits Window {
                     height: 80px;
                     spacing: 12px;
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "−";
                         font-size: 48px;
@@ -1352,7 +1351,7 @@ export component DeviceWindow inherits Window {
                         }
                     }
                     FlatButton {
-                        width: 88px;
+                        width: 80px;
                         border-radius: 12px;
                         text: "+";
                         font-size: 48px;
@@ -2409,7 +2408,7 @@ export component DeviceWindow inherits Window {
                     width: settings-list.width;
                     // A row greyed: what it needs, the device lacks; its value says why.
                     for row[i] in root.st-rows: Rectangle {
-                        height: 80px;
+                        height: row.hint == "" ? 80px : 112px;
                         background: row-touch.pressed ? Theme.surface-pressed : transparent;
                         HorizontalLayout {
                             padding-left: 20px;
@@ -2422,10 +2421,17 @@ export component DeviceWindow inherits Window {
                                     font-size: 32px;
                                     color: row.enabled ? Theme.text : Theme.dim;
                                 }
-                                Text {
+                                // No value: the label alone, in the middle of its row.
+                                if row.value != "": Text {
                                     text: row.value;
                                     font-size: 24px;
                                     color: row.enabled ? Theme.muted : Theme.dim;
+                                    overflow: elide;
+                                }
+                                if row.hint != "": Text {
+                                    text: row.hint;
+                                    font-size: 24px;
+                                    color: Theme.blue;
                                     overflow: elide;
                                 }
                             }
@@ -2540,28 +2546,12 @@ export component DeviceWindow inherits Window {
                     root.set-sound(i);
                 }
             }
+            // The voice is chosen on its own page, from the settings' list.
             ChoiceRow {
-                label: root.sv-voice-label;
-                choices: root.sv-languages;
+                label: root.sv-speak-label;
+                choices: root.sv-speak;
                 picked(i) => {
-                    root.set-voice-language(i);
-                }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                ChoiceRow {
-                    label: root.sv-gender-label;
-                    choices: root.sv-genders;
-                    picked(i) => {
-                        root.set-voice-gender(i);
-                    }
-                }
-                ChoiceRow {
-                    label: root.sv-speak-label;
-                    choices: root.sv-speak;
-                    picked(i) => {
-                        root.set-speak(i);
-                    }
+                    root.set-speak(i);
                 }
             }
         }
@@ -2934,8 +2924,9 @@ export component DeviceWindow inherits Window {
                             }
                         }
                     }
+                    // "100 %" in the languages that space it.
                     if row.share >= 0: Text {
-                        width: 64px;
+                        width: 76px;
                         text: row.text;
                         font-family: Theme.mono;
                         font-size: 24px;

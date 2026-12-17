@@ -1,0 +1,1097 @@
+### FemtoChess's texts in Italian (it), translated from the English reference.
+###
+### Register: formal, "Lei" (third person, with courtesy capitals: Lei, Suo, Sua, Sue, La, Le).
+### Sentences address the player with the Lei imperative ("Scelga la Sua rete"); titles and buttons
+### of several words use the infinitive, as Italian interfaces do ("Disporre i pezzi", "Offrire
+### patta"); one-word buttons keep the fixed labels of Italian interfaces (Annulla, Chiudi, Riprova,
+### Accetta, Rifiuta, Inizia, Gioca, Riprendi, Elimina, Imposta, Prova, Connetti, Accedi, Esci),
+### which address nobody. Never "tu".
+### Typography: «…» quotation marks without inner spaces; "38%"; the decimal comma in units
+### ("3,6 MHz"), the point in version numbers ("Sargon 2.5", "v4.00").
+### Terms: partita, mossa, cadenza (a time control, the Clock screen), orologio (the clock itself),
+### libro delle aperture, patta, scacco matto, stallo, scacco, abbandono, arrocco, en passant,
+### promozione, tratto (the side to move), traversa (a rank); Re, Donna, Torre, Alfiere, Cavallo,
+### Pedone; Suggerimento for a hint (the game's button, short of room, says "Consiglio");
+### Annulla for Undo (moves taken back are "annullate"); Impostazioni; scacchiera (elettronica)
+### for the board; scheda SD, "scheda" for short; Vintage, as Italian uses the word.
+### Lichess: Amichevole / Classificata, Bullet, Blitz, Rapid, Classica, IA di Lichess, Sfida.
+### Weekdays are capitalised (they always begin a date); months are lowercase, as Italian writes.
+
+## Words used on many screens
+
+you = Lei
+white = Bianco
+black = Nero
+random = Casuale
+start = Inizia
+cancel = Annulla
+close = Chiudi
+undo = Annulla
+# A button that opens the set-up screen ("Disporre i pezzi").
+set-up = Disporre
+try-again = Riprova
+new-game = Nuova partita
+accept = Accetta
+decline = Rifiuta
+forget = Elimina
+never = Mai
+setting-chosen = { $name }: { $value }
+level = Livello { $level }
+
+## Home
+
+home = Home
+play-card = Gioca
+or-set-up = o disporre i pezzi
+analyse = Analisi
+online = Online
+puzzles = Problemi
+# "Impostazioni" (204 px) does not fit the tile (191 px).
+settings-tile = Opzioni
+from-the-card = Dalla scheda SD
+settings-detail = Wi-Fi, voce…
+not-yet = In arrivo
+no-gaia = Gaia assente
+
+## The set-up screen (no game in progress), and a game a power cut interrupted
+
+set-up-title = Disporre i pezzi
+set-up-hint =
+    Posizione iniziale: Lei ha il Bianco.
+    Invertita: Lei ha il Nero.
+board-disconnected = Scacchiera scollegata
+board-lost-set-up =
+    Scacchiera scollegata.
+    La colleghi per giocare.
+interrupted-title = Partita interrotta
+interrupted-hint = Per continuare, rimetta i pezzi così, oppure:
+resume = Riprendi
+interrupted-detail =
+    Mossa { $move } · Lei ha il { $side ->
+        [white] Bianco
+       *[black] Nero
+    }
+set-up-a-position-button = Impostare una posizione
+
+## New game
+
+# "Nuova partita" (216 px) does not fit the title's room (about 190 px).
+new-game-title = Partita
+human-like = Umano
+strong = Forte
+vintage = Vintage
+elo = Elo
+# Under Maia's Elo, in very little room: the player's own rating.
+you-rated = Lei { $elo }
+gaia-about = Il motore di Jean-François Romang e David Rabel, a piena forza
+rom-missing = ROM assente dalla scheda: aggiunga la Sua con l'installer di FemtoChess
+vintage-level = Livello { $level } · { $pace }
+vintage-pace-seconds-a-move = { $seconds } s per mossa
+vintage-pace-minutes-a-move = { $minutes } min per mossa
+vintage-pace-minutes-a-game = { $minutes } min per partita
+vintage-pace-moves-in-hours =
+    { $moves ->
+        [one] { $moves } mossa in { $hours } h
+       *[other] { $moves } mosse in { $hours } h
+    }
+vintage-pace-moves-in-minutes =
+    { $moves ->
+        [one] { $moves } mossa in { $minutes } min
+       *[other] { $moves } mosse in { $minutes } min
+    }
+
+## The clock screen
+
+# The time control: the Clock screen's title, the New game screen's tile.
+clock = Cadenza
+per-move = Per mossa
+depth = Profondità
+nodes = Nodi
+a-move = per mossa
+# Under a number in a narrow tile: "profondità" does not fit.
+depth-unit = prof.
+nodes-unit = nodi
+clock-mode-game = Partita
+clock-mode-tournament = Torneo
+clock-mode-move = Mossa
+clock-mode-depth = Prof.
+clock-mode-nodes = Nodi
+cadence-depth = profondità { $depth }
+cadence-nodes = nodi { $nodes }
+
+## The vintage machines' picker
+
+recent = Recenti
+strength = Forza
+maker = Marca
+near = circa
+by-year = per anno
+other-makers = Altri
+not-affiliated = Nomi e marchi appartengono ai rispettivi titolari; FemtoChess non è affiliato ad alcuno di essi.
+no-recent = Qui compaiono le macchine scelte; quelle con la stella vi restano.
+# A version of a program ("la versione consigliata").
+recommended = consigliata
+on-card = { $count } sulla scheda
+maker-programs =
+    { $count ->
+        [one] 1 programma
+       *[other] { $count } programmi
+    }
+maker-programs-on-card =
+    { $count ->
+        [0] nessuno sulla scheda
+       *[other] { $count } sulla scheda
+    }
+not-on-card = Assenti dalla scheda · { $count }
+
+## The set-up screen: the link to the e-board
+
+link-waiting-on-device = In attesa della scacchiera sulla porta USB-A…
+link-waiting-on-device-or-bluetooth = In attesa della scacchiera sulla porta USB-A o via Bluetooth…
+link-waiting-on = In attesa della scacchiera su { $port }…
+link-connected = Scacchiera: { $name }
+link-lost = Scacchiera scollegata: { $why }
+link-unplugged = Scacchiera scollegata
+link-unanswered = La scacchiera non risponde ancora
+link-not-supported = Questa scacchiera non è ancora supportata
+
+## The game
+
+to-move = tocca a Lei
+you-play-white = Lei ha il Bianco
+you-play-black = Lei ha il Nero
+you-played = Lei ha giocato · mossa { $move }
+played = { $who } ha giocato · mossa { $move }
+thinking = { $who } sta pensando…
+note-taken-back =
+    { $count ->
+        [one] Una mossa annullata
+       *[other] { $count } mosse annullate
+    }
+note-other-move-accepted = Mantenuta la Sua mossa per il motore
+note-board-fixed = Scacchiera a posto
+note-board-back = Scacchiera collegata
+note-game-resumed = Partita ripresa
+board-lost = Scacchiera scollegata: orologio fermo
+board-lost-online = Scacchiera scollegata: il tempo corre
+game-end-checkmate = Scacco matto
+game-end-stalemate = Stallo
+game-end-insufficient-material = Materiale insufficiente
+game-end-timeout = Tempo scaduto
+game-end-resignation = Abbandono
+game-end-abandoned = Partita abbandonata
+game-end-draw = Patta
+game-end-aborted = Partita annullata
+outcome-draw = patta
+outcome-you-win = Lei ha vinto
+outcome-you-lose = Lei ha perso
+plays = { $who } gioca
+clocks-paused = Orologi fermi
+undo-my-move = Annullare la mia mossa
+fix-the-board = Sistemare i pezzi
+put = Mettere
+clear = Togliere
+fix-the-board-hint = O disponga una posizione precedente per annullare delle mosse.
+
+## The engine's move said in words: "Knight f6", "d takes e5", "Castles kingside"
+
+piece-pawn = Pedone
+piece-knight = Cavallo
+piece-bishop = Alfiere
+piece-rook = Torre
+piece-queen = Donna
+piece-king = Re
+spoken-castles-kingside = Arrocco corto
+spoken-castles-queenside = Arrocco lungo
+spoken-pawn-takes = { $file } prende in { $square }
+spoken-piece-takes = { $piece } prende in { $square }
+spoken-piece-moves = { $piece } { $square }
+spoken-promotes =
+    , promozione a { $piece ->
+        [queen] Donna
+        [rook] Torre
+        [bishop] Alfiere
+       *[knight] Cavallo
+    }
+spoken-check = , scacco
+spoken-checkmate = , scacco matto
+
+## Position setup
+
+set-up-position = Impostare una posizione
+to-move-label = Tratto
+castling = Arrocco
+flip = Capovolgere
+setup-hint = Disponga i pezzi sulla scacchiera.
+position-empty-board = La scacchiera è vuota
+position-missing-king = Manca un re
+position-too-many-kings = Troppi re
+position-pawns-on-backrank = Pedone in prima o ultima traversa
+position-opposite-check = Chi non ha il tratto è sotto scacco
+position-impossible-check = Questo scacco è impossibile
+position-too-much-material = Troppi pezzi
+position-illegal = Questa posizione non è legale
+
+## A phone app on the board
+
+phone-app = App del telefono
+phone-app-connected = Connessa
+app-asks = L'app chiede
+phone-hint = Si gioca sulla scacchiera: l'app segue.
+phone-lights = Le luci della scacchiera, disegnate qui.
+
+## Gaia watching, and the hint
+
+# The game's button: "Suggerimento" does not fit beside three others.
+hint = Consiglio
+hint-move = Suggerimento: { $move }
+analysis = Analisi
+play = Gioca
+mode = Modalità
+best-move = La mossa migliore di Gaia
+white-to-move = Tratto al Bianco
+black-to-move = Tratto al Nero
+depth-value = profondità { $depth }
+thinking-short = sta pensando…
+lichess-cloud = Cloud di Lichess
+players = Giocatori
+games =
+    { $count ->
+        [one] { $count } partita
+        [many] { $count } di partite
+       *[other] { $count } partite
+    }
+percent = { $percent }%
+
+## Lichess
+
+signed-in = Accesso eseguito
+signed-in-as = Accesso eseguito come { $user }
+scan = Scansioni con il telefono
+scan-hint = Poi tocchi Autorizza su Lichess. Stesso Wi-Fi della scacchiera.
+checking = Connessione a Lichess…
+not-signed-in = Accesso non eseguito
+sign-in = Accedi
+sign-out = Esci
+cannot-sign-in = Accesso non riuscito
+ready-online = Questa scacchiera può giocare su Lichess.
+or-open = Da un computer: { $address }
+lichess-denied = Accesso rifiutato su Lichess.
+lichess-no-network = La scacchiera non è in rete.
+lichess-unreachable = Lichess non è raggiungibile.
+lichess-expired = L'accesso non è più valido.
+lichess-no-page = Impossibile aprire la pagina di accesso: { $detail }
+lichess-not-kept = Impossibile conservare l'accesso: { $detail }
+lichess-refused = Lichess: { $detail }
+lichess-ai = IA di Lichess
+# Also the opponent's name in the game's top bar, beside the clock: "liv." keeps it short.
+lichess-ai-level = IA di Lichess liv. { $level }
+ai-level = IA livello { $level }
+casual = Amichevole
+rated = Classificata
+no-engine-help = Nessun aiuto del motore mentre gioca online.
+looking = Ricerca di un avversario
+starting = Avvio della partita
+anonymous = Anonimo
+offer-draw = Offrire patta
+accept-draw = Accettare patta
+draw-offered = Il Suo avversario offre la patta
+opponent-gone = Il Suo avversario ha lasciato la partita
+resign = Abbandonare
+confirm-resign = Abbandonare?
+confirm-resign-hint = Tocchi di nuovo per abbandonare
+abort = Annulla
+claim-victory = Rivendicare
+claim-hint = Avversario uscito: rivendichi la vittoria
+reconnecting = Connessione persa, riconnessione…
+challenge = Sfida
+random-colours = Colori casuali
+your-clock = Il Suo orologio: { $clock }
+speed-ultra-bullet = UltraBullet
+speed-bullet = Bullet
+speed-blitz = Blitz
+speed-rapid = Rapid
+speed-classical = Classica
+
+## Settings
+
+settings = Impostazioni
+maias-time = Riflessione di Maia
+human-time = Come un umano, in base all'orologio
+instant = Subito
+vintage-time = Macchine vintage
+vintage-live = Sempre accese, anche nel Suo tempo
+vintage-real = In tempo reale, ferme nel Suo tempo
+vintage-fast = Alla massima velocità
+your-rating = Il Suo punteggio Elo
+rating-lichess =
+    Lichess { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classica
+       *[rapid] Rapid
+    } { $elo }
+rating-maia = Livello di Maia
+kept-unused = { $choice } · { $why }
+
+## Settings › Language
+
+language = Lingua
+language-in-use = In uso
+language-name-en = Inglese
+language-name-fr = Francese
+language-name-de = Tedesco
+language-name-nl = Olandese
+language-name-es = Spagnolo
+language-name-it = Italiano
+
+## Settings › Mode (PicoChess's modes)
+
+mode-normal = Normale
+mode-pgn-replay = Replay PGN
+mode-analysis = Analisi
+mode-kibitz = Kibitz
+mode-observe = Osserva
+mode-ponder = Ponder
+mode-training = Allenamento
+mode-remote = Remoto
+mode-brain = Brain
+mode-unavailable = { $mode }: non ancora disponibile
+mode-needs-gaia = { $mode }: richiede la rete di Gaia
+
+## Settings › Sound and voice
+
+sound-and-voice = Suoni e voce
+sounds = Suoni
+sounds-off = No
+voice-off = No
+voice = Voce
+voice-in-use = In uso
+no-voices = Nessuna di questa lingua sulla scheda
+moves-said = Mosse annunciate
+essential = Essenziali
+all = Tutti
+man = Uomo
+woman = Donna
+opponents = Avversario
+# All the moves: both sides'.
+both-sides = Tutte
+try-voice = Prova
+no-voice = nessuna voce
+
+## Settings › Opening book
+
+opening-book = Libro delle aperture
+no-book = Nessun libro
+not-for-maia = non usato da Maia
+no-books-on-card = Nessuno sulla scheda
+
+## Settings › Computer engine
+
+computer-engine = Motore su computer
+board-only = Solo questa scacchiera
+in-use = In uso
+in-use-not-found = In uso · ora non trovato
+paired = Associato
+tap-to-pair = Tocchi per associare
+pairing = Associazione…
+search-again = Nuova ricerca
+no-computer = Avvii femtochess-bridge su un PC
+pairing-code = Codice { $code }
+accept-on = Accetti su { $computer }
+tap-to-cancel = Tocchi per annullare
+not-paired = Non associato: { $why }
+pairing-cancelled = annullato
+pairing-not-in-time = non accettato in tempo
+pairing-refused = rifiutato sul computer
+pairing-not-found = non trovato in rete
+pairing-not-a-bridge = non risponde come femtochess-bridge
+
+## Settings › Wi-Fi
+
+wifi = Wi-Fi
+checking-wifi = Ricerca della Sua rete…
+not-set-up = Non configurato
+no-network-in-range = Nessuna rete raggiungibile
+setting-up = Configurazione…
+on-it = connesso
+connecting = Connessione…
+offline = Offline
+wifi-connected = Connesso
+none-in-range = Nessuna delle Sue reti è raggiungibile.
+wifi-why = Configuri il Wi-Fi con il Suo telefono, per giocare poi su Lichess senza di esso.
+set-up-a-network = Configurare una rete
+another-network = Altra rete
+# The subject is the phone, as in the English.
+scan-wifi-hint = Si collega alla rete della scacchiera; una pagina Le farà scegliere la Sua.
+on-your-phone = Sul Suo telefono
+choose-on-phone = Scelga la Sua rete nella pagina e ne digiti la password.
+try-again-on-phone = Riprovi sul Suo telefono.
+wrong-password = password errata
+not-in-range = non raggiungibile
+no-address = nessun indirizzo dalla rete
+wifi-failed = { $ssid }: { $why }
+connecting-to = Connessione a «{ $ssid }»…
+could-not-join = Impossibile connettersi a «{ $ssid }»: { $why }.
+own-network = { $network } · password { $password }
+page-address = Nessuna pagina? Apra { $address }
+
+## Settings › Date and time, the time zones, the time set by hand, the clock at rest
+
+date-and-time = Data e ora
+time-zone = Fuso orario
+time = Ora
+format-label = Formato
+clock-at-rest = Orologio a riposo
+in-the-top-bar = Nella barra in alto
+time-and-date = Ora e data
+bar-off = No
+# After the time ("l'ora", feminine).
+from-network = dalla rete
+set-by-hand = impostata a mano
+not-set = non ancora impostata
+time-not-set = Ora non ancora impostata
+sets-itself = Si imposta da sola con il Wi-Fi attivo
+set-it-by-hand = Impostarla a mano
+move-or-touch = Muova un pezzo o tocchi per iniziare
+set-the-time = Impostare l'ora
+set = Imposta
+time-field-hour = Ora
+time-field-minute = Min
+time-field-day = Giorno
+time-field-month = Mese
+time-field-year = Anno
+time-format-auto = 24 ore · secondo la lingua
+time-format-24 = 24 ore
+time-format-12 = 12 ore
+clock-at-rest-after = Dopo { $minutes } min · fuori partita
+board-ready = Scacchiera pronta · { $opponent } · { $cadence }
+region-europe = Europa
+region-americas = Americhe
+region-asia = Asia
+region-other = Altro
+time-am = AM
+time-pm = PM
+# "Mer 16 dic", "Mercoledì 16 dicembre", "Mercoledì 16 dicembre 2026".
+date-short =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month }
+date-long =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month }
+date-full =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month } { $year }
+weekday-sunday = Domenica
+weekday-monday = Lunedì
+weekday-tuesday = Martedì
+weekday-wednesday = Mercoledì
+weekday-thursday = Giovedì
+weekday-friday = Venerdì
+weekday-saturday = Sabato
+weekday-short-sunday = Dom
+weekday-short-monday = Lun
+weekday-short-tuesday = Mar
+weekday-short-wednesday = Mer
+weekday-short-thursday = Gio
+weekday-short-friday = Ven
+weekday-short-saturday = Sab
+month-january = gennaio
+month-february = febbraio
+month-march = marzo
+month-april = aprile
+month-may = maggio
+month-june = giugno
+month-july = luglio
+month-august = agosto
+month-september = settembre
+month-october = ottobre
+month-november = novembre
+month-december = dicembre
+month-short-january = gen
+month-short-february = feb
+month-short-march = mar
+month-short-april = apr
+month-short-may = mag
+month-short-june = giu
+month-short-july = lug
+month-short-august = ago
+month-short-september = set
+month-short-october = ott
+month-short-november = nov
+month-short-december = dic
+
+## What the board asks on its squares, as notices
+
+book-chosen = Libro: { $name }
+book-chosen-not-for-maia = Libro: { $name } ({ not-for-maia })
+maia-level-chosen = Maia gioca a { $elo } Elo
+full-strength = Gaia gioca a piena forza
+engine-chosen = Motore: { $name }
+mode-chosen = Modalità: { $mode }
+switching-off = Spegnimento
+restarting = Riavvio
+
+## Why what needs a part of the device is greyed: it has none, or the part did not start
+
+part-absent-eboard = Scacchiera non collegabile
+part-absent-card = Nessuna scheda SD
+part-absent-ble = Nessun Bluetooth sul dispositivo
+part-absent-wifi = Nessun Wi-Fi sul dispositivo
+part-absent-audio-out = Nessun audio sul dispositivo
+part-absent-microphone = Nessun microfono sul dispositivo
+part-failed-eboard = Porta della scacchiera non avviata
+part-failed-card = Impossibile leggere la scheda SD
+part-failed-ble = Il Bluetooth non si è avviato
+part-failed-wifi = Il modulo radio non si è avviato
+part-failed-audio-out = Il chip audio non si è avviato
+part-failed-microphone = I microfoni non si sono avviati
+part-absent-short-eboard = Senza scacchiera
+part-absent-short-card = Senza scheda SD
+part-absent-short-ble = Senza Bluetooth
+part-absent-short-wifi = Senza Wi-Fi
+part-absent-short-audio-out = Senza audio
+part-absent-short-microphone = Senza microfono
+part-failed-short-eboard = Errore scacchiera
+part-failed-short-card = Errore scheda SD
+part-failed-short-ble = Errore Bluetooth
+part-failed-short-wifi = Errore Wi-Fi
+part-failed-short-audio-out = Errore audio
+part-failed-short-microphone = Errore microfoni
+
+## The phone's page on the board's own network, to choose a network (Wi-Fi set-up)
+
+wifi-page-title = Wi-Fi di FemtoChess
+wifi-page-choose = Scelga la rete che la scacchiera deve usare, poi ne digiti la password.
+wifi-page-choose-one = Scelga una rete o ne digiti il nome.
+wifi-page-none-seen = La scacchiera non vede alcuna rete: ne digiti il nome qui sotto.
+wifi-page-other = Altra rete
+wifi-page-password = Password
+wifi-page-show = Mostrare la password
+wifi-page-join = Connetti
+wifi-page-keep-open = Tenga aperta questa pagina.
+wifi-page-done = Può chiudere questa pagina: il Suo telefono torna alla propria rete.
+wifi-page-joining = Connessione a «{ $ssid }»…
+wifi-page-joined = La Sua scacchiera è connessa a «{ $ssid }».
+wifi-page-failed = Impossibile connettersi a «{ $ssid }»: { $why }.
+wifi-page-wrong-password = password errata
+wifi-page-not-found = la scacchiera non la vede
+wifi-page-no-address = non ha dato alcun indirizzo alla scacchiera
+wifi-page-signal = segnale { $percent }%
+
+## The phone's page that signs in to Lichess
+
+signin-page-outdated = Questo link di accesso è scaduto
+signin-page-cancelled = Accesso annullato
+signin-page-failed = Accesso non riuscito
+signin-page-scan-again = Scansioni di nuovo il codice sulla scacchiera.
+signin-page-done = Ora la Sua scacchiera può giocare su Lichess. Può chiudere questa pagina.
+signin-page-signed-in-as = Accesso eseguito come { $user }
+signin-page-not-found = Pagina non trovata
+
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
+## Names of people, makers, machines and places stay as they are.
+
+vintage-about-microchess = Il programma per KIM-1 di Peter Jennings, il primo venduto per un computer domestico
+vintage-about-sargon25 = Il Sargon di Dan e Kathe Spracklen sull'Auto Response Board di AVE, dalla Sua ROM
+vintage-about-gms30 = Il Sargon 3.0 degli Spracklen, modulo Grand Master Series di AVE per l'Auto Response Board, dalla Sua ROM
+vintage-about-gms40 = Il Sargon 4.0 degli Spracklen, modulo Grand Master Series di AVE per l'Auto Response Board, dalla Sua ROM
+vintage-about-sargon35 = Il Sargon 3.5 degli Spracklen, un modulo per l'Auto Response Board, dalla Sua ROM
+vintage-about-arbv2 = Il Sargon 4.0 degli Spracklen sull'ARB V2 di Steve Braid (2012), dalla Sua ROM
+vintage-about-rebel5 = Il programma di Ed Schröder per la scacchiera modulare Mephisto, dalla Sua ROM
+vintage-about-mm4 = Il programma di Ed Schröder per la scacchiera modulare Mephisto, dalla Sua ROM
+vintage-about-mm5 = Il programma di Ed Schröder per la scacchiera modulare Mephisto, dalla Sua ROM
+vintage-about-ssensor4 = Il primo programma di David Kittinger per la scacchiera a pressione di Novag, dalla Sua ROM
+vintage-about-const = Il nuovo programma di David Kittinger per la scacchiera a pressione di Novag, dalla Sua ROM
+vintage-about-const36 = Il programma del Constellation migliorato, su un 65C02 a 3,6 MHz, dalla Sua ROM
+vintage-about-constq = L'ultimo Constellation, su un 65C02 a 4 MHz, dalla Sua ROM
+vintage-about-supercon = Il programma tattico di David Kittinger per la scacchiera a pressione di Novag, dalla Sua ROM
+vintage-about-fexcel12a = Il primo programma dell'Excellence, modello EP12, dalla Sua ROM
+vintage-about-fexcel12 = L'altro programma del modello EP12, su un 65C02 a 4 MHz, dalla Sua ROM
+vintage-about-fexcela = Il programma di Dan e Kathe Spracklen per la scacchiera a pressione di Fidelity, dalla Sua ROM
+vintage-about-fexcel = Il programma successivo dell'Excellence, anche del Voice Excellence, dalla Sua ROM
+vintage-about-fexcelp = Il programma di Dan e Kathe Spracklen per la scacchiera a pressione di Fidelity, dalla Sua ROM
+vintage-about-granits = Il Par Excellence di Peter Reckwitz su un 65C02 a 8 MHz, di Remote Control Systems, dalla Sua ROM
+vintage-about-glasgow = Il campione del mondo dei microcomputer del 1984 di Thomas Nitsche ed Elmar Henne, un Mephisto 68000, dalla Sua ROM
+vintage-about-amsterd = Il campione del mondo dei microcomputer del 1985 di Richard Lang, un Mephisto 68000, dalla Sua ROM
+vintage-about-amsterdg = L'Amsterdam di Richard Lang sull'hardware del Glasgow, dalla Sua ROM
+vintage-about-dallas16 = Il campione del mondo dei microcomputer del 1986 di Richard Lang, un Mephisto 68000, dalla Sua ROM
+vintage-about-dallas16g = Il Dallas di Richard Lang sull'hardware del Glasgow, dalla Sua ROM
+vintage-about-roma16 = Il campione del mondo dei microcomputer del 1987 di Richard Lang, un Mephisto 68000, dalla Sua ROM
+vintage-about-roma16g = Il Roma di Richard Lang sull'hardware del Glasgow, dalla Sua ROM
+vintage-about-dallas32 = Il Dallas di Richard Lang su un 68020 a 14 MHz, un Mephisto a 32 bit, dalla Sua ROM
+vintage-about-dallas32a = Un'altra versione del Dallas 68020 di Richard Lang, dalla Sua ROM
+vintage-about-roma32 = Il Roma di Richard Lang su un 68020 a 14 MHz, un Mephisto a 32 bit, dalla Sua ROM
+vintage-about-const36a = Il programma Quattro di David Kittinger per il Novag Constellation a 3,6 MHz, dalla Sua ROM
+vintage-about-cexpert = Il programma di David Kittinger per il Novag Constellation Expert, dalla Sua ROM
+vintage-about-cfortea = Il programma di David Kittinger per il Novag Constellation Forte, versione A, dalla Sua ROM
+vintage-about-cfortea1 = Il programma di David Kittinger per il Novag Constellation Forte, versione A (secondo set), dalla Sua ROM
+vintage-about-cforteb = Il programma di David Kittinger per il Novag Constellation Forte, versione B, dalla Sua ROM
+vintage-about-cforteb1 = Il programma di David Kittinger per il Novag Constellation Forte, versione B (secondo set), dalla Sua ROM
+vintage-about-sexperta = Il programma di David Kittinger per il Novag Super Expert, versione A, dalla Sua ROM
+vintage-about-sexperta1 = Il programma di David Kittinger per il Novag Super Expert, versione A (secondo set), dalla Sua ROM
+vintage-about-sexperta2 = Il programma di David Kittinger per il Novag Super Expert, versione A (terzo set), dalla Sua ROM
+vintage-about-sexpertb = Il programma di David Kittinger per il Novag Super Expert, versione B, dalla Sua ROM
+vintage-about-sexpertc = Il programma di David Kittinger per il Novag Super Expert, versione C 3.6, dalla Sua ROM
+vintage-about-sexpertc1 = Il programma di David Kittinger per il Novag Super Expert, versione C 3.0, dalla Sua ROM
+vintage-about-sexpertc2 = Il programma di David Kittinger per il Novag Super Expert, versione C 1.2, dalla Sua ROM
+vintage-about-sfortea = Il programma di David Kittinger per il Novag Super Forte, versione A, dalla Sua ROM
+vintage-about-sfortea1 = Il programma di David Kittinger per il Novag Super Forte, versione A (secondo set), dalla Sua ROM
+vintage-about-sfortea2 = Il programma di David Kittinger per il Novag Super Forte, versione A (terzo set), dalla Sua ROM
+vintage-about-sforteb = Il programma di David Kittinger per il Novag Super Forte, versione B, dalla Sua ROM
+vintage-about-sfortec = Il programma di David Kittinger per il Novag Super Forte, versione C 3.6, dalla Sua ROM
+vintage-about-sfortec1 = Il programma di David Kittinger per il Novag Super Forte, versione C 1.2, dalla Sua ROM
+vintage-about-sgalaxyb = Il programma di Frans Morsch per il CXG Sphinx Galaxy (versione 1.03), dalla Sua ROM
+vintage-about-sgalaxya = Il programma di Frans Morsch per il CXG Sphinx Galaxy (versione 2.00), dalla Sua ROM
+vintage-about-sgalaxy = Il programma di Frans Morsch per il CXG Sphinx Galaxy, dalla Sua ROM
+vintage-about-sdtora = Il programma di Frans Morsch per il CXG Sphinx Dominator (versione 2.04), dalla Sua ROM
+vintage-about-sdtor = Il programma di Frans Morsch per il CXG Sphinx Dominator, dalla Sua ROM
+vintage-about-scmder = Il programma di Frans Morsch per il CXG Sphinx Commander, dalla Sua ROM
+vintage-about-y532xl = Il programma di Ulf Rathsman per lo Yeno 532 XL, dalla Sua ROM
+vintage-about-mondial = Il Nona di Frans Morsch per il Mephisto Mondial, dalla Sua ROM
+vintage-about-bup = Il modulo blitz e problemi di Ulf Rathsman per le scacchiere modulari Mephisto, dalla Sua ROM
+vintage-about-bupa = Il modulo blitz e problemi di Ulf Rathsman per le scacchiere modulari Mephisto, dalla Sua ROM
+vintage-about-bupb = Il modulo blitz e problemi di Ulf Rathsman per le scacchiere modulari Mephisto, dalla Sua ROM
+vintage-about-bupp = Il prototipo B&P di Ulf Rathsman a 2 MHz, dalla Sua ROM
+vintage-about-mm2 = Il programma di Ulf Rathsman per il Mephisto MM II (v4.00), dalla Sua ROM
+vintage-about-mm2a = Il programma di Ulf Rathsman per il Mephisto MM II (v3.00), dalla Sua ROM
+vintage-about-mm2b = Il programma di Ulf Rathsman per il Mephisto MM II (v2.00), dalla Sua ROM
+vintage-about-mm2c = Il programma di Ulf Rathsman per il Mephisto MM II, un set precedente, dalla Sua ROM
+vintage-about-mm2d = Il programma di Ulf Rathsman per il Mephisto MM II, un set precedente, dalla Sua ROM
+vintage-about-mm2e = Il programma di Ulf Rathsman per il Mephisto MM II, un set precedente, dalla Sua ROM
+vintage-about-mm2f = Il programma di Ulf Rathsman per il Mephisto MM II, un set precedente, dalla Sua ROM
+vintage-about-mm2nona = Il Nona di Frans Morsch sull'hardware del Mephisto MM II, campione olandese del 1985, dalla Sua ROM
+vintage-about-smondial = Il programma di Frans Morsch per il Mephisto Super Mondial, dalla Sua ROM
+vintage-about-smondialab = Il programma di Frans Morsch per il Mephisto Super Mondial (AB), dalla Sua ROM
+vintage-about-smondialb = Il programma di Frans Morsch per il Mephisto Super Mondial (B), dalla Sua ROM
+vintage-about-rebel5a = Il programma di Ed Schröder per il Mephisto Rebell 5,0, un altro set, dalla Sua ROM
+vintage-about-rebel5b = Il programma di Ed Schröder per il Mephisto Rebell 5,0, un altro set, dalla Sua ROM
+vintage-about-mm4a = Il programma di Ed Schröder per il Mephisto MM IV (v7.00), dalla Sua ROM
+vintage-about-mm4b = Il programma di Ed Schröder per il Mephisto MM IV (v6.00), dalla Sua ROM
+vintage-about-mm4tk = Il programma MM IV di Ed Schröder, modificato per il TurboKit a 18 MHz, dalla Sua ROM
+vintage-about-montec = Il programma di Frans Morsch per il Mephisto Monte Carlo, dalla Sua ROM
+vintage-about-monteca = Il programma di Frans Morsch per il Mephisto Monte Carlo (MC2), dalla Sua ROM
+vintage-about-mondial2 = Il programma di Frans Morsch per il Mephisto Mondial II, dalla Sua ROM
+vintage-about-mega4 = Il programma di Ed Schröder per il Mephisto Mega IV, dalla Sua ROM
+vintage-about-mega4a = Il programma di Ed Schröder per il Mephisto Mega IV, un altro set, dalla Sua ROM
+vintage-about-smondial2 = Il programma di Ed Schröder per il Mephisto Super Mondial II, dalla Sua ROM
+vintage-about-academy = Il programma di Ed Schröder per il Mephisto Academy, dalla Sua ROM
+vintage-about-academyg = Il programma di Ed Schröder per il Mephisto Academy, in tedesco, dalla Sua ROM
+vintage-about-academyga = Il programma di Ed Schröder per il Mephisto Academy, in tedesco, dalla Sua ROM
+vintage-about-academygb = Il programma di Ed Schröder per il Mephisto Academy, in tedesco, dalla Sua ROM
+vintage-about-academyd = Il programma di Ed Schröder per il Mephisto Academy, in olandese, dalla Sua ROM
+vintage-about-academytt = Il programma Polgar di Ed Schröder sul Mephisto Academy (prototipo), dalla Sua ROM
+vintage-about-mm4rebel = Il programma Polgar di Ed Schröder su un modulo Mephisto MM IV, campione del mondo del 1989, dalla Sua ROM
+vintage-about-montec4 = Il programma di Ed Schröder per il Mephisto Monte Carlo IV, dalla Sua ROM
+vintage-about-polgara = Il programma di Ed Schröder per il Mephisto Polgar (v1.10), dalla Sua ROM
+vintage-about-polgar = Il programma di Ed Schröder per il Mephisto Polgar, dalla Sua ROM
+vintage-about-polgar10 = Il programma di Ed Schröder per il Mephisto Polgar 10 MHz, dalla Sua ROM
+vintage-about-polgar101 = Il programma di Ed Schröder per il Mephisto Polgar 10 MHz (v10.1), dalla Sua ROM
+vintage-about-montec4le = Il programma di Ed Schröder per il Mephisto Monte Carlo IV Limited Edition, dalla Sua ROM
+vintage-about-mm5a = Il programma di Ed Schröder per il Mephisto MM V (v5.0), dalla Sua ROM
+vintage-about-milano = Il programma di Ed Schröder per il Mephisto Milano, dalla Sua ROM
+vintage-about-milanoa = Il programma di Ed Schröder per il Mephisto Milano (v1.01), dalla Sua ROM
+vintage-about-modena = Il programma di Frans Morsch per il Mephisto Modena, dalla Sua ROM
+vintage-about-modenaa = Il programma di Frans Morsch per il Mephisto Modena, un altro set, dalla Sua ROM
+vintage-about-modenab = Il programma di Frans Morsch per il Mephisto Modena, un altro set, dalla Sua ROM
+vintage-about-nshort = Il programma di Ed Schröder per il Mephisto Nigel Short (Milano 2.00), dalla Sua ROM
+vintage-about-bup25 = L'aggiornamento del 2025 di Lars Hjorth al modulo B&P di Ulf Rathsman per le scacchiere modulari Mephisto, dalla Sua ROM
+vintage-about-mondl68k = Il programma Dallas di Richard Lang per il Mephisto Mondial 68000XL, dalla Sua ROM
+vintage-about-alm16 = Il programma di Richard Lang per il modulo Mephisto Almeria 16 Bit (v0.13), dalla Sua ROM
+vintage-about-roma2 = Il programma Roma di Richard Lang per il modulo Mephisto Roma II, dalla Sua ROM
+vintage-about-port16 = Il programma di Richard Lang per il modulo Mephisto Portorose 16 Bit, dalla Sua ROM
+vintage-about-port32 = Il programma di Richard Lang per il modulo Mephisto Portorose 32 Bit (v1.04), dalla Sua ROM
+vintage-about-port32a = Il programma di Richard Lang per il modulo Mephisto Portorose 32 Bit (v1.03), dalla Sua ROM
+vintage-about-port32b = Il programma di Richard Lang per il modulo Mephisto Portorose 32 Bit (v1.01), dalla Sua ROM
+vintage-about-port32t = Il programma Portorose di Richard Lang sulla macchina da torneo Mephisto 68030 (versione domestica, 36 MHz), dalla Sua ROM
+vintage-about-lyon16 = Il programma di Richard Lang per il modulo Mephisto Lyon 16 Bit (v2.09), dalla Sua ROM
+vintage-about-lyon16a = Il programma di Richard Lang per il modulo Mephisto Lyon 16 Bit (v2.07), dalla Sua ROM
+vintage-about-lyon32 = Il programma di Richard Lang per il modulo Mephisto Lyon 32 Bit, dalla Sua ROM
+vintage-about-lyon32t = Il programma Lyon di Richard Lang sulla macchina da torneo Mephisto 68030 (versione domestica), dalla Sua ROM
+vintage-about-lyon32t8 = Il programma Lyon di Richard Lang sulla macchina da torneo Mephisto (50 MHz, 8 MB), dalla Sua ROM
+vintage-about-van16 = Il programma di Richard Lang per il modulo Mephisto Vancouver 16 Bit, dalla Sua ROM
+vintage-about-van32 = Il programma di Richard Lang per il modulo Mephisto Vancouver 32 Bit, dalla Sua ROM
+vintage-about-van32t = Il programma Vancouver di Richard Lang sulla macchina da torneo Mephisto 68030 (versione domestica), dalla Sua ROM
+vintage-about-van32t8 = Il programma Vancouver di Richard Lang sulla macchina da torneo Mephisto (50 MHz, 8 MB), dalla Sua ROM
+vintage-about-berl32t8p = Il programma TM Berlin di Richard Lang, mai messo in commercio, per la macchina da torneo Mephisto, dalla Sua ROM
+vintage-about-berl16 = Il programma di Richard Lang per il Mephisto Berlin 68000 (v0.03), dalla Sua ROM
+vintage-about-berl16a = Il programma di Richard Lang per il Mephisto Berlin 68000 (v0.02), dalla Sua ROM
+vintage-about-gen32 = Il programma di Richard Lang per il modulo Mephisto Genius 68030 (v4.01), dalla Sua ROM
+vintage-about-gen32a = Il programma di Richard Lang per il modulo Mephisto Genius 68030 (v4.00), dalla Sua ROM
+vintage-about-montreal = Il programma Roma di Richard Lang per il Mephisto Montreal 68000, dalla Sua ROM
+vintage-about-berlinp = Il programma di Richard Lang, quello del Genius, per il Mephisto Berlin Professional 68020, dalla Sua ROM
+vintage-about-lond16 = Il programma London di Richard Lang, l'aggiornamento per i moduli Mephisto 16 Bit, dalla Sua ROM
+vintage-about-lond32 = Il programma London di Richard Lang, l'aggiornamento per i moduli Mephisto 32 Bit, dalla Sua ROM
+vintage-about-lond32t = Il programma London di Richard Lang sulla macchina da torneo Mephisto 68030 (versione domestica), dalla Sua ROM
+vintage-about-lond32t8 = Il programma London di Richard Lang sulla macchina da torneo Mephisto (50 MHz, 8 MB), dalla Sua ROM
+vintage-about-gen32l = Il programma London di Richard Lang, l'aggiornamento per il modulo Mephisto Genius 68030, dalla Sua ROM
+vintage-about-berl16l = Il programma London di Richard Lang, l'aggiornamento per il Mephisto Berlin 68000, dalla Sua ROM
+vintage-about-berlinpl = Il programma London di Richard Lang, l'aggiornamento per il Mephisto Berlin Professional, dalla Sua ROM
+vintage-about-fex68k = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000, dalla Sua ROM
+vintage-about-fex68ka = Un altro dump del programma degli Spracklen per il Fidelity Excel 68000, dalla Sua ROM
+vintage-about-fex68kb = Un terzo dump del programma degli Spracklen per il Fidelity Excel 68000, dalla Sua ROM
+vintage-about-fdes2000d = Il programma di Dan e Kathe Spracklen per il Fidelity Designer 2000 Display, dalla Sua ROM
+vintage-about-fdes2100d = Il programma di Dan e Kathe Spracklen per il Fidelity Designer 2100 Display, con il libro delle aperture, dalla Sua ROM
+vintage-about-fdes2100da = Il programma di Dan e Kathe Spracklen per il Fidelity Designer 2100 Display, con un'altra ROM del libro, dalla Sua ROM
+vintage-about-fex68km2 = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000 Mach II, dalla Sua ROM
+vintage-about-fex68km2a = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000 Mach II, un altro dump, dalla Sua ROM
+vintage-about-fex68km3 = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000 Mach III Master 2265, dalla Sua ROM
+vintage-about-fex68km3a = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000 Mach III Master 2265, un altro dump, dalla Sua ROM
+vintage-about-fex68km3b = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68000 Mach III Master 2265, un terzo dump, dalla Sua ROM
+vintage-about-feagv4 = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2265, dalla Sua ROM
+vintage-about-feagv4a = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2265, un altro dump, dalla Sua ROM
+vintage-about-feagv4b = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2265, un terzo dump, dalla Sua ROM
+vintage-about-feagv5 = Il programma degli Spracklen sui due 68000 del Fidelity Elite Avant Garde V5, dalla Sua ROM
+vintage-about-feagv7 = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2325 su un 68020, dalla Sua ROM
+vintage-about-feagv7a = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2325, un altro dump, dalla Sua ROM
+vintage-about-feagv7b = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2325, un terzo dump, dalla Sua ROM
+vintage-about-feagv7c = Il programma di Dan e Kathe Spracklen per il Fidelity Elite Avant Garde 2325, un quarto dump, dalla Sua ROM
+vintage-about-fdes2265 = Il programma di Dan e Kathe Spracklen per il Fidelity Designer Mach III Master 2265, dalla Sua ROM
+vintage-about-fdes2265a = Il programma di Dan e Kathe Spracklen per il Fidelity Designer Mach III Master 2265, un altro dump, dalla Sua ROM
+vintage-about-fex68km4 = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68020 Mach IV Master 2325, dalla Sua ROM
+vintage-about-fex68km4a = Il programma di Dan e Kathe Spracklen per il Fidelity Excel 68020 Mach IV Master 2325, un altro dump, dalla Sua ROM
+vintage-about-feagv10 = Il programma degli Spracklen per il Fidelity Elite Avant Garde V10 su un 68040, dalla Sua ROM
+vintage-about-fdes2325 = Il programma di Dan e Kathe Spracklen per il Fidelity Designer Mach IV 68020 Master 2325, dalla Sua ROM
+vintage-about-premiere = Il programma Vancouver di Richard Lang per il Fidelity Elite Premiere, dalla Sua ROM
+vintage-about-feagv11 = Il Fidelity Elite Avant Garde 68060 di Wilfried Bucke, con il programma V10 degli Spracklen, dalla Sua ROM
+vintage-about-diablo68 = Il programma di David Kittinger per il Novag Diablo 68000, dalla Sua ROM
+vintage-about-diablo68a = Il programma di David Kittinger per il Novag Diablo 68000, un altro dump, dalla Sua ROM
+vintage-about-diablo68b = Il programma di David Kittinger per il Novag Diablo 68000, un terzo dump, dalla Sua ROM
+vintage-about-diablo68c = Il programma di David Kittinger per il Novag Diablo 68000, un quarto dump, dalla Sua ROM
+vintage-about-scorpio68 = Il programma di David Kittinger per il Novag Scorpio 68000, dalla Sua ROM
+vintage-about-sphinx40 = Il Cyrus 68K di Mark Taylor, con i consigli di David Levy, per il CXG Sphinx 40, dalla Sua ROM
+vintage-about-chmate = Il MicroChess di Peter Jennings, migliorato, per il Commodore Chessmate, dalla Sua ROM
+vintage-about-prodigy = Morphy, derivato da Sargon 2.5, per l'Applied Concepts Destiny Prodigy, dalla Sua ROM
+vintage-about-ssystem3 = Il programma di Mike Johnson (Philidor Software) per lo SciSys Chess Champion Super System III, dalla Sua ROM
+vintage-about-ssystem4 = Il programma di Mike Johnson (Philidor Software) per lo SciSys Chess Champion Super System IV, dalla Sua ROM
+vintage-about-intchess = Il programma di Intelligent Games per il loro Intelligent Chess, prodotto da SciSys, dalla Sua ROM
+vintage-about-cncchess2 = Il programma del Computer Chess di Conic (modello 7012), dalla Sua ROM
+vintage-about-schess = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Sensor Chess, dalla Sua ROM
+vintage-about-ccmk5 = Il programma di David Broughton e Mark Taylor (Philidor Software) per lo SciSys Chess Champion Mark V, dalla Sua ROM
+vintage-about-prschess = Il programma di Julio Kaplan e Craig Barnes per lo SciSys President Chess, dalla Sua ROM
+vintage-about-compan = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Chess Companion, dalla Sua ROM
+vintage-about-ccmk6 = Il programma di David Broughton e Mark Taylor (Philidor Software) per lo SciSys Chess Champion Mark VI, dalla Sua ROM
+vintage-about-conc = Il programma di Ulf Rathsman per il modulo standard Conchess, dalla Sua ROM
+vintage-about-conca = Il programma di Ulf Rathsman per il modulo standard Conchess, un altro dump, dalla Sua ROM
+vintage-about-sstar28k = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Superstar 28K, dalla Sua ROM
+vintage-about-concgla = Il Glasgow di Ulf Rathsman per il Conchess Princhess, dalla Sua ROM
+vintage-about-concglap = Il Glasgow Plus di Ulf Rathsman per il Conchess Plymate, dalla Sua ROM
+vintage-about-concglapa = Il Glasgow Plus di Ulf Rathsman per il Conchess Plymate, un altro dump, dalla Sua ROM
+vintage-about-tstar432 = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Turbostar 432, dalla Sua ROM
+vintage-about-tstar432a = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Turbostar 432, estratto da un Superstar 36K, dalla Sua ROM
+vintage-about-tstar432b = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Turbostar 432, un altro dump, dalla Sua ROM
+vintage-about-concams = L'Amsterdam di Ulf Rathsman per il Conchess Plymate, dalla Sua ROM
+vintage-about-concams5 = L'Amsterdam di Ulf Rathsman per il Conchess Plymate, modulo a 5,5 MHz, dalla Sua ROM
+vintage-about-stratos = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Stratos, dalla Sua ROM
+vintage-about-stratosa = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Stratos, un'altra revisione, dalla Sua ROM
+vintage-about-tkinga = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Turbo King (versione B), dalla Sua ROM
+vintage-about-tkingb = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Turbo King (versione B, un'altra revisione), dalla Sua ROM
+vintage-about-cc2150 = Il programma di Julio Kaplan e Craig Barnes per il Chess Champion 2150, prodotto da Saitek, dalla Sua ROM
+vintage-about-coronaa = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Corona (versione C), dalla Sua ROM
+vintage-about-coronab = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Corona (versione C, un'altra revisione), dalla Sua ROM
+vintage-about-simultanoa = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Simultano (versione B), dalla Sua ROM
+vintage-about-simultano = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Simultano (versione C), dalla Sua ROM
+vintage-about-tking = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Turbo King (versione D), dalla Sua ROM
+vintage-about-corona = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Corona (versione D+), dalla Sua ROM
+vintage-about-concvicp = Il Victoria di Ulf Rathsman per il Conchess Plymate (prototipo), dalla Sua ROM
+vintage-about-csc = Il programma di Dan e Kathe Spracklen per il Fidelity Champion Sensory Chess Challenger, dalla Sua ROM
+vintage-about-csce = Il programma degli Spracklen per il Fidelity Elite Champion Challenger, dalla Sua ROM
+vintage-about-cscet = Il Fidelity Elite Champion che vinse il campionato del mondo del 1981 a Travemünde, dalla Sua ROM
+vintage-about-fpres = Il programma di Dan e Kathe Spracklen per il Fidelity Prestige Challenger, dalla Sua ROM
+vintage-about-fpresa = Un altro set del programma originale del Fidelity Prestige Challenger, di Dan e Kathe Spracklen, dalla Sua ROM
+vintage-about-fpresb = Un altro set del programma originale del Fidelity Prestige Challenger, di Dan e Kathe Spracklen, dalla Sua ROM
+vintage-about-fpresc = Un altro set del programma originale del Fidelity Prestige Challenger, di Dan e Kathe Spracklen, dalla Sua ROM
+vintage-about-fpresd = Un altro set del programma originale del Fidelity Prestige Challenger, di Dan e Kathe Spracklen, dalla Sua ROM
+vintage-about-fprese = Un altro set del programma originale del Fidelity Prestige Challenger, di Dan e Kathe Spracklen, dalla Sua ROM
+vintage-about-fscc9b = Il programma di Dan e Kathe Spracklen per il Fidelity Sensory Chess Challenger «9», revisione B, dalla Sua ROM
+vintage-about-fscc9c = Il programma di Dan e Kathe Spracklen per il Fidelity Sensory Chess Challenger «9», revisione C, dalla Sua ROM
+vintage-about-fscc9 = Il programma di Dan e Kathe Spracklen per il Fidelity Sensory Chess Challenger «9» (rev. D), dalla Sua ROM
+vintage-about-super9cc = Il programma dell'Elite A/S sul Fidelity Super «9» Sensory Chess Challenger, dalla Sua ROM
+vintage-about-feas = Il programma di Dan e Kathe Spracklen per il Fidelity Elite A/S Challenger, dalla Sua ROM
+vintage-about-fpresbu = Il programma Budapest degli Spracklen per il Fidelity Prestige Challenger, dalla Sua ROM
+vintage-about-feasbu = Il programma Budapest degli Spracklen per il Fidelity Elite A/S Challenger, dalla Sua ROM
+vintage-about-feasbua = Il programma Budapest sul Fidelity Elite A/S modello EWC (3,58 MHz), dalla Sua ROM
+vintage-about-fscc9ps = Il Sensory 9 di Fidelity Deutschland su una scacchiera magnetica, dalla Sua ROM
+vintage-about-fpresgla = Il programma Glasgow degli Spracklen per il Fidelity Prestige Challenger, dalla Sua ROM
+vintage-about-feasgla = Il programma Glasgow degli Spracklen per il Fidelity Elite A/S Challenger, dalla Sua ROM
+vintage-about-feasglaa = Il programma Glasgow degli Spracklen per il Fidelity Elite A/S Challenger, un altro set, dalla Sua ROM
+vintage-about-feasglab = Il programma Glasgow degli Spracklen per il Fidelity Elite A/S Challenger, un terzo set, dalla Sua ROM
+vintage-about-fscc12a = Il programma degli Spracklen per il Fidelity Sensory Chess Challenger «12», dalla Sua ROM
+vintage-about-felega = Il programma degli Spracklen per il Fidelity Elegance Chess Challenger (modello AS12), dalla Sua ROM
+vintage-about-felega1 = Il programma degli Spracklen per il Fidelity Elegance Chess Challenger (modello AS12), un altro set, dalla Sua ROM
+vintage-about-felega2 = Il programma degli Spracklen per il Fidelity Elegance Chess Challenger (modello AS12), un terzo set, dalla Sua ROM
+vintage-about-felega3 = Il programma degli Spracklen per il Fidelity Elegance Chess Challenger (modello AS12), un quarto set, dalla Sua ROM
+vintage-about-feasx = Un prototipo a 5 MHz del Fidelity Elite A/S, dalla Sua ROM
+vintage-about-fexceld = Il programma Excellence del 1987 degli Spracklen nel Fidelity Excel Display, dalla Sua ROM
+vintage-about-fexcelv = Il programma Excellence del 1987 degli Spracklen nel Fidelity Voice Excellence, dalla Sua ROM
+vintage-about-fexcelpa = Un'altra ROM del Fidelity Par Excellence, dalla Sua ROM
+vintage-about-feag = Il programma degli Spracklen per il Fidelity Elite Avant Garde (modello 6081), dalla Sua ROM
+vintage-about-feagpriv = La conversione dell'Elite Avant Garde fatta da Fidelity Deutschland, dalla Sua ROM
+vintage-about-feag2100 = Il programma degli Spracklen per il Fidelity Elite Avant Garde 2100, dalla Sua ROM
+vintage-about-feag2100a = Il programma degli Spracklen per il Fidelity Elite Avant Garde 2100, un altro set, dalla Sua ROM
+vintage-about-feleg = Il programma degli Spracklen per il Fidelity Elegance Chess Challenger (modello 6085), dalla Sua ROM
+vintage-about-fscc12 = Il programma degli Spracklen per il Fidelity Sensory Chess Challenger «12 B» (modello 6086), dalla Sua ROM
+vintage-about-chesstera = Il Chesster Challenger parlante di Fidelity, dalla Sua ROM
+vintage-about-chesster = Il Chesster Challenger parlante di Fidelity, versione 1.3, dalla Sua ROM
+vintage-about-kishona = Il Kishon Chesster tedesco (Fidelity), versione 2.2, dalla Sua ROM
+vintage-about-kishon = Il Kishon Chesster tedesco (Fidelity), versione 2.3, dalla Sua ROM
+vintage-about-compan2 = Il LogiChess di Kaare Danielsen per lo SciSys Chess Companion II, dalla Sua ROM
+vintage-about-expchess = Il LogiChess di Kaare Danielsen per lo SciSys Explorer Chess, dalla Sua ROM
+vintage-about-turbo16k = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Turbo 16K, dalla Sua ROM
+vintage-about-t1850 = Il programma a 16 livelli di Julio Kaplan e Craig Barnes per il 1850 Deluxe Table Chess di Tandy, prodotto da SciSys, dalla Sua ROM
+vintage-about-leonardob = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Leonardo (versione 1.0), dalla Sua ROM
+vintage-about-leonardoa = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Leonardo (versione 1.2), dalla Sua ROM
+vintage-about-leonardo = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Leonardo, dalla Sua ROM
+vintage-about-turbos24k = Il programma di Julio Kaplan e Craig Barnes per lo SciSys Kasparov Turbo S-24K, dalla Sua ROM
+vintage-about-galileo = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Galileo, dalla Sua ROM
+vintage-about-conquist = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Conquistador, dalla Sua ROM
+vintage-about-renaissa = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Renaissance, dalla Sua ROM
+vintage-about-renaissaa = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Renaissance, seconda ROM, dalla Sua ROM
+vintage-about-renaissab = Il programma di Julio Kaplan e Craig Barnes per il Saitek Kasparov Renaissance, terza ROM, dalla Sua ROM
+vintage-about-constjr = Il programma di David Kittinger per il Novag Constellation Junior, dalla Sua ROM
+vintage-about-nvip = Il programma di David Kittinger per il Novag VIP, una macchina a tastiera, dalla Sua ROM
+vintage-about-nprimo = Il programma di David Kittinger per il Novag Primo, dalla Sua ROM
+vintage-about-accord = Il programma di David Kittinger per il Novag Accord, dalla Sua ROM
+vintage-about-supremo = Il programma di David Kittinger per il Novag Supremo, dalla Sua ROM
+vintage-about-nsvipc = Il programma di David Kittinger per il Novag Super VIP (versione 1.01), dalla Sua ROM
+vintage-about-nsvipb = Il programma di David Kittinger per il Novag Super VIP (versione 1.03), dalla Sua ROM
+vintage-about-nsvipa = Il programma di David Kittinger per il Novag Super VIP (versione 3.6), dalla Sua ROM
+vintage-about-nsvip = Il programma di David Kittinger per il Novag Super VIP, dalla Sua ROM
+vintage-about-mentor16 = Il programma di David Kittinger per il Novag Mentor 16, dalla Sua ROM
+vintage-about-beluga = Il programma di David Kittinger per il Novag Beluga, dalla Sua ROM
+vintage-about-nsnova = Il programma di David Kittinger per il Novag Super Nova, dalla Sua ROM
+vintage-about-nsnovaa = Il programma di David Kittinger per il Novag Super Nova, seconda ROM, dalla Sua ROM
+vintage-about-enterp = Il LogiChess di Kaare Danielsen per il CXG Enterprise «S» di Newcrest, dalla Sua ROM
+vintage-about-senterp = Il programma di Kaare Danielsen per il Super Enterprise di CXG (modello 210), dalla Sua ROM
+vintage-about-senterpc = Il programma di Kaare Danielsen per il Super Enterprise di CXG (modello 210.C), dalla Sua ROM
+vintage-about-scprof = Il programma di Frans Morsch per lo Sphinx Chess Professor di CXG, dalla Sua ROM
+vintage-about-y301xl = Il programma di Intelligent Chess Software per lo Yeno 301 XL, dalla Sua ROM
+vintage-about-y416xl = Il programma di Frans Morsch per lo Yeno 416 XL, dalla Sua ROM
+vintage-about-europa = Il programma a chip singolo di Frans Morsch per il Mephisto Europa, dalla Sua ROM
+vintage-about-triomphe = Il programma di Intelligent Chess Software per il Chess King Triomphe, dalla Sua ROM
+vintage-about-cmpchess = Il programma di DataCash Systems per il CompuChess, giocato tramite i tasti, dalla Sua ROM
+vintage-about-ccmk1 = Il programma del CompuChess nel Chess Champion MK I di Novag, dalla Sua ROM
+vintage-about-cmpchess2 = Il programma di DataCash Systems per il CompuChess Second Edition, dalla Sua ROM
+vintage-about-borisa = Il primo programma di Applied Concepts per Boris, giocato tramite i tasti, dalla Sua ROM
+vintage-about-boris = Il programma di Applied Concepts per Boris (rev. 01), giocato tramite i tasti, dalla Sua ROM
+vintage-about-borisdpl = Il programma di Applied Concepts per il Boris Diplomat, giocato tramite i tasti, dalla Sua ROM
+vintage-about-cncchess = Il CompuChess Second Edition rielaborato da Conic per il proprio Computer Chess (modello 7011), dalla Sua ROM
+vintage-about-chesstrv = Il programma di Philidor Software per il Chess Traveler di SciSys (Novag Pocket Chess), dalla Sua ROM
+vintage-about-ccdelta1 = La rielaborazione di Boris Master fatta da SciSys per il Chess Champion Delta-1, dalla Sua ROM
+vintage-about-cp2000 = Il programma di Philidor Software per il Chess Partner 2000 di SciSys, dalla Sua ROM
+vintage-about-mchess = Il programma di Julio Kaplan (Teletape Productions) per il Computer Chess di Mattel, dalla Sua ROM
+vintage-about-exechess = Il programma di Philidor Software per l'Executive Chess di SciSys, dalla Sua ROM
+vintage-about-tchess = Il programma Electronic Chess di Tryom, dalla Sua ROM
+vintage-about-chesstrvi = Il programma di Philidor Software per il Chess Intercontinental Traveler di SciSys, dalla Sua ROM
+vintage-about-nmicro = Il programma Micro Chess di Novag, dalla Sua ROM
+vintage-about-nmicro2 = Il programma di Heuristic Software per il Novag Micro II, dalla Sua ROM
+vintage-about-mephisto = Il programma di Thomas Nitsche ed Elmar Henne per il primo Mephisto, dalla Sua ROM
+vintage-about-mephistoa = Il programma di Thomas Nitsche ed Elmar Henne per il primo Mephisto, secondo set di ROM, dalla Sua ROM
+vintage-about-mephisto1x = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto 1X, dalla Sua ROM
+vintage-about-mephisto2 = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto II, dalla Sua ROM
+vintage-about-mephisto2a = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto II, set 2, dalla Sua ROM
+vintage-about-mephisto2b = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto II, set 3, dalla Sua ROM
+vintage-about-mephistoe2o = Il programma di Thomas Nitsche ed Elmar Henne per il primo Mephisto ESB II, dalla Sua ROM
+vintage-about-mephistoe2 = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto ESB II (scacchiera ESB 6000), dalla Sua ROM
+vintage-about-mephistoe2a = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto ESB II, set 2, dalla Sua ROM
+vintage-about-mephistoj = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto Junior, dalla Sua ROM
+vintage-about-mephisto3 = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto III, sulla scacchiera ESB 6000, dalla Sua ROM
+vintage-about-mephisto3a = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto III, set 2, dalla Sua ROM
+vintage-about-mephisto3b = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto III, set 3, dalla Sua ROM
+vintage-about-mephisto3c = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto III, set 4, dalla Sua ROM
+vintage-about-mephisto3d = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto III, set 5, dalla Sua ROM
+vintage-about-mm1 = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto MM I modulare, dalla Sua ROM
+vintage-about-mm1a = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto MM I modulare, versione A, dalla Sua ROM
+vintage-about-mmirage = Il programma di Thomas Nitsche ed Elmar Henne per il Mephisto Mirage, dalla Sua ROM
+vintage-about-miniscc = Il programma di Ron Nelson per il Fidelity Mini Sensory Chess Challenger (versione MCS-48), dalla Sua ROM
+vintage-about-classica = Il programma di Ron Nelson per il Fidelity Classic (modello CC8), dalla Sua ROM
+vintage-about-classic = Il programma di Ron Nelson per il Fidelity Classic (modello 6079), anche quello del Gambit, dalla Sua ROM
+vintage-about-gambitv = Il programma di Ron Nelson per il Fidelity Gambit Voice, dalla Sua ROM
+vintage-about-feldo = Il programma di Ron Nelson per il Fidelity Eldorado Chess Challenger, prodotto da CXG, dalla Sua ROM
+vintage-about-im01 = Il programma del sovietico Elektronika IM-01 di Svetlana, dalla Sua ROM
+vintage-about-im01t = Il programma migliorato dell'Elektronika IM-01T di Svetlana, dalla Sua ROM
+vintage-about-im05 = Il programma dell'Elektronika IM-05 di Svetlana, dalla Sua ROM
+vintage-about-debutm = Il programma Mirage di Vladimir Rybinkin per il Debut-M di Energopribor, dalla Sua ROM
+vintage-about-chesskng = Il programma di scacchi del Chess King tascabile di I-Star, dalla Sua ROM
+vintage-about-cc1 = Il programma di Ron Nelson per il Fidelity Chess Challenger, il primo computer scacchistico venduto, dalla Sua ROM
+vintage-about-cc3 = Il programma di Ron Nelson per il Fidelity Chess Challenger potenziato (3 livelli), dalla Sua ROM
+vintage-about-cc10a = Il primo programma di Ron Nelson per il Fidelity Chess Challenger «10», dalla Sua ROM
+vintage-about-cc10 = Il programma di Ron Nelson per il Fidelity Chess Challenger «10» (modello CCX, rev. B), dalla Sua ROM
+vintage-about-cc10c = Il programma di Ron Nelson per il Fidelity Chess Challenger UCC10 (10 livelli), dalla Sua ROM
+vintage-about-cc7a = Il programma di Ron Nelson per il Fidelity Chess Challenger «7» (revisione B), dalla Sua ROM
+vintage-about-vcca = Il programma di Ron Nelson per il Fidelity Voice Chess Challenger, prima ROM (senza la voce), dalla Sua ROM
+vintage-about-vcc = Il programma di Ron Nelson per il Fidelity Voice Chess Challenger (senza la voce), dalla Sua ROM
+vintage-about-cc7 = Il programma di Ron Nelson per il Fidelity Chess Challenger «7», dalla Sua ROM
+vintage-about-avcc = Il programma di Ron Nelson per il Fidelity Advanced Voice Chess Challenger (senza la voce), dalla Sua ROM
+vintage-about-fscc8 = Il programma di Ron Nelson per il Fidelity Sensory Chess Challenger «8», la prima scacchiera sensoriale, dalla Sua ROM
+vintage-about-vsc = Il programma di Ron Nelson per il Fidelity Voice Sensory Chess Challenger (senza la voce), dalla Sua ROM
+vintage-about-sc2a = Il programma del Chess Challenger 10 C di Fidelity, modificato per lo Schachcomputer SC 2 della RDT, prima ROM, dalla Sua ROM
+vintage-about-sc2 = Il programma del Chess Challenger 10 C di Fidelity, modificato per lo Schachcomputer SC 2 della RDT (rev. E), dalla Sua ROM
+vintage-about-regence = Il Cyrus di Richard Lang per La Régence di France Double R, dalla Sua ROM
+vintage-about-chessmsta = Il programma di Rüdiger Worbs e Dieter Schultze per il Chess-Master della RDT, sul primo modello (2,46 MHz), dalla Sua ROM
+vintage-about-chessmst = Il programma di Rüdiger Worbs e Dieter Schultze per il Chess-Master della RDT, dalla Sua ROM
+vintage-about-chessmstdm = Il programma di Rüdiger Worbs e Dieter Schultze per il Chess-Master Diamond della RDT, dalla Sua ROM
+vintage-about-slc1 = Il kit Schach- und Lerncomputer SLC 1 di Dieter Scheuschner, con il programma del Sensory Chess Challenger 8, dalla Sua ROM
+vintage-about-ch2001 = Il Cyrus di Richard Lang per il Chess 2001 di Newcrest (CXG), dalla Sua ROM
+vintage-about-savant = Il MyChess di David Kittinger per il Novag Savant, dalla Sua ROM
+vintage-about-savant2 = Il MyChess di David Kittinger per il Novag Savant II, con un libro delle aperture più ampio, dalla Sua ROM
+vintage-about-robotadv = Il MyChess di David Kittinger per il Novag Chess Robot Adversary, che muove con un braccio robotico, dalla Sua ROM
+vintage-about-avrmax = Il micro-Max di H.G. Muller sull'AVR-Max Chess Computer di Elektor, dalla Sua ROM
+vintage-about-avrmaxg = Il micro-Max di H.G. Muller sull'AVR-Max-Schachzwerg di Elektor (in tedesco), dalla Sua ROM
+vintage-about-atm18mcc = Il micro-Max di H.G. Muller sull'ATM18 Mini Chess Computer di Elektor, dalla Sua ROM
+vintage-about-cc2schach = Il micro-Max di H.G. Muller sul CC2-Schachzwerg di Elektor (in tedesco), dalla Sua ROM
+vintage-about-smchess = Il programma di Mark Taylor per lo SciSys Mini Chess, dalla Sua ROM
+vintage-about-tschess = Il programma di Mark Taylor per lo SciSys Travel Sensor Chess, dalla Sua ROM
+vintage-about-turochamp = La macchina di carta di Turing e Champernowne: per principianti
+
+## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).
+## A language may use its own names for them: Munich, München; Vienna, Vienne, Wien.
+
+city-europe-amsterdam = Amsterdam
+city-europe-andorra = Andorra
+city-europe-athens = Atene
+city-atlantic-azores = Azzorre
+city-europe-belgrade = Belgrado
+city-europe-berlin = Berlino
+city-europe-bratislava = Bratislava
+city-europe-brussels = Bruxelles
+city-europe-bucharest = Bucarest
+city-europe-budapest = Budapest
+city-atlantic-canary = Canarie
+city-europe-chisinau = Chişinău
+city-europe-copenhagen = Copenaghen
+city-europe-dublin = Dublino
+city-europe-gibraltar = Gibilterra
+city-europe-helsinki = Helsinki
+city-europe-istanbul = Istanbul
+city-europe-kaliningrad = Kaliningrad
+city-europe-kyiv = Kiev
+city-europe-lisbon = Lisbona
+city-europe-ljubljana = Lubiana
+city-europe-london = Londra
+city-europe-luxembourg = Lussemburgo
+city-europe-madrid = Madrid
+city-europe-malta = Malta
+city-europe-minsk = Minsk
+# "Monaco" alone is Munich to many Italians.
+city-europe-monaco = Principato di Monaco
+city-europe-moscow = Mosca
+city-asia-nicosia = Nicosia
+city-europe-oslo = Oslo
+city-europe-paris = Parigi
+city-europe-podgorica = Podgorica
+city-europe-prague = Praga
+city-atlantic-reykjavik = Reykjavík
+city-europe-riga = Riga
+city-europe-rome = Roma
+city-europe-samara = Samara
+city-europe-sarajevo = Sarajevo
+city-europe-skopje = Skopje
+city-europe-sofia = Sofia
+city-europe-stockholm = Stoccolma
+city-europe-tallinn = Tallinn
+city-europe-tirane = Tirana
+city-europe-vienna = Vienna
+city-europe-vilnius = Vilnius
+city-europe-warsaw = Varsavia
+city-europe-zagreb = Zagabria
+city-europe-zurich = Zurigo
+city-america-anchorage = Anchorage
+city-america-asuncion = Asunción
+city-america-bogota = Bogotá
+city-america-argentina-buenos-aires = Buenos Aires
+city-america-cancun = Cancún
+city-america-caracas = Caracas
+city-america-chicago = Chicago
+city-america-costa-rica = Costa Rica
+city-america-denver = Denver
+city-america-edmonton = Edmonton
+city-america-guatemala = Città del Guatemala
+city-america-guayaquil = Guayaquil
+city-america-halifax = Halifax
+city-america-havana = L'Avana
+city-america-jamaica = Giamaica
+city-america-la-paz = La Paz
+city-america-lima = Lima
+city-america-los-angeles = Los Angeles
+city-america-mexico-city = Città del Messico
+city-america-montevideo = Montevideo
+city-america-new-york = New York
+city-america-panama = Panama
+city-america-phoenix = Phoenix
+city-america-puerto-rico = Porto Rico
+city-america-regina = Regina
+city-america-santiago = Santiago del Cile
+city-america-santo-domingo = Santo Domingo
+city-america-sao-paulo = San Paolo
+city-america-st-johns = St. John's
+city-america-tijuana = Tijuana
+city-america-toronto = Toronto
+city-america-vancouver = Vancouver
+city-america-winnipeg = Winnipeg
+city-asia-almaty = Almaty
+city-asia-amman = Amman
+city-asia-baghdad = Baghdad
+city-asia-baku = Baku
+city-asia-bangkok = Bangkok
+city-asia-beirut = Beirut
+city-asia-colombo = Colombo
+city-asia-dhaka = Dacca
+city-asia-dubai = Dubai
+city-asia-ho-chi-minh = Città di Ho Chi Minh
+city-asia-hong-kong = Hong Kong
+city-asia-jakarta = Giacarta
+city-asia-jerusalem = Gerusalemme
+city-asia-kabul = Kabul
+city-asia-karachi = Karachi
+city-asia-kathmandu = Kathmandu
+city-asia-kolkata = Calcutta
+city-asia-kuala-lumpur = Kuala Lumpur
+city-asia-manila = Manila
+city-asia-novosibirsk = Novosibirsk
+city-asia-qatar = Qatar
+city-asia-riyadh = Riad
+city-asia-seoul = Seul
+city-asia-shanghai = Shanghai
+city-asia-singapore = Singapore
+city-asia-taipei = Taipei
+city-asia-tashkent = Tashkent
+city-asia-tbilisi = Tbilisi
+city-asia-tehran = Teheran
+city-asia-tokyo = Tokyo
+city-asia-ulaanbaatar = Ulan Bator
+city-asia-vladivostok = Vladivostok
+city-asia-yangon = Yangon
+city-asia-yekaterinburg = Ekaterinburg
+city-asia-yerevan = Erevan
+city-africa-abidjan = Abidjan
+city-africa-accra = Accra
+city-australia-adelaide = Adelaide
+city-africa-algiers = Algeri
+city-pacific-auckland = Auckland
+city-australia-brisbane = Brisbane
+city-africa-cairo = Il Cairo
+city-africa-casablanca = Casablanca
+city-africa-dakar = Dakar
+city-australia-darwin = Darwin
+city-pacific-fiji = Figi
+city-australia-hobart = Hobart
+city-pacific-honolulu = Honolulu
+city-africa-johannesburg = Johannesburg
+city-africa-lagos = Lagos
+city-indian-mauritius = Mauritius
+city-australia-melbourne = Melbourne
+city-africa-nairobi = Nairobi
+city-pacific-noumea = Nouméa
+city-australia-perth = Perth
+city-indian-reunion = Riunione
+city-australia-sydney = Sydney
+city-pacific-tahiti = Tahiti
+city-africa-tunis = Tunisi
+city-etc-utc = UTC

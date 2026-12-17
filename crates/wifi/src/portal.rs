@@ -54,13 +54,14 @@ pub struct Portal {
     listener: TcpListener,
     /// How the page's address names the board: `192.168.4.1`, or with a port.
     host: String,
-    /// The page's language: the device's.
+    /// The page's language for a phone whose browser asks for none of the device's.
     language: Language,
 }
 
 impl Portal {
     /// Listens on `port` of every interface (80 on the board; 0: any free port); phones reach
-    /// the board at `ip`, and read its page in `language`.
+    /// the board at `ip`, and read its page in their browser's language when the device has
+    /// it, else in `language` (the device's).
     pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<Portal> {
         let any = match ip {
             IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
@@ -119,9 +120,11 @@ impl Portal {
             let _ = redirect(&mut stream, &self.address());
             return None;
         }
+        // The phone's language, when the device has it; else the device's.
+        let lang = request.language.unwrap_or(self.language);
         match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/") => {
-                let _ = respond(&mut stream, &page(self.language, progress, None));
+                let _ = respond(&mut stream, &page(lang, progress, None));
                 Some(Visit::Seen)
             }
             ("POST", "/join") => {
@@ -132,14 +135,14 @@ impl Portal {
                     other => other,
                 };
                 if ssid.is_empty() {
-                    let problem = self.language.text("wifi-page-choose-one");
-                    let _ = respond(&mut stream, &page(self.language, progress, Some(&problem)));
+                    let problem = lang.text("wifi-page-choose-one");
+                    let _ = respond(&mut stream, &page(lang, progress, Some(&problem)));
                     return Some(Visit::Seen);
                 }
                 let joining = Progress::Joining {
                     ssid: ssid.to_string(),
                 };
-                let _ = respond(&mut stream, &page(self.language, &joining, None));
+                let _ = respond(&mut stream, &page(lang, &joining, None));
                 Some(Visit::Join {
                     ssid: ssid.to_string(),
                     // A password's spaces are its own: not trimmed.
@@ -263,6 +266,8 @@ struct Request {
     method: String,
     path: String,
     host: String,
+    /// The language its `Accept-Language` asks for, when the device has it.
+    language: Option<Language>,
     body: Vec<u8>,
 }
 
@@ -285,6 +290,7 @@ fn read_request(stream: &TcpStream) -> io::Result<Request> {
     };
     let path = target.split('?').next().unwrap_or("/").to_string();
     let mut host = String::new();
+    let mut language = None;
     let mut length = 0usize;
     loop {
         let mut header = String::new();
@@ -294,6 +300,7 @@ fn read_request(stream: &TcpStream) -> io::Result<Request> {
         if let Some((name, value)) = header.split_once(':') {
             match name.trim().to_ascii_lowercase().as_str() {
                 "host" => host = value.trim().to_ascii_lowercase(),
+                "accept-language" => language = Language::from_accept_language(value),
                 "content-length" => length = value.trim().parse().unwrap_or(0),
                 _ => {}
             }
@@ -305,6 +312,7 @@ fn read_request(stream: &TcpStream) -> io::Result<Request> {
         method: method.to_string(),
         path,
         host,
+        language,
         body,
     })
 }
@@ -472,6 +480,18 @@ mod tests {
             ),
         );
         assert!(response.contains("Choose a network, or type its name."));
+
+        // The phone's language, when the device has it; else the device's.
+        let (response, _) = exchange(
+            &mut portal,
+            format!("GET / HTTP/1.1\r\nHost: {host}\r\nAccept-Language: fr-FR,fr;q=0.9\r\n\r\n"),
+        );
+        assert!(response.contains("<html lang=\"fr\""), "{response}");
+        let (response, _) = exchange(
+            &mut portal,
+            format!("GET / HTTP/1.1\r\nHost: {host}\r\nAccept-Language: pt-BR\r\n\r\n"),
+        );
+        assert!(response.contains("<html lang=\"en\""));
     }
 
     #[test]

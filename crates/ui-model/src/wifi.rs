@@ -95,7 +95,7 @@ pub(crate) fn wifi_view(lang: Language, state: &State) -> WifiView {
         State::Connected { ssid, ip } => view(
             lang,
             ssid,
-            format!("{} · {ip}", text::connected(lang)),
+            format!("{} · {ip}", text::wifi_connected(lang)),
             vec![
                 Action::new(text::another_network(lang), Command::WifiSetup),
                 Action::new(text::forget(lang), Command::WifiForget),
@@ -111,12 +111,7 @@ fn setting_up(lang: Language, setup: &Setup) -> WifiView {
         return view(lang, ssid, text::connecting(lang), cancel);
     }
     if !setup.phone {
-        let mut v = view(
-            lang,
-            text::scan_with_phone(lang),
-            text::scan_wifi_hint(lang),
-            cancel,
-        );
+        let mut v = view(lang, text::scan(lang), text::scan_wifi_hint(lang), cancel);
         v.qr = Qr::new(&setup.qr_text);
         v.detail = text::own_network(lang, &setup.network, &setup.password);
         return v;

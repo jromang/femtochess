@@ -37,10 +37,50 @@ pub enum BoardEvent {
     /// Something about the board worth the log: its battery, a calibration done, a probe's
     /// answer.
     Note(String),
-    /// The link failed. A reader started with [`spawn`] stops; one started with
+    /// The link failed, and why. A reader started with [`spawn`] stops; one started with
     /// [`spawn_reconnecting`] opens the link again, and the board's first snapshot then is a
     /// full one.
-    Disconnected(String),
+    Disconnected(Lost),
+}
+
+/// Why the link to the board is lost: the screens say it in the player's language, the log as
+/// [`Lost`] displays it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// The board was unplugged, or its link closed.
+    Unplugged,
+    /// No board answers yet, as any of these.
+    Unanswered(Vec<BoardKind>),
+    /// A board whose protocol FemtoChess does not speak yet.
+    NotSupported(BoardKind),
+    /// The device has no link to an e-board.
+    NoLink,
+    /// Another failure of the link, in the system's words.
+    Failed(String),
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Lost::Unplugged => write!(f, "board disconnected"),
+            Lost::Unanswered(kinds) => {
+                let names: Vec<String> = kinds.iter().map(ToString::to_string).collect();
+                write!(f, "no answer as {} yet", names.join(" or "))
+            }
+            Lost::NotSupported(kind) => write!(f, "{kind}: not supported yet"),
+            Lost::NoLink => write!(f, "no link to an e-board on this device"),
+            Lost::Failed(why) => write!(f, "board link: {why}"),
+        }
+    }
+}
+
+impl From<LinkError> for Lost {
+    fn from(e: LinkError) -> Lost {
+        match e {
+            LinkError::Disconnected => Lost::Unplugged,
+            LinkError::Io(e) => Lost::Failed(e.to_string()),
+        }
+    }
 }
 
 /// What the application asks of the board.
@@ -83,7 +123,7 @@ pub fn spawn(
         .spawn(move || {
             let mut reader = Reader::new(&events, &requests);
             if let Err(e) = reader.run(link.as_mut()) {
-                let _ = events.send(BoardEvent::Disconnected(e.to_string()));
+                let _ = events.send(BoardEvent::Disconnected(e.into()));
             }
         })
 }
@@ -116,7 +156,7 @@ pub fn read_reconnecting(
         match reader.run(link.as_mut()) {
             Ok(()) => return,
             Err(e) => {
-                if !reader.send(BoardEvent::Disconnected(e.to_string())) {
+                if !reader.send(BoardEvent::Disconnected(e.into())) {
                     return;
                 }
             }
@@ -281,8 +321,7 @@ impl<'a> Reader<'a> {
             }
             if !self.unanswered {
                 self.unanswered = true;
-                let names: Vec<String> = candidates.iter().map(ToString::to_string).collect();
-                let why = format!("no answer as {} yet", names.join(" or "));
+                let why = Lost::Unanswered(candidates.to_vec());
                 if !self.send(BoardEvent::Disconnected(why)) {
                     return Ok(None);
                 }
@@ -385,9 +424,7 @@ impl<'a> Reader<'a> {
     /// open (nothing sent to it, what it sends dropped: the link may log it) until it fails, so
     /// that it is not opened again every [`RETRY`].
     fn hold(&mut self, link: &mut dyn BoardLink, kind: BoardKind) -> Result<(), LinkError> {
-        if !self.send(BoardEvent::Disconnected(format!(
-            "{kind}: not supported yet"
-        ))) {
+        if !self.send(BoardEvent::Disconnected(Lost::NotSupported(kind))) {
             return Ok(());
         }
         let mut buf = [0u8; 256];

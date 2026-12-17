@@ -231,10 +231,12 @@ pub struct Preferences {
     /// The time control of games against the engine.
     pub cadence: Cadence,
     pub sound: SoundLevel,
-    /// The voice that says the moves: a voice on the card ("en-m": English, a man's), or none.
+    /// The voice that says the moves: a voice pack on the card ("nl-dirkjan"), or none. A
+    /// language and a gender ("en-m": English, a man's), as voices were named once, stands for
+    /// the card's first such pack, whose name the device then keeps.
     pub voice: Option<String>,
     pub speak: Speak,
-    /// Interface language: "en", later "fr", "de".
+    /// The screens' language: "en", "fr", "de", "nl", "es" or "it" (another is read as English).
     pub language: String,
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
@@ -2561,7 +2563,7 @@ impl Preferences {
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
-             voice = \"{}\"  # a voice of voices/ (en-m, fr-f…), or off\n\
+             voice = \"{}\"  # a voice of voices/ (en-al, nl-dirkjan…), or off\n\
              speak = \"{}\"  # opponent | both: whose moves the voice says\n\
              \n\
              [computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place\n\
@@ -2579,7 +2581,7 @@ impl Preferences {
              time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
              \n\
              [ui]\n\
-             language = \"{}\"\n",
+             language = \"{}\"  # en | fr | de | nl | es | it\n",
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,

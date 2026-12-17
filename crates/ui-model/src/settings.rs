@@ -1,9 +1,9 @@
-//! The settings screens: a list of rows, and the sound and voice page.
+//! The settings screens: a list of rows, the language's and the voice's pages, and the sound
+//! page.
 
-use femtochess_core::books::Books;
 use femtochess_core::preferences::{Preferences, SoundLevel, Speak};
 use femtochess_lichess::service::Account;
-use femtochess_platform::{Capabilities, Part};
+use femtochess_platform::Part;
 
 use crate::{Choice, Command, Language, device, text};
 
@@ -11,6 +11,10 @@ use crate::{Choice, Command, Language, device, text};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsScreen {
     List,
+    /// The languages of the screens.
+    Languages,
+    /// The card's voices of the language.
+    Voices,
     Sound,
     /// The opening books, on this page.
     Books(usize),
@@ -25,32 +29,17 @@ pub(crate) enum SettingsScreen {
     SetTime,
 }
 
-/// The voices' languages, in the order of the screen; the voices' names start with their code.
-pub const VOICE_LANGUAGES: [(&str, &str); 3] =
-    [("en", "English"), ("fr", "Français"), ("de", "Deutsch")];
-
-/// A voice's language, as the screen offers it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoiceLanguage {
-    Off,
-    /// One of [`VOICE_LANGUAGES`], by its position.
-    Language(usize),
-}
-
-/// A man's or a woman's voice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoiceGender {
-    Man,
-    Woman,
-}
-
-impl VoiceGender {
-    fn code(self) -> &'static str {
-        match self {
-            VoiceGender::Man => "m",
-            VoiceGender::Woman => "f",
-        }
-    }
+/// A voice on the card, as its index describes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardVoice {
+    /// Its pack's name, which the preferences keep: "nl-dirkjan".
+    pub pack: String,
+    /// Its language's code: "nl".
+    pub language: String,
+    /// Its name, as the screen lists it: "Dirk-Jan".
+    pub name: String,
+    /// A woman's voice, or a man's, when its index says.
+    pub woman: Option<bool>,
 }
 
 /// A row of the settings list.
@@ -59,6 +48,8 @@ pub struct SettingsRow {
     pub label: String,
     /// The current value, under the label; greyed, why.
     pub value: String,
+    /// Under the value, on a line of its own: what a touch does (empty: none).
+    pub hint: String,
     pub command: Command,
     /// Greyed when false: what it sets needs what the device lacks, or what the card lacks;
     /// its command does nothing.
@@ -70,6 +61,7 @@ impl SettingsRow {
         SettingsRow {
             label: label.into(),
             value,
+            hint: String::new(),
             command,
             enabled: true,
         }
@@ -100,66 +92,68 @@ pub struct SoundView {
     pub title: String,
     pub sounds_label: String,
     pub sounds: Vec<Choice>,
-    pub voice_label: String,
-    pub languages: Vec<Choice>,
-    pub gender_label: String,
-    pub genders: Vec<Choice>,
     pub speak_label: String,
     pub speak: Vec<Choice>,
     /// Says a sample move; none without a voice.
     pub try_voice: Option<String>,
 }
 
-/// The parts of a voice's name: "fr-m" is French, a man's voice.
-fn parts(voice: &str) -> Option<(&str, &str)> {
-    voice.split_once('-')
+/// The voices of the card in the language `code`, in the card's order (by their packs' names).
+pub(crate) fn voices_in<'a>(
+    available: &'a [CardVoice],
+    code: &'a str,
+) -> impl Iterator<Item = &'a CardVoice> + Clone {
+    available.iter().filter(move |v| v.language == code)
 }
 
-/// The voice the preferences name, as language and gender.
-fn current(prefs: &Preferences) -> (VoiceLanguage, VoiceGender) {
-    let Some((lang, gender)) = prefs.voice.as_deref().and_then(parts) else {
-        return (VoiceLanguage::Off, VoiceGender::Man);
-    };
-    let language = VOICE_LANGUAGES
-        .iter()
-        .position(|&(code, _)| code == lang)
-        .map_or(VoiceLanguage::Off, VoiceLanguage::Language);
-    let gender = if gender == "f" {
-        VoiceGender::Woman
-    } else {
-        VoiceGender::Man
-    };
-    (language, gender)
+/// The voice the preferences name, when it is on the card.
+fn current<'a>(prefs: &Preferences, available: &'a [CardVoice]) -> Option<&'a CardVoice> {
+    let pack = prefs.voice.as_deref()?;
+    available.iter().find(|v| v.pack == pack)
 }
 
-/// The voice for `language` and `gender` among `available`: that one, else the language's other
-/// voice; `None` if the language has none.
-pub(crate) fn choose(
-    language: VoiceLanguage,
-    gender: VoiceGender,
-    available: &[String],
-) -> Option<String> {
-    let VoiceLanguage::Language(i) = language else {
-        return None;
-    };
-    let code = VOICE_LANGUAGES.get(i)?.0;
-    [gender, VoiceGender::Man, VoiceGender::Woman]
-        .iter()
-        .map(|g| format!("{code}-{}", g.code()))
-        .find(|name| available.contains(name))
-}
-
-/// Changes the voice's language; whether anything changed.
-pub(crate) fn set_language(
+/// The voice, once the screens' language is `language`: kept if it speaks it, or if there is
+/// none; else the language's default voice: of the same speaker (a woman's, a man's) as the one
+/// it replaces, else the language's first; none when the card has no voice of that language.
+/// Whether anything changed.
+pub(crate) fn follow_language(
     prefs: &mut Preferences,
-    language: VoiceLanguage,
-    available: &[String],
+    language: Language,
+    available: &[CardVoice],
 ) -> bool {
-    let (_, gender) = current(prefs);
-    let voice = match language {
-        VoiceLanguage::Off => None,
-        _ => match choose(language, gender, available) {
-            Some(voice) => Some(voice),
+    let Some(pack) = prefs.voice.as_deref() else {
+        return false;
+    };
+    let old = available.iter().find(|v| v.pack == pack);
+    // A voice not on the card is known by its name's language: "en-m", "en-al".
+    let speaks = old.map_or_else(
+        || pack.split('-').next().unwrap_or_default(),
+        |v| v.language.as_str(),
+    );
+    if speaks == language.code() {
+        return false;
+    }
+    let woman = old.and_then(|v| v.woman);
+    let mut theirs = voices_in(available, language.code());
+    prefs.voice = theirs
+        .clone()
+        .find(|v| woman.is_some() && v.woman == woman)
+        .or_else(|| theirs.next())
+        .map(|v| v.pack.clone());
+    true
+}
+
+/// Chooses the voice: the language's `index`th, or none. Whether anything changed.
+pub(crate) fn set_voice(
+    prefs: &mut Preferences,
+    index: Option<usize>,
+    available: &[CardVoice],
+) -> bool {
+    let code = crate::language_of(prefs).code();
+    let voice = match index {
+        None => None,
+        Some(i) => match voices_in(available, code).nth(i) {
+            Some(v) => Some(v.pack.clone()),
             None => return false,
         },
     };
@@ -168,30 +162,19 @@ pub(crate) fn set_language(
     changed
 }
 
-/// Changes the voice's gender, in its language; whether anything changed.
-pub(crate) fn set_gender(
-    prefs: &mut Preferences,
-    gender: VoiceGender,
-    available: &[String],
-) -> bool {
-    let (language, _) = current(prefs);
-    let Some(code) = (match language {
-        VoiceLanguage::Language(i) => VOICE_LANGUAGES.get(i).map(|&(code, _)| code),
-        VoiceLanguage::Off => None,
-    }) else {
-        return false;
-    };
-    let voice = format!("{code}-{}", gender.code());
-    if !available.contains(&voice) || prefs.voice.as_deref() == Some(voice.as_str()) {
-        return false;
+/// The voice's name, as the settings show it; "Off" without one.
+fn voice_name(lang: Language, prefs: &Preferences, available: &[CardVoice]) -> String {
+    match (current(prefs, available), &prefs.voice) {
+        (Some(voice), _) => voice.name.clone(),
+        // A pack the card does not have now: its name in the preferences.
+        (None, Some(pack)) => pack.clone(),
+        (None, None) => text::voice_off(lang),
     }
-    prefs.voice = Some(voice);
-    true
 }
 
 fn sound_name(lang: Language, level: SoundLevel) -> String {
     match level {
-        SoundLevel::Off => text::off(lang),
+        SoundLevel::Off => text::sounds_off(lang),
         SoundLevel::Essential => text::essential(lang),
         SoundLevel::All => text::all(lang),
     }
@@ -209,26 +192,24 @@ fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
 /// and the voice without a loudspeaker; Wi-Fi, Lichess and the computers of the network without
 /// Wi-Fi), and so are the opening books when the card has none; the preferences they show stay
 /// as they are, to be used again on a device that has the part.
-pub(crate) fn list_view(
-    prefs: &Preferences,
-    rating: &crate::PlayerRating,
-    account: &Account,
-    books: &Books,
-    wifi: &femtochess_wifi::service::State,
-    capabilities: &Capabilities,
-    date_time: String,
-) -> SettingsView {
+pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
+    let (prefs, books, voices) = (&ui.prefs, &ui.books, ui.voices.as_slice());
+    let (rating, date_time) = (ui.player_rating(), ui.date_time_summary());
     let lang = crate::language_of(prefs);
-    let missing = |part| device::missing(lang, capabilities, part);
+    let missing = |part| device::missing(lang, &ui.capabilities, part);
     let no_network = missing(Part::Wifi);
-    let (language, gender) = current(prefs);
-    let voice = match language {
-        VoiceLanguage::Language(i) => {
-            text::voice_summary(lang, VOICE_LANGUAGES[i].1, gender == VoiceGender::Woman)
-        }
-        VoiceLanguage::Off => text::no_voice(lang),
+    // The voice: its name; none of the language on the card, that.
+    let voice = if prefs.voice.is_none() && voices_in(voices, lang.code()).next().is_none() {
+        text::no_voices(lang)
+    } else {
+        voice_name(lang, prefs, voices)
     };
-    let lichess = match account {
+    let said = if prefs.voice.is_some() {
+        voice_name(lang, prefs, voices)
+    } else {
+        text::no_voice(lang)
+    };
+    let lichess = match &ui.lichess {
         Account::SignedIn { user } => text::signed_in_as(lang, user),
         Account::Checking => text::checking(lang),
         _ => text::not_signed_in(lang),
@@ -246,8 +227,15 @@ pub(crate) fn list_view(
         title: text::settings(lang),
         rows: vec![
             SettingsRow::new(
+                text::language(lang),
+                lang.name().to_string(),
+                Command::OpenLanguages,
+            ),
+            SettingsRow::new(text::voice(lang), voice, Command::OpenVoices)
+                .unless(missing(Part::AudioOut)),
+            SettingsRow::new(
                 text::sound_and_voice(lang),
-                format!("{} · {voice}", sound_name(lang, prefs.sound)),
+                format!("{} · {said}", sound_name(lang, prefs.sound)),
                 Command::OpenSoundSettings,
             )
             .unless(missing(Part::AudioOut)),
@@ -268,7 +256,7 @@ pub(crate) fn list_view(
             .unless(no_books),
             SettingsRow::new(
                 text::wifi(lang),
-                crate::wifi::summary(lang, wifi),
+                crate::wifi::summary(lang, &ui.wifi),
                 Command::OpenWifi,
             )
             .unless(no_network.clone()),
@@ -282,7 +270,7 @@ pub(crate) fn list_view(
             ),
             SettingsRow::new(
                 text::your_rating(lang),
-                text::rating_summary(lang, rating),
+                text::rating_summary(lang, &rating),
                 Command::NextPlayerElo,
             ),
             SettingsRow::new(
@@ -300,28 +288,64 @@ pub(crate) fn list_view(
     }
 }
 
-pub(crate) fn sound_view(lang: Language, prefs: &Preferences, available: &[String]) -> SoundView {
-    let (language, gender) = current(prefs);
-    let has = |code: &str, g: VoiceGender| available.contains(&format!("{code}-{}", g.code()));
-    let has_language = |code: &str| has(code, VoiceGender::Man) || has(code, VoiceGender::Woman);
-    let voiced = language != VoiceLanguage::Off;
-    let code = match language {
-        VoiceLanguage::Language(i) => VOICE_LANGUAGES[i].0,
-        VoiceLanguage::Off => "",
-    };
-    let mut languages = vec![choice(text::off(lang), !voiced, true)];
-    languages.extend(
-        VOICE_LANGUAGES
+/// The languages of the screens, each by its own name: under the one in use, that it is; under
+/// the others, their names in it.
+pub(crate) fn languages_view(lang: Language) -> SettingsView {
+    SettingsView {
+        title: text::language(lang),
+        rows: Language::ALL
             .iter()
-            .enumerate()
-            .map(|(i, &(code, name))| {
-                choice(
-                    name,
-                    language == VoiceLanguage::Language(i),
-                    has_language(code),
-                )
-            }),
+            .map(|&language| {
+                let value = if language == lang {
+                    text::language_in_use(lang)
+                } else {
+                    text::language_name(lang, language)
+                };
+                SettingsRow::new(language.name(), value, Command::SetLanguage(language))
+            })
+            .collect(),
+    }
+}
+
+/// The voices of the language on the card, by their names, and none: under the one chosen,
+/// that it is; under the others, a man's or a woman's.
+pub(crate) fn voices_view(
+    lang: Language,
+    prefs: &Preferences,
+    voices: &[CardVoice],
+) -> SettingsView {
+    let chosen = current(prefs, voices).map(|v| v.pack.as_str());
+    let off = SettingsRow::new(
+        text::voice_off(lang),
+        if prefs.voice.is_none() {
+            text::voice_in_use(lang)
+        } else {
+            String::new()
+        },
+        Command::SetVoice(None),
     );
+    let rows = voices_in(voices, lang.code())
+        .enumerate()
+        .map(|(i, voice)| {
+            let value = if chosen == Some(voice.pack.as_str()) {
+                text::voice_in_use(lang)
+            } else {
+                match voice.woman {
+                    Some(true) => text::woman(lang),
+                    Some(false) => text::man(lang),
+                    None => String::new(),
+                }
+            };
+            SettingsRow::new(voice.name.clone(), value, Command::SetVoice(Some(i)))
+        });
+    SettingsView {
+        title: text::voice(lang),
+        rows: std::iter::once(off).chain(rows).collect(),
+    }
+}
+
+pub(crate) fn sound_view(lang: Language, prefs: &Preferences) -> SoundView {
+    let voiced = prefs.voice.is_some();
     SoundView {
         title: text::sound_and_voice(lang),
         sounds_label: text::sounds(lang),
@@ -329,16 +353,6 @@ pub(crate) fn sound_view(lang: Language, prefs: &Preferences, available: &[Strin
             .iter()
             .map(|&level| choice(sound_name(lang, level), prefs.sound == level, true))
             .collect(),
-        voice_label: text::voice(lang),
-        languages,
-        gender_label: text::speaker(lang),
-        genders: [
-            (VoiceGender::Man, text::man(lang)),
-            (VoiceGender::Woman, text::woman(lang)),
-        ]
-        .into_iter()
-        .map(|(g, label)| choice(label, voiced && gender == g, voiced && has(code, g)))
-        .collect(),
         speak_label: text::moves_said(lang),
         speak: [
             (Speak::Opponent, text::opponents(lang)),
@@ -389,65 +403,95 @@ mod tests {
         }
     }
 
+    /// Some of the simulator card's voices: English, French, Dutch.
+    fn card() -> Vec<CardVoice> {
+        [
+            ("en-al", "Al", false),
+            ("en-christina", "Christina", true),
+            ("fr-christina", "Christina", true),
+            ("nl-christina", "Christina", true),
+            ("nl-dirkjan", "Dirk-Jan", false),
+        ]
+        .into_iter()
+        .map(|(pack, name, woman)| CardVoice {
+            pack: pack.into(),
+            language: pack[..2].into(),
+            name: name.into(),
+            woman: Some(woman),
+        })
+        .collect()
+    }
+
+    fn rows(view: View) -> Vec<(String, String)> {
+        let View::Settings(list) = view else {
+            panic!("a list")
+        };
+        list.rows.into_iter().map(|r| (r.label, r.value)).collect()
+    }
+
+    /// The voice is chosen by its name, among the card's voices of the screens' language.
     #[test]
-    fn changes_the_sound_and_the_voice() {
+    fn chooses_the_voice_by_its_name() {
         let mut s = Session::new(Settings::default());
-        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        // Only English and French voices on the card, and French only a woman's.
-        ui.set_voices(vec!["en-m".into(), "en-f".into(), "fr-f".into()]);
+        let prefs = Preferences {
+            voice: Some("en-al".into()),
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
+        ui.set_voices(card());
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::OpenSettings, t);
-        let View::Settings(list) = view(&s, &ui, "Maia", t) else {
-            panic!("settings")
-        };
-        assert_eq!(list.rows[0].value, "Essential · English, a man's voice");
-        assert_eq!(list.rows[1].value, "As a human would, from the clock");
-        assert_eq!(list.rows[2].value, "None on the card");
-        assert_eq!(list.rows[3].value, "Looking for your network…");
-        assert_eq!(list.rows[4].value, "Connecting to Lichess…");
+        let list = rows(view(&s, &ui, "Maia", t));
+        let value = |i: usize| list[i].1.as_str();
+        assert_eq!(list[1].0, "Voice");
+        assert_eq!(
+            [value(0), value(1), value(2), value(3), value(4)],
+            [
+                "English",
+                "Al",
+                "Essential · Al",
+                "As a human would, from the clock",
+                "None on the card"
+            ]
+        );
 
+        ui.apply(&mut s, Command::OpenVoices, t);
+        let page = |ui: &Ui, s: &Session| rows(view(s, ui, "Maia", t));
+        let expected = |values: [&str; 3]| -> Vec<(String, String)> {
+            ["Off", "Al", "Christina"]
+                .iter()
+                .zip(values)
+                .map(|(l, v)| (l.to_string(), v.to_string()))
+                .collect()
+        };
+        assert_eq!(page(&ui, &s), expected(["", "In use", "Woman"]));
+        // Christina: said at once, and the page stays, for another.
+        let applied = ui.apply(&mut s, Command::SetVoice(Some(1)), t);
+        assert!(applied.preferences_changed && applied.try_voice);
+        assert_eq!(ui.preferences().voice.as_deref(), Some("en-christina"));
+        assert_eq!(page(&ui, &s), expected(["", "Man", "In use"]));
+        assert!(
+            !ui.apply(&mut s, Command::SetVoice(Some(5)), t)
+                .preferences_changed
+        );
+        // Off: nothing said.
+        let applied = ui.apply(&mut s, Command::SetVoice(None), t);
+        assert!(applied.preferences_changed && !applied.try_voice);
+        assert_eq!(page(&ui, &s), expected(["In use", "Man", "Woman"]));
+
+        // The sound page: the moves said only with a voice.
+        ui.apply(&mut s, Command::CloseSettings, t);
+        assert_eq!(rows(view(&s, &ui, "Maia", t))[2].1, "Essential · no voice");
         ui.apply(&mut s, Command::OpenSoundSettings, t);
-        let View::Sound(page) = view(&s, &ui, "Maia", t) else {
+        let View::Sound(sound) = view(&s, &ui, "Maia", t) else {
             panic!("sound")
         };
-        let enabled: Vec<bool> = page.languages.iter().map(|c| c.enabled).collect();
-        assert_eq!(
-            enabled,
-            [true, true, true, false],
-            "no German voice on the card"
-        );
-        assert!(page.languages[1].selected && page.genders[0].selected);
-
-        // French: only a woman's voice, so that one; said at once.
-        let applied = ui.apply(
-            &mut s,
-            Command::SetVoiceLanguage(VoiceLanguage::Language(1)),
-            t,
-        );
-        assert!(applied.preferences_changed && applied.try_voice);
-        assert_eq!(ui.preferences().voice.as_deref(), Some("fr-f"));
-        let applied = ui.apply(&mut s, Command::SetVoiceGender(VoiceGender::Man), t);
-        assert!(!applied.preferences_changed, "no French man's voice");
-        // German is not on the card.
-        let applied = ui.apply(
-            &mut s,
-            Command::SetVoiceLanguage(VoiceLanguage::Language(2)),
-            t,
-        );
-        assert!(!applied.preferences_changed);
-
+        assert!(sound.speak.iter().all(|c| !c.enabled));
+        assert_eq!(sound.try_voice, None);
         let applied = ui.apply(&mut s, Command::SetSound(SoundLevel::All), t);
         assert!(applied.preferences_changed);
         ui.apply(&mut s, Command::SetSpeak(Speak::Both), t);
-        let applied = ui.apply(&mut s, Command::SetVoiceLanguage(VoiceLanguage::Off), t);
-        assert!(applied.preferences_changed && !applied.try_voice);
-        let View::Sound(page) = view(&s, &ui, "Maia", t) else {
-            panic!("sound")
-        };
-        assert!(page.languages[0].selected);
-        assert!(page.genders.iter().all(|c| !c.enabled));
-        assert_eq!(page.try_voice, None);
         assert_eq!(
             (ui.preferences().sound, ui.preferences().speak),
             (SoundLevel::All, Speak::Both)
@@ -458,5 +502,75 @@ mod tests {
         assert!(matches!(view(&s, &ui, "Maia", t), View::Settings(_)));
         ui.apply(&mut s, Command::CloseSettings, t);
         assert!(matches!(view(&s, &ui, "Maia", t), View::NewGame(_)));
+    }
+
+    /// The language's page lists the languages by their own names; one chosen, every screen
+    /// is in it at once, and the voice follows it: the new language's voice of the same speaker,
+    /// else its first, else none.
+    #[test]
+    fn chooses_the_language_and_the_voice_follows() {
+        let mut s = Session::new(Settings::default());
+        let prefs = Preferences {
+            voice: Some("en-al".into()),
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
+        ui.set_voices(card());
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenSettings, t);
+        let list = rows(view(&s, &ui, "Maia", t));
+        assert_eq!(list[0], ("Language".to_string(), "English".to_string()));
+        ui.apply(&mut s, Command::OpenLanguages, t);
+        let page: Vec<(String, String)> = rows(view(&s, &ui, "Maia", t));
+        assert_eq!(
+            page.iter()
+                .map(|(l, v)| (l.as_str(), v.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("English", "In use"),
+                ("Français", "French"),
+                ("Deutsch", "German"),
+                ("Nederlands", "Dutch"),
+                ("Español", "Spanish"),
+                ("Italiano", "Italian"),
+            ]
+        );
+
+        // Dutch: the list again, in Dutch, Al's place taken by Dirk-Jan (a man's voice too).
+        let applied = ui.apply(&mut s, Command::SetLanguage(Language::Nl), t);
+        assert!(applied.preferences_changed);
+        assert_eq!(ui.preferences().language, "nl");
+        assert_eq!(ui.preferences().voice.as_deref(), Some("nl-dirkjan"));
+        let list = rows(view(&s, &ui, "Maia", t));
+        assert_eq!(list[0], ("Taal".to_string(), "Nederlands".to_string()));
+        assert_eq!(list[1], ("Stem".to_string(), "Dirk-Jan".to_string()));
+
+        // French has no man's voice on the card: its first.
+        ui.apply(&mut s, Command::SetLanguage(Language::Fr), t);
+        assert_eq!(ui.preferences().voice.as_deref(), Some("fr-christina"));
+        // German has none: no voice, and its row says why.
+        ui.apply(&mut s, Command::SetLanguage(Language::De), t);
+        assert_eq!(ui.preferences().voice, None);
+        assert_eq!(
+            rows(view(&s, &ui, "Maia", t))[1].1,
+            "Keine dieser Sprache auf der Karte"
+        );
+        // No voice stays no voice.
+        ui.apply(&mut s, Command::SetLanguage(Language::En), t);
+        assert_eq!(ui.preferences().voice, None);
+        // A voice of the language chosen stays; one named the old way follows by its language.
+        ui.apply(&mut s, Command::OpenVoices, t);
+        ui.apply(&mut s, Command::SetVoice(Some(1)), t);
+        let applied = ui.apply(&mut s, Command::SetLanguage(Language::En), t);
+        assert!(!applied.preferences_changed);
+        assert_eq!(ui.preferences().voice.as_deref(), Some("en-christina"));
+        ui.apply(&mut s, Command::SetLanguage(Language::Nl), t);
+        assert_eq!(ui.preferences().voice.as_deref(), Some("nl-christina"));
+        let mut prefs = Preferences {
+            voice: Some("fr-m".into()),
+            ..Preferences::default()
+        };
+        assert!(follow_language(&mut prefs, Language::Nl, &card()));
+        assert_eq!(prefs.voice.as_deref(), Some("nl-christina"));
     }
 }

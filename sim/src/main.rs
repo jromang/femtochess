@@ -9,7 +9,7 @@
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
 //! [--snapshots DIR | --time-demo DIR] [--engine NAME] [--elo N]
-//! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset]`
+//! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset] [--language fr]`
 
 mod ble;
 mod capabilities_demo;
@@ -43,7 +43,7 @@ use femtochess_eboard_proto::{BoardEmulator, Field, PieceCode};
 use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Part, Secrets};
 use femtochess_ui::DeviceWindow;
 use femtochess_ui::platform::{self, SoftwarePlatform};
-use femtochess_ui_model::{LinkStatus, Power};
+use femtochess_ui_model::{Language, LinkStatus, Power};
 use slint::ComponentHandle;
 
 /// The Wi-Fi set-up page's port on the PC (the board uses 80; Lichess's sign-in has 8645).
@@ -90,13 +90,15 @@ struct Args {
     failed: Vec<Part>,
     /// The wall clock starts without a time, as a board's that lost it: `--clock unset`.
     clock_unset: bool,
+    /// The screens' language for this run, over the preferences: `--language fr`.
+    language: Option<Language>,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
-[--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] \
+[--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
 [--ble] [--ble-name NAME]";
 
 fn parse_args() -> Result<Args, String> {
@@ -112,6 +114,7 @@ fn parse_args() -> Result<Args, String> {
         without: Vec::new(),
         failed: Vec::new(),
         clock_unset: false,
+        language: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -143,6 +146,10 @@ fn parse_args() -> Result<Args, String> {
                 "set" => parsed.clock_unset = false,
                 _ => return Err(USAGE.to_string()),
             },
+            "--language" => {
+                parsed.language =
+                    Some(Language::from_code(&value()?).ok_or_else(|| USAGE.to_string())?)
+            }
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
             "--sd" => parsed.sd = value()?.into(),
@@ -230,6 +237,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         without,
         failed,
         clock_unset,
+        language,
     } = parse_args()?;
     // A device that lacks a part, or whose part failed, has none.
     let lacks = |part| without.contains(&part) || failed.contains(&part);
@@ -319,7 +327,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             if let Mode::TimeDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
-                time_demo = Some(time_demo::TimeDemo::new(dir.clone(), emulator.clone()));
+                time_demo = Some(time_demo::TimeDemo::new(
+                    dir.clone(),
+                    emulator.clone(),
+                    language.unwrap_or_default(),
+                ));
             }
             let again = emulator.clone();
             reader::spawn_reconnecting(
@@ -398,6 +410,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             voice,
             book,
             rest_after: time_demo.is_some().then_some(time_demo::REST_AFTER),
+            language,
         },
     };
     let parts = Parts {

@@ -8,9 +8,11 @@
 //!   (the tests fail on any missing message instead).
 //! - **Numbers** given as variables are written in Rust, as the language writes them: the
 //!   thousands of a count split by a no-break space (U+00A0, the screens' fonts have no narrower
-//!   one), a decimal comma in every language but English. They stay numbers for Fluent, so that a
-//!   message chooses its plural forms on them (`{ $count -> [one] … *[other] … }`, CLDR's rules
-//!   for the language). Fluent's own `NUMBER()` is not locale-aware here: never used.
+//!   one), from as many digits as CLDR's minimum grouping says (Spanish and Italian write "2789"
+//!   but "12 345"), and a decimal comma in every language but English. They stay numbers for
+//!   Fluent, so that a message chooses its plural forms on them (`{ $count -> [one] … *[other] …
+//!   }`, CLDR's rules for the language). Fluent's own `NUMBER()` is not locale-aware here: never
+//!   used.
 //! - **No bidi isolation**: Fluent would put U+2068/U+2069 around every variable, which the fonts
 //!   do not have; the six languages are all written left to right.
 //! - **Bundles** are built once per language, when it is first used, and shared by every thread
@@ -30,6 +32,11 @@ pub enum Language {
     /// English, the reference: every message is in its file.
     #[default]
     En,
+    Fr,
+    De,
+    Nl,
+    Es,
+    It,
 }
 
 /// What the device knows of a language, in [`Language`]'s order.
@@ -44,15 +51,61 @@ struct Locale {
     /// Its decimal separator: a point in English, a comma in French, German, Dutch, Spanish
     /// and Italian.
     decimal: char,
+    /// CLDR's minimum grouping digits: a count's thousands are split from 1 000 when 1, from
+    /// 10 000 when 2 (Spanish and Italian write "2789" but "12 345").
+    grouping: usize,
 }
 
-const LOCALES: [Locale; 1] = [Locale {
-    language: Language::En,
-    code: "en",
-    name: "English",
-    source: include_str!("../locales/en.ftl"),
-    decimal: '.',
-}];
+const LOCALES: [Locale; 6] = [
+    Locale {
+        language: Language::En,
+        code: "en",
+        name: "English",
+        source: include_str!("../locales/en.ftl"),
+        decimal: '.',
+        grouping: 1,
+    },
+    Locale {
+        language: Language::Fr,
+        code: "fr",
+        name: "Français",
+        source: include_str!("../locales/fr.ftl"),
+        decimal: ',',
+        grouping: 1,
+    },
+    Locale {
+        language: Language::De,
+        code: "de",
+        name: "Deutsch",
+        source: include_str!("../locales/de.ftl"),
+        decimal: ',',
+        grouping: 1,
+    },
+    Locale {
+        language: Language::Nl,
+        code: "nl",
+        name: "Nederlands",
+        source: include_str!("../locales/nl.ftl"),
+        decimal: ',',
+        grouping: 1,
+    },
+    Locale {
+        language: Language::Es,
+        code: "es",
+        name: "Español",
+        source: include_str!("../locales/es.ftl"),
+        decimal: ',',
+        grouping: 2,
+    },
+    Locale {
+        language: Language::It,
+        code: "it",
+        name: "Italiano",
+        source: include_str!("../locales/it.ftl"),
+        decimal: ',',
+        grouping: 2,
+    },
+];
 
 /// The thousands separator of every language: a no-break space (#178).
 const THOUSANDS: char = '\u{a0}';
@@ -64,13 +117,20 @@ static BUNDLES: [OnceLock<Bundle>; LOCALES.len()] = [const { OnceLock::new() }; 
 
 impl Language {
     /// Every language, in the order of their list.
-    pub const ALL: [Language; LOCALES.len()] = [Language::En];
+    pub const ALL: [Language; LOCALES.len()] = [
+        Language::En,
+        Language::Fr,
+        Language::De,
+        Language::Nl,
+        Language::Es,
+        Language::It,
+    ];
 
     fn locale(self) -> &'static Locale {
         &LOCALES[self as usize]
     }
 
-    /// Its code in the preferences: "en".
+    /// Its code in the preferences: "en", "fr".
     pub fn code(self) -> &'static str {
         self.locale().code
     }
@@ -80,7 +140,33 @@ impl Language {
         LOCALES.iter().find(|l| l.code == code).map(|l| l.language)
     }
 
-    /// Its own name: "English".
+    /// The language a browser asks for in its `Accept-Language` header ("fr-FR,fr;q=0.9,
+    /// en;q=0.8"): of the languages it lists, the first one of the device's by its preference
+    /// (its `q`, then its place), whatever its region; `None` when it lists none of them.
+    pub fn from_accept_language(header: &str) -> Option<Language> {
+        let mut ranges: Vec<(f32, usize, &str)> = header
+            .split(',')
+            .enumerate()
+            .filter_map(|(place, range)| {
+                let mut parts = range.split(';');
+                let tag = parts.next()?.trim();
+                let q = parts
+                    .find_map(|p| p.trim().strip_prefix("q="))
+                    .map_or(Some(1.0), |q| q.trim().parse::<f32>().ok())?;
+                (q > 0.0 && !tag.is_empty()).then_some((q, place, tag))
+            })
+            .collect();
+        ranges.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        ranges.iter().find_map(|&(_, _, tag)| {
+            let primary = tag.split(['-', '_']).next()?;
+            LOCALES
+                .iter()
+                .find(|l| l.code.eq_ignore_ascii_case(primary))
+                .map(|l| l.language)
+        })
+    }
+
+    /// Its own name: "English", "Français".
     pub fn name(self) -> &'static str {
         self.locale().name
     }
@@ -92,6 +178,12 @@ impl Language {
 
     fn bundle(self) -> &'static Bundle {
         BUNDLES[self as usize].get_or_init(|| build(self.locale()))
+    }
+
+    /// Whether its bundle was built in this process: the tests see that only the language in
+    /// use ever is.
+    pub fn parsed(self) -> bool {
+        BUNDLES[self as usize].get().is_some()
     }
 
     /// Whether its own file has the message `id` (without English's in its place).
@@ -195,12 +287,13 @@ impl Language {
 
     /// A count as the language writes it, its thousands split: "12 345".
     pub fn thousands(self, n: u64) -> String {
-        write_number(n as f64, 0, true, self.locale().decimal)
+        let locale = self.locale();
+        write_number(n as f64, 0, locale.grouping, locale.decimal)
     }
 
     /// A number with `places` decimals, as the language writes it: "0.25", "0,25".
     pub fn decimal(self, value: f64, places: usize) -> String {
-        write_number(value, places, false, self.locale().decimal)
+        write_number(value, places, 0, self.locale().decimal)
     }
 }
 
@@ -277,9 +370,10 @@ fn build(locale: &Locale) -> Bundle {
     let tag = locale.code.parse().unwrap_or_default();
     let mut bundle = Bundle::new_concurrent(vec![tag]);
     bundle.set_use_isolating(false);
-    bundle.set_formatter(Some(match locale.decimal {
-        ',' => number::<_, ','>,
-        _ => number::<_, '.'>,
+    bundle.set_formatter(Some(match (locale.decimal, locale.grouping) {
+        ('.', _) => number::<_, '.', 1>,
+        (_, 2) => number::<_, ',', 2>,
+        _ => number::<_, ',', 1>,
     }));
     let resource =
         FluentResource::try_new(locale.source.to_string()).unwrap_or_else(|(resource, errors)| {
@@ -292,23 +386,29 @@ fn build(locale: &Locale) -> Bundle {
     bundle
 }
 
-/// Fluent's numbers, written as the language writes them (the bundle's formatter).
-fn number<M, const DECIMAL: char>(value: &FluentValue<'_>, _: &M) -> Option<String> {
+/// Fluent's numbers, written as the language writes them (the bundle's formatter): `DECIMAL`
+/// its decimal separator, `GROUPING` its minimum grouping digits.
+fn number<M, const DECIMAL: char, const GROUPING: usize>(
+    value: &FluentValue<'_>,
+    _: &M,
+) -> Option<String> {
     match value {
         FluentValue::Number(n) => Some(write_number(
             n.value,
             n.options.minimum_fraction_digits.unwrap_or(0),
-            n.options.use_grouping,
+            if n.options.use_grouping { GROUPING } else { 0 },
             DECIMAL,
         )),
         _ => None,
     }
 }
 
-/// `value` with `places` decimals after `decimal`, its thousands split if `grouped`.
-fn write_number(value: f64, places: usize, grouped: bool, decimal: char) -> String {
+/// `value` with `places` decimals after `decimal`, its thousands split when it has at least
+/// `grouping` digits before its last three (never when 0).
+fn write_number(value: f64, places: usize, grouping: usize, decimal: char) -> String {
     let digits = format!("{:.*}", places, value.abs());
     let (whole, fraction) = digits.split_once('.').unwrap_or((&digits, ""));
+    let grouped = grouping > 0 && whole.len() >= 3 + grouping;
     let mut out = String::new();
     if value < 0.0 && digits.chars().any(|c| c.is_ascii_digit() && c != '0') {
         out.push('-');
@@ -363,7 +463,7 @@ mod tests {
         assert_eq!(en.text("new-game"), "New game");
         assert_eq!(
             en.format("connecting-to", &[("ssid", "Home".into())]),
-            "Connecting to Home…"
+            "Connecting to “Home”…"
         );
         assert_eq!(
             en.text("set-up-hint"),
@@ -398,7 +498,145 @@ mod tests {
         assert_eq!(en.thousands(999), "999");
         assert_eq!(en.decimal(-0.25, 2), "-0.25");
         assert_eq!(en.decimal(-0.001, 2), "0.00");
-        assert_eq!(write_number(1234.5, 1, true, ','), "1\u{a0}234,5");
+        assert_eq!(write_number(1234.5, 1, 1, ','), "1\u{a0}234,5");
+    }
+
+    /// Each language chooses its plural forms by CLDR's rules, and writes its numbers its way:
+    /// the decimal comma, the thousands split from as many digits as CLDR says. Fluent's plural
+    /// rules are CLDR 37's, older than the `many` of French, Spanish and Italian millions ("1 000
+    /// 000 de parties"): those files' `[many]` variants wait for a newer `intl_pluralrules`.
+    #[test]
+    fn every_language_chooses_its_plurals_and_writes_its_numbers() {
+        let nbsp = '\u{a0}';
+        let cases: [(Language, [&str; 4], &str, [&str; 3]); 6] = [
+            (
+                Language::En,
+                [
+                    "1 program",
+                    "2 programs",
+                    "One move taken back",
+                    "3 moves taken back",
+                ],
+                "0.25",
+                ["2 789 games", "12 345 games", "1 000 000 games"],
+            ),
+            (
+                Language::Fr,
+                [
+                    "1 programme",
+                    "2 programmes",
+                    "Un coup repris",
+                    "3 coups repris",
+                ],
+                "0,25",
+                ["2 789 parties", "12 345 parties", "1 000 000 parties"],
+            ),
+            (
+                Language::De,
+                [
+                    "1 Programm",
+                    "2 Programme",
+                    "Ein Zug zurückgenommen",
+                    "3 Züge zurückgenommen",
+                ],
+                "0,25",
+                ["2 789 Partien", "12 345 Partien", "1 000 000 Partien"],
+            ),
+            (
+                Language::Nl,
+                [
+                    "1 programma",
+                    "2 programma's",
+                    "Eén zet teruggenomen",
+                    "3 zetten teruggenomen",
+                ],
+                "0,25",
+                ["2 789 partijen", "12 345 partijen", "1 000 000 partijen"],
+            ),
+            (
+                Language::Es,
+                [
+                    "1 programa",
+                    "2 programas",
+                    "Una jugada deshecha",
+                    "3 jugadas deshechas",
+                ],
+                "0,25",
+                ["2789 partidas", "12 345 partidas", "1 000 000 partidas"],
+            ),
+            (
+                Language::It,
+                [
+                    "1 programma",
+                    "2 programmi",
+                    "Una mossa annullata",
+                    "3 mosse annullate",
+                ],
+                "0,25",
+                ["2789 partite", "12 345 partite", "1 000 000 partite"],
+            ),
+        ];
+        for (language, plurals, quarter, games) in cases {
+            let code = language.code();
+            let programs = |n| language.format("maker-programs", &[("count", Arg::Count(n))]);
+            let back = |n| language.format("note-taken-back", &[("count", Arg::Count(n))]);
+            assert_eq!(
+                [programs(1), programs(2), back(1), back(3)],
+                plurals,
+                "{code}"
+            );
+            assert_eq!(language.decimal(0.25, 2), quarter, "{code}");
+            // Every space shown as " ": the thousands' are no-break spaces, checked below.
+            let written: Vec<String> = [2789, 12_345, 1_000_000]
+                .iter()
+                .map(|&n| {
+                    language
+                        .format("games", &[("count", Arg::Count(n))])
+                        .replace(nbsp, " ")
+                })
+                .collect();
+            assert_eq!(written, games, "{code}");
+            assert_eq!(language.thousands(12_345), "12\u{a0}345", "{code}");
+            assert_eq!(
+                language.thousands(2789),
+                if language.locale().grouping == 1 {
+                    "2\u{a0}789"
+                } else {
+                    "2789"
+                },
+                "{code}"
+            );
+            // A rating or a year is never split.
+            assert!(
+                language
+                    .format("you-rated", &[("elo", 1720.into())])
+                    .contains("1720"),
+                "{code}"
+            );
+        }
+    }
+
+    /// A phone's languages, by its browser's preference: the first one the device has.
+    #[test]
+    fn finds_the_language_a_browser_asks_for() {
+        let asked = Language::from_accept_language;
+        assert_eq!(
+            asked("fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7"),
+            Some(Language::Fr)
+        );
+        assert_eq!(asked("de-CH"), Some(Language::De));
+        assert_eq!(asked("es_419"), Some(Language::Es));
+        // A language the device lacks gives way to the next one listed.
+        assert_eq!(
+            asked("pt-BR,pt;q=0.9,it;q=0.5,en;q=0.4"),
+            Some(Language::It)
+        );
+        // By preference, not by place; a refused one never.
+        assert_eq!(asked("en;q=0.5, nl"), Some(Language::Nl));
+        assert_eq!(asked("NL;q=0, de;q=0.1"), Some(Language::De));
+        assert_eq!(asked("pt-BR, ja"), None);
+        assert_eq!(asked("*"), None);
+        assert_eq!(asked(""), None);
     }
 
     #[test]

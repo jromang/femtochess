@@ -14,7 +14,9 @@
 //! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
 //! NVS, the network's services. Its loop then gives the touches to the window, feeds the session,
 //! draws the screen when it changed, sets the clock from the network's time, carries Improv's
-//! requests and logs the memory and the stacks every [`REPORT_EVERY`].
+//! requests and logs the memory and the stacks every [`REPORT_EVERY`]. Built with the `pie-check`
+//! feature, Maia's int8 kernels (`pie.rs`) are checked against their references and timed before
+//! the bring-up, and Maia's forward passes after it (`pie_check.rs`).
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no microphones (#104). What it has but did not start is declared failed, and the
@@ -43,6 +45,10 @@ mod lcd;
 mod localnet;
 mod net;
 mod nvs;
+#[cfg(feature = "pie-check")]
+mod pie;
+#[cfg(feature = "pie-check")]
+mod pie_check;
 mod sdcard;
 mod tasks;
 mod touch;
@@ -152,6 +158,10 @@ fn capabilities(
 
 /// The application and its loop, on the application's thread.
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
+    // Maia's int8 kernels checked and timed (the `pie-check` feature), before the drivers:
+    // nothing needs to be plugged in.
+    #[cfg(feature = "pie-check")]
+    let pie_equal = pie_check::kernels();
     // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
     let mut radio = None;
     let mut board = board::bring_up(|| radio = net::start());
@@ -159,6 +169,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
     }
+    // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card;
+    // the board's installed if everything was equal.
+    #[cfg(feature = "pie-check")]
+    pie_check::maia(std::path::Path::new(SD), pie_equal);
     time_matrix_product();
     let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;

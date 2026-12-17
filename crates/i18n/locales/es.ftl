@@ -113,7 +113,6 @@ vintage-pace-moves-in-minutes =
 ## The clock screen
 
 clock = Reloj
-tournament = Torneo
 per-move = Por jugada
 depth = Profundidad
 nodes = Nodos
@@ -372,13 +371,13 @@ vintage-live = Siempre activas, piensan en su turno
 vintage-real = Tiempo real, paradas en su turno
 vintage-fast = Lo más rápido posible
 your-rating = Su puntuación
-# The player's rating from Lichess: "Lichess, rápida 1720".
+# The player's rating from Lichess: "Lichess, Rápida 1720".
 rating-lichess =
     Lichess, { $pool ->
-        [bullet] bullet
-        [blitz] blitz
-        [classical] clásica
-       *[rapid] rápida
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Clásica
+       *[rapid] Rápida
     } { $elo }
 rating-maia = Nivel de Maia
 # A choice kept that the device cannot use now: "Study PC · Sin Wi-Fi en este aparato".
@@ -483,7 +482,6 @@ none-in-range = Ninguna de sus redes está al alcance.
 wifi-why = Configure el Wi-Fi con su móvil para jugar en Lichess sin él.
 set-up-a-network = Configurar una red
 another-network = Otra red
-scan-with-phone = Escanee con su móvil
 # Beside the QR code, in a narrow column: the phone joins.
 scan-wifi-hint = Se conecta a la red del tablero y se abre una página para elegir la suya.
 on-your-phone = En su móvil
@@ -494,7 +492,7 @@ not-in-range = fuera de alcance
 no-address = la red no da dirección
 # A network that failed: "Casa: contraseña incorrecta".
 wifi-failed = { $ssid }: { $why }
-connecting-to = Conectando a { $ssid }…
+connecting-to = Conectando a «{ $ssid }»…
 could-not-join = No se pudo conectar a «{ $ssid }»: { $why }.
 # The board's own network, under the QR code.
 own-network = { $network } · contraseña { $password }
@@ -590,7 +588,7 @@ month-short-december = dic
 # A book chosen on the board.
 book-chosen = Libro: { $name }
 book-chosen-not-for-maia = Libro: { $name } ({ not-for-maia })
-level-chosen = Nivel: { $level }
+maia-level-chosen = Maia juega a { $elo } Elo
 # A level asked of Gaia on the board.
 full-strength = Gaia juega a plena fuerza
 engine-chosen = Motor: { $name }
@@ -658,7 +656,7 @@ signin-page-done = Su tablero ya puede jugar en Lichess. Puede cerrar esta pági
 signin-page-signed-in-as = Sesión iniciada como { $user }
 signin-page-not-found = No encontrado
 
-## The vintage programs: what each is, under its name (never translated) on New game and in the picker.
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
 ## Names of people, makers, machines and places stay as they are.
 
 vintage-about-microchess = Programa de Peter Jennings para el KIM-1, el primero que se vendió para un ordenador doméstico

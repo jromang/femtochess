@@ -112,7 +112,6 @@ vintage-pace-moves-in-minutes =
 ## The clock screen
 
 clock = Bedenkzeit
-tournament = Turnier
 # New game's tile for a time a move: "Zugzeit", then "10 s".
 per-move = Zugzeit
 depth = Tiefe
@@ -479,7 +478,6 @@ none-in-range = Keines Ihrer Netzwerke ist in Reichweite.
 wifi-why = Richten Sie das WLAN mit Ihrem Handy ein, um danach ohne Handy auf Lichess zu spielen.
 set-up-a-network = Netzwerk einrichten
 another-network = Anderes Netzwerk
-scan-with-phone = Mit dem Handy scannen
 # "Es": the phone ("das Handy") of the line above.
 scan-wifi-hint = Es verbindet sich mit dem Brett, dann öffnet sich eine Seite zur Wahl Ihres Netzwerks.
 on-your-phone = Auf Ihrem Handy
@@ -490,7 +488,7 @@ not-in-range = nicht in Reichweite
 no-address = keine Adresse vom Netzwerk
 # A network that failed: "Zuhause: falsches Passwort".
 wifi-failed = { $ssid }: { $why }
-connecting-to = Verbindung mit { $ssid }…
+connecting-to = Verbindung mit „{ $ssid }“…
 could-not-join = Verbindung mit „{ $ssid }“ fehlgeschlagen: { $why }.
 # The board's own network, under the QR code.
 own-network = { $network } · Passwort { $password }
@@ -585,7 +583,7 @@ month-short-december = Dez.
 # A book chosen on the board.
 book-chosen = Buch: { $name }
 book-chosen-not-for-maia = Buch: { $name } ({ not-for-maia })
-level-chosen = Stufe: { $level }
+maia-level-chosen = Maia spielt mit { $elo } Elo
 # A level asked of Gaia on the board.
 full-strength = Gaia spielt mit voller Stärke
 engine-chosen = Engine: { $name }
@@ -652,7 +650,7 @@ signin-page-done = Ihr Brett kann jetzt auf Lichess spielen. Sie können diese S
 signin-page-signed-in-as = Angemeldet als { $user }
 signin-page-not-found = Nicht gefunden
 
-## The vintage programs: what each is, under its name (never translated) on New game and in the picker.
+## The vintage programs: what each is, under its name (never translated), on New game for a program without levels.
 ## Names of people, makers, machines and places stay as they are.
 
 # Patterns: "X's program for the M" is "Programm von X für den M" (a chess computer is masculine,

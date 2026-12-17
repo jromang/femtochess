@@ -680,7 +680,7 @@ mod tests {
         assert!(applied.preferences_changed);
         assert_ne!(s.game_id(), id, "the game ready, again at Maia's new level");
         let home_now = home(&s, &ui, t(200));
-        assert_eq!(home_now.notice, "Level: Maia 1200");
+        assert_eq!(home_now.notice, "Maia plays at 1200 Elo");
         let later = home(&s, &ui, t(5000));
         assert_eq!(
             (later.notice.as_str(), later.opponent.as_str()),

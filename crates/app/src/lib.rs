@@ -220,6 +220,8 @@ pub struct App {
     voice: Option<String>,
     /// The voice forced over the preferences.
     voice_override: Option<Option<String>>,
+    /// The voices on the card, which a voice's name stands for.
+    voices: voice::Voices,
     ui: Ui,
     /// The Pegasus emulation, when it is on.
     phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
@@ -514,16 +516,9 @@ impl App {
             .unwrap_or_default();
         info!("opening books: {}", books.len());
         ui.set_books(books);
-        // The voices on the card, for the settings.
-        let voices: Vec<String> = VOICE_LANGUAGES
-            .iter()
-            .flat_map(|(code, _)| ["m", "f"].map(|g| format!("{code}-{g}")))
-            .filter(|name| {
-                let (sound, index) = voice::paths(name);
-                files.open(&sound).is_ok() && files.read(&index).is_ok()
-            })
-            .collect();
-        ui.set_voices(voices);
+        // The voices on the card, for the settings, which name them by language and gender.
+        let voices = card_voices(&files);
+        ui.set_voices(voices.by_language_and_gender(&VOICE_LANGUAGES.map(|(code, _)| code)));
         let offered = engines::vintages(&sd);
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);
@@ -558,6 +553,7 @@ impl App {
             scripted,
             voice: None,
             voice_override: voice,
+            voices,
             opponent,
             opponent_elo,
             files,
@@ -1156,15 +1152,15 @@ impl App {
         if let Some(speaker) = self.speaker.as_mut()
             && wanted != self.voice
         {
-            let opened = wanted
-                .as_deref()
-                .and_then(|name| match open_voice(&self.files, name) {
+            let opened = wanted.as_deref().and_then(|name| {
+                match open_voice(&self.files, &self.voices, name) {
                     Ok(voice) => Some(voice),
                     Err(e) => {
                         warn!("no voice {name}: {e}");
                         None
                     }
-                });
+                }
+            });
             let found = opened.is_some();
             self.voice = match speaker.set_voice(opened) {
                 Ok(()) => wanted.filter(|_| found),
@@ -1567,9 +1563,32 @@ fn or_provisional(ready: Ready, seed: u64) -> Ready {
     }
 }
 
-/// A voice of the card's `voices/`.
-fn open_voice(files: &FolderFiles, name: &str) -> std::io::Result<Voice> {
-    let (wav, json) = voice::paths(name);
+/// The voices of the card's `voices/`, as their indexes describe them.
+fn card_voices(files: &FolderFiles) -> voice::Voices {
+    let Ok(entries) = std::fs::read_dir(files.root().join(voice::DIR)) else {
+        return voice::Voices::default();
+    };
+    let packs = entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|file| file.strip_suffix(".opus").map(str::to_string))
+        .filter_map(|name| {
+            let (_, index) = voice::paths(&name);
+            let text = files.read(&index).ok()?;
+            match voice::About::read(&String::from_utf8_lossy(&text)) {
+                Ok(about) => Some((name, about)),
+                Err(e) => {
+                    warn!("voice {name}: {e}");
+                    None
+                }
+            }
+        })
+        .collect();
+    voice::Voices::new(packs)
+}
+
+/// A voice of the card's `voices/`: its pack, or the pack a language and gender stand for.
+fn open_voice(files: &FolderFiles, voices: &voice::Voices, name: &str) -> std::io::Result<Voice> {
+    let (wav, json) = voice::paths(voices.pack(name).unwrap_or(name));
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
     voice::Pack::open(files.open(&wav)?, &index)
 }

@@ -46,8 +46,9 @@ use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
 use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
+use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Color, Move, Square};
+use femtochess_core::shakmaty::{CastlingMode, Color, Move, Position, Square};
 use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
@@ -806,6 +807,15 @@ impl App {
         self.analyst.as_mut()
     }
 
+    /// The opponent in memory, for the log of an engine built beside it.
+    fn beside(&self) -> &str {
+        if self.engine.is_some() {
+            &self.opponent
+        } else {
+            "no opponent (put away)"
+        }
+    }
+
     /// Maia goes for the analysing Gaia, its memory given back before Gaia is built (where they do
     /// not fit together).
     fn put_away(&mut self) {
@@ -1402,8 +1412,20 @@ impl App {
         }
         if let Some(built) = self.analyst.as_mut().and_then(EngineWorker::try_built) {
             match built {
-                Ok(took) => info!("analysis: Gaia built in {took:.1?}"),
+                Ok(took) => info!(
+                    "analysis: Gaia built in {took:.1?}, beside {}",
+                    self.beside()
+                ),
                 Err(e) => warn!("analysis: {e}"),
+            }
+        }
+        if let Some(built) = self.tutor_maia.as_mut().and_then(EngineWorker::try_built) {
+            match built {
+                Ok(took) => info!(
+                    "tutor: its Maia built in {took:.1?}, beside {}",
+                    self.beside()
+                ),
+                Err(e) => warn!("tutor: {e}"),
             }
         }
         while let Ok(info) = self.infos.try_recv() {
@@ -1425,6 +1447,14 @@ impl App {
             // A hint, not a move of the game.
             if reply.id != 0 && reply.id == self.session.hint_id() {
                 if let Some(result) = reply.result {
+                    let position = self.session.game().current();
+                    if position.is_legal(result.best) {
+                        info!(
+                            "game: the hint, {} ({})",
+                            SanPlus::from_move(position.clone(), result.best),
+                            result.best.to_uci(CastlingMode::Standard)
+                        );
+                    }
                     self.ui.on_hint(&self.session, reply.id, result.best);
                 }
                 // The hint given: Maia, put away for it, comes back while the player thinks.

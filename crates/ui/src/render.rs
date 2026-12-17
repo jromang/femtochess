@@ -235,6 +235,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 .map(|r| RowData {
                     label: r.label.as_str().into(),
                     value: r.value.as_str().into(),
+                    hint: r.hint.as_str().into(),
                     enabled: r.enabled,
                 })
                 .collect();

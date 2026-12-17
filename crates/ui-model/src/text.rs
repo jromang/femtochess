@@ -40,9 +40,7 @@ texts! {
     accept = "accept";
     decline = "decline";
     forget = "forget";
-    off = "off";
     never = "never";
-    connected = "connected";
 }
 
 /// The setting just chosen, as a notice: "Clock: 15+10".
@@ -814,6 +812,8 @@ pub fn position_error(
 // A phone app on the board.
 texts! {
     phone_app = "phone-app";
+    /// The app's state, under its title.
+    phone_app_connected = "phone-app-connected";
     app_asks = "app-asks";
     phone_hint = "phone-hint";
     phone_lights = "phone-lights";
@@ -1042,6 +1042,10 @@ pub fn needs_gaia(lang: Language, mode: femtochess_core::commands::Mode) -> Stri
 // The settings: sound and voice.
 texts! {
     sound_and_voice = "sound-and-voice";
+    /// The sounds' level: none.
+    sounds_off = "sounds-off";
+    /// The voice: none.
+    voice_off = "voice-off";
     sounds = "sounds";
     voice = "voice";
     speaker = "speaker";
@@ -1084,6 +1088,8 @@ texts! {
     paired = "paired";
     tap_to_pair = "tap-to-pair";
     pairing = "pairing";
+    /// Under a pairing's code and the computer that accepts it.
+    tap_to_cancel = "tap-to-cancel";
     search_again = "search-again";
     no_computer = "no-computer";
 }
@@ -1094,7 +1100,7 @@ pub fn pairing_code(lang: Language, code: &str) -> String {
     lang.format("pairing-code", &[("code", code.as_str().into())])
 }
 
-/// Under the code: "Accept it on Study PC · tap to cancel".
+/// Under the code: "Accept it on Study PC", then [`tap_to_cancel`] on a line of its own.
 pub fn accept_on(lang: Language, computer: &str) -> String {
     lang.format("accept-on", &[("computer", computer.into())])
 }
@@ -1113,6 +1119,8 @@ texts! {
     on_it = "on-it";
     connecting = "connecting";
     offline = "offline";
+    /// The board on the network, before its address: "Connected · 192.168.1.20".
+    wifi_connected = "wifi-connected";
     none_in_range = "none-in-range";
     wifi_why = "wifi-why";
     set_up_a_network = "set-up-a-network";
@@ -1165,6 +1173,8 @@ texts! {
     clock_at_rest = "clock-at-rest";
     in_the_top_bar = "in-the-top-bar";
     time_and_date = "time-and-date";
+    /// Nothing in the top bar: neither the time nor the date.
+    bar_off = "bar-off";
     /// Where the time came from, after it: "14:32 · from the network".
     from_network = "from-network";
     set_by_hand = "set-by-hand";

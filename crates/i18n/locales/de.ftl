@@ -28,9 +28,7 @@ new-game = Neue Partie
 accept = Annehmen
 decline = Ablehnen
 forget = Vergessen
-off = Aus
 never = Nie
-connected = Verbunden
 # The setting just chosen, as a notice: "Bedenkzeit: 15+10".
 setting-chosen = { $name }: { $value }
 # "Stufe 3": a vintage program's level, Lichess AI's.
@@ -272,6 +270,7 @@ position-illegal = Diese Stellung ist ungültig
 ## A phone app on the board
 
 phone-app = Handy-App
+phone-app-connected = Verbunden
 # Then the move the app shows on the board's lights: "e2", "→ e4".
 app-asks = Die App will
 phone-hint = Spielen Sie auf dem Brett: Die App folgt.
@@ -410,6 +409,8 @@ mode-needs-gaia = { $mode }: braucht Gaias Netz
 
 sound-and-voice = Töne und Stimme
 sounds = Töne
+sounds-off = Aus
+voice-off = Aus
 voice = Stimme
 speaker = Sprecher
 moves-said = Züge ansagen
@@ -448,7 +449,8 @@ search-again = Erneut suchen
 no-computer = femtochess-bridge am PC starten
 # The pairing's code, as the computer shows it too: "Code 123 456".
 pairing-code = Code { $code }
-accept-on = Auf { $computer } annehmen · Tippen: Abbruch
+accept-on = Auf { $computer } annehmen
+tap-to-cancel = Zum Abbrechen tippen
 # $why: the computer's own words, in English.
 not-paired = Nicht gekoppelt: { $why }
 
@@ -463,6 +465,7 @@ setting-up = Wird eingerichtet…
 on-it = verbunden
 connecting = Wird verbunden…
 offline = Offline
+wifi-connected = Verbunden
 none-in-range = Keines Ihrer Netzwerke ist in Reichweite.
 wifi-why = Richten Sie das WLAN mit Ihrem Handy ein, um danach ohne Handy auf Lichess zu spielen.
 set-up-a-network = Netzwerk einrichten
@@ -494,6 +497,7 @@ format-label = Format
 clock-at-rest = Uhr im Ruhemodus
 in-the-top-bar = In der Kopfzeile
 time-and-date = Uhrzeit und Datum
+bar-off = Aus
 # Where the time came from, after it: "14:32 · aus dem Netzwerk".
 from-network = aus dem Netzwerk
 set-by-hand = von Hand gestellt

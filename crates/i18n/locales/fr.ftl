@@ -28,10 +28,7 @@ new-game = Nouvelle partie
 accept = Accepter
 decline = Refuser
 forget = Oublier
-# The sounds, the voice, the time in the top bar: one word for all three.
-off = Désactivé
 never = Jamais
-connected = Connecté
 setting-chosen = { $name } : { $value }
 level = Niveau { $level }
 
@@ -228,6 +225,7 @@ position-illegal = Cette position est illégale
 ## A phone app on the board
 
 phone-app = Appli mobile
+phone-app-connected = Connectée
 app-asks = L'appli demande
 phone-hint = Jouez sur l'échiquier : l'appli suit.
 phone-lights = Les LED de l'échiquier, affichées ici.
@@ -352,6 +350,8 @@ mode-needs-gaia = { $mode } : nécessite le réseau de Gaia
 
 sound-and-voice = Sons et voix
 sounds = Sons
+sounds-off = Désactivés
+voice-off = Aucune
 voice = Voix
 speaker = Type de voix
 moves-said = Coups annoncés
@@ -385,7 +385,8 @@ pairing = Association…
 search-again = Rechercher à nouveau
 no-computer = Lancez femtochess-bridge sur un PC
 pairing-code = Code { $code }
-accept-on = Acceptez sur { $computer } · touchez pour annuler
+accept-on = Acceptez sur { $computer }
+tap-to-cancel = Touchez pour annuler
 not-paired = Non associé : { $why }
 
 ## Settings › Wi-Fi
@@ -398,6 +399,7 @@ setting-up = Configuration…
 on-it = connecté
 connecting = Connexion…
 offline = Hors ligne
+wifi-connected = Connecté
 none-in-range = Aucun de vos réseaux n'est à portée.
 wifi-why = Configurez le Wi-Fi avec votre téléphone, pour jouer sur Lichess sans lui.
 set-up-a-network = Configurer un réseau
@@ -426,6 +428,7 @@ format-label = Format
 clock-at-rest = Horloge en veille
 in-the-top-bar = Dans la barre du haut
 time-and-date = Heure et date
+bar-off = Rien
 from-network = par le réseau
 # Feminine, as "not-set": they qualify "l'heure".
 set-by-hand = réglée à la main

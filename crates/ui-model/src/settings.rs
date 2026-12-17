@@ -61,6 +61,8 @@ pub struct SettingsRow {
     pub label: String,
     /// The current value, under the label; greyed, why.
     pub value: String,
+    /// Under the value, on a line of its own: what a touch does (empty: none).
+    pub hint: String,
     pub command: Command,
     /// Greyed when false: what it sets needs what the device lacks, or what the card lacks;
     /// its command does nothing.
@@ -72,6 +74,7 @@ impl SettingsRow {
         SettingsRow {
             label: label.into(),
             value,
+            hint: String::new(),
             command,
             enabled: true,
         }
@@ -215,7 +218,7 @@ pub(crate) fn set_gender(
 
 fn sound_name(lang: Language, level: SoundLevel) -> String {
     match level {
-        SoundLevel::Off => text::off(lang),
+        SoundLevel::Off => text::sounds_off(lang),
         SoundLevel::Essential => text::essential(lang),
         SoundLevel::All => text::all(lang),
     }
@@ -357,7 +360,7 @@ pub(crate) fn sound_view(lang: Language, prefs: &Preferences, available: &[Strin
         VoiceLanguage::Language(i) => VOICE_LANGUAGES[i].0,
         VoiceLanguage::Off => "",
     };
-    let mut languages = vec![choice(text::off(lang), !voiced, true)];
+    let mut languages = vec![choice(text::voice_off(lang), !voiced, true)];
     languages.extend(
         VOICE_LANGUAGES
             .iter()

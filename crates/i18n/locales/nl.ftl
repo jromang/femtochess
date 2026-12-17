@@ -31,9 +31,7 @@ new-game = Nieuwe partij
 accept = Accepteren
 decline = Weigeren
 forget = Vergeten
-off = Uit
 never = Nooit
-connected = Verbonden
 setting-chosen = { $name }: { $value }
 level = Niveau { $level }
 
@@ -227,6 +225,7 @@ position-illegal = Deze stelling is niet legaal
 ## A phone app on the board
 
 phone-app = Telefoonapp
+phone-app-connected = Verbonden
 app-asks = De app vraagt
 phone-hint = Speel op het bord: de app volgt.
 phone-lights = De lampjes van het bord, hier weergegeven.
@@ -350,6 +349,8 @@ mode-needs-gaia = { $mode }: vereist Gaia's netwerk
 
 sound-and-voice = Geluid en stem
 sounds = Geluiden
+sounds-off = Uit
+voice-off = Uit
 voice = Stem
 speaker = Spreker
 moves-said = Zetten uitspreken
@@ -383,7 +384,8 @@ pairing = Koppelen…
 search-again = Opnieuw zoeken
 no-computer = Start femtochess-bridge op een pc
 pairing-code = Code { $code }
-accept-on = Bevestig op { $computer } · tik: annuleren
+accept-on = Bevestig op { $computer }
+tap-to-cancel = Tik om te annuleren
 not-paired = Niet gekoppeld: { $why }
 
 ## Settings › Wi-Fi
@@ -396,6 +398,7 @@ setting-up = Instellen…
 on-it = verbonden
 connecting = Verbinden…
 offline = Offline
+wifi-connected = Verbonden
 none-in-range = Geen van uw netwerken is binnen bereik.
 wifi-why = Stel Wi-Fi in met uw telefoon om daarna zonder telefoon op Lichess te spelen.
 set-up-a-network = Netwerk instellen
@@ -425,6 +428,7 @@ format-label = Notatie
 clock-at-rest = Klokscherm
 in-the-top-bar = In de bovenbalk
 time-and-date = Tijd en datum
+bar-off = Uit
 from-network = via het netwerk
 set-by-hand = handmatig ingesteld
 not-set = nog niet ingesteld

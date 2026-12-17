@@ -95,7 +95,7 @@ pub(crate) fn wifi_view(lang: Language, state: &State) -> WifiView {
         State::Connected { ssid, ip } => view(
             lang,
             ssid,
-            format!("{} · {ip}", text::connected(lang)),
+            format!("{} · {ip}", text::wifi_connected(lang)),
             vec![
                 Action::new(text::another_network(lang), Command::WifiSetup),
                 Action::new(text::forget(lang), Command::WifiForget),

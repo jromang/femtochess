@@ -1,5 +1,6 @@
 //! The voices on the card (the simulator's, or `$FEMTOCHESS_SD`) hold every clip the rules can
-//! ask for, and say a sentence. Skipped when there is none (`tools/voices/import.sh`).
+//! ask for, and say a sentence. Skipped when there is none (`tools/voices/import.sh`, from the
+//! packs `tools/voices/convert.py` makes).
 
 use std::fs::File;
 use std::io::BufReader;
@@ -45,7 +46,7 @@ fn every_voice_on_the_card_says_everything() {
         // decoder keeps state across mode switches for longer than any pre-roll, so a clip
         // decoded on its own may differ in a frame (opus-pure and libopus agree on that).
         let whole = decode_whole(&std::fs::read(root.join(&sound_path)).expect("sound"));
-        let (mut exact, mut worst) = (0, f64::INFINITY);
+        let (mut exact, mut worst, mut empty) = (0, f64::INFINITY, 0);
         for id in &ids {
             let (start, end) = pack.index().clips[id.as_str()];
             let clip = pack
@@ -54,6 +55,11 @@ fn every_voice_on_the_card_says_everything() {
                 .expect("said");
             let expected = &whole[start as usize * 24..end as usize * 24];
             assert_eq!(clip.len(), expected.len(), "{name} {id}");
+            // An empty clip says nothing (the voice has no word for it).
+            if clip.is_empty() {
+                empty += 1;
+                continue;
+            }
             let (mut signal, mut noise) = (0f64, 0f64);
             for (a, b) in expected.iter().zip(&clip) {
                 signal += f64::from(*a).powi(2);
@@ -63,15 +69,19 @@ fn every_voice_on_the_card_says_everything() {
             exact += usize::from(snr > 40.0);
             worst = worst.min(snr);
         }
+        let said = ids.len() - empty;
         assert!(
-            exact * 100 >= ids.len() * 90,
-            "{name}: {exact} of {} clips as decoded whole",
-            ids.len()
+            empty <= 8,
+            "{name}: {empty} empty clips, more than PicoChess's voices have"
+        );
+        assert!(
+            exact * 100 >= said * 90,
+            "{name}: {exact} of {said} clips as decoded whole"
         );
         assert!(worst > 15.0, "{name}: a clip at {worst:.1} dB");
         eprintln!(
-            "{name}: {exact} of {} clips as decoded whole, the worst at {worst:.0} dB",
-            ids.len()
+            "{name}: {exact} of {said} clips as decoded whole, the worst at {worst:.0} dB; \
+             {empty} empty"
         );
         let sentence = [
             "piece.N".to_string(),

@@ -1,5 +1,5 @@
 //! Times sentences of a voice on the card: `cargo run --release -p femtochess-audio --example
-//! voice_bench -- fr-m [SD_DIR]`.
+//! voice_bench -- nl-dirkjan [SD_DIR]`.
 
 use std::time::Instant;
 
@@ -7,7 +7,7 @@ use femtochess_audio::voice::{self, Pack};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let name = args.next().unwrap_or_else(|| "fr-m".into());
+    let name = args.next().unwrap_or_else(|| "nl-dirkjan".into());
     let card = args.next().map_or_else(
         || {
             std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())

@@ -2,18 +2,23 @@
 """Makes the SD card image the firmware reads under esp-emu: a FAT32 volume (sparse, 128 MiB) with
 a small useful part of the SD pack.
 
-  tools/esp-emu/make-card.py OUT.img [--cache DIR] [--gaia FILE]
+  tools/esp-emu/make-card.py OUT.img [--cache DIR] [--gaia FILE] [--tutor] [--no-int8]
 
-What goes on it:
-- engines/maia3/maia3-5m-int8.safetensors (Maia in int8, #155) and engines/maia3/maia3-5m.safetensors
-  (in f32): from Hugging Face, `jromanghf/femtochess-maia3`, pinned and checked;
+What goes on it (some 73 MB of the image's 128 MiB):
+- engines/maia3/maia3-5m-int8.safetensors (Maia in int8, #155, the board's) and
+  engines/maia3/maia3-5m.safetensors (in f32): the installer's pinned files
+  (`tools/installer/sd-pack.json`, from Hugging Face's `jromanghf/femtochess-maia3`), checked by
+  their SHA-256; `--no-int8` leaves the int8 file out, for the board to quantize the f32 one while
+  it reads it;
 - engines/gaia/gaianet-p4b-n800.bin, Gaia's network, when there is one (`--gaia`, else the
   simulator's card): it is not published;
 - voices/en-al.opus and .json (the English voice the preferences' "en-m" stands for),
-  books/engine/h-varied.bin (the default book) and books.ini, books/openings.tsv: the installer's
-  pinned files (`tools/installer/sd-pack.json`), checked by their SHA-256;
+  books/engine/h-varied.bin (the default book) and books.ini, books/openings.tsv,
+  books/tree/lichess.otree (the opening tree, 40 MB): the installer's pinned files, checked by
+  their SHA-256;
 - config/settings.toml: the defaults, but Maia answering at once (`human_time = false`), so that a
-  scripted game does not wait for its human-like delays.
+  scripted game does not wait for its human-like delays; with `--tutor`, the tutor at "Mistakes
+  and players", 10 s a move (Gaia's searches are slow in emulated time), and no clock at rest.
 
 A file already on the simulator's card (~/.local/share/femtochess/sd) or in the cache with the
 expected SHA-256 is taken from there; the others are downloaded into the cache (by default
@@ -33,13 +38,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SIM_CARD = pathlib.Path.home() / ".local/share/femtochess/sd"
 SIZE_MIB = 128
 
-# Maia in int8: Hugging Face jromanghf/femtochess-maia3, commit 28690621 ("Add Maia-3 5M in int8").
-MAIA_INT8 = {
-    "path": "engines/maia3/maia3-5m-int8.safetensors",
-    "url": "https://huggingface.co/jromanghf/femtochess-maia3/resolve/"
-    "2869062166fbd4ecc3ea455fa52f8011ef6016d5/maia3-5m-int8.safetensors",
-    "sha256": "1d14759e37694b76578b5a6bad534b44732abc96b5319a8402a6f587f04fd11f",
-}
+MAIA_INT8 = "engines/maia3/maia3-5m-int8.safetensors"
 # From the installer's pack, by path.
 FROM_PACK = [
     "engines/maia3/maia3-5m.safetensors",
@@ -47,6 +46,7 @@ FROM_PACK = [
     "voices/en-al.json",
     "books/engine/h-varied.bin",
     "books/engine/books.ini",
+    "books/tree/lichess.otree",
 ]
 GAIA = "engines/gaia/gaianet-p4b-n800.bin"
 OPENINGS = "books/openings.tsv"
@@ -56,6 +56,15 @@ SETTINGS = """\
 # answering at once.
 [game]
 human_time = false
+"""
+# With `--tutor`: the tutor at its second level, 10 s a move for Gaia, and no clock at rest (its
+# first tap would only wake the screen).
+TUTOR_SETTINGS = """\
+tutor = "players"
+time = "10s"
+
+[device]
+clock_at_rest = "never"
 """
 
 
@@ -114,12 +123,15 @@ def main():
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
     ap.add_argument("--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu")
     ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
+    ap.add_argument("--tutor", action="store_true",
+                    help="the tutor at \"Mistakes and players\", 10 s a move")
+    ap.add_argument("--no-int8", action="store_true", help="Maia's f32 file only")
     args = ap.parse_args()
 
     pack = json.loads((ROOT / "tools/installer/sd-pack.json").read_text())
     by_path = {f["path"]: f for item in pack["items"] for f in item["files"] if "sha256" in f}
-    files = {MAIA_INT8["path"]: fetch(MAIA_INT8, args.cache)}
-    for path in FROM_PACK:
+    files = {}
+    for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
         files[path] = fetch(by_path[path], args.cache)
     files[OPENINGS] = openings(pack, args.cache)
     if args.gaia.is_file():
@@ -128,7 +140,7 @@ def main():
         print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
     settings = args.cache / "settings.toml"
     settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(SETTINGS)
+    settings.write_text(SETTINGS + (TUTOR_SETTINGS if args.tutor else ""))
     files["config/settings.toml"] = settings
 
     args.out.unlink(missing_ok=True)

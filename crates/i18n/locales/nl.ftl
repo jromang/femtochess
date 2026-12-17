@@ -144,6 +144,9 @@ link-waiting-on-device-or-bluetooth = Wachten op het bord aan de USB-A-poort of 
 link-waiting-on = Wachten op het bord via { $port }…
 link-connected = Bord: { $name }
 link-lost = Bord losgekoppeld: { $why }
+link-unplugged = Bord losgekoppeld
+link-unanswered = Het bord antwoordt nog niet
+link-not-supported = Dit bord wordt nog niet ondersteund
 
 ## The game
 
@@ -267,6 +270,9 @@ or-open = Op een computer: { $address }
 lichess-denied = Toegang geweigerd op Lichess.
 lichess-no-network = Het bord heeft geen netwerk.
 lichess-unreachable = Lichess is niet bereikbaar.
+lichess-expired = De aanmelding is niet meer geldig.
+lichess-no-page = De aanmeldpagina kon niet openen: { $detail }
+lichess-not-kept = De aanmelding kon niet bewaard worden: { $detail }
 lichess-refused = Lichess: { $detail }
 lichess-ai = Lichess-AI
 lichess-ai-level = Lichess-AI niveau { $level }
@@ -387,6 +393,11 @@ pairing-code = Code { $code }
 accept-on = Bevestig op { $computer }
 tap-to-cancel = Tik om te annuleren
 not-paired = Niet gekoppeld: { $why }
+pairing-cancelled = geannuleerd
+pairing-not-in-time = niet op tijd bevestigd
+pairing-refused = geweigerd op de computer
+pairing-not-found = niet gevonden op het netwerk
+pairing-not-a-bridge = antwoordt niet als femtochess-bridge
 
 ## Settings › Wi-Fi
 

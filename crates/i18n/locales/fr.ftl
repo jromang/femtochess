@@ -141,7 +141,10 @@ link-waiting-on-device = En attente de l'échiquier sur le port USB-A…
 link-waiting-on-device-or-bluetooth = En attente de l'échiquier sur le port USB-A ou en Bluetooth…
 link-waiting-on = En attente de l'échiquier sur { $port }…
 link-connected = Échiquier : { $name }
-link-lost = Échiquier perdu : { $why }
+link-lost = Échiquier déconnecté : { $why }
+link-unplugged = Échiquier déconnecté
+link-unanswered = L'échiquier ne répond pas encore
+link-not-supported = Cet échiquier n'est pas encore pris en charge
 
 ## The game
 
@@ -269,6 +272,9 @@ or-open = Sur un ordinateur : { $address }
 lichess-denied = L'accès a été refusé sur Lichess.
 lichess-no-network = L'échiquier n'est connecté à aucun réseau.
 lichess-unreachable = Lichess est injoignable.
+lichess-expired = La connexion n'est plus valable.
+lichess-no-page = La page de connexion n'a pas pu s'ouvrir : { $detail }
+lichess-not-kept = La connexion n'a pas pu être gardée : { $detail }
 lichess-refused = Lichess : { $detail }
 lichess-ai = IA Lichess
 lichess-ai-level = IA Lichess niveau { $level }
@@ -388,6 +394,11 @@ pairing-code = Code { $code }
 accept-on = Acceptez sur { $computer }
 tap-to-cancel = Touchez pour annuler
 not-paired = Non associé : { $why }
+pairing-cancelled = annulé
+pairing-not-in-time = pas accepté à temps
+pairing-refused = refusé sur l'ordinateur
+pairing-not-found = introuvable sur le réseau
+pairing-not-a-bridge = il ne répond pas comme femtochess-bridge
 
 ## Settings › Wi-Fi
 

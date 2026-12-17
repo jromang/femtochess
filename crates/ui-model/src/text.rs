@@ -942,6 +942,13 @@ pub fn failure(lang: Language, why: &crate::Failure) -> String {
         crate::Failure::Denied => lang.text("lichess-denied"),
         crate::Failure::NoNetwork => lang.text("lichess-no-network"),
         crate::Failure::Unreachable => lang.text("lichess-unreachable"),
+        crate::Failure::Expired => lang.text("lichess-expired"),
+        crate::Failure::NoSignInPage(detail) => {
+            lang.format("lichess-no-page", &[("detail", detail.into())])
+        }
+        crate::Failure::NotKept(detail) => {
+            lang.format("lichess-not-kept", &[("detail", detail.into())])
+        }
         crate::Failure::Refused(detail) => {
             lang.format("lichess-refused", &[("detail", detail.into())])
         }
@@ -1105,8 +1112,18 @@ pub fn accept_on(lang: Language, computer: &str) -> String {
     lang.format("accept-on", &[("computer", computer.into())])
 }
 
-pub fn not_paired(lang: Language, why: &str) -> String {
-    lang.format("not-paired", &[("why", why.into())])
+/// Why a pairing failed: "Not paired: refused on the computer".
+pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
+    use crate::NotPaired;
+    let why = match why {
+        NotPaired::Cancelled => lang.text("pairing-cancelled"),
+        NotPaired::NotInTime => lang.text("pairing-not-in-time"),
+        NotPaired::Refused => lang.text("pairing-refused"),
+        NotPaired::NotFound => lang.text("pairing-not-found"),
+        NotPaired::NotABridge => lang.text("pairing-not-a-bridge"),
+        NotPaired::Failed(why) => why.clone(),
+    };
+    lang.format("not-paired", &[("why", why.as_str().into())])
 }
 
 // The settings: Wi-Fi.
@@ -1385,7 +1402,16 @@ pub fn link_status(lang: Language, status: &crate::LinkStatus) -> String {
         }
         LinkStatus::WaitingOn(port) => lang.format("link-waiting-on", &[("port", port.into())]),
         LinkStatus::Connected(name) => lang.format("link-connected", &[("name", name.into())]),
-        LinkStatus::Lost(why) => lang.format("link-lost", &[("why", why.into())]),
+        LinkStatus::Lost(why) => {
+            use femtochess_core::reader::Lost;
+            match why {
+                Lost::Unplugged => lang.text("link-unplugged"),
+                Lost::Unanswered(_) => lang.text("link-unanswered"),
+                Lost::NotSupported(_) => lang.text("link-not-supported"),
+                Lost::NoLink => part_absent(lang, femtochess_platform::Part::Eboard),
+                Lost::Failed(why) => lang.format("link-lost", &[("why", why.into())]),
+            }
+        }
     }
 }
 

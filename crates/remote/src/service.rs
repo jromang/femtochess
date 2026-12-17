@@ -75,15 +75,57 @@ pub enum Event {
     Paired(String),
     NotPaired {
         id: String,
-        why: String,
+        why: NotPaired,
     },
+}
+
+/// Why a pairing failed: the screens say it in the player's language, the log as it displays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotPaired {
+    /// Given up on the board.
+    Cancelled,
+    /// The computer's owner did not accept it in time.
+    NotInTime,
+    /// The computer's owner refused it.
+    Refused,
+    /// The computer is no longer on the network.
+    NotFound,
+    /// The computer does not answer as a FemtoChess bridge.
+    NotABridge,
+    /// Anything else (the network, the board's secrets), in the system's words.
+    Failed(String),
+}
+
+impl std::fmt::Display for NotPaired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotPaired::Cancelled => write!(f, "cancelled"),
+            NotPaired::NotInTime => write!(f, "not accepted in time"),
+            NotPaired::Refused => write!(f, "refused on the computer"),
+            NotPaired::NotFound => write!(f, "not found on the network"),
+            NotPaired::NotABridge => write!(f, "not a FemtoChess bridge"),
+            NotPaired::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+impl From<RemoteError> for NotPaired {
+    fn from(e: RemoteError) -> NotPaired {
+        match e {
+            RemoteError::Refused(why) if why == crate::client::CANCELLED => NotPaired::Cancelled,
+            RemoteError::Refused(why) if why == crate::client::NOT_IN_TIME => NotPaired::NotInTime,
+            RemoteError::Refused(why) if why == crate::server::NOT_ACCEPTED => NotPaired::Refused,
+            RemoteError::Protocol(_) => NotPaired::NotABridge,
+            e => NotPaired::Failed(e.to_string()),
+        }
+    }
 }
 
 enum Input {
     Request(Request),
     Paired {
         id: String,
-        result: Result<String, String>,
+        result: Result<String, NotPaired>,
     },
 }
 
@@ -133,13 +175,13 @@ impl Service {
                                 (Err(e), _) | (_, Err(e)) => {
                                     let _ = events.send(Event::NotPaired {
                                         id,
-                                        why: e.to_string(),
+                                        why: NotPaired::Failed(e.to_string()),
                                     });
                                     continue;
                                 }
                             };
                             let Some(found) = found else {
-                                let why = "not found on the network".to_string();
+                                let why = NotPaired::NotFound;
                                 let _ = events.send(Event::NotPaired { id, why });
                                 continue;
                             };
@@ -153,7 +195,7 @@ impl Service {
                                     .map_err(RemoteError::Io)
                                     .and_then(|conn| pair(conn, &board, &shown, &stop))
                                     .map(|paired| paired.token)
-                                    .map_err(|e| e.to_string());
+                                    .map_err(NotPaired::from);
                                 let _ = back.send(Input::Paired {
                                     id: found.id,
                                     result,
@@ -178,9 +220,9 @@ impl Service {
                             pairing = None;
                             Some(
                                 match result.and_then(|token| {
-                                    secrets
-                                        .set(&token_key(&id), &token)
-                                        .map_err(|e| format!("could not keep the token: {e}"))
+                                    secrets.set(&token_key(&id), &token).map_err(|e| {
+                                        NotPaired::Failed(format!("could not keep the token: {e}"))
+                                    })
                                 }) {
                                     Ok(()) => {
                                         for c in seen.iter_mut().filter(|c| c.id == id) {

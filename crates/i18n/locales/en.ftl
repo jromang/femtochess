@@ -162,8 +162,14 @@ link-waiting-on-device-or-bluetooth = Waiting for the board on the USB-A port or
 link-waiting-on = Waiting for the board on { $port }…
 # $name: what the board calls itself.
 link-connected = Board: { $name }
-# $why: the link's own words, in English.
-link-lost = Board lost: { $why }
+# The link failed otherwise: $why, the system's words, in English.
+link-lost = Board disconnected: { $why }
+# The board was unplugged, or its link closed.
+link-unplugged = Board disconnected
+# A board is plugged in, but answers as none of the boards FemtoChess knows.
+link-unanswered = The board does not answer yet
+# A board whose protocol FemtoChess does not speak yet.
+link-not-supported = This board is not supported yet
 
 ## The game
 
@@ -304,6 +310,10 @@ or-open = On a computer: { $address }
 lichess-denied = Access was refused on Lichess.
 lichess-no-network = The board is not on a network.
 lichess-unreachable = Lichess cannot be reached.
+lichess-expired = The sign-in is no longer valid.
+# $detail: the system's words, in English.
+lichess-no-page = The sign-in page could not open: { $detail }
+lichess-not-kept = The sign-in could not be kept: { $detail }
 # $detail: Lichess's own words, in English.
 lichess-refused = Lichess: { $detail }
 lichess-ai = Lichess AI
@@ -440,8 +450,14 @@ pairing-code = Code { $code }
 # Under the pairing's code; then, on a line of its own, tap-to-cancel.
 accept-on = Accept it on { $computer }
 tap-to-cancel = Tap to cancel
-# $why: the computer's own words, in English.
+# $why: one of the reasons below, or the system's words, in English.
 not-paired = Not paired: { $why }
+# Why a pairing failed, after "Not paired:".
+pairing-cancelled = cancelled
+pairing-not-in-time = not accepted in time
+pairing-refused = refused on the computer
+pairing-not-found = not found on the network
+pairing-not-a-bridge = it does not answer as femtochess-bridge
 
 ## Settings › Wi-Fi
 

@@ -172,8 +172,10 @@ link-waiting-on-device-or-bluetooth = Warte auf das Brett am USB-A-Anschluss ode
 link-waiting-on = Warte auf das Brett an { $port }…
 # $name: what the board calls itself.
 link-connected = Brett: { $name }
-# $why: the link's own words, in English.
 link-lost = Brett getrennt: { $why }
+link-unplugged = Brett getrennt
+link-unanswered = Das Brett antwortet noch nicht
+link-not-supported = Dieses Brett wird noch nicht unterstützt
 
 ## The game
 
@@ -319,6 +321,9 @@ or-open = Am Computer: { $address }
 lichess-denied = Der Zugriff wurde auf Lichess verweigert.
 lichess-no-network = Das Brett ist mit keinem Netzwerk verbunden.
 lichess-unreachable = Lichess ist nicht erreichbar.
+lichess-expired = Die Anmeldung ist nicht mehr gültig.
+lichess-no-page = Die Anmeldeseite ließ sich nicht öffnen: { $detail }
+lichess-not-kept = Die Anmeldung ließ sich nicht speichern: { $detail }
 # $detail: Lichess's own words, in English.
 lichess-refused = Lichess: { $detail }
 lichess-ai = Lichess-KI
@@ -451,8 +456,12 @@ no-computer = femtochess-bridge am PC starten
 pairing-code = Code { $code }
 accept-on = Auf { $computer } annehmen
 tap-to-cancel = Zum Abbrechen tippen
-# $why: the computer's own words, in English.
 not-paired = Nicht gekoppelt: { $why }
+pairing-cancelled = abgebrochen
+pairing-not-in-time = nicht rechtzeitig angenommen
+pairing-refused = am Computer abgelehnt
+pairing-not-found = nicht im Netzwerk gefunden
+pairing-not-a-bridge = antwortet nicht wie femtochess-bridge
 
 ## Settings › Wi-Fi
 

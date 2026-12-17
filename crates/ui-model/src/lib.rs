@@ -209,7 +209,7 @@ pub use books::BooksView;
 
 mod wifi;
 pub use femtochess_remote::service::{
-    Computer, Event as ComputerEvent, Request as ComputerRequest,
+    Computer, Event as ComputerEvent, NotPaired, Request as ComputerRequest,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
 pub use wifi::WifiView;
@@ -300,8 +300,8 @@ pub enum LinkStatus {
     WaitingOn(String),
     /// A board answered: its name, as it gives it.
     Connected(String),
-    /// The link was lost, and why (the link's own words).
-    Lost(String),
+    /// The link was lost, and why.
+    Lost(femtochess_core::reader::Lost),
 }
 
 /// The language of the screens that `prefs` choose (English for a code the device does not
@@ -380,7 +380,7 @@ pub struct Ui {
     /// A pairing under way: the computer, and its code once known.
     pairing: Option<(String, Option<String>)>,
     /// Why the last pairing failed.
-    pairing_problem: Option<String>,
+    pairing_problem: Option<NotPaired>,
     /// What the tree knows of the position analysed, with the analysis' id.
     tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
     /// What the device has: what needs a part it lacks is greyed or hidden.
@@ -859,7 +859,7 @@ impl Ui {
             }
             ComputerEvent::NotPaired { why, .. } => {
                 self.pairing = None;
-                self.pairing_problem = (why != "refused: cancelled").then_some(why);
+                self.pairing_problem = (why != NotPaired::Cancelled).then_some(why);
             }
         }
         applied
@@ -2943,11 +2943,11 @@ mod tests {
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(4));
         ui.on_computers(ComputerEvent::NotPaired {
             id: "b1d9e".into(),
-            why: "refused: not accepted".into(),
+            why: NotPaired::Refused,
         });
         assert_eq!(
             rows(&ui, &s).last().map(|r| r.1.as_str()),
-            Some("Not paired: refused: not accepted")
+            Some("Not paired: refused on the computer")
         );
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(5));
         let applied = ui.apply(&mut s, Command::CloseSettings, t(6));

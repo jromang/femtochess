@@ -121,6 +121,10 @@ pub enum Command {
     OpenSettings,
     /// Back from a settings screen.
     CloseSettings,
+    /// The languages of the screens.
+    OpenLanguages,
+    /// The screens' language; the voice follows it.
+    SetLanguage(Language),
     OpenSoundSettings,
     SetSound(SoundLevel),
     SetVoiceLanguage(VoiceLanguage),
@@ -994,6 +998,16 @@ impl Ui {
         &self.openings
     }
 
+    /// The screens' language: every screen is in it at once, and the voice follows it (that
+    /// language's voice, or none when the card has none). Whether the preferences changed.
+    pub fn set_language(&mut self, language: Language) -> bool {
+        let code = language.code();
+        let voice = settings::follow_language(&mut self.prefs, language, &self.voices);
+        let changed = voice || self.prefs.language != code;
+        self.prefs.language = code.to_string();
+        changed
+    }
+
     /// The voices on the card, that the settings offer.
     pub fn set_voices(&mut self, voices: Vec<String>) {
         self.voices = voices;
@@ -1411,7 +1425,8 @@ impl Ui {
                 }
                 self.settings = match self.settings {
                     Some(
-                        SettingsScreen::Sound
+                        SettingsScreen::Languages
+                        | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
                         | SettingsScreen::Wifi
                         | SettingsScreen::Computers
@@ -1517,6 +1532,13 @@ impl Ui {
                     applied.preferences_changed =
                         self.prefs.book.as_deref() != Some(book.file.as_str());
                     self.prefs.book = Some(book.file.clone());
+                    self.settings = Some(SettingsScreen::List);
+                }
+            }
+            (Command::OpenLanguages, _) => self.settings = Some(SettingsScreen::Languages),
+            (Command::SetLanguage(language), _) => {
+                applied.preferences_changed = self.set_language(language);
+                if self.settings == Some(SettingsScreen::Languages) {
                     self.settings = Some(SettingsScreen::List);
                 }
             }
@@ -1951,6 +1973,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
                 ui.date_time_summary(),
             ));
         }
+        Some(SettingsScreen::Languages) => return View::Settings(settings::languages_view(lang)),
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
         Some(SettingsScreen::TimeZones(region)) => {
             return View::TimeZones(ui.time_zone_view(region));

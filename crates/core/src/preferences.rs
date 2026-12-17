@@ -234,7 +234,7 @@ pub struct Preferences {
     /// The voice that says the moves: a voice on the card ("en-m": English, a man's), or none.
     pub voice: Option<String>,
     pub speak: Speak,
-    /// Interface language: "en", later "fr", "de".
+    /// The screens' language: "en", "fr", "de", "nl", "es" or "it" (another is read as English).
     pub language: String,
     /// Opening book for the engines other than Maia (which plays its own openings): a file of
     /// `books/engine/` on the card, or none.
@@ -2579,7 +2579,7 @@ impl Preferences {
              time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
              \n\
              [ui]\n\
-             language = \"{}\"\n",
+             language = \"{}\"  # en | fr | de | nl | es | it\n",
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,

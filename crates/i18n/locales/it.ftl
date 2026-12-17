@@ -326,6 +326,17 @@ rating-lichess =
 rating-maia = Livello di Maia
 kept-unused = { $choice } · { $why }
 
+## Settings › Language
+
+language = Lingua
+language-in-use = In uso
+language-name-en = Inglese
+language-name-fr = Francese
+language-name-de = Tedesco
+language-name-nl = Olandese
+language-name-es = Spagnolo
+language-name-it = Italiano
+
 ## Settings › Mode (PicoChess's modes)
 
 mode-normal = Normale

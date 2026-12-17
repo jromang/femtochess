@@ -355,6 +355,20 @@ rating-maia = Maia's level
 # A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
 kept-unused = { $choice } · { $why }
 
+## Settings › Language
+
+# The settings' row, and its page: the languages, each by its own name ("Français").
+language = Language
+# On the page, under the language in use.
+language-in-use = In use
+# Under each other language: its name in the language in use.
+language-name-en = English
+language-name-fr = French
+language-name-de = German
+language-name-nl = Dutch
+language-name-es = Spanish
+language-name-it = Italian
+
 ## Settings › Mode (PicoChess's modes)
 
 mode-normal = Normal

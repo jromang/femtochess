@@ -158,12 +158,12 @@ note-taken-back =
         [one] Un coup repris
        *[other] { $count } coups repris
     }
-note-other-move-accepted = Votre coup pour le moteur est conservé
+note-other-move-accepted = Votre coup pour le moteur est gardé
 note-board-fixed = Échiquier corrigé
 note-board-back = Échiquier reconnecté
 note-game-resumed = Partie reprise
-board-lost = Échiquier déconnecté : pendule arrêtée
-board-lost-online = Échiquier déconnecté : le temps tourne
+board-lost = Échiquier déconnecté : temps arrêté
+board-lost-online = Échiquier déconnecté : le temps file
 game-end-checkmate = Mat
 game-end-stalemate = Pat
 game-end-insufficient-material = Matériel insuffisant

@@ -193,7 +193,7 @@ note-taken-back =
         [one] Una jugada deshecha
        *[other] { $count } jugadas deshechas
     }
-note-other-move-accepted = Se ha aceptado su jugada para el motor
+note-other-move-accepted = Se mantiene su jugada para el motor
 note-board-fixed = Tablero correcto
 note-board-back = Tablero conectado
 note-game-resumed = Partida reanudada

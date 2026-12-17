@@ -296,7 +296,7 @@ confirm-resign-hint = Tik nogmaals om op te geven
 abort = Afbreken
 claim-victory = Winst opeisen
 claim-hint = Tegenstander weg: eis de winst op
-reconnecting = Verbinding verbroken, wordt hersteld…
+reconnecting = Verbinding verbroken, herstellen…
 # The title of a challenge received: a noun.
 challenge = Uitdaging
 random-colours = Willekeurige kleuren

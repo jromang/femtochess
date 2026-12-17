@@ -263,6 +263,9 @@ pub struct App {
     tutor: tutor::Runner,
     judge: Option<EngineWorker>,
     tutor_maia: Option<EngineWorker>,
+    /// The hint Gaia is searching, until it answers (or its Gaia is gone): the tutor's judge
+    /// waits for it on the same Gaia.
+    hinting: Option<u64>,
     policies_tx: Sender<Policy>,
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
@@ -605,6 +608,7 @@ impl App {
             tutor: tutor::Runner::default(),
             judge: None,
             tutor_maia: None,
+            hinting: None,
             policies_tx,
             policies,
             book: engine_book,
@@ -1024,6 +1028,7 @@ impl App {
                             ..Limits::default()
                         };
                         gaia.search(id, position, history, limits);
+                        self.hinting = Some(id);
                     }
                 }
                 Effect::Command(command) => {
@@ -1443,6 +1448,9 @@ impl App {
             if self.tutor.owns(reply.id) {
                 self.tutor_searched(reply.id);
                 continue;
+            }
+            if self.hinting == Some(reply.id) {
+                self.hinting = None;
             }
             // A hint, not a move of the game.
             if reply.id != 0 && reply.id == self.session.hint_id() {

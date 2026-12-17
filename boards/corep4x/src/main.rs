@@ -37,6 +37,7 @@ mod board;
 mod chips;
 mod clock;
 mod display;
+mod heap;
 mod hosted;
 mod https;
 mod i2c;
@@ -76,6 +77,10 @@ const SD: &str = "/sdcard";
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 
 type Error = Box<dyn std::error::Error>;
+
+/// Rust's allocations in PSRAM first, the internal RAM left to the stacks and the drivers.
+#[global_allocator]
+static HEAP: heap::PsramFirst = heap::PsramFirst;
 
 fn main() {
     esp_idf_svc::sys::link_patches();

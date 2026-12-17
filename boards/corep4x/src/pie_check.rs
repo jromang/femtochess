@@ -814,44 +814,18 @@ pub fn maia(card: &Path, kernels_equal: bool) {
     }
 }
 
-/// Runs `f` with every allocation in the PSRAM first, whatever its size, then puts ESP-IDF's
-/// limit back (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 1 KB: below it, `malloc` takes internal
-/// RAM first).
-///
-/// Reading Maia's int8 file makes many small allocations: its header's tensors, then each
-/// layer's scales, biases and norms. On the PC, at most 308 KB of blocks of 1 KB or less at once
-/// while it is read, 93 KB of them kept with the network (201 KB and 42 KB for the f32 file). In
-/// internal RAM, they took its last free blocks in esp-emu (232 KB was the largest before the
-/// reading), and the SD card's SPI driver, which needs internal RAM for its DMA, failed to get
-/// some: ESP-IDF v6.1's `spi_master` then copies from a null pointer (`uninstall_priv_desc`,
-/// after `spicommon_dma_setup_priv_buffer` failed) and the core faults. In the PSRAM they cost
-/// the internal RAM nothing.
-fn in_psram<T>(f: impl FnOnce() -> T) -> T {
-    // SAFETY: sets the size below which ESP-IDF's `malloc` tries the internal RAM first (a
-    // global integer it reads at each allocation); every size is valid, and allocations still
-    // fall back on the internal RAM when the PSRAM has no room.
-    unsafe { esp_idf_svc::sys::heap_caps_malloc_extmem_enable(0) };
-    let result = f();
-    // SAFETY: as above, back to the configured limit.
-    unsafe {
-        esp_idf_svc::sys::heap_caps_malloc_extmem_enable(
-            esp_idf_svc::sys::CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL as usize,
-        );
-    }
-    result
-}
-
 /// The passes on two positions. Whether every logit was equal.
 fn check_maia(path: &Path) -> bool {
     tasks::report("PIE check: before Maia");
     let loaded = Instant::now();
-    let read = in_psram(|| {
-        let model = File::open(path)
-            .map_err(|e| e.to_string())
-            .and_then(|f| Model::read_from(&mut BufReader::new(f)).map_err(|e| e.to_string()))?;
-        let ws = model.workspace();
-        Ok::<_, String>((model, ws))
-    });
+    // Its small allocations in the PSRAM, as all of Rust's (`heap.rs`).
+    let read = File::open(path)
+        .map_err(|e| e.to_string())
+        .and_then(|f| Model::read_from(&mut BufReader::new(f)).map_err(|e| e.to_string()))
+        .map(|model| {
+            let ws = model.workspace();
+            (model, ws)
+        });
     let (model, mut ws) = match read {
         Ok(read) => read,
         Err(e) => {

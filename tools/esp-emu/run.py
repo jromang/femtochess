@@ -30,7 +30,7 @@ the board as they are announced:
   from 1); once the judge (Gaia beside Maia) sees the position to depth 10, Bb5??, Maia's answer
   left off the board, the tutor's screen, Take back and the board set back; O-O, its players'
   share; a hint (Gaia beside Maia, Maia never read again), played; then New game, Strong, Start: a
-  game against Gaia with the tutor's own Maia beside it for the shares, 1. e4, 2. Ke2 and 3. Ke1
+  game against Gaia with the tutor's own Maia beside it for the shares, 1. e3, 2. Ke2 and 3. Ke1
   (out of the opening tree), each once the judge sees the position to depth 10, and 3. Ke1, whose
   share is Maia's, once the tutor's Maia is built too (or after five minutes); the result declared
   with the two kings in the centre. The summary picks the frames of the tutor's screens and sums
@@ -96,8 +96,9 @@ TUTOR_TAKE_BACK = (119, 422)  # the tutor's screen: Take back (its "Undo")
 # The tutor's mock-up's Ruy Lopez (`sim/src/tutor_demo.rs`), White to play its fifth move.
 RUY = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5"
 BLUNDER, CASTLE = "a4b5", "e1g1"  # 5. Bb5?? (the bishop given to a6xb5), then 5. O-O
-# Against Gaia: 1. e4, then moves out of the opening tree, legal whatever Gaia answers.
-GAIA_MOVES = ["e2e4", "e1e2", "e2e1"]
+# Against Gaia: 1. e3, then the king out and back, legal whatever Gaia answers, out of the opening
+# tree from the second move (after 1. e4 e5 2. Ke2 Nf6, 3. Ke1 is in it, its share the tree's).
+GAIA_MOVES = ["e2e3", "e1e2", "e2e1"]
 # How long (real seconds) the script waits for the judge's lines at depth 10 before a move, and
 # for a step to happen before it gives up on it.
 JUDGE_WAIT, STEP_WAIT = 300, 900

@@ -1,7 +1,7 @@
 //! The settings screens: a list of rows, the language's and the voice's pages, and the sound
 //! page.
 
-use femtochess_core::preferences::{Preferences, SoundLevel, Speak};
+use femtochess_core::preferences::{Preferences, SoundLevel, Speak, TutorLevel};
 use femtochess_lichess::service::Account;
 use femtochess_platform::Part;
 
@@ -13,6 +13,8 @@ pub(crate) enum SettingsScreen {
     List,
     /// The languages of the screens.
     Languages,
+    /// The tutor's levels.
+    Tutor,
     /// The card's voices of the language.
     Voices,
     Sound,
@@ -276,6 +278,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::rating_summary(lang, &rating),
                 Command::NextPlayerElo,
             ),
+            SettingsRow::new(text::tutor(lang), tutor_summary(ui), Command::OpenTutor),
             SettingsRow::new(
                 text::computer_engine(lang),
                 computer.map_or_else(|| text::board_only(lang), str::to_string),
@@ -288,6 +291,53 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 Command::NextVintageSpeed,
             ),
         ],
+    }
+}
+
+/// The tutor's level, and what it lacks for the game the preferences make: "Your mistakes · no
+/// verdict against Maia".
+fn tutor_summary(ui: &crate::Ui) -> String {
+    let prefs = &ui.prefs;
+    let lang = crate::language_of(prefs);
+    let level = text::tutor_level(lang, prefs.tutor);
+    if prefs.tutor == TutorLevel::Off {
+        return level;
+    }
+    let sources = crate::tutor::sources(ui.have(ui.plays(), prefs.mode));
+    let lacks = match sources.judge {
+        crate::tutor::Judge::Missing(why) => Some(text::tutor_row_missing(lang, Some(why))),
+        _ if prefs.tutor == TutorLevel::Players
+            && sources.share == crate::tutor::ShareFrom::Tree =>
+        {
+            Some(text::tutor_row_missing(lang, None))
+        }
+        _ => None,
+    };
+    match lacks {
+        Some(why) => format!("{level} · {why}"),
+        None => level,
+    }
+}
+
+/// The tutor's levels: under the one in use, that it is; under the others, what they do.
+pub(crate) fn tutor_view(lang: Language, prefs: &Preferences) -> SettingsView {
+    SettingsView {
+        title: text::tutor(lang),
+        rows: TutorLevel::ALL
+            .iter()
+            .map(|&level| {
+                let value = if level == prefs.tutor {
+                    text::tutor_in_use(lang)
+                } else {
+                    text::tutor_about(lang, level)
+                };
+                SettingsRow::new(
+                    text::tutor_level(lang, level),
+                    value,
+                    Command::SetTutor(level),
+                )
+            })
+            .collect(),
     }
 }
 

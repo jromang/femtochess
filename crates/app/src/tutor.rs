@@ -1,0 +1,412 @@
+//! The tutor's engines at work (#90): what [`femtochess_ui_model::tutor`] asks for, run on the
+//! engine [`femtochess_ui_model::tutor::sources`] chose, and their news brought back.
+//!
+//! - **The judge** analyses the position the player moves from while they think, as Gaia thinks
+//!   on the player's time in the Brain mode: on the opponent when it is Gaia (or the computer in
+//!   its place: in the Brain mode its analysis is the thinking on the player's time), else on Gaia
+//!   beside the opponent, or the computer of the network alone. Never while the opponent
+//!   searches: its jobs are stopped as the opponent's search starts (an engine stops within 50 ms:
+//!   Gaia's helper raises its stop within 5; Maia gives up between two of its network's
+//!   products). The score after a move outside its lines comes from the opponent's own search
+//!   when it judges (it tells its line, [`femtochess_engines::Engine::go_reporting`]), else from a
+//!   one-line search of the judge's, once the opponent has answered.
+//! - **Maia's policy** for the players' share, on Maia the opponent while the player thinks, or a
+//!   Maia of the tutor's own beside the opponent where both fit (the PC).
+//!
+//! Each job has an id of its own (above [`IDS`], far from the session's), which routes its news.
+
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::Chess;
+use femtochess_engines::Limits;
+use femtochess_engines::worker::EngineWorker;
+use femtochess_ui_model::tutor::{Judge, JudgeWork, Lines, Said, ShareFrom, ShareWork};
+
+use crate::App;
+
+/// The tutor's jobs' ids start here: the session's count from 1.
+pub(crate) const IDS: u64 = 1 << 62;
+/// The jobs whose news are still routed: the last ones.
+const KEPT: usize = 8;
+
+/// Where a job runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum On {
+    /// The opponent's worker.
+    Opponent,
+    /// The analysing Gaia beside it.
+    Analyst,
+    /// The computer of the network alone (beside Maia, where Gaia does not fit).
+    Computer,
+    /// A Maia of the tutor's own.
+    Maia,
+}
+
+/// A job: its id, its worker, the position it is about.
+#[derive(Clone, Debug)]
+struct Job {
+    id: u64,
+    on: On,
+    ply: usize,
+    position: Chess,
+    /// What the job is: lines, the score after a move, Maia's policy.
+    what: What,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum What {
+    Lines,
+    After,
+    Policy,
+}
+
+/// The tutor's jobs.
+#[derive(Debug, Default)]
+pub(crate) struct Runner {
+    next: u64,
+    judge: Option<Job>,
+    share: Option<Job>,
+    /// The jobs whose news are routed (the opponent's searches telling their line too), the
+    /// latest last.
+    routes: Vec<Job>,
+}
+
+impl Runner {
+    fn id(&mut self) -> u64 {
+        self.next += 1;
+        IDS + self.next
+    }
+
+    fn route(&mut self, job: Job) {
+        self.routes.push(job);
+        if self.routes.len() > KEPT {
+            self.routes.remove(0);
+        }
+    }
+
+    /// The job an id is of, if it is one of the tutor's (or an opponent's search heard).
+    fn job(&self, id: u64) -> Option<&Job> {
+        self.routes.iter().rev().find(|j| j.id == id)
+    }
+
+    /// Whether `id` is one of the tutor's own jobs (not a search of the session's).
+    pub fn owns(&self, id: u64) -> bool {
+        id > IDS
+    }
+
+    /// The opponent's search `id` of the position at `ply` tells the tutor its line.
+    pub fn hear(&mut self, id: u64, ply: usize, position: Chess) {
+        self.route(Job {
+            id,
+            on: On::Opponent,
+            ply,
+            position,
+            what: What::After,
+        });
+    }
+}
+
+impl App {
+    /// The worker of a job.
+    fn tutor_worker(&mut self, on: On) -> Option<&mut EngineWorker> {
+        match on {
+            On::Opponent => self.engine.as_mut(),
+            On::Analyst => self.analyst(),
+            On::Computer => {
+                if self.judge.is_none()
+                    && let Some(ready) = self.engines.computer_judge()
+                {
+                    self.judge = crate::launch(
+                        self.threads.as_ref(),
+                        ready,
+                        self.reply_tx.clone(),
+                        std::time::Duration::ZERO,
+                    )
+                    .map_err(|e| log::warn!("tutor: {e}"))
+                    .ok();
+                }
+                self.judge.as_mut()
+            }
+            On::Maia => {
+                if self.tutor_maia.is_none()
+                    && let Some(ready) = self.engines.tutor_maia(self.ui.preferences().elo)
+                {
+                    self.tutor_maia = crate::launch(
+                        self.threads.as_ref(),
+                        ready,
+                        self.reply_tx.clone(),
+                        std::time::Duration::ZERO,
+                    )
+                    .map_err(|e| log::warn!("tutor: {e}"))
+                    .ok();
+                }
+                self.tutor_maia.as_mut()
+            }
+        }
+    }
+
+    /// Whether a job is still its worker's request (not replaced, not cancelled).
+    fn tutor_running(&self, job: &Job) -> bool {
+        let worker = match job.on {
+            On::Opponent => self.engine.as_ref(),
+            On::Analyst if self.kind.0 == femtochess_core::preferences::Opponent::Strong => {
+                self.engine.as_ref()
+            }
+            On::Analyst => self.analyst.as_ref(),
+            On::Computer => self.judge.as_ref(),
+            On::Maia => self.tutor_maia.as_ref(),
+        };
+        worker.is_some_and(|w| w.current_id() == Some(job.id))
+    }
+
+    /// Whether none of the tutor's jobs is running (its judge's, Maia's policy).
+    #[cfg(test)]
+    pub(crate) fn tutor_idle(&self) -> bool {
+        let running = |job: &Option<Job>| job.as_ref().is_some_and(|j| self.tutor_running(j));
+        !running(&self.tutor.judge) && !running(&self.tutor.share)
+    }
+
+    /// Stops a job if it is still running.
+    fn tutor_stop(&mut self, job: &Job) {
+        if self.tutor_running(job) {
+            let worker = match job.on {
+                On::Opponent => self.engine.as_mut(),
+                On::Analyst if self.kind.0 == femtochess_core::preferences::Opponent::Strong => {
+                    self.engine.as_mut()
+                }
+                On::Analyst => self.analyst.as_mut(),
+                On::Computer => self.judge.as_mut(),
+                On::Maia => self.tutor_maia.as_mut(),
+            };
+            if let Some(worker) = worker {
+                worker.cancel();
+            }
+        }
+    }
+
+    /// The tutor, each tick once the engines' news are in: its verdicts, its voice, and its
+    /// engines' work (started, kept, or stopped).
+    pub(crate) fn tutor_tick(&mut self) {
+        let now = self.now();
+        self.ui.tutor_follow(&self.session, now);
+        for said in self.ui.take_tutor_said() {
+            self.say_tutor(&said);
+        }
+        let work = self.ui.tutor_work(&self.session);
+        let sources = self.ui.tutor_sources(&self.session);
+        // Never while the opponent searches: its search has the core (the opponent judging, its
+        // search has replaced the judge's analysis already).
+        let searching = self.session.phase() == Phase::EngineThinking;
+        let judge_on = match sources.judge {
+            Judge::Opponent => Some(On::Opponent),
+            Judge::Beside => Some(On::Analyst),
+            Judge::Computer => Some(On::Computer),
+            Judge::Watching | Judge::Missing(_) => None,
+        };
+        let wanted = work.judge.filter(|_| !searching).zip(judge_on);
+        self.tutor_judge(wanted);
+        let share_on = match sources.share {
+            ShareFrom::Opponent => Some(On::Opponent),
+            ShareFrom::Beside => Some(On::Maia),
+            ShareFrom::Tree => None,
+        };
+        let wanted = work.share.filter(|_| !searching).zip(share_on);
+        self.tutor_share(wanted);
+    }
+
+    /// The judge's job: `wanted`, kept if it runs already, else started in place of the one
+    /// before.
+    fn tutor_judge(&mut self, wanted: Option<(JudgeWork, On)>) {
+        let same = |job: &Job, work: &JudgeWork, on: On| {
+            let (ply, position, what) = match work {
+                JudgeWork::Lines { ply, position, .. } => (*ply, position, What::Lines),
+                JudgeWork::After { ply, position, .. } => (*ply, position, What::After),
+            };
+            job.on == on && job.ply == ply && &job.position == position && job.what == what
+        };
+        if let Some(job) = self.tutor.judge.clone() {
+            let kept = wanted.as_ref().is_some_and(|(w, on)| same(&job, w, *on));
+            if kept && self.tutor_running(&job) {
+                return;
+            }
+            if !kept {
+                self.tutor_stop(&job);
+                self.tutor.judge = None;
+            }
+        }
+        // Wanted and not running (cancelled for a hint, or the work changed): started again. A
+        // job over keeps its place on its worker (it is not run twice), and is no longer wanted
+        // once its news are in.
+        let Some((work, on)) = wanted else {
+            return;
+        };
+        let id = self.tutor.id();
+        let infos = self.infos_tx.clone();
+        let job = match work {
+            JudgeWork::Lines {
+                ply,
+                position,
+                history,
+                lines,
+                infinite,
+                depth,
+            } => {
+                let limits = Limits {
+                    infinite,
+                    depth: (!infinite).then_some(depth),
+                    ..Limits::default()
+                };
+                let Some(worker) = self.tutor_worker(on) else {
+                    return;
+                };
+                worker.analyze(id, position.clone(), history, limits, lines, infos);
+                Job {
+                    id,
+                    on,
+                    ply,
+                    position,
+                    what: What::Lines,
+                }
+            }
+            JudgeWork::After {
+                ply,
+                position,
+                history,
+                depth,
+            } => {
+                let limits = Limits {
+                    depth: Some(depth),
+                    ..Limits::default()
+                };
+                let Some(worker) = self.tutor_worker(on) else {
+                    return;
+                };
+                // A search, which answers once over: done, even without a score (a computer
+                // that does not answer), it is not asked again.
+                worker.search_reporting(id, position.clone(), history, limits, infos);
+                Job {
+                    id,
+                    on,
+                    ply,
+                    position,
+                    what: What::After,
+                }
+            }
+        };
+        self.tutor.route(job.clone());
+        self.tutor.judge = Some(job);
+    }
+
+    /// Maia's policy: asked once for a position, kept while it runs.
+    fn tutor_share(&mut self, wanted: Option<(ShareWork, On)>) {
+        if let Some(job) = self.tutor.share.clone() {
+            let kept = wanted.as_ref().is_some_and(|(w, on)| {
+                job.on == *on && job.ply == w.ply && job.position == w.position
+            });
+            if kept {
+                return;
+            }
+            self.tutor_stop(&job);
+            self.tutor.share = None;
+        }
+        let Some((work, on)) = wanted else {
+            return;
+        };
+        let id = self.tutor.id();
+        let replies = self.policies_tx.clone();
+        let Some(worker) = self.tutor_worker(on) else {
+            return;
+        };
+        worker.policy(
+            id,
+            work.position.clone(),
+            work.history,
+            work.ratings,
+            replies,
+        );
+        let job = Job {
+            id,
+            on,
+            ply: work.ply,
+            position: work.position,
+            what: What::Policy,
+        };
+        self.tutor.route(job.clone());
+        self.tutor.share = Some(job);
+    }
+
+    /// An analysis's news, to the tutor if its id is one of the tutor's jobs (or an opponent's
+    /// search it hears); else given back.
+    pub(crate) fn tutor_info(
+        &mut self,
+        info: femtochess_engines::worker::Info,
+    ) -> Option<femtochess_engines::worker::Info> {
+        let Some(job) = self.tutor.job(info.id).cloned() else {
+            return Some(info);
+        };
+        let kind = match job.what {
+            What::Lines => Lines::Many,
+            What::After | What::Policy => Lines::One,
+        };
+        self.ui
+            .on_tutor_lines(job.ply, &job.position, info.analysis, kind);
+        None
+    }
+
+    /// A search of the tutor's is over (its answer counts for nobody).
+    pub(crate) fn tutor_searched(&mut self, id: u64) {
+        if let Some(job) = self.tutor.job(id).cloned()
+            && job.what == What::After
+        {
+            self.ui.on_tutor_searched(job.ply, &job.position);
+        }
+    }
+
+    /// Maia's policy, for the position its job was about.
+    pub(crate) fn tutor_policy(&mut self, policy: femtochess_engines::worker::Policy) {
+        let Some(job) = self.tutor.job(policy.id).cloned() else {
+            return;
+        };
+        if let Some(moves) = policy.moves {
+            self.ui.on_tutor_policy(job.ply, &job.position, moves);
+        }
+    }
+
+    /// Says a verdict with the voice ([`sentences`]), each sentence after the other.
+    fn say_tutor(&self, said: &Said) {
+        for sentence in sentences(said) {
+            self.speak(sentence);
+        }
+    }
+}
+
+/// What the voice says of a verdict, with the PicoChess voices' tutor clips, as PicoChess says
+/// them: its chime, the mark ("very bad move", "bad move", "dubious move"); for a `??`, the
+/// threat and the better move ("threat move is …", "hint move is …"). One sentence each: a voice
+/// without a clip (French and Spanish have only the chime) says the others.
+pub(crate) fn sentences(said: &Said) -> Vec<Vec<String>> {
+    use femtochess_audio::voice;
+    use femtochess_ui_model::tutor::Mark;
+    let mark = match said.mark {
+        Mark::Blunder => "pico.verybadmove",
+        Mark::Mistake => "pico.badmove",
+        Mark::Dubious => "pico.dubiousmove",
+        Mark::Brilliant | Mark::Good | Mark::Interesting => return Vec::new(),
+    };
+    let mut sentences = vec![
+        vec!["pico.picotutor_notify".to_string()],
+        vec![mark.to_string()],
+    ];
+    if said.mark == Mark::Blunder {
+        for (clip, line) in [
+            ("pico.picotutor_threatmove", &said.threat),
+            ("pico.picotutor_hintmove", &said.better),
+        ] {
+            if let Some((position, m)) = line {
+                let mut ids = vec![clip.to_string()];
+                ids.extend(voice::move_clips(position, *m));
+                sentences.push(ids);
+            }
+        }
+    }
+    sentences
+}

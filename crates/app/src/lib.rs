@@ -24,6 +24,7 @@ mod card;
 mod engines;
 mod games;
 mod secrets;
+mod tutor;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -51,7 +52,7 @@ use femtochess_core::zones;
 use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
 use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_engines::provisional::Provisional;
-use femtochess_engines::worker::{EngineWorker, Info, Reply};
+use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
@@ -244,6 +245,13 @@ pub struct App {
     /// Gaia's news while it analyses.
     infos_tx: Sender<Info>,
     infos: Receiver<Info>,
+    /// The tutor's jobs (#90), its judge when it is the computer of the network alone, its Maia
+    /// of its own, and Maia's policies.
+    tutor: tutor::Runner,
+    judge: Option<EngineWorker>,
+    tutor_maia: Option<EngineWorker>,
+    policies_tx: Sender<Policy>,
+    policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
     started: Instant,
@@ -383,6 +391,7 @@ impl App {
 
         let (reply_tx, replies) = mpsc::channel();
         let (infos_tx, infos) = mpsc::channel();
+        let (policies_tx, policies) = mpsc::channel();
         // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage
         // opponent for this run.
         let (choice, kind) = match engine.as_deref() {
@@ -506,6 +515,7 @@ impl App {
         }
         let mut ui = Ui::new(prefs, available, seed);
         ui.set_capabilities(capabilities.clone());
+        ui.set_maia(engines.has_maia());
         ui.set_rest_after(rest_after);
         ui.set_time(clock.now(), clock.source());
         ui.set_openings(openings);
@@ -577,6 +587,11 @@ impl App {
             analyst: None,
             infos_tx,
             infos,
+            tutor: tutor::Runner::default(),
+            judge: None,
+            tutor_maia: None,
+            policies_tx,
+            policies,
             book: engine_book,
             level_override,
             scripted,
@@ -756,8 +771,9 @@ impl App {
             if !self.strong() {
                 return None;
             }
-            // A computer of the network alone is small; Gaia is big.
-            if self.maia && self.engines.has_gaia() {
+            // A computer of the network alone is small; Gaia is big (it fits beside Maia where the
+            // device says so).
+            if self.maia && self.engines.has_gaia() && !self.capabilities.maia_and_gaia {
                 self.put_away();
             }
             match launch(
@@ -834,10 +850,24 @@ impl App {
         if let Some(old) = self.engine.take() {
             old.close();
         }
-        if self.engines.big(wanted.0)
+        // One Gaia at a time; and a big engine beside Gaia only where both fit.
+        let together = self.capabilities.maia_and_gaia;
+        if (wanted.0 == Opponent::Strong || self.engines.big(wanted.0) && !together)
             && let Some(gaia) = self.analyst.take()
         {
             gaia.close();
+        }
+        // The tutor's own Maia goes for Maia the opponent, or where Maia and Gaia do not fit; its
+        // computer alone serves only beside Maia.
+        if (wanted.0 == Opponent::HumanLike || !together)
+            && let Some(maia) = self.tutor_maia.take()
+        {
+            maia.close();
+        }
+        if wanted.0 != Opponent::HumanLike
+            && let Some(judge) = self.judge.take()
+        {
+            judge.close();
         }
         let started = match self.engines.build(wanted.0, &wanted.1, wanted.2, elo) {
             Ok(plan) => self.start_opponent(plan),
@@ -881,8 +911,21 @@ impl App {
                     history,
                     limits,
                 } => {
+                    // The opponent judging for the tutor: its search tells it the score after
+                    // the player's move.
+                    let heard = self.ui.tutor_hears_opponent(&self.session);
+                    if heard {
+                        let ply = self.session.game().ply_count();
+                        self.tutor.hear(id, ply, position.clone());
+                    }
+                    let infos = self.infos_tx.clone();
                     if let Some(engine) = self.opponent() {
-                        engine.search(id, position, history, engine_limits(limits));
+                        let limits = engine_limits(limits);
+                        if heard {
+                            engine.search_reporting(id, position, history, limits, infos);
+                        } else {
+                            engine.search(id, position, history, limits);
+                        }
                     }
                 }
                 Effect::CancelSearch => {
@@ -931,7 +974,10 @@ impl App {
                     position,
                     history,
                 } => {
+                    // The tutor's analysis on the opponent is its thinking on the player's time.
+                    let tutor = self.ui.tutor_hears_opponent(&self.session);
                     if self.kind.0 == Opponent::Strong
+                        && !tutor
                         && let Some(engine) = self.engine.as_mut()
                     {
                         let limits = Limits {
@@ -1012,14 +1058,12 @@ impl App {
         if self.scripted || !self.card {
             return;
         }
-        // The local date and time in the player's zone, and UTC's, when the clock knows them.
-        let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
-        let zone = zones::named(&self.ui.preferences().time_zone);
-        let date = utc.map(|s| zone.local(s));
-        let utc = utc.map(DateTime::from_unix);
         let path = match self.saved.get(&finished.id) {
             Some(path) => path.clone(),
             None => {
+                let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
+                let zone = zones::named(&self.ui.preferences().time_zone);
+                let date = utc.map(|s| zone.local(s));
                 let root = self.files.root().to_path_buf();
                 let path = games::new_path(date.as_ref(), self.store.as_mut(), |p| {
                     root.join(p).exists()
@@ -1028,6 +1072,41 @@ impl App {
                 path
             }
         };
+        // The tutor's verdict on the game's last move too (a move that ends the game is saved at
+        // once), and its waiting ones given.
+        let now = self.now();
+        self.ui.tutor_follow(&self.session, now);
+        let text = self.pgn(finished);
+        match self.files.write(&path, text.as_bytes()) {
+            Ok(()) => info!("saved {path}"),
+            Err(e) => warn!("could not save {path}: {e}"),
+        }
+    }
+
+    /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
+    /// saved now (for the scripted runs, which save nothing on the card).
+    pub fn game_pgn(&self) -> String {
+        let end = match self.session.phase() {
+            Phase::Over(end) => Some(end),
+            _ => None,
+        };
+        self.pgn(&FinishedGame {
+            id: self.session.game_id(),
+            game: self.session.game().clone(),
+            human: self.session.human(),
+            end,
+            online: self.session.remote(),
+        })
+    }
+
+    /// A game as PGN text: its tags (the players, their ratings, the dates, the clock, the
+    /// opening), its moves with the tutor's annotations.
+    fn pgn(&self, finished: &FinishedGame) -> String {
+        // The local date and time in the player's zone, and UTC's, when the clock knows them.
+        let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
+        let zone = zones::named(&self.ui.preferences().time_zone);
+        let date = utc.map(|s| zone.local(s));
+        let utc = utc.map(DateTime::from_unix);
         // The player's rating when it is known.
         let rating = self.ui.player_rating();
         let you = (
@@ -1070,11 +1149,8 @@ impl App {
             tags.black_elo = online.black_elo;
             tags.time_control = Some(online.time_control);
         }
-        let text = pgn::write(&finished.game, &tags, finished.end);
-        match self.files.write(&path, text.as_bytes()) {
-            Ok(()) => info!("saved {path}"),
-            Err(e) => warn!("could not save {path}: {e}"),
-        }
+        let annotations = self.ui.tutor_annotations(finished);
+        pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
     }
 
     /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
@@ -1163,6 +1239,9 @@ impl App {
             });
             if let Some(analyst) = self.analyst.take() {
                 analyst.close();
+            }
+            if let Some(judge) = self.judge.take() {
+                judge.close();
             }
         }
         let wanted = (
@@ -1311,10 +1390,21 @@ impl App {
             }
         }
         while let Ok(info) = self.infos.try_recv() {
-            self.ui.on_analysis(&self.session, info.id, info.analysis);
+            // The tutor's (an opponent's search it hears too), or the session's analysis.
+            if let Some(info) = self.tutor_info(info) {
+                self.ui.on_analysis(&self.session, info.id, info.analysis);
+            }
+        }
+        while let Ok(policy) = self.policies.try_recv() {
+            self.tutor_policy(policy);
         }
         while let Ok(reply) = self.replies.try_recv() {
             let now = self.now();
+            // The tutor's own searches answer nobody.
+            if self.tutor.owns(reply.id) {
+                self.tutor_searched(reply.id);
+                continue;
+            }
             // A hint, not a move of the game.
             if reply.id != 0 && reply.id == self.session.hint_id() {
                 if let Some(result) = reply.result {
@@ -1351,6 +1441,7 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        self.tutor_tick();
         self.ui.rest(&self.session, self.now());
         self.light_board();
     }

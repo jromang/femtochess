@@ -128,6 +128,10 @@ pub struct Capabilities {
     pub microphone: bool,
     /// Memory available to the engines, in bytes.
     pub engine_memory: usize,
+    /// Maia and Gaia fit in the engines' memory together: the tutor judges a game against Maia
+    /// with Gaia, and shows the players' share from Maia in a game against Gaia (#90). Not on
+    /// the CoreP4X while Maia's weights are in f32 (20.8 MiB, and Gaia's 10).
+    pub maia_and_gaia: bool,
     pub cores: u8,
     /// Of the parts the board lacks, those it has the hardware for but which did not start (a
     /// driver's set-up failed, a module did not answer): the screens then say that it failed,
@@ -589,6 +593,7 @@ mod tests {
             audio_out: true,
             microphone: true,
             engine_memory: 0,
+            maia_and_gaia: false,
             cores: 1,
             failed: vec![Part::Wifi],
         };

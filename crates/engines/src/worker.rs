@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use shakmaty::Chess;
+use shakmaty::{Chess, Move};
 
 use crate::{Analysis, Engine, Limits, SearchResult, StopFlag};
 
@@ -20,16 +20,31 @@ pub struct Reply {
 /// An analysis's news.
 #[derive(Clone, Debug)]
 pub struct Info {
-    /// The id given to [`EngineWorker::analyze`].
+    /// The id given to [`EngineWorker::analyze`] (or [`EngineWorker::search_reporting`]).
     pub id: u64,
     pub analysis: Analysis,
 }
 
+/// A human-like engine's policy ([`Engine::policy`]): the moves players play, with their
+/// probabilities.
+#[derive(Clone, Debug)]
+pub struct Policy {
+    /// The id given to [`EngineWorker::policy`].
+    pub id: u64,
+    /// `None` from an engine without a policy.
+    pub moves: Option<Vec<(Move, f32)>>,
+}
+
 enum Request {
-    Search(Box<Search>),
+    /// A search, telling what it sees to the sender if there is one.
+    Search(Box<Search>, Option<Sender<Info>>),
     Analyze(Box<Search>, usize, Sender<Info>),
+    Policy(Box<Search>, (u32, u32), Sender<Policy>),
     NewGame,
-    SetOption { name: String, value: String },
+    SetOption {
+        name: String,
+        value: String,
+    },
 }
 
 /// Why an engine to be built on its thread never was: the thread ended first.
@@ -52,7 +67,8 @@ pub type Make = Box<dyn FnOnce(&StopFlag) -> Result<Box<dyn Engine>, String> + S
 #[derive(Debug)]
 pub struct EngineWorker {
     requests: Sender<Request>,
-    current: Option<StopFlag>,
+    /// The request in progress or waiting: its id and its stop flag, until it is cancelled.
+    current: Option<(u64, StopFlag)>,
     name: String,
     /// The engine's name and the time it took once built on the thread, or why it was not:
     /// until it is read.
@@ -183,26 +199,75 @@ impl EngineWorker {
     /// Starts a search within `limits` (their stop flag is the worker's own), cancelling the
     /// previous one.
     pub fn search(&mut self, id: u64, position: Chess, history: Vec<Chess>, limits: Limits) {
+        let search = self.start(id, position, history, limits);
+        // A send error means the thread is gone; there is nobody left to reply.
+        let _ = self.requests.send(Request::Search(search, None));
+    }
+
+    /// As [`EngineWorker::search`], the engine telling what it sees as it goes deeper to `infos`
+    /// ([`Engine::go_reporting`]), with the same id: the search is the same, its reply too.
+    pub fn search_reporting(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: Limits,
+        infos: Sender<Info>,
+    ) {
+        let search = self.start(id, position, history, limits);
+        let _ = self.requests.send(Request::Search(search, Some(infos)));
+    }
+
+    /// The moves players rated `rating` play in `position` against `opponent`'s rating, with
+    /// their probabilities ([`Engine::policy`]): the reply goes to `replies`, with `id`, unless
+    /// the request is cancelled first. Cancels the previous search or analysis.
+    pub fn policy(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        ratings: (u32, u32),
+        replies: Sender<Policy>,
+    ) {
+        let search = self.start(id, position, history, Limits::default());
+        let _ = self
+            .requests
+            .send(Request::Policy(search, ratings, replies));
+    }
+
+    /// The previous request cancelled, the next one's, with a stop flag of its own.
+    fn start(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: Limits,
+    ) -> Box<Search> {
         self.cancel();
         let limits = Limits {
             stop: StopFlag::default(),
             ..limits
         };
-        self.current = Some(limits.stop.clone());
-        // A send error means the thread is gone; there is nobody left to reply.
-        let _ = self.requests.send(Request::Search(Box::new(Search {
+        self.current = Some((id, limits.stop.clone()));
+        Box::new(Search {
             id,
             position,
             history,
             limits,
-        })));
+        })
     }
 
     /// Cancels the current search.
     pub fn cancel(&mut self) {
-        if let Some(stop) = self.current.take() {
+        if let Some((_, stop)) = self.current.take() {
             stop.stop();
         }
+    }
+
+    /// The id of the last search, analysis or policy asked for, until it is cancelled (it may be
+    /// over): another request in its place, or a cancel, and it is no longer the worker's.
+    pub fn current_id(&self) -> Option<u64> {
+        self.current.as_ref().map(|(id, _)| *id)
     }
 
     /// Sets an engine option (applied between searches).
@@ -224,21 +289,10 @@ impl EngineWorker {
         lines: usize,
         infos: Sender<Info>,
     ) {
-        self.cancel();
-        let limits = Limits {
-            stop: StopFlag::default(),
-            ..limits
-        };
-        self.current = Some(limits.stop.clone());
-        let search = Search {
-            id,
-            position,
-            history,
-            limits,
-        };
+        let search = self.start(id, position, history, limits);
         let _ = self
             .requests
-            .send(Request::Analyze(Box::new(search), lines.max(1), infos));
+            .send(Request::Analyze(search, lines.max(1), infos));
     }
 
     /// Tells the engine a new game starts.
@@ -295,7 +349,20 @@ fn serve(
                 engine.analyze(&position, &history, &limits, lines, &mut report);
             }
             Request::SetOption { name, value } => engine.set_option(&name, &value),
-            Request::Search(search) => {
+            Request::Policy(search, (rating, opponent), replies) => {
+                let Search {
+                    id,
+                    position,
+                    history,
+                    limits,
+                } = *search;
+                let moves = engine.policy(&position, &history, rating, opponent, &limits.stop);
+                // Nobody reading the policies any more is no reason to stop the searches.
+                if !limits.stop.is_stopped() {
+                    let _ = replies.send(Policy { id, moves });
+                }
+            }
+            Request::Search(search, infos) => {
                 let Search {
                     id,
                     position,
@@ -303,7 +370,17 @@ fn serve(
                     limits,
                 } = *search;
                 let started = Instant::now();
-                let result = engine.go(&position, &history, &limits);
+                let result = match infos {
+                    Some(infos) => {
+                        let mut report = |analysis: Analysis| {
+                            if !limits.stop.is_stopped() {
+                                let _ = infos.send(Info { id, analysis });
+                            }
+                        };
+                        engine.go_reporting(&position, &history, &limits, &mut report)
+                    }
+                    None => engine.go(&position, &history, &limits),
+                };
                 while started.elapsed() < min_time && !limits.stop.is_stopped() {
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -506,6 +583,112 @@ mod tests {
         assert_eq!(name.as_deref(), Some("big engine"));
         worker.close();
         assert!(dropped.load(Ordering::Relaxed), "gone before close returns");
+    }
+
+    /// A human-like stand-in: its policy, the legal moves in turn, the first twice as likely; its
+    /// searches tell their one line.
+    struct Human(Provisional);
+
+    impl Engine for Human {
+        fn name(&self) -> &str {
+            "human"
+        }
+
+        fn go(
+            &mut self,
+            position: &Chess,
+            history: &[Chess],
+            limits: &Limits,
+        ) -> Option<SearchResult> {
+            self.0.go(position, history, limits)
+        }
+
+        fn go_reporting(
+            &mut self,
+            position: &Chess,
+            history: &[Chess],
+            limits: &Limits,
+            report: &mut (dyn FnMut(Analysis) + Send),
+        ) -> Option<SearchResult> {
+            let result = self.go(position, history, limits)?;
+            report(Analysis {
+                depth: 7,
+                lines: vec![crate::Line {
+                    score: Some(crate::Score::Centipawns(12)),
+                    moves: vec![result.best],
+                }],
+            });
+            Some(result)
+        }
+
+        fn policy(
+            &mut self,
+            position: &Chess,
+            _history: &[Chess],
+            rating: u32,
+            opponent: u32,
+            stop: &StopFlag,
+        ) -> Option<Vec<(Move, f32)>> {
+            if stop.is_stopped() || (rating, opponent) != (1500, 1800) {
+                return None;
+            }
+            use shakmaty::Position;
+            let moves = position.legal_moves();
+            let total = moves.len() as f32 + 1.0;
+            Some(
+                moves
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &m)| (m, if i == 0 { 2.0 } else { 1.0 } / total))
+                    .collect(),
+            )
+        }
+    }
+
+    /// A policy asked for comes back with its id; a search can tell what it sees, and replies
+    /// as usual; the worker knows its request until it is replaced or cancelled.
+    #[test]
+    fn a_policy_and_a_search_that_reports() {
+        let (tx, rx) = mpsc::channel();
+        let mut worker =
+            EngineWorker::spawn(Box::new(Human(Provisional::new(3))), tx, Duration::ZERO)
+                .expect("thread");
+        let (policies, policy_rx) = mpsc::channel();
+        worker.policy(
+            5,
+            Chess::default(),
+            vec![Chess::default()],
+            (1500, 1800),
+            policies,
+        );
+        assert_eq!(worker.current_id(), Some(5));
+        let policy = policy_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a policy");
+        assert_eq!(policy.id, 5);
+        let moves = policy.moves.expect("its moves");
+        assert_eq!(moves.len(), 20);
+        assert!((moves.iter().map(|m| m.1).sum::<f32>() - 1.0).abs() < 1e-5);
+        let (infos, info_rx) = mpsc::channel();
+        worker.search_reporting(
+            6,
+            Chess::default(),
+            vec![Chess::default()],
+            Limits::default(),
+            infos,
+        );
+        assert_eq!(worker.current_id(), Some(6), "the policy's place taken");
+        let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
+        let info = info_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("its line");
+        assert_eq!((reply.id, info.id, info.analysis.depth), (6, 6, 7));
+        assert_eq!(
+            info.analysis.lines[0].moves,
+            vec![reply.result.expect("a move").best]
+        );
+        worker.cancel();
+        assert_eq!(worker.current_id(), None);
     }
 
     /// An engine that cannot be built says why, waited for or not; one whose construction can be

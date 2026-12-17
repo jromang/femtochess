@@ -39,7 +39,7 @@ const SOUND_ROW: i32 = 2;
 const BOOKS_ROW: i32 = 4;
 const WIFI_ROW: i32 = 5;
 const MODE_ROW: i32 = 8;
-const COMPUTER_ROW: i32 = 10;
+const COMPUTER_ROW: i32 = 11;
 
 /// What the board's commands show, which a device without an e-board skips.
 const NO_BOARD_COMMANDS: &str = "no e-board: no 15-book-from-the-board, 15-level-from-the-board, \

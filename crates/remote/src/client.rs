@@ -345,6 +345,16 @@ impl Engine for RemoteEngine {
         self.search(position, history, limits, 1, &mut |_| {})
     }
 
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        self.search(position, history, limits, 1, report)
+    }
+
     fn analyze(
         &mut self,
         position: &Chess,
@@ -490,6 +500,16 @@ impl Engine for RemoteOrLocal {
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         self.run(position, history, limits, 1, &mut |_| {})
+    }
+
+    fn go_reporting(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        limits: &Limits,
+        report: &mut (dyn FnMut(Analysis) + Send),
+    ) -> Option<SearchResult> {
+        self.run(position, history, limits, 1, report)
     }
 
     fn analyze(

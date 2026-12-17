@@ -131,6 +131,10 @@ fn capabilities(
         // The ES7210 and the microphones: #104.
         microphone: false,
         engine_memory: tasks::free_psram(),
+        // Maia's weights in f32 (20.8 MiB) and Gaia (some 10 MiB with its table) do not fit in
+        // the PSRAM together (one big engine at a time): the tutor uses the one in memory, or a
+        // computer of the network (#90). Maia in fp16 (about 10 MiB) will make them fit.
+        maia_and_gaia: false,
         cores: 2,
         failed: [
             (Part::Eboard, eboard),

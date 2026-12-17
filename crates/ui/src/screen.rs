@@ -205,6 +205,10 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         View::Analysis(a) => a.actions.get(i).map(|a| a.command),
         _ => None,
     }));
+    d.on_tutor_action(from_view(|view, i| match view {
+        View::Tutor(v) => v.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
     d.on_interrupted_action(from_view(|view, i| match view {
         View::Interrupted(v) => v.actions.get(i).map(|a| a.command),
         _ => None,

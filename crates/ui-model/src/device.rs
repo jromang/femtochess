@@ -16,6 +16,7 @@ pub(crate) fn everything() -> Capabilities {
         audio_out: true,
         microphone: true,
         engine_memory: usize::MAX,
+        maia_and_gaia: true,
         cores: 1,
         failed: Vec::new(),
     }

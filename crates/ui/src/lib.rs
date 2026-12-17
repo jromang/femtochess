@@ -61,7 +61,7 @@ mod tests {
     use super::CHARACTERS;
     use femtochess_core::preferences::VINTAGE;
     use femtochess_core::vintage::PROGRAMS;
-    use femtochess_ui_model::text;
+    use femtochess_ui_model::{Language, text};
 
     fn missing(text: &str) -> String {
         text.chars()
@@ -72,9 +72,8 @@ mod tests {
     #[test]
     fn the_vintage_machines_names_are_drawn() {
         for set in VINTAGE {
-            let (name, about) = text::vintage(set);
+            let name = text::vintage_name(set);
             assert_eq!(missing(name), "", "{set}: {name}");
-            assert_eq!(missing(about), "", "{set}: {about}");
         }
         for program in &PROGRAMS {
             assert_eq!(missing(program.maker), "", "{}", program.set);
@@ -90,6 +89,28 @@ mod tests {
         let openings = "üéäóöáøćč";
         for text in [french, german, openings] {
             assert_eq!(missing(text), "");
+        }
+    }
+
+    /// The other languages of PicoChess, for the translations to come: Dutch, Spanish, Italian.
+    #[test]
+    fn dutch_spanish_and_italian_are_drawn() {
+        let dutch = "éëïóöü ÉËÏÓÖÜ ĳ Ĳ ‘ ’ “ ” „";
+        let spanish = "áéíóúüñ ÁÉÍÓÚÜÑ ¿ ¡ « » ª º";
+        let italian = "àèéìíîòóùú ÀÈÉÌÍÎÒÓÙÚ « »";
+        for text in [dutch, spanish, italian] {
+            assert_eq!(missing(text), "");
+        }
+    }
+
+    /// Every message of every language, in all its variants (the variables, names and numbers,
+    /// are checked where they come from).
+    #[test]
+    fn every_message_is_drawn() {
+        for language in Language::ALL {
+            for literal in language.literals() {
+                assert_eq!(missing(literal), "", "{}: {literal}", language.code());
+            }
         }
     }
 

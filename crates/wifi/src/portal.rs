@@ -8,6 +8,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+use femtochess_i18n::Language;
 use femtochess_platform::{WifiFailure, WifiNetwork};
 
 /// Where the board stands, for the page.
@@ -53,12 +54,14 @@ pub struct Portal {
     listener: TcpListener,
     /// How the page's address names the board: `192.168.4.1`, or with a port.
     host: String,
+    /// The page's language: the device's.
+    language: Language,
 }
 
 impl Portal {
     /// Listens on `port` of every interface (80 on the board; 0: any free port); phones reach
-    /// the board at `ip`.
-    pub fn start(ip: IpAddr, port: u16) -> io::Result<Portal> {
+    /// the board at `ip`, and read its page in `language`.
+    pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<Portal> {
         let any = match ip {
             IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
@@ -75,7 +78,11 @@ impl Portal {
         } else {
             format!("{name}:{port}")
         };
-        Ok(Portal { listener, host })
+        Ok(Portal {
+            listener,
+            host,
+            language,
+        })
     }
 
     /// The page's address: `http://192.168.4.1/`.
@@ -114,7 +121,7 @@ impl Portal {
         }
         match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/") => {
-                let _ = respond(&mut stream, &page(progress, None));
+                let _ = respond(&mut stream, &page(self.language, progress, None));
                 Some(Visit::Seen)
             }
             ("POST", "/join") => {
@@ -125,13 +132,14 @@ impl Portal {
                     other => other,
                 };
                 if ssid.is_empty() {
-                    let _ = respond(&mut stream, &page(progress, Some(CHOOSE_ONE)));
+                    let problem = self.language.text("wifi-page-choose-one");
+                    let _ = respond(&mut stream, &page(self.language, progress, Some(&problem)));
                     return Some(Visit::Seen);
                 }
                 let joining = Progress::Joining {
                     ssid: ssid.to_string(),
                 };
-                let _ = respond(&mut stream, &page(&joining, None));
+                let _ = respond(&mut stream, &page(self.language, &joining, None));
                 Some(Visit::Join {
                     ssid: ssid.to_string(),
                     // A password's spaces are its own: not trimmed.
@@ -146,34 +154,24 @@ impl Portal {
     }
 }
 
-// The page's texts, in one place until the translation files exist.
-const TITLE: &str = "FemtoChess Wi-Fi";
-const CHOOSE: &str = "Choose the network your board should use, then type its password.";
-const CHOOSE_ONE: &str = "Choose a network, or type its name.";
-const NONE_SEEN: &str = "The board sees no network: type its name below.";
-const OTHER: &str = "Another network";
-const PASSWORD: &str = "Password";
-const SHOW: &str = "Show the password";
-const JOIN: &str = "Join";
-const KEEP_OPEN: &str = "Keep this page open.";
-const DONE: &str = "You can close this page: your phone goes back to its own network.";
-
-fn joining(ssid: &str) -> String {
-    format!("Joining “{}”…", escape(ssid))
+/// A text of the page, its variables (names of networks…) and its words escaped for HTML.
+fn text(lang: Language, id: &str, args: &[(&str, femtochess_i18n::Arg<'_>)]) -> String {
+    escape(&lang.format(id, args))
 }
 
-fn joined(ssid: &str) -> String {
-    format!("Your board is on “{}”.", escape(ssid))
-}
-
-fn failed(ssid: &str, failure: &WifiFailure) -> String {
+/// Why a network could not be joined.
+fn failed(lang: Language, ssid: &str, failure: &WifiFailure) -> String {
     let why = match failure {
-        WifiFailure::WrongPassword => "wrong password".to_string(),
-        WifiFailure::NotFound => "the board does not see it".to_string(),
-        WifiFailure::NoAddress => "it gave the board no address".to_string(),
-        WifiFailure::Other(why) => escape(why),
+        WifiFailure::WrongPassword => lang.text("wifi-page-wrong-password"),
+        WifiFailure::NotFound => lang.text("wifi-page-not-found"),
+        WifiFailure::NoAddress => lang.text("wifi-page-no-address"),
+        WifiFailure::Other(why) => why.clone(),
     };
-    format!("Could not join “{}”: {why}.", escape(ssid))
+    text(
+        lang,
+        "wifi-page-failed",
+        &[("ssid", ssid.into()), ("why", why.as_str().into())],
+    )
 }
 
 /// A network's signal, as bars out of four.
@@ -186,8 +184,9 @@ fn bars(signal: u8) -> &'static str {
     }
 }
 
-/// The page for where the board stands; `problem`: what was wrong with the form.
-pub fn page(progress: &Progress, problem: Option<&str>) -> String {
+/// The page for where the board stands, in `lang`; `problem`: what was wrong with the form.
+pub fn page(lang: Language, progress: &Progress, problem: Option<&str>) -> String {
+    let words = |id: &str| text(lang, id, &[]);
     let (refresh, body) = match progress {
         Progress::Choosing {
             networks,
@@ -195,40 +194,52 @@ pub fn page(progress: &Progress, problem: Option<&str>) -> String {
         } => {
             let mut body = String::new();
             let note = match (problem, last) {
-                (Some(problem), _) => format!(r#"<p class="problem">{problem}</p>"#),
+                (Some(problem), _) => format!(r#"<p class="problem">{}</p>"#, escape(problem)),
                 (None, Some((ssid, failure))) => {
-                    format!(r#"<p class="problem">{}</p>"#, failed(ssid, failure))
+                    format!(r#"<p class="problem">{}</p>"#, failed(lang, ssid, failure))
                 }
-                (None, None) => format!("<p>{CHOOSE}</p>"),
+                (None, None) => format!("<p>{}</p>", words("wifi-page-choose")),
             };
             body.push_str(&note);
             body.push_str(r#"<form method="post" action="/join">"#);
             if networks.is_empty() {
-                body.push_str(&format!("<p>{NONE_SEEN}</p>"));
+                body.push_str(&format!("<p>{}</p>", words("wifi-page-none-seen")));
             }
             let chosen = last.as_ref().map(|(ssid, _)| ssid.as_str());
             for (i, network) in networks.iter().enumerate() {
                 let checked = chosen.map_or(i == 0, |c| c == network.ssid);
                 body.push_str(&format!(
-                    r#"<label class="network"><input type="radio" name="ssid" value="{name}"{checked}><span>{name}</span><span class="bars" aria-label="signal {signal} %">{bars}</span></label>"#,
+                    r#"<label class="network"><input type="radio" name="ssid" value="{name}"{checked}><span>{name}</span><span class="bars" aria-label="{signal}">{bars}</span></label>"#,
                     name = escape(&network.ssid),
                     checked = if checked { " checked" } else { "" },
-                    signal = network.signal,
+                    signal = text(lang, "wifi-page-signal", &[("percent", network.signal.into())]),
                     bars = bars(network.signal),
                 ));
             }
             body.push_str(&format!(
-                r#"<label>{OTHER}<input name="other" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>{PASSWORD}<input id="password" name="password" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label class="show"><input type="checkbox" onclick="document.getElementById('password').type=this.checked?'text':'password'">{SHOW}</label><button>{JOIN}</button></form>"#
+                r#"<label>{other}<input name="other" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>{password}<input id="password" name="password" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label class="show"><input type="checkbox" onclick="document.getElementById('password').type=this.checked?'text':'password'">{show}</label><button>{join}</button></form>"#,
+                other = words("wifi-page-other"),
+                password = words("wifi-page-password"),
+                show = words("wifi-page-show"),
+                join = words("wifi-page-join"),
             ));
             (false, body)
         }
         Progress::Joining { ssid } => (
             true,
-            format!("<p class=\"big\">{}</p><p>{KEEP_OPEN}</p>", joining(ssid)),
+            format!(
+                "<p class=\"big\">{}</p><p>{}</p>",
+                text(lang, "wifi-page-joining", &[("ssid", ssid.into())]),
+                words("wifi-page-keep-open")
+            ),
         ),
         Progress::Joined { ssid } => (
             false,
-            format!("<p class=\"big\">{}</p><p>{DONE}</p>", joined(ssid)),
+            format!(
+                "<p class=\"big\">{}</p><p>{}</p>",
+                text(lang, "wifi-page-joined", &[("ssid", ssid.into())]),
+                words("wifi-page-done")
+            ),
         ),
     };
     let refresh = if refresh {
@@ -237,7 +248,9 @@ pub fn page(progress: &Progress, problem: Option<&str>) -> String {
         ""
     };
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{refresh}<title>{TITLE}</title><style>{STYLE}</style></head><body><main><h1>{LOGO}FemtoChess</h1>{body}</main></body></html>"#
+        r#"<!doctype html><html lang="{code}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{refresh}<title>{title}</title><style>{STYLE}</style></head><body><main><h1>{LOGO}FemtoChess</h1>{body}</main></body></html>"#,
+        code = lang.code(),
+        title = words("wifi-page-title"),
     )
 }
 
@@ -397,7 +410,8 @@ mod tests {
 
     #[test]
     fn sends_other_hosts_to_the_page_and_takes_the_form() {
-        let mut portal = Portal::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0).expect("listening");
+        let mut portal =
+            Portal::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, Language::En).expect("listening");
         let host = portal.host.clone();
 
         // Android checking for the Internet.
@@ -457,12 +471,13 @@ mod tests {
                 body.len()
             ),
         );
-        assert!(response.contains(CHOOSE_ONE));
+        assert!(response.contains("Choose a network, or type its name."));
     }
 
     #[test]
     fn pages_say_what_happened() {
         let failed_page = page(
+            Language::En,
             &Progress::Choosing {
                 networks: networks(),
                 failed: Some(("Home".into(), WifiFailure::WrongPassword)),
@@ -471,6 +486,7 @@ mod tests {
         );
         assert!(failed_page.contains("Could not join “Home”: wrong password."));
         let joined_page = page(
+            Language::En,
             &Progress::Joined {
                 ssid: "Home".into(),
             },

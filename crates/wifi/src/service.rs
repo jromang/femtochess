@@ -6,6 +6,7 @@ use std::net::IpAddr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
+use femtochess_i18n::Language;
 use femtochess_platform::{Secrets, Wifi, WifiFailure, WifiNetwork};
 
 use crate::dns::Dns;
@@ -41,8 +42,8 @@ const TIMING: Timing = Timing {
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Open the board's own network for a phone.
-    Setup,
+    /// Open the board's own network for a phone, its page in the device's language.
+    Setup(Language),
     /// Close it.
     Cancel,
     /// Forget a network, and leave it.
@@ -173,7 +174,7 @@ impl Worker {
         let mut tried = Instant::now();
         loop {
             match self.input.recv_timeout(self.timing.check) {
-                Ok(Request::Setup) => self.setup(),
+                Ok(Request::Setup(language)) => self.setup(language),
                 Ok(Request::Cancel) => {}
                 Ok(Request::Forget(ssid)) => self.forget(&ssid),
                 Ok(Request::Join { ssid, password }) => self.join(&ssid, &password),
@@ -300,7 +301,7 @@ impl Worker {
 
     /// The board's own network, until a network is joined from the phone, the screen cancels
     /// or time runs out.
-    fn setup(&mut self) {
+    fn setup(&mut self, language: Language) {
         let mut id = [0u8; 4];
         if let Err(e) = crate::random(&mut id) {
             eprintln!("wifi: no randomness: {e}");
@@ -317,7 +318,7 @@ impl Worker {
                 return;
             }
         };
-        let mut portal = match Portal::start(ip, self.port) {
+        let mut portal = match Portal::start(ip, self.port, language) {
             Ok(portal) => portal,
             Err(e) => {
                 eprintln!("wifi: no page: {e}");
@@ -356,7 +357,7 @@ impl Worker {
                 Ok(Request::Scan) => {
                     let _ = self.scanned.send(networks.clone());
                 }
-                Ok(Request::Setup | Request::Join { .. }) | Err(TryRecvError::Empty) => {}
+                Ok(Request::Setup(_) | Request::Join { .. }) | Err(TryRecvError::Empty) => {}
             }
             if let Some(dns) = &dns {
                 dns.serve();
@@ -569,7 +570,7 @@ mod tests {
             0,
         );
         assert_eq!(next(&service), State::NotSetUp);
-        service.send(Request::Setup);
+        service.send(Request::Setup(Language::En));
         let State::SettingUp(setup) = next(&service) else {
             panic!("setting up")
         };

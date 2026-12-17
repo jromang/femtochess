@@ -9,7 +9,7 @@ use femtochess_engines::{Analysis, Line, Score};
 use femtochess_lichess::analysis::{Ask, CloudEval, Explorer, Help, TablebaseAnswer, rating_group};
 use femtochess_otree::{Header as TreeHeader, Results as TreeResults, TreeMove};
 
-use crate::{Action, figurine, text};
+use crate::{Action, Language, figurine, text};
 
 /// The analysis screen (mockup "Analysis").
 #[derive(Clone, Debug, PartialEq)]
@@ -112,7 +112,12 @@ pub fn tablebase_analysis(position: &Chess, answer: &TablebaseAnswer) -> Option<
 }
 
 /// The section of Lichess's players: the moves played most, with their share.
-fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<LichessSection> {
+fn players_section(
+    lang: Language,
+    position: &Chess,
+    explorer: &Explorer,
+    elo: u32,
+) -> Option<LichessSection> {
     let games = explorer.games();
     if games == 0 || explorer.moves.is_empty() {
         return None;
@@ -120,12 +125,7 @@ fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<Li
     let (low, high) = rating_group(elo);
     let band = band_text(low, high);
     Some(LichessSection {
-        title: format!(
-            "{} {band} · {} {}",
-            text::LICHESS,
-            thousands(games),
-            text::GAMES
-        ),
+        title: format!("{} {band} · {}", text::LICHESS, text::games(lang, games)),
         rows: explorer
             .moves
             .iter()
@@ -134,7 +134,7 @@ fn players_section(position: &Chess, explorer: &Explorer, elo: u32) -> Option<Li
                 let share = m.games() as f32 / games as f32;
                 LichessRow {
                     label: figurine(&m.san, position.turn()),
-                    text: format!("{:.0}%", share * 100.0),
+                    text: text::percent(lang, share * 100.0),
                     share: Some(share),
                 }
             })
@@ -156,6 +156,7 @@ const BAND_GAMES: u64 = 20;
 /// The section of the card's opening tree: the moves players of the player's rating band
 /// played most here, and how often; all players' when that band played here too rarely.
 pub(crate) fn tree_section(
+    lang: Language,
     position: &Chess,
     moves: &[TreeMove],
     header: &TreeHeader,
@@ -181,14 +182,14 @@ pub(crate) fn tree_section(
         let (low, high) = header.band_range(band);
         format!(
             "{} {}",
-            text::PLAYERS,
+            text::players(lang),
             band_text(u32::from(low), high.map(u32::from))
         )
     } else {
-        text::PLAYERS.to_string()
+        text::players(lang)
     };
     Some(LichessSection {
-        title: format!("{who} · {} {}", thousands(games), text::GAMES),
+        title: format!("{who} · {}", text::games(lang, games)),
         rows: ranked
             .iter()
             .take(2)
@@ -197,7 +198,7 @@ pub(crate) fn tree_section(
                 let san = SanPlus::from_move(position.clone(), m.mv).to_string();
                 LichessRow {
                     label: figurine(&san, position.turn()),
-                    text: format!("{:.0}%", share * 100.0),
+                    text: text::percent(lang, share * 100.0),
                     share: Some(share),
                 }
             })
@@ -206,7 +207,7 @@ pub(crate) fn tree_section(
 }
 
 /// The section of Lichess's cloud evaluation: its best line.
-fn cloud_section(position: &Chess, cloud: &CloudEval) -> Option<LichessSection> {
+fn cloud_section(lang: Language, position: &Chess, cloud: &CloudEval) -> Option<LichessSection> {
     let best = cloud.pvs.first()?;
     let score = match (best.cp, best.mate) {
         (_, Some(mate)) => Score::Mate(mate),
@@ -216,10 +217,9 @@ fn cloud_section(position: &Chess, cloud: &CloudEval) -> Option<LichessSection> 
     let moves = uci_moves(position, best.moves.split_whitespace());
     Some(LichessSection {
         title: format!(
-            "{} · {} {}",
-            text::LICHESS_CLOUD,
-            text::DEPTH_LOWER,
-            cloud.depth
+            "{} · {}",
+            text::lichess_cloud(lang),
+            text::depth_value(lang, cloud.depth)
         ),
         rows: vec![LichessRow {
             label: eval_text(Some(score), position.turn()),
@@ -230,25 +230,20 @@ fn cloud_section(position: &Chess, cloud: &CloudEval) -> Option<LichessSection> 
 }
 
 /// Lichess's section: its players first, else its cloud.
-pub(crate) fn lichess_section(position: &Chess, help: &Help, elo: u32) -> Option<LichessSection> {
+pub(crate) fn lichess_section(
+    lang: Language,
+    position: &Chess,
+    help: &Help,
+    elo: u32,
+) -> Option<LichessSection> {
     help.explorer
         .as_ref()
-        .and_then(|e| players_section(position, e, elo))
-        .or_else(|| help.cloud.as_ref().and_then(|c| cloud_section(position, c)))
-}
-
-/// "12 345", the groups split by a no-break space: the screens' fonts have no narrower one (the
-/// narrow no-break space, U+202F, is not in them).
-fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('\u{a0}');
-        }
-        out.push(c);
-    }
-    out
+        .and_then(|e| players_section(lang, position, e, elo))
+        .or_else(|| {
+            help.cloud
+                .as_ref()
+                .and_then(|c| cloud_section(lang, position, c))
+        })
 }
 
 /// One line: its evaluation and its moves.
@@ -323,14 +318,14 @@ pub fn line_text(position: &Chess, moves: &[Move], count: usize) -> String {
 }
 
 /// "Gaia · depth 22", or the tables': "Syzygy · DTZ 23".
-pub fn engine_line(analysis: Option<&Analysis>) -> String {
+pub fn engine_line(lang: Language, analysis: Option<&Analysis>) -> String {
     match analysis {
         Some(a) if tablebase(a).is_some() => match tablebase(a).flatten() {
             Some(dtz) => format!("{} · {} {dtz}", text::SYZYGY, text::DTZ),
             None => text::SYZYGY.to_string(),
         },
-        Some(a) if a.depth > 0 => format!("{} · {} {}", text::GAIA.0, text::DEPTH_LOWER, a.depth),
-        _ => format!("{} · {}", text::GAIA.0, text::THINKING_SHORT),
+        Some(a) if a.depth > 0 => format!("{} · {}", text::GAIA, text::depth_value(lang, a.depth)),
+        _ => format!("{} · {}", text::GAIA, text::thinking_short(lang)),
     }
 }
 
@@ -344,7 +339,7 @@ fn tablebase(analysis: &Analysis) -> Option<Option<u32>> {
 
 /// The best move of the analysis, in figurines, and its evaluation with the depth:
 /// ("♗e7", "+0.32 · depth 22").
-pub fn best(position: &Chess, analysis: &Analysis) -> Option<(String, String)> {
+pub fn best(lang: Language, position: &Chess, analysis: &Analysis) -> Option<(String, String)> {
     let line = analysis.lines.first()?;
     let &m = line.moves.first()?;
     if !position.is_legal(m) {
@@ -354,11 +349,11 @@ pub fn best(position: &Chess, analysis: &Analysis) -> Option<(String, String)> {
         &SanPlus::from_move(position.clone(), m).to_string(),
         position.turn(),
     );
-    Some((san, kibitz(position, analysis)))
+    Some((san, kibitz(lang, position, analysis)))
 }
 
 /// The evaluation with the depth: "+0.32 · depth 22"; the tables': "1-0 · DTZ 23".
-pub fn kibitz(position: &Chess, analysis: &Analysis) -> String {
+pub fn kibitz(lang: Language, position: &Chess, analysis: &Analysis) -> String {
     let eval = analysis
         .lines
         .first()
@@ -367,11 +362,12 @@ pub fn kibitz(position: &Chess, analysis: &Analysis) -> String {
     match tablebase(analysis) {
         Some(Some(dtz)) => format!("{eval} · {} {dtz}", text::DTZ),
         Some(None) => format!("{eval} · {}", text::SYZYGY),
-        None => format!("{eval} · {} {}", text::DEPTH_LOWER, analysis.depth),
+        None => format!("{eval} · {}", text::depth_value(lang, analysis.depth)),
     }
 }
 
 pub(crate) fn analysis_view(
+    lang: Language,
     position: &Chess,
     analysis: Option<&Analysis>,
     lichess: Option<LichessSection>,
@@ -383,12 +379,11 @@ pub(crate) fn analysis_view(
             .and_then(|a| a.lines.first())
             .map(|l| eval_text(l.score, turn))
             .unwrap_or_default(),
-        engine: engine_line(analysis),
+        engine: engine_line(lang, analysis),
         to_move: match turn {
-            Color::White => text::WHITE_TO_MOVE,
-            Color::Black => text::BLACK_TO_MOVE,
-        }
-        .to_string(),
+            Color::White => text::white_to_move(lang),
+            Color::Black => text::black_to_move(lang),
+        },
         white_share: analysis
             .and_then(|a| a.lines.first())
             .map_or(0.5, |l| white_share(l.score, turn)),
@@ -458,13 +453,13 @@ mod tests {
                 moves: moves(&pos, &["e5d4"]),
             }],
         };
-        let view = analysis_view(&pos, Some(&analysis), None, Vec::new());
+        let view = analysis_view(Language::En, &pos, Some(&analysis), None, Vec::new());
         assert_eq!(
             (view.eval.as_str(), view.engine.as_str(), view.white_share),
             ("1-0", "Syzygy · DTZ 30", 1.0)
         );
         assert_eq!(view.lines[0].moves, "1…♚d4  DTZ 30");
-        assert_eq!(kibitz(&pos, &analysis), "1-0 · DTZ 30");
+        assert_eq!(kibitz(Language::En, &pos, &analysis), "1-0 · DTZ 30");
         let draw = Some(Score::Tablebase { wdl: 0, dtz: None });
         assert_eq!(eval_text(draw, Color::White), "½-½");
         assert_eq!(white_share(draw, Color::White), 0.5);
@@ -513,10 +508,10 @@ mod tests {
             }],
         };
         assert_eq!(
-            best(&pos, &analysis),
+            best(Language::En, &pos, &analysis),
             Some(("♝e7".to_string(), "+0.32 · depth 22".to_string()))
         );
-        let view = analysis_view(&pos, Some(&analysis), None, Vec::new());
+        let view = analysis_view(Language::En, &pos, Some(&analysis), None, Vec::new());
         assert_eq!(
             (
                 view.eval.as_str(),
@@ -571,7 +566,7 @@ mod tests {
             }),
             tablebase: None,
         };
-        let section = lichess_section(&after_e4, &help, 1500).expect("a section");
+        let section = lichess_section(Language::En, &after_e4, &help, 1500).expect("a section");
         assert_eq!(section.title, "Lichess 1400–1599 · 20 games");
         assert_eq!(
             (
@@ -585,7 +580,8 @@ mod tests {
             explorer: None,
             ..help
         };
-        let section = lichess_section(&after_e4, &cloud_only, 1500).expect("the cloud");
+        let section =
+            lichess_section(Language::En, &after_e4, &cloud_only, 1500).expect("the cloud");
         assert_eq!(section.title, "Lichess cloud · depth 60");
         assert_eq!(
             (
@@ -613,7 +609,7 @@ mod tests {
                 dtz: Some(2)
             })
         );
-        assert_eq!(thousands(1_234_567), "1\u{a0}234\u{a0}567");
+        assert_eq!(Language::En.thousands(1_234_567), "1\u{a0}234\u{a0}567");
     }
 
     mod flows {
@@ -841,7 +837,7 @@ mod tests {
                 panic!("the analysis screen")
             };
             let (moves, header) = ui.current_tree(&s).expect("the tree's moves");
-            let all = tree_section(&start, moves, header, 900).expect("a section");
+            let all = tree_section(Language::En, &start, moves, header, 900).expect("a section");
             assert_eq!(all.title, "Players · 90 games");
             assert_eq!(all.rows[0].label, "c4");
             // Another position: not the tree's news of the first.

@@ -19,7 +19,8 @@
 //! - `esp.vld.128.ip`: loads 16 bytes. The PIE clears the address's low four bits (the CFG
 //!   register's `mis_ld` is 0 at reset): weights and activations are 16-byte aligned ([`Lanes`]).
 //! - `esp.st.qacc.l.l.128.ip`, `.l.h`, `.h.l`, `.h.h`: store lanes 0–3, 4–7, 8–11 and 12–15 as
-//!   little-endian `i32`, in that order 64 bytes: the 16 sums of a row.
+//!   little-endian `i32`, in that order 64 bytes: the 16 sums of a row, 16-byte aligned too
+//!   ([`Sums`]).
 //! - `esp.lp.setup`: zero-overhead loops.
 //!
 //! The PIE's own requantization (`esp.srcmb.s8.qacc`, `esp.srcmb.s8.q.qacc`: an arithmetic right
@@ -45,14 +46,15 @@
 //!   and their order does not matter. [`PackedI8::panel_product`] still saturates as the PIE
 //!   would, step by step, beyond that bound.
 //! - **Dequantization:** `y = (float(sum) · weight_scale) · row_scale + bias`, in that order, in
-//!   `f32` (round to nearest even, no fused multiply-add): on the board, in the Rust code that
-//!   follows the kernel, the same as here.
+//!   `f32` (round to nearest even, no fused multiply-add): on the board, on its FPU, the same as
+//!   here (the products' dequantization in a kernel of its own, the attention's and the policy's
+//!   in this module's Rust).
 //!
-//! # The board's kernel
+//! # The board's kernels
 //!
-//! One call per panel of 16 outputs ([`PackedI8::panel_product`]), for all the rows, so that the
-//! panel (`inputs` × 16 bytes, 4 KB for 256 inputs) stays in the data cache while every row
-//! reads it, and the weights are read from the PSRAM once per pass:
+//! The panel product: one call per panel of 16 outputs ([`PackedI8::panel_product`]), for all
+//! the rows, so that the panel (`inputs` × 16 bytes, 4 KB for 256 inputs) stays in the data cache
+//! while every row reads it, and the weights are read from the PSRAM once per pass:
 //!
 //! ```text
 //! for each row r:
@@ -60,13 +62,28 @@
 //!     for each block b of 16 inputs:
 //!         q_x ← esp.vld.128.ip   x[r][16b .. 16b+16]
 //!         for j in 0..16:        esp.vsmulas.s8.qacc.ld.incp q_w', w, q_w, q_x, j
-//!                                (q_w: the panel's row 16b+j, q_w' loaded with row 16b+j+1)
+//!                                (q_w: the panel's row 16b+j, q_w' loaded with row 16b+j+2)
 //!     esp.st.qacc.{l.l, l.h, h.l, h.h}.128.ip → sums[r][0..16]
 //! ```
 //!
 //! 16 multiply-accumulates per instruction; per row and panel, `inputs` multiply-accumulate
-//! instructions, `inputs` / 16 loads of the row and 5 instructions more (the zeroing, the four
-//! stores). Its output, `rows` × 16 `i32`, must equal [`PackedI8::panel_product`]'s bit for bit.
+//! instructions, `inputs` / 16 loads of the row and some 16 instructions more (the zeroing, the
+//! first loads, the loop, the four stores). Its output, `rows` × 16 `i32`, must equal
+//! [`panel_reference`]'s bit for bit. The board's (`boards/corep4x`,
+//! `components/femtochess_pie/int8_panel.S`) is this, with its hardware loops.
+//!
+//! Around it, on the core's FPU (the PIE has no floating point), a row's quantization
+//! ([`quantize_row_reference`], for [`Activations::quantize`]) and a panel's dequantization
+//! ([`dequantize_reference`], for [`PackedI8::apply`]): the board writes them in assembly too, the
+//! same operations in the same order, a few values at a time.
+//!
+//! A board hands its kernels to this module at start-up ([`install`], a [`Kernels`]); every
+//! product then runs them. Without them, the pure-Rust kernels run ([`Kernels::REFERENCE`]): on
+//! the PC, in the simulator, and on the board until it installs its own. The board's kernels are
+//! reached through this hook only, so that the `unsafe` of their foreign calls stays in the
+//! board's crate.
+
+use std::sync::{PoisonError, RwLock};
 
 /// Values per PIE register: 16 × int8.
 pub const LANES: usize = 16;
@@ -82,6 +99,82 @@ const ROUND: f32 = 12_582_912.0;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C, align(16))]
 pub struct Lanes(pub [i8; LANES]);
+
+/// The 16 sums of a row by a panel (lane `c`: the panel's output `c`), 16-byte aligned: the
+/// 64 bytes the PIE's `esp.st.qacc.*` store.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C, align(16))]
+pub struct Sums(pub [i32; LANES]);
+
+/// A panel product, [`PackedI8::panel_product`]'s contract on its operands: `x` holds
+/// `sums.len()` rows of `panel.len() / 16` [`Lanes`] each, back to back; `panel` the panel's
+/// rows, one [`Lanes`] an input; and `sums[r].0[c]` becomes `Σₖ x[r][k] · panel[k][c]`, the
+/// products added in increasing `k`, each sum saturated to the `i32` range.
+pub type PanelKernel = fn(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]);
+
+/// A row's quantization, [`quantize_row_reference`]'s contract: the values of `x` quantized
+/// with the row's own scale ([`scales`] of their [`absmax`], each value by [`quantize`]) into the
+/// first `x.len()` lanes of `row` (the rest of `row` left as it is); the scale returned.
+pub type QuantizeKernel = fn(x: &[f32], row: &mut [Lanes]) -> f32;
+
+/// A panel's sums dequantized, [`dequantize_reference`]'s contract: for each row `r` of `sums`
+/// and each output `c` of the `scales.len()` (at most 16),
+/// `y[r * stride + c] = dequantize(sums[r].0[c], scales[c], row_scales[r], bias[c])`.
+pub type DequantizeKernel = fn(
+    sums: &[Sums],
+    scales: &[f32],
+    row_scales: &[f32],
+    bias: &[f32],
+    y: &mut [f32],
+    stride: usize,
+);
+
+/// The int8 kernels every product runs: the pure-Rust ones ([`Kernels::REFERENCE`]) unless a
+/// board installed its own ([`install`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Kernels {
+    /// The panel product.
+    pub panel: PanelKernel,
+    /// A row's quantization ([`Activations::quantize`]).
+    pub quantize: QuantizeKernel,
+    /// A panel's dequantization ([`PackedI8::apply`]).
+    pub dequantize: DequantizeKernel,
+}
+
+impl Kernels {
+    /// The pure-Rust kernels: the reference of the board's, and the PC's.
+    pub const REFERENCE: Kernels = Kernels {
+        panel: panel_reference,
+        quantize: quantize_row_reference,
+        dequantize: dequantize_reference,
+    };
+}
+
+/// The kernels a board installed, if any.
+static INSTALLED: RwLock<Option<Kernels>> = RwLock::new(None);
+
+/// Installs a board's kernels: every product from then on runs them (`None`: the pure-Rust ones
+/// again). A board does it once at start-up, after checking its kernels against
+/// [`Kernels::REFERENCE`]; the PC never does.
+pub fn install(kernels: Option<Kernels>) {
+    *INSTALLED.write().unwrap_or_else(PoisonError::into_inner) = kernels;
+}
+
+/// The kernels the products run: the board's if it installed some, else the pure-Rust ones.
+pub fn kernels() -> Kernels {
+    INSTALLED
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .unwrap_or(Kernels::REFERENCE)
+}
+
+/// Whether a board's kernels are installed.
+pub fn installed() -> bool {
+    INSTALLED
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some()
+}
 
 /// The scale of values whose largest magnitude is `absmax`, and its inverse: `absmax / 127` and
 /// `127 / absmax`, both 0 when every value is 0 (or too small for an `f32` inverse).
@@ -143,16 +236,10 @@ impl Activations {
     /// `x[r * stride + offset + c]`, each row with its own scale.
     pub fn quantize(&mut self, x: &[f32], rows: usize, cols: usize, stride: usize, offset: usize) {
         self.resize(rows, cols);
+        let kernel = kernels().quantize;
         for r in 0..rows {
             let src = &x[r * stride + offset..][..cols];
-            let (scale, inverse) = scales(absmax(src.iter().copied()));
-            self.scales[r] = scale;
-            let row = &mut self.data[r * self.blocks..][..self.blocks];
-            for (block, values) in row.iter_mut().zip(src.chunks(LANES)) {
-                for (q, &v) in block.0.iter_mut().zip(values) {
-                    *q = quantize(v, inverse);
-                }
-            }
+            self.scales[r] = kernel(src, &mut self.data[r * self.blocks..][..self.blocks]);
         }
     }
 
@@ -191,6 +278,11 @@ impl Activations {
     /// Row `r`, padded to whole [`Lanes`].
     pub fn row(&self, r: usize) -> &[Lanes] {
         &self.data[r * self.blocks..][..self.blocks]
+    }
+
+    /// Every row, back to back, each padded to whole [`Lanes`]: a [`PanelKernel`]'s `x`.
+    pub fn lanes(&self) -> &[Lanes] {
+        &self.data[..self.rows * self.blocks]
     }
 
     /// The scale of row `r`.
@@ -352,68 +444,41 @@ impl PackedI8 {
                 * std::mem::size_of::<f32>()
     }
 
-    /// The kernel: the 16 sums of panel `p` for every row of `x`, `sums[r * 16 + c]` for output
-    /// `16p + c` (0 for the padding's outputs), exactly as the PIE computes them (see the module).
-    pub fn panel_product(&self, x: &Activations, p: usize, sums: &mut [i32]) {
+    /// The kernel: the 16 sums of panel `p` for every row of `x`, `sums[r].0[c]` for output
+    /// `16p + c` (0 for the padding's outputs), exactly as the PIE computes them (see the module):
+    /// the installed kernel's ([`kernels`]).
+    pub fn panel_product(&self, x: &Activations, p: usize, sums: &mut [Sums]) {
+        self.panel_product_with(kernels().panel, x, p, sums);
+    }
+
+    #[inline]
+    fn panel_product_with(
+        &self,
+        kernel: PanelKernel,
+        x: &Activations,
+        p: usize,
+        sums: &mut [Sums],
+    ) {
         debug_assert_eq!(x.cols, self.inputs);
-        let panel = self.panel(p);
-        let sums = &mut sums[..x.rows * LANES];
-        // Below this many inputs, no sum from 0 can reach the saturation: exact sums, in any
-        // order. Beyond, the PIE's step-by-step saturation.
-        if self.padded <= (i32::MAX as usize) / (128 * 128) {
-            // The board's cores keep one row's 16 sums in their registers (as the PIE does); the
-            // PC four rows' (its vector registers are wider than many).
-            #[cfg(target_arch = "riscv32")]
-            for row in 0..x.rows {
-                exact::<1>(x, panel, row, sums);
-            }
-            #[cfg(not(target_arch = "riscv32"))]
-            {
-                let mut row = 0;
-                while row < x.rows {
-                    match x.rows - row {
-                        1 => exact::<1>(x, panel, row, sums),
-                        2 => exact::<2>(x, panel, row, sums),
-                        3 => exact::<3>(x, panel, row, sums),
-                        _ => exact::<4>(x, panel, row, sums),
-                    }
-                    row += 4.min(x.rows - row);
-                }
-            }
-        } else {
-            for (r, out) in sums.as_chunks_mut::<LANES>().0.iter_mut().enumerate() {
-                let mut acc = [0i32; LANES];
-                for (k, w) in panel.iter().enumerate() {
-                    let xv = i32::from(x.row(r)[k / LANES].0[k % LANES]);
-                    for (a, &wv) in acc.iter_mut().zip(&w.0) {
-                        *a = a.saturating_add(xv * i32::from(wv));
-                    }
-                }
-                out.copy_from_slice(&acc);
-            }
-        }
+        kernel(x.lanes(), self.panel(p), &mut sums[..x.rows]);
     }
 
     /// Every sum of the product of `x` by this layer, `each(row, output, sum)`, panel by panel
-    /// (`sums`: scratch of `x.rows() * 16`).
+    /// (`sums`: scratch of `x.rows()` rows).
     #[inline]
     pub fn for_each_sum(
         &self,
         x: &Activations,
-        sums: &mut [i32],
+        sums: &mut [Sums],
         mut each: impl FnMut(usize, usize, i32),
     ) {
+        let kernel = kernels().panel;
         for p in 0..self.panels() {
-            self.panel_product(x, p, sums);
+            self.panel_product_with(kernel, x, p, sums);
             let first = p * LANES;
             let width = LANES.min(self.out - first);
-            for (r, row) in sums[..x.rows * LANES]
-                .as_chunks::<LANES>()
-                .0
-                .iter()
-                .enumerate()
-            {
-                for (c, &s) in row[..width].iter().enumerate() {
+            for (r, row) in sums[..x.rows].iter().enumerate() {
+                for (c, &s) in row.0[..width].iter().enumerate() {
                     each(r, first + c, s);
                 }
             }
@@ -421,21 +486,121 @@ impl PackedI8 {
     }
 
     /// `y = x · wᵀ + b` dequantized, for `y` of `x.rows()` × `out` (`sums`: scratch of
-    /// `x.rows() * 16`).
-    pub fn apply(&self, x: &Activations, y: &mut [f32], sums: &mut [i32]) {
+    /// `x.rows()` rows).
+    pub fn apply(&self, x: &Activations, y: &mut [f32], sums: &mut [Sums]) {
         let out = self.out;
         debug_assert_eq!(y.len(), x.rows * out);
-        let (scales, bias) = (&self.scales, self.bias.as_deref());
-        self.for_each_sum(x, sums, |r, o, s| {
-            y[r * out + o] = dequantize(s, scales[o], x.scales[r], bias.map_or(0.0, |b| b[o]));
-        });
+        if x.rows == 0 {
+            return;
+        }
+        let kernels = kernels();
+        // Without a bias, 0 is added: `dequantize`'s `+ bias` (which turns −0 into +0).
+        let zeros = [0.0; LANES];
+        for p in 0..self.panels() {
+            self.panel_product_with(kernels.panel, x, p, sums);
+            let first = p * LANES;
+            let width = LANES.min(out - first);
+            let bias = self
+                .bias
+                .as_deref()
+                .map_or(&zeros[..width], |b| &b[first..first + width]);
+            (kernels.dequantize)(
+                &sums[..x.rows],
+                &self.scales[first..first + width],
+                &x.scales[..x.rows],
+                bias,
+                &mut y[first..],
+                out,
+            );
+        }
     }
 }
 
-/// `R` rows by one panel, exact sums (below the saturation's bound).
+/// The pure-Rust quantization of a row ([`QuantizeKernel`]): the reference of the board's.
+pub fn quantize_row_reference(x: &[f32], row: &mut [Lanes]) -> f32 {
+    let (scale, inverse) = scales(absmax(x.iter().copied()));
+    for (block, values) in row.iter_mut().zip(x.chunks(LANES)) {
+        for (q, &v) in block.0.iter_mut().zip(values) {
+            *q = quantize(v, inverse);
+        }
+    }
+    scale
+}
+
+/// The pure-Rust dequantization of a panel's sums ([`DequantizeKernel`]): the reference of the
+/// board's.
+pub fn dequantize_reference(
+    sums: &[Sums],
+    scales: &[f32],
+    row_scales: &[f32],
+    bias: &[f32],
+    y: &mut [f32],
+    stride: usize,
+) {
+    let width = scales.len();
+    for (r, (row, &row_scale)) in sums.iter().zip(row_scales).enumerate() {
+        let out = &mut y[r * stride..][..width];
+        for (c, o) in out.iter_mut().enumerate() {
+            *o = dequantize(row.0[c], scales[c], row_scale, bias[c]);
+        }
+    }
+}
+
+/// The pure-Rust panel product ([`PanelKernel`]): the reference of the board's PIE kernel, the
+/// kernel of the PC.
+pub fn panel_reference(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
+    let blocks = panel.len() / LANES;
+    debug_assert_eq!(panel.len(), blocks * LANES);
+    debug_assert_eq!(x.len(), sums.len() * blocks);
+    let rows = sums.len();
+    // Below this many inputs, no sum from 0 can reach the saturation: exact sums, in any order.
+    // Beyond, the PIE's step-by-step saturation.
+    if panel.len() <= (i32::MAX as usize) / (128 * 128) {
+        // The board's cores keep one row's 16 sums in their registers (as the PIE does); the PC
+        // four rows' (its vector registers are wider than many).
+        #[cfg(target_arch = "riscv32")]
+        for row in 0..rows {
+            exact::<1>(x, blocks, panel, row, sums);
+        }
+        #[cfg(not(target_arch = "riscv32"))]
+        {
+            let mut row = 0;
+            while row < rows {
+                match rows - row {
+                    1 => exact::<1>(x, blocks, panel, row, sums),
+                    2 => exact::<2>(x, blocks, panel, row, sums),
+                    3 => exact::<3>(x, blocks, panel, row, sums),
+                    _ => exact::<4>(x, blocks, panel, row, sums),
+                }
+                row += 4.min(rows - row);
+            }
+        }
+    } else {
+        for (r, out) in sums.iter_mut().enumerate() {
+            let row = &x[r * blocks..][..blocks];
+            let mut acc = [0i32; LANES];
+            for (k, w) in panel.iter().enumerate() {
+                let xv = i32::from(row[k / LANES].0[k % LANES]);
+                for (a, &wv) in acc.iter_mut().zip(&w.0) {
+                    *a = a.saturating_add(xv * i32::from(wv));
+                }
+            }
+            out.0 = acc;
+        }
+    }
+}
+
+/// `R` rows from `row` (of `blocks` [`Lanes`] each) by one panel, exact sums (below the
+/// saturation's bound).
 #[inline(always)]
-fn exact<const R: usize>(x: &Activations, panel: &[Lanes], row: usize, sums: &mut [i32]) {
-    let rows: [&[Lanes]; R] = std::array::from_fn(|r| x.row(row + r));
+fn exact<const R: usize>(
+    x: &[Lanes],
+    blocks: usize,
+    panel: &[Lanes],
+    row: usize,
+    sums: &mut [Sums],
+) {
+    let rows: [&[Lanes]; R] = std::array::from_fn(|r| &x[(row + r) * blocks..][..blocks]);
     let mut acc = [[0i32; LANES]; R];
     for (b, ws) in panel.as_chunks::<LANES>().0.iter().enumerate() {
         let xs: [&[i8; LANES]; R] = std::array::from_fn(|r| &rows[r][b].0);
@@ -451,7 +616,7 @@ fn exact<const R: usize>(x: &Activations, panel: &[Lanes], row: usize, sums: &mu
         }
     }
     for (r, a) in acc.iter().enumerate() {
-        sums[(row + r) * LANES..][..LANES].copy_from_slice(a);
+        sums[row + r].0 = *a;
     }
 }
 
@@ -463,7 +628,7 @@ pub struct AttentionScratch {
     p: Activations,
     v: PackedI8,
     scores: Vec<f32>,
-    sums: Vec<i32>,
+    sums: Vec<Sums>,
 }
 
 impl AttentionScratch {
@@ -475,7 +640,7 @@ impl AttentionScratch {
             p: Activations::with_capacity(tokens, tokens),
             v: PackedI8::with_capacity(head_dim, tokens),
             scores: vec![0.0; tokens * tokens],
-            sums: vec![0; tokens * LANES],
+            sums: vec![Sums::default(); tokens],
         }
     }
 
@@ -487,7 +652,7 @@ impl AttentionScratch {
             + self.v.panels.capacity() * std::mem::size_of::<Lanes>()
             + (self.k.scales.capacity() + self.v.scales.capacity() + self.scores.capacity())
                 * std::mem::size_of::<f32>()
-            + self.sums.capacity() * std::mem::size_of::<i32>()
+            + self.sums.capacity() * std::mem::size_of::<Sums>()
     }
 }
 
@@ -573,7 +738,7 @@ mod tests {
 
     fn sums(x: &Activations, w: &PackedI8) -> Vec<i32> {
         let mut y = vec![0; x.rows() * w.out()];
-        let mut scratch = vec![0; x.rows() * LANES];
+        let mut scratch = vec![Sums::default(); x.rows()];
         w.for_each_sum(x, &mut scratch, |r, o, s| y[r * w.out() + o] = s);
         y
     }
@@ -610,11 +775,11 @@ mod tests {
                         "{rows}×{inputs}→{out}"
                     );
                     // The padding's outputs sum to 0.
-                    let mut scratch = vec![-1; rows * LANES];
+                    let mut scratch = vec![Sums([-1; LANES]); rows];
                     p.panel_product(&a, p.panels() - 1, &mut scratch);
-                    for row in scratch.as_chunks::<LANES>().0 {
+                    for row in &scratch {
                         let used = out - (p.panels() - 1) * LANES;
-                        assert!(row[used..].iter().all(|&s| s == 0));
+                        assert!(row.0[used..].iter().all(|&s| s == 0));
                     }
                 }
             }
@@ -691,7 +856,7 @@ mod tests {
         let mut a = Activations::with_capacity(rows, inputs);
         a.quantize(&x, rows, inputs, inputs, 0);
         let mut y = vec![0.0; rows * out];
-        layer.apply(&a, &mut y, &mut vec![0; rows * LANES]);
+        layer.apply(&a, &mut y, &mut vec![Sums::default(); rows]);
         // Sums of 352 products of values in ±0.5: about ±3; int8 keeps them within 2 %.
         let worst = plain
             .iter()

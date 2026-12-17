@@ -1502,6 +1502,7 @@ dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-gaia",
+ "femtochess-maia3",
  "femtochess-nn",
  "femtochess-platform",
  "femtochess-ui",
@@ -1509,6 +1510,7 @@ dependencies = [
  "femtochess-wifi",
  "getrandom",
  "log",
+ "shakmaty",
  "slint",
 ]
 

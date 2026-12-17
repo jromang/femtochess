@@ -93,7 +93,7 @@ Man has no `material`, `repetition` or `timelost`: `draw`, `draw` and nothing.
 | `en-oldman` | Old Man | m | 100 Hz, 1110 Hz | 854 KB | 380 KB |
 | `de-christina` | Christina | f | 200 Hz, 1300 Hz | 962 KB | 382 KB |
 | `de-gust` | Gust | m | 127 Hz, 1107 Hz | 798 KB | 287 KB |
-| `de-janniclas` | Jan | f | 222 Hz, 1234 Hz | 886 KB | 311 KB |
+| `de-janniclas` | Jan | m | 222 Hz, 1234 Hz | 886 KB | 311 KB |
 | `es-christina` | Christina | f | 170 Hz, 1256 Hz | 457 KB | 375 KB |
 | `es-santiago` | Santiago | m | 138 Hz, 1044 Hz | 360 KB | 297 KB |
 | `fr-christina` | Christina | f | 200 Hz, 1289 Hz | 387 KB | 314 KB |
@@ -103,8 +103,8 @@ Man has no `material`, `repetition` or `timelost`: `draw`, `draw` and nothing.
 All of them: 13.1 MB, 5.6 MB without `pico.*`. A pack is opened by reading every Ogg page's
 header, one a second of sound: about 300 a pack (rookstudio's had 170).
 
-Jan-Niclas's voice is shown as "Jan". It measures as a high voice (222 Hz, a 13.9 cm vocal tract):
-a woman's or a child's, though the name is a man's.
+Jan-Niclas's voice is shown as "Jan". It measures as a high voice (222 Hz, a 13.9 cm vocal tract),
+a woman's or a child's by the measure, but he is a man: `GENDERS` in `convert.py` says so.
 
 Left out:
 

@@ -411,6 +411,54 @@ mode-unavailable = { $mode }: aún no disponible
 # A mode that needs Gaia, without Gaia's file (its neural network) on the card.
 mode-needs-gaia = { $mode }: necesita Gaia en la tarjeta
 
+## Settings › Tutor, the tutor's screen, its news and its comments in the saved game (PicoChess's
+## tutor: the player's mistakes caught as they are played, marked ?? ? ?! !! ! !? as chess books do)
+
+# The settings' row, and its page.
+tutor = Tutor
+# The tutor's levels, on the row and on the page.
+tutor-level-off = No
+tutor-level-mistakes = Sus errores
+tutor-level-players = Errores y jugadores
+# On the page, under each level but the one in use: what it does.
+tutor-about-off = Nada dicho, nada escrito
+tutor-about-mistakes = ? y ?? detienen la partida
+tutor-about-players = Y lo que juegan los de su puntuación
+# On the page, under the level in use.
+tutor-in-use = En uso
+# On the row, after the level, when the tutor lacks an engine.
+tutor-row-no-gaia = necesita Gaia
+tutor-row-no-room = no contra Maia
+tutor-row-tree-only = solo aperturas
+# The same, once in a game's news.
+tutor-notice-no-gaia = Tutor: sin Gaia, ningún veredicto
+tutor-notice-no-room = Tutor: ningún veredicto contra Maia
+tutor-notice-tree-only = Tutor: jugadores solo en la apertura
+# The marks' names: on the tutor's screen after the mark ("?? Error grave"); in the game's news.
+tutor-blunder = Error grave
+tutor-mistake = Error
+tutor-dubious = Jugada dudosa
+# Why the move is bad, under it on the tutor's screen.
+tutor-allows-mate = permite el mate
+tutor-misses-mate = deja escapar un mate
+tutor-loses-queen = pierde la dama
+tutor-loses-rook = pierde una torre
+tutor-loses-exchange = pierde la calidad
+tutor-loses-piece = pierde una pieza
+tutor-loses-pawn = pierde un peón
+tutor-loses-advantage = pierde su ventaja
+tutor-better-move = había una jugada mejor
+# The opponent's answer to fear, or the better move, in figurines.
+tutor-threat = Amenaza { $move }
+tutor-better = Mejor { $move }
+# What players of the player's rating play: "El 6 % de los jugadores de 1500 la juega".
+tutor-players-share = El { $percent } de los de { $rating } la juega
+# The tutor's screen's buttons: the move taken back, or left as it is.
+tutor-take-back = Deshacer
+tutor-keep = Mantener
+# In the saved game's comments, after the evaluation: "Mejor: Bb5 (+0.4)".
+tutor-pgn-better = Mejor: { $move } ({ $eval })
+
 ## Settings › Sound and voice
 
 sound-and-voice = Sonido y voz

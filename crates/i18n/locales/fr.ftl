@@ -351,6 +351,41 @@ mode-brain = Brain
 mode-unavailable = { $mode } : pas encore disponible
 mode-needs-gaia = { $mode } : nécessite Gaia sur la carte
 
+## Settings › Tutor, the tutor's screen, its news and its comments in the saved game
+
+tutor = Tuteur
+tutor-level-off = Désactivé
+tutor-level-mistakes = Vos erreurs
+tutor-level-players = Erreurs et joueurs
+tutor-about-off = Rien de dit, rien d'écrit
+tutor-about-mistakes = ? et ?? arrêtent la partie
+tutor-about-players = Et ce que jouent ceux de votre niveau
+tutor-in-use = Utilisé
+tutor-row-no-gaia = nécessite Gaia
+tutor-row-no-room = pas contre Maia
+tutor-row-tree-only = ouvertures seules
+tutor-notice-no-gaia = Tuteur : aucun verdict sans Gaia
+tutor-notice-no-room = Tuteur : aucun verdict contre Maia ici
+tutor-notice-tree-only = Tuteur : joueurs dans les ouvertures
+tutor-blunder = Gaffe
+tutor-mistake = Erreur
+tutor-dubious = Coup douteux
+tutor-allows-mate = permet le mat
+tutor-misses-mate = manque un mat
+tutor-loses-queen = perd la dame
+tutor-loses-rook = perd une tour
+tutor-loses-exchange = perd la qualité
+tutor-loses-piece = perd une pièce
+tutor-loses-pawn = perd un pion
+tutor-loses-advantage = laisse filer votre avantage
+tutor-better-move = il y avait mieux
+tutor-threat = Menace { $move }
+tutor-better = Mieux : { $move }
+tutor-players-share = { $percent } des joueurs de { $rating } le jouent
+tutor-take-back = Reprendre
+tutor-keep = Garder
+tutor-pgn-better = Mieux : { $move } ({ $eval })
+
 ## Settings › Sound and voice
 
 sound-and-voice = Sons et voix

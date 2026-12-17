@@ -170,6 +170,37 @@ impl Engines {
         self.gaia(None)
     }
 
+    /// The tutor's judge beside Maia where Gaia does not fit: the computer of the network alone,
+    /// none without one (#90). Small: built by the caller.
+    pub fn computer_judge(&self) -> Option<Ready> {
+        let ((id, token), remote) = (self.computer.as_ref()?, self.remote.as_ref()?);
+        let connect = femtochess_remote::service::connector(
+            remote.network.clone(),
+            remote.board.clone(),
+            id.clone(),
+            token.clone(),
+        );
+        Some(Ready::Built(Box::new(
+            femtochess_remote::client::RemoteOrLocal::new(connect, None),
+        )))
+    }
+
+    /// Maia's weights are there: the human-like opponent is Maia.
+    pub fn has_maia(&self) -> bool {
+        self.maia_file().is_some()
+    }
+
+    /// A Maia of the tutor's own, for the players' share beside another opponent (#90): where
+    /// Maia and Gaia fit together. Built on its thread.
+    pub fn tutor_maia(&self, elo: u32) -> Option<Ready> {
+        let path = self.maia_file()?;
+        let (maia, seed) = (self.makers.maia.clone(), self.seed);
+        Some(Ready::Make {
+            thread: ENGINE_THREAD,
+            make: Box::new(move |stop| maia(&path, elo, seed, stop)),
+        })
+    }
+
     /// Whether the opponent built for `opponent` is a big engine: Maia, or Gaia (with its
     /// network on the card: a computer of the network alone is small, but Gaia's place is built
     /// as Gaia's all the same).

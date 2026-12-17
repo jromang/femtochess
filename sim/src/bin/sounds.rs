@@ -1,6 +1,6 @@
 //! The game's sounds, to listen to: `femtochess-sounds DIR` writes one WAV file per cue,
 //! `femtochess-sounds --play` plays them in turn, `--check` only opens the sound card, and
-//! `--say fr-m [SD_DIR] [--out FILE.wav]` has a voice of the card say a few moves and ends,
+//! `--say nl-dirkjan [SD_DIR] [--out FILE.wav]` has a voice of the card say a few moves and ends,
 //! aloud (through the application's player, its voice decoded on its own thread) or into a WAV
 //! file.
 
@@ -155,6 +155,7 @@ fn say() -> Result<(), Box<dyn std::error::Error>> {
             loser: Color::White,
         },
         GameEnd::Stalemate,
+        GameEnd::InsufficientMaterial,
     ] {
         sentences.push((format!("{end:?}"), voice::end_clips(end)));
     }

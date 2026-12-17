@@ -4,7 +4,7 @@
 use femtochess_platform::WifiFailure;
 use femtochess_wifi::service::{Setup, State};
 
-use crate::{Action, Command, Qr, text};
+use crate::{Action, Command, Language, Qr, text};
 
 /// The Wi-Fi screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,35 +22,40 @@ pub struct WifiView {
 }
 
 /// The settings list's line.
-pub(crate) fn summary(state: &State) -> String {
+pub(crate) fn summary(lang: Language, state: &State) -> String {
     match state {
-        State::Starting => text::CHECKING_WIFI.to_string(),
-        State::NotSetUp => text::NOT_SET_UP.to_string(),
+        State::Starting => text::checking_wifi(lang),
+        State::NotSetUp => text::not_set_up(lang),
         State::Offline {
             failed: Some((ssid, failure)),
-        } => format!("{ssid}: {}", why(failure)),
-        State::Offline { failed: None } => text::NO_NETWORK_IN_RANGE.to_string(),
-        State::Connecting { ssid } => text::connecting_to(ssid),
-        State::Connected { ssid, .. } => format!("{ssid} · {}", text::ON_IT),
-        State::SettingUp(_) => text::SETTING_UP.to_string(),
+        } => text::wifi_failed(lang, ssid, &why(lang, failure)),
+        State::Offline { failed: None } => text::no_network_in_range(lang),
+        State::Connecting { ssid } => text::connecting_to(lang, ssid),
+        State::Connected { ssid, .. } => format!("{ssid} · {}", text::on_it(lang)),
+        State::SettingUp(_) => text::setting_up(lang),
     }
 }
 
 /// Why a network could not be joined.
-pub(crate) fn why(failure: &WifiFailure) -> String {
+pub(crate) fn why(lang: Language, failure: &WifiFailure) -> String {
     match failure {
-        WifiFailure::WrongPassword => text::WRONG_PASSWORD.to_string(),
-        WifiFailure::NotFound => text::NOT_IN_RANGE.to_string(),
-        WifiFailure::NoAddress => text::NO_ADDRESS.to_string(),
+        WifiFailure::WrongPassword => text::wrong_password(lang),
+        WifiFailure::NotFound => text::not_in_range(lang),
+        WifiFailure::NoAddress => text::no_address(lang),
         WifiFailure::Other(why) => why.clone(),
     }
 }
 
-fn view(headline: &str, text: String, actions: Vec<Action>) -> WifiView {
+fn view(
+    lang: Language,
+    headline: impl Into<String>,
+    text: String,
+    actions: Vec<Action>,
+) -> WifiView {
     WifiView {
-        title: text::WIFI.to_string(),
+        title: text::wifi(lang),
         qr: None,
-        headline: headline.to_string(),
+        headline: headline.into(),
         text,
         detail: String::new(),
         problem: false,
@@ -58,57 +63,79 @@ fn view(headline: &str, text: String, actions: Vec<Action>) -> WifiView {
     }
 }
 
-pub(crate) fn wifi_view(state: &State) -> WifiView {
-    let set_up = Action::new(text::SET_UP_A_NETWORK, Command::WifiSetup);
+pub(crate) fn wifi_view(lang: Language, state: &State) -> WifiView {
+    let set_up = Action::new(text::set_up_a_network(lang), Command::WifiSetup);
     match state {
-        State::Starting => view(text::WIFI, text::CHECKING_WIFI.into(), Vec::new()),
-        State::NotSetUp => view(text::NOT_SET_UP, text::WIFI_WHY.into(), vec![set_up]),
+        State::Starting => view(
+            lang,
+            text::wifi(lang),
+            text::checking_wifi(lang),
+            Vec::new(),
+        ),
+        State::NotSetUp => view(
+            lang,
+            text::not_set_up(lang),
+            text::wifi_why(lang),
+            vec![set_up],
+        ),
         State::Offline { failed } => {
             let mut v = view(
-                text::OFFLINE,
+                lang,
+                text::offline(lang),
                 match failed {
-                    Some((ssid, failure)) => text::could_not_join(ssid, &why(failure)),
-                    None => text::NONE_IN_RANGE.into(),
+                    Some((ssid, failure)) => text::could_not_join(lang, ssid, &why(lang, failure)),
+                    None => text::none_in_range(lang),
                 },
                 vec![set_up],
             );
             v.problem = failed.is_some();
             v
         }
-        State::Connecting { ssid } => view(ssid, text::CONNECTING.into(), Vec::new()),
+        State::Connecting { ssid } => view(lang, ssid, text::connecting(lang), Vec::new()),
         State::Connected { ssid, ip } => view(
+            lang,
             ssid,
-            format!("{} · {ip}", text::CONNECTED),
+            format!("{} · {ip}", text::connected(lang)),
             vec![
-                Action::new(text::ANOTHER_NETWORK, Command::WifiSetup),
-                Action::new(text::FORGET, Command::WifiForget),
+                Action::new(text::another_network(lang), Command::WifiSetup),
+                Action::new(text::forget(lang), Command::WifiForget),
             ],
         ),
-        State::SettingUp(setup) => setting_up(setup),
+        State::SettingUp(setup) => setting_up(lang, setup),
     }
 }
 
-fn setting_up(setup: &Setup) -> WifiView {
-    let cancel = vec![Action::new(text::CANCEL, Command::WifiCancel)];
+fn setting_up(lang: Language, setup: &Setup) -> WifiView {
+    let cancel = vec![Action::new(text::cancel(lang), Command::WifiCancel)];
     if let Some(ssid) = &setup.joining {
-        return view(ssid, text::CONNECTING.into(), cancel);
+        return view(lang, ssid, text::connecting(lang), cancel);
     }
     if !setup.phone {
-        let mut v = view(text::SCAN_WITH_PHONE, text::SCAN_WIFI_HINT.into(), cancel);
+        let mut v = view(
+            lang,
+            text::scan_with_phone(lang),
+            text::scan_wifi_hint(lang),
+            cancel,
+        );
         v.qr = Qr::new(&setup.qr_text);
-        v.detail = text::own_network(&setup.network, &setup.password);
+        v.detail = text::own_network(lang, &setup.network, &setup.password);
         return v;
     }
-    let mut v = view(text::ON_YOUR_PHONE, text::CHOOSE_ON_PHONE.into(), cancel);
+    let mut v = view(
+        lang,
+        text::on_your_phone(lang),
+        text::choose_on_phone(lang),
+        cancel,
+    );
     if let Some((ssid, failure)) = &setup.failed {
         v.text = format!(
             "{} {}",
-            text::could_not_join(ssid, &why(failure)),
-            text::TRY_AGAIN_ON_PHONE
+            text::could_not_join(lang, ssid, &why(lang, failure)),
+            text::try_again_on_phone(lang)
         );
         v.problem = true;
     }
-    v.detail = text::page_address(&setup.address);
+    v.detail = text::page_address(lang, &setup.address);
     v
 }
 
@@ -158,7 +185,7 @@ mod tests {
         };
         assert_eq!(page.actions[0].command, Command::WifiSetup);
         let applied = ui.apply(&mut s, Command::WifiSetup, t);
-        assert_eq!(applied.wifi, [Request::Setup]);
+        assert_eq!(applied.wifi, [Request::Setup(Language::En)]);
 
         // The QR code until a phone is on the page; then the page's address and what failed.
         ui.on_wifi(setup(false));

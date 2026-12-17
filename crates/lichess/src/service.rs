@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
+use femtochess_i18n::Language;
 use femtochess_platform::{Http, Secrets};
 
 use crate::board::{self, AiChallenge, Challenge, GameInfo, GameMessage, Seek};
@@ -16,7 +17,8 @@ use crate::{Error, TOKEN_KEY};
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    SignIn,
+    /// Sign in from a phone: the board's pages in the device's language.
+    SignIn(Language),
     CancelSignIn,
     SignOut,
     /// Keep the account's event stream open (the lobby is on screen), or let it close.
@@ -343,7 +345,7 @@ impl Worker {
 
     fn handle(&mut self, request: Request) {
         match request {
-            Request::SignIn => self.start_sign_in(),
+            Request::SignIn(language) => self.start_sign_in(language),
             Request::CancelSignIn => {
                 if self.sign_in.take().is_some() {
                     self.say(Event::Account(Account::SignedOut));
@@ -454,7 +456,7 @@ impl Worker {
         }
     }
 
-    fn start_sign_in(&mut self) {
+    fn start_sign_in(&mut self, language: Language) {
         if self.sign_in.is_some() || self.check_saved() {
             return;
         }
@@ -462,7 +464,7 @@ impl Worker {
             self.say(Event::Account(Account::Failed(Failure::NoNetwork)));
             return;
         };
-        match SignIn::start(ip, self.port) {
+        match SignIn::start(ip, self.port, language) {
             Ok(sign_in) => {
                 eprintln!(
                     "Lichess: scan the code on the screen, or open {}",

@@ -15,7 +15,7 @@ use femtochess_lichess::board::{
 };
 use femtochess_lichess::service::{Account, Event, Request};
 
-use crate::{Applied, Choice, Ui, text};
+use crate::{Applied, Choice, Language, Ui, text};
 
 /// The Lichess screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,11 +151,11 @@ fn ms(millis: u64) -> Duration {
     Duration::from_millis(millis)
 }
 
-fn player_name(player: &Player) -> String {
+fn player_name(lang: Language, player: &Player) -> String {
     match (&player.name, player.ai_level) {
         (Some(name), _) => name.clone(),
-        (None, Some(level)) => text::ai_name(level),
-        (None, None) => text::ANONYMOUS.to_string(),
+        (None, Some(level)) => text::ai_name(lang, level),
+        (None, None) => text::anonymous(lang),
     }
 }
 
@@ -211,7 +211,11 @@ impl Ui {
         let game = self.online_game(session)?;
         let rated = if game.rated { "Rated" } else { "Casual" };
         Some(OnlineTags {
-            event: format!("{rated} {} game", text::speed(game.control).to_lowercase()),
+            // Lichess's own words, in English: PGN tags are not translated.
+            event: format!(
+                "{rated} {} game",
+                text::speed(Language::En, game.control).to_lowercase()
+            ),
             site: format!("https://lichess.org/{}", game.id),
             white: game.white.clone(),
             black: game.black.clone(),
@@ -299,6 +303,7 @@ impl Ui {
     }
 
     fn game_full(&mut self, session: &mut Session, full: GameFull, now: Duration) -> Vec<Effect> {
+        let lang = self.language();
         // Sent again after a reconnection: the same game goes on.
         if session.remote() && self.online.as_ref().is_some_and(|g| g.id == full.id) {
             self.connection_lost = false;
@@ -337,8 +342,8 @@ impl Ui {
             Color::Black => &full.white,
         };
         let opponent = match them.ai_level {
-            Some(level) => text::ai_short(level),
-            None => player_name(them),
+            Some(level) => text::ai_short(lang, level),
+            None => player_name(lang, them),
         };
         self.online = Some(OnlineGame {
             id: full.id.clone(),
@@ -346,8 +351,9 @@ impl Ui {
             human,
             rated: full.rated,
             control,
-            white: player_name(&full.white),
-            black: player_name(&full.black),
+            // For the PGN tags, in English.
+            white: player_name(Language::En, &full.white),
+            black: player_name(Language::En, &full.black),
             white_rating: full.white.rating,
             black_rating: full.black.rating,
             opponent_offers_draw: false,
@@ -394,13 +400,14 @@ impl Ui {
     }
 
     pub(crate) fn lobby_view(&self) -> LobbyView {
+        let lang = self.language();
         let user = match &self.lichess {
             Account::SignedIn { user } => user.clone(),
             _ => String::new(),
         };
         let (note, problem) = match &self.problem {
-            Some(failure) => (text::failure(failure), true),
-            None => (text::NO_ENGINE_HELP.to_string(), false),
+            Some(failure) => (text::failure(lang, failure), true),
+            None => (text::no_engine_help(lang), false),
         };
         LobbyView {
             title: text::LICHESS.to_string(),
@@ -409,17 +416,17 @@ impl Ui {
                 .iter()
                 .map(|&tc| Tile {
                     label: tc.label(),
-                    sub: text::speed(tc).to_string(),
+                    sub: text::speed(lang, tc),
                 })
                 .collect(),
             ai: Tile {
-                label: text::LICHESS_AI.to_string(),
-                sub: text::level(self.prefs.ai_level),
+                label: text::lichess_ai(lang),
+                sub: text::level(lang, self.prefs.ai_level),
             },
-            modes: [(false, text::CASUAL), (true, text::RATED)]
-                .iter()
-                .map(|&(rated, label)| Choice {
-                    label: label.to_string(),
+            modes: [(false, text::casual(lang)), (true, text::rated(lang))]
+                .into_iter()
+                .map(|(rated, label)| Choice {
+                    label,
                     selected: self.prefs.online_rated == rated,
                     enabled: true,
                 })
@@ -430,13 +437,14 @@ impl Ui {
     }
 
     pub(crate) fn ai_view(&self) -> AiView {
+        let lang = self.language();
         let colors = [
-            (ColorChoice::White, text::WHITE),
-            (ColorChoice::Random, text::RANDOM),
-            (ColorChoice::Black, text::BLACK),
+            (ColorChoice::White, text::white(lang)),
+            (ColorChoice::Random, text::random(lang)),
+            (ColorChoice::Black, text::black(lang)),
         ];
         AiView {
-            title: text::LICHESS_AI.to_string(),
+            title: text::lichess_ai(lang),
             levels: AI_LEVELS
                 .map(|level| Choice {
                     label: level.to_string(),
@@ -445,48 +453,50 @@ impl Ui {
                 })
                 .collect(),
             colors: colors
-                .iter()
-                .map(|&(c, label)| Choice {
-                    label: label.to_string(),
+                .into_iter()
+                .map(|(c, label)| Choice {
+                    label,
                     selected: self.prefs.color == c,
                     enabled: true,
                 })
                 .collect(),
-            clock_label: text::CLOCK.to_string(),
+            clock_label: text::clock(lang),
             time: self.ai_time().label(),
-            start: text::START.to_string(),
+            start: text::start(lang),
         }
     }
 
     pub(crate) fn seeking_view(&self) -> SeekingView {
+        let lang = self.language();
         SeekingView {
             title: text::LICHESS.to_string(),
             headline: if self.starting {
-                text::STARTING.to_string()
+                text::starting(lang)
             } else {
-                text::LOOKING.to_string()
+                text::looking(lang)
             },
             detail: self.seek_label.clone(),
-            cancel: (!self.starting).then(|| text::CANCEL.to_string()),
+            cancel: (!self.starting).then(|| text::cancel(lang)),
         }
     }
 
     pub(crate) fn challenge_view(&self) -> ChallengeView {
+        let lang = self.language();
         let challenge = &self.challenges[0];
         let rated = if challenge.rated {
-            text::RATED
+            text::rated(lang)
         } else {
-            text::CASUAL
+            text::casual(lang)
         };
         let detail = match challenge.time_control {
             ChallengeClock::Clock { limit, increment } => {
                 let tc = clock_of(limit, increment);
-                format!("{rated} · {} {}", text::speed(tc), tc.label())
+                format!("{rated} · {} {}", text::speed(lang, tc), tc.label())
             }
-            ChallengeClock::Other => rated.to_string(),
+            ChallengeClock::Other => rated,
         };
         ChallengeView {
-            title: text::CHALLENGE.to_string(),
+            title: text::challenge(lang),
             name: challenge.challenger.name.clone(),
             rating: challenge
                 .challenger
@@ -495,12 +505,12 @@ impl Ui {
                 .unwrap_or_default(),
             detail,
             color: match challenge.color.as_str() {
-                "white" => text::YOU_PLAY_BLACK.to_string(),
-                "black" => text::YOU_PLAY_WHITE.to_string(),
-                _ => text::RANDOM_COLOURS.to_string(),
+                "white" => text::you_play_black(lang),
+                "black" => text::you_play_white(lang),
+                _ => text::random_colours(lang),
             },
-            accept: text::ACCEPT.to_string(),
-            decline: text::DECLINE.to_string(),
+            accept: text::accept(lang),
+            decline: text::decline(lang),
         }
     }
 

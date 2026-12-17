@@ -3,7 +3,7 @@
 
 use femtochess_platform::{Capabilities, Part, Presence};
 
-use crate::{Command, text};
+use crate::{Command, Language, text};
 
 /// Every part: the screens' assumption until the host tells them what the device has.
 pub(crate) fn everything() -> Capabilities {
@@ -22,20 +22,24 @@ pub(crate) fn everything() -> Capabilities {
 }
 
 /// Why what needs `part` cannot be done: none when the device has it.
-pub(crate) fn missing(capabilities: &Capabilities, part: Part) -> Option<&'static str> {
+pub(crate) fn missing(lang: Language, capabilities: &Capabilities, part: Part) -> Option<String> {
     match capabilities.presence(part) {
         Presence::Present => None,
-        Presence::Absent => Some(text::part_absent(part)),
-        Presence::Failed => Some(text::part_failed(part)),
+        Presence::Absent => Some(text::part_absent(lang, part)),
+        Presence::Failed => Some(text::part_failed(lang, part)),
     }
 }
 
 /// The same, short enough for a tile of Home.
-pub(crate) fn missing_short(capabilities: &Capabilities, part: Part) -> Option<&'static str> {
+pub(crate) fn missing_short(
+    lang: Language,
+    capabilities: &Capabilities,
+    part: Part,
+) -> Option<String> {
     match capabilities.presence(part) {
         Presence::Present => None,
-        Presence::Absent => Some(text::part_absent_short(part)),
-        Presence::Failed => Some(text::part_failed_short(part)),
+        Presence::Absent => Some(text::part_absent_short(lang, part)),
+        Presence::Failed => Some(text::part_failed_short(lang, part)),
     }
 }
 
@@ -284,7 +288,7 @@ mod tests {
             v.hint
         };
         assert_eq!(card(&ui, &s), "Board disconnected");
-        assert_eq!(hint(&mut ui, &mut s), text::BOARD_LOST_SET_UP);
+        assert_eq!(hint(&mut ui, &mut s), text::board_lost_set_up(Language::En));
         for (failed, why) in [
             (false, "No e-board link on this device"),
             (true, "The e-board's USB port did not start"),

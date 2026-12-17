@@ -15,7 +15,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, ModelRc};
 
 use crate::demo::snapshot;
 use femtochess_ui::{DeviceWindow, VintageItemData};
-use femtochess_ui_model::text;
+use femtochess_ui_model::{Language, text};
 
 /// The screens' numbers in `device.slint`.
 const NEW_GAME: i32 = 4;
@@ -70,7 +70,8 @@ impl VintageDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, now: Duration, device: &DeviceWindow) -> bool {
+    /// `language`: the screens', whose texts the script looks for.
+    pub fn advance(&mut self, now: Duration, language: Language, device: &DeviceWindow) -> bool {
         if self.finger.is_some() {
             self.move_finger(device);
             self.since = now;
@@ -194,7 +195,7 @@ impl VintageDemo {
             // Back at the top, a finger opens the first maker with a machine whose ROM is not on
             // the card, else the first maker.
             13 if settled => {
-                let at = lacking_a_rom(&rows(device.get_vp_items())).unwrap_or(0);
+                let at = lacking_a_rom(language, &rows(device.get_vp_items())).unwrap_or(0);
                 self.touch_row(device, at, LIST_TOP);
                 true
             }
@@ -443,16 +444,18 @@ fn has_versions(row: &VintageItemData) -> bool {
 
 /// The Maker tab's first maker with a program whose ROM is not on the card: one with none on
 /// the card, or whose line does not say all are ("28 programs · 26 on the card").
-fn lacking_a_rom(makers: &[VintageItemData]) -> Option<usize> {
-    first(makers, |maker| maker.missing || !all_on_card(&maker.detail))
+fn lacking_a_rom(language: Language, makers: &[VintageItemData]) -> Option<usize> {
+    first(makers, |maker| {
+        maker.missing || !all_on_card(language, &maker.detail)
+    })
 }
 
 /// A maker's line that says all its programs are on the card: "28 programs · 28 on the card".
-fn all_on_card(line: &str) -> bool {
+fn all_on_card(language: Language, line: &str) -> bool {
     line.split(' ')
         .next()
         .and_then(|n| n.parse().ok())
-        .is_some_and(|n| line == text::maker_programs(n, n))
+        .is_some_and(|n| line == text::maker_programs(language, n, n))
 }
 
 /// A maker's first program without its ROM.
@@ -510,7 +513,7 @@ mod tests {
         VintageItemData {
             kind: 0,
             name: name.into(),
-            detail: text::maker_programs(programs, on_card).into(),
+            detail: text::maker_programs(Language::En, programs, on_card).into(),
             side: 5,
             missing: on_card == 0,
             ..VintageItemData::default()
@@ -522,10 +525,10 @@ mod tests {
             maker("Mephisto", 43, 41),
             maker("Fidelity", 28, 28),
             maker("Novag", 23, 23),
-            maker(text::OTHER_MAKERS, 40, 40),
+            maker(&text::other_makers(Language::En), 40, 40),
             VintageItemData {
                 kind: 2,
-                name: text::NOT_AFFILIATED.into(),
+                name: text::not_affiliated(Language::En).into(),
                 ..VintageItemData::default()
             },
         ]
@@ -542,7 +545,7 @@ mod tests {
             program("ESB II", SIDE_VERSIONS, false),
         ];
         assert_eq!(without_rom(&mephisto), None);
-        mephisto.push(heading(&text::not_on_card(2)));
+        mephisto.push(heading(&text::not_on_card(Language::En, 2)));
         mephisto.push(program("Glasgow", 0, true));
         mephisto.push(program("Mondial 68000XL", 0, true));
         assert_eq!(without_rom(&mephisto), Some(5));
@@ -551,6 +554,8 @@ mod tests {
     #[test]
     fn the_first_maker_lacking_a_rom_else_none() {
         let mut makers = makers();
+        let lacking_a_rom = |makers: &[VintageItemData]| lacking_a_rom(Language::En, makers);
+        let all_on_card = |line: &str| all_on_card(Language::En, line);
         assert_eq!(lacking_a_rom(&makers), Some(0), "Mephisto lacks two");
         makers[0] = maker("Mephisto", 43, 43);
         assert_eq!(lacking_a_rom(&makers), None, "every ROM on the card");
@@ -563,9 +568,9 @@ mod tests {
             "none of its programs on the card"
         );
 
-        assert!(all_on_card(&text::maker_programs(1, 1)));
-        assert!(!all_on_card(&text::maker_programs(4, 3)));
-        assert!(!all_on_card(&text::maker_programs(4, 0)));
+        assert!(all_on_card(&text::maker_programs(Language::En, 1, 1)));
+        assert!(!all_on_card(&text::maker_programs(Language::En, 4, 3)));
+        assert!(!all_on_card(&text::maker_programs(Language::En, 4, 0)));
         assert!(!all_on_card(""));
     }
 
@@ -582,7 +587,7 @@ mod tests {
             Some(3),
             "the others"
         );
-        makers[3] = maker(text::OTHER_MAKERS, 40, 0);
+        makers[3] = maker(&text::other_makers(Language::En), 40, 0);
         assert_eq!(with_programs(&makers, VERSIONS_MAKER), None);
     }
 
@@ -594,7 +599,7 @@ mod tests {
             program("Constellation", SIDE_VERSIONS, false),
             heading("1988"),
             program("Super Expert", SIDE_VERSIONS, false),
-            heading(&text::not_on_card(1)),
+            heading(&text::not_on_card(Language::En, 1)),
             program("Super VIP", 0, true),
         ];
         assert_eq!(with_versions(&novag, VERSIONS_PROGRAM), Some(4));

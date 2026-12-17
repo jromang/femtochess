@@ -38,6 +38,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_screen(0);
             d.set_setup_title(v.title.as_str().into());
             d.set_setup_hint(v.hint.as_str().into());
+            d.set_setup_button(v.button.as_str().into());
         }
         View::Rest(v) => {
             d.set_screen(22);
@@ -329,6 +330,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_screen(3);
             d.set_fix_title(f.title.as_str().into());
             d.set_fix_status(f.status.as_str().into());
+            d.set_fix_hint(f.hint.as_str().into());
             let lines: Vec<FixLine> = f
                 .corrections
                 .iter()

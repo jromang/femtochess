@@ -1199,7 +1199,7 @@ the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tas
   speed, for #48.
 - **Strong**: New game, Strong, Start: `engine: Gaia, in …` (Maia gone first; Gaia's first
   construction, 2 to 4 s estimated). Play a few moves: `stack of gaia` (of 786,432 bytes: some
-  300,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
+  400,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
   32 KB, and gaiachess's reporter, of 64 KB), no `engine`; the PSRAM free some 4 MiB more than with
   Maia. `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth cadence times Gaia's
   moves, its stack in PSRAM, against the PC's (#83).

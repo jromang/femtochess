@@ -427,6 +427,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         audio_out: true,
         microphone: false,
         engine_memory: usize::MAX,
+        // The PC holds Maia and Gaia together: the whole tutor (#90).
+        maia_and_gaia: true,
         cores: std::thread::available_parallelism().map_or(1, |n| n.get().min(255) as u8),
         failed: failed.clone(),
     };

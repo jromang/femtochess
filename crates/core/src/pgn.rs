@@ -1,10 +1,11 @@
-//! Games as PGN text.
+//! Games as PGN text, with the tutor's annotations: its marks as NAGs, its comments, its better
+//! lines as variations, as PGN readers (Lichess's import among them) read them.
 
 use std::fmt::Write as _;
 
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
-use shakmaty::{Chess, Color, EnPassantMode, Position};
+use shakmaty::{Chess, Color, EnPassantMode, Move, Position};
 
 use crate::game::{Game, GameEnd};
 
@@ -30,6 +31,18 @@ pub struct Tags {
     pub opening: Option<String>,
 }
 
+/// What the tutor adds to a move (#90).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Annotation {
+    /// Its mark, as a NAG: 1 `!`, 2 `?`, 3 `!!`, 4 `??`, 5 `!?`, 6 `?!`.
+    pub nag: Option<u8>,
+    /// A comment after it, written between braces (braces of its own taken out).
+    pub comment: Option<String>,
+    /// A line in its place, from the position it was played in (the better move first): a
+    /// variation after it, as far as its moves are legal.
+    pub variation: Vec<Move>,
+}
+
 /// The PGN result of a game: "1-0", "0-1", "1/2-1/2", or "*" while it is unfinished.
 pub fn result(end: Option<GameEnd>) -> &'static str {
     match end.filter(|&e| e != GameEnd::Aborted).map(GameEnd::winner) {
@@ -42,6 +55,17 @@ pub fn result(end: Option<GameEnd>) -> &'static str {
 
 /// The whole game as PGN text, ending with a newline.
 pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
+    write_annotated(game, tags, end, &[])
+}
+
+/// The whole game as PGN text, each move with its annotation (`annotations[i]` the `i`th move's,
+/// none for the moves beyond), ending with a newline.
+pub fn write_annotated(
+    game: &Game,
+    tags: &Tags,
+    end: Option<GameEnd>,
+    annotations: &[Option<Annotation>],
+) -> String {
     let result = result(end);
     let mut out = String::new();
     let mut tag = |name: &str, value: &str| {
@@ -90,19 +114,67 @@ pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
     out.push('\n');
 
     let mut tokens = Vec::new();
+    // A comment or a variation before Black's move: its number is written again.
+    let mut interrupted = true;
     for (i, (&m, before)) in game.moves().iter().zip(game.positions()).enumerate() {
         let number = before.fullmoves().get();
         if before.turn() == Color::White {
             tokens.push(format!("{number}."));
-        } else if i == 0 {
+        } else if interrupted {
             tokens.push(format!("{number}..."));
         }
         tokens.push(SanPlus::from_move(before.clone(), m).to_string());
+        interrupted = false;
+        let Some(annotation) = annotations.get(i).and_then(Option::as_ref) else {
+            continue;
+        };
+        if let Some(nag) = annotation.nag {
+            tokens.push(format!("${nag}"));
+        }
+        if let Some(comment) = annotation.comment.as_deref() {
+            // On a line of its own if need be, never broken: a reader keeps its line breaks.
+            let words: Vec<String> = comment
+                .split_whitespace()
+                .map(|w| w.replace(['{', '}'], ""))
+                .filter(|w| !w.is_empty())
+                .collect();
+            if !words.is_empty() {
+                tokens.push(format!("{{ {} }}", words.join(" ")));
+                interrupted = true;
+            }
+        }
+        let line = variation(before, &annotation.variation);
+        if !line.is_empty() {
+            tokens.push("(".to_string());
+            tokens.extend(line);
+            tokens.push(")".to_string());
+            interrupted = true;
+        }
     }
     tokens.push(result.to_string());
     out.push_str(&wrap(&tokens, 80));
     out.push('\n');
     out
+}
+
+/// A variation's tokens from `before`: its moves numbered, as far as they are legal.
+fn variation(before: &Chess, moves: &[Move]) -> Vec<String> {
+    let mut position = before.clone();
+    let mut tokens = Vec::new();
+    for (i, &m) in moves.iter().enumerate() {
+        if !position.is_legal(m) {
+            break;
+        }
+        let number = position.fullmoves().get();
+        match (position.turn(), i) {
+            (Color::White, _) => tokens.push(format!("{number}.")),
+            (Color::Black, 0) => tokens.push(format!("{number}...")),
+            (Color::Black, _) => {}
+        }
+        tokens.push(SanPlus::from_move(position.clone(), m).to_string());
+        position.play_unchecked(m);
+    }
+    tokens
 }
 
 /// Joins tokens with spaces, breaking lines before `width` columns.
@@ -191,5 +263,130 @@ mod tests {
         }
         let text = write(&long, &Tags::default(), None);
         assert!(text.lines().all(|l| l.len() <= 80));
+    }
+
+    fn mv(position: &Chess, uci: &str) -> Move {
+        uci.parse::<UciMove>()
+            .expect("uci")
+            .to_move(position)
+            .expect("legal")
+    }
+
+    /// A Ruy Lopez where White blunders a knight, then plays a dubious move: their marks as
+    /// NAGs, the tutor's comments, the better lines as variations; Black's moves after them
+    /// numbered again.
+    fn annotated() -> String {
+        let mut game = Game::new();
+        play(
+            &mut game,
+            &[
+                "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "f3e5", "c6e5",
+            ],
+        );
+        let before = &game.positions()[8];
+        let better = vec![mv(before, "e1g1"), {
+            let mut after = before.clone();
+            after.play_unchecked(mv(before, "e1g1"));
+            mv(&after, "f8e7")
+        }];
+        let mut annotations = vec![None; 10];
+        annotations[8] = Some(Annotation {
+            nag: Some(4),
+            comment: Some(
+                "+0.3 → −2.6. Better: O-O (+0.4). 6% of players at 1500 {play} it.".into(),
+            ),
+            variation: better,
+        });
+        annotations[9] = Some(Annotation {
+            nag: Some(1),
+            ..Annotation::default()
+        });
+        write_annotated(&game, &Tags::default(), None, &annotations)
+    }
+
+    #[test]
+    fn writes_the_tutors_annotations() {
+        let text = annotated();
+        let moves = text.split("\n\n").nth(1).expect("the moves");
+        assert_eq!(
+            moves.trim_end().replace('\n', " "),
+            "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. Nxe5 $4 { +0.3 → −2.6. Better: O-O \
+             (+0.4). 6% of players at 1500 play it. } ( 5. O-O Be7 ) 5... Nxe5 $1 *"
+        );
+        // A comment is not broken: its line may be longer than the others (PGN's limit: 255).
+        assert!(text.lines().all(|l| l.len() <= 255));
+    }
+
+    /// What a PGN reader reads of it (niklasf's pgn-reader, the same author's as the parsers
+    /// Lichess's import is built on): every move of the game in its main line, the marks, the
+    /// comments and the variation.
+    #[test]
+    fn a_pgn_reader_reads_the_annotations() {
+        use pgn_reader::{Nag, RawComment, Reader, SanPlus, Skip, Visitor};
+        use std::ops::ControlFlow;
+
+        #[derive(Default)]
+        struct Read {
+            main: Vec<String>,
+            nags: Vec<(usize, u8)>,
+            comments: Vec<String>,
+            variation: Vec<String>,
+            depth: usize,
+        }
+        struct Reading;
+        impl Visitor for Reading {
+            type Tags = ();
+            type Movetext = Read;
+            type Output = Read;
+            fn begin_tags(&mut self) -> ControlFlow<Read, ()> {
+                ControlFlow::Continue(())
+            }
+            fn begin_movetext(&mut self, _: ()) -> ControlFlow<Read, Read> {
+                ControlFlow::Continue(Read::default())
+            }
+            fn san(&mut self, read: &mut Read, san: SanPlus) -> ControlFlow<Read> {
+                match read.depth {
+                    0 => read.main.push(san.to_string()),
+                    _ => read.variation.push(san.to_string()),
+                }
+                ControlFlow::Continue(())
+            }
+            fn nag(&mut self, read: &mut Read, nag: Nag) -> ControlFlow<Read> {
+                read.nags.push((read.main.len(), nag.0));
+                ControlFlow::Continue(())
+            }
+            fn comment(&mut self, read: &mut Read, comment: RawComment<'_>) -> ControlFlow<Read> {
+                read.comments.push(
+                    String::from_utf8_lossy(comment.as_bytes())
+                        .trim()
+                        .to_string(),
+                );
+                ControlFlow::Continue(())
+            }
+            fn begin_variation(&mut self, read: &mut Read) -> ControlFlow<Read, Skip> {
+                read.depth += 1;
+                ControlFlow::Continue(Skip(false))
+            }
+            fn end_variation(&mut self, read: &mut Read) -> ControlFlow<Read> {
+                read.depth -= 1;
+                ControlFlow::Continue(())
+            }
+            fn end_game(&mut self, read: Read) -> Read {
+                read
+            }
+        }
+        let text = annotated();
+        let read = Reader::new(text.as_bytes())
+            .read_game(&mut Reading)
+            .expect("read")
+            .expect("a game");
+        assert_eq!(read.main.len(), 10);
+        assert_eq!(read.main[8], "Nxe5");
+        assert_eq!(read.nags, [(9, 4), (10, 1)]);
+        assert_eq!(
+            read.comments,
+            ["+0.3 → −2.6. Better: O-O (+0.4). 6% of players at 1500 play it."]
+        );
+        assert_eq!(read.variation, ["O-O", "Be7"]);
     }
 }

@@ -433,7 +433,7 @@ class TutorGame:
         elif self.step == "gaia" and self.waiting:
             # The position may have been judged already, before the game (its lines kept). The
             # last move's share is the tutor's Maia's: it waits for it too (built while Gaia
-            # thinks, some 11 to 26 s of emulated time).
+            # thinks, some 11 to 38 s of emulated time).
             ready = seen and (self.maia_built or self.gaia_moves)
             if ready or waited > JUDGE_WAIT:
                 if not ready:

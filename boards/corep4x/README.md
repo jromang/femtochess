@@ -152,6 +152,7 @@ minute.
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
 | `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
+| `touch`: the touch panel read every 20 ms when its interrupt says it has a report, and while a finger is down; its touches queued for `app` (`src/touch.rs`, `femtochess_ui::touch`) | 0 | 6 | 6 KB, internal RAM (1.6 KB used under esp-emu) |
 | `sound`: the samples taken from the application's mixer and written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |
 | `usb_host` (ours, in C), `USB-CDC` and the HID driver's (Espressif's drivers): the USB host library's events, the class drivers' transfers and callbacks | 0 | 10, 11, 11 | 4 KB each |
 | `radio`: the C6 module, Wi-Fi and Bluetooth LE brought up (`src/net.rs`, `src/ble.rs`); ends once done | 0 | 5 | 12 KB, internal RAM |
@@ -209,8 +210,20 @@ huge pages, as the board's plain heap allocations are):
   (gaiachess #501, from `cd09e886`): one PSRAM block of 8 MiB. Before, it allocated the table,
   then its thread's data, then the table again (the old one freed first), so that it needed a
   second block of 8 MiB, which beside Maia there was not (under esp-emu: 15.8 MB free, but its
-  largest block, the first table's hole, 8 MiB to the byte, too small for an aligned block of
-  8 MiB); `Gaia::new` built the pool at 1 MB and then sized it, until #501.
+  largest block, the first table's hole, of 8 MiB, too small for an aligned block of 8 MiB);
+  `Gaia::new` built the pool at 1 MB and then sized it, until #501. Gaia built again met the same
+  kind of hole: Gaia the opponent after the analysing Gaia found 21.8 MB free, its largest block
+  the old table's hole, and the firmware aborted (in both runs of the tutor's scenario on
+  `cd09e886` that got there). ESP-IDF's heap (TLSF, good fit) looks for a block of a size in the
+  classes from that size's up, rounded up to the next class's start, and for an aligned block,
+  from its size and its alignment besides: an aligned block of 8 MiB (gaiachess's tables are
+  aligned on 4 KB) needs a free block of 8.25 MiB (8 MiB's class is 256 KiB wide), and the hole
+  it leaves, of its own size, does not take it again. (The heap's "largest block" is rounded down
+  to its class's start: 8,388,608 is any block from 8 MiB to 8.25 MiB.) Rust's allocator
+  (`src/heap.rs`) now makes a block of 1 MiB or more aligned beyond 4 bytes from a plain block of
+  a class's start, with room for the alignment: freed, it leaves a hole that the same block fits
+  again, wherever the hole begins. It costs some 3 % of those blocks: about 0.35 MiB for Gaia's
+  tables.
 
 **Under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
 firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and
@@ -220,20 +233,24 @@ Bluetooth LE up, the PSRAM free (`tasks::report`, every minute; every 20 s under
 |---|---|---|
 | At the boot | 32,711 KB | 32,256 KB |
 | Maia read, the application started | 24,304 KB | 23,552 KB |
-| Gaia built beside Maia (the tutor's judge), a hint | 6,635 to 6,936 KB | 5,888 to 6,016 KB |
-| Gaia the opponent, the tutor's Maia beside it | 6,951 KB | 3,712 KB |
-| **The lowest since the boot** | **6,211 KB** | **3,712 KB** |
+| Gaia built beside Maia (the tutor's judge), a hint | 6,177 to 6,584 KB | 5,632 to 6,272 KB |
+| Gaia the opponent, the tutor's Maia beside it | 6,437 to 6,630 KB | 3,968 to 4,096 KB |
+| **The lowest since the boot** | **5,817 KB** | **3,968 KB** |
 
-(the run of 2026-12-17 with `--pie-check`; three runs gave the same within 100 KB). The internal
-RAM's lowest since the boot is 141 to 148 KB, its largest block 110 to 114 KB, but 62 KB in one
-run (Maia's thread's 64 KB stack freed for Gaia, the tutor's Maia's taken elsewhere).
-**The margin**: some 6 MB of PSRAM stay free with both engines, in blocks of 3.7 MB at most once
+(the runs of 2026-12-17 with `--pie-check`, gaiachess `cd09e886`, large aligned blocks made with
+room, `src/heap.rs`: some 0.4 MB less free than before, 6,211 KB at the lowest, but blocks of
+about 4 MB instead of 3.7; five runs gave the same within 200 KB). The internal RAM's lowest
+since the boot is 139 KB, its largest block 104 KB (141 to 148 KB and 110 to 114 KB before the
+touch panel's thread and its 6 KB of stack), but 62 KB in one run (Maia's thread's 64 KB stack
+freed for Gaia, the tutor's Maia's taken elsewhere).
+**The margin**: some 5.8 MB of PSRAM stay free with both engines, in blocks of 4 MB at most once
 the engines have been built and freed a few times: enough for what the application allocates while
 it runs (the network's requests, Lichess's streams, a vintage machine's ROM beside Gaia, some
 100 KB to 1 MB), not for a third big engine. **The risk** is the PSRAM's fragmentation, not its
 total: an engine built again after others (Gaia after a change of opponent) needs its table's 8 MB
-in one block. The run's changes of opponent (Maia to Gaia) built it; should a longer game of
-changes fail on the board,
+in one block. The allocator makes its blocks of 1 MiB or more so that their holes take them
+again, and the run's changes of opponent (Maia to Gaia, Gaia beside Maia to Gaia the opponent)
+built it; should a longer game of changes fail on the board,
 the log says so (`heap: N bytes not allocated in PSRAM …: F free, the largest block B`, then the
 abort), and the table's size (`femtochess_gaia::HASH_MB`, 8) is what would give: 6 MB would leave
 2 MB more and a smaller block to find. In internal RAM, an engine's thread whose 64 KB stack finds
@@ -357,7 +374,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 14.03 MB, 84.30 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 14.04 MB, 84.33 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -398,7 +415,10 @@ less; the certificate bundle 1.7 KB and mbedTLS 4.1.1 1.9 KB less; the rest of E
 with the bit-manipulation instructions, about 3 KB less), 14,021,232 bytes before Maia in int8
 became the board's (#155: 11.3 KB more, 14,032,560 bytes; 13,980,144 with `emu`, 14,085,872 with
 `pie-check`, 14,033,472 with both: the PIE's three kernels, 1.5 KB, now in every build; the
-tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed allocations' log).
+tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed allocations' log),
+14,032,448 bytes with gaiachess `cd09e886` (#501), before the touch panel was read on a thread of
+its own and the allocator made its large aligned blocks from plain ones (5.6 KB more, 14,038,160
+bytes).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -616,9 +636,15 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   turned the same way: the driver mirrors x and y (`x_max − x` on 480), then they are turned as
   LVGL turns its pointer (`479 − x`): together, the chip's own coordinates less one. If the screen
   reads upside down, `UPSIDE_DOWN` turns both the frames and the touches.
-- **The touch panel**: read at the application's ticks (every 50 ms) when its interrupt says it
-  has a report, and at every tick while a finger is down; until its interrupt has announced a
-  finger put down, at every tick, so that it works even without it (the log says which). Its first finger, as the factory
+- **The touch panel**: read on a thread of its own (`touch`), every 20 ms when its interrupt says
+  it has a report, and at every turn while a finger is down; until its interrupt has announced a
+  finger put down, at every turn, so that it works even without it (the log says which). Its
+  touches wait in a channel for the application's loop, which gives them to the window at its
+  next tick. The panel tells only where its finger is now: read by the loop itself, a tap that
+  began and ended within one of the loop's ticks left nothing to read, and ticks of 100 to 300 ms
+  happen (Gaia's thread started with a game, the opening tree read on the card for the tutor, a
+  game saved; under esp-emu, whose taps last 150 ms, a tap made during a game's start was lost,
+  and a Hint tapped in the tutor's run never asked for a hint). Its first finger, as the factory
   firmware's LVGL port: pressed, moved, released (then the pointer gone, as on a touch screen),
   in the window's coordinates (the scale is 1), so that a tap, a long press and a drag reach the
   sliders and the lists. Each I2C transaction gives up after 100 ms.
@@ -1489,11 +1515,12 @@ memory together**, the tutor at "Mistakes and players", 10 s a move:
 - a hint against Maia (`game: the hint, …`), played: Maia read once in the whole game, never put
   away nor read again;
 - New game, Strong, Start: `engine: Gaia, in 53ms` (its network kept), `tutor: its Maia built in
-  11.6s, beside Gaia`; 1. e4, 2. Ke2, 3. Ke1, each judged by Gaia, the last one's share from the
-  tutor's Maia (`3. Ke1: 18% of players at 1500 play it (from Maia)`); the kings in the centre, both
-  games saved with the tutor's marks;
-- the PSRAM's lowest free since the boot 6,211 KB, its largest block 3,712 KB at the smallest; the
-  internal RAM's lowest 146 KB ("The engines: memory, stacks and load times").
+  11.6s, beside Gaia` (11 to 38 s, Gaia working on the same core); 1. e3, 2. Ke2, 3. Ke1, each
+  judged by Gaia, the last one's share from the tutor's Maia, played once it is built (`3. Ke1: 18%
+  of players at 1500 play it (from Maia)`; after 1. e4 e5 2. Ke2 Nf6, the opening tree has 3. Ke1,
+  its share the tree's); the kings in the centre, both games saved with the tutor's marks;
+- the PSRAM's lowest free since the boot 5,817 KB, its largest block 3,968 KB at the smallest; the
+  internal RAM's lowest 139 KB ("The engines: memory, stacks and load times").
 
 `tutor-frames/` has the tutor's screen, the share in the game's news, the hint and the share from
 Maia against Gaia, as the summary finds them after their log lines. With `--no-int8` (the `game`
@@ -1505,7 +1532,13 @@ the lowest while it was read).
 
 Found by these runs and fixed: Gaia could not be built beside Maia (its table's allocation, above,
 "Maia in int8 and Gaia together"), and a hint during the tutor's analysis never came (the judge's
-analysis took its place on the same Gaia; it now waits for the hint).
+analysis took its place on the same Gaia; it now waits for the hint). With gaiachess `cd09e886`:
+Gaia the opponent could not have its table, the old one's hole too small for an aligned block of its
+size (the allocator now makes its large aligned blocks from plain blocks with room for the
+alignment, "The engines: memory, stacks and load times"); and, in one of the eight runs that got to
+it, a tap was lost (Hint tapped, no hint ever asked for, the run giving up after 15 minutes): the
+loop read the touch panel between its ticks, and a tap of 150 ms within a long tick left nothing to
+read; the panel is now read on a thread of its own ("The screen").
 
 **The screen.** The frame buffers are captured as the firmware fills them, turned by 180° for the
 panel mounted upside down. The start screen (`sample::start_of_game`, the first frame shown) is the

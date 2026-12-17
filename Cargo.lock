@@ -1880,6 +1880,7 @@ dependencies = [
  "femtochess-nn",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-remote",
  "femtochess-retro",
  "femtochess-ui",
  "femtochess-ui-model",

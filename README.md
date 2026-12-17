@@ -33,6 +33,7 @@ cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens s
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through
 cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
 cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
+cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
 ```
 
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
@@ -82,8 +83,9 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
-`--capabilities-demo`, `--time-demo`) draw with no window, at 480 × 480 into a 16-bit RGB565 buffer like the
-board's: their snapshots are the board's pixels. They leave the card as they found it.
+`--capabilities-demo`, `--time-demo`, `--screens-demo`) draw with no window, at 480 × 480 into a
+16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
+as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
 prints its time and checksum.
 

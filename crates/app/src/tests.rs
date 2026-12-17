@@ -1013,7 +1013,8 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let mut expected = femtochess_audio::synth::render(Cue::EngineMove, 24_000);
     if voiced {
         let files = FolderFiles::new(card.clone());
-        let mut pack = open_voice(&files, &card_voices(&files), "en-m").expect("the voice");
+        let voices = card_voices(&files);
+        let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack")).expect("the voice");
         let ids = voice::move_clips(app.session().game().current(), m);
         let said = pack.sentence(&ids, 24_000).expect("read");
         expected.extend(said.expect("said"));

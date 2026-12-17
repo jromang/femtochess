@@ -11,7 +11,8 @@ pub struct VintageProgram {
     pub set: &'static str,
     /// The program it is a version of: the set of the family's parent.
     pub family: &'static str,
-    /// Who made the machine, for the picker's groups (empty: none, or a program without one).
+    /// Who made the machine, for the picker's groups (empty: none, or a program without one),
+    /// written alike in every language ("Saitek & SciSys").
     pub maker: &'static str,
     /// Who wrote the program, short (empty if unknown).
     pub author: &'static str,
@@ -105,7 +106,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "sc2a",
         family: "sc2",
-        maker: "VEB Mikroelektronik (GDR)",
+        maker: "VEB Mikroelektronik",
         author: "R. Nelson",
         year: 1981,
         elo: Some(700),
@@ -113,7 +114,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "sc2",
         family: "sc2",
-        maker: "VEB Mikroelektronik (GDR)",
+        maker: "VEB Mikroelektronik",
         author: "R. Nelson",
         year: 1981,
         elo: Some(700),
@@ -129,7 +130,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "chessmsta",
         family: "chessmsta",
-        maker: "VEB Mikroelektronik (GDR)",
+        maker: "VEB Mikroelektronik",
         author: "R. Worbs, D. Schultze",
         year: 1984,
         elo: Some(1100),
@@ -137,7 +138,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "chessmst",
         family: "chessmst",
-        maker: "VEB Mikroelektronik (GDR)",
+        maker: "VEB Mikroelektronik",
         author: "R. Worbs, D. Schultze",
         year: 1984,
         elo: Some(1150),
@@ -145,7 +146,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "chessmstdm",
         family: "chessmstdm",
-        maker: "VEB Mikroelektronik (GDR)",
+        maker: "VEB Mikroelektronik",
         author: "R. Worbs, D. Schultze",
         year: 1987,
         elo: Some(1190),
@@ -1273,7 +1274,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "ssystem4",
         family: "ssystem4",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "M. Johnson",
         year: 1980,
         elo: Some(1300),
@@ -1281,7 +1282,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "chesstrv",
         family: "chesstrv",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Philidor Software",
         year: 1980,
         elo: Some(1035),
@@ -1289,7 +1290,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "ccdelta1",
         family: "ccdelta1",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Applied Concepts",
         year: 1980,
         elo: Some(685),
@@ -1297,7 +1298,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "cp2000",
         family: "cp2000",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Philidor Software",
         year: 1980,
         elo: Some(1000),
@@ -1313,7 +1314,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "exechess",
         family: "exechess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Philidor Software",
         year: 1981,
         elo: Some(1185),
@@ -1321,7 +1322,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "smchess",
         family: "smchess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "M. Taylor",
         year: 1981,
         elo: Some(730),
@@ -1329,7 +1330,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tschess",
         family: "tschess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "M. Taylor",
         year: 1982,
         elo: Some(845),
@@ -1345,7 +1346,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "chesstrvi",
         family: "chesstrvi",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Philidor Software",
         year: 1982,
         elo: Some(1010),
@@ -1353,7 +1354,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "intchess",
         family: "intchess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "Intelligent Games",
         year: 1980,
         elo: Some(1180),
@@ -1369,7 +1370,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "schess",
         family: "schess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1981,
         elo: Some(1325),
@@ -1377,7 +1378,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "ccmk5",
         family: "ccmk5",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "D. Broughton, M. Taylor",
         year: 1981,
         elo: Some(1465),
@@ -1385,7 +1386,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "prschess",
         family: "prschess",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1982,
         elo: Some(1500),
@@ -1393,7 +1394,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "compan",
         family: "compan",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1982,
         elo: Some(1250),
@@ -1401,7 +1402,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "ccmk6",
         family: "ccmk5",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "D. Broughton, M. Taylor",
         year: 1982,
         elo: Some(1385),
@@ -1425,7 +1426,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "sstar28k",
         family: "sstar28k",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1983,
         elo: Some(1570),
@@ -1433,7 +1434,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "compan2",
         family: "compan2",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "K. Danielsen",
         year: 1983,
         elo: Some(1265),
@@ -1441,7 +1442,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "expchess",
         family: "compan2",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "K. Danielsen",
         year: 1983,
         elo: Some(1265),
@@ -1473,7 +1474,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tstar432",
         family: "tstar432",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1985,
         elo: Some(1770),
@@ -1481,7 +1482,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tstar432a",
         family: "tstar432",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1985,
         elo: Some(1770),
@@ -1489,7 +1490,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tstar432b",
         family: "tstar432",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1985,
         elo: None,
@@ -1497,7 +1498,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "turbo16k",
         family: "turbo16k",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1615),
@@ -1505,7 +1506,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "t1850",
         family: "t1850",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1535),
@@ -1513,7 +1514,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "leonardob",
         family: "leonardo",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1600),
@@ -1521,7 +1522,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "leonardoa",
         family: "leonardo",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1600),
@@ -1529,7 +1530,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "leonardo",
         family: "leonardo",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1600),
@@ -1537,7 +1538,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "turbos24k",
         family: "turbos24k",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1986,
         elo: Some(1600),
@@ -1569,7 +1570,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "stratos",
         family: "stratos",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1987,
         elo: Some(1820),
@@ -1577,7 +1578,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "stratosa",
         family: "stratos",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1987,
         elo: Some(1820),
@@ -1585,7 +1586,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tkinga",
         family: "stratos",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1885),
@@ -1593,7 +1594,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tkingb",
         family: "stratos",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1885),
@@ -1601,7 +1602,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "cc2150",
         family: "simultano",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1750),
@@ -1609,7 +1610,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "coronaa",
         family: "corona",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1930),
@@ -1617,7 +1618,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "coronab",
         family: "corona",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1930),
@@ -1625,7 +1626,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "galileo",
         family: "leonardo",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1600),
@@ -1633,7 +1634,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "conquist",
         family: "conquist",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1615),
@@ -1641,7 +1642,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "simultanoa",
         family: "simultano",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1989,
         elo: Some(1830),
@@ -1649,7 +1650,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "simultano",
         family: "simultano",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1989,
         elo: Some(1830),
@@ -1657,7 +1658,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "renaissa",
         family: "renaissa",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1989,
         elo: Some(1600),
@@ -1665,7 +1666,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "renaissaa",
         family: "renaissa",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1989,
         elo: Some(1600),
@@ -1673,7 +1674,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "renaissab",
         family: "renaissa",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1989,
         elo: Some(1600),
@@ -1681,7 +1682,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "tking",
         family: "stratos",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1990,
         elo: Some(1890),
@@ -1689,7 +1690,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "corona",
         family: "corona",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1990,
         elo: Some(1930),
@@ -2721,7 +2722,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "lond32t",
         family: "lond32",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "R. Lang",
         year: 1996,
         elo: Some(2335),
@@ -2729,7 +2730,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
     VintageProgram {
         set: "lond32t8",
         family: "lond32",
-        maker: "Saitek and SciSys",
+        maker: "Saitek & SciSys",
         author: "R. Lang",
         year: 1996,
         elo: Some(2385),

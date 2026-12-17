@@ -12,6 +12,8 @@ use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, proof, random
 const ANSWER: Duration = Duration::from_secs(10);
 /// The engine starts within this.
 const STARTING: Duration = Duration::from_secs(30);
+/// The bridge's word when its owner did not accept a pairing.
+pub const NOT_ACCEPTED: &str = "not accepted";
 
 /// What became of a board's visit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,7 +74,7 @@ pub fn admit(
                     token,
                 })
             } else {
-                writeln!(stream, "refused not accepted")?;
+                writeln!(stream, "refused {NOT_ACCEPTED}")?;
                 Ok(Admission::Refused)
             }
         }

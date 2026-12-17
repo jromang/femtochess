@@ -121,10 +121,16 @@ pub enum Command {
     OpenSettings,
     /// Back from a settings screen.
     CloseSettings,
+    /// The languages of the screens.
+    OpenLanguages,
+    /// The screens' language; the voice follows it.
+    SetLanguage(Language),
     OpenSoundSettings,
     SetSound(SoundLevel),
-    SetVoiceLanguage(VoiceLanguage),
-    SetVoiceGender(VoiceGender),
+    /// The card's voices of the screens' language.
+    OpenVoices,
+    /// The voice: the language's voice at this place on its page, or none.
+    SetVoice(Option<usize>),
     SetSpeak(Speak),
     /// The opening book screen, on the chosen book's page.
     OpenBooks,
@@ -205,7 +211,7 @@ pub use books::BooksView;
 
 mod wifi;
 pub use femtochess_remote::service::{
-    Computer, Event as ComputerEvent, Request as ComputerRequest,
+    Computer, Event as ComputerEvent, NotPaired, Request as ComputerRequest,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
 pub use wifi::WifiView;
@@ -217,9 +223,7 @@ mod device;
 
 mod analysis;
 pub use analysis::{AnalysisLine, AnalysisView};
-pub use settings::{
-    SettingsRow, SettingsView, SoundView, VOICE_LANGUAGES, VoiceGender, VoiceLanguage,
-};
+pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 
 mod vintage;
 pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
@@ -296,8 +300,8 @@ pub enum LinkStatus {
     WaitingOn(String),
     /// A board answered: its name, as it gives it.
     Connected(String),
-    /// The link was lost, and why (the link's own words).
-    Lost(String),
+    /// The link was lost, and why.
+    Lost(femtochess_core::reader::Lost),
 }
 
 /// The language of the screens that `prefs` choose (English for a code the device does not
@@ -345,8 +349,8 @@ pub struct Ui {
     settings: Option<SettingsScreen>,
     /// The clock screen is open, on this mode.
     clock_mode: Option<usize>,
-    /// The voices on the card ("fr-m"…).
-    voices: Vec<String>,
+    /// The voices on the card, by their packs' names.
+    voices: Vec<CardVoice>,
     /// The engines' opening books on the card.
     books: Books,
     /// The historical programs offered (names of [`VINTAGE`]).
@@ -376,7 +380,7 @@ pub struct Ui {
     /// A pairing under way: the computer, and its code once known.
     pairing: Option<(String, Option<String>)>,
     /// Why the last pairing failed.
-    pairing_problem: Option<String>,
+    pairing_problem: Option<NotPaired>,
     /// What the tree knows of the position analysed, with the analysis' id.
     tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
     /// What the device has: what needs a part it lacks is greyed or hidden.
@@ -499,7 +503,12 @@ impl Ui {
                 self.settings = Some(SettingsScreen::List);
             }
         }
-        if self.missing(Part::AudioOut).is_some() && self.settings == Some(SettingsScreen::Sound) {
+        if self.missing(Part::AudioOut).is_some()
+            && matches!(
+                self.settings,
+                Some(SettingsScreen::Sound | SettingsScreen::Voices)
+            )
+        {
             self.settings = Some(SettingsScreen::List);
         }
     }
@@ -573,7 +582,7 @@ impl Ui {
                 Opponent::HumanLike => {
                     let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
                     self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
-                    text::level_chosen(lang, &text::maia(self.prefs.elo))
+                    text::maia_level_chosen(lang, self.prefs.elo)
                 }
                 Opponent::Vintage => {
                     let levels = vintage_levels(&self.prefs.vintage);
@@ -748,6 +757,7 @@ impl Ui {
                     |code| text::pairing_code(lang, code),
                 ),
                 value: text::accept_on(lang, name),
+                hint: text::tap_to_cancel(lang),
                 command: Command::CancelPairing,
                 enabled: true,
             });
@@ -759,6 +769,7 @@ impl Ui {
             } else {
                 String::new()
             },
+            hint: String::new(),
             command: Command::UseComputer(None),
             enabled: true,
         });
@@ -773,6 +784,7 @@ impl Ui {
             rows.push(settings::SettingsRow {
                 label: c.name.clone(),
                 value: format!("{state} · {}", c.engine),
+                hint: String::new(),
                 command: Command::UseComputer(Some(i)),
                 enabled: true,
             });
@@ -783,6 +795,7 @@ impl Ui {
             rows.push(settings::SettingsRow {
                 label: name.clone(),
                 value: text::in_use_not_found(lang),
+                hint: String::new(),
                 command: Command::FindComputers,
                 enabled: true,
             });
@@ -794,6 +807,7 @@ impl Ui {
                 (None, true) => text::no_computer(lang),
                 (None, false) => String::new(),
             },
+            hint: String::new(),
             command: Command::FindComputers,
             enabled: true,
         });
@@ -850,7 +864,7 @@ impl Ui {
             }
             ComputerEvent::NotPaired { why, .. } => {
                 self.pairing = None;
-                self.pairing_problem = (why != "refused: cancelled").then_some(why);
+                self.pairing_problem = (why != NotPaired::Cancelled).then_some(why);
             }
         }
         applied
@@ -994,8 +1008,18 @@ impl Ui {
         &self.openings
     }
 
-    /// The voices on the card, that the settings offer.
-    pub fn set_voices(&mut self, voices: Vec<String>) {
+    /// The screens' language: every screen is in it at once, and the voice follows it (that
+    /// language's voice, or none when the card has none). Whether the preferences changed.
+    pub fn set_language(&mut self, language: Language) -> bool {
+        let code = language.code();
+        let voice = settings::follow_language(&mut self.prefs, language, &self.voices);
+        let changed = voice || self.prefs.language != code;
+        self.prefs.language = code.to_string();
+        changed
+    }
+
+    /// The voices on the card, by their packs' names: the settings offer the language's.
+    pub fn set_voices(&mut self, voices: Vec<CardVoice>) {
         self.voices = voices;
     }
 
@@ -1411,7 +1435,9 @@ impl Ui {
                 }
                 self.settings = match self.settings {
                     Some(
-                        SettingsScreen::Sound
+                        SettingsScreen::Languages
+                        | SettingsScreen::Voices
+                        | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
                         | SettingsScreen::Wifi
                         | SettingsScreen::Computers
@@ -1520,20 +1546,24 @@ impl Ui {
                     self.settings = Some(SettingsScreen::List);
                 }
             }
+            (Command::OpenLanguages, _) => self.settings = Some(SettingsScreen::Languages),
+            (Command::SetLanguage(language), _) => {
+                applied.preferences_changed = self.set_language(language);
+                if self.settings == Some(SettingsScreen::Languages) {
+                    self.settings = Some(SettingsScreen::List);
+                }
+            }
             (Command::OpenSoundSettings, _) => self.settings = Some(SettingsScreen::Sound),
             (Command::SetSound(level), _) => {
                 applied.preferences_changed = self.prefs.sound != level;
                 self.prefs.sound = level;
             }
-            (Command::SetVoiceLanguage(language), _) => {
+            (Command::OpenVoices, _) => self.settings = Some(SettingsScreen::Voices),
+            // A voice chosen says a move, to be heard; the page stays, for another.
+            (Command::SetVoice(index), _) => {
                 applied.preferences_changed =
-                    settings::set_language(&mut self.prefs, language, &self.voices);
-                applied.try_voice = applied.preferences_changed && self.prefs.voice.is_some();
-            }
-            (Command::SetVoiceGender(gender), _) => {
-                applied.preferences_changed =
-                    settings::set_gender(&mut self.prefs, gender, &self.voices);
-                applied.try_voice = applied.preferences_changed;
+                    settings::set_voice(&mut self.prefs, index, &self.voices);
+                applied.try_voice = index.is_some() && self.prefs.voice.is_some();
             }
             (Command::SetSpeak(speak), _) => {
                 applied.preferences_changed = self.prefs.speak != speak;
@@ -1941,16 +1971,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     match ui.settings {
         Some(SettingsScreen::List) => {
-            return View::Settings(settings::list_view(
-                &ui.prefs,
-                &ui.player_rating(),
-                &ui.lichess,
-                &ui.books,
-                &ui.wifi,
-                &ui.capabilities,
-                ui.date_time_summary(),
-            ));
+            return View::Settings(settings::list_view(ui));
         }
+        Some(SettingsScreen::Languages) => return View::Settings(settings::languages_view(lang)),
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
         Some(SettingsScreen::TimeZones(region)) => {
             return View::TimeZones(ui.time_zone_view(region));
@@ -1965,9 +1988,10 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::Books(page)) => {
             return View::Books(books::books_view(lang, &ui.books, &ui.prefs, page));
         }
-        Some(SettingsScreen::Sound) => {
-            return View::Sound(settings::sound_view(lang, &ui.prefs, &ui.voices));
+        Some(SettingsScreen::Voices) => {
+            return View::Settings(settings::voices_view(lang, &ui.prefs, &ui.voices));
         }
+        Some(SettingsScreen::Sound) => return View::Sound(settings::sound_view(lang, &ui.prefs)),
         None => {}
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
@@ -2093,7 +2117,7 @@ fn phone_view(lang: Language, session: &Session, lights: &[Square]) -> PhoneView
     };
     PhoneView {
         title: text::phone_app(lang),
-        status: text::connected(lang),
+        status: text::phone_app_connected(lang),
         board: board_view(&board, facing, &marks, &[], arrow),
         asks: if lights.is_empty() {
             String::new()
@@ -2172,7 +2196,7 @@ fn new_game_view(
         (ColorChoice::Black, text::black(lang)),
     ];
     NewGameView {
-        title: text::new_game(lang),
+        title: text::new_game_title(lang),
         opponents: opponents
             .into_iter()
             .map(|(o, label)| Choice {
@@ -2699,7 +2723,7 @@ mod tests {
         let applied = ui.on_board_command(&mut s, BoardCommand::Level(2), t(1));
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().elo, 1200);
-        assert_eq!(ui.notice(t(2)), Some("Level: Maia 1200"));
+        assert_eq!(ui.notice(t(2)), Some("Maia plays at 1200 Elo"));
         ui.on_board_command(&mut s, BoardCommand::Level(7), t(1));
         assert_eq!(ui.preferences().elo, 2600);
 
@@ -2890,9 +2914,15 @@ mod tests {
             rows(&ui, &s)[0],
             (
                 "Code 123 456".to_string(),
-                "Accept it on Study PC · tap to cancel".to_string()
+                "Accept it on Study PC".to_string()
             )
         );
+        // The way to cancel, on a line of its own.
+        let View::Settings(v) = view(&s, &ui, "Maia", t(1)) else {
+            panic!("a list")
+        };
+        assert_eq!(v.rows[0].hint, "Tap to cancel");
+        assert!(v.rows[1..].iter().all(|r| r.hint.is_empty()));
         assert!(!ui.offers(Opponent::Strong));
         let applied = ui.on_computers(ComputerEvent::Paired("b1d9e".into()));
         assert!(applied.preferences_changed);
@@ -2909,11 +2939,11 @@ mod tests {
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(4));
         ui.on_computers(ComputerEvent::NotPaired {
             id: "b1d9e".into(),
-            why: "refused: not accepted".into(),
+            why: NotPaired::Refused,
         });
         assert_eq!(
             rows(&ui, &s).last().map(|r| r.1.as_str()),
-            Some("Not paired: refused: not accepted")
+            Some("Not paired: refused on the computer")
         );
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(5));
         let applied = ui.apply(&mut s, Command::CloseSettings, t(6));

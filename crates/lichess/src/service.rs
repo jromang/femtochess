@@ -17,7 +17,8 @@ use crate::{Error, TOKEN_KEY};
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Sign in from a phone: the board's pages in the device's language.
+    /// Sign in from a phone: the board's pages in the phone's language, else in the device's,
+    /// given.
     SignIn(Language),
     CancelSignIn,
     SignOut,
@@ -58,6 +59,12 @@ pub enum Failure {
     NoNetwork,
     /// Lichess could not be reached.
     Unreachable,
+    /// The sign-in kept is no longer valid: sign in again.
+    Expired,
+    /// The board could not open its sign-in page, and why (the system's words).
+    NoSignInPage(String),
+    /// The sign-in could not be kept, and why (the system's words).
+    NotKept(String),
     /// Lichess refused, and why (in English, from Lichess).
     Refused(String),
 }
@@ -67,7 +74,7 @@ impl From<Error> for Failure {
         match e {
             Error::Io(_) => Failure::Unreachable,
             Error::Denied => Failure::Denied,
-            Error::Unauthorized => Failure::Refused("the sign-in is no longer valid".into()),
+            Error::Unauthorized => Failure::Expired,
             Error::Lichess { message, .. } => Failure::Refused(message),
         }
     }
@@ -476,10 +483,9 @@ impl Worker {
                 }));
                 self.sign_in = Some(sign_in);
             }
-            Err(e) => self.say(Event::Account(Account::Failed(Failure::Refused(format!(
-                "cannot listen on port {}: {e}",
-                self.port
-            ))))),
+            Err(e) => self.say(Event::Account(Account::Failed(Failure::NoSignInPage(
+                format!("port {}: {e}", self.port),
+            )))),
         }
     }
 
@@ -504,9 +510,7 @@ impl Worker {
                         user: signed.account.username,
                     }
                 }
-                Err(e) => {
-                    Account::Failed(Failure::Refused(format!("could not keep the sign-in: {e}")))
-                }
+                Err(e) => Account::Failed(Failure::NotKept(e.to_string())),
             },
             Err(e) => {
                 eprintln!("Lichess: {e}");

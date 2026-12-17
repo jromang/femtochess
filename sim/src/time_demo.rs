@@ -21,7 +21,9 @@ use slint::{ComponentHandle, LogicalPosition, Model};
 
 use crate::demo::snapshot;
 use crate::links::lock;
+use femtochess_core::zones::ZONES;
 use femtochess_ui::DeviceWindow;
+use femtochess_ui_model::{Language, text};
 
 /// The delay before the clock at rest, in this demo.
 pub const REST_AFTER: Duration = Duration::from_secs(3);
@@ -38,7 +40,7 @@ const SET_TIME: i32 = 24;
 const HOME: i32 = 25;
 
 /// The settings list's row of the date and time, and the Date and time page's rows.
-const DATE_AND_TIME_ROW: i32 = 5;
+const DATE_AND_TIME_ROW: i32 = 7;
 const TIME_ZONE_ROW: i32 = 0;
 const TIME_ROW: i32 = 1;
 const FORMAT_ROW: i32 = 2;
@@ -47,15 +49,18 @@ const FORMAT_ROW: i32 = 2;
 pub struct TimeDemo {
     dir: PathBuf,
     board: Arc<Mutex<BoardEmulator>>,
+    /// The screens' language, in which New York is found.
+    language: Language,
     step: usize,
     since: Duration,
 }
 
 impl TimeDemo {
-    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> TimeDemo {
+    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>, language: Language) -> TimeDemo {
         TimeDemo {
             dir,
             board,
+            language,
             step: 0,
             since: Duration::ZERO,
         }
@@ -178,11 +183,13 @@ impl TimeDemo {
             12 if screen == TIME_ZONES && settled => {
                 self.save(device, "09-time-zone-americas");
                 let items = device.get_tz_items();
-                let new_york = (0..items.row_count()).find(|&i| {
-                    items
-                        .row_data(i)
-                        .is_some_and(|item| item.name == "New York")
-                });
+                let name = ZONES
+                    .iter()
+                    .find(|zone| zone.name == "America/New_York")
+                    .map(|zone| text::city(self.language, zone))
+                    .unwrap_or_default();
+                let new_york = (0..items.row_count())
+                    .find(|&i| items.row_data(i).is_some_and(|item| item.name == name));
                 match new_york.and_then(|i| i32::try_from(i).ok()) {
                     Some(row) => invoke(device, move |d| d.invoke_tz_row(row)),
                     None => {

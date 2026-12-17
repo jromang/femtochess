@@ -161,7 +161,8 @@ fn a_board_without_protocol_is_held() {
     .expect("thread");
     match rx.recv_timeout(WAIT) {
         Ok(BoardEvent::Disconnected(why)) => {
-            assert_eq!(why, "unidentified board: not supported yet")
+            assert_eq!(why, Lost::NotSupported(BoardKind::Unidentified));
+            assert_eq!(why.to_string(), "unidentified board: not supported yet");
         }
         other => panic!("expected it not supported, got {other:?}"),
     }
@@ -535,7 +536,9 @@ fn a_board_that_answers_no_probe_is_said_lost_once() {
     let (rx, _requests) = start(link);
     assert_eq!(
         rx.recv_timeout(WAIT),
-        Ok(BoardEvent::Disconnected("no answer as e-board yet".into()))
+        Ok(BoardEvent::Disconnected(Lost::Unanswered(vec![
+            BoardKind::EBoard
+        ])))
     );
     // Asked again in the next round, and not said again.
     let deadline = Instant::now() + WAIT;

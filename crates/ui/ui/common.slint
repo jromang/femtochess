@@ -79,10 +79,12 @@ export struct AnalysisLineData {
     moves: string,
 }
 
-// A row of the settings. Not `enabled`: greyed, `value` saying why, and no touch.
+// A row of the settings. Not `enabled`: greyed, `value` saying why, and no touch. A `hint`: a
+// third line, what a touch does.
 export struct RowData {
     label: string,
     value: string,
+    hint: string,
     enabled: bool,
 }
 

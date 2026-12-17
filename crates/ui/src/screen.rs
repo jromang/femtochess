@@ -7,8 +7,7 @@ use std::rc::Rc;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Speak};
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
-    Command, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab, VoiceGender,
-    VoiceLanguage,
+    Command, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab,
 };
 
 use crate::DeviceWindow;
@@ -182,19 +181,6 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     d.on_set_sound(pick(|i| {
         let levels = [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
         levels.get(index(i)?).map(|&l| Command::SetSound(l))
-    }));
-    d.on_set_voice_language(pick(|i| {
-        Some(Command::SetVoiceLanguage(match index(i)? {
-            0 => VoiceLanguage::Off,
-            i => VoiceLanguage::Language(i - 1),
-        }))
-    }));
-    d.on_set_voice_gender(pick(|i| {
-        Some(Command::SetVoiceGender(if i == 0 {
-            VoiceGender::Man
-        } else {
-            VoiceGender::Woman
-        }))
     }));
     d.on_set_speak(pick(|i| {
         Some(Command::SetSpeak(if i == 0 {

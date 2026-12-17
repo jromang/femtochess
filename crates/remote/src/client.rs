@@ -22,6 +22,9 @@ const PAIRING: Duration = Duration::from_secs(120);
 const AFTER_STOP: Duration = Duration::from_secs(5);
 /// After the computer failed, it is tried again after this; the board's engine plays meanwhile.
 const RETRY: Duration = Duration::from_secs(30);
+/// A pairing given up on the board, and one the computer's owner did not accept in time.
+pub const CANCELLED: &str = "cancelled";
+pub const NOT_IN_TIME: &str = "not accepted in time";
 
 /// What went wrong with a computer's engine.
 #[derive(Debug)]
@@ -109,10 +112,10 @@ pub fn pair(
     let started = Instant::now();
     loop {
         if stop.is_stopped() {
-            return Err(RemoteError::Refused("cancelled".into()));
+            return Err(RemoteError::Refused(CANCELLED.into()));
         }
         if started.elapsed() > PAIRING {
-            return Err(RemoteError::Refused("not accepted in time".into()));
+            return Err(RemoteError::Refused(NOT_IN_TIME.into()));
         }
         let Some(line) = reader.read_line(conn.as_mut())? else {
             continue;

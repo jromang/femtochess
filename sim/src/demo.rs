@@ -32,6 +32,15 @@ const GAME: i32 = 1;
 const ANALYSIS: i32 = 17;
 const HOME: i32 = 25;
 
+/// The settings list's rows.
+const LANGUAGE_ROW: i32 = 0;
+const VOICE_ROW: i32 = 1;
+const SOUND_ROW: i32 = 2;
+const BOOKS_ROW: i32 = 4;
+const WIFI_ROW: i32 = 5;
+const MODE_ROW: i32 = 8;
+const COMPUTER_ROW: i32 = 10;
+
 /// What the board's commands show, which a device without an e-board skips.
 const NO_BOARD_COMMANDS: &str = "no e-board: no 15-book-from-the-board, 15-level-from-the-board, \
                                  15-analysis-from-the-board, 15-hint, 15b-game-over, \
@@ -317,14 +326,56 @@ impl Demo {
             }
             12 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
                 self.save(device, "12-settings");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(LANGUAGE_ROW));
+                self.step = 120;
+                self.since = now;
+                return true;
+            }
+            // The languages, each by its own name; back to the list.
+            120 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                self.save(device, "12a-language");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                self.step = 121;
+                self.since = now;
+                return true;
+            }
+            121 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
                 if !has(Part::AudioOut) {
-                    self.skip_to(130, now, "no sound output: no 13-sound-and-voice");
+                    self.skip_to(
+                        130,
+                        now,
+                        "no sound output: no 12b-voice, 13-sound-and-voice",
+                    );
                     return true;
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(0));
-                true
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(VOICE_ROW));
+                self.step = 122;
+                self.since = now;
+                return true;
+            }
+            // The card's voices of the language, by their names; back to the list.
+            122 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                self.save(device, "12b-voice");
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                self.step = 123;
+                self.since = now;
+                return true;
+            }
+            123 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(SOUND_ROW));
+                self.step = 13;
+                self.since = now;
+                return true;
             }
             13 if device.get_screen() == 13 && waited > Duration::from_millis(300) => {
                 self.save(device, "13-sound-and-voice");
@@ -343,7 +394,7 @@ impl Demo {
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(2));
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(BOOKS_ROW));
                 self.step = 14;
                 self.since = now;
                 return true;
@@ -374,7 +425,7 @@ impl Demo {
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(8));
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(COMPUTER_ROW));
                 self.step = 141;
                 self.since = now;
                 return true;
@@ -511,7 +562,7 @@ impl Demo {
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(3));
+                    .upgrade_in_event_loop(|d| d.invoke_settings_row(WIFI_ROW));
                 true
             }
             18 if device.get_screen() == 16 && waited > Duration::from_millis(300) => {
@@ -591,8 +642,8 @@ impl Demo {
             }
             221 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_settings_row(6);
-                    d.invoke_settings_row(6);
+                    d.invoke_settings_row(MODE_ROW);
+                    d.invoke_settings_row(MODE_ROW);
                     d.invoke_close_settings();
                     d.invoke_close_new_game();
                 });

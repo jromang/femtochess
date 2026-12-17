@@ -62,8 +62,8 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
         | Command::UseComputer(_) => Some(Part::Wifi),
         Command::OpenSoundSettings
         | Command::SetSound(_)
-        | Command::SetVoiceLanguage(_)
-        | Command::SetVoiceGender(_)
+        | Command::OpenVoices
+        | Command::SetVoice(_)
         | Command::SetSpeak(_)
         | Command::TryVoice => Some(Part::AudioOut),
         _ => None,
@@ -192,8 +192,17 @@ mod tests {
     #[test]
     fn without_sound_its_settings_are_greyed() {
         let mut s = Session::new(Settings::default());
-        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        ui.set_voices(vec!["en-m".into(), "fr-f".into()]);
+        let prefs = Preferences {
+            voice: Some("en-al".into()),
+            ..Preferences::default()
+        };
+        let mut ui = Ui::new(prefs.clone(), vec![Opponent::HumanLike], 1);
+        ui.set_voices(vec![crate::CardVoice {
+            pack: "en-al".into(),
+            language: "en".into(),
+            name: "Al".into(),
+            woman: Some(false),
+        }]);
         ui.apply(&mut s, Command::OpenNewGame, T);
         ui.apply(&mut s, Command::OpenSettings, T);
         ui.apply(&mut s, Command::OpenSoundSettings, T);
@@ -212,18 +221,19 @@ mod tests {
         for command in [
             Command::OpenSoundSettings,
             Command::SetSound(SoundLevel::All),
-            Command::SetVoiceLanguage(crate::VoiceLanguage::Language(1)),
+            Command::OpenVoices,
+            Command::SetVoice(None),
             Command::TryVoice,
         ] {
             let applied = ui.apply(&mut s, command, T);
             assert!(!applied.preferences_changed && !applied.try_voice);
         }
         assert!(matches!(view(&s, &ui, "Maia", T), View::Settings(_)));
-        assert_eq!(ui.preferences(), &Preferences::default());
+        assert_eq!(ui.preferences(), &prefs);
         ui.set_capabilities(everything());
         assert_eq!(
             row(&ui, &s, "Sound and voice"),
-            ("Essential · English, a man's voice".to_string(), true)
+            ("Essential · Al".to_string(), true)
         );
         ui.apply(&mut s, Command::OpenSoundSettings, T);
         assert!(matches!(view(&s, &ui, "Maia", T), View::Sound(_)));

@@ -110,6 +110,7 @@ fn capabilities(eboard: bool) -> Capabilities {
         audio_out: false,
         microphone: false,
         engine_memory: 32 << 20,
+        maia_and_gaia: false,
         cores: 2,
         failed: Vec::new(),
     }

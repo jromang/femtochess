@@ -166,6 +166,36 @@ impl VintageSpeed {
     }
 }
 
+/// The tutor's coaching level (#90), PicoChess's watcher and coach in fewer choices. Each level
+/// does what the one before does; any but `Off` writes its marks and comments in the saved game,
+/// which never interrupts anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TutorLevel {
+    /// Off, as PicoChess's tutor is by default: no engine works for it.
+    #[default]
+    Off,
+    /// The player's mistakes: a `?` or `??` stops the game on the tutor's screen (Take back or
+    /// Keep it), said with the voice; a `?!` is only said and shown in the game's news.
+    Mistakes,
+    /// And after each of the player's moves, in the game's news, how many players of their
+    /// rating play it.
+    Players,
+}
+
+impl TutorLevel {
+    /// Every level, in the order of its page.
+    pub const ALL: [TutorLevel; 3] = [TutorLevel::Off, TutorLevel::Mistakes, TutorLevel::Players];
+
+    /// Its name in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            TutorLevel::Off => "off",
+            TutorLevel::Mistakes => "mistakes",
+            TutorLevel::Players => "players",
+        }
+    }
+}
+
 /// How the time is written: 24-hour or 12-hour, by default as the language writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TimeFormat {
@@ -252,6 +282,8 @@ pub struct Preferences {
     pub mode: Mode,
     /// The player's own rating, set by hand; none: their Lichess rating, else Maia's level.
     pub player_elo: Option<u32>,
+    /// The tutor's coaching level.
+    pub tutor: TutorLevel,
     /// The computer of the network whose engine plays and analyses in Gaia's place: its
     /// bridge's id and its name; none, the board's own.
     pub computer: Option<(String, String)>,
@@ -2211,6 +2243,7 @@ impl Default for Preferences {
             ai_level: 3,
             mode: Mode::Normal,
             player_elo: None,
+            tutor: TutorLevel::Off,
             computer: None,
             time_zone: crate::zones::DEFAULT.to_string(),
             clock_at_rest: Some(2),
@@ -2420,6 +2453,15 @@ impl Preferences {
                 _ => wrong("game", "player_elo", &v),
             }
         }
+        if let Some(v) = value("game", "tutor") {
+            match TutorLevel::ALL
+                .into_iter()
+                .find(|level| Some(level.name()) == v.as_str())
+            {
+                Some(level) => prefs.tutor = level,
+                None => wrong("game", "tutor", &v),
+            }
+        }
         if let (Some(id), Some(name)) = (value("computer", "id"), value("computer", "name")) {
             match (id.as_str(), name.as_str()) {
                 (Some(id), Some(name)) if !id.is_empty() => {
@@ -2560,6 +2602,7 @@ impl Preferences {
              book = \"{}\"  # a file of books/engine/, or none\n\
              human_time = {}  # Maia takes a human's time over its moves\n\
              mode = \"{}\"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)\n\
+             tutor = \"{}\"  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
@@ -2596,6 +2639,7 @@ impl Preferences {
             self.book.as_deref().unwrap_or("none"),
             self.human_time,
             mode_name(self.mode),
+            self.tutor.name(),
             sound_name(self.sound),
             self.voice.as_deref().unwrap_or("off"),
             match self.speak {
@@ -2644,6 +2688,7 @@ mod tests {
             ai_level: 6,
             mode: Mode::Kibitz,
             player_elo: Some(1650),
+            tutor: TutorLevel::Players,
             computer: Some(("b1d9e".into(), "Study PC".into())),
             time_zone: "America/Santiago".into(),
             clock_at_rest: None,
@@ -2688,6 +2733,17 @@ mod tests {
             speed = speed.next();
             assert_eq!((speed, speed.option()), (next, option));
         }
+    }
+
+    /// The tutor is off by default, as PicoChess's; a level the file names, else the default
+    /// kept and reported.
+    #[test]
+    fn reads_the_tutor_level() {
+        assert_eq!(Preferences::default().tutor, TutorLevel::Off);
+        let (prefs, problems) = Preferences::from_toml("[game]\ntutor = \"mistakes\"\n");
+        assert_eq!((prefs.tutor, problems.len()), (TutorLevel::Mistakes, 0));
+        let (prefs, problems) = Preferences::from_toml("[game]\ntutor = \"coach\"\n");
+        assert_eq!((prefs.tutor, problems.len()), (TutorLevel::Off, 1));
     }
 
     /// The vintage programs' lists keep the programs the catalogue has, each once, the recent

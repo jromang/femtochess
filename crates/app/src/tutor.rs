@@ -371,24 +371,32 @@ impl App {
         }
     }
 
-    /// Says a verdict with the voice, with the PicoChess voices' tutor clips: its chime, the
-    /// mark ("very bad move", "bad move", "dubious move"); for a `??`, the threat and the better
-    /// move, as PicoChess says them. A voice without a clip (some languages lack the tutor's
-    /// words) says the others.
+    /// Says a verdict with the voice ([`sentences`]), each sentence after the other.
     fn say_tutor(&self, said: &Said) {
-        use femtochess_audio::voice;
-        use femtochess_ui_model::tutor::Mark;
-        let mark = match said.mark {
-            Mark::Blunder => "pico.verybadmove",
-            Mark::Mistake => "pico.badmove",
-            Mark::Dubious => "pico.dubiousmove",
-            Mark::Brilliant | Mark::Good | Mark::Interesting => return,
-        };
-        self.speak(vec!["pico.picotutor_notify".into()]);
-        self.speak(vec![mark.into()]);
-        if said.mark != Mark::Blunder {
-            return;
+        for sentence in sentences(said) {
+            self.speak(sentence);
         }
+    }
+}
+
+/// What the voice says of a verdict, with the PicoChess voices' tutor clips, as PicoChess says
+/// them: its chime, the mark ("very bad move", "bad move", "dubious move"); for a `??`, the
+/// threat and the better move ("threat move is …", "hint move is …"). One sentence each: a voice
+/// without a clip (French and Spanish have only the chime) says the others.
+pub(crate) fn sentences(said: &Said) -> Vec<Vec<String>> {
+    use femtochess_audio::voice;
+    use femtochess_ui_model::tutor::Mark;
+    let mark = match said.mark {
+        Mark::Blunder => "pico.verybadmove",
+        Mark::Mistake => "pico.badmove",
+        Mark::Dubious => "pico.dubiousmove",
+        Mark::Brilliant | Mark::Good | Mark::Interesting => return Vec::new(),
+    };
+    let mut sentences = vec![
+        vec!["pico.picotutor_notify".to_string()],
+        vec![mark.to_string()],
+    ];
+    if said.mark == Mark::Blunder {
         for (clip, line) in [
             ("pico.picotutor_threatmove", &said.threat),
             ("pico.picotutor_hintmove", &said.better),
@@ -396,8 +404,9 @@ impl App {
             if let Some((position, m)) = line {
                 let mut ids = vec![clip.to_string()];
                 ids.extend(voice::move_clips(position, *m));
-                self.speak(ids);
+                sentences.push(ids);
             }
         }
     }
+    sentences
 }

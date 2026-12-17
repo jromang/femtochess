@@ -229,9 +229,10 @@ run (Maia's thread's 64 KB stack freed for Gaia, the tutor's Maia's taken elsewh
 **The margin**: some 6 MB of PSRAM stay free with both engines, in blocks of 3.7 MB at most once
 the engines have been built and freed a few times: enough for what the application allocates while
 it runs (the network's requests, Lichess's streams, a vintage machine's ROM beside Gaia, some
-100 KB to 1 MB), not for a third big engine. **The risk** is the PSRAM's fragmentation, not its total: an engine built again
-after others (Gaia after a change of opponent) needs its table's 8 MB in one block. The run's
-changes of opponent (Maia to Gaia) built it; should a longer game of changes fail on the board,
+100 KB to 1 MB), not for a third big engine. **The risk** is the PSRAM's fragmentation, not its
+total: an engine built again after others (Gaia after a change of opponent) needs its table's 8 MB
+in one block. The run's changes of opponent (Maia to Gaia) built it; should a longer game of
+changes fail on the board,
 the log says so (`heap: N bytes not allocated in PSRAM …: F free, the largest block B`, then the
 abort), and the table's size (`femtochess_gaia::HASH_MB`, 8) is what would give: 6 MB would leave
 2 MB more and a smaller block to find. In internal RAM, an engine's thread whose 64 KB stack finds
@@ -315,10 +316,10 @@ function pointers); every product then runs them, and without them its pure-Rust
 as on the PC. The firmware installs ours at the start of the application's thread, at every boot,
 before the application builds its engine (`src/main.rs`; the log says `Maia's int8 kernels on the
 PIE installed`), without a check (decided on 2026-12-17): the `pie-check` feature is the board's
-diagnostic (the bring-up checklist, at its end). Ours are in assembly, built by ESP-IDF's GCC 15.2 with the PIE and the hardware loops
-(`-march=…_xesploop_xespv`, as for every component on this chip), in
-`components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its invariants
-checked there: lengths, alignments by the types):
+diagnostic (the bring-up checklist, at its end). Ours are in assembly, built by ESP-IDF's GCC 15.2
+with the PIE and the hardware loops (`-march=…_xesploop_xespv`, as for every component on this
+chip), in `components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its
+invariants checked there: lengths, alignments by the types):
 
 - **The panel product** (`int8_panel.S`, `PanelKernel`): the 16 sums of a panel of 16 outputs
   for every row, in the PIE's accumulator: `esp.zero.qacc`, then for each block of 16 inputs
@@ -1311,8 +1312,8 @@ the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tas
   construction, 2 to 4 s estimated). Play a few moves: `stack of gaia` (of 786,432 bytes: some
   400,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
   32 KB, and gaiachess's reporter, of 64 KB), no `engine` unless the tutor is on (its own Maia,
-  beside Gaia, on `engine`). `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth cadence times Gaia's
-  moves, its stack in PSRAM, against the PC's (#83).
+  beside Gaia, on `engine`). `A stack overflow in task gaia`: `femtochess_gaia::STACK`. A Depth
+  cadence times Gaia's moves, its stack in PSRAM, against the PC's (#83).
 - **Analyse** (Home's Analyse, or the analysis mode) for two minutes or more: the depth goes on;
   no `task_wdt` line (the second core's idle task is not watched), the screen and the touches stay
   smooth (the first core); `stack of gaia` during an analysis. Back on Home, the analysis stops at

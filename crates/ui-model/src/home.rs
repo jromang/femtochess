@@ -630,7 +630,7 @@ mod tests {
 
         let (mut s, mut ui) = without_gaia();
         read(&mut s, &mut ui, &Board::new(), t(0));
-        assert_eq!(tiles(&ui, &s)[0], row("Analyse", "Gaia not on card", false));
+        assert_eq!(tiles(&ui, &s)[0], row("Analyse", "Gaia missing", false));
         let applied = ui.apply(&mut s, Command::Analyse, t(0));
         assert!(applied.effects.is_empty() && !applied.preferences_changed);
         assert_eq!(ui.preferences().mode, Mode::Normal);

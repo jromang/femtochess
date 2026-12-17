@@ -21,7 +21,7 @@ random = Au hasard
 start = Jouer
 cancel = Annuler
 close = Fermer
-undo = Reprendre
+undo = Reprise
 set-up = Position
 try-again = Réessayer
 new-game = Nouvelle partie
@@ -158,12 +158,12 @@ note-taken-back =
         [one] Un coup repris
        *[other] { $count } coups repris
     }
-note-other-move-accepted = Votre coup pour le moteur est conservé
+note-other-move-accepted = Votre coup pour le moteur est gardé
 note-board-fixed = Échiquier corrigé
 note-board-back = Échiquier reconnecté
 note-game-resumed = Partie reprise
-board-lost = Échiquier déconnecté : la pendule attend
-board-lost-online = Échiquier déconnecté : la pendule tourne
+board-lost = Échiquier déconnecté : temps arrêté
+board-lost-online = Échiquier déconnecté : le temps file
 game-end-checkmate = Mat
 game-end-stalemate = Pat
 game-end-insufficient-material = Matériel insuffisant
@@ -349,7 +349,7 @@ mode-training = Entraînement
 mode-remote = À distance
 mode-brain = Brain
 mode-unavailable = { $mode } : pas encore disponible
-mode-needs-gaia = { $mode } : nécessite le réseau de Gaia
+mode-needs-gaia = { $mode } : nécessite Gaia sur la carte
 
 ## Settings › Sound and voice
 
@@ -395,8 +395,8 @@ not-paired = Non associé : { $why }
 pairing-cancelled = annulé
 pairing-not-in-time = pas accepté à temps
 pairing-refused = refusé sur l'ordinateur
-pairing-not-found = introuvable sur le réseau
-pairing-not-a-bridge = il ne répond pas comme femtochess-bridge
+pairing-not-found = absent du réseau
+pairing-not-a-bridge = réponse inconnue
 
 ## Settings › Wi-Fi
 
@@ -536,7 +536,7 @@ part-absent-ble = Pas de Bluetooth sur cet appareil
 part-absent-wifi = Pas de Wi-Fi sur cet appareil
 part-absent-audio-out = Pas de son sur cet appareil
 part-absent-microphone = Pas de micro sur cet appareil
-part-failed-eboard = Le port USB de l'échiquier n'a pas démarré
+part-failed-eboard = Port d'échiquier non démarré
 part-failed-card = Impossible de lire la carte SD
 part-failed-ble = Le Bluetooth n'a pas démarré
 part-failed-wifi = Le module radio n'a pas démarré

@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
+import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -462,9 +462,10 @@ export component DeviceWindow inherits Window {
                             vertical-alignment: center;
                             overflow: elide;
                         }
-                        // A setting chosen on the board, on two lines at most.
+                        // A setting chosen on the board, on two lines at most (two lines of 24 px
+                        // take 66 px: 60 held one, the rest elided).
                         if root.hm-notice != "": Text {
-                            height: 60px;
+                            height: 66px;
                             text: root.hm-notice;
                             font-size: 24px;
                             color: Theme.text;
@@ -598,9 +599,10 @@ export component DeviceWindow inherits Window {
                         color: root.rs-known ? Theme.text : Theme.dim;
                         vertical-alignment: center;
                     }
+                    // AM, PM ("p. m." in Spanish): small, so that "12:32" keeps a margin.
                     if root.rs-suffix != "": Text {
                         text: root.rs-suffix;
-                        font-size: 32px;
+                        font-size: 24px;
                         color: Theme.muted;
                         vertical-alignment: center;
                     }
@@ -840,11 +842,18 @@ export component DeviceWindow inherits Window {
             height: 215px;
             alignment: center;
             spacing: 4px;
-            Text {
-                text: root.caption;
-                font-size: 24px;
-                color: Theme.muted;
-                horizontal-alignment: center;
+            // Who played the last move: a long name (a vintage machine's) elided, as the news
+            // below.
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text {
+                    text: root.caption;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
             }
             Text {
                 text: root.headline;
@@ -854,12 +863,16 @@ export component DeviceWindow inherits Window {
                 color: Theme.text;
                 horizontal-alignment: center;
             }
-            Text {
-                text: root.detail;
-                font-size: 24px;
-                color: root.game-over ? Theme.amber : Theme.muted;
-                horizontal-alignment: center;
-                overflow: elide;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text {
+                    text: root.detail;
+                    font-size: 24px;
+                    color: root.game-over ? Theme.amber : Theme.muted;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
             }
         }
         Rectangle {
@@ -901,7 +914,7 @@ export component DeviceWindow inherits Window {
         HorizontalLayout {
             height: 88px;
             spacing: 1px;
-            for action[i] in root.actions: FlatButton {
+            for action[i] in root.actions: BarButton {
                 text: action;
                 clicked => {
                     root.game-action(i);
@@ -2784,7 +2797,7 @@ export component DeviceWindow inherits Window {
         if root.wf-actions.length > 0: HorizontalLayout {
             height: 88px;
             spacing: 1px;
-            for action[i] in root.wf-actions: FlatButton {
+            for action[i] in root.wf-actions: BarButton {
                 text: action;
                 clicked => {
                     root.wifi-action(i);
@@ -2949,7 +2962,7 @@ export component DeviceWindow inherits Window {
         HorizontalLayout {
             height: 88px;
             spacing: 1px;
-            for action[i] in root.an-actions: FlatButton {
+            for action[i] in root.an-actions: BarButton {
                 text: action;
                 clicked => {
                     root.analysis-action(i);

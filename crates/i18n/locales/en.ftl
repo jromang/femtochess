@@ -52,8 +52,8 @@ from-the-card = From the SD card
 settings-detail = Wi-Fi, voice…
 # What is not built yet (the puzzles).
 not-yet = Not yet
-# Analyse, without Gaia's network on the card.
-no-gaia = Gaia not on card
+# Analyse, without Gaia's file (its neural network) on the card: short, for a tile of Home.
+no-gaia = Gaia missing
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 
@@ -146,7 +146,7 @@ no-recent = The machines you choose show here; a star keeps one here.
 # A program's version the picker offers first: the strongest, then the newest.
 recommended = recommended
 # The picker's title line: the programs it offers.
-on-card = { $count } on card
+on-card = { $count } on the card
 # A maker's line: "41 programs · 22 on the card".
 maker-programs =
     { $count ->
@@ -347,7 +347,7 @@ confirm-resign = Resign?
 confirm-resign-hint = Tap again to resign
 abort = Abort
 claim-victory = Claim win
-claim-hint = Your opponent left: you can claim the win
+claim-hint = Your opponent left: claim the win
 reconnecting = Connection lost, reconnecting…
 # A screen's title, a noun: a player's challenge to a game, to accept or decline.
 challenge = Challenge
@@ -411,8 +411,8 @@ mode-remote = Remote
 mode-brain = Brain
 # A mode that does not exist yet.
 mode-unavailable = { $mode }: not available yet
-# A mode that needs Gaia, without its network on the card.
-mode-needs-gaia = { $mode }: needs Gaia's network
+# A mode that needs Gaia, without Gaia's file (its neural network) on the card.
+mode-needs-gaia = { $mode }: needs Gaia on the card
 
 ## Settings › Sound and voice
 
@@ -472,7 +472,7 @@ pairing-cancelled = cancelled
 pairing-not-in-time = not accepted in time
 pairing-refused = refused on the computer
 pairing-not-found = not found on the network
-pairing-not-a-bridge = it does not answer as femtochess-bridge
+pairing-not-a-bridge = not a femtochess-bridge
 
 ## Settings › Wi-Fi
 
@@ -614,7 +614,7 @@ part-absent-ble = No Bluetooth on this device
 part-absent-wifi = No Wi-Fi on this device
 part-absent-audio-out = No sound on this device
 part-absent-microphone = No microphone on this device
-part-failed-eboard = The e-board's USB port did not start
+part-failed-eboard = The e-board port did not start
 part-failed-card = The SD card could not be read
 part-failed-ble = Bluetooth did not start
 part-failed-wifi = The radio module did not start

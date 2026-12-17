@@ -205,6 +205,9 @@ esp_err_t fc_lcd_start(int *step, fc_lcd_info_t *info)
     dpi_config.in_color_format = LCD_MIPI_DSI_COLOR_DEPTH;
     dpi_config.out_color_format = LCD_MIPI_DSI_COLOR_DEPTH;
     dpi_config.num_fbs = FC_LCD_FRAME_BUFFERS;
+    /* Burst mode with sync pulses: the only mode of ESP-IDF v6.1's driver, which the factory
+     * firmware runs with; a setting since v6.1.1, whose default it is. */
+    dpi_config.video_burst_type = MIPI_DSI_VIDEO_BURST_WITH_SYNC_PULSES;
     dpi_config.video_timing.h_size = LCD_MIPI_DSI_LCD_H_RES;
     dpi_config.video_timing.v_size = LCD_MIPI_DSI_LCD_V_RES;
     dpi_config.video_timing.hsync_pulse_width = LCD_MIPI_DSI_LCD_HSYNC;

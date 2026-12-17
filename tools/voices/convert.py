@@ -22,15 +22,16 @@ it writes are never committed. The steps:
    are empty (they say nothing). Each clip gets LEAD_PAD_MS and TAIL_PAD_MS of silence, so that the
    words of a sentence are WORD_MS apart.
 6. Keep every other clip of the voice as `pico.<name>` (its PicoChess name, lower case), for later
-   use: the tutor's words and the device's messages; but not, in a voice of another language, a
-   recording an English voice has too (PicoChess's English stand-ins), unless it is a sound
-   (SOUNDS). Same sounds share one range of the stream.
+   use: the device's messages, the tutor's phrases and words (`t_*`); but not the voice's comments
+   (COMMENTS: the jokes, poems and remarks PicoChess's talker picks at random), nor, in a voice of
+   another language, a recording an English voice has too (PicoChess's English stand-ins), unless
+   it is a sound (SOUNDS). Same sounds share one range of the stream.
 7. Write the pack: the clips end to end, GAP_MS apart, encoded by libopus at 24 kbit/s (voip) as
    rookstudio's packs are, and the index: our format (version 1), plus the voice's name, its gender
    (from the median pitch of its own words and comments, or where the pitch is unclear from the
-   spacing of its formants), the clips other voices have too (`shared`: perhaps another speaker),
-   and its source. `checked` is true: people recorded the words in their language, and PicoChess
-   has said them for years.
+   spacing of its formants), the clips whose recording another pack has too (`shared`: perhaps
+   another speaker), and its source. `checked` is true: people recorded the words in their
+   language, and PicoChess has said them for years.
 """
 import argparse
 import hashlib
@@ -77,14 +78,11 @@ VOICES = {
     ("en", "boris"): "Boris",
     ("en", "christina"): "Christina",
     ("en", "daniel"): "Daniel",
-    ("en", "dmitri"): "Dmitri",
     ("en", "james"): "James",
-    ("en", "maurice"): "Maurice",
     ("en", "oldman"): "Old Man",
     ("de", "christina"): "Christina",
     ("de", "gust"): "Gust",
-    ("de", "janniclas"): "Jan-Niclas",
-    ("de", "young_man"): "Mann",
+    ("de", "janniclas"): "Jan",
     ("es", "christina"): "Christina",
     ("es", "santiago"): "Santiago",
     ("fr", "christina"): "Christina",
@@ -97,9 +95,17 @@ LEFT_OUT = {
     ("en", "glados"): "imitates a fictional character",
     ("en", "hal9000"): "imitates a fictional character",
     ("en", "beeper"): "beeps, not speech",
-    ("en", "dmitri_pico"): "Christina's English words with Dmitri's comments (en-christina, en-dmitri)",
-    ("en", "maurice_pico"): "Christina's English words with Maurice's comments (en-christina, en-maurice)",
+    ("en", "dmitri_pico"): "English Christina's words with Dmitri's comments",
+    ("en", "maurice_pico"): "English Christina's words with Maurice's comments",
+    # Two speakers in one sentence: some of their words are another voice's recordings.
+    ("en", "dmitri"): "its check, mate, promotion, en passant and ends are English Christina's",
+    ("en", "maurice"): "its castling kingside, promotion, en passant and ends are English Christina's",
+    ("de", "young_man"): "its promotion and ends are German Christina's",
 }
+
+# The voices' comments: PicoChess's talker says one now and then, at random, after a move or an
+# event (`f_<group><n>.ogg`: f_newgame, f_cmove, f_poem, f_chat...): left out of the packs.
+COMMENTS = "f_"
 
 # Clips that are sounds, not speech (a chime, a buzz), the same in every voice.
 SOUNDS = {"set_pieces_sound", "picotutor_notify"}
@@ -434,6 +440,9 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
     del raw
     digest = {k: hashlib.sha256(np.asarray(c.x, dtype=np.float32).tobytes()).hexdigest() for k, c in clips.items()}
     others = shared.get(voice, {})
+    # The same recording in another pack: perhaps another speaker's.
+    in_packs = {n: [o for o in os_ if o in VOICES] for n, os_ in others.items()}
+    in_packs = {n: os_ for n, os_ in in_packs.items() if os_}
 
     # FemtoChess's ids.
     sounds, index, made, shared_ids, used = [], {}, {}, [], set()
@@ -461,21 +470,24 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
             continue
         key = tuple(digest[p] if isinstance(p, str) else p for p in parts)
         index[cid] = list(place(key, assemble(parts, clips)))
-        if any(n in others for n in names):
+        if any(n in in_packs for n in names):
             shared_ids.append(cid)
 
     # PicoChess's other clips.
-    dropped = []
+    dropped, comments_left_out = [], 0
     if keep_pico:
         for n in keys:
             if n in used or n not in clips:
+                continue
+            if n.startswith(COMMENTS):
+                comments_left_out += 1
                 continue
             if lang != "en" and n not in SOUNDS and any(o[0] == "en" for o in others.get(n, [])):
                 dropped.append(n)
                 continue
             pid = f"pico.{n.replace(' ', '_')}"
             index[pid] = list(place((digest[n],), assemble([n], clips)))
-            if n in others:
+            if n in in_packs:
                 shared_ids.append(pid)
 
     # The voice's gender, from its own words (those no other voice has, if there are enough) and
@@ -483,7 +495,7 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
     words = [n for n in list(FILES) + list(RANKS) + list(PIECES.values()) + ["takes", "check", "draw"]
              if n in clips]
     own = [n for n in words if n not in others]
-    comments = [n for n in keys if n.startswith("f_") and n in clips][:40]
+    comments = [n for n in keys if n.startswith(COMMENTS) and n in clips][:40]
     heard = (own if len(own) >= 8 else words) + comments
     voice_gender, measured = gender([clips[n].x[clips[n].start:clips[n].end] for n in heard])
 
@@ -529,9 +541,10 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
         "clips": len(index),
         "pico": sum(1 for k in index if k.startswith("pico.")),
         "fallbacks": {cid: parts for cid, parts in made.items() if parts != recipes()[cid][0]},
-        "shared": sorted({n for parts in made.values() for n in parts if isinstance(n, str) and n in others}),
+        "shared": sorted({n for parts in made.values() for n in parts if isinstance(n, str) and n in in_packs}),
         "pico_shared": sum(1 for k in shared_ids if k.startswith("pico.")),
         "dropped": dropped,
+        "comments_left_out": comments_left_out,
         "unreadable": unreadable,
     }
 

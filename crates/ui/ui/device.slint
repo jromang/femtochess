@@ -462,9 +462,10 @@ export component DeviceWindow inherits Window {
                             vertical-alignment: center;
                             overflow: elide;
                         }
-                        // A setting chosen on the board, on two lines at most.
+                        // A setting chosen on the board, on two lines at most (two lines of 24 px
+                        // take 66 px: 60 held one, the rest elided).
                         if root.hm-notice != "": Text {
-                            height: 60px;
+                            height: 66px;
                             text: root.hm-notice;
                             font-size: 24px;
                             color: Theme.text;

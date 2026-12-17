@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, PackedI8};
+use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, PackedI8, Sums};
 use femtochess_nn::{self as nn, Packed};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -1018,7 +1018,7 @@ impl Model {
             .unwrap_or(0);
             Quantized {
                 x: Activations::with_capacity(1, largest),
-                sums: vec![0; SQUARES * q8::LANES],
+                sums: vec![Sums::default(); SQUARES],
                 attention: if int8.attention {
                     AttentionScratch::new(SQUARES, c.dim / c.heads)
                 } else {
@@ -1267,7 +1267,7 @@ impl Model {
 #[derive(Clone, Debug, Default)]
 struct Quantized {
     x: Activations,
-    sums: Vec<i32>,
+    sums: Vec<Sums>,
     attention: AttentionScratch,
     to: PackedI8,
     elo_in: Vec<f32>,
@@ -1277,7 +1277,7 @@ struct Quantized {
 impl Quantized {
     fn bytes(&self) -> usize {
         self.x.bytes()
-            + self.sums.capacity() * 4
+            + self.sums.capacity() * std::mem::size_of::<Sums>()
             + self.attention.bytes()
             + self.to.bytes()
             + (self.elo_in.capacity() + self.elo_out.capacity()) * 4

@@ -1792,6 +1792,7 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.1.0"
 dependencies = [
+ "femtochess-i18n",
  "femtochess-platform",
  "getrandom 0.4.4",
  "serde",
@@ -1919,6 +1920,7 @@ version = "0.1.0"
 dependencies = [
  "femtochess-core",
  "femtochess-engines",
+ "femtochess-i18n",
  "femtochess-lichess",
  "femtochess-otree",
  "femtochess-platform",
@@ -1932,6 +1934,7 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.1.0"
 dependencies = [
+ "femtochess-i18n",
  "femtochess-platform",
  "getrandom 0.4.4",
  "serde",

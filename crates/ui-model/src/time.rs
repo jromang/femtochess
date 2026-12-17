@@ -281,12 +281,13 @@ impl Ui {
     /// The top bar: on Home the time and the date, when the preferences show them; the board's,
     /// Wi-Fi's and Bluetooth's icons.
     pub(crate) fn status_bar(&self, session: &Session) -> StatusBar {
+        let lang = self.language();
         let (title, time, date) = if self.prefs.time_in_bar {
             match self.local_now() {
                 Some(local) => (
                     String::new(),
                     self.clock_text(&local),
-                    text::short_date(&local),
+                    text::short_date(lang, &local),
                 ),
                 None => (String::new(), text::UNKNOWN_TIME.to_string(), String::new()),
             }
@@ -318,6 +319,7 @@ impl Ui {
 
     /// The clock at rest, `opponent` the engine's name.
     pub(crate) fn rest_view(&self, session: &Session, opponent: &str) -> RestView {
+        let lang = self.language();
         let bar = StatusBar {
             title: String::new(),
             time: String::new(),
@@ -326,26 +328,26 @@ impl Ui {
             ..self.status_bar(session)
         };
         let status = if session.board_lost() {
-            text::BOARD_DISCONNECTED.to_string()
+            text::board_disconnected(lang)
         } else {
             match session.phase() {
-                Phase::WaitingForStart => text::SET_UP_TITLE.to_string(),
-                Phase::Over(end) => text::game_end(end, session.human()),
-                _ if session.corrections().is_some() => text::FIX_THE_BOARD.to_string(),
-                _ => text::board_ready(opponent, &session.settings().cadence),
+                Phase::WaitingForStart => text::set_up_title(lang),
+                Phase::Over(end) => text::game_end(lang, end, session.human()),
+                _ if session.corrections().is_some() => text::fix_the_board(lang),
+                _ => text::board_ready(lang, opponent, &session.settings().cadence),
             }
         };
         match self.local_now() {
             Some(local) => {
-                let (time, suffix) = text::clock(&local, self.twelve());
+                let (time, suffix) = text::time_of_day(lang, &local, self.twelve());
                 RestView {
                     bar,
                     time,
                     suffix,
-                    date: text::long_date(&local),
+                    date: text::long_date(lang, &local),
                     known: true,
                     status,
-                    hint: text::MOVE_OR_TOUCH.to_string(),
+                    hint: text::move_or_touch(lang),
                     set_by_hand: None,
                 }
             }
@@ -353,32 +355,34 @@ impl Ui {
                 bar,
                 time: text::UNKNOWN_TIME.to_string(),
                 suffix: String::new(),
-                date: text::TIME_NOT_SET.to_string(),
+                date: text::time_not_set(lang),
                 known: false,
                 status: String::new(),
                 // Without Wi-Fi, only by hand.
                 hint: if self.capabilities.has(Part::Wifi) {
-                    text::SETS_ITSELF.to_string()
+                    text::sets_itself(lang)
                 } else {
                     String::new()
                 },
-                set_by_hand: Some(text::SET_IT_BY_HAND.to_string()),
+                set_by_hand: Some(text::set_it_by_hand(lang)),
             },
         }
     }
 
     /// The settings list's row: "14:32 · Paris".
     pub(crate) fn date_time_summary(&self) -> String {
-        let city = self.zone().city;
+        let lang = self.language();
+        let city = text::city(lang, self.zone());
         match self.local_now() {
             Some(local) => format!("{} · {city}", self.clock_text(&local)),
-            None => format!("{} · {city}", text::NOT_SET),
+            None => format!("{} · {city}", text::not_set(lang)),
         }
     }
 
     /// "14:32", "2:32 PM".
     fn clock_text(&self, local: &DateTime) -> String {
-        let (time, suffix) = text::clock(local, self.twelve());
+        let lang = self.language();
+        let (time, suffix) = text::time_of_day(lang, local, self.twelve());
         if suffix.is_empty() {
             time
         } else {
@@ -388,6 +392,7 @@ impl Ui {
 
     /// Settings › Date and time.
     pub(crate) fn date_time_view(&self) -> SettingsView {
+        let lang = self.language();
         let zone = self.zone();
         let offset = self
             .time
@@ -395,38 +400,39 @@ impl Ui {
             .map_or_else(|| zone.rule().standard, |utc| zone.offset_at(utc));
         let time = match (self.local_now(), self.time.source) {
             (Some(local), Some(TimeSource::Hand)) => {
-                format!("{} · {}", self.clock_text(&local), text::SET_BY_HAND)
+                format!("{} · {}", self.clock_text(&local), text::set_by_hand(lang))
             }
-            (Some(local), _) => format!("{} · {}", self.clock_text(&local), text::FROM_NETWORK),
-            (None, _) => format!("{} · {}", text::UNKNOWN_TIME, text::NOT_SET),
+            (Some(local), _) => {
+                format!("{} · {}", self.clock_text(&local), text::from_network(lang))
+            }
+            (None, _) => format!("{} · {}", text::UNKNOWN_TIME, text::not_set(lang)),
         };
         SettingsView {
-            title: text::DATE_AND_TIME.to_string(),
+            title: text::date_and_time(lang),
             rows: vec![
                 SettingsRow::new(
-                    text::TIME_ZONE,
-                    format!("{} · {}", zone.city, text::utc_offset(offset)),
+                    text::time_zone(lang),
+                    format!("{} · {}", text::city(lang, zone), text::utc_offset(offset)),
                     Command::OpenTimeZones,
                 ),
-                SettingsRow::new(text::TIME, time, Command::OpenSetTime),
+                SettingsRow::new(text::time(lang), time, Command::OpenSetTime),
                 SettingsRow::new(
-                    text::FORMAT,
-                    text::time_format(self.prefs.time_format).to_string(),
+                    text::format_label(lang),
+                    text::time_format(lang, self.prefs.time_format),
                     Command::NextTimeFormat,
                 ),
                 SettingsRow::new(
-                    text::CLOCK_AT_REST,
-                    text::clock_at_rest(self.prefs.clock_at_rest),
+                    text::clock_at_rest(lang),
+                    text::clock_at_rest_after(lang, self.prefs.clock_at_rest),
                     Command::NextClockAtRest,
                 ),
                 SettingsRow::new(
-                    text::IN_THE_TOP_BAR,
+                    text::in_the_top_bar(lang),
                     if self.prefs.time_in_bar {
-                        text::TIME_AND_DATE
+                        text::time_and_date(lang)
                     } else {
-                        text::OFF
-                    }
-                    .to_string(),
+                        text::off(lang)
+                    },
                     Command::ToggleTimeInBar,
                 ),
             ],
@@ -435,6 +441,7 @@ impl Ui {
 
     /// The zones of `region`, from the west, each with its offset and its time now.
     pub(crate) fn time_zone_view(&self, region: Region) -> TimeZoneView {
+        let lang = self.language();
         let utc = self.time.utc;
         let offset = |zone: &Zone| utc.map_or_else(|| zone.rule().standard, |t| zone.offset_at(t));
         let mut zones: Vec<(usize, &Zone)> = ZONES
@@ -442,7 +449,7 @@ impl Ui {
             .enumerate()
             .filter(|(_, z)| z.region == region)
             .collect();
-        zones.sort_by_key(|&(_, z)| (offset(z), z.city));
+        zones.sort_by_cached_key(|&(_, z)| (offset(z), text::city(lang, z)));
         let chosen = self.zone().name;
         let items = zones
             .iter()
@@ -458,7 +465,7 @@ impl Ui {
                 };
                 let selected = zone.name == chosen;
                 VintageItem::Row(VintageRow {
-                    name: zone.city.to_string(),
+                    name: text::city(lang, zone),
                     detail,
                     elo: String::new(),
                     side: if selected {
@@ -473,11 +480,11 @@ impl Ui {
             })
             .collect();
         TimeZoneView {
-            title: text::TIME_ZONE.to_string(),
+            title: text::time_zone(lang),
             tabs: Region::ALL
                 .iter()
                 .map(|&r| Choice {
-                    label: text::region(r).to_string(),
+                    label: text::region(lang, r),
                     selected: r == region,
                     enabled: true,
                 })
@@ -489,35 +496,36 @@ impl Ui {
 
     /// Setting the time by hand.
     pub(crate) fn set_time_view(&self) -> Option<SetTimeView> {
+        let lang = self.language();
         let draft = self.time.draft.as_ref()?;
         let t = &draft.local;
         let value = match draft.field {
             // "2 PM".
             TimeField::Hour if self.twelve() => {
-                let (time, suffix) = text::clock(t, true);
+                let (time, suffix) = text::time_of_day(lang, t, true);
                 format!("{} {suffix}", time.split(':').next().unwrap_or_default())
             }
             TimeField::Hour => format!("{:02}", t.hour),
             TimeField::Minute => format!("{:02}", t.minute),
             TimeField::Day => t.day.to_string(),
-            TimeField::Month => text::month_short(t.month).to_string(),
+            TimeField::Month => text::month_short(lang, t.month),
             TimeField::Year => t.year.to_string(),
         };
         Some(SetTimeView {
-            title: text::SET_THE_TIME.to_string(),
+            title: text::set_the_time(lang),
             time: self.clock_text(t),
-            date: text::full_date(t),
+            date: text::full_date(lang, t),
             fields: TimeField::ALL
                 .iter()
-                .zip(text::TIME_FIELDS)
+                .zip(text::time_fields(lang))
                 .map(|(&f, label)| Choice {
-                    label: label.to_string(),
+                    label,
                     selected: f == draft.field,
                     enabled: true,
                 })
                 .collect(),
             value,
-            save: text::SET.to_string(),
+            save: text::set(lang),
         })
     }
 

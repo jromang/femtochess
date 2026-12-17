@@ -3,7 +3,7 @@
 use femtochess_core::clock::Cadence;
 use femtochess_core::preferences::CADENCES;
 
-use crate::{Choice, text};
+use crate::{Choice, Language, text};
 
 /// A value of the clock screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,9 +25,9 @@ pub struct ClockView {
 }
 
 /// A value as its tile shows it.
-fn tile(cadence: Cadence, chosen: Cadence) -> ClockTile {
+fn tile(lang: Language, cadence: Cadence, chosen: Cadence) -> ClockTile {
     let (label, sub) = match cadence {
-        Cadence::Game(tc) => (tc.label(), text::speed(tc).to_string()),
+        Cadence::Game(tc) => (tc.label(), text::speed(lang, tc)),
         Cadence::Tournament {
             moves,
             base,
@@ -40,9 +40,9 @@ fn tile(cadence: Cadence, chosen: Cadence) -> ClockTile {
             }
             (format!("{moves}/{}'", base.as_secs() / 60), sub)
         }
-        Cadence::MoveTime(time) => (format!("{} s", time.as_secs()), text::A_MOVE.to_string()),
-        Cadence::Depth(depth) => (depth.to_string(), text::DEPTH.to_lowercase()),
-        Cadence::Nodes(nodes) => (nodes.to_string(), text::NODES.to_lowercase()),
+        Cadence::MoveTime(time) => (format!("{} s", time.as_secs()), text::a_move(lang)),
+        Cadence::Depth(depth) => (depth.to_string(), text::depth_unit(lang)),
+        Cadence::Nodes(nodes) => (nodes.to_string(), text::nodes_unit(lang)),
     };
     ClockTile {
         label,
@@ -52,42 +52,45 @@ fn tile(cadence: Cadence, chosen: Cadence) -> ClockTile {
 }
 
 /// The New game screen's clock: its mode's name and its value, short.
-pub(crate) fn summary(cadence: Cadence) -> (String, String) {
+pub(crate) fn summary(lang: Language, cadence: Cadence) -> (String, String) {
     match cadence {
-        Cadence::Game(tc) => (text::CLOCK.to_string(), tc.label()),
+        Cadence::Game(tc) => (text::clock(lang), tc.label()),
         Cadence::Tournament {
             moves,
             base,
             then,
             increment,
         } => {
-            let mut name = text::CLOCK_MODES[1].to_string();
+            let [_, mut name, ..] = text::clock_modes(lang);
             if !increment.is_zero() {
                 name.push_str(&format!(" +{} s", increment.as_secs()));
             }
             let value = format!("{moves}/{}+{}", base.as_secs() / 60, then.as_secs() / 60);
             (name, value)
         }
-        Cadence::MoveTime(time) => (text::PER_MOVE.to_string(), format!("{} s", time.as_secs())),
-        Cadence::Depth(depth) => (text::DEPTH.to_string(), depth.to_string()),
-        Cadence::Nodes(nodes) => (text::NODES.to_string(), nodes.to_string()),
+        Cadence::MoveTime(time) => (text::per_move(lang), format!("{} s", time.as_secs())),
+        Cadence::Depth(depth) => (text::depth(lang), depth.to_string()),
+        Cadence::Nodes(nodes) => (text::nodes(lang), nodes.to_string()),
     }
 }
 
-pub(crate) fn clock_view(mode: usize, chosen: Cadence) -> ClockView {
+pub(crate) fn clock_view(lang: Language, mode: usize, chosen: Cadence) -> ClockView {
     let mode = mode.min(CADENCES.len() - 1);
     ClockView {
-        title: text::CLOCK.to_string(),
-        modes: text::CLOCK_MODES
-            .iter()
+        title: text::clock(lang),
+        modes: text::clock_modes(lang)
+            .into_iter()
             .enumerate()
             .map(|(i, label)| Choice {
-                label: label.to_string(),
+                label,
                 selected: i == mode,
                 enabled: true,
             })
             .collect(),
-        tiles: CADENCES[mode].iter().map(|&c| tile(c, chosen)).collect(),
+        tiles: CADENCES[mode]
+            .iter()
+            .map(|&c| tile(lang, c, chosen))
+            .collect(),
         columns: if mode == 1 { 3 } else { 4 },
     }
 }

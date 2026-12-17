@@ -61,7 +61,7 @@ use femtochess_app::{App, Config, OpenSpeaker, Parts};
 use femtochess_nn::Packed;
 use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
-use femtochess_ui_model::Power;
+use femtochess_ui_model::{LinkStatus, Power};
 use log::{error, info, warn};
 
 /// Where the SD card is mounted.
@@ -237,10 +237,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     info!("capabilities: {capabilities:?}");
     let config = Config {
         seed: getrandom::u64()?,
-        link_status: if phone.is_some() {
-            "Waiting for the board on the USB-A port or over Bluetooth…".into()
-        } else {
-            "Waiting for the board on the USB-A port…".into()
+        link_status: LinkStatus::WaitingOnDevice {
+            bluetooth: phone.is_some(),
         },
         ..Config::default()
     };

@@ -15,6 +15,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
+use femtochess_i18n::Language;
 use femtochess_platform::{Http, HttpRequest, Method};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -109,6 +110,8 @@ pub struct SignIn {
     base: String,
     pkce: Pkce,
     state: String,
+    /// The pages' language: the device's.
+    language: Language,
 }
 
 impl fmt::Debug for SignIn {
@@ -121,8 +124,8 @@ impl fmt::Debug for SignIn {
 
 impl SignIn {
     /// Listens on every interface at `port` (0: any free port); the phone reaches the board
-    /// at `ip`.
-    pub fn start(ip: IpAddr, port: u16) -> io::Result<SignIn> {
+    /// at `ip`, and reads its pages in `language`.
+    pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<SignIn> {
         let any = match ip {
             IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
@@ -139,6 +142,7 @@ impl SignIn {
             base: format!("http://{host}:{port}"),
             pkce: Pkce::random()?,
             state: random_text(16)?,
+            language,
         })
     }
 
@@ -196,6 +200,7 @@ impl SignIn {
 
     fn answer(&self, mut stream: TcpStream, http: &dyn Http) -> Option<Result<Signed, Error>> {
         let target = request_target(&stream).ok()?;
+        let words = |id: &str| self.language.text(id);
         let (path, query) = target.split_once('?').unwrap_or((&target, ""));
         match path {
             "/" => {
@@ -205,11 +210,23 @@ impl SignIn {
             "/callback" => {
                 let params = parse_query(query);
                 if params.get("state") != Some(&self.state) {
-                    let _ = page(&mut stream, 400, OUTDATED, SCAN_AGAIN);
+                    let _ = page(
+                        &mut stream,
+                        self.language,
+                        400,
+                        &words(OUTDATED),
+                        &words(SCAN_AGAIN),
+                    );
                     return None;
                 }
                 if let Some(error) = params.get("error") {
-                    let _ = page(&mut stream, 200, CANCELLED, SCAN_AGAIN);
+                    let _ = page(
+                        &mut stream,
+                        self.language,
+                        200,
+                        &words(CANCELLED),
+                        &words(SCAN_AGAIN),
+                    );
                     return Some(Err(match error.as_str() {
                         "access_denied" => Error::Denied,
                         _ => Error::Lichess {
@@ -219,7 +236,13 @@ impl SignIn {
                     }));
                 }
                 let Some(code) = params.get("code") else {
-                    let _ = page(&mut stream, 400, OUTDATED, SCAN_AGAIN);
+                    let _ = page(
+                        &mut stream,
+                        self.language,
+                        400,
+                        &words(OUTDATED),
+                        &words(SCAN_AGAIN),
+                    );
                     return None;
                 };
                 let result = self.exchange(http, code).and_then(|token| {
@@ -231,16 +254,32 @@ impl SignIn {
                 let _ = match &result {
                     Ok(signed) => page(
                         &mut stream,
+                        self.language,
                         200,
-                        &format!("Signed in as {}", signed.account.username),
-                        DONE,
+                        &self.language.format(
+                            "signin-page-signed-in-as",
+                            &[("user", signed.account.username.as_str().into())],
+                        ),
+                        &words(DONE),
                     ),
-                    Err(e) => page(&mut stream, 502, FAILED, &e.to_string()),
+                    Err(e) => page(
+                        &mut stream,
+                        self.language,
+                        502,
+                        &words(FAILED),
+                        &e.to_string(),
+                    ),
                 };
                 Some(result)
             }
             _ => {
-                let _ = page(&mut stream, 404, "Not found", SCAN_AGAIN);
+                let _ = page(
+                    &mut stream,
+                    self.language,
+                    404,
+                    &words(NOT_FOUND),
+                    &words(SCAN_AGAIN),
+                );
                 None
             }
         }
@@ -274,11 +313,13 @@ impl SignIn {
     }
 }
 
-const OUTDATED: &str = "This sign-in link is out of date";
-const CANCELLED: &str = "Sign-in cancelled";
-const FAILED: &str = "Sign-in failed";
-const SCAN_AGAIN: &str = "Scan the code on the board again.";
-const DONE: &str = "Your board can play on Lichess now. You can close this page.";
+// The pages' texts: their messages.
+const OUTDATED: &str = "signin-page-outdated";
+const CANCELLED: &str = "signin-page-cancelled";
+const FAILED: &str = "signin-page-failed";
+const SCAN_AGAIN: &str = "signin-page-scan-again";
+const DONE: &str = "signin-page-done";
+const NOT_FOUND: &str = "signin-page-not-found";
 
 /// The target of an HTTP request (`/callback?code=…`); the rest of its head is read and
 /// ignored.
@@ -328,8 +369,14 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// A small page for the phone.
-fn page(stream: &mut TcpStream, status: u16, title: &str, text: &str) -> io::Result<()> {
+/// A small page for the phone, in `language`.
+fn page(
+    stream: &mut TcpStream,
+    language: Language,
+    status: u16,
+    title: &str,
+    text: &str,
+) -> io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -337,11 +384,12 @@ fn page(stream: &mut TcpStream, status: u16, title: &str, text: &str) -> io::Res
         _ => "Bad Gateway",
     };
     let body = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>FemtoChess</title></head>\
          <body style=\"font-family: system-ui, sans-serif; max-width: 32em; margin: 3em auto; \
          padding: 0 1em; line-height: 1.5\"><h1>{}</h1><p>{}</p></body></html>",
+        language.code(),
         escape(title),
         escape(text)
     );
@@ -392,7 +440,8 @@ mod tests {
 
     #[test]
     fn signs_in_from_the_phone() {
-        let mut sign_in = SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0).expect("listen");
+        let mut sign_in =
+            SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, Language::En).expect("listen");
         let base = sign_in.address();
         assert!(base.starts_with("http://127.0.0.1:"));
         assert_eq!(sign_in.qr_text(), base.to_uppercase());
@@ -461,7 +510,8 @@ mod tests {
 
     #[test]
     fn a_refusal_ends_the_sign_in() {
-        let mut sign_in = SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0).expect("listen");
+        let mut sign_in =
+            SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, Language::En).expect("listen");
         let to: SocketAddr = sign_in
             .address()
             .trim_start_matches("http://")
@@ -482,7 +532,7 @@ mod tests {
             .serve(&http, Duration::from_secs(10))
             .expect("finished");
         assert!(matches!(result, Err(Error::Denied)));
-        assert!(phone.join().expect("phone").contains(CANCELLED));
+        assert!(phone.join().expect("phone").contains("Sign-in cancelled"));
         assert!(sign_in.serve(&http, Duration::from_millis(50)).is_none());
     }
 }

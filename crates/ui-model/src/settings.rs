@@ -5,7 +5,7 @@ use femtochess_core::preferences::{Preferences, SoundLevel, Speak};
 use femtochess_lichess::service::Account;
 use femtochess_platform::{Capabilities, Part};
 
-use crate::{Choice, Command, device, text};
+use crate::{Choice, Command, Language, device, text};
 
 /// The settings screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,9 +66,9 @@ pub struct SettingsRow {
 }
 
 impl SettingsRow {
-    pub(crate) fn new(label: &str, value: String, command: Command) -> SettingsRow {
+    pub(crate) fn new(label: impl Into<String>, value: String, command: Command) -> SettingsRow {
         SettingsRow {
-            label: label.to_string(),
+            label: label.into(),
             value,
             command,
             enabled: true,
@@ -189,17 +189,17 @@ pub(crate) fn set_gender(
     true
 }
 
-fn sound_name(level: SoundLevel) -> &'static str {
+fn sound_name(lang: Language, level: SoundLevel) -> String {
     match level {
-        SoundLevel::Off => text::OFF,
-        SoundLevel::Essential => text::ESSENTIAL,
-        SoundLevel::All => text::ALL,
+        SoundLevel::Off => text::off(lang),
+        SoundLevel::Essential => text::essential(lang),
+        SoundLevel::All => text::all(lang),
     }
 }
 
-fn choice(label: &str, selected: bool, enabled: bool) -> Choice {
+fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
     Choice {
-        label: label.to_string(),
+        label: label.into(),
         selected,
         enabled,
     }
@@ -218,85 +218,89 @@ pub(crate) fn list_view(
     capabilities: &Capabilities,
     date_time: String,
 ) -> SettingsView {
-    let missing = |part| device::missing(capabilities, part).map(str::to_string);
+    let lang = crate::language_of(prefs);
+    let missing = |part| device::missing(lang, capabilities, part);
     let no_network = missing(Part::Wifi);
     let (language, gender) = current(prefs);
     let voice = match language {
         VoiceLanguage::Language(i) => {
-            text::voice_summary(VOICE_LANGUAGES[i].1, gender == VoiceGender::Woman)
+            text::voice_summary(lang, VOICE_LANGUAGES[i].1, gender == VoiceGender::Woman)
         }
-        VoiceLanguage::Off => text::NO_VOICE.to_string(),
+        VoiceLanguage::Off => text::no_voice(lang),
     };
     let lichess = match account {
-        Account::SignedIn { user } => text::signed_in_as(user),
-        Account::Checking => text::CHECKING.to_string(),
-        _ => text::NOT_SIGNED_IN.to_string(),
+        Account::SignedIn { user } => text::signed_in_as(lang, user),
+        Account::Checking => text::checking(lang),
+        _ => text::not_signed_in(lang),
     };
     // The books the card has; none without a card.
     let no_books = books
         .is_empty()
-        .then(|| missing(Part::Card).unwrap_or_else(|| text::NO_BOOKS_ON_CARD.to_string()));
+        .then(|| missing(Part::Card).unwrap_or_else(|| text::no_books_on_card(lang)));
     // The computer chosen stays chosen without the network: its name, and why it is not used.
     let computer = prefs.computer.as_ref().map(|c| c.1.as_str());
     let no_computer = no_network
         .as_deref()
-        .map(|why| computer.map_or(why.to_string(), |name| text::kept_unused(name, why)));
+        .map(|why| computer.map_or(why.to_string(), |name| text::kept_unused(lang, name, why)));
     SettingsView {
-        title: text::SETTINGS.to_string(),
+        title: text::settings(lang),
         rows: vec![
             SettingsRow::new(
-                text::SOUND_AND_VOICE,
-                format!("{} · {voice}", sound_name(prefs.sound)),
+                text::sound_and_voice(lang),
+                format!("{} · {voice}", sound_name(lang, prefs.sound)),
                 Command::OpenSoundSettings,
             )
             .unless(missing(Part::AudioOut)),
             SettingsRow::new(
-                text::MAIAS_TIME,
+                text::maias_time(lang),
                 if prefs.human_time {
-                    text::HUMAN_TIME
+                    text::human_time(lang)
                 } else {
-                    text::INSTANT
-                }
-                .to_string(),
+                    text::instant(lang)
+                },
                 Command::ToggleHumanTime,
             ),
             SettingsRow::new(
-                text::OPENING_BOOK,
-                crate::books::summary(books, prefs),
+                text::opening_book(lang),
+                crate::books::summary(lang, books, prefs),
                 Command::OpenBooks,
             )
             .unless(no_books),
-            SettingsRow::new(text::WIFI, crate::wifi::summary(wifi), Command::OpenWifi)
-                .unless(no_network.clone()),
+            SettingsRow::new(
+                text::wifi(lang),
+                crate::wifi::summary(lang, wifi),
+                Command::OpenWifi,
+            )
+            .unless(no_network.clone()),
             SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount)
                 .unless(no_network),
-            SettingsRow::new(text::DATE_AND_TIME, date_time, Command::OpenDateTime),
+            SettingsRow::new(text::date_and_time(lang), date_time, Command::OpenDateTime),
             SettingsRow::new(
-                text::MODE,
-                text::mode_name(prefs.mode).to_string(),
+                text::mode(lang),
+                text::mode_name(lang, prefs.mode),
                 Command::NextMode,
             ),
             SettingsRow::new(
-                text::YOUR_RATING,
-                text::rating_summary(rating),
+                text::your_rating(lang),
+                text::rating_summary(lang, rating),
                 Command::NextPlayerElo,
             ),
             SettingsRow::new(
-                text::COMPUTER_ENGINE,
-                computer.unwrap_or(text::BOARD_ONLY).to_string(),
+                text::computer_engine(lang),
+                computer.map_or_else(|| text::board_only(lang), str::to_string),
                 Command::OpenComputers,
             )
             .unless(no_computer),
             SettingsRow::new(
-                text::VINTAGE_TIME,
-                text::vintage_speed(prefs.vintage_speed).to_string(),
+                text::vintage_time(lang),
+                text::vintage_speed(lang, prefs.vintage_speed),
                 Command::NextVintageSpeed,
             ),
         ],
     }
 }
 
-pub(crate) fn sound_view(prefs: &Preferences, available: &[String]) -> SoundView {
+pub(crate) fn sound_view(lang: Language, prefs: &Preferences, available: &[String]) -> SoundView {
     let (language, gender) = current(prefs);
     let has = |code: &str, g: VoiceGender| available.contains(&format!("{code}-{}", g.code()));
     let has_language = |code: &str| has(code, VoiceGender::Man) || has(code, VoiceGender::Woman);
@@ -305,7 +309,7 @@ pub(crate) fn sound_view(prefs: &Preferences, available: &[String]) -> SoundView
         VoiceLanguage::Language(i) => VOICE_LANGUAGES[i].0,
         VoiceLanguage::Off => "",
     };
-    let mut languages = vec![choice(text::OFF, !voiced, true)];
+    let mut languages = vec![choice(text::off(lang), !voiced, true)];
     languages.extend(
         VOICE_LANGUAGES
             .iter()
@@ -319,31 +323,31 @@ pub(crate) fn sound_view(prefs: &Preferences, available: &[String]) -> SoundView
             }),
     );
     SoundView {
-        title: text::SOUND_AND_VOICE.to_string(),
-        sounds_label: text::SOUNDS.to_string(),
+        title: text::sound_and_voice(lang),
+        sounds_label: text::sounds(lang),
         sounds: [SoundLevel::Off, SoundLevel::Essential, SoundLevel::All]
             .iter()
-            .map(|&level| choice(sound_name(level), prefs.sound == level, true))
+            .map(|&level| choice(sound_name(lang, level), prefs.sound == level, true))
             .collect(),
-        voice_label: text::VOICE.to_string(),
+        voice_label: text::voice(lang),
         languages,
-        gender_label: text::SPEAKER.to_string(),
+        gender_label: text::speaker(lang),
         genders: [
-            (VoiceGender::Man, text::MAN),
-            (VoiceGender::Woman, text::WOMAN),
+            (VoiceGender::Man, text::man(lang)),
+            (VoiceGender::Woman, text::woman(lang)),
         ]
-        .iter()
-        .map(|&(g, label)| choice(label, voiced && gender == g, voiced && has(code, g)))
+        .into_iter()
+        .map(|(g, label)| choice(label, voiced && gender == g, voiced && has(code, g)))
         .collect(),
-        speak_label: text::MOVES_SAID.to_string(),
+        speak_label: text::moves_said(lang),
         speak: [
-            (Speak::Opponent, text::OPPONENTS),
-            (Speak::Both, text::BOTH_SIDES),
+            (Speak::Opponent, text::opponents(lang)),
+            (Speak::Both, text::both_sides(lang)),
         ]
-        .iter()
-        .map(|&(s, label)| choice(label, prefs.speak == s, voiced))
+        .into_iter()
+        .map(|(s, label)| choice(label, prefs.speak == s, voiced))
         .collect(),
-        try_voice: voiced.then(|| text::TRY.to_string()),
+        try_voice: voiced.then(|| text::try_voice(lang)),
     }
 }
 

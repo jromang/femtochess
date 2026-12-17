@@ -131,7 +131,11 @@ impl Demo {
                 self.save(device, "01b-analyse");
                 let actions = device.get_an_actions();
                 let play = (0..actions.row_count())
-                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::PLAY))
+                    .find(|&i| {
+                        actions
+                            .row_data(i)
+                            .is_some_and(|a| a == text::play(ui.language()))
+                    })
                     .and_then(|i| i32::try_from(i).ok())
                     .unwrap_or(0);
                 let _ = device
@@ -470,7 +474,11 @@ impl Demo {
                 self.save(device, "15b-game-over");
                 let actions = device.get_actions();
                 let home = (0..actions.row_count())
-                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::HOME))
+                    .find(|&i| {
+                        actions
+                            .row_data(i)
+                            .is_some_and(|a| a == text::home(ui.language()))
+                    })
                     .and_then(|i| i32::try_from(i).ok())
                     .unwrap_or(0);
                 let _ = device

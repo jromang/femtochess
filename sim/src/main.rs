@@ -43,7 +43,7 @@ use femtochess_eboard_proto::{BoardEmulator, Field, PieceCode};
 use femtochess_platform::{AudioOut, BleUart, BoardKind, Capabilities, Part, Secrets};
 use femtochess_ui::DeviceWindow;
 use femtochess_ui::platform::{self, SoftwarePlatform};
-use femtochess_ui_model::Power;
+use femtochess_ui_model::{LinkStatus, Power};
 use slint::ComponentHandle;
 
 /// The Wi-Fi set-up page's port on the PC (the board uses 80; Lichess's sign-in has 8645).
@@ -387,8 +387,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .duration_since(UNIX_EPOCH)
             .map_or(1, |d| d.as_nanos() as u64),
         link_status: match &real {
-            Some(board) => format!("Waiting for the board on {}…", board.path),
-            None => String::new(),
+            Some(board) => LinkStatus::WaitingOn(board.path.clone()),
+            None => LinkStatus::Quiet,
         },
         maia_dir: Some(maia_dir()),
         overrides: Overrides {
@@ -454,7 +454,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = slint::quit_event_loop();
                 }
                 if let Some(script) = vintage_demo.as_mut()
-                    && !script.advance(app.now(), device)
+                    && !script.advance(app.now(), app.ui().language(), device)
                 {
                     let _ = slint::quit_event_loop();
                 }

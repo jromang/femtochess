@@ -1,13 +1,16 @@
 //! The moves said aloud: which clips of a voice say a move or a game's end, and the voice's
 //! sound read clip by clip from the card.
 //!
-//! A voice (a "pack") is rookstudio's: one Ogg Opus stream (mono, 24 kbit/s) holding every clip
-//! end to end, 120 ms apart, and a JSON index of each clip's start and end in milliseconds:
-//! `voices/<lang>-<voice>.opus` and `.json` on the card (`en-m`: English, a man's voice), about
-//! 430 KB each. A sentence decodes only its clips, from the Ogg page before each (with 80 ms of
-//! pre-roll), with `opus-pure` (pure Rust): no voice is ever decoded whole. The loudspeaker's
+//! A voice (a "pack") is one Ogg Opus stream (mono, 24 kbit/s) holding every clip end to end,
+//! 120 ms apart, and a JSON index of each clip's start and end in milliseconds:
+//! `voices/<lang>-<voice>.opus` and `.json` on the card. The packs are PicoChess's voices, people
+//! recorded word by word (`nl-dirkjan`: Dutch, Dirk-Jan's voice), made by `tools/voices`; the
+//! format and the first packs were rookstudio's (`en-m`: English, a man's voice). A clip may be
+//! empty (its start is its end): it says nothing, where the voice has no word for it. A sentence
+//! decodes only its clips, from the Ogg page before each (with 80 ms of pre-roll), with
+//! `opus-pure` (pure Rust): no voice is ever decoded whole. The loudspeaker's
 //! [`player`](crate::player) decodes a sentence clip by clip ([`Pack::decode`]) on a thread of
-//! its own. The rules of what is said are rookstudio's too:
+//! its own. The rules of what is said are rookstudio's:
 //!
 //! - a piece: `piece.N`, its file and/or rank when the SAN needs them to tell it from another,
 //!   `takes` for a capture, its square;
@@ -191,12 +194,90 @@ pub fn all_clip_ids() -> Vec<String> {
 pub struct Index {
     pub version: u32,
     pub language: String,
+    /// The speaker's folder in PicoChess ("dirkjan"); `m` or `f` in rookstudio's packs.
     pub voice: String,
+    /// The name shown ("Dirk-Jan"); rookstudio's packs have none.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// `m` or `f`; rookstudio's packs say it as their voice.
+    #[serde(default)]
+    pub gender: Option<String>,
     /// A native speaker listened to it.
     #[serde(default)]
     pub checked: bool,
-    /// Each clip's start and end, in milliseconds.
+    /// Each clip's start and end, in milliseconds; an empty clip says nothing.
     pub clips: HashMap<String, (u32, u32)>,
+}
+
+/// What a voice's index says of the voice, its clips left unread.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct About {
+    pub language: String,
+    pub voice: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    gender: Option<String>,
+}
+
+impl About {
+    /// Reads an index's text.
+    pub fn read(index: &str) -> io::Result<About> {
+        serde_json::from_str(index).map_err(|e| invalid(&format!("the voice's index: {e}")))
+    }
+
+    /// `m` or `f`, if the index says.
+    pub fn gender(&self) -> Option<&str> {
+        match self.gender.as_deref() {
+            Some(g) => Some(g),
+            None => ["m", "f"].into_iter().find(|&g| g == self.voice),
+        }
+    }
+}
+
+/// The voices on a card, by their packs' names.
+///
+/// The settings name a voice by its language and gender ("fr-f": French, a woman's), as
+/// rookstudio's packs were named; PicoChess's packs are named by their speaker
+/// ("fr-christina"), their index saying the language and gender. Such a name is the card's
+/// first pack (by name) of that language and gender, until the settings name voices by their
+/// speakers.
+#[derive(Clone, Debug, Default)]
+pub struct Voices(Vec<(String, About)>);
+
+impl Voices {
+    pub fn new(mut packs: Vec<(String, About)>) -> Voices {
+        packs.sort_by(|a, b| a.0.cmp(&b.0));
+        Voices(packs)
+    }
+
+    /// The packs, by name.
+    pub fn packs(&self) -> &[(String, About)] {
+        &self.0
+    }
+
+    /// The pack a voice's name stands for: itself if the card has it, else for a language and a
+    /// gender ("fr-f") the first pack of that language and gender.
+    pub fn pack(&self, name: &str) -> Option<&str> {
+        if let Some((pack, _)) = self.0.iter().find(|(pack, _)| pack == name) {
+            return Some(pack);
+        }
+        let (language, gender) = name.split_once('-')?;
+        self.0
+            .iter()
+            .find(|(_, about)| about.language == language && about.gender() == Some(gender))
+            .map(|(pack, _)| pack.as_str())
+    }
+
+    /// The names of a language and a gender ("en-m", "fr-f"…) the card has a voice for, in the
+    /// order of `languages`, a man's voice first.
+    pub fn by_language_and_gender(&self, languages: &[&str]) -> Vec<String> {
+        languages
+            .iter()
+            .flat_map(|code| ["m", "f"].map(|g| format!("{code}-{g}")))
+            .filter(|name| self.pack(name).is_some())
+            .collect()
+    }
 }
 
 fn invalid(why: &str) -> io::Error {
@@ -337,14 +418,18 @@ impl<R: Read + Seek> Pack<R> {
         Ok(Some(out))
     }
 
-    /// The clips of `ids`, in turn; `None` if the voice lacks one of them.
+    /// The clips of `ids`, in turn, but the empty ones; `None` if the voice lacks one of them.
     pub fn clips(&self, ids: &[String]) -> Option<Vec<Clip>> {
-        ids.iter()
-            .map(|id| {
-                let &(start_ms, end_ms) = self.index.clips.get(id)?;
-                (end_ms > start_ms).then_some(Clip { start_ms, end_ms })
-            })
-            .collect()
+        let mut clips = Vec::with_capacity(ids.len());
+        for id in ids {
+            let &(start_ms, end_ms) = self.index.clips.get(id)?;
+            match end_ms.cmp(&start_ms) {
+                std::cmp::Ordering::Greater => clips.push(Clip { start_ms, end_ms }),
+                std::cmp::Ordering::Equal => {}
+                std::cmp::Ordering::Less => return None,
+            }
+        }
+        Some(clips)
     }
 
     /// A clip's sound at `rate`, decoded from the Ogg page before it, with the pre-roll.
@@ -531,6 +616,102 @@ pub(crate) mod tests {
         }
     }
 
+    /// Every clip a move or an end can ask for is one of [`all_clip_ids`], which a pack must
+    /// have: the moves of random games, promotions and en passant included.
+    #[test]
+    fn every_sentence_is_of_known_clips() {
+        let all: std::collections::HashSet<String> = all_clip_ids().into_iter().collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut random = move |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        let starts = [START, "7k/1P1P4/8/2pP4/8/8/6p1/K3RN2 w - c6 0 1"];
+        for game in 0..400 {
+            let mut pos: Chess = starts[game % starts.len()]
+                .parse::<Fen>()
+                .expect("fen")
+                .into_position(CastlingMode::Standard)
+                .expect("legal");
+            for _ in 0..300 {
+                let moves = pos.legal_moves();
+                if moves.is_empty() {
+                    break;
+                }
+                let m = moves[random(moves.len())];
+                for id in move_clips(&pos, m) {
+                    assert!(all.contains(&id), "{id}");
+                    seen.insert(id);
+                }
+                pos.play_unchecked(m);
+            }
+        }
+        for id in [
+            "promo.N.end",
+            "en_passant.end",
+            "castle_long.end",
+            "rank.1",
+            "mate",
+        ] {
+            assert!(seen.contains(id), "{id} never said");
+        }
+        for loser in [Color::White, Color::Black] {
+            for end in [
+                GameEnd::Checkmate { winner: !loser },
+                GameEnd::Stalemate,
+                GameEnd::InsufficientMaterial,
+                GameEnd::Timeout { loser },
+                GameEnd::Resignation { loser },
+                GameEnd::Draw,
+                GameEnd::Aborted,
+                GameEnd::Abandoned { loser },
+            ] {
+                assert!(end_clips(end).iter().all(|id| all.contains(id)), "{end:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn knows_the_voices_by_language_and_gender() {
+        let about = |index: &str| About::read(index).expect("an index");
+        let rookstudio = about(r#"{"version":1,"language":"en","voice":"m","clips":{}}"#);
+        assert_eq!(rookstudio.gender(), Some("m"));
+        let dirkjan = about(
+            r#"{"version":1,"language":"nl","voice":"dirkjan","name":"Dirk-Jan","gender":"m","clips":{"check":[0,500]}}"#,
+        );
+        assert_eq!(
+            (dirkjan.name.as_deref(), dirkjan.gender()),
+            (Some("Dirk-Jan"), Some("m"))
+        );
+        let woman = |language: &str, voice: &str| About {
+            language: language.into(),
+            voice: voice.into(),
+            name: None,
+            gender: Some("f".into()),
+        };
+        let voices = Voices::new(vec![
+            ("nl-henri".into(), dirkjan.clone()),
+            ("nl-dirkjan".into(), dirkjan),
+            ("fr-christina".into(), woman("fr", "christina")),
+            ("en-m".into(), rookstudio),
+            ("en-christina".into(), woman("en", "christina")),
+        ]);
+        assert_eq!(voices.pack("nl-henri"), Some("nl-henri"));
+        // The first of a language and gender, by name.
+        assert_eq!(voices.pack("nl-m"), Some("nl-dirkjan"));
+        assert_eq!(voices.pack("en-m"), Some("en-m"));
+        assert_eq!(voices.pack("fr-f"), Some("fr-christina"));
+        assert_eq!(voices.pack("fr-m"), None);
+        assert_eq!(voices.pack("off"), None);
+        assert_eq!(
+            voices.by_language_and_gender(&["en", "fr", "de"]),
+            ["en-m", "en-f", "fr-f"]
+        );
+    }
+
     /// An Ogg Opus voice of three tones, 120 ms of silence apart, on small pages, and its
     /// index; the whole stream decoded at 24 kHz as the reference.
     pub(crate) fn tones() -> (Vec<u8>, String, Vec<i16>) {
@@ -616,6 +797,30 @@ pub(crate) mod tests {
             None
         );
         assert!(Pack::open(Cursor::new(b"RIFF....WAVE".to_vec()), &index).is_err());
+    }
+
+    /// An empty clip says nothing; a clip that ends before it starts is none.
+    #[test]
+    fn an_empty_clip_says_nothing() {
+        let (file, index, _) = tones();
+        let index = index.replace(
+            r#""clips":{"#,
+            r#""clips":{"nothing":[500,500],"backwards":[500,400],"#,
+        );
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let alone = pack.sentence(&ids(&["clip2"]), 24_000).expect("read");
+        assert!(alone.as_ref().is_some_and(|s| !s.is_empty()));
+        assert_eq!(
+            pack.sentence(&ids(&["nothing", "clip2", "nothing"]), 24_000)
+                .expect("read"),
+            alone
+        );
+        assert_eq!(
+            pack.sentence(&ids(&["nothing"]), 24_000).expect("read"),
+            Some(Vec::new())
+        );
+        assert_eq!(pack.clips(&ids(&["backwards"])), None);
     }
 
     #[test]

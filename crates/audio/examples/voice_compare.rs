@@ -34,7 +34,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let mut all = Vec::new();
     let silence = |ms: usize| std::iter::repeat_n(0i16, RATE * ms / 1000);
-    for name in ["en-m", "en-f", "fr-m", "fr-f", "de-m", "de-f"] {
+    let mut names: Vec<String> = std::fs::read_dir(card.join(voice::DIR))?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|file| file.strip_suffix(".opus").map(str::to_string))
+        .collect();
+    names.sort();
+    for name in &names {
         let (sound, json) = voice::paths(name);
         let bytes = std::fs::read(card.join(&sound))?;
         let index = std::fs::read_to_string(card.join(&json))?;

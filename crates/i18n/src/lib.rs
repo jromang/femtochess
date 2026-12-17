@@ -180,6 +180,12 @@ impl Language {
         BUNDLES[self as usize].get_or_init(|| build(self.locale()))
     }
 
+    /// Whether its bundle was built in this process: the tests see that only the language in
+    /// use ever is.
+    pub fn parsed(self) -> bool {
+        BUNDLES[self as usize].get().is_some()
+    }
+
     /// Whether its own file has the message `id` (without English's in its place).
     pub fn has(self, id: &str) -> bool {
         self.bundle()

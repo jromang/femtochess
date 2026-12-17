@@ -556,10 +556,11 @@ pub fn vintage_name(set: &str) -> &'static str {
     }
 }
 
-/// What a vintage program is, under its name.
+/// What a vintage program is, under its name. Asked of the language's own file (which has every
+/// message: the tests see to it), so that the English bundle is not parsed besides.
 pub fn vintage_about(lang: Language, set: &str) -> String {
     let id = format!("vintage-about-{set}");
-    if Language::En.has(&id) {
+    if lang.has(&id) {
         lang.text(&id)
     } else {
         lang.text("vintage-about-turochamp")

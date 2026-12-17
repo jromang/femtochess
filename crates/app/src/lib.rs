@@ -1021,6 +1021,7 @@ impl App {
                 Effect::GameFinished(finished) => self.save(&finished),
                 Effect::Persist(kept) => self.persist(kept),
                 Effect::Announce(announcement) => {
+                    log_announcement(&announcement);
                     if let Some(cue) = femtochess_audio::cue_for(&announcement, self.level) {
                         self.play(cue);
                     }
@@ -1616,6 +1617,39 @@ fn move_squares(m: Move) -> Vec<Square> {
     match m.to_uci(CastlingMode::Standard) {
         UciMove::Normal { from, to, .. } => vec![from, to],
         _ => Vec::new(),
+    }
+}
+
+/// Logs what happened to the game: the moves (their SAN, and their squares as UCI writes them,
+/// the engine's to be played on the board), takebacks, the end, the board's commands; the log
+/// is what a board under test or a scripted run has to go by.
+fn log_announcement(announcement: &Announcement) {
+    let uci = |m: Move| m.to_uci(CastlingMode::Standard).to_string();
+    match announcement {
+        Announcement::NewGame => info!("game: a new game"),
+        Announcement::Moved(played) => info!(
+            "game: {} ({}) on the board, by {}",
+            played.san,
+            uci(played.m),
+            if played.by_engine {
+                "the engine"
+            } else {
+                "the player"
+            }
+        ),
+        Announcement::EngineMove(played) => info!(
+            "game: the engine plays {} ({}), to be played on the board",
+            played.san,
+            uci(played.m)
+        ),
+        Announcement::BoardWrong => info!("game: the board shows another position"),
+        Announcement::BoardFixed => info!("game: the board is right again"),
+        Announcement::BoardLost => info!("game: the board's link lost"),
+        Announcement::BoardBack => info!("game: the board's link back"),
+        Announcement::GameResumed => info!("game: resumed"),
+        Announcement::TakenBack(moves) => info!("game: {moves} move(s) taken back"),
+        Announcement::GameOver(end) => info!("game: over, {end:?}"),
+        Announcement::Command(command) => info!("game: the board's command {command:?}"),
     }
 }
 

@@ -1533,6 +1533,24 @@ fn the_tutor_against_maia_with_gaia_beside() {
         ("??", "+0.3 → \u{2212}3.0")
     );
     assert_eq!(screen.players, "5% of players at 1500 play it");
+    // What the voice says of it: the chime, "very bad move", the threat, the better move.
+    let verdict = app.ui().tutor_verdict(0).cloned().expect("a verdict");
+    let mut after = Chess::default();
+    after.play_unchecked(app.session().game().moves()[0]);
+    let said = ui_model::tutor::Said {
+        mark: ui_model::tutor::Mark::Blunder,
+        threat: verdict.reply.first().map(|&t| (after.clone(), t)),
+        better: verdict.best.first().map(|&b| (Chess::default(), b)),
+    };
+    assert_eq!(
+        super::tutor::sentences(&said),
+        [
+            vec!["pico.picotutor_notify"],
+            vec!["pico.verybadmove"],
+            vec!["pico.picotutor_threatmove", "sq.e5.end"],
+            vec!["pico.picotutor_hintmove", "sq.e4.end"],
+        ]
+    );
     // Take back: the game at its start again, once the board is.
     app.command(Command::Undo);
     let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);

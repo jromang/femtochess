@@ -1279,9 +1279,10 @@ fn date(
     } else {
         month(lang, t.month)
     };
+    // The day as a count: a language may write the first apart ("1er", "1º").
     let mut args = vec![
         ("weekday", Arg::Text(&weekday)),
-        ("day", t.day.into()),
+        ("day", Arg::Count(t.day.into())),
         ("month", Arg::Text(&month)),
     ];
     if year {
@@ -1554,6 +1555,15 @@ mod tests {
             second: 0,
         };
         assert_eq!(short_date(EN, &t), "Wed 16 Dec");
+        // The first day of a month, as French and Italian write it.
+        let first = DateTime { day: 1, ..t };
+        assert_eq!(long_date(Language::Fr, &first), "mardi 1er décembre");
+        assert_eq!(long_date(Language::It, &first), "Martedì 1º dicembre");
+        assert_eq!(long_date(Language::Fr, &t), "mercredi 16 décembre");
+        assert_eq!(
+            full_date(Language::De, &first),
+            "Dienstag, 1. Dezember 2026"
+        );
         assert_eq!(full_date(EN, &t), "Wednesday 16 December 2026");
         assert_eq!(
             time_of_day(EN, &t, true),

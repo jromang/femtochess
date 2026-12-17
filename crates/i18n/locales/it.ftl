@@ -466,9 +466,21 @@ region-other = Altro
 time-am = AM
 time-pm = PM
 # "Mer 16 dic", "Mercoledì 16 dicembre", "Mercoledì 16 dicembre 2026".
-date-short = { $weekday } { $day } { $month }
-date-long = { $weekday } { $day } { $month }
-date-full = { $weekday } { $day } { $month } { $year }
+date-short =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month }
+date-long =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month }
+date-full =
+    { $weekday } { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month } { $year }
 weekday-sunday = Domenica
 weekday-monday = Lunedì
 weekday-tuesday = Martedì

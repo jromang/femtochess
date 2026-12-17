@@ -407,7 +407,7 @@ mode-brain = Brain
 # A mode that does not exist yet.
 mode-unavailable = { $mode }: noch nicht verfügbar
 # A mode that needs Gaia, without Gaia's file (its neural network) on the card.
-mode-needs-gaia = { $mode }: braucht Gaia auf der Karte
+mode-needs-gaia = { $mode }: Gaia fehlt auf der Karte
 
 ## Settings › Sound and voice
 

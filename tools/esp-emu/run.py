@@ -31,11 +31,12 @@ the board as they are announced:
   left off the board, the tutor's screen, Take back and the board set back; O-O, its players'
   share; a hint (Gaia beside Maia, Maia never read again), played; then New game, Strong, Start: a
   game against Gaia with the tutor's own Maia beside it for the shares, 1. e4, 2. Ke2 and 3. Ke1
-  (out of the opening tree), each once the judge sees the position to depth 10 (or after five
-  minutes); the result declared with the two kings in the centre. The summary picks the frames of
-  the tutor's screens and sums the heap's lowest marks up. Some 8 minutes with the builds. With
-  the radio, run it with `--pie-check`: without the check's hold at the boot, the emulated
-  station's DHCP never answered (`boards/corep4x/README.md`, "What esp-emu lacks for us").
+  (out of the opening tree), each once the judge sees the position to depth 10, and 3. Ke1, whose
+  share is Maia's, once the tutor's Maia is built too (or after five minutes); the result declared
+  with the two kings in the centre. The summary picks the frames of the tutor's screens and sums
+  the heap's lowest marks up. Some 8 minutes with the builds. With the radio, run it with
+  `--pie-check`: without the check's hold at the boot, the emulated station's DHCP never answered
+  (`boards/corep4x/README.md`, "What esp-emu lacks for us").
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
   with the two kings in the centre).
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
@@ -295,6 +296,7 @@ class TutorGame:
         self.position_at = 0.0
         self.waiting = None         # the player's next move against Gaia, until the judge sees
         self.gaia_moves = list(GAIA_MOVES)
+        self.maia_built = False     # the tutor's Maia beside Gaia, for the last move's share
         self.done = False
         self.events = []
 
@@ -363,6 +365,8 @@ class TutorGame:
         elif re.search(r"engine: Gaia[ ,]", text) and self.step == "to-gaia":
             self.note("Gaia the opponent")
             self.to("gaia-start")
+        elif "tutor: its Maia built" in text:
+            self.maia_built = True
         elif "game: a new game" in text and self.step == "gaia-start":
             self.to("gaia")
             self.waiting = self.gaia_moves.pop(0)
@@ -426,11 +430,14 @@ class TutorGame:
             self.board(f"move {BLUNDER}")
             self.to("blunder")
         elif self.step == "gaia" and self.waiting:
-            # The position may have been judged already, before the game (its lines kept).
-            if seen or waited > JUDGE_WAIT:
-                if not seen:
-                    self.note(f"no new judge's lines at depth 10 after {JUDGE_WAIT} s: "
-                              f"{self.waiting} all the same")
+            # The position may have been judged already, before the game (its lines kept). The
+            # last move's share is the tutor's Maia's: it waits for it too (built while Gaia
+            # thinks, some 11 to 26 s of emulated time).
+            ready = seen and (self.maia_built or self.gaia_moves)
+            if ready or waited > JUDGE_WAIT:
+                if not ready:
+                    self.note(f"no new judge's lines at depth 10, or no tutor's Maia, after "
+                              f"{JUDGE_WAIT} s: {self.waiting} all the same")
                 self.board(f"move {self.waiting}")
                 self.waiting = None
                 self.since = time.monotonic()

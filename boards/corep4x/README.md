@@ -248,9 +248,52 @@ the times above:
 Nothing is greyed for it. To make the hint cheaper, and the tutor possible: Maia in int8 on the PIE
 (#155: 5.1 MiB of weights, a 5.4 MB file read in some 3 to 5 s; Maia and Gaia then fit together,
 nothing to swap). Its pure-Rust reference, its weights file and its accuracy are done
-(`crates/nn`'s `int8`, `crates/maia3/README.md`); the PIE kernel, its bit-for-bit check against the
-reference and its timing are the board's part. Or the card's clock at SPI mode's 25 MHz (a quarter
-faster).
+(`crates/nn`'s `int8`, `crates/maia3/README.md`). The board's kernels are written (below), equal
+to the reference bit for bit under Espressif's emulator; the `pie-check` feature checks and times
+them on the board (the bring-up checklist, at its end), before int8 Maia becomes the board's. Or
+the card's clock at SPI mode's 25 MHz (a quarter faster).
+
+**Maia's small allocations.** Reading Maia makes many allocations of 1 KB or less (the file's
+header, each layer's biases, norms and, in int8, scales), which ESP-IDF puts in internal RAM
+(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`): on the PC, up to 201 KB at once for the f32 file (42
+KB kept with the network), 308 KB for the int8 file (93 KB kept). Under esp-emu, reading the int8
+file that way took the internal RAM's last blocks, and the SD card's SPI driver, which needs
+internal RAM for its DMA, faulted: ESP-IDF v6.1's `spi_master` copies from a null pointer
+(`uninstall_priv_desc`) when `spicommon_dma_setup_priv_buffer` cannot allocate. The `pie-check`
+feature reads Maia with every allocation in the PSRAM first (`src/pie_check.rs`, `in_psram`); the
+application reads it as before. To watch at the first boot with Maia on the card: a `Load access
+fault` in `uninstall_priv_desc`, or `Failed to allocate priv RX buffer`, while the engine is built.
+
+### Maia's int8 kernels (#155)
+
+`crates/nn`'s `int8` takes a board's kernels at start-up (`int8::install`, a `Kernels` of three
+function pointers); every product then runs them, and without them its pure-Rust references run,
+as on the PC. Ours are in assembly, built by ESP-IDF's GCC 15.2 with the PIE and the hardware loops
+(`-march=…_xesploop_xespv`, as for every component on this chip), in
+`components/femtochess_pie`, and reached from `src/pie.rs` (the only `unsafe`, its invariants
+checked there: lengths, alignments by the types):
+
+- **The panel product** (`int8_panel.S`, `PanelKernel`): the 16 sums of a panel of 16 outputs
+  for every row, in the PIE's accumulator: `esp.zero.qacc`, then for each block of 16 inputs
+  (`esp.vld.128.ip` into `q2` or `q3`, in turn) 16 `esp.vsmulas.s8.qacc.ld.incp`, each adding
+  one input times the panel's row to the 16 lanes, saturated as the reference saturates, while
+  loading the row two ahead (`q0` and `q1`, in turn); `esp.st.qacc.{l.l, l.h, h.l, h.h}.128.ip`
+  store the row's sums. Two blocks per turn of a hardware loop (`esp.lp.setup`). 17 instructions
+  for 16 × 16 multiply-accumulates, and 15 more a row: at 256 inputs, 286 instructions for 4096
+  multiply-accumulates, 1.12 per 16.
+- **A row's quantization** (`int8_scale.S`, `QuantizeKernel`): its largest magnitude (four
+  running maxima), its scales (two divisions), then four values at a time: `fmul.s`, `fmax.s`,
+  `fmin.s`, `fadd.s` of 1.5 · 2²³, `fmv.x.w`, `sb`. Some 11 instructions a value (16 in Rust).
+- **A panel's dequantization** (`int8_scale.S`, `DequantizeKernel`): `fcvt.s.w`, two `fmul.s`,
+  `fadd.s`, the 16 outputs' scales in registers, four sums at a time. Some 7.4 instructions a sum
+  (19 in Rust).
+
+The attention's other scalar work (its keys and values quantized per head, its scores
+dequantized with the bias), GELU, the softmax and the norms stay Rust's. Under esp-emu, whose
+cycles are not the board's (about one an instruction), a pass of Maia-3 5M in int8 takes 3.36 s
+with the Rust kernels and 0.29 s with these: the products 56 ms (3.08 s in Rust), the quantization
+31 ms (45), the dequantization 23 ms (59), the rest 183 ms (GELU some 59, the attention's other
+work some 110).
 
 ### The NVS
 
@@ -293,7 +336,10 @@ ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tabl
 13.51 MB before Gaia's P4-B network (126 KB less: Gaia's code 43 KB smaller at `opt-level = 2`,
 the tables of T7's network gone, 74 KB), 13.38 MB (13,380,272 bytes) before the engines were built
 on their own threads, one big engine at a time (#157: 15 KB more, 13,395,856 bytes), 13.40 MB
-before gaiachess was built at `opt-level = 3` (9 KB more, 13,405,088 bytes).
+before gaiachess was built at `opt-level = 3` (9 KB more, 13,405,088 bytes), 14.01 MB (14,011,088
+bytes) before the int8 kernels' hook (#155: 1.7 KB more, 14,012,832 bytes; built with the
+`pie-check` feature, 14,069,952 bytes: the check, the three kernels and shakmaty's FEN reading,
+57 KB more).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1217,6 +1263,63 @@ the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tas
   hint: Maia's reply waits for its reading.
 - **A vintage machine live** (the Stratos, a 68000 machine): `stack of engine`, no `task_wdt`
   line while it thinks.
+
+Then **Maia in int8 on the PIE** (#155): the board's kernels (above) against the references, bit
+for bit, and their timing. Build with the check, and put Maia's int8 weights on the card for its
+second half:
+
+```sh
+cargo build --release --features pie-check   # then flash it as above
+```
+
+`engines/maia3/maia3-5m-int8.safetensors` on the card: from Hugging Face
+`jromanghf/femtochess-maia3` (commit 28690621), or made from the f32 file by `femtochess-maia3
+quantize` (`crates/maia3/README.md`). The check holds the boot up some 2 s before step 1, and some
+10 s after step 14 with the file. In the log:
+
+- **Before `bring-up 1/19`**: `PIE check: all equal (1123 cases, 347926 values, in …)`. Otherwise
+  `PIE check: DIFFERENT, first in <case>: <where>: board …, Rust …`, the case naming the kernel:
+  `… rows × … blocks of 16 inputs`, `a layer of …`, `saturation, …` (the panel product),
+  `quantization of …`, `dequantization of …`; `saturation` alone different: the PIE's sums wrap
+  instead of saturating (`esp.vsmulas.s8.qacc`'s `sat` bit, which GCC sets), which Maia never
+  reaches (fewer than 131,072 inputs). Then two tables (report them in #155 and #52): each of
+  Maia-3 5M's products, all its panels, the PIE's cycles (its first run, its weights just written,
+  then its best of three) against Rust's, their multiply-accumulates a cycle and the speed-up, and
+  the products of a pass from them; then the quantization's and the dequantization's cycles a
+  value, the board's and Rust's. Under esp-emu (about one cycle an instruction): 14.3
+  multiply-accumulates a cycle at 256 inputs, 56 ms of products a pass against 3.1 s in Rust;
+  10.9 and 16.2 cycles a quantized value, 7.4 and 18.9 a dequantized sum. On the board, the
+  PIE's first runs show what the PSRAM costs (the weights are read from it once a pass).
+  - An `Illegal instruction` fault in `femtochess_pie_panel_s8` instead: the PIE or the hardware
+    loops not enabled for the task (ESP-IDF's FreeRTOS port enables the PIE at a task's first PIE
+    instruction, `rtos_save_pie_coproc`), or an instruction this chip revision lacks (the
+    disassembly: `riscv32-esp-elf-objdump -d --disassemble=femtochess_pie_panel_s8
+    target/riscv32imafc-esp-espidf/release/femtochess`).
+- **After `bring-up 14/19`**, with the file: `PIE check: Maia read in …`, the memory then (`PIE
+  check: Maia read, its workspace made: …`), and for each of two positions `PIE check: Maia on
+  <FEN>: all 4355 logits equal; Rust … ms, board … ms (…×)` (or `DIFFERENT, first policy logit
+  …`), with its table by part: the segments between the network's products (the token projection;
+  each block's attention bias, query, key, value, attention, feed-forward 1 and GELU, feed-forward 2;
+  the heads), each in all and in the products, the quantization and the dequantization, with the
+  Rust kernels and the board's. Under esp-emu: 3.36 s and 0.29 s (above). Without the file: `no
+  …maia3-5m-int8.safetensors on the card: no pass of Maia`.
+- **Last**: `PIE check: the board's kernels installed: Maia in int8 (maia3-5m-int8) runs them`
+  (all equal: a game against `maia3-5m-int8`, chosen in the preferences, then runs them), or `…
+  not installed …`.
+- A `Load access fault` in `uninstall_priv_desc` while Maia is read: the internal RAM ran out
+  (Maia's small allocations, above), though the check reads Maia with them in the PSRAM.
+
+**Once it passes on the board, the switch** (one PR, after the developer publishes the int8 file in
+the SD pack):
+1. `mod pie` out of the feature, and `femtochess_nn::int8::install(Some(pie::KERNELS))` at the
+   start of `run()` in `src/main.rs`, before the application builds its engine.
+2. Maia read by the application with its small allocations in the PSRAM (`pie_check::in_psram`
+   moved where the engines are built), unless the first boots showed the internal RAM enough.
+3. `maia3-5m-int8` as Maia's default on the board: the application's default is `maia3-5m`
+   (`crates/app/src/engines.rs`, `Engines::maia_file`), to become a `Config` field the board sets.
+4. `maia_and_gaia: true` in `capabilities()` (`src/main.rs`): 5.1 MiB of weights and 0.86 MiB of
+   workspace beside Gaia's 16.4 MiB, so the tutor is whole.
+5. `engines/maia3/maia3-5m-int8.safetensors` in `tools/installer/sd-pack.json`.
 
 Then switch off from the screen, or press the power button twice: the board should switch off.
 

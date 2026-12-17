@@ -455,9 +455,21 @@ region-asia = Asie
 region-other = Autres
 time-am = AM
 time-pm = PM
-date-short = { $weekday } { $day } { $month }
-date-long = { $weekday } { $day } { $month }
-date-full = { $weekday } { $day } { $month } { $year }
+date-short =
+    { $weekday } { $day ->
+        [1] 1er
+       *[other] { $day }
+    } { $month }
+date-long =
+    { $weekday } { $day ->
+        [1] 1er
+       *[other] { $day }
+    } { $month }
+date-full =
+    { $weekday } { $day ->
+        [1] 1er
+       *[other] { $day }
+    } { $month } { $year }
 weekday-sunday = dimanche
 weekday-monday = lundi
 weekday-tuesday = mardi

@@ -518,7 +518,8 @@ region-other = Other
 # The time on 12 hours: "2:32 PM".
 time-am = AM
 time-pm = PM
-# Dates: "Wed 16 Dec", "Wednesday 16 December", "Wednesday 16 December 2026".
+# Dates: "Wed 16 Dec", "Wednesday 16 December", "Wednesday 16 December 2026". $day is a count,
+# so that a language can write the first day apart: { $day -> [1] 1er *[other] { $day } }.
 date-short = { $weekday } { $day } { $month }
 date-long = { $weekday } { $day } { $month }
 date-full = { $weekday } { $day } { $month } { $year }

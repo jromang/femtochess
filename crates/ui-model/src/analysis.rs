@@ -851,7 +851,7 @@ mod tests {
             let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Kibitz), T(10));
             assert!(applied.effects.is_empty());
             assert_eq!(ui.preferences().mode, Mode::Normal);
-            assert_eq!(ui.notice(T(20)), Some("Kibitz: needs Gaia's network"));
+            assert_eq!(ui.notice(T(20)), Some("Kibitz: needs Gaia on the card"));
             let View::Game(g) = view(&s, &ui, "Maia", T(5000)) else {
                 panic!("the game")
             };

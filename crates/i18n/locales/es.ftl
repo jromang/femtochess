@@ -54,7 +54,7 @@ from-the-card = De la tarjeta SD
 settings-detail = Wi-Fi, voz…
 # What is not built yet (the puzzles).
 not-yet = Próximamente
-# Analyse, without Gaia's network on the card.
+# Analyse, without Gaia's file (its neural network) on the card: short, for a tile of Home.
 no-gaia = Sin Gaia en la SD
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
@@ -408,8 +408,8 @@ mode-remote = Remoto
 mode-brain = Brain
 # A mode that does not exist yet.
 mode-unavailable = { $mode }: aún no disponible
-# A mode that needs Gaia, without its network on the card.
-mode-needs-gaia = { $mode }: necesita la red de Gaia
+# A mode that needs Gaia, without Gaia's file (its neural network) on the card.
+mode-needs-gaia = { $mode }: necesita Gaia en la tarjeta
 
 ## Settings › Sound and voice
 
@@ -457,10 +457,10 @@ accept-on = Acepte en { $computer }
 tap-to-cancel = Toque para cancelar
 not-paired = No emparejado: { $why }
 pairing-cancelled = cancelado
-pairing-not-in-time = no aceptado a tiempo
-pairing-refused = rechazado en el ordenador
-pairing-not-found = no encontrado en la red
-pairing-not-a-bridge = no responde como femtochess-bridge
+pairing-not-in-time = fuera de tiempo
+pairing-refused = rechazado en el PC
+pairing-not-found = no está en la red
+pairing-not-a-bridge = respuesta extraña
 
 ## Settings › Wi-Fi
 
@@ -594,13 +594,13 @@ restarting = Reiniciando
 
 ## Why what needs a part of the device is greyed: it has none, or the part did not start
 
-part-absent-eboard = Este aparato no admite tableros
+part-absent-eboard = Sin puerto para tablero
 part-absent-card = Sin tarjeta SD
 part-absent-ble = Sin Bluetooth en este aparato
 part-absent-wifi = Sin Wi-Fi en este aparato
 part-absent-audio-out = Sin sonido en este aparato
 part-absent-microphone = Sin micrófono en este aparato
-part-failed-eboard = El puerto USB del tablero no arranca
+part-failed-eboard = El puerto de tablero no arranca
 part-failed-card = No se puede leer la tarjeta SD
 part-failed-ble = El Bluetooth no arranca
 part-failed-wifi = El módulo de radio no arranca

@@ -16,7 +16,9 @@
 
 ## Words used on many screens
 
-you = U
+# The player's name on the game screen, opposite the opponent's: a lone formal "U" reads oddly
+# as a name.
+you = Speler
 white = Wit
 black = Zwart
 random = Willekeurig
@@ -77,7 +79,9 @@ human-like = Menselijk
 strong = Sterk
 vintage = Vintage
 elo = Elo
-you-rated = u { $elo }
+# Under Maia's Elo, in about 100 px at 20 px: the player's own rating ("Uw rating 1720" does
+# not fit).
+you-rated = uw { $elo }
 gaia-about = De engine van Jean-François Romang en David Rabel, op volle sterkte
 rom-missing = De ROM staat niet op de kaart: voeg de uwe toe met de FemtoChess-installer
 vintage-level = Niveau { $level } · { $pace }
@@ -123,7 +127,7 @@ other-makers = Overige
 not-affiliated = Namen en merken behoren toe aan hun eigenaren; FemtoChess is niet aan hen verbonden.
 no-recent = Hier verschijnen de computers die u kiest; met een ster blijft er een staan.
 recommended = aanbevolen
-on-card = { $count } op kaart
+on-card = { $count } op de kaart
 maker-programs =
     { $count ->
         [one] { $count } programma
@@ -291,7 +295,7 @@ confirm-resign = Opgeven?
 confirm-resign-hint = Tik nogmaals om op te geven
 abort = Afbreken
 claim-victory = Winst opeisen
-claim-hint = Uw tegenstander is weg: eis de winst op
+claim-hint = Tegenstander weg: eis de winst op
 reconnecting = Verbinding verbroken, wordt hersteld…
 # The title of a challenge received: a noun.
 challenge = Uitdaging
@@ -347,8 +351,7 @@ mode-training = Training
 mode-remote = Remote
 mode-brain = Brain
 mode-unavailable = { $mode }: nog niet beschikbaar
-# Gaia's network: its neural network (its weights file), not a Wi-Fi network.
-mode-needs-gaia = { $mode }: vereist Gaia's netwerk
+mode-needs-gaia = { $mode }: vereist Gaia op de kaart
 
 ## Settings › Sound and voice
 
@@ -392,10 +395,10 @@ accept-on = Bevestig op { $computer }
 tap-to-cancel = Tik om te annuleren
 not-paired = Niet gekoppeld: { $why }
 pairing-cancelled = geannuleerd
-pairing-not-in-time = niet op tijd bevestigd
-pairing-refused = geweigerd op de computer
-pairing-not-found = niet gevonden op het netwerk
-pairing-not-a-bridge = antwoordt niet als femtochess-bridge
+pairing-not-in-time = niet op tijd
+pairing-refused = op de pc geweigerd
+pairing-not-found = niet gevonden
+pairing-not-a-bridge = onbekend antwoord
 
 ## Settings › Wi-Fi
 
@@ -518,13 +521,13 @@ restarting = Herstarten
 
 ## Why what needs a part of the device is greyed: it has none, or the part did not start
 
-part-absent-eboard = Geen bordaansluiting op dit apparaat
+part-absent-eboard = Geen bordaansluiting hier
 part-absent-card = Geen SD-kaart
 part-absent-ble = Geen Bluetooth op dit apparaat
 part-absent-wifi = Geen Wi-Fi op dit apparaat
 part-absent-audio-out = Geen geluid op dit apparaat
 part-absent-microphone = Geen microfoon op dit apparaat
-part-failed-eboard = De USB-poort voor het bord is niet gestart
+part-failed-eboard = Bordaansluiting niet gestart
 part-failed-card = De SD-kaart kon niet worden gelezen
 part-failed-ble = Bluetooth is niet gestart
 part-failed-wifi = De radiomodule is niet gestart

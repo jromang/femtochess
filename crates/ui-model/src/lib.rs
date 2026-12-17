@@ -2860,7 +2860,7 @@ mod tests {
         assert_eq!(ui.notice(t(2)), Some("PGN replay: not available yet"));
         // Gaia's modes, without its network.
         ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(1));
-        assert_eq!(ui.notice(t(2)), Some("Analysis: needs Gaia's network"));
+        assert_eq!(ui.notice(t(2)), Some("Analysis: needs Gaia on the card"));
         ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Normal), t(1));
         assert_eq!(ui.notice(t(2)), Some("Mode: Normal"));
         let applied = ui.on_board_command(&mut s, BoardCommand::PowerOff, t(1));
@@ -3145,7 +3145,7 @@ mod tests {
         assert!(p.tabs[1].selected);
         assert_eq!(
             (p.title.as_str(), p.status.as_str()),
-            ("Vintage", "2 on card")
+            ("Vintage", "2 on the card")
         );
         ui.apply(&mut s, Command::VintageTab(VintageTab::Recent), t);
         assert_eq!(

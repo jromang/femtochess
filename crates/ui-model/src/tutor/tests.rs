@@ -152,7 +152,7 @@ fn the_engines_the_tutor_uses() {
         of(paired(Opponent::Strong)),
         (Judge::Opponent, ShareFrom::Tree)
     );
-    // Both fit (the PC, Maia in fp16 next): the whole tutor.
+    // Both fit (the PC, Maia in int8 on the PIE next, #155): the whole tutor.
     let both = |plays| Have {
         together: true,
         ..board(plays)

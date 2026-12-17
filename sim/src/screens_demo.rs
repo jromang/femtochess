@@ -67,7 +67,7 @@ const HOME: i32 = 25;
 const VOICE_ROW: i32 = 1;
 const DATE_AND_TIME_ROW: i32 = 7;
 const MODE_ROW: i32 = 8;
-const COMPUTER_ROW: i32 = 10;
+const COMPUTER_ROW: i32 = 11;
 const FORMAT_ROW: i32 = 2;
 /// The computers' page: the board alone, then the computer heard.
 const PAIRING_ROW: i32 = 0;

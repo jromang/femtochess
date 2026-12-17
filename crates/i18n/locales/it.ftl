@@ -362,6 +362,41 @@ mode-brain = Brain
 mode-unavailable = { $mode }: non ancora disponibile
 mode-needs-gaia = { $mode }: richiede Gaia sulla scheda
 
+## Settings › Tutor, the tutor's screen, its news and its comments in the saved game
+
+tutor = Tutor
+tutor-level-off = No
+tutor-level-mistakes = I Suoi errori
+tutor-level-players = Errori e giocatori
+tutor-about-off = Niente detto, niente scritto
+tutor-about-mistakes = ? e ?? fermano la partita
+tutor-about-players = E cosa giocano quelli del Suo livello
+tutor-in-use = In uso
+tutor-row-no-gaia = richiede Gaia
+tutor-row-no-room = non contro Maia
+tutor-row-tree-only = solo aperture
+tutor-notice-no-gaia = Tutor: nessun giudizio senza Gaia
+tutor-notice-no-room = Tutor: qui nessun giudizio contro Maia
+tutor-notice-tree-only = Tutor: giocatori solo nelle aperture
+tutor-blunder = Errore grave
+tutor-mistake = Errore
+tutor-dubious = Mossa dubbia
+tutor-allows-mate = concede il matto
+tutor-misses-mate = si lascia sfuggire un matto
+tutor-loses-queen = perde la donna
+tutor-loses-rook = perde una torre
+tutor-loses-exchange = perde la qualità
+tutor-loses-piece = perde un pezzo
+tutor-loses-pawn = perde un pedone
+tutor-loses-advantage = spreca il Suo vantaggio
+tutor-better-move = c'era una mossa migliore
+tutor-threat = Minaccia { $move }
+tutor-better = Meglio { $move }
+tutor-players-share = { $percent } dei giocatori di { $rating } la gioca
+tutor-take-back = Annulla
+tutor-keep = Tenerla
+tutor-pgn-better = Meglio: { $move } ({ $eval })
+
 ## Settings › Sound and voice
 
 sound-and-voice = Suoni e voce

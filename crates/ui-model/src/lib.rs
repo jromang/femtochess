@@ -13,7 +13,7 @@ use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{Opening, Openings};
 use femtochess_core::preferences::{
     AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, ONLINE_TIMES, Opponent, Preferences, SoundLevel,
-    Speak,
+    Speak, TutorLevel,
 };
 use femtochess_core::preferences::{CADENCES, VINTAGE, default_vintage_level, vintage_levels};
 use femtochess_core::session::{Effect, NOTE_DURATION, Phase, Session};
@@ -193,6 +193,11 @@ pub enum Command {
     /// preferences' on Home (the board's white queen on c5 and the settings' Mode row choose the
     /// analysis mode for good).
     Analyse,
+    /// Settings › Tutor: its levels.
+    OpenTutor,
+    SetTutor(TutorLevel),
+    /// The tutor's screen: the move stays as it is (its Take back is [`Command::Undo`]).
+    KeepMove,
 }
 
 pub use femtochess_lichess::service::{
@@ -235,6 +240,9 @@ pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView}
 mod home;
 use home::HomeAt;
 pub use home::{HomeTile, HomeView};
+
+pub mod tutor;
+pub use tutor::TutorView;
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -396,6 +404,11 @@ pub struct Ui {
     /// Gaia analyses for Home's Analyse: the preferences keep their mode, which the session
     /// takes again on Home.
     analysing_once: bool,
+    /// The tutor's verdicts on the game's moves, and its screen.
+    tutor: tutor::Tutor,
+    /// Maia's weights are there: the human-like opponent is Maia (the provisional engine
+    /// otherwise).
+    maia: bool,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -483,6 +496,8 @@ impl Ui {
             set_up: false,
             board_read: false,
             analysing_once: false,
+            tutor: tutor::Tutor::default(),
+            maia: true,
         }
     }
 
@@ -697,9 +712,19 @@ impl Ui {
         (text::mode_chosen(lang, mode), session.set_mode(mode, now))
     }
 
-    /// Gaia's news of the analysis `id`: kept while it is the session's.
+    /// Gaia's news of the analysis `id`: kept while it is the session's; in Observe, the
+    /// tutor's lines of the position too.
     pub fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
         if id != 0 && id == session.analysis_id() {
+            if session.mode() == Mode::Observe && self.tutor_on(session) {
+                let game = session.game();
+                self.on_tutor_lines(
+                    game.ply_count(),
+                    game.current(),
+                    analysis.clone(),
+                    tutor::Lines::Many,
+                );
+            }
             self.analysis = Some((id, analysis));
         }
     }
@@ -1436,6 +1461,7 @@ impl Ui {
                 self.settings = match self.settings {
                     Some(
                         SettingsScreen::Languages
+                        | SettingsScreen::Tutor
                         | SettingsScreen::Voices
                         | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
@@ -1553,6 +1579,15 @@ impl Ui {
                     self.settings = Some(SettingsScreen::List);
                 }
             }
+            (Command::OpenTutor, _) => self.settings = Some(SettingsScreen::Tutor),
+            (Command::SetTutor(level), _) => {
+                applied.preferences_changed = self.prefs.tutor != level;
+                self.prefs.tutor = level;
+                if self.settings == Some(SettingsScreen::Tutor) {
+                    self.settings = Some(SettingsScreen::List);
+                }
+            }
+            (Command::KeepMove, _) => self.keep_move(),
             (Command::OpenSoundSettings, _) => self.settings = Some(SettingsScreen::Sound),
             (Command::SetSound(level), _) => {
                 applied.preferences_changed = self.prefs.sound != level;
@@ -1687,6 +1722,8 @@ pub enum View {
     PhoneApp(PhoneView),
     /// Gaia's analysis: in analysis mode, or asked for while it observes.
     Analysis(AnalysisView),
+    /// The tutor's verdict on a `?` or `??` (#90).
+    Tutor(TutorView),
     NewGame(NewGameView),
     Setup(SetupView),
     /// A game a power cut interrupted, offered when the board is switched on again.
@@ -1974,6 +2011,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             return View::Settings(settings::list_view(ui));
         }
         Some(SettingsScreen::Languages) => return View::Settings(settings::languages_view(lang)),
+        Some(SettingsScreen::Tutor) => {
+            return View::Settings(settings::tutor_view(lang, &ui.prefs));
+        }
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
         Some(SettingsScreen::TimeZones(region)) => {
             return View::TimeZones(ui.time_zone_view(region));
@@ -2031,6 +2071,9 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     }
     if let Some(corrections) = session.corrections() {
         return View::FixBoard(fix_view(lang, session, corrections));
+    }
+    if let Some(verdict) = ui.tutor_view(session) {
+        return View::Tutor(verdict);
     }
     if session.watching()
         && session.phase() == Phase::HumanToMove

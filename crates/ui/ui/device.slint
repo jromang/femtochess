@@ -302,6 +302,17 @@ export component DeviceWindow inherits Window {
     in property <string> it-detail;
     in property <string> it-hint;
     in property <[string]> it-actions;
+
+    // The tutor's verdict on a ? or ?? (#90, mock-up "Tutor").
+    in property <string> tu-mark;
+    in property <string> tu-name;
+    in property <string> tu-eval;
+    in property <string> tu-san;
+    in property <string> tu-reason;
+    in property <string> tu-line;
+    in property <bool> tu-threat;
+    in property <string> tu-players;
+    in property <[string]> tu-actions;
     // Home (mockup "Home with the time"): its top bar, the Play card (its title, the next game's
     // opponent and clock, the set-up screen's way or why there is none, a setting chosen on the
     // board in place of the last two), the tiles Analyse, Online, Puzzles, Settings.
@@ -392,6 +403,7 @@ export component DeviceWindow inherits Window {
     callback pick-book(int);
     callback analysis-action(int);
     callback interrupted-action(int);
+    callback tutor-action(int);
     callback wake();
     callback set-time-by-hand();
     callback tz-region(int);
@@ -1061,6 +1073,130 @@ export component DeviceWindow inherits Window {
                 text: action;
                 clicked => {
                     root.interrupted-action(i);
+                }
+            }
+        }
+    }
+
+    // The tutor's verdict (mock-up "Tutor"): the mark and its name, the evaluation before and
+    // after; a small board with the threat (coral) or the better move (amber); the move, why it is
+    // bad, the threat or the better move, what players of the player's rating play; Take back
+    // (blue) and Keep it.
+    if root.screen == 26: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            background: #2E1A16;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Text {
+                    text: root.tu-mark;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.coral;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.tu-name;
+                    font-size: 32px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.tu-eval;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    color: #D9D5CC;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.coral;
+            }
+        }
+        HorizontalLayout {
+            height: 304px;
+            padding: 16px;
+            spacing: 16px;
+            alignment: LayoutAlignment.start;
+            Board {
+                size: 216px;
+                squares: root.board;
+                has-arrow: root.has-arrow;
+                arrow: root.arrow;
+                arrow-color: root.tu-threat ? Theme.coral : Theme.amber;
+            }
+            VerticalLayout {
+                alignment: LayoutAlignment.start;
+                spacing: 12px;
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    Text {
+                        text: root.tu-san;
+                        font-family: Theme.mono;
+                        font-size: 48px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: root.tu-reason;
+                        font-size: 24px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.tu-line != "": Text {
+                    text: root.tu-line;
+                    font-size: 24px;
+                    color: root.tu-threat ? Theme.coral : Theme.amber;
+                    wrap: word-wrap;
+                }
+                if root.tu-players != "": Text {
+                    text: root.tu-players;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 104px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            spacing: 16px;
+            // Two buttons of the same width, whatever their labels.
+            for action[i] in root.tu-actions: Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                border-radius: 12px;
+                background: i == 0 ? (touch.pressed ? #4E9CCF : Theme.blue) : (touch.pressed ? Theme.surface-pressed : transparent);
+                border-width: i == 0 ? 0px : 2px;
+                border-color: #3A434A;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: action;
+                    font-size: 32px;
+                    font-weight: i == 0 ? 700 : 600;
+                    color: i == 0 ? Theme.ground : Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                touch := TouchArea {
+                    clicked => {
+                        root.tutor-action(i);
+                    }
                 }
             }
         }

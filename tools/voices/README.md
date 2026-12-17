@@ -33,24 +33,29 @@ encoding (libopus, as for rookstudio's packs), numpy the measures, and the tool 
 4. Makes each clip id of `voice.rs` from PicoChess's clips (the table below), each with 20 ms of
    silence before and 80 ms after: the words of a sentence are 160 ms apart.
 5. Keeps every other clip of the voice as `pico.<name>`, its PicoChess name in lower case
-   (`pico.newgame`, `pico.picotutor_best_move`, `pico.t_knight`…), for the tutor and the device's
-   messages later, but not, in a voice of another language, a recording an English voice has too
-   (PicoChess's English stand-ins: 86 clips of each Spanish and French voice); the sounds that are
-   not speech (`set_pieces_sound`, `picotutor_notify`) are kept everywhere. Misspelt files are kept
-   under the right name (`gane_result_unknown`, `altmoves_on.ogg.ogg`). Clips of the same sound
-   share one range of the stream (a square's `.mid` and `.end`, Luigi's `t_` words).
+   (`pico.newgame`, `pico.picotutor_best_move`, `pico.t_knight`…), for the device's messages, the
+   tutor's phrases and its words (the `t_` series) later. Left out:
+   - the voice's comments: every `f_*` clip, the jokes, poems and remarks that PicoChess's talker
+     picks at random after a move or an event (`f_<group><n>.ogg`: `f_newgame`, `f_cmove`,
+     `f_poem`, `f_chat`…; Boris has 218);
+   - in a voice of another language, a recording an English voice has too (PicoChess's English
+     stand-ins: 86 clips of each Spanish and French voice), but the sounds that are not speech
+     (`set_pieces_sound`, `picotutor_notify`).
+
+   Misspelt files are kept under the right name (`gane_result_unknown`, `altmoves_on.ogg.ogg`).
+   Clips of the same sound share one range of the stream (a square's `.mid` and `.end`, Luigi's
+   `t_` words).
 6. Encodes the stream with libopus at 24 kbit/s, `voip` (rookstudio's settings) and writes the
    index: `version` 1, `language`, `voice` (PicoChess's folder), `name` (shown), `gender`, `checked`,
    `gap_ms`, `source` (PicoChess, its commit, the folder), `shared` and `clips`.
 
-- `gender`: from the median pitch of the voice's own words and comments (autocorrelation): a man's
-  under 160 Hz, a woman's over 190 Hz; between them, or when little of the voice is voiced, from
-  the spacing of its first four formants (LPC), the length of the vocal tract: a woman's over
-  1200 Hz (13 cm), a man's under (17 cm).
+- `gender`: from the median pitch of the voice's own words and comments (heard, not kept;
+  autocorrelation): a man's under 160 Hz, a woman's over 190 Hz; between them, or when little of
+  the voice is voiced, from the spacing of its first four formants (LPC), the length of the vocal
+  tract: a woman's over 1200 Hz (13 cm), a man's under (17 cm). Only FemtoChess uses it, not shown.
 - `checked`: true. People recorded the words in their own language, and PicoChess has said them for
   years; what the tool adds is the joins.
-- `shared`: the ids whose recording PicoChess also has in other voices' folders, so perhaps
-  another speaker's.
+- `shared`: the ids whose recording another pack has too, so perhaps another speaker's.
 
 ## The clips
 
@@ -81,51 +86,50 @@ Man has no `material`, `repetition` or `timelost`: `draw`, `draw` and nothing.
 | `nl-dirkjan` | Dirk-Jan | m | 116 Hz, 1008 Hz | 803 KB | 295 KB |
 | `nl-henri` | Henri | m | 114 Hz, 1201 Hz | 828 KB | 315 KB |
 | `en-al` | Al | m | 118 Hz, 1015 Hz | 824 KB | 300 KB |
-| `en-boris` | Boris | m | (22 % voiced), 949 Hz | 2.6 MB | 266 KB |
-| `en-christina` | Christina | f | 178 Hz, 1284 Hz | 851 KB | 340 KB |
+| `en-boris` | Boris | m | (22 % voiced), 949 Hz | 772 KB | 266 KB |
+| `en-christina` | Christina | f | 178 Hz, 1284 Hz | 849 KB | 337 KB |
 | `en-daniel` | Daniel | m | 114 Hz, 1029 Hz | 746 KB | 302 KB |
-| `en-dmitri` | Dmitri | m | 127 Hz, 1015 Hz | 5.6 MB | 284 KB |
 | `en-james` | James | m | 136 Hz, 1082 Hz | 882 KB | 363 KB |
-| `en-maurice` | Maurice | m | 182 Hz, 1042 Hz | 3.7 MB | 249 KB |
 | `en-oldman` | Old Man | m | 100 Hz, 1110 Hz | 854 KB | 380 KB |
 | `de-christina` | Christina | f | 200 Hz, 1300 Hz | 962 KB | 382 KB |
 | `de-gust` | Gust | m | 127 Hz, 1107 Hz | 798 KB | 287 KB |
-| `de-janniclas` | Jan-Niclas | f | 222 Hz, 1234 Hz | 886 KB | 311 KB |
-| `de-young_man` | Mann | m | (23 % voiced), 1160 Hz | 841 KB | 254 KB |
+| `de-janniclas` | Jan | f | 222 Hz, 1234 Hz | 886 KB | 311 KB |
 | `es-christina` | Christina | f | 170 Hz, 1256 Hz | 457 KB | 375 KB |
 | `es-santiago` | Santiago | m | 138 Hz, 1044 Hz | 360 KB | 297 KB |
 | `fr-christina` | Christina | f | 200 Hz, 1289 Hz | 387 KB | 314 KB |
 | `it-christina` | Christina | f | 167 Hz, 1292 Hz | 1.0 MB | 392 KB |
 | `it-luigi` | Luigi | m | 140 Hz, 1091 Hz | 848 KB | 294 KB |
 
-All of them: 25.2 MB, 6.3 MB without `pico.*`. Boris's, Dmitri's and Maurice's packs are 11.2 MB
-more with it, most of it their comments (`pico.f_*`: 218, 913 and 419 clips). A pack is opened by
-reading every Ogg page's header, one a second of sound: about 300 for most packs (rookstudio's
-had 170), 890, 1250 and 1890 for Boris, Maurice and Dmitri.
+All of them: 13.1 MB, 5.6 MB without `pico.*`. A pack is opened by reading every Ogg page's
+header, one a second of sound: about 300 a pack (rookstudio's had 170).
 
-Jan-Niclas measures as a high voice (222 Hz, a 13.9 cm vocal tract): a woman's or a child's, though
-the name is a man's. Left out: `glados` and `hal9000` (imitations of fictional characters),
-`beeper` (beeps), and `dmitri_pico` and `maurice_pico`: their words and messages are Christina's
-English recordings (as are `hal9000`'s), with Dmitri's and Maurice's comments, which `en-dmitri`
-and `en-maurice` have.
+Jan-Niclas's voice is shown as "Jan". It measures as a high voice (222 Hz, a 13.9 cm vocal tract):
+a woman's or a child's, though the name is a man's.
+
+Left out:
+
+- `glados` and `hal9000`: imitations of fictional characters;
+- `beeper`: beeps;
+- `dmitri_pico` and `maurice_pico`: their words and messages are English Christina's recordings
+  (as are `hal9000`'s), with Dmitri's and Maurice's comments;
+- `dmitri`, `maurice` and `young_man` ("Mann"): two speakers in one sentence. Some of their words
+  are another voice's recordings (a woman's pitch): Dmitri's `check`, `checkmate`, `promote`,
+  `enpassant`, `draw`, `stalemate`, `blackwins`, `material`, `repetition` and `timelost`, and
+  Maurice's `castlekingside`, `enpassant`, `promote`, `whitewins`, `blackwins`, `material`,
+  `repetition` and `timelost`, are English Christina's; Mann's `promote`, `whitewins`, `blackwins`,
+  `material`, `repetition` and `timelost` are German Christina's.
 
 ### Recordings shared between voices
 
-PicoChess copied some voices' clips into others; the packs keep them, and say so in `shared`.
+PicoChess copied some voices' clips into others; the packs keep those of their own language, and
+say so in `shared`.
 
-- Dmitri's `check`, `checkmate`, `promote`, `enpassant`, `draw`, `stalemate`, `blackwins`,
-  `material`, `repetition` and `timelost`, Maurice's `castlekingside`, `enpassant`, `promote`,
-  `whitewins`, `blackwins`, `material`, `repetition` and `timelost` are English Christina's (a
-  woman's pitch): in their moves, check, mate, promotions, castling and en passant are said by
-  another voice. The German Mann's `promote`, `whitewins`, `blackwins`, `material`, `repetition`
-  and `timelost` are German Christina's.
 - The tutor's words and messages (`t_*`, `picotutor_*`, and others added with PicoChess 3) are one
   recording per language, in every voice of it: the English `t_` words are Daniel's `a` … `h`,
   `1` … `8`, pieces, `takes` and `check`, the German ones Gust's, the Italian ones Luigi's (the
   Dutch ones are none of the Dutch voices' words).
 - The Spanish and French voices have English recordings of those messages (Daniel's, in a man's
   voice): left out of their packs.
-- Dmitri's `f_poem14.ogg` cannot be read: left out.
 
 ## Credits
 

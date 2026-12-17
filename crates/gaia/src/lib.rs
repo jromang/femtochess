@@ -44,12 +44,12 @@ pub const HASH_MB: usize = 8;
 
 /// The stack Gaia's work needs on the caller's thread, with a margin: [`Gaia::new`] (its
 /// per-thread data built on the stack) and its searches. Measured on the PC (x86-64) with the
-/// firmware's optimisation (`opt-level = "s"`, fat LTO, gaiachess at 2), whose stack frames are
-/// those of the firmware's RV32 code within a few per cent (the search's 4.9 KB a ply on both,
-/// the per-thread data's 207 and 211 KB): [`Gaia::new`] 466 KB; a search about 220 KB, then
-/// 4.9 KB a ply, 230 to 320 KB at depths 18 to 22; an analysis 170 to 220 KB at depth 18. The
-/// deepest a search may go (128 plies) would take about 735 KB. The PC's own builds differ: its
-/// release build 353 KB for [`Gaia::new`], a debug build 842 KB, and 1 MB for a search to depth 8.
+/// firmware's optimisation (`opt-level = "s"`, fat LTO, gaiachess at 3), whose stack frames are
+/// those of the firmware's RV32 code within a few per cent (the search's 4.9 KB a ply on both):
+/// [`Gaia::new`] 375 KB; a search about 220 KB, then 4.9 KB a ply, 230 to 320 KB at depths 18 to
+/// 22; an analysis 180 to 200 KB at depth 18. The deepest a search may go (128 plies) would take
+/// about 735 KB. The PC's own builds differ: its release build 353 KB for [`Gaia::new`], a debug
+/// build 842 KB, and 1 MB for a search to depth 8.
 pub const STACK: usize = 768 * 1024;
 
 /// The stack of the helper each search starts: it watches FemtoChess's stop and, in an

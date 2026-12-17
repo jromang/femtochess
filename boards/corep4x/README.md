@@ -394,9 +394,9 @@ events held until their connection is announced, and its pairing and privacy fix
 certificate check 0.6 KB more, for cross-signed roots; the P4's Key Manager, taken out, 1.2 KB
 less; the certificate bundle 1.7 KB and mbedTLS 4.1.1 1.9 KB less; the rest of ESP-IDF's C, built
 with the bit-manipulation instructions, about 3 KB less), 14,021,232 bytes before Maia in int8
-became the board's (#155: 10.8 KB more, 14,032,048 bytes; 13,979,632 with `emu`, 14,085,360 with
-`pie-check`, 14,032,960 with both: the PIE's three kernels, 1.5 KB, now in every build; the
-tutor's, the hint's and the engines' log lines; Maia's int8 names).
+became the board's (#155: 11.3 KB more, 14,032,560 bytes; 13,980,144 with `emu`, 14,085,872 with
+`pie-check`, 14,033,472 with both: the PIE's three kernels, 1.5 KB, now in every build; the
+tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed allocations' log).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55

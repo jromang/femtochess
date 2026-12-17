@@ -40,7 +40,7 @@ const SET_TIME: i32 = 24;
 const HOME: i32 = 25;
 
 /// The settings list's row of the date and time, and the Date and time page's rows.
-const DATE_AND_TIME_ROW: i32 = 6;
+const DATE_AND_TIME_ROW: i32 = 7;
 const TIME_ZONE_ROW: i32 = 0;
 const TIME_ROW: i32 = 1;
 const FORMAT_ROW: i32 = 2;

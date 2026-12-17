@@ -227,10 +227,6 @@ export component DeviceWindow inherits Window {
     in property <string> sv-title;
     in property <string> sv-sounds-label;
     in property <[ChoiceData]> sv-sounds;
-    in property <string> sv-voice-label;
-    in property <[ChoiceData]> sv-languages;
-    in property <string> sv-gender-label;
-    in property <[ChoiceData]> sv-genders;
     in property <string> sv-speak-label;
     in property <[ChoiceData]> sv-speak;
     in property <string> sv-try;
@@ -389,8 +385,6 @@ export component DeviceWindow inherits Window {
     callback close-settings();
     callback settings-row(int);
     callback set-sound(int);
-    callback set-voice-language(int);
-    callback set-voice-gender(int);
     callback set-speak(int);
     callback try-voice();
     callback books-page(int);
@@ -2427,7 +2421,8 @@ export component DeviceWindow inherits Window {
                                     font-size: 32px;
                                     color: row.enabled ? Theme.text : Theme.dim;
                                 }
-                                Text {
+                                // No value: the label alone, in the middle of its row.
+                                if row.value != "": Text {
                                     text: row.value;
                                     font-size: 24px;
                                     color: row.enabled ? Theme.muted : Theme.dim;
@@ -2551,28 +2546,12 @@ export component DeviceWindow inherits Window {
                     root.set-sound(i);
                 }
             }
+            // The voice is chosen on its own page, from the settings' list.
             ChoiceRow {
-                label: root.sv-voice-label;
-                choices: root.sv-languages;
+                label: root.sv-speak-label;
+                choices: root.sv-speak;
                 picked(i) => {
-                    root.set-voice-language(i);
-                }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                ChoiceRow {
-                    label: root.sv-gender-label;
-                    choices: root.sv-genders;
-                    picked(i) => {
-                        root.set-voice-gender(i);
-                    }
-                }
-                ChoiceRow {
-                    label: root.sv-speak-label;
-                    choices: root.sv-speak;
-                    picked(i) => {
-                        root.set-speak(i);
-                    }
+                    root.set-speak(i);
                 }
             }
         }

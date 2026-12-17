@@ -418,14 +418,13 @@ sounds = Sonidos
 sounds-off = No
 voice-off = No
 voice = Voz
-# The voice's speaker: a man's or a woman's voice.
-speaker = Tipo de voz
+voice-in-use = En uso
+no-voices = Ninguna de este idioma en la tarjeta
 # Whose moves the voice says: "Anunciar" "Rival" / "Ambos".
 moves-said = Anunciar
 # The sounds (los sonidos): none, the essential ones, all.
 essential = Esenciales
 all = Todos
-# The voice's speaker.
 man = Hombre
 woman = Mujer
 # Whose moves the voice says: the opponent's, or both sides'.
@@ -433,9 +432,6 @@ opponents = Rival
 both-sides = Ambos
 try-voice = Probar
 no-voice = sin voz
-# $language: the voice's language, in its own name: "English, voz de mujer".
-voice-summary-woman = { $language }, voz de mujer
-voice-summary-man = { $language }, voz de hombre
 
 ## Settings › Opening book
 

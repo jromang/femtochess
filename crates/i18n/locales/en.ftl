@@ -420,15 +420,20 @@ sound-and-voice = Sound and voice
 sounds = Sounds
 # The sounds' level: none (beside Essential and All).
 sounds-off = Off
-# The voice: none (beside the voices' languages).
+# The voice: none (the first row of the voice's page).
 voice-off = Off
+# The settings' row of the voice, and its page: the card's voices of the language, by their
+# names ("Christina"), and Off.
 voice = Voice
-speaker = Speaker
+# On the voice's page, under the voice chosen.
+voice-in-use = In use
+# The voice's row, the card having no voice of the screens' language.
+no-voices = None in this language on the card
 moves-said = Moves said
 # The sounds: none, the essential ones, all.
 essential = Essential
 all = All
-# The voice's speaker.
+# On the voice's page, under a voice: a man's, a woman's.
 man = Man
 woman = Woman
 # Whose moves the voice says: the opponent's, or both sides'.
@@ -436,9 +441,6 @@ opponents = Opponent
 both-sides = Both
 try-voice = Try
 no-voice = no voice
-# $language: the voice's language, in its own name: "English, a woman's voice".
-voice-summary-woman = { $language }, a woman's voice
-voice-summary-man = { $language }, a man's voice
 
 ## Settings › Opening book
 

@@ -357,7 +357,8 @@ sounds = Geluiden
 sounds-off = Uit
 voice-off = Uit
 voice = Stem
-speaker = Spreker
+voice-in-use = In gebruik
+no-voices = Geen in deze taal op de kaart
 moves-said = Zetten uitspreken
 essential = Essentieel
 all = Alle
@@ -367,8 +368,6 @@ opponents = Tegenstander
 both-sides = Beide
 try-voice = Luister
 no-voice = geen stem
-voice-summary-woman = { $language }, vrouwenstem
-voice-summary-man = { $language }, mannenstem
 
 ## Settings › Opening book
 

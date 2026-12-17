@@ -4,11 +4,11 @@
 plain Rust: the inputs (`encode`), the network (`model`), the engine (`engine`). It runs in two
 precisions:
 
-- **f32**, the default and the reference: the golden tests (`tests/golden.rs`) hold it within
-  10⁻⁴ of PyTorch's logits on 1,300 positions, with the same top move everywhere.
-- **int8** (#155), for the ESP32-P4: its weights take 5.1 MiB instead of 19.9, and its products are
+- **f32**, the simulator's default and the reference: the golden tests (`tests/golden.rs`) hold it
+  within 10⁻⁴ of PyTorch's logits on 1,300 positions, with the same top move everywhere.
+- **int8** (#155), the CoreP4X's: its weights take 5.1 MiB instead of 19.9, and its products are
   those the P4's PIE computes 16 at a time. Its arithmetic is specified in `crates/nn`'s `int8`
-  module (the board's PIE kernel is to be written from it, and checked against it bit for bit).
+  module; the board's PIE kernels are written from it, and checked against it bit for bit.
 
 ## The int8 network
 
@@ -56,7 +56,10 @@ weights and one f32 tensor, 6.2 MB), into the same network as the int8 file's, b
 
 In the simulator, `--engine maia3-5m-int8` plays Maia in int8: its file when it is on the card
 (`engines/maia3/maia3-5m-int8.safetensors`) or beside the f32 weights, else the f32 file quantized at
-load.
+load. The board does so by default (`femtochess_app::Config::maia_int8`): Maia-3 5M is
+`maia3-5m-int8` there, its file from the card (the installer puts it there by default), else
+`maia3-5m.safetensors` quantized while it is read, which the log says (`Maia: no int8 file, so … is
+quantized to int8 while it is read`).
 
 ## Accuracy
 
@@ -170,8 +173,12 @@ products alone were estimated at 1.1 to 1.4 s from the kernel's 0.5 to 0.7 multi
    esp-emu (about one cycle an instruction, not the board's timing): a pass in 0.29 s against 3.36 s
    with the Rust kernels; products 56 ms, quantization 31 ms, dequantization 23 ms, the rest (GELU,
    softmax, norms, the attention's other work) 183 ms.
-4. **The switch**, once the check passes on the board (`boards/corep4x/README.md`, the bring-up
-   checklist's end): the kernels installed at every boot, `engines/maia3/maia3-5m-int8.safetensors`
-   in the SD pack (published by the developer), Maia's default name on the board `maia3-5m-int8`,
-   and `maia_and_gaia: true` in `boards/corep4x/src/main.rs` (5.1 MiB of weights, 0.86 MiB of
-   workspace beside Gaia's 16.4 MiB).
+4. **The switch, made before the board arrived** (decided on 2026-12-17; `boards/corep4x/README.md`,
+   "The engines: memory, stacks and load times"): the kernels installed at every boot, without a
+   check (the `pie-check` feature stays the board's diagnostic);
+   `engines/maia3/maia3-5m-int8.safetensors` in the SD pack, on by default (the f32 file off by
+   default); Maia's default name on the board `maia3-5m-int8`; and `maia_and_gaia: true` in
+   `boards/corep4x/src/main.rs` (5.1 MiB of weights, 0.86 MiB of workspace beside Gaia's 16.4 MiB):
+   the tutor is whole on the board, and a hint against Maia no longer reads Maia again. Under
+   esp-emu, Maia in int8 and Gaia together leave the PSRAM's lowest free at 6.2 MB. Left for
+   the board: the `pie-check` run there, and the times (#52).

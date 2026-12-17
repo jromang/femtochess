@@ -11,7 +11,7 @@
 //!   when it judges (it tells its line, [`femtochess_engines::Engine::go_reporting`]), else from a
 //!   one-line search of the judge's, once the opponent has answered.
 //! - **Maia's policy** for the players' share, on Maia the opponent while the player thinks, or a
-//!   Maia of the tutor's own beside the opponent where both fit (the PC).
+//!   Maia of the tutor's own beside the opponent where both fit (the PC, the CoreP4X).
 //!
 //! Each job has an id of its own (above [`IDS`], far from the session's), which routes its news.
 //!

@@ -1,9 +1,11 @@
-//! Neural network layers in plain f32, the same code on the PC and on the board.
+//! Neural network layers in plain f32, the same code on the PC and on the board, and their int8
+//! matrix products as the board's PIE computes them ([`int8`]).
 //!
 //! Tensors are row-major slices; a matrix of `rows × cols` is `rows` contiguous rows. Weights
 //! keep PyTorch's layouts (a `Linear` weight is `out × in`). Functions write into buffers the
 //! caller owns: nothing allocates, so a forward pass can run from preallocated memory.
-//! Hot kernels can later get SIMD or int8 versions behind the same signatures.
+
+pub mod int8;
 
 /// `a · b` with several accumulators (vectorises well and keeps rounding close to BLAS).
 #[inline]
@@ -136,6 +138,15 @@ impl<const NR: usize> PackedWith<NR> {
 
     pub fn inputs(&self) -> usize {
         self.inputs
+    }
+
+    /// The weight from input `k` to output `o`.
+    pub fn weight(&self, o: usize, k: usize) -> f32 {
+        self.panels[(o / Self::NR) * self.inputs * Self::NR + k * Self::NR + o % Self::NR]
+    }
+
+    pub fn bias(&self) -> Option<&[f32]> {
+        self.bias.as_deref()
     }
 
     /// Bytes taken (panels padded to a whole number of outputs, and the bias).
@@ -384,6 +395,11 @@ mod tests {
             assert_eq!(
                 from_bytes.panels,
                 PackedWith::<6>::new(&w, out, None).panels
+            );
+            assert_eq!(from_bytes.weight(out - 1, inputs - 1), w[out * inputs - 1]);
+            assert_eq!(
+                from_bytes.weight(out / 2, 1 % inputs),
+                w[out / 2 * inputs + 1 % inputs]
             );
             // Both panel widths: the board's (6) and the PC's (8).
             for packed_layer in [

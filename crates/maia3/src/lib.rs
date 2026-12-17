@@ -2,7 +2,8 @@
 //!
 //! - [`encode`]: the network's inputs (square tokens with history) and move indices.
 //! - [`model`]: weights loaded from safetensors (see `tools/maia3/convert.py`) and the forward
-//!   pass, allocation-free once its [`model::Workspace`] exists.
+//!   pass, allocation-free once its [`model::Workspace`] exists; in f32 (the reference), or with
+//!   int8 weights and products ([`model::Int8`], #155), from an int8 file or quantized at load.
 //! - [`engine`]: [`engine::Maia3`], an [`femtochess_engines::Engine`] playing at a chosen Elo.
 //!
 //! The reference implementation is AGPL-3.0; this port follows its architecture closely and is
@@ -13,4 +14,4 @@ pub mod engine;
 pub mod model;
 
 pub use engine::Maia3;
-pub use model::{Config, LoadError, Model, Workspace};
+pub use model::{Config, Int8, LoadError, Model, Workspace};

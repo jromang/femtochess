@@ -245,10 +245,11 @@ the times above:
 | Brain mode (only a Gaia opponent thinks on the player's time), online games, the phone apps | none | none |
 | The tutor (#90, to come: Maia's probabilities and Gaia's verdict at each move) | would be at each move | 11 to 21 s a move: not this way |
 
-Nothing is greyed for it. To make the hint cheaper, or the tutor possible, once the board has told
-the real times: Maia's weights kept in half precision (some 10 MiB: Maia and Gaia then fit
-together, nothing to swap; the 4×6 kernel would convert each weight 16 times a move, some 80
-million conversions, to be measured, #155); or the card's clock at SPI mode's 25 MHz (a quarter
+Nothing is greyed for it. To make the hint cheaper, and the tutor possible: Maia in int8 on the PIE
+(#155: 5.1 MiB of weights, a 5.4 MB file read in some 3 to 5 s; Maia and Gaia then fit together,
+nothing to swap). Its pure-Rust reference, its weights file and its accuracy are done
+(`crates/nn`'s `int8`, `crates/maia3/README.md`); the PIE kernel, its bit-for-bit check against the
+reference and its timing are the board's part. Or the card's clock at SPI mode's 25 MHz (a quarter
 faster).
 
 ### The NVS

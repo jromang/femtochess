@@ -108,8 +108,9 @@ pub struct Sources {
     pub share: ShareFrom,
 }
 
-/// The engines the tutor may use: decided here only. Maia in fp16 (about 10 MiB) will make Maia
-/// and Gaia fit together on the CoreP4X: `together` then, and nothing else to change.
+/// The engines the tutor may use: decided here only. Maia in int8 on the PIE (5.1 MiB of weights,
+/// #155) will make Maia and Gaia fit together on the CoreP4X: `together` then, and nothing else to
+/// change.
 pub fn sources(have: Have) -> Sources {
     let maia_plays = have.plays == Opponent::HumanLike && have.maia;
     let strong = have.gaia || have.computer;

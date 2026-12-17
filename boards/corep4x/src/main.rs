@@ -94,6 +94,7 @@ fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
+    heap::log_failures();
     // The installer's questions over USB answered from the start.
     let console = improv::start();
     tasks::report("boot");

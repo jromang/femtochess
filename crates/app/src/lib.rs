@@ -110,6 +110,8 @@ pub struct Overrides {
     pub book: Option<PathBuf>,
     /// The delay before the clock at rest, over the preferences' (a scripted run's, to show it).
     pub rest_after: Option<Duration>,
+    /// The screens' language at start-up, over the preferences' (a scripted run's in each).
+    pub language: Option<femtochess_ui_model::Language>,
 }
 
 /// Opens the loudspeaker, when the sounds are on at start-up.
@@ -315,6 +317,7 @@ impl App {
             voice,
             book,
             rest_after,
+            language,
         } = overrides;
         let files = FolderFiles::new(sd.clone());
         let mut prefs = match files.read(preferences::PATH) {
@@ -327,6 +330,9 @@ impl App {
         };
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
+        }
+        if let Some(language) = language {
+            prefs.language = language.code().to_string();
         }
         // What is not given, the board lacks.
         capabilities.audio_out &= speaker.is_some();

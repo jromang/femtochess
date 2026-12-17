@@ -1,12 +1,15 @@
 //! Draws the boards' boot screen (`sample::start_of_game`) as the CoreP4X does, and prints the
 //! time a frame takes on this PC, the frame's checksum (the board logs its own) and the memory
-//! the screen takes.
+//! the screen takes. With `--turned`, drawn turned by 180° as the CoreP4X sends it to its panel
+//! (the frame `tools/esp-emu/` captures from the emulated panel, for `compare.py`).
 //!
-//! `cargo run --release -p femtochess-ui --example start_screen [FILE.ppm]`
+//! `cargo run --release -p femtochess-ui --example start_screen [FILE.ppm] [--turned]`
 
 use std::time::Instant;
 
-use femtochess_ui::platform::{self, Rgb565Pixel, SoftwarePlatform};
+use femtochess_ui::platform::{
+    self, RenderingRotation, RepaintBufferType, Rgb565Pixel, SoftwarePlatform,
+};
 use femtochess_ui::slint::ComponentHandle;
 use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
 
@@ -29,6 +32,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = DeviceWindow::new()?;
     platform::set_size(window.window(), WIDTH, HEIGHT);
     window.show()?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--turned") {
+        platform::set_frames(
+            window.window(),
+            RepaintBufferType::NewBuffer,
+            RenderingRotation::Rotate180,
+        );
+    }
     let screen = Screen::new(window, |_| {});
     screen.show(sample::start_of_game());
     let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
@@ -51,10 +62,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         anonymous_kb().saturating_sub(before),
         frame.len() * 2 / 1024
     );
-    if let Some(path) = std::env::args().nth(1) {
+    if let Some(path) = args.iter().find(|a| !a.starts_with("--")) {
         let mut ppm = format!("P6\n{WIDTH} {HEIGHT}\n255\n").into_bytes();
         ppm.extend(frame.iter().flat_map(|&p| platform::rgb888(p)));
-        std::fs::write(&path, ppm)?;
+        std::fs::write(path, ppm)?;
         println!("saved {path}");
     }
     Ok(())

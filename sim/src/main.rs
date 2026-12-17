@@ -98,7 +98,7 @@ const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [-
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
-[--book FILE.bin] [--voice en-m|fr-f|…|off] [--language en|fr|de|nl|es|it] \
+[--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
 [--ble] [--ble-name NAME]";
 
 fn parse_args() -> Result<Args, String> {

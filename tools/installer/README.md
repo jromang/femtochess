@@ -18,9 +18,9 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
 | `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
 | `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
-| `voices/{en,fr,de}-{m,f}.{opus,json}` | [rookstudio](https://github.com/jromang/rookstudio)'s `gui/assets/voices/` |
+| `voices/<language>-<voice>.{opus,json}` | [jromanghf/femtochess-voices](https://huggingface.co/datasets/jromanghf/femtochess-voices): PicoChess's voices (`talker/voices/`), recorded by its contributors, made into packs by `tools/voices/convert.py`; English, French and German by default, Dutch, Spanish and Italian to choose |
 
-About 148 MB in all, 84 MB of them books and 40 MB the opening tree.
+About 158 MB in all (153 MB by default), 84 MB of them books, 40 MB the opening tree and 13 MB the voices.
 
 ## Use it
 

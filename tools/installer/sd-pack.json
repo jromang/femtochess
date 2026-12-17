@@ -314,96 +314,252 @@
     {
       "id": "voice-en",
       "title": "Voice: English",
-      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "detail": "PicoChess's voices saying the moves: Al, Boris, Christina, Daniel, James and Old Man",
       "default": true,
       "files": [
         {
-          "path": "voices/en-m.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.opus",
-          "size": 497533,
-          "sha256": "b2bc9868cb9e756200e93be4914036b59aadf09a4e0321a5ac2e0814f45ab80c"
+          "path": "voices/en-al.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-al.opus",
+          "size": 812059,
+          "sha256": "a9c2011dd780be750feba274dd996a17b909430dd385bbd0075b1ae0ebb81d44"
         },
         {
-          "path": "voices/en-m.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-m.json",
-          "size": 5771,
-          "sha256": "039b8b92edb4b78a2ce5a588c4fe63805de9ef50b3eaea20f27f9887d61c0c67"
+          "path": "voices/en-al.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-al.json",
+          "size": 12108,
+          "sha256": "045a64eba7dabd4d0d1c2b20c4b612b55d7a2dab1fcda928f0f4d5233eba672c"
         },
         {
-          "path": "voices/en-f.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.opus",
-          "size": 420001,
-          "sha256": "00c6a5476d179cd263136a8dcb4e0eceaa7b7c33752743bcb57db02a4f72734c"
+          "path": "voices/en-boris.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-boris.opus",
+          "size": 759603,
+          "sha256": "0573aadc5c49e0832918bd87490da45bacf1379f4937645a6259838db03fc388"
         },
         {
-          "path": "voices/en-f.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/en-f.json",
-          "size": 5735,
-          "sha256": "60c6f0745852692e9ef44153387e68348da6bf7c0c171274fab5a0a48e393c8c"
+          "path": "voices/en-boris.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-boris.json",
+          "size": 12042,
+          "sha256": "849cb063dd587f230cd44e5064b24c5b47f5825d1d214c7dd8d65b6d83607691"
+        },
+        {
+          "path": "voices/en-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-christina.opus",
+          "size": 836477,
+          "sha256": "78ddb707c8bc08543c1870a4079d6b21142678550745f43df1234a503fe606cf"
+        },
+        {
+          "path": "voices/en-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-christina.json",
+          "size": 12123,
+          "sha256": "65f9e045f667d5daaa1669d630bab1b281d22279f86f9e034c1fb98abd3fca99"
+        },
+        {
+          "path": "voices/en-daniel.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-daniel.opus",
+          "size": 733843,
+          "sha256": "8384917872676bc12943be29888d010d8f538d3755abfdde754ebf646482c26d"
+        },
+        {
+          "path": "voices/en-daniel.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-daniel.json",
+          "size": 12065,
+          "sha256": "836d62fa5aea16cc70aa416ee31d33428e8d39c73d7ad14720ace0ccf637ceaa"
+        },
+        {
+          "path": "voices/en-james.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-james.opus",
+          "size": 869516,
+          "sha256": "9d06d6d40325564c67d6f8b8688558e559fb8b98875a3b5aa5ff2d297546534b"
+        },
+        {
+          "path": "voices/en-james.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-james.json",
+          "size": 12128,
+          "sha256": "02dd531de200a63a6b28115fed905a603d027c64cdf5cfc7a25f289d03a14d2d"
+        },
+        {
+          "path": "voices/en-oldman.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-oldman.opus",
+          "size": 841701,
+          "sha256": "eac77bfa62e29db899bf4a9687ae6e02ec51861155bfc7aec4cd252ee9066267"
+        },
+        {
+          "path": "voices/en-oldman.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/en-oldman.json",
+          "size": 11832,
+          "sha256": "ab830b74aa77e8f0fd0653b2820e8cb66208b256894b9de09c609031feec5aba"
         }
       ]
     },
     {
       "id": "voice-fr",
       "title": "Voice: Français",
-      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "detail": "PicoChess's voice saying the moves: Christina",
       "default": true,
       "files": [
         {
-          "path": "voices/fr-m.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.opus",
-          "size": 432257,
-          "sha256": "4481060c4ebad6c66e7a151f611750a6dbfd3e979d5d135dd9ba1349bce8a80e"
+          "path": "voices/fr-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/fr-christina.opus",
+          "size": 380713,
+          "sha256": "16977afe4de13787f311af6fcef4025d91ab586ef5d89a1cc49f714786d8fbf1"
         },
         {
-          "path": "voices/fr-m.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-m.json",
-          "size": 5721,
-          "sha256": "8d9b048a70a4742dea26fd1684aff4937212b36f30f8084f0d4d7739b2094c7c"
-        },
-        {
-          "path": "voices/fr-f.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.opus",
-          "size": 429575,
-          "sha256": "d9ea5f9fb7d8a58427b9027882d32527279da77bcb2e77c1488d5d6b63b29b86"
-        },
-        {
-          "path": "voices/fr-f.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/fr-f.json",
-          "size": 5729,
-          "sha256": "b19da12fcceefaa1b15664aa2817c9f42eb272f24d5893c886ea3910274852bf"
+          "path": "voices/fr-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/fr-christina.json",
+          "size": 6657,
+          "sha256": "da977dda56e788c656eb6298e3ec4f128f400c3640d91e6be40a3eff2efa2fe3"
         }
       ]
     },
     {
       "id": "voice-de",
       "title": "Voice: Deutsch",
-      "detail": "a man's and a woman's voice saying the moves (rookstudio)",
+      "detail": "PicoChess's voices saying the moves: Christina, Gust and Jan",
       "default": true,
       "files": [
         {
-          "path": "voices/de-m.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.opus",
-          "size": 435450,
-          "sha256": "dbfa62de2e9fcea468a8ff494ee83b0e794ad91e4ae86f9215b6ba7a446fd89b"
+          "path": "voices/de-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-christina.opus",
+          "size": 949454,
+          "sha256": "0318eb42cd70e4eca444cd468867407d47b0615e757a05ff829c31500d7d28ad"
         },
         {
-          "path": "voices/de-m.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-m.json",
-          "size": 5738,
-          "sha256": "a36661f1c65ccd80557e2bc97bc22f22defc9c4aa23b2e8f44566fe38501ecef"
+          "path": "voices/de-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-christina.json",
+          "size": 12150,
+          "sha256": "1bbd54149eeb19b8bd76561b20456532ec7b1546bcd131ca474d2df36c4c9d04"
         },
         {
-          "path": "voices/de-f.opus",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.opus",
-          "size": 420969,
-          "sha256": "62bab0f606db63527b85957c32fb81c1c7deb70528b1a1045deb5d3a649ff764"
+          "path": "voices/de-gust.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-gust.opus",
+          "size": 785918,
+          "sha256": "0daaa3ba5cd57b6a8e1fd6c50e3fcd82cc7507897a8cdfb3a52956b22c53311f"
         },
         {
-          "path": "voices/de-f.json",
-          "url": "https://raw.githubusercontent.com/jromang/rookstudio/97c2a2e6340cdd1eac021dfd68d027c50d70a33f/gui/assets/voices/de-f.json",
-          "size": 5749,
-          "sha256": "d6dd5269e7afb16c83de0dcff08e1ef6ba61e82e976aab425a39063233ee1299"
+          "path": "voices/de-gust.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-gust.json",
+          "size": 12007,
+          "sha256": "0ecba34553bb176ee954f67f71abf06c915fb51cbff054e259f21d53e559440e"
+        },
+        {
+          "path": "voices/de-janniclas.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-janniclas.opus",
+          "size": 873944,
+          "sha256": "1102e3670108704543f3e409cf6b08608a51f260a4638c21fdfa44821dc2f6c8"
+        },
+        {
+          "path": "voices/de-janniclas.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/de-janniclas.json",
+          "size": 12373,
+          "sha256": "7b7e4f8f41064db38ff953c0027aee7d3a2498e7c9651eb3522948b3946f0313"
+        }
+      ]
+    },
+    {
+      "id": "voice-nl",
+      "title": "Voice: Nederlands",
+      "detail": "PicoChess's voices saying the moves: Christina, Dirk-Jan and Henri",
+      "default": false,
+      "files": [
+        {
+          "path": "voices/nl-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-christina.opus",
+          "size": 870911,
+          "sha256": "bc5692a39018860c733465b5831068edfef33d755f9bfe2a173379ffe38d51f1"
+        },
+        {
+          "path": "voices/nl-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-christina.json",
+          "size": 12169,
+          "sha256": "b7ed2187fd695c986bc6fef40484b7955759168eb02d4f7408d728a66cb63807"
+        },
+        {
+          "path": "voices/nl-dirkjan.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-dirkjan.opus",
+          "size": 790720,
+          "sha256": "94cbab597730a112466e856cbfc94f5bd3eac272f42de9f147f4e81b5c1375b5"
+        },
+        {
+          "path": "voices/nl-dirkjan.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-dirkjan.json",
+          "size": 12121,
+          "sha256": "607a48782eb7990d74aeb52e2b846517179bef04b73f9baa7b2b958bc079ab2c"
+        },
+        {
+          "path": "voices/nl-henri.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-henri.opus",
+          "size": 815832,
+          "sha256": "aa7e666f72421f6c27d9cd79185ddd36b1791f68472a53e2fd4b4c9aef0a04f3"
+        },
+        {
+          "path": "voices/nl-henri.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/nl-henri.json",
+          "size": 12111,
+          "sha256": "134371fd5103da4f2b56df8e618a15a5c571d50ff7d48853a996fa35260fdb89"
+        }
+      ]
+    },
+    {
+      "id": "voice-es",
+      "title": "Voice: Español",
+      "detail": "PicoChess's voices saying the moves: Christina and Santiago",
+      "default": false,
+      "files": [
+        {
+          "path": "voices/es-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/es-christina.opus",
+          "size": 450757,
+          "sha256": "01d7f25c992ab08facc9f773a3ec7392ff988f64bc4c284eeb5e7370163645d3"
+        },
+        {
+          "path": "voices/es-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/es-christina.json",
+          "size": 6700,
+          "sha256": "c850fe59780b01169a410b2f9853ad75efd1fb9a35c720cec01d69831fb7a168"
+        },
+        {
+          "path": "voices/es-santiago.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/es-santiago.opus",
+          "size": 353287,
+          "sha256": "592df535e38184d26167e2f634da7507f8f95765d8ab1c90f89f25458df6faac"
+        },
+        {
+          "path": "voices/es-santiago.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/es-santiago.json",
+          "size": 6553,
+          "sha256": "2798f8e3168b39e6055b055b74314d064a91413124a25513069c759f766aa619"
+        }
+      ]
+    },
+    {
+      "id": "voice-it",
+      "title": "Voice: Italiano",
+      "detail": "PicoChess's voices saying the moves: Christina and Luigi",
+      "default": false,
+      "files": [
+        {
+          "path": "voices/it-christina.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/it-christina.opus",
+          "size": 994289,
+          "sha256": "2a93b51d6c5d36359817f82d2352c12a29cb027da00666c49662382208f01504"
+        },
+        {
+          "path": "voices/it-christina.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/it-christina.json",
+          "size": 12076,
+          "sha256": "483ebead9575e391bb03318ba6a76e373e96734a6f068414453fd684c5bac139"
+        },
+        {
+          "path": "voices/it-luigi.opus",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/it-luigi.opus",
+          "size": 836056,
+          "sha256": "fba17b6608f10e241bb6f9f7f428b36ccec4b76d60fca694d9662cec19d32293"
+        },
+        {
+          "path": "voices/it-luigi.json",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-voices/resolve/3686a4e86f88f81693aefbd4484c1317e8c40798/it-luigi.json",
+          "size": 11962,
+          "sha256": "867e5b2bdd0d9377dac36ce7d0d2323dc1a832cdf7ad2353cca7ad776ada9fef"
         }
       ]
     }

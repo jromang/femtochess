@@ -547,28 +547,13 @@ impl ScreensDemo {
                 true
             }
             // A seek, cancelled.
+            // A player's challenge, accepted: the game starts.
             47 if screen == LOBBY && waited > Duration::from_millis(1000) => {
                 self.save(device, "47-lobby-refused");
-                invoke(device, |d| d.invoke_seek(0));
-                self.step = 470;
-                self.since = now;
-                return true;
-            }
-            470 if screen == SEEKING && settled => {
-                self.save(device, "47b-lobby-seeking");
-                invoke(device, |d| d.invoke_cancel_seek());
-                self.step = 471;
-                self.since = now;
-                return true;
-            }
-            // A player's challenge, accepted: the game starts.
-            471 if screen == LOBBY && waited > Duration::from_millis(1000) => {
                 if !self.lichess.challenge() {
                     eprintln!("screens demo: the account's event stream is not open");
                 }
-                self.step = 48;
-                self.since = now;
-                return true;
+                true
             }
             48 if screen == CHALLENGE && settled => {
                 self.save(device, "48-challenge");
@@ -631,10 +616,43 @@ impl ScreensDemo {
                 self.lichess.resign();
                 true
             }
+            // Over: its Lichess button, the lobby; a seek, cancelled (after the game: a game that
+            // starts soon after a cancelled seek is aborted).
             59 if matches!(phase, Phase::Over(_)) && settled => {
                 self.save(device, "58-online-over");
-                invoke(device, |d| d.invoke_open_new_game());
-                true
+                let actions = device.get_actions();
+                let at = (0..actions.row_count())
+                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::LICHESS))
+                    .and_then(|i| i32::try_from(i).ok());
+                match at {
+                    Some(at) => invoke(device, move |d| d.invoke_game_action(at)),
+                    None => invoke(device, |d| d.invoke_open_lichess()),
+                }
+                self.step = 590;
+                self.since = now;
+                return true;
+            }
+            590 if screen == LOBBY && settled => {
+                invoke(device, |d| d.invoke_seek(0));
+                self.step = 591;
+                self.since = now;
+                return true;
+            }
+            591 if screen == SEEKING && settled => {
+                self.save(device, "59-lobby-seeking");
+                invoke(device, |d| d.invoke_cancel_seek());
+                self.step = 592;
+                self.since = now;
+                return true;
+            }
+            592 if screen == LOBBY && settled => {
+                invoke(device, |d| {
+                    d.invoke_close_lichess();
+                    d.invoke_open_new_game();
+                });
+                self.step = 60;
+                self.since = now;
+                return true;
             }
             // New game, with the player's Lichess rating under Maia's.
             60 if screen == NEW_GAME && settled => {

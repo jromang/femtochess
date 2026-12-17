@@ -384,7 +384,7 @@ tutor-better-move = er was een betere zet
 tutor-threat = Dreiging { $move }
 tutor-better = Beter { $move }
 tutor-players-share = { $percent } van de { $rating }-spelers speelt dit
-tutor-take-back = Terugnemen
+tutor-take-back = Zet terug
 tutor-keep = Houden
 tutor-pgn-better = Beter: { $move } ({ $eval })
 

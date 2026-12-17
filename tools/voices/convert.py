@@ -29,9 +29,9 @@ it writes are never committed. The steps:
 7. Write the pack: the clips end to end, GAP_MS apart, encoded by libopus at 24 kbit/s (voip) as
    rookstudio's packs are, and the index: our format (version 1), plus the voice's name, its gender
    (from the median pitch of its own words and comments, or where the pitch is unclear from the
-   spacing of its formants), the clips whose recording another pack has too (`shared`: perhaps
-   another speaker), and its source. `checked` is true: people recorded the words in their
-   language, and PicoChess has said them for years.
+   spacing of its formants; GENDERS where that is wrong), the clips whose recording another pack
+   has too (`shared`: perhaps another speaker), and its source. `checked` is true: people recorded
+   the words in their language, and PicoChess has said them for years.
 """
 import argparse
 import hashlib
@@ -109,6 +109,10 @@ COMMENTS = "f_"
 
 # Clips that are sounds, not speech (a chime, a buzz), the same in every voice.
 SOUNDS = {"set_pieces_sound", "picotutor_notify"}
+
+# The voices whose gender the measure gets wrong: Jan-Niclas's voice is high (222 Hz), but he is a
+# man.
+GENDERS = {("de", "janniclas"): "m"}
 
 # PicoChess's file names that are misspelt in some voices, and the name their clip is kept under
 # (when the voice has no clip of that name).
@@ -498,6 +502,7 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
     comments = [n for n in keys if n.startswith(COMMENTS) and n in clips][:40]
     heard = (own if len(own) >= 8 else words) + comments
     voice_gender, measured = gender([clips[n].x[clips[n].start:clips[n].end] for n in heard])
+    voice_gender = GENDERS.get(voice, voice_gender)
 
     stream = np.concatenate(sounds)
     os.makedirs(out, exist_ok=True)

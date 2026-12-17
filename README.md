@@ -205,7 +205,7 @@ Its transposition table is 8 MB, the board's, in the simulator too. With it Gaia
 16 MiB (the table, 4.5 MiB of histories and search data, its 3.1 MiB network, its stack on the
 board) and Maia about 21: on the board's 32 MiB of PSRAM, **one big engine at a time**, in the
 simulator as on the board. Gaia is built and searches on a thread of its own (`gaia`), whose stack
-the board sizes and places in PSRAM: Gaia builds its search's data on the stack (466 KB) and
+the board sizes and places in PSRAM: Gaia builds its search's data on the stack (375 KB) and
 searches deep (up to 320 KB measured). During a game against Maia, the analysing Gaia (a hint, the
 analysis modes, Home's Analyse) takes Maia's place: Maia is dropped before Gaia is built, and read
 again from the card once Gaia is done (the hint given, the engine no longer watching) or when it

@@ -17,7 +17,7 @@ shakmaty.workspace = true
 # P4-B (`nnue-p4`: about 3 MB, loaded from the card; its plain-Rust kernels, the P4's, on the PC
 # too, unless the build targets AVX2). From its private repository while it is ported, until a
 # public release carries the port (before FemtoChess goes public).
-gaiachess = { git = "ssh://git@github.com/jromang/gaiachess-private.git", rev = "ff774ece1b89cea2e5774d2a6422a6f35bc290ab", default-features = false, features = ["nnue-p4", "embedded"] }
+gaiachess = { git = "ssh://git@github.com/jromang/gaiachess-private.git", rev = "c2c882100c28d988c408ab18bbae0512634de7f0", default-features = false, features = ["nnue-p4", "embedded"] }
 
 [lints]
 workspace = true

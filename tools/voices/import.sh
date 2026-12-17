@@ -1,25 +1,35 @@
 #!/bin/sh
-# Puts rookstudio's voices on the card, as they are: each <lang>-<voice>.opus of rookstudio's
-# gui/assets/voices (Ogg Opus, about 430 KB) and its .json index go to voices/ on the card.
+# Puts the voice packs that tools/voices/convert.py made (PicoChess's voices) on the card: each
+# <lang>-<voice>.opus and its .json index go to voices/ on the card.
 #
-#   tools/voices/import.sh ~/repos/rookstudio ~/.local/share/femtochess/sd [en fr de]
+#   tools/voices/import.sh PACKS_DIR ~/.local/share/femtochess/sd [LANG...]
 #
-# The voices were made by rookstudio's tools/voices/make_voices.py (Qwen3-TTS, Apache-2.0).
+# LANG: only the packs of these languages (nl en de es fr it); all of them by default.
 set -eu
-rookstudio="${1:?usage: import.sh ROOKSTUDIO_DIR SD_FOLDER [LANG...]}"
-card="${2:?usage: import.sh ROOKSTUDIO_DIR SD_FOLDER [LANG...]}"
+packs="${1:?usage: import.sh PACKS_DIR SD_FOLDER [LANG...]}"
+card="${2:?usage: import.sh PACKS_DIR SD_FOLDER [LANG...]}"
 shift 2
-langs="${*:-en fr de}"
-src="$rookstudio/gui/assets/voices"
+langs="$*"
 mkdir -p "$card/voices"
-for lang in $langs; do
-    for voice in m f; do
-        name="$lang-$voice"
-        if [ ! -f "$src/$name.opus" ] || [ ! -f "$src/$name.json" ]; then
-            echo "$name: not in $src" >&2
-            continue
-        fi
-        cp "$src/$name.opus" "$src/$name.json" "$card/voices/"
-        echo "$name -> $card/voices/$name.opus ($(du -h "$card/voices/$name.opus" | cut -f1))"
-    done
+found=0
+for sound in "$packs"/*.opus; do
+    [ -f "$sound" ] || continue
+    name=$(basename "$sound" .opus)
+    if [ -n "$langs" ]; then
+        case " $langs " in
+            *" ${name%%-*} "*) ;;
+            *) continue ;;
+        esac
+    fi
+    if [ ! -f "$packs/$name.json" ]; then
+        echo "$name: no index in $packs" >&2
+        continue
+    fi
+    cp "$sound" "$packs/$name.json" "$card/voices/"
+    found=$((found + 1))
+    echo "$name -> $card/voices/$name.opus ($(du -h "$sound" | cut -f1))"
 done
+if [ "$found" -eq 0 ]; then
+    echo "no packs in $packs" >&2
+    exit 1
+fi

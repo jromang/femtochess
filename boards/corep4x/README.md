@@ -186,11 +186,11 @@ huge pages, as the board's plain heap allocations are):
   reading (the weights and one tensor's bytes: never the whole file).
 - **Gaia**, its table at 8 MB (decided on 2026-12-16): 12.5 MiB for its search (the table 8 MiB,
   its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
-  (768 KB, below), about 16.4 MiB. Its first construction peaks at 6.2 MiB while the network is
-  read (the file's 3.25 MB, then the network unpacked from it), before the search's 12.5 MiB. The
-  network then stays: gaiachess keeps it for the process (a search on another thread could still
-  be reading it), so Gaia's later constructions read nothing from the card, and Maia, back, has
-  the network's 3.1 MiB beside it (23.7 MiB in all).
+  (768 KB, below), about 16.4 MiB. Its first construction peaks at 3.3 MiB while the network is read
+  (the network itself: gaiachess reads the file in 4 KB parts straight into its weights), before the
+  search's 12.5 MiB. The network then stays: gaiachess keeps it for the process (a search on another
+  thread could still be reading it), so Gaia's later constructions read nothing from the card, and
+  Maia, back, has the network's 3.1 MiB beside it (23.7 MiB in all).
 
 Together they would take some 37 MiB of the 32 (the screen's frame buffers, the network's and
 the voice's buffers besides): **one big engine at a time** (`crates/app`, `App`). An engine goes,
@@ -203,15 +203,17 @@ stay beside the analysing Gaia.
 
 **Stacks** (the threads above), measured on the PC with the firmware's optimisation by a probe
 that fills a thread's stack and finds the deepest word written; the RV32 stack frames of the
-firmware's code are those of the PC's within a few per cent (`riscv32-esp-elf-objdump`: Gaia's
-search 4,928 bytes a ply on the board, 5,064 on the PC; its per-thread data 211 KB against
-207 KB):
+firmware's code are those of the PC's within a few per cent (`riscv32-esp-elf-objdump`, gaiachess at
+`opt-level = 2`: Gaia's search 4,928 bytes a ply on the board, 5,064 on the PC; its per-thread data
+211 KB against 207 KB). At 3, gaiachess's level since 2026-12-17, the board's search still takes
+4,928 bytes a ply and the per-thread data's frame is 114 KB: Gaia's construction takes less stack
+than at 2.
 
 | Work | Thread | Measured | Its stack |
 |---|---|---|---|
-| Gaia's construction (its per-thread data built on the stack) | `gaia` | 466 KB | 768 KB |
+| Gaia's construction (its per-thread data built on the stack) | `gaia` | 375 KB | 768 KB |
 | A Gaia search: about 220 KB, then 4.9 KB a ply; depths 18 to 22 | `gaia` | 230 to 320 KB | |
-| A Gaia analysis, 3 lines, to depth 18 | `gaia` | 170 to 220 KB | |
+| A Gaia analysis, 3 lines, to depth 18 | `gaia` | 180 to 200 KB | |
 | The deepest search Gaia allows (128 plies), computed | `gaia` | about 735 KB | |
 | The endgame tables' probe (a 5-piece ending's best move and lines) | `gaia` | 130 KB | |
 | Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
@@ -262,7 +264,7 @@ NVS's 15 characters are hashed (`src/nvs.rs`).
 
 ### Size
 
-The application image weighs 13.40 MB, 80.47 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.41 MB, 80.53 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -289,14 +291,15 @@ some 19 KB, our interface about 6 KB, tinycrypt's elliptic curve for LE Secure C
 ESP-Hosted's HCI transport 1 KB, FreeRTOS's event groups 1 KB; and 22 KB of tables and strings),
 13.51 MB before Gaia's P4-B network (126 KB less: Gaia's code 43 KB smaller at `opt-level = 2`,
 the tables of T7's network gone, 74 KB), 13.38 MB (13,380,272 bytes) before the engines were built
-on their own threads, one big engine at a time (#157: 15 KB more, 13,395,856 bytes).
+on their own threads, one big engine at a time (#157: 15 KB more, 13,395,856 bytes), 13.40 MB
+before gaiachess was built at `opt-level = 3` (9 KB more, 13,405,088 bytes).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
-MB), Gaia 1.15 MB (built at `opt-level = 2`: at 3, LLVM never finishes the P4-B network's reader,
-see `Cargo.toml`; 0.99 MB of it precomputed tables, the rooks' magic attack table alone 800 KB),
-shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB. The emulated e-board's window,
-compiled with the UI, is left out by the linker. Static RAM is 42.2 KB (`.dram0.data` and
+MB), Gaia 1.18 MB (built at `opt-level = 3`; 0.99 MB of it precomputed tables, the rooks' magic
+attack table alone 800 KB), shakmaty 0.79 MB (its attack tables), the application itself 0.11 MB.
+The emulated e-board's window, compiled with the UI, is left out by the linker. Static RAM is 42.2
+KB (`.dram0.data` and
 `.dram0.bss`; about 32 KB before the USB host, 0.2 KB more with the sound, which also takes 1.2 KB
 more of IRAM; 5.6 KB more with the network; 1.7 KB more with Bluetooth LE), and IRAM 83 KB (3 KB
 more with Improv Serial, 0.5 KB more with Bluetooth LE, NimBLE's code being in flash): the `bss`

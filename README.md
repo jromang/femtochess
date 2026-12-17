@@ -179,11 +179,14 @@ says how short their counts may be. About 120,000 games a second; `--plies`, `--
 
 Sounds are synthesised in code (`crates/audio`).
 
-The moves are said aloud by the voices of [rookstudio](https://github.com/jromang/fastchess-gui)
-(made with Qwen3-TTS, Apache-2.0): `tools/voices/import.sh ~/repos/rookstudio ~/.local/share/femtochess/sd`
-copies them to the card as they are (`voices/en-m.opus` and its index, about 430 KB a voice), and
-each sentence decodes only its clips (pure-Rust `opus-pure`); `--voice fr-m` picks one, and
-`cargo run -p femtochess-sim --bin femtochess-sounds -- --say fr-m` lets you hear it. By default only what needs attention is heard
+The moves are said aloud by the voices of [PicoChess](https://github.com/JohanSjoblom/picochess),
+recorded by its contributors in Dutch, English, German, Spanish, French and Italian.
+`tools/voices/convert.py` makes them into packs (`voices/nl-dirkjan.opus` and its index, about
+800 KB a voice: see [tools/voices](tools/voices/README.md)) and `tools/voices/import.sh PACKS
+~/.local/share/femtochess/sd` copies them to the card; each sentence decodes only its clips
+(pure-Rust `opus-pure`). `--voice nl-dirkjan` picks one (the settings' `en-m` or `fr-f` stand for
+the card's first voice of that language and gender), and
+`cargo run -p femtochess-sim --bin femtochess-sounds -- --say nl-dirkjan` lets you hear it. By default only what needs attention is heard
 (the engine's move, check, a wrong board, the end of the game); `--sounds all` adds every move,
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.
@@ -300,7 +303,7 @@ What FemtoChess uses from others keeps its own terms:
 | Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
 | The translations' engine (`crates/i18n`): `fluent-bundle`, `fluent-syntax`, `fluent-langneg`, `intl-memoizer`, `intl_pluralrules` (CLDR's plural rules), `unic-langid` | Project Fluent (Mozilla), Zibi Braniecki and contributors | Apache-2.0 OR MIT |
 | Screen fonts (`crates/ui/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
-| Voices | rookstudio, made with Qwen3-TTS | Apache-2.0 |
+| Voices (`tools/voices` makes them into packs) | PicoChess, recorded by its contributors (Alan Cooper, Christina ten Thij-Mucciaccio, Jan-Niclas Hartl, Luigi Vogliobene, Santiago Torres, DirkJan Dekker and others) | as distributed by PicoChess |
 | Opening names | lichess-org/chess-openings | CC0 |
 | Opening books | PicoChess | as distributed by PicoChess |
 | The CoreP4X's power management and I/O expander drivers (`boards/corep4x/components/m5stack_chips/`), I2C bus tools and clock driver (`boards/corep4x/components/m5stack_tools/`), its bring-up sequence (`boards/corep4x/src/board.rs`), its LCD's and touch panel's set-up (`boards/corep4x/components/m5stack_display/femtochess_display/shim.c`), its sound's set-up (`boards/corep4x/components/femtochess_audio/shim.c`, from the factory firmware's audio tools), and its C6 module's reset (`boards/corep4x/components/femtochess_net/shim.c`) | M5Stack: M5PM1, M5IOE1, the board's factory firmware (M5CoreP4X-UserDemo) | MIT |

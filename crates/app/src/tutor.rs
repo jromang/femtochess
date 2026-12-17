@@ -217,15 +217,22 @@ impl App {
         let work = self.ui.tutor_work(&self.session);
         let sources = self.ui.tutor_sources(&self.session);
         // Never while the opponent searches: its search has the core (the opponent judging, its
-        // search has replaced the judge's analysis already).
+        // search has replaced the judge's analysis already). Nor while Gaia searches a hint: the
+        // judge's analysis would take its place on the same Gaia, and the hint would never come.
         let searching = self.session.phase() == Phase::EngineThinking;
+        let hinting = self.hinting.is_some_and(|id| {
+            [self.engine.as_ref(), self.analyst.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(|worker| worker.current_id() == Some(id))
+        });
         let judge_on = match sources.judge {
             Judge::Opponent => Some(On::Opponent),
             Judge::Beside => Some(On::Analyst),
             Judge::Computer => Some(On::Computer),
             Judge::Watching | Judge::Missing(_) => None,
         };
-        let wanted = work.judge.filter(|_| !searching).zip(judge_on);
+        let wanted = work.judge.filter(|_| !searching && !hinting).zip(judge_on);
         self.tutor_judge(wanted);
         let share_on = match sources.share {
             ShareFrom::Opponent => Some(On::Opponent),

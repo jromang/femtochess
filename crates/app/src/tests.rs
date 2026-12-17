@@ -1417,10 +1417,26 @@ fn a_new_opponent_where_both_fit() {
 
 /// The tutor's stand-in judge (Gaia in its place): before 1. g4 it sees three lines, e4, d4 and
 /// Nf3, at first sight (depth 5) then deeper (12, 14); after 1. g4, Black's e5 at +3.0; anywhere
-/// else, its first legal move at 0. Its moves the provisional engine's.
+/// else, its first legal move at 0. Its moves the provisional engine's. It takes `pause` between
+/// its first sight and its deeper lines, and over a move with a time (a hint's), unless stopped.
 struct Seer {
     census: Census,
     engine: femtochess_engines::provisional::Provisional,
+    pause: Duration,
+}
+
+impl Seer {
+    /// Waits for its pause, or until `stop`; whether it was stopped.
+    fn wait(&self, stop: &femtochess_engines::StopFlag) -> bool {
+        let until = Instant::now() + self.pause;
+        while Instant::now() < until {
+            if stop.is_stopped() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.is_stopped()
+    }
 }
 
 /// What the Seer sees of `position`.
@@ -1477,6 +1493,9 @@ impl Engine for Seer {
         history: &[Chess],
         limits: &femtochess_engines::Limits,
     ) -> Option<femtochess_engines::SearchResult> {
+        if limits.movetime.is_some() && self.wait(&limits.stop) {
+            return None;
+        }
         self.engine.go(position, history, limits)
     }
 
@@ -1489,11 +1508,14 @@ impl Engine for Seer {
         report: &mut (dyn FnMut(femtochess_engines::Analysis) + Send),
     ) -> Option<femtochess_engines::SearchResult> {
         for depth in [5, 12, 14] {
+            if depth > 5 && self.wait(&limits.stop) {
+                return None;
+            }
             let mut seen = seen_by_seer(position);
             seen.truncate(lines.max(1));
             report(femtochess_engines::Analysis { depth, lines: seen });
         }
-        self.go(position, history, limits)
+        self.engine.go(position, history, limits)
     }
 
     fn go_reporting(
@@ -1544,8 +1566,8 @@ impl Engine for Policied {
     }
 }
 
-/// The tutor's makers: Maia with a policy, the Seer for Gaia, counted.
-fn tutor_makers(census: &Census) -> engines::Makers {
+/// The tutor's makers: Maia with a policy, the Seer for Gaia (taking `pause`), counted.
+fn tutor_makers(census: &Census, pause: Duration) -> engines::Makers {
     let (maia, gaia) = (census.clone(), census.clone());
     engines::Makers {
         maia: Arc::new(move |_, _, _, _| {
@@ -1556,6 +1578,7 @@ fn tutor_makers(census: &Census) -> engines::Makers {
             Ok(Box::new(Seer {
                 census: gaia.clone(),
                 engine: femtochess_engines::provisional::Provisional::new(1),
+                pause,
             }) as Box<dyn Engine>)
         }),
         is_network: Arc::new(|path| path.exists()),
@@ -1573,6 +1596,27 @@ fn tutor_app(
     board: Receiver<BoardEvent>,
     events: &Sender<BoardEvent>,
 ) -> (App, PathBuf) {
+    tutor_app_pausing(
+        name,
+        census,
+        opponent,
+        together,
+        board,
+        events,
+        Duration::ZERO,
+    )
+}
+
+/// [`tutor_app`], its Gaia taking `pause` over its deeper lines and its hints.
+fn tutor_app_pausing(
+    name: &str,
+    census: &Census,
+    opponent: Opponent,
+    together: bool,
+    board: Receiver<BoardEvent>,
+    events: &Sender<BoardEvent>,
+    pause: Duration,
+) -> (App, PathBuf) {
     let card = empty_card(name);
     let mut caps = capabilities(true);
     caps.maia_and_gaia = together;
@@ -1585,7 +1629,7 @@ fn tutor_app(
         std::fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
         std::fs::write(&path, b"a stand-in").expect("written");
     }
-    app.engines.makers = tutor_makers(census);
+    app.engines.makers = tutor_makers(census, pause);
     let kind = (opponent, app.kind.1.clone(), app.kind.2);
     app.replace_opponent(kind, 1500);
     // The screens as they would be with these on the card at the start.
@@ -1692,6 +1736,40 @@ fn the_tutor_against_maia_with_gaia_beside() {
     assert!(!matches!(shown(&app), ui_model::View::Tutor(_)));
     assert_eq!(census.events(), ["Maia built", "Gaia built"]);
     assert_eq!(census.most(), 2, "together");
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// A hint while the tutor's judge analyses on the same Gaia (Maia and Gaia together): the judge
+/// waits for the hint, which comes (its analysis would have taken the hint's place), then goes
+/// on to its end.
+#[test]
+fn a_hint_while_the_tutors_judge_works() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = tutor_app_pausing(
+        "tutor-hint",
+        &census,
+        Opponent::HumanLike,
+        true,
+        board,
+        &events,
+        Duration::from_millis(300),
+    );
+    // The judge at work, its deeper lines to come.
+    tick_until(&mut app, |app| {
+        app.analyst
+            .as_ref()
+            .is_some_and(|gaia| gaia.current_id().is_some())
+    });
+    assert!(app.ui().tutor_work(app.session()).judge.is_some());
+    let hint = app.session.hint();
+    assert!(!hint.is_empty());
+    app.run(hint);
+    tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
+    tick_until(&mut app, |app| {
+        app.ui().tutor_work(app.session()).judge.is_none()
+    });
+    assert_eq!(census.events(), ["Maia built", "Gaia built"]);
     let _ = std::fs::remove_dir_all(card);
 }
 

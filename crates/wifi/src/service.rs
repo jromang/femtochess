@@ -42,7 +42,8 @@ const TIMING: Timing = Timing {
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Open the board's own network for a phone, its page in the device's language.
+    /// Open the board's own network for a phone; its page in the phone's language, else in
+    /// the device's, given.
     Setup(Language),
     /// Close it.
     Cancel,

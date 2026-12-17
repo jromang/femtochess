@@ -110,7 +110,7 @@ pub struct SignIn {
     base: String,
     pkce: Pkce,
     state: String,
-    /// The pages' language: the device's.
+    /// The pages' language for a phone whose browser asks for none of the device's.
     language: Language,
 }
 
@@ -124,7 +124,8 @@ impl fmt::Debug for SignIn {
 
 impl SignIn {
     /// Listens on every interface at `port` (0: any free port); the phone reaches the board
-    /// at `ip`, and reads its pages in `language`.
+    /// at `ip`, and reads its pages in its browser's language when the device has it, else in
+    /// `language` (the device's).
     pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<SignIn> {
         let any = match ip {
             IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
@@ -199,8 +200,10 @@ impl SignIn {
     }
 
     fn answer(&self, mut stream: TcpStream, http: &dyn Http) -> Option<Result<Signed, Error>> {
-        let target = request_target(&stream).ok()?;
-        let words = |id: &str| self.language.text(id);
+        let (target, asked) = request_target(&stream).ok()?;
+        // The phone's language, when the device has it; else the device's.
+        let lang = asked.unwrap_or(self.language);
+        let words = |id: &str| lang.text(id);
         let (path, query) = target.split_once('?').unwrap_or((&target, ""));
         match path {
             "/" => {
@@ -210,19 +213,13 @@ impl SignIn {
             "/callback" => {
                 let params = parse_query(query);
                 if params.get("state") != Some(&self.state) {
-                    let _ = page(
-                        &mut stream,
-                        self.language,
-                        400,
-                        &words(OUTDATED),
-                        &words(SCAN_AGAIN),
-                    );
+                    let _ = page(&mut stream, lang, 400, &words(OUTDATED), &words(SCAN_AGAIN));
                     return None;
                 }
                 if let Some(error) = params.get("error") {
                     let _ = page(
                         &mut stream,
-                        self.language,
+                        lang,
                         200,
                         &words(CANCELLED),
                         &words(SCAN_AGAIN),
@@ -236,13 +233,7 @@ impl SignIn {
                     }));
                 }
                 let Some(code) = params.get("code") else {
-                    let _ = page(
-                        &mut stream,
-                        self.language,
-                        400,
-                        &words(OUTDATED),
-                        &words(SCAN_AGAIN),
-                    );
+                    let _ = page(&mut stream, lang, 400, &words(OUTDATED), &words(SCAN_AGAIN));
                     return None;
                 };
                 let result = self.exchange(http, code).and_then(|token| {
@@ -254,28 +245,22 @@ impl SignIn {
                 let _ = match &result {
                     Ok(signed) => page(
                         &mut stream,
-                        self.language,
+                        lang,
                         200,
-                        &self.language.format(
+                        &lang.format(
                             "signin-page-signed-in-as",
                             &[("user", signed.account.username.as_str().into())],
                         ),
                         &words(DONE),
                     ),
-                    Err(e) => page(
-                        &mut stream,
-                        self.language,
-                        502,
-                        &words(FAILED),
-                        &e.to_string(),
-                    ),
+                    Err(e) => page(&mut stream, lang, 502, &words(FAILED), &e.to_string()),
                 };
                 Some(result)
             }
             _ => {
                 let _ = page(
                     &mut stream,
-                    self.language,
+                    lang,
                     404,
                     &words(NOT_FOUND),
                     &words(SCAN_AGAIN),
@@ -321,9 +306,9 @@ const SCAN_AGAIN: &str = "signin-page-scan-again";
 const DONE: &str = "signin-page-done";
 const NOT_FOUND: &str = "signin-page-not-found";
 
-/// The target of an HTTP request (`/callback?code=…`); the rest of its head is read and
-/// ignored.
-fn request_target(stream: &TcpStream) -> io::Result<String> {
+/// The target of an HTTP request (`/callback?code=…`), and the language its `Accept-Language`
+/// asks for when the device has it; the rest of its head is read and ignored.
+fn request_target(stream: &TcpStream) -> io::Result<(String, Option<Language>)> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
@@ -335,13 +320,19 @@ fn request_target(stream: &TcpStream) -> io::Result<String> {
         .nth(1)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not an HTTP request"))?
         .to_string();
+    let mut language = None;
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
             break;
         }
+        if let Some((name, value)) = header.split_once(':')
+            && name.trim().eq_ignore_ascii_case("accept-language")
+        {
+            language = Language::from_accept_language(value);
+        }
     }
-    Ok(target)
+    Ok((target, language))
 }
 
 fn parse_query(query: &str) -> HashMap<String, String> {
@@ -425,8 +416,22 @@ mod tests {
 
     /// A browser's request; the whole answer.
     fn get(to: SocketAddr, target: &str) -> String {
+        get_in(to, target, "")
+    }
+
+    /// A page asked for in the languages of a browser (`Accept-Language`, if any).
+    fn get_in(to: SocketAddr, target: &str, languages: &str) -> String {
         let mut stream = TcpStream::connect(to).expect("connect");
-        write!(stream, "GET {target} HTTP/1.1\r\nHost: board\r\n\r\n").expect("send");
+        let accept = if languages.is_empty() {
+            String::new()
+        } else {
+            format!("Accept-Language: {languages}\r\n")
+        };
+        write!(
+            stream,
+            "GET {target} HTTP/1.1\r\nHost: board\r\n{accept}\r\n"
+        )
+        .expect("send");
         let mut answer = String::new();
         stream.read_to_string(&mut answer).expect("answer");
         answer
@@ -476,6 +481,10 @@ mod tests {
             // A stale link, then a stranger's page, change nothing.
             assert!(get(to, "/callback?code=x&state=old").starts_with("HTTP/1.1 400"));
             assert!(get(to, "/favicon.ico").starts_with("HTTP/1.1 404"));
+            // In the phone's language when the device has it, else in the device's.
+            let german = get_in(to, "/favicon.ico", "de-DE,de;q=0.9,en;q=0.5");
+            assert!(german.contains("<html lang=\"de\"") && german.contains("Nicht gefunden"));
+            assert!(get_in(to, "/favicon.ico", "ja").contains("<html lang=\"en\""));
             // Lichess sends the browser back with the code.
             let done = get(to, &format!("/callback?code=granted&state={state}"));
             (location, done)

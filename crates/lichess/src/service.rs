@@ -17,7 +17,8 @@ use crate::{Error, TOKEN_KEY};
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Sign in from a phone: the board's pages in the device's language.
+    /// Sign in from a phone: the board's pages in the phone's language, else in the device's,
+    /// given.
     SignIn(Language),
     CancelSignIn,
     SignOut,

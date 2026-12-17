@@ -140,6 +140,32 @@ impl Language {
         LOCALES.iter().find(|l| l.code == code).map(|l| l.language)
     }
 
+    /// The language a browser asks for in its `Accept-Language` header ("fr-FR,fr;q=0.9,
+    /// en;q=0.8"): of the languages it lists, the first one of the device's by its preference
+    /// (its `q`, then its place), whatever its region; `None` when it lists none of them.
+    pub fn from_accept_language(header: &str) -> Option<Language> {
+        let mut ranges: Vec<(f32, usize, &str)> = header
+            .split(',')
+            .enumerate()
+            .filter_map(|(place, range)| {
+                let mut parts = range.split(';');
+                let tag = parts.next()?.trim();
+                let q = parts
+                    .find_map(|p| p.trim().strip_prefix("q="))
+                    .map_or(Some(1.0), |q| q.trim().parse::<f32>().ok())?;
+                (q > 0.0 && !tag.is_empty()).then_some((q, place, tag))
+            })
+            .collect();
+        ranges.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        ranges.iter().find_map(|&(_, _, tag)| {
+            let primary = tag.split(['-', '_']).next()?;
+            LOCALES
+                .iter()
+                .find(|l| l.code.eq_ignore_ascii_case(primary))
+                .map(|l| l.language)
+        })
+    }
+
     /// Its own name: "English", "Français".
     pub fn name(self) -> &'static str {
         self.locale().name
@@ -582,6 +608,29 @@ mod tests {
                 "{code}"
             );
         }
+    }
+
+    /// A phone's languages, by its browser's preference: the first one the device has.
+    #[test]
+    fn finds_the_language_a_browser_asks_for() {
+        let asked = Language::from_accept_language;
+        assert_eq!(
+            asked("fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7"),
+            Some(Language::Fr)
+        );
+        assert_eq!(asked("de-CH"), Some(Language::De));
+        assert_eq!(asked("es_419"), Some(Language::Es));
+        // A language the device lacks gives way to the next one listed.
+        assert_eq!(
+            asked("pt-BR,pt;q=0.9,it;q=0.5,en;q=0.4"),
+            Some(Language::It)
+        );
+        // By preference, not by place; a refused one never.
+        assert_eq!(asked("en;q=0.5, nl"), Some(Language::Nl));
+        assert_eq!(asked("NL;q=0, de;q=0.1"), Some(Language::De));
+        assert_eq!(asked("pt-BR, ja"), None);
+        assert_eq!(asked("*"), None);
+        assert_eq!(asked(""), None);
     }
 
     #[test]

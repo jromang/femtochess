@@ -1,6 +1,7 @@
 //! The device's screen, the same on every board and in the simulator: its Slint UI (`ui/`), the
-//! model's views drawn on it and its touches turned into commands ([`Screen`]), and the platform
-//! that draws it into memory with Slint's software renderer ([`platform`]).
+//! model's views drawn on it and its touches turned into commands ([`Screen`]), the platform that
+//! draws it into memory with Slint's software renderer ([`platform`]), and a board's touch panel
+//! read on a thread of its own ([`touch`]).
 //!
 //! `ui/eboard.slint`, the simulator's emulated e-board, is compiled here too, so that both windows
 //! share their types (`SquareData`…); a board never creates it, and the linker leaves it out.
@@ -41,6 +42,7 @@ pub mod platform;
 mod render;
 pub mod sample;
 mod screen;
+pub mod touch;
 
 pub use generated::*;
 pub use screen::Screen;

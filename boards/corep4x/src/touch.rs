@@ -3,12 +3,16 @@
 //! M5Stack's driver (`components/m5stack_display/esp_lcd_touch_cst3xx`, Apache-2.0) over
 //! Espressif's `esp_lcd_touch`; our C interface to them is `femtochess_display/shim.c`.
 //!
-//! The application's loop asks for the touches at each tick ([`Touch::events`]): the panel is read
-//! when its interrupt said it has a report, and at every tick while a finger is down (so that its
-//! moves and its lifting are seen even if an interrupt were missed). Until its interrupt has
-//! announced a finger put down, it is read at every tick, so that the touches work even if the
-//! interrupt never comes (the log says which). Only the first finger counts, as in the factory
-//! firmware's LVGL port.
+//! The panel is read on a thread of its own ([`Touch::read_on_thread`], `touch`: the first core,
+//! above the application's priority), every [`PERIOD`]: when its interrupt said it has a report,
+//! and at every turn while a finger is down (so that its moves and its lifting are seen even if an
+//! interrupt were missed). Until its interrupt has announced a finger put down, it is read at
+//! every turn, so that the touches work even if the interrupt never comes (the log says which).
+//! The finger's changes wait in a channel for the application's loop, which gives them to the
+//! window at its next tick: a tap made while the loop works (a tick of 100 to 300 ms, under
+//! esp-emu) is not lost, as it was when the loop read the panel itself
+//! ([`femtochess_ui::touch`]). Only the first finger counts, as in the factory firmware's LVGL
+//! port.
 //!
 //! # Orientation
 //!
@@ -17,18 +21,32 @@
 //! rotated by 180° (`479 − x`), the screen's frames being turned the same way
 //! ([`crate::display::UPSIDE_DOWN`]). Together: the chip's own coordinates less one.
 
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sys::EspError;
 use femtochess_ui::slint::LogicalPosition;
-use femtochess_ui::slint::platform::{PointerEventButton, WindowEvent};
+use femtochess_ui::slint::platform::WindowEvent;
+use femtochess_ui::touch::transitions;
 use log::{info, warn};
 
 use crate::display::UPSIDE_DOWN;
 use crate::i2c::Bus;
+use crate::tasks;
 
 /// The panel's size, in the window's pixels.
 const SIZE: i32 = 480;
 /// How long an I2C transaction with the chip may take before it is given up, in ms.
 const TIMEOUT_MS: u32 = 100;
+/// How often the touch thread looks at the panel's interrupts, and reads it while a finger is
+/// down: some 7 readings in esp-emu's taps of 150 ms, and 2 or 3 in a quick tap of a finger.
+const PERIOD: Duration = Duration::from_millis(20);
+/// The touch thread's priority: above the application's (5), so that the panel is read while
+/// the application works; the e-board's reader's.
+const PRIORITY: u8 = 6;
+/// The touch thread's stack, in internal RAM (the I2C driver's transactions, the log).
+const STACK: usize = 6 * 1024;
 
 mod ffi {
     use std::ffi::c_int;
@@ -136,10 +154,20 @@ impl Touch {
         unsafe { ffi::fc_touch_interrupts() }
     }
 
+    /// Reads the panel on a thread of its own from now on (`touch`, see the module's notes):
+    /// the window's pointer events wait in the channel returned for the application's loop.
+    pub fn read_on_thread(mut self) -> std::io::Result<Receiver<WindowEvent>> {
+        femtochess_ui::touch::read_on_thread(
+            move || self.events(),
+            PERIOD,
+            |run| tasks::spawn(c"touch", Core::Core0, PRIORITY, STACK, run).map(|_| ()),
+        )
+    }
+
     /// What the panel reported since the last call, as the window's pointer events: a finger
     /// put down (pressed), moved, lifted (released, then the pointer gone, as on a touch
-    /// screen). Called at each tick of the application's loop.
-    pub fn events(&mut self) -> Vec<WindowEvent> {
+    /// screen). Called every [`PERIOD`] by the touch thread.
+    fn events(&mut self) -> Vec<WindowEvent> {
         let interrupts = Touch::interrupt_count();
         let announced = interrupts != self.interrupts;
         let poll = !self.interrupt || !self.interrupt_seen;
@@ -195,20 +223,4 @@ fn position(x: u16, y: u16) -> LogicalPosition {
         v.clamp(0, SIZE - 1) as f32
     };
     LogicalPosition::new(turn(x), turn(y))
-}
-
-/// The pointer events from the finger `before` to the finger `now`.
-fn transitions(before: Option<LogicalPosition>, now: Option<LogicalPosition>) -> Vec<WindowEvent> {
-    let button = PointerEventButton::Left;
-    match (before, now) {
-        (None, Some(position)) => vec![WindowEvent::PointerPressed { position, button }],
-        (Some(was), Some(position)) if was != position => {
-            vec![WindowEvent::PointerMoved { position }]
-        }
-        (Some(position), None) => vec![
-            WindowEvent::PointerReleased { position, button },
-            WindowEvent::PointerExited,
-        ],
-        _ => Vec::new(),
-    }
 }

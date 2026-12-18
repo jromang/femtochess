@@ -252,6 +252,11 @@ fn install(
                     "{PREVIOUS_IMAGE} is not the image {PREVIOUS_RECORD} records"
                 ));
             }
+            info!(
+                "install: {PREVIOUS_IMAGE} is the image {PREVIOUS_RECORD} records ({}, SHA-256 \
+                 equal)",
+                record.version
+            );
             record.version
         }
     };

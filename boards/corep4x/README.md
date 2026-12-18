@@ -555,6 +555,94 @@ does not check is removed, so that it is not tried again.
   watchdog's reset, a bootloader that cannot load the image, nor a power cut while the flasher
   writes: then only a reflash over USB (the web installer) brings the board back.
 
+### Releases: how a board finds them, how one is made (#58)
+
+**Where a board looks.** The releases are on Hugging Face, in the public dataset
+`jromanghf/femtochess-releases`, each published with the developer's yes. The update service
+(`crates/update`) reads `latest.json` and `latest.json.sig` from its `resolve/main` folder
+(`femtochess_update::BASE`), at most once a day with Wi-Fi up and never during a game, or on Check
+now; checks the signature with the release key compiled in (`crates/sdpack/keys/release.pub`);
+and compares the manifest with the card's record. The manifest names each file by its URL: the
+firmware's in the same dataset, the card's files in their own repositories, each with its size
+and SHA-256.
+
+**Hugging Face's redirects** (`src/https.rs`). Hugging Face answers every `resolve/` URL with a
+redirect: its large files (stored by Xet, the firmware's image, Maia's weights, the voices'
+packs…) to its CDN, by a signed URL (302, `us.aws.cdn.hf.co` from here); its small files (the
+manifest, the voices' indexes, `books.ini`) to a path on its own server (307,
+`/api/resolve-cache/…`). ESP-IDF v6.1's client refuses the second: from an HTTPS server it follows
+`https://…` targets only (`esp_http_client_set_redirection`), so the board's `Https` follows the
+redirects itself: a GET only, up to 5, never from HTTPS down to HTTP, each hop on a connection of
+its own, the last one closed first, the `Authorization` header dropped (as ureq does on the PC).
+Measured on 2026-12-18 with `curl --http1.1`, Hugging Face's redirects carry 2.7 to 2.9 KB of
+headers, their longest line the `Location` (1,049 to 1,162 bytes), and the request line to the
+CDN is 1,029 to 1,142 bytes. That line must fit the client's send buffer (`buffer_size_tx`,
+written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive buffer
+(`buffer_size`, 4 KB) bounds no header: ESP-IDF's parser appends each value across reads, up to
+80 KB in all (`HTTP_MAX_HEADER_SIZE`). Both buffers are allocated with each connection, in PSRAM.
+A firmware from before 0.2.0 cannot read the dataset's small files (its client refused the
+relative redirect): such a board is brought to 0.2.0 over USB, with the web installer.
+
+**Making a release.** `tools/release.sh`, by hand on the developer's PC, never in CI:
+1. bump `version` in `Cargo.toml` (the workspace) and `boards/corep4x/Cargo.toml` (the lock files
+   follow at the next build), write the release's notes under `### X.Y.Z` in
+   `tools/release/dataset-card.md`, commit;
+2. `tools/release.sh [--out DIR]` (default `target/release-X.Y.Z/`): it refuses a tree with
+   changes, a version already published or not newer than the published one, a folder not empty;
+   builds the firmware (the plain build, `--release`, no feature; it touches `sdkconfig.defaults`
+   so that ESP-IDF's configure step runs again and the image's description names this commit);
+   saves the application image **with our bootloader** (`espflash save-image --bootloader
+   …/bootloader.bin`); checks it as the install mode does (`femtochess-pack check-image`: the
+   header's chip revisions cover the bootloader's, v3.0 to v3.99, the segments, the checksum, the
+   appended SHA-256, the description, whose version must be this commit's `git describe`); makes
+   `latest.json` from `tools/installer/sd-pack.json` and the image (`femtochess-pack release`),
+   signs it with `~/.config/femtochess/release.key` (`femtochess-pack sign`, the only use of the
+   private key) and verifies it as the boards do, with the release key only; writes the dataset's
+   card, `README.md`, from `tools/release/dataset-card.md` (the release's commit, the key, the
+   notes, the files' sizes and SHA-256); and prints the commands that publish it, without running
+   them;
+3. proves it under esp-emu before anything is published: `tools/esp-emu/run.py --scenario release
+   --release DIR` (below, "In Espressif's emulator");
+4. with the developer's yes: `hf repos create jromanghf/femtochess-releases --repo-type dataset
+   --no-private` the first time, then `hf upload jromanghf/femtochess-releases DIR . --repo-type
+   dataset --commit-message "FemtoChess X.Y.Z"`: the four files in one commit;
+5. `tools/release.sh --check-published DIR`: the files as the boards will get them, compared with
+   DIR's, the signature verified again.
+
+**The firmware's URL** is on the dataset's `main`, named by its version:
+`…/femtochess-releases/resolve/main/femtochess-corep4x-X.Y.Z.bin`, never replaced. A URL pinned to
+the commit of its upload can only be known after that upload: the manifest would then be made and
+signed between two uploads, and the signed release could not be proven before anything is
+published. Named by its version, the URL is known first, the whole release is signed, checked and
+installed under esp-emu before the upload, and one commit publishes the image with its manifest,
+so that no board reads a manifest whose image is not there yet. The signed manifest's SHA-256 pins
+the image's bytes all the same: an image replaced under that name would be refused by every board,
+and `tools/release.sh` never publishes a version twice. The card's files keep URLs pinned to their
+repositories' commits (`sd-pack.json`).
+
+**Where the version shows**: the boot log's first line (`FemtoChess X on the CoreP4X`,
+`update::VERSION`); Settings › Updates (its row and its page); Improv's device info, which the web
+installer reads; the web installer's manifest (`build-firmware.sh`: the version and the commit);
+the image's own description, which ESP-IDF's boot log prints as `App version` (the commit, as `git
+describe` gives it when ESP-IDF's configure step last ran: `tools/release.sh` runs it again).
+
+**The first release on the board.** What esp-emu cannot tell (below) is measured on the board
+with the first release, once it is published:
+1. on the PC, set `boards/corep4x/Cargo.toml`'s version to `0.1.99` (not committed), build and
+   flash with the web installer (`tools/installer/build-firmware.sh`), then set it back;
+2. the board joins Wi-Fi; Settings › Updates finds 0.2.0 by itself or on Check now: the real
+   network, Hugging Face's two redirects, the certificate bundle, the release key;
+3. Download (with Gaia's network or a voice ticked, for files from the CDN and from Hugging Face's
+   cache): note the time; the console's `stack of update: N bytes never used` (32 KB in PSRAM)
+   and the internal RAM's lowest mark;
+4. Restart to install, on the console: the install mode's lines, then `flasher: pass 1: written
+   in N ms, read back and checked in M ms: SHA-256 equal` and `installed in T ms`: **the write
+   time** (about a minute expected; esp-emu writes at once) and the panel's frames while it
+   writes (the bar must move);
+5. 0.2.0 starts, Home says "Updated to FemtoChess 0.2.0", the console `updates: firmware 0.2.0
+   confirmed` after 30 s, Settings › Updates "0.2.0 · up to date";
+6. the times and marks written here.
+
 ### Zba, Zbb and Zbs in the Rust (#195)
 
 **The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the
@@ -626,9 +714,10 @@ nodes a second (#81), which these counts do not give (the caches, the PSRAM).
 
 ### Size
 
-The application image weighs 13.93 MB, 83.68 % of the 15.9 MB partition (`espflash save-image --chip
-esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
-target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
+The application image weighs 14.24 MB (14,242,320 bytes, release 0.2.0), 85.56 % of the 15.9 MB
+partition (`espflash save-image --chip esp32p4 --flash-size 16mb --partition-table partitions.csv
+--partition-table-offset 0x9000 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints
+it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
 take some 48 KB of code, M5Stack's chip drivers and our interface 19 KB, the bus tools, the clock's
 driver and `i2c_bus` about 13 KB, the rest is their strings and the bring-up), 12.30 MB before the
@@ -675,7 +764,10 @@ bytes), before the Rust was built with Zba, Zbb and Zbs (#195: 109 KB less, 13,9
 shorter, `femtochess-retro`'s 33 KB, gaiachess's 19 KB, shakmaty's 9 KB, Slint's 5 KB), before
 Gaia's P4-B kernels on the PIE (#83: 2.8 KB more, 13,929,104 bytes; 13,877,392 with `emu`,
 14,021,456 with `pie-check`, 13,969,712 with both: the kernels' 1 KB of assembly, their Rust
-wrappers and gaiachess's hook; the check 42 KB more, its cases and searches).
+wrappers and gaiachess's hook; the check 42 KB more, its cases and searches), 13.93 MB before the
+updates (#58: 14,206,544 bytes with the update service and its screens, the software SHA-512 of
+Ed25519's check among them; 14,236,592 with the install mode and the flasher), before HTTPS
+followed its redirects itself (5.6 KB more, 14,242,320 bytes, the first release, 0.2.0).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1747,7 +1839,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game|update] [--no-int8]
+    [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -1757,7 +1849,8 @@ in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the ch
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
 saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
 scenario: `tutor` by default (below), `game` (Play, Start, a game against Maia with a takeback
-by hand, the kings in the centre), or `update` (the board's own updates, below: "The updates'
+by hand, the kings in the centre), `update` (the board's own updates, below: "The updates'
+run"), or `release` (a real release installed before it is published, below: "The release's
 run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
 `mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
@@ -1784,7 +1877,13 @@ its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), 
 (espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
 host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
 USB host is still started (step 16). Once Wi-Fi has an address it makes one HTTPS request to a
-neutral site (example.com) and one mDNS query. The application's log has a line for each move,
+neutral site (example.com) and one mDNS query. Its releases come from a server on the PC
+(`http://10.0.2.1:8649`, the emulated network's gateway), their manifests signed by the release key
+or the test key; the releases' dataset on Hugging Face is that server too (`emu::Mirror`:
+`…/femtochess-releases/resolve/<revision>/<path>` is `10.0.2.1:8649/<path>`), so that a real release
+is installed before it is published; any other URL, Hugging Face's other repositories among them,
+is the network's. For the updates' runs, its version is given at build time
+(`FEMTOCHESS_EMU_VERSION`) and it can be built to fail at every start (`FEMTOCHESS_EMU_PANIC`). The application's log has a line for each move,
 takeback, hint and end of game (`game: …`) and for what the tutor finds (`tutor: …`), which the
 script reads to play the engine's moves on the e-board and to know when to move or tap.
 
@@ -1935,9 +2034,37 @@ line (`flash-below-factory-NN.bin`), the factory partition after each install (`
   install, the image installed byte for byte.
 - **Measures**: the PSRAM, 31.8 MB free at the install mode's start, 17.7 MB with the 14.3 MB
   image in it, 16.8 MB at the point of no return (the screen's two frames); the update thread's
-  stack (32 KB, in PSRAM): at most 12.9 KB used, over HTTP (to measure again over HTTPS). The
+  stack (32 KB, in PSRAM): at most 12.9 KB used, over HTTP (over HTTPS: the release's run,
+  below). The
   emulated times above are not the board's: esp-emu writes its flash at once, where the board's
   flash erases and writes 14 MB in about a minute (to measure on the board, #58).
+
+**The release's run** (`--scenario release --release DIR`, #58; run of 2026-12-18, some 7 minutes
+with v1 built, 3.5 minutes of emulated time): a release as `tools/release.sh` leaves it, before it
+is published, installed by v1 (0.1.0, `emu` and `pie-check`). The server on the PC serves DIR; the
+`emu` build's mirror gives it the release's firmware URL on Hugging Face. The card holds two of the
+release's items with older files (Gaia's network and the French voice's index), in a record of
+0.1.0. In `target/esp-emu/run/` by default: `summary.txt`, `p4.log`, `frames-s1/`, the flash
+below the factory partition at the point of no return and at the new firmware's first line, the
+factory partition after the install, `card-files/`.
+- v1 finds 0.2.0 by itself (the signature checked: the release key, or the test key for a dry
+  run, which the summary then marks), Settings › Updates, Download 17.9 MB: Gaia's network
+  (3.2 MB) and the French voice's pack from Hugging Face's CDN over HTTPS (`https: 302 from
+  huggingface.co: on to us.aws.cdn.hf.co`), the voice's index through Hugging Face's cache (`https:
+  307 from huggingface.co: on to huggingface.co`, the relative redirect ESP-IDF's client refused),
+  the firmware from the server on the PC; each file's SHA-256 the manifest's.
+- Restart to install: the manifest checked again, the image an application this chip's bootloader
+  takes, ready 30 s after the install mode's start; the flasher writes 218 blocks, SHA-256 equal.
+- 0.2.0, the plain build (no `emu` line after its start, the USB host at step 16), starts, says
+  "Updated from 0.1.0 to 0.2.0" and confirms after 30 s. The factory partition is the release's
+  image byte for byte, the bootloader and the table as flashed; the card's files are the
+  release's, its record says 0.2.0.
+- **The update thread's stack over HTTPS** (32 KB in PSRAM): at most 12.8 KB used, as over plain
+  HTTP (mbedTLS keeps its buffers on the heap): no change. The internal RAM's lowest 133 KB, while
+  Gaia's network came over HTTPS.
+- What it cannot show: the board's own network, radio and flash (esp-emu's user-mode network
+  reaches Hugging Face from this PC; its flash writes at once), and the dataset itself, before it
+  is published: the board's first release on the board (above, "Releases") does.
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10

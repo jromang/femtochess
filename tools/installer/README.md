@@ -43,6 +43,19 @@ python3 -m http.server 8642 -d tools/installer     # then http://localhost:8642
 WebSerial needs a secure page: `localhost`, or HTTPS once the page is hosted. Without
 `firmware/` (it is not in git), the page offers only the card.
 
+## Releases
+
+A board installed by this page updates itself afterwards, over Wi-Fi: its firmware and the card's
+files, from FemtoChess's signed releases on Hugging Face
+([jromanghf/femtochess-releases](https://huggingface.co/datasets/jromanghf/femtochess-releases),
+made by `tools/release.sh`; `boards/corep4x/README.md`, "Releases"). A release's manifest,
+`latest.json`, carries this page's `sd-pack.json` as it was at the release, so a card this page
+fills is one the board knows how to update. A release's image is the application alone, for a
+board already installed; this page writes the whole flash from address 0 (the bootloader, the
+table and the application), from `build-firmware.sh`: to install a release's version from
+scratch, build it at that release's commit. The page's manifest gives ESP Web Tools the firmware's
+version and its commit (`0.2.0 (838594e)`), and the board tells its version over Improv.
+
 ## The user's ROMs
 
 The vintage machines' ROMs are not in the pack: the page finds them in a file or a folder the

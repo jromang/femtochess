@@ -370,7 +370,7 @@ work some 110).
 
 Gaia's network on the board is P4-B (gaiachess's `src/nnue_p4/`, `nnue-p4`), whose kernels are
 plain Rust (`nnue_p4::scalar`) for the P4: rustc does not know the PIE. gaiachess takes a host's
-own under `embedded` (its #502, branch `p4b-pie`): **a hook** (`nnue_p4::hook`, reached through
+own under `embedded` (its #502, merged as `555306b2`): **a hook** (`nnue_p4::hook`, reached through
 `femtochess_gaia::kernels`), where the host installs function pointers for the kernels it has
 (`hook::install`, a `Kernels` of five `Option`s); every kernel left out, and all before the
 install, is gaiachess's reference. The firmware installs ours at the start of the application's
@@ -1779,7 +1779,8 @@ after Gaia was built (9.5 to 9.6 s in three runs before); Maia's pass with the P
 free 5,818 KB, its smallest largest block 4,032 KB, the internal RAM's lowest 139 KB.
 
 **With Gaia's P4-B kernels on the PIE** (#83; two runs of 2026-12-18, `--pie-check`, the
-tutor's scenario, gaiachess `979ff6dd`, its branch `p4b-pie`, some 10 minutes with the builds):
+tutor's scenario, gaiachess `979ff6dd`, merged unchanged as `555306b2`, some 10 minutes with
+the builds):
 every step of the checklist and every check `ok`, the new ones too: `Gaia's P4-B kernels on the
 PIE installed (#83)`; Gaia's kernels all equal (1570 cases, 95920 values), the rows beyond P4-B's
 reach saturated as the TRM says (38 of 16,384 sums); all 9,928 evaluations equal, four searches

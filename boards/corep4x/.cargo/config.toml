@@ -4,8 +4,17 @@ target = "riscv32imafc-esp-espidf"
 [target.'cfg(target_os = "espidf")']
 linker = "ldproxy"
 runner = "espflash flash --monitor --partition-table partitions.csv --partition-table-offset 0x9000"
-# picolibc is ESP-IDF's libc since v6.0.
-rustflags = ["--cfg", "espidf_time64", "--cfg", "espidf_picolibc"]
+rustflags = [
+  "--cfg", "espidf_time64",
+  # picolibc is ESP-IDF's libc since v6.0.
+  "--cfg", "espidf_picolibc",
+  # The bit-manipulation extensions Zba, Zbb and Zbs (`cpop`, `ctz`, `min`, `sh2add`, `bext`…),
+  # for every crate, std and core too (`build-std`): the ESP32-P4 has them from revision v3, the
+  # only one this firmware accepts (`CONFIG_ESP32P4_REV_MIN_300`), and ESP-IDF builds its C with
+  # them since v6.1.1 (`rv32imafcb`, commit 9b554b76ae, "enable zb* extensions for esp32p4
+  # greater v3"). #195.
+  "-C", "target-feature=+zba,+zbb,+zbs",
+]
 
 [unstable]
 build-std = ["std", "panic_abort"]

@@ -444,6 +444,52 @@ pub trait Http: Send + Sync {
     fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse>;
 }
 
+/// The statuses a GET's redirect has: Moved Permanently, Found, See Other, Temporary Redirect,
+/// Permanent Redirect (never 304, Not Modified).
+pub const REDIRECTS: [u16; 5] = [301, 302, 303, 307, 308];
+
+/// Where a redirect from `from` leads, as a client follows it: its `Location` header made a whole
+/// URL. A whole URL is taken as it is; a path (`/…`: Hugging Face sends its small files' through
+/// its own cache so), a query (`?…`) or a name in `from`'s folder, on `from`'s server; `//host/…`
+/// with `from`'s scheme; a fragment (`#…`) dropped, as it never reaches a server. None for
+/// nowhere (an empty header), for anything but HTTP(S), and from HTTPS to plain HTTP (ESP-IDF's
+/// client refuses that downgrade too).
+pub fn redirect_target(from: &str, location: &str) -> Option<String> {
+    let location = location.trim();
+    let location = location.split('#').next().unwrap_or(location);
+    let (scheme, rest) = from.split_once("://")?;
+    let origin_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (origin, path) = rest.split_at(origin_end);
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    // A scheme, as RFC 3986 spells one, before `://`: else a path or a name.
+    let whole = location.split_once("://").is_some_and(|(s, _)| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    });
+    let target = if location.is_empty() {
+        return None;
+    } else if whole {
+        location.to_string()
+    } else if let Some(rest) = location.strip_prefix("//") {
+        format!("{scheme}://{rest}")
+    } else if location.starts_with('/') {
+        format!("{scheme}://{origin}{location}")
+    } else if location.starts_with('?') {
+        let path = if path.is_empty() { "/" } else { path };
+        format!("{scheme}://{origin}{path}{location}")
+    } else {
+        let folder = path.rfind('/').map_or("/", |end| &path[..=end]);
+        format!("{scheme}://{origin}{folder}{location}")
+    };
+    let (to, _) = target.split_once("://")?;
+    let (from, to) = (scheme.to_ascii_lowercase(), to.to_ascii_lowercase());
+    match (from.as_str(), to.as_str()) {
+        ("https", "https") | ("http", "http" | "https") => Some(target),
+        _ => None,
+    }
+}
+
 /// A connection to a computer of the local network: bytes both ways.
 pub trait Connection: std::io::Read + std::io::Write + Send {
     /// Reads give up after `timeout` (none: they wait as long as it takes).
@@ -659,6 +705,73 @@ mod tests {
         assert_eq!(capabilities.presence(Part::Wifi), Presence::Failed);
         assert_eq!(capabilities.presence(Part::AudioOut), Presence::Absent);
         assert!(!capabilities.wifi && !capabilities.audio_out && !capabilities.eboard);
+    }
+
+    #[test]
+    fn a_redirect_leads_to_a_whole_url() {
+        let resolve = "https://huggingface.co/datasets/jromanghf/femtochess-releases/resolve/main/latest.json";
+        // Hugging Face's small files: a path on its own server, with a query.
+        assert_eq!(
+            redirect_target(
+                resolve,
+                "/api/resolve-cache/datasets/jromanghf/femtochess-releases/0123abcd/latest.json?%2Fdatasets%2Fx&_id=1"
+            )
+            .as_deref(),
+            Some(
+                "https://huggingface.co/api/resolve-cache/datasets/jromanghf/femtochess-releases/0123abcd/latest.json?%2Fdatasets%2Fx&_id=1"
+            )
+        );
+        // Its large ones: a signed URL on its CDN, as it is.
+        let cdn = "https://us.aws.cdn.hf.co/xet-bridge-us/6b24/2d1a?X-Xet-Cas-Uid=public&Expires=1&Policy=eyJ9&Signature=a~b";
+        assert_eq!(redirect_target(resolve, cdn).as_deref(), Some(cdn));
+        assert_eq!(
+            redirect_target(resolve, &format!("  {cdn}\r")).as_deref(),
+            Some(cdn),
+            "the header's spaces"
+        );
+        // A port kept; a scheme's case.
+        assert_eq!(
+            redirect_target("http://10.0.2.1:8649/latest.json", "/v2/latest.json").as_deref(),
+            Some("http://10.0.2.1:8649/v2/latest.json")
+        );
+        assert_eq!(
+            redirect_target("HTTPS://example.org/a", "HTTPS://example.net/b").as_deref(),
+            Some("HTTPS://example.net/b")
+        );
+        // In the same folder, a query, another server with the same scheme, a fragment.
+        assert_eq!(
+            redirect_target("https://h.org/a/b/c.json?x=1", "d.bin").as_deref(),
+            Some("https://h.org/a/b/d.bin")
+        );
+        assert_eq!(
+            redirect_target("https://h.org", "d.bin").as_deref(),
+            Some("https://h.org/d.bin")
+        );
+        assert_eq!(
+            redirect_target("https://h.org/a/c.json?x=1", "?x=2").as_deref(),
+            Some("https://h.org/a/c.json?x=2")
+        );
+        assert_eq!(
+            redirect_target("https://h.org/a", "//cdn.org/f?s=1").as_deref(),
+            Some("https://cdn.org/f?s=1")
+        );
+        assert_eq!(
+            redirect_target("https://h.org/a", "/b#part").as_deref(),
+            Some("https://h.org/b")
+        );
+        // Up from plain HTTP, never down from HTTPS, nothing but HTTP(S), nowhere.
+        assert_eq!(
+            redirect_target("http://h.org/a", "https://h.org/a").as_deref(),
+            Some("https://h.org/a")
+        );
+        assert_eq!(redirect_target("https://h.org/a", "http://h.org/a"), None);
+        assert_eq!(redirect_target("https://h.org/a", "ftp://h.org/a"), None);
+        assert_eq!(
+            redirect_target("https://h.org/a", "svn+ssh://h.org/a"),
+            None
+        );
+        assert_eq!(redirect_target("https://h.org/a", ""), None);
+        assert_eq!(redirect_target("h.org/a", "/b"), None, "not a URL");
     }
 
     #[test]

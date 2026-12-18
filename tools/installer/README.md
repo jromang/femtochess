@@ -12,17 +12,26 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
    Access API), keeping files that are already right. Other browsers get the same files as a ZIP
    to unpack at the card's root.
 
+   Last, once every file is there, the page writes the card's record, `femtochess/pack.json`: the
+   manifest it filled the card from, with `"installed": [item ids]`. FemtoChess's updates compare
+   it with a new release (`crates/sdpack`). When the card already has one, the items it lists are
+   brought up to date with the chosen ones and kept in `installed`, each from the newer of the two
+   manifests (a release's is newer than none), which the record keeps: a card updated by
+   FemtoChess is never set back by an older page. A ZIP carries the record of its own items, which
+   replaces the card's when it is unpacked.
+
 | On the card | From |
 |---|---|
 | `engines/maia3/maia3-5m-int8.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3): CSSLab's Maia-3 5M in 8-bit integers, the board's (its PIE computes it, #155), made by `femtochess-maia3 quantize` (`crates/maia3/README.md`) |
 | `engines/maia3/maia3-5m.safetensors`, off by default | the same repository: Maia-3 5M in 32-bit floats, converted by `tools/maia3/convert.py`; the simulator's and the reference's (the board, without the int8 file, quantizes it while it reads it) |
+| `engines/gaia/gaianet-p4b-n800.bin` | [jromanghf/femtochess-gaia](https://huggingface.co/jromanghf/femtochess-gaia): Gaia's network, gaiachess's GaiaNet P4-B, the one sized for the board, which `crates/gaia` reads on the board as in the simulator (the strong opponent, the analysis, the hints) |
 | `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
 | `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
 | `voices/<language>-<voice>.{opus,json}` | [jromanghf/femtochess-voices](https://huggingface.co/datasets/jromanghf/femtochess-voices): PicoChess's voices (`talker/voices/`), recorded by its contributors, made into packs by `tools/voices/convert.py`; English, French and German by default, Dutch, Spanish and Italian to choose |
 
-About 163 MB in all (137 MB by default), 84 MB of them books, 40 MB the opening tree, 13 MB the
-voices, 5.4 MB Maia in int8 and 21 MB Maia in f32 (off by default).
+About 166 MB in all (140 MB by default), 84 MB of them books, 40 MB the opening tree, 13 MB the
+voices, 5.4 MB Maia in int8, 3.2 MB Gaia's network and 21 MB Maia in f32 (off by default).
 
 ## Use it
 
@@ -51,4 +60,10 @@ every small file against its source:
 ```sh
 node --test tools/installer/test.mjs                       # the page's functions
 FEMTOCHESS_ONLINE=1 node --test tools/installer/test.mjs   # and the pack's small files
+cargo test -p femtochess-sdpack                            # read as the boards read it
 ```
+
+Item ids are never renamed: a card's record names its items by them. No file goes in the folders
+updates never touch (`config/`, `games/`, `tablebases/`, `engines/retro/`, and the updater's
+`femtochess/` and `update/`). A release's signed manifest, `latest.json`, is made from this file
+and the firmware's image by `femtochess-pack release` (`sim/src/bin/pack.rs`).

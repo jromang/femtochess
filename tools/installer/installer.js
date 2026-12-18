@@ -1,8 +1,9 @@
 // FemtoChess's web installer: fills the SD card from sd-pack.json, each file downloaded from its
 // own source and checked by SHA-256, written straight to the card (Chrome, Edge: the File System
 // Access API) or into a ZIP to unpack onto it (other browsers). The firmware is flashed by ESP
-// Web Tools (index.html). The functions below the UI part are plain and tested with Node
-// (test.mjs).
+// Web Tools (index.html). The card keeps a record of what it was filled with
+// (femtochess/pack.json), which FemtoChess's updates read. The functions below the UI part are
+// plain and tested with Node (test.mjs).
 
 /** SHA-256 of bytes, in hex. */
 export async function sha256Hex(bytes) {
@@ -321,6 +322,121 @@ export async function writeFile(root, path, bytes) {
   await writable.close();
 }
 
+// ---- The card's record ----
+//
+// The card keeps a record of what it holds, femtochess/pack.json: the manifest it was filled from
+// (sd-pack.json, or a release's latest.json) with "installed": [item ids]. FemtoChess's updates
+// compare it with a new release (crates/sdpack). It is written last, once every file is there.
+
+export const CARD_RECORD = "femtochess/pack.json";
+
+/** A semantic version's parts ("0.2.0-rc.1+abc"), or null. */
+function semver(text) {
+  const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    typeof text === "string" ? text : "",
+  );
+  return m && { core: [m[1], m[2], m[3]].map(Number), pre: m[4] ? m[4].split(".") : [] };
+}
+
+/** Compares two semantic versions as semver.org does: negative, zero or positive. */
+export function compareVersions(a, b) {
+  const [x, y] = [semver(a), semver(b)];
+  if (!x || !y) throw new Error(`not a version: ${x ? b : a}`);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  if (!x.pre.length || !y.pre.length) return y.pre.length - x.pre.length; // a release after its pre-releases
+  for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
+    const [p, q] = [x.pre[i], y.pre[i]];
+    const [pn, qn] = [/^\d+$/.test(p), /^\d+$/.test(q)];
+    if (pn && qn && p !== q) return Number(p) - Number(q);
+    if (pn !== qn) return pn ? -1 : 1;
+    if (p !== q) return p < q ? -1 : 1;
+  }
+  return x.pre.length - y.pre.length;
+}
+
+/** The newer of two manifests: a release's is newer than none (the installer's first pack); the
+ * first if they are as new. */
+export function newestManifest(a, b) {
+  const [x, y] = [semver(a.release), semver(b.release)];
+  if (!y) return a;
+  if (!x) return b;
+  return compareVersions(a.release, b.release) >= 0 ? a : b;
+}
+
+/** The card's record: `manifest` with the ids of its items in `installed`, in its order. */
+export function cardRecord(manifest, installed) {
+  const { installed: _, ...rest } = manifest;
+  return { ...rest, installed: manifest.items.filter((item) => installed.includes(item.id)).map((item) => item.id) };
+}
+
+/** The record's bytes, as the card keeps them. */
+export function recordBytes(manifest, installed) {
+  return new TextEncoder().encode(`${JSON.stringify(cardRecord(manifest, installed), null, 2)}\n`);
+}
+
+/** A record read from the card ({ manifest, installed }), or null if it is not one. */
+export function parseCardRecord(text) {
+  try {
+    const { installed, ...manifest } = JSON.parse(text);
+    if (!Array.isArray(manifest.items)) return null;
+    return { manifest, installed: Array.isArray(installed) ? installed.filter((id) => typeof id === "string") : [] };
+  } catch {
+    return null;
+  }
+}
+
+/** The card's record, if it has one (File System Access API), without creating anything. */
+export async function readCardRecord(root) {
+  try {
+    const names = CARD_RECORD.split("/");
+    let folder = root;
+    for (const name of names.slice(0, -1)) folder = await folder.getDirectoryHandle(name);
+    const handle = await folder.getFileHandle(names[names.length - 1]);
+    return parseCardRecord(await (await handle.getFile()).text());
+  } catch {
+    return null;
+  }
+}
+
+/** What to put on the card: the items `chosen` (ids of `pack`, the installer's), and those the
+ * card's record (`previous`, or null) says it holds, so that they are brought up to date too;
+ * each from the newer of the two manifests, which the record keeps. An item chosen that only the
+ * installer's older pack has is written but not recorded. */
+export function fillPlan(pack, previous, chosen) {
+  const manifest = previous ? newestManifest(pack, previous.manifest) : pack;
+  const wanted = new Set([...chosen, ...(previous?.installed ?? [])]);
+  const items = manifest.items.filter((item) => wanted.has(item.id));
+  const installed = items.map((item) => item.id);
+  for (const id of chosen) {
+    const item = installed.includes(id) ? null : pack.items.find((i) => i.id === id);
+    if (item) items.push(item);
+  }
+  return { manifest, items, installed };
+}
+
+/** Fills the card at `root` as `plan` (fillPlan) says: each file unless it is already there,
+ * then `extra` files ({ path, bytes }: the user's ROMs), then the card's record, last. A file
+ * that fails stops it all, and the record stays as it was. `onStatus(item, text, done)` follows
+ * each item; `get` downloads (tests give their own). */
+export async function fillCard(root, plan, { extra = [], onStatus = () => {}, get = download } = {}) {
+  for (const item of plan.items) {
+    for (const file of item.files) {
+      onStatus(item, "checking the card…");
+      if (await alreadyThere(root, file)) continue;
+      const bytes = await fetchFile(
+        file,
+        (got, total) => onStatus(item, total ? `downloading ${Math.round((100 * got) / total)} %` : "downloading…"),
+        get,
+      );
+      onStatus(item, "writing…");
+      await writeFile(root, file.path, bytes);
+    }
+    onStatus(item, "✓ on the card", true);
+  }
+  for (const file of extra) await writeFile(root, file.path, file.bytes);
+  await writeFile(root, CARD_RECORD, recordBytes(plan.manifest, plan.installed));
+}
+
 // ---- The page ----
 
 function megabytes(bytes) {
@@ -392,20 +508,21 @@ export async function start() {
     }
     busy(true);
     try {
-      for (const { item, status } of chosen()) {
-        for (const file of item.files) {
-          status.textContent = "checking the card…";
-          if (await alreadyThere(root, file)) continue;
-          const bytes = await fetchFile(file, (got, total) => {
-            status.textContent = total ? `downloading ${Math.round((100 * got) / total)} %` : "downloading…";
-          });
-          status.textContent = "writing…";
-          await writeFile(root, file.path, bytes);
-        }
-        status.textContent = "✓ on the card";
-        status.className = "status done";
-      }
-      for (const file of romFiles.values()) await writeFile(root, file.path, file.bytes);
+      // What the card already holds is brought up to date with the rest.
+      const previous = await readCardRecord(root);
+      const plan = fillPlan(pack, previous, chosen().map(({ item }) => item.id));
+      await fillCard(root, plan, {
+        extra: [...romFiles.values()],
+        onStatus: (item, text, done) => {
+          const status = rows.get(item.id)?.status;
+          if (status) {
+            status.textContent = text;
+            if (done) status.className = "status done";
+          } else {
+            say(`${item.title}: ${text}`); // an item of the card's newer manifest, not listed here
+          }
+        },
+      });
       say("The card is ready. Eject it, then put it in FemtoChess.", "done");
     } catch (error) {
       say(`Stopped: ${error.message}`, "error");
@@ -418,7 +535,9 @@ export async function start() {
     busy(true);
     try {
       const entries = [];
-      for (const { item, status } of chosen()) {
+      const plan = fillPlan(pack, null, chosen().map(({ item }) => item.id));
+      for (const item of plan.items) {
+        const { status } = rows.get(item.id);
         for (const file of item.files) {
           const bytes = await fetchFile(file, (got, total) => {
             status.textContent = total ? `downloading ${Math.round((100 * got) / total)} %` : "downloading…";
@@ -429,6 +548,8 @@ export async function start() {
         status.className = "status done";
       }
       entries.push(...romFiles.values());
+      // The card's record: unpacked over the card, it replaces the one there.
+      entries.push({ path: CARD_RECORD, bytes: recordBytes(plan.manifest, plan.installed) });
       const url = URL.createObjectURL(new Blob([zip(entries)], { type: "application/zip" }));
       element("a", { href: url, download: "femtochess-sd.zip" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);

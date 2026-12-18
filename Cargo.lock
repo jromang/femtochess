@@ -1164,6 +1164,7 @@ dependencies = [
  "fiat-crypto",
  "rustc_version",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -1451,6 +1452,7 @@ dependencies = [
  "ed25519",
  "sha2",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -1928,6 +1930,7 @@ version = "0.1.0"
 dependencies = [
  "bluer",
  "cpal",
+ "ed25519-dalek",
  "femtochess-app",
  "femtochess-audio",
  "femtochess-core",
@@ -1939,15 +1942,18 @@ dependencies = [
  "femtochess-platform",
  "femtochess-remote",
  "femtochess-retro",
+ "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",
  "flate2",
  "futures",
+ "getrandom 0.4.4",
  "log",
  "mdns-sd",
  "pgn-reader",
  "serde_json",
  "serialport",
+ "sha2",
  "slint",
  "tokio",
  "toml",

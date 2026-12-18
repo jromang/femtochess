@@ -12,6 +12,8 @@ license = "AGPL-3.0-or-later"
 [dependencies]
 bluer.workspace = true
 cpal.workspace = true
+# Signing releases (femtochess-pack); its private keys wiped from memory when dropped.
+ed25519-dalek = { workspace = true, features = ["zeroize"] }
 # The application, the boards' (on the PC with Slint's std).
 femtochess-app.workspace = true
 femtochess-audio.workspace = true
@@ -24,11 +26,14 @@ femtochess-otree.workspace = true
 femtochess-platform.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
+femtochess-sdpack.workspace = true
 femtochess-ui.workspace = true
 femtochess-ui-model.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.
 flate2.workspace = true
 futures.workspace = true
+# The release keys' randomness (femtochess-pack keygen).
+getrandom.workspace = true
 log.workspace = true
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
@@ -36,6 +41,8 @@ mdns-sd = "0.23"
 pgn-reader = "0.29"
 serde_json.workspace = true
 serialport.workspace = true
+# The firmware image's SHA-256 (femtochess-pack release).
+sha2.workspace = true
 # Slint's default features: its desktop back-ends draw the windows (the scripted runs draw
 # headless, as the board does).
 slint = { workspace = true, features = [
@@ -82,6 +89,10 @@ path = "src/bin/maia3.rs"
 [[bin]]
 name = "femtochess-eboard"
 path = "src/bin/eboard.rs"
+
+[[bin]]
+name = "femtochess-pack"
+path = "src/bin/pack.rs"
 
 [lints]
 workspace = true

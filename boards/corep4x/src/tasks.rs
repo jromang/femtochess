@@ -15,6 +15,7 @@
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
 //! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |
+//! | `update` (the releases checked and downloaded, `femtochess_update`) | 0 | 5 | [`UPDATE_STACK`] |
 //!
 //! The sizes are guesses until the board reports its high-water marks ([`report`]: ours by name,
 //! then every task's, ESP-IDF's and the drivers' among them).
@@ -42,7 +43,7 @@ use esp_idf_svc::sys::{
     heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
     uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
 };
-use femtochess_platform::{GAIA_THREAD, Threads, VOICE_THREAD};
+use femtochess_platform::{GAIA_THREAD, Threads, UPDATE_THREAD, VOICE_THREAD};
 use log::info;
 
 /// The application's stack: Slint's drawing, the session, the small engines built (a machine's
@@ -72,6 +73,11 @@ pub const VOICE_STACK: usize = 64 * 1024;
 /// sentence (some 0.2 s), so that a search does not hold the voice up; the first core, the
 /// application's, is left alone.
 pub const VOICE_PRIORITY: u8 = 6;
+
+/// The updates' stack: a release's manifest checked (its Ed25519 signature, its JSON), each file
+/// streamed to the card with its SHA-256, over plain HTTP or HTTPS (mbedTLS's handshake, some
+/// 6 KB). In internal RAM, as std's threads have theirs (16 KB, which it had before it was named).
+pub const UPDATE_STACK: usize = 16 * 1024;
 
 /// The threads started here, by their FreeRTOS task, while they run.
 static RUNNING: Mutex<Vec<(&'static str, usize)>> = Mutex::new(Vec::new());
@@ -179,7 +185,8 @@ const CHILD_STACK: usize = 16 * 1024;
 
 /// The application's threads, by their name: the voice's on the second core above the engines,
 /// its stack in PSRAM; Gaia's on the second core, under everything else, its stack and its
-/// threads' in PSRAM; another engine's on the second core, under everything else.
+/// threads' in PSRAM; the updates' on the first core, with the network's services; another
+/// engine's on the second core, under everything else.
 #[derive(Debug)]
 pub struct AppThreads;
 
@@ -187,6 +194,7 @@ impl Threads for AppThreads {
     fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
         match name {
             VOICE_THREAD => spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run),
+            UPDATE_THREAD => spawn(c"update", Core::Core0, 5, UPDATE_STACK, run),
             GAIA_THREAD => spawn_in(
                 c"gaia",
                 Core::Core1,

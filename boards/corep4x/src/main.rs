@@ -12,13 +12,13 @@
 //! Bluetooth LE's on the same module (step 19, `ble.rs`: the Pegasus emulation for phone apps,
 //! Chessnut boards for the e-board's reader); then the application, on its own thread
 //! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
-//! NVS, the network's services. Its loop then gives the touches to the window, feeds the session,
-//! draws the screen when it changed, sets the clock from the network's time, carries Improv's
-//! requests and logs the memory and the stacks every [`REPORT_EVERY`]. Maia's int8 kernels on the
-//! PIE (`pie.rs`) are installed at the start of the application's thread, at every boot: Maia runs
-//! in int8 on the board (#155), beside Gaia. Built with the `pie-check` feature, they are first
-//! checked against their references and timed, before the bring-up, and Maia's forward passes
-//! after it (`pie_check.rs`).
+//! NVS, the network's services. Its loop then gives the touches to the window (read on a thread of
+//! their own, `touch.rs`), feeds the session, draws the screen when it changed, sets the clock from
+//! the network's time, carries Improv's requests and logs the memory and the stacks every
+//! [`REPORT_EVERY`]. Maia's int8 kernels on the PIE (`pie.rs`) are installed at the start of the
+//! application's thread, at every boot: Maia runs in int8 on the board (#155), beside Gaia. Built
+//! with the `pie-check` feature, they are first checked against their references and timed, before
+//! the bring-up, and Maia's forward passes after it (`pie_check.rs`).
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no microphones (#104). What it has but did not start is declared failed, and the
@@ -205,7 +205,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             .ok(),
     );
     let lcd = board.take_lcd();
-    let mut touch = board.take_touch();
+    let touch = board.take_touch();
     let lcd_started = lcd.is_some();
     let (mut display, window) =
         display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
@@ -326,15 +326,23 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     );
     tasks::report("started");
     let screen = femtochess_app::screen(&app, window);
+    // The touch panel read on a thread of its own from now on: its touches wait for the loop.
+    let touches = touch.and_then(|touch| {
+        touch
+            .read_on_thread()
+            .map_err(|e| error!("no thread for the touch panel: {e}"))
+            .ok()
+    });
 
     let mut first = true;
     let mut reported = Instant::now();
     loop {
         let tick = Instant::now();
         slint::platform::update_timers_and_animations();
-        // The touches, outside any borrow of the application (their callbacks borrow it).
-        if let Some(touch) = touch.as_mut() {
-            for event in touch.events() {
+        // The touches read since the last tick, outside any borrow of the application (their
+        // callbacks borrow it).
+        if let Some(touches) = touches.as_ref() {
+            for event in touches.try_iter() {
                 screen.window().window().dispatch_event(event);
             }
         }

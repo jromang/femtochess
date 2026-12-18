@@ -1997,6 +1997,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-update"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "femtochess-platform",
+ "femtochess-sdpack",
+ "log",
+ "sha2",
+]
+
+[[package]]
 name = "femtochess-wifi"
 version = "0.1.0"
 dependencies = [

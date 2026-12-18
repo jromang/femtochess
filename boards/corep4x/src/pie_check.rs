@@ -1,6 +1,9 @@
-//! The `pie-check` feature (#155): the board's int8 kernels ([`crate::pie`]: the panel product on
-//! the PIE, a row's quantization and a panel's dequantization on the FPU) checked against
-//! `femtochess_nn::int8`'s pure-Rust references on the board, bit for bit, and timed.
+//! The `pie-check` feature (#155, #83): the board's kernels ([`crate::pie`]) checked against their
+//! pure-Rust references on the board, bit for bit, and timed: Maia's int8 kernels (the panel
+//! product on the PIE, a row's quantization and a panel's dequantization on the FPU) against
+//! `femtochess_nn::int8`'s, here; Gaia's P4-B kernels on the PIE against gaiachess's, in
+//! [`gaia`] (its kernels at the start with Maia's, its evaluations and searches after the
+//! bring-up, with its network on the card).
 //!
 //! - **[`kernels`]**, at the start, before the drivers (it needs nothing plugged in):
 //!   - the panel product on random and extreme inputs (−128 and 127, all of either), every
@@ -50,6 +53,8 @@ use shakmaty::{CastlingMode, Chess};
 
 use crate::{pie, tasks};
 
+mod gaia;
+
 /// Maia's int8 weights on the card.
 const WEIGHTS: &str = "engines/maia3/maia3-5m-int8.safetensors";
 /// The check's thread's stack (its buffers are on the heap): an engine's.
@@ -84,15 +89,35 @@ fn on_second_core<T: Send + 'static>(
     }
 }
 
-/// The kernels' check and timing, before the drivers. Whether everything was equal.
-pub fn kernels() -> bool {
+/// Whether each engine's kernels were all equal to their references.
+#[derive(Clone, Copy, Debug)]
+pub struct Verdicts {
+    pub maia: bool,
+    pub gaia: bool,
+}
+
+/// The kernels' check and timing, Maia's then Gaia's, before the drivers.
+pub fn kernels() -> Verdicts {
     on_second_core(c"pie-check", || {
-        let equal = check_kernels();
+        let maia = check_kernels();
         time_products();
         time_scaling();
-        equal
+        let gaia = gaia::check_kernels();
+        gaia::check_saturation();
+        gaia::time_kernels();
+        Verdicts { maia, gaia }
     })
-    .unwrap_or(false)
+    .unwrap_or(Verdicts {
+        maia: false,
+        gaia: false,
+    })
+}
+
+/// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
+/// card mounted), and the check's verdict with [`kernels`]'s (`kernels_equal`). The board's
+/// kernels stay installed either way (`main.rs`).
+pub fn gaia(card: &Path, kernels_equal: bool) {
+    gaia::run(card, kernels_equal);
 }
 
 /// Xorshift32: the cases' values, the same at every boot.

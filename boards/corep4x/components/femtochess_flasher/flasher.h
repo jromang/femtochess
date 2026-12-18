@@ -12,7 +12,6 @@
 #include "esp_flash.h"
 #include "esp_flash_chips/esp_flash_types.h"
 #include "hal/dw_gdma_ll.h"
-#include "hal/wdt_hal.h"
 
 /* What to write, and where; the screen to keep on the panel. Given by the firmware's Rust
  * (boards/corep4x/src/install.rs), which must keep the image and the frames alive: they are never
@@ -44,12 +43,11 @@ typedef struct {
 #define FC_FLASHER_BLOCK (64 * 1024)
 
 /* What flasher.c works with, made ready by prepare.c: the job, copied; the internal buffer; the
- * flash chip; the panel's DMA channel, if found; the watchdogs. In internal RAM (.bss). */
+ * flash chip; the panel's DMA channel, if found. In internal RAM (.bss). */
 typedef struct {
     fc_flasher_job_t job;
     uint8_t *buffer;
     esp_flash_t *chip;
-    uint32_t rtc_ticks;
     /* The panel's DMA (the DW-GDMA channel that feeds the DSI bridge), restarted on `frame` at the
      * end of each of its frames; `lli` and `lli_nc` the one link list item it then follows (its
      * address for the DMA, and the CPU's uncached alias of it). Off when `dma` is NULL. */
@@ -58,7 +56,6 @@ typedef struct {
     dw_gdma_link_list_item_t *lli;
     dw_gdma_link_list_item_t *lli_nc;
     uint32_t frames_kept;
-    wdt_hal_context_t rtc_wdt;
 } fc_flasher_t;
 
 /* The flasher itself, in IRAM: never returns (flasher.c). */

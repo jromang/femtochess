@@ -47,17 +47,19 @@
  *   (`esp_rom_delay_us`, `esp_rom_software_reset_system`) and functions ESP-IDF places in IRAM:
  *   the flash driver above, `esp_cache_suspend/resume_ext_mem_cache` and `cache_hal_*`
  *   (esp_mm/linker.lf, hal/linker.lf), `esp_cpu_stall` (esp_hw_support/linker.lf), `wdt_hal_*`
- *   (esp_hal_wdt/linker.lf), `esp_timer_get_time` (ESP_TIMER_IN_IRAM). Its stack is the calling
+ *   (the ROM's, or esp_hal_wdt/linker.lf), `esp_timer_get_time` (ESP_TIMER_IN_IRAM). Its stack is the calling
  *   task's, in internal RAM (checked by prepare.c), and its strings are in DRAM.
  *
  * - **The watchdogs.** The task watchdog and the interrupt watchdog are the timer groups' MWDT0
  *   and MWDT1, fed by tasks and interrupts that no longer run: both are disabled, as
- *   `esp_restart_noos` disables them. The RTC watchdog takes their place, armed to reset the chip
- *   after 20 s without being fed, and fed as the write goes (each block, and during the flash's
- *   waits): a write that hangs ends in a reset, with a half-written partition as after a power cut,
- *   rather than in a screen that never changes. It is disarmed just before the final reset. (The
- *   LP super watchdog is fed by the hardware, as the bootloader sets it.)
- *
+ *   `esp_restart_noos` disables them. The RTC watchdog, which the application keeps off
+ *   (esp_system/startup_funcs.c, `init_disable_rtc_wdt`), is disabled too, whatever set it since.
+ *   Not armed as a safety net: under esp-emu its feed did not hold it (armed for 20 s and fed
+ *   after each block, it reset the chip 1.6 s of emulated time later, some 20 s of the PC's, with
+ *   208 of 218 blocks written: the emulator runs it on the PC's clock), and on the board a reset
+ *   in the middle of the write leaves the same half-written partition as a hang. Nothing can
+ *   then stop the write; the flash driver's own timeouts end a wait the flash never ends (an
+ *   erase that fails is tried twice more, then the check finds it).
  * - **The screen.** ESP-IDF's DPI driver (esp_lcd/dsi/esp_lcd_panel_dpi.c) feeds the panel from
  *   its frame buffer in PSRAM with the DW-GDMA, one block a frame, which its interrupt starts again
  *   at each frame's end (`mipi_dsi_dma_trans_done_cb`). With the interrupts off, the panel would
@@ -70,8 +72,8 @@
  *
  * - **The end.** The partition is read back (`esp_flash_read`) and hashed here, in software, in
  *   IRAM (the ROM's `ets_sha_*` would drive the SHA accelerator, whose clock and lock are ESP-IDF's
- *   driver's). The same SHA-256 as the image's: the RTC watchdog disarmed, the chip reset
- *   (`esp_rom_software_reset_system`, as the brownout handler resets it). Another: the image is
+ *   driver's). The same SHA-256 as the image's: the chip reset (`esp_rom_software_reset_system`,
+ *   as the brownout handler resets it). Another: the image is
  *   written once more, checked, and the chip reset whatever the second check says.
  *
  * Never an eFuse, never the bootloader, the partition table or the NVS: only the blocks of the
@@ -96,10 +98,6 @@
 #include "soc/timer_group_struct.h"
 
 #include "flasher.h"
-
-/* How often the RTC watchdog is fed from the flash driver's waits: every so many calls (each at
- * least 1 µs). */
-#define FC_FEED_EVERY 4096
 
 /* The progress bar's line on the console: at most so many lines while writing. */
 #define FC_LOG_EVERY 16
@@ -332,16 +330,9 @@ static IRAM_ATTR void draw_progress(fc_flasher_t *f, uint32_t done, uint32_t tot
 /* ------------------------------------------------------------------------------------------- */
 /* The watchdogs. */
 
-static IRAM_ATTR void feed(fc_flasher_t *f)
-{
-    wdt_hal_write_protect_disable(&f->rtc_wdt);
-    wdt_hal_feed(&f->rtc_wdt);
-    wdt_hal_write_protect_enable(&f->rtc_wdt);
-}
-
-/* The task and interrupt watchdogs off (MWDT0 and MWDT1, as `esp_restart_noos`); the RTC watchdog
- * armed: a reset after `rtc_ticks` without being fed. */
-static IRAM_ATTR void take_watchdogs(fc_flasher_t *f)
+/* The task, interrupt and RTC watchdogs off (MWDT0 and MWDT1 as `esp_restart_noos`; the RTC
+ * watchdog as the application's start). */
+static IRAM_ATTR void take_watchdogs(void)
 {
     wdt_hal_context_t mwdt0 = {.inst = WDT_MWDT0, .mwdt_dev = &TIMERG0};
     wdt_hal_write_protect_disable(&mwdt0);
@@ -351,25 +342,14 @@ static IRAM_ATTR void take_watchdogs(fc_flasher_t *f)
     wdt_hal_write_protect_disable(&mwdt1);
     wdt_hal_disable(&mwdt1);
     wdt_hal_write_protect_enable(&mwdt1);
-
-    wdt_hal_init(&f->rtc_wdt, WDT_RWDT, 0, false);
-    wdt_hal_write_protect_disable(&f->rtc_wdt);
-    wdt_hal_config_stage(&f->rtc_wdt, WDT_STAGE0, f->rtc_ticks, WDT_STAGE_ACTION_RESET_SYSTEM);
-    wdt_hal_enable(&f->rtc_wdt);
-    wdt_hal_write_protect_enable(&f->rtc_wdt);
-}
-
-static IRAM_ATTR void release_rtc_watchdog(fc_flasher_t *f)
-{
-    wdt_hal_write_protect_disable(&f->rtc_wdt);
-    wdt_hal_disable(&f->rtc_wdt);
-    wdt_hal_write_protect_enable(&f->rtc_wdt);
+    wdt_hal_context_t rwdt = RWDT_HAL_CONTEXT_DEFAULT();
+    wdt_hal_write_protect_disable(&rwdt);
+    wdt_hal_disable(&rwdt);
+    wdt_hal_write_protect_enable(&rwdt);
 }
 
 /* ------------------------------------------------------------------------------------------- */
 /* The flash driver's OS hooks. */
-
-static DRAM_ATTR uint32_t s_waits;
 
 static IRAM_ATTR esp_err_t os_start(void *arg, uint32_t flags)
 {
@@ -391,9 +371,6 @@ static IRAM_ATTR esp_err_t os_delay_us(void *arg, uint32_t us)
     fc_flasher_t *f = (fc_flasher_t *)arg;
     esp_rom_delay_us(us);
     keep_panel(f);
-    if (++s_waits % FC_FEED_EVERY == 0) {
-        feed(f);
-    }
     return ESP_OK;
 }
 
@@ -446,7 +423,6 @@ static IRAM_ATTR uint32_t write_image(fc_flasher_t *f)
             if (err == ESP_OK) {
                 err = esp_flash_write(f->chip, f->buffer, address, len);
             }
-            feed(f);
         }
         if (err != ESP_OK) {
             failed++;
@@ -475,7 +451,6 @@ static IRAM_ATTR bool check_image(fc_flasher_t *f)
         }
         sha256_add(&s_sha, f->buffer, len);
         keep_panel(f);
-        feed(f);
     }
     return sha256_is(&s_sha, job->sha256);
 }
@@ -492,7 +467,7 @@ void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
     rv_utils_intr_global_disable();
     esp_cpu_stall(esp_cpu_get_core_id() == 0 ? 1 : 0);
     esp_cpu_branch_prediction_disable();
-    take_watchdogs(f);
+    take_watchdogs();
     int64_t start = esp_timer_get_time();
     f->chip->os_func = &s_os;
     f->chip->os_func_data = f;
@@ -515,7 +490,6 @@ void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
              : DRAM_STR("NOT installed after a second pass, # ms (# frames); restarting all the same"),
         ms_since(start), f->frames_kept, 0);
     esp_rom_delay_us(20000);
-    release_rtc_watchdog(f);
     esp_rom_software_reset_system();
     while (true) {
     }

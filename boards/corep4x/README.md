@@ -516,8 +516,11 @@ reasons in full, with ESP-IDF's sources):
   the ELF); the only exception in ESP-IDF's driver is an error log for an I/O mode the chip lacks,
   which the boot's own reads would have met.
 - **The watchdogs**: the task and interrupt watchdogs (MWDT0, MWDT1) disabled, as
-  `esp_restart_noos` does; the RTC watchdog armed instead for 20 s, fed after each block and in
-  the driver's waits: a write that hangs ends in a reset rather than a frozen screen.
+  `esp_restart_noos` does, and the RTC watchdog kept off, as the application keeps it. It is no
+  safety net here: under esp-emu its feed did not hold it (armed for 20 s and fed after each
+  block, it reset the chip in the middle of the write, on the PC's clock), and on the board a
+  reset in the middle of the write leaves the same half-written partition as a hang. The flash
+  driver's own timeouts end a wait the flash never ends.
 - **The screen**: ESP-IDF's DPI driver restarts the panel's DMA from its interrupt at each frame's
   end, so with the interrupts off the flasher restarts it itself, as that interrupt would, on the
   frame buffer shown (a link list item of its own), between blocks and in the driver's waits. The

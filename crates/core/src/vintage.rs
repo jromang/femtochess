@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 351] = [
+pub static PROGRAMS: [VintageProgram; 358] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -1336,6 +1336,62 @@ pub static PROGRAMS: [VintageProgram; 351] = [
         elo: Some(845),
     },
     VintageProgram {
+        set: "strong",
+        family: "strong",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1981,
+        elo: Some(1310),
+    },
+    VintageProgram {
+        set: "csss",
+        family: "csss",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1982,
+        elo: Some(1325),
+    },
+    VintageProgram {
+        set: "hmss",
+        family: "hmss",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1982,
+        elo: Some(1335),
+    },
+    VintageProgram {
+        set: "fscc6",
+        family: "fscc6",
+        maker: "Fidelity",
+        author: "R. Nelson",
+        year: 1982,
+        elo: Some(1150),
+    },
+    VintageProgram {
+        set: "cac",
+        family: "cac",
+        maker: "Fidelity",
+        author: "R. Nelson",
+        year: 1982,
+        elo: None,
+    },
+    VintageProgram {
+        set: "compan3",
+        family: "compan3",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1986,
+        elo: Some(1535),
+    },
+    VintageProgram {
+        set: "tmate",
+        family: "tmate",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: Some(1535),
+    },
+    VintageProgram {
         set: "tchess",
         family: "tchess",
         maker: "Tryom",
@@ -1373,7 +1429,7 @@ pub static PROGRAMS: [VintageProgram; 351] = [
         maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1981,
-        elo: Some(1325),
+        elo: None,
     },
     VintageProgram {
         set: "ccmk5",

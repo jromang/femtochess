@@ -773,10 +773,11 @@ mod tests {
         for pair in elos.windows(2) {
             assert!(pair[0].abs_diff(1700) <= pair[1].abs_diff(1700), "{elos:?}");
         }
-        let last = rows(&view.items).last().map(|r| r.name.clone());
+        let programs = rows(&view.items);
+        assert!(programs.len() > elos.len(), "unrated programs included");
         assert!(
-            matches!(last.as_deref(), Some("Turochamp" | "MicroChess")),
-            "the unrated last"
+            programs[elos.len()..].iter().all(|row| row.elo.is_empty()),
+            "all unrated programs last"
         );
         for _ in 0..40 {
             picker.step(false);

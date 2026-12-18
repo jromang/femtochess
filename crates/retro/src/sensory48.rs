@@ -5,7 +5,8 @@
 //! `src/mame/fidelity/eldorado.cpp`, `src/mame/novag/micro2.cpp`, BSD-3-Clause, copyright hap,
 //! thanks to yoyo_chessboard, Berger and Sean Riddle):
 //!
-//! - an Intel 8049 or 8050 (2 or 4 KB of ROM inside) at 6 MHz, or at 11 MHz on the Mini Sensory;
+//! - an Intel 8049 or 8050 (2 or 4 KB of ROM inside) at 6 MHz, or at 11 MHz on the Mini Sensory.
+//!   The SC6 has an 8040 at 11 MHz with 4 KB of external ROM and two seven-segment digits;
 //!   no interrupt: the program keeps its time with the CPU's own timer;
 //! - a button board and eight keys: a square is held down until the program has seen it
 //!   (Fidelity's), or for a third of a second (the Micro II);
@@ -40,6 +41,10 @@ pub enum Model {
     /// The Classic (model CC8), 1985.
     ClassicCc8,
     GambitVoice,
+    /// Sensory Chess Challenger 6 with its SC6 module.
+    Sc6,
+    /// Mini Sensory II with Challenger Advanced Chess.
+    Advanced,
     /// The Mini Sensory Chess Challenger's MCS-48 version (the Mini Sensory II), 1982, without a
     /// program module.
     MiniSensory,
@@ -56,7 +61,9 @@ enum Wiring {
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
+    pub const ALL: [Model; 8] = [
+        Model::Sc6,
+        Model::Advanced,
         Model::Classic,
         Model::ClassicCc8,
         Model::GambitVoice,
@@ -71,6 +78,8 @@ impl Model {
             Model::Classic => "classic",
             Model::ClassicCc8 => "classica",
             Model::GambitVoice => "gambitv",
+            Model::Sc6 => "fscc6",
+            Model::Advanced => "cac",
             Model::MiniSensory => "miniscc",
             Model::Eldorado => "feldo",
             Model::Micro2 => "nmicro2",
@@ -83,6 +92,8 @@ impl Model {
             Model::Classic => "Classic 1986",
             Model::ClassicCc8 => "Classic CC8 1985",
             Model::GambitVoice => "Gambit Voice 1987",
+            Model::Sc6 => "Sensory Chess Challenger 6 1982",
+            Model::Advanced => "Challenger Advanced Chess 1982",
             Model::MiniSensory => "Mini Sensory II 1982",
             Model::Eldorado => "Eldorado 1990",
             Model::Micro2 => "Micro II 1982",
@@ -97,21 +108,28 @@ impl Model {
     /// The program memory (4 KB), from the set's ROM (`rom::load_set`): a 2 KB ROM in its lower
     /// half.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        crate::r65c02::image(&[(0, set)])
+        // A12 is high for the MCS-48 half of the dual-CPU MSC cartridge.
+        let program = if self == Model::Advanced {
+            set.get(0x1000..).unwrap_or_default()
+        } else {
+            set
+        };
+        crate::r65c02::image(&[(0, program)])
     }
 
     /// The CPU clock, in Hz.
     pub fn clock(self) -> u64 {
         match self {
-            Model::MiniSensory => 11_000_000,
+            Model::MiniSensory | Model::Advanced | Model::Sc6 => 11_000_000,
             _ => 6_000_000,
         }
     }
 
     fn part(self) -> Part {
         match self {
+            Model::Sc6 => Part::I8040,
             Model::Classic | Model::ClassicCc8 | Model::GambitVoice => Part::I8050,
-            Model::MiniSensory | Model::Eldorado | Model::Micro2 => Part::I8049,
+            Model::MiniSensory | Model::Advanced | Model::Eldorado | Model::Micro2 => Part::I8049,
         }
     }
 
@@ -139,6 +157,7 @@ impl Model {
     pub fn levels(self) -> u8 {
         match self {
             Model::MiniSensory => 4,
+            Model::Sc6 | Model::Advanced => 6,
             _ => 8,
         }
     }
@@ -559,9 +578,26 @@ impl Machine {
         })
     }
 
+    // SC6 multiplexes the segments on the same lines as the other boards' LEDs.
+    // Return the same one-hot masks as those boards, blank for a partial digit.
+    fn digit(leds: &Leds, row: usize) -> u8 {
+        const SEGMENTS: [[u8; 8]; 2] = [
+            [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76], // A–H
+            [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f], // 1–8
+        ];
+        let segments = Self::lit(leds, row) & 0x7f;
+        SEGMENTS[row]
+            .iter()
+            .position(|&s| s == segments)
+            .map_or(0, |i| 1 << i)
+    }
+
     /// The level LEDs lit (the rank LEDs on Fidelity's, the first row on the Micro II).
     pub fn level_leds(&mut self) -> u8 {
         let leds = self.leds();
+        if self.model == Model::Sc6 {
+            return Self::digit(&leds, 1);
+        }
         let row = match self.model.wiring() {
             Wiring::Eldorado => 1,
             _ => 0,
@@ -573,6 +609,9 @@ impl Machine {
     /// the a-file), as the machine sees the board.
     fn ranks_and_files(&mut self) -> (u8, u8) {
         let leds = self.leds();
+        if self.model == Model::Sc6 {
+            return (Self::digit(&leds, 1), Self::digit(&leds, 0));
+        }
         let (ranks, files) = self.rank_and_file_rows();
         (Machine::lit(&leds, ranks), Machine::lit(&leds, files))
     }
@@ -774,6 +813,13 @@ impl Hands for Machine {
     /// The move pressed as [`pressure::play`] presses it, the piece's square pressed again if the
     /// machine does not light it.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // These modules give the player a queen automatically. A piece key
+        // here would issue another command instead of changing the promotion.
+        if matches!(self.model, Model::Sc6 | Model::Advanced)
+            && m.promotion().is_some_and(|role| role != Role::Queen)
+        {
+            return Err(Halt::Stopped);
+        }
         let Some(from) = m.from() else {
             return Ok(());
         };
@@ -781,6 +827,12 @@ impl Hands for Machine {
         for _ in 0..TRIES {
             self.leds();
             self.press_square(from, FINGER, stop)?;
+            // The previous and current seven-segment patterns can overlap during
+            // the press (E and F, for example). Read a fresh display cycle.
+            if self.model == Model::Sc6 {
+                self.leds();
+                self.run(GLIMPSE, stop)?;
+            }
             if self.lights(from) {
                 break;
             }
@@ -824,8 +876,13 @@ impl Hands for Machine {
     ) -> Option<Shown> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.run(SETTLE, stop).ok()?;
-        if !m.is_promotion() || self.model == Model::Micro2 {
+        if !m.is_promotion() || matches!(self.model, Model::Micro2 | Model::Sc6) {
             return Some(Shown { m, at });
+        }
+        // The CAC can still be flashing the promotion when Verify starts.
+        // Wait for it to clear or the next piece key can appear to match instead.
+        if self.model == Model::Advanced {
+            self.run(2.0, stop).ok()?;
         }
         let role = self.asked_promotion(m.to(), stop).ok()?;
         let promoted = position.legal_moves().into_iter().find(|&other| {
@@ -840,11 +897,15 @@ impl Hands for Machine {
 fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
     match m.model {
-        Model::MiniSensory | Model::Eldorado => {
+        Model::MiniSensory | Model::Advanced | Model::Eldorado => {
             m.press(Key::NewGame, TAP, stop)?;
             m.run(TAP, stop)?;
             m.press(Key::Clear, TAP, stop)?;
             m.run(TAP, stop)?;
+        }
+        Model::Sc6 => {
+            m.press(Key::Clear, TAP, stop)?;
+            m.run(1.0, stop)?;
         }
         Model::GambitVoice => m.run(5.0, stop)?,
         _ => m.run(1.0, stop)?,

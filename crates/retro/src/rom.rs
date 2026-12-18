@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 702] = [
+pub static KNOWN: [KnownRom; 712] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -5657,6 +5657,86 @@ pub static KNOWN: [KnownRom; 702] = [
         size: 32768,
         crc32: 0x8ded_1df6,
         sha256: hex32("50021fd81ef80da144ba03f5ceb7e1c3425ce3ea877e90322fe8c96feb4ff61a"),
+    },
+    KnownRom {
+        set: "strong",
+        name: "Strong Play 1981",
+        file: "y02-rom",
+        size: 4096,
+        crc32: 0x2518_1e03,
+        sha256: hex32("7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"),
+    },
+    KnownRom {
+        set: "strong",
+        name: "Strong Play 1981",
+        file: "c69055_2316by02ma",
+        size: 2048,
+        crc32: 0x6bae_40e6,
+        sha256: hex32("a390f77caabea5103455bf11f1404469d9b037f3d89a75ff2ed54b045fa457a1"),
+    },
+    KnownRom {
+        set: "csss",
+        name: "Classical Super Strong 1982",
+        file: "y02-rom",
+        size: 4096,
+        crc32: 0x2518_1e03,
+        sha256: hex32("7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"),
+    },
+    KnownRom {
+        set: "csss",
+        name: "Classical Super Strong 1982",
+        file: "c45046_y02_mb",
+        size: 4096,
+        crc32: 0xcaff_380d,
+        sha256: hex32("bb6f323371ea48e1c6d8cfb37cc2c7fbc58a844d2c0f675624be287d99f7dd84"),
+    },
+    KnownRom {
+        set: "hmss",
+        name: "Hyper Modern Super Strong 1982",
+        file: "y02-rom",
+        size: 4096,
+        crc32: 0x2518_1e03,
+        sha256: hex32("7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"),
+    },
+    KnownRom {
+        set: "hmss",
+        name: "Hyper Modern Super Strong 1982",
+        file: "y02_mc",
+        size: 4096,
+        crc32: 0xee76_1d96,
+        sha256: hex32("76cdd53d00f9b89c73b26687adb6e17b726cd1a30ed115536a5479324873841f"),
+    },
+    KnownRom {
+        set: "fscc6",
+        name: "Sensory Chess Challenger 6 1982",
+        file: "101-1035a01",
+        size: 4096,
+        crc32: 0x0024_971f,
+        sha256: hex32("87cad2266fff6de7e62cb48d381b742f19f70ef9921bb283b1f80895c12dbe26"),
+    },
+    KnownRom {
+        set: "cac",
+        name: "Challenger Advanced Chess 1982",
+        file: "mk36977n-4_101-1038a01",
+        size: 8192,
+        crc32: 0xb31e_3542,
+        sha256: hex32("8ed73f7114c6f22e27a8ddc2b976ffbd73692684faa448890f462a2323faa202"),
+    },
+    KnownRom {
+        set: "compan3",
+        name: "Companion III 1986",
+        file: "1986_sx5a_scisys_6301y0a96p.u1",
+        size: 16384,
+        crc32: 0x65dd_0626,
+        sha256: hex32("096c20a19f720fe642a884a7f77dec5b23ce521a39b942e39a721304ad74eb5e"),
+    },
+    KnownRom {
+        set: "tmate",
+        name: "Team-Mate 1988",
+        file: "1988_sx8a_saitek_31y0g84p.u1",
+        size: 16384,
+        crc32: 0x083e_0346,
+        sha256: hex32("58fec0a129860b2c68ddc2a8993752c2fdecf6beee0cb044764387dcee96c3c5"),
     },
 ];
 

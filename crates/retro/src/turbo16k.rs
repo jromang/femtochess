@@ -9,7 +9,7 @@
 //! - a LED beside each rank (port 1) and below each file (port 4), red or green as P65 and P66
 //!   choose (one colour on the 1850);
 //! - port 2 reads the crystal's frequency on P23 and P27: 12 MHz on the Turbo 16K and the
-//!   Conquistador, 8 MHz on the 1850;
+//!   Conquistador, 8 MHz on the 1850, Companion III and Team-Mate;
 //! - the Conquistador scrambles its lines: its keys and squares are read through ports 5 and
 //!   6 in another order, its LEDs wired in another order.
 //!
@@ -32,17 +32,27 @@ pub enum Model {
     Turbo16k,
     /// Tandy's 1850 Deluxe Table Chess (model 60-2199), the older program (SX4A).
     T1850,
+    Companion3,
+    TeamMate,
     Conquistador,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Turbo16k, Model::T1850, Model::Conquistador];
+    pub const ALL: [Model; 5] = [
+        Model::Companion3,
+        Model::TeamMate,
+        Model::Turbo16k,
+        Model::T1850,
+        Model::Conquistador,
+    ];
 
     /// The MAME set, the name on the card (`turbo16k.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Turbo16k => "turbo16k",
             Model::T1850 => "t1850",
+            Model::Companion3 => "compan3",
+            Model::TeamMate => "tmate",
             Model::Conquistador => "conquist",
         }
     }
@@ -52,6 +62,8 @@ impl Model {
         match self {
             Model::Turbo16k => "Turbo 16K 1986",
             Model::T1850 => "1850 Table Chess 1986",
+            Model::Companion3 => "Companion III 1986",
+            Model::TeamMate => "Team-Mate 1988",
             Model::Conquistador => "Conquistador 1988",
         }
     }
@@ -61,9 +73,9 @@ impl Model {
         Model::ALL.into_iter().find(|m| m.set() == set)
     }
 
-    /// The crystal: 12 MHz, 8 MHz on the 1850.
+    /// The crystal: 12 MHz, 8 MHz on the 1850, Companion III and Team-Mate.
     pub fn crystal(self) -> u64 {
-        if self == Model::T1850 {
+        if matches!(self, Model::T1850 | Model::Companion3 | Model::TeamMate) {
             8_000_000
         } else {
             12_000_000
@@ -75,28 +87,28 @@ impl Model {
         crate::hitachi::image(&[(0, set)])
     }
 
+    fn conquistador_wiring(self) -> bool {
+        matches!(self, Model::Conquistador | Model::TeamMate)
+    }
+
     /// The level the machine starts at (Ronco's interfaces).
     pub fn first_level(self) -> &'static str {
-        if self == Model::Conquistador {
-            "3"
-        } else {
-            "1"
-        }
+        if self.conquistador_wiring() { "3" } else { "1" }
     }
 
     /// How long the machine takes to wake when switched on (its LEDs sweep the board), in
     /// seconds: keys pressed sooner are not seen.
     pub fn waking(self) -> f64 {
         match self {
-            Model::Turbo16k => 11.0,
+            Model::Turbo16k | Model::Companion3 => 11.0,
             Model::T1850 => 10.0,
-            Model::Conquistador => 7.0,
+            Model::Conquistador | Model::TeamMate => 7.0,
         }
     }
 
     /// Whether the board is turned around when the machine plays White (Ronco's interfaces).
     fn turns_board(self) -> bool {
-        self != Model::Conquistador
+        !self.conquistador_wiring()
     }
 
     /// Whether a castling's rook is pressed too (Ronco's interfaces: not on the 1850).
@@ -132,7 +144,7 @@ pub enum Key {
 
 impl Key {
     fn row_bit(self, model: Model) -> (usize, u8) {
-        if model == Model::Conquistador {
+        if model.conquistador_wiring() {
             return match self {
                 Key::Sound => (0, 0x01),
                 Key::TakeBack => (0, 0x02),
@@ -240,12 +252,12 @@ impl Io63 for Io {
     fn port_read(&mut self, _now: u64, port: u8) -> u8 {
         match (port, self.model) {
             (2, _) => self.freq,
-            (5, Model::Conquistador) => {
+            (5, Model::Conquistador | Model::TeamMate) => {
                 let data = (!self.buttons() & 3) | (!self.board()) << 2;
                 bitswap(data, [7, 4, 3, 5, 2, 6, 1, 0])
             }
             (5, _) => !self.board(),
-            (6, Model::Conquistador) => {
+            (6, Model::Conquistador | Model::TeamMate) => {
                 let board = !self.board();
                 (board >> 6 & 1) << 1 | (board >> 7 & 1) | 0xfc
             }
@@ -262,7 +274,7 @@ impl Io63 for Io {
                 self.update_lamps();
             }
             3 => {
-                self.mux = if self.model == Model::Conquistador {
+                self.mux = if self.model.conquistador_wiring() {
                     bitswap(!value, [0, 1, 2, 7, 6, 3, 5, 4])
                 } else {
                     !value
@@ -328,7 +340,11 @@ impl Machine {
             squares: Squares::default(),
             lamps: Lamps::default(),
             // The unused lines read high; P27 set for 12 MHz, P23 for 8 MHz.
-            freq: if model == Model::T1850 { 0x7f } else { 0xf7 },
+            freq: if model.crystal() == 8_000_000 {
+                0x7f
+            } else {
+                0xf7
+            },
             now: 0,
         };
         // The mask ROM at $C000.
@@ -423,7 +439,9 @@ impl Machine {
     fn lit_lines(&self, leds: &Lights) -> (u8, u8) {
         // The columns of the files a to h and of the ranks 1 to 8.
         let (files, ranks): ([usize; 8], [usize; 8]) = match self.model {
-            Model::Conquistador => ([7, 6, 5, 4, 3, 13, 14, 15], [8, 9, 10, 11, 12, 2, 1, 0]),
+            Model::Conquistador | Model::TeamMate => {
+                ([7, 6, 5, 4, 3, 13, 14, 15], [8, 9, 10, 11, 12, 2, 1, 0])
+            }
             _ => ([8, 9, 10, 11, 12, 13, 14, 15], [7, 6, 5, 4, 3, 2, 1, 0]),
         };
         let rows: &[usize] = if self.model == Model::T1850 {

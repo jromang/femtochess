@@ -41,7 +41,8 @@ the board as they are announced:
   with the two kings in the centre).
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
 script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
-the firmware is built with the `pie-check` feature too (Maia's int8 kernels checked at the boot);
+the firmware is built with the `pie-check` feature too (Maia's int8 kernels and Gaia's P4-B kernels
+checked at the boot, Maia's passes, Gaia's evaluations and searches after the bring-up);
 with `--test-sound`, with the test sound (an A at the boot), whose pitch is measured; with
 `--no-int8`, the card holds Maia's f32 file only, which the firmware quantizes while it reads it.
 
@@ -571,6 +572,12 @@ def summary(out, game, radio, ble, test_sound, scenario, int8):
         ("touch", found(r"its interrupt works[^\n]*")
          or found(r"a finger found without the interrupt[^\n]*")),
         ("PIE check", found(r"PIE check: (all equal|DIFFERENT)[^\n]*")),
+        ("Gaia's PIE kernels installed", found(r"Gaia's P4-B kernels on the PIE installed[^\n]*")),
+        ("PIE check: Gaia's kernels", found(r"PIE check: Gaia's kernels: all equal[^\n]*")),
+        ("PIE check: Gaia's evaluations", found(r"PIE check: Gaia's evaluations: all \d+ equal[^\n]*")),
+        ("PIE check: Gaia's searches", found(r"PIE check: Gaia's searches: [^\n]*")
+         if not found(r"PIE check: Gaia to depth \d+ on [^\n]*DIFFERENT") else None),
+        ("PIE check: Gaia passed", found(r"PIE check: passed: Gaia[^\n]*")),
     ]
     if not int8:
         checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))

@@ -1952,7 +1952,7 @@ dependencies = [
 [[package]]
 name = "gaiachess"
 version = "4.5.1"
-source = "git+ssh://git@github.com/jromang/gaiachess-private.git?rev=cd09e8867a2d83bd6f1e9d4347ce4ec8763ccdbe#cd09e8867a2d83bd6f1e9d4347ce4ec8763ccdbe"
+source = "git+ssh://git@github.com/jromang/gaiachess-private.git?rev=555306b250d1974fda9f7b632bc4aaa11a86ecb0#555306b250d1974fda9f7b632bc4aaa11a86ecb0"
 dependencies = [
  "bpaf",
  "cc",

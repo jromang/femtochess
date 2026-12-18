@@ -14,7 +14,26 @@
 //! shorter: `femtochess_lichess::board::IDLE`, `SEEK_IDLE`), so that a connection the network lost
 //! does not hold its thread for ever. TCP keep-alives notice a dead connection sooner.
 //!
-//! Headers are never logged: they may hold the Lichess token.
+//! Redirects (#58): a GET follows them here, not in ESP-IDF's client, which refuses a relative
+//! `Location` from an HTTPS server (`esp_http_client_set_redirection`: only `https://…` targets),
+//! and Hugging Face answers its small files' `resolve/` URLs with one (`/api/resolve-cache/…`);
+//! its large files go to its CDN, by a signed URL of some 1.1 KB. Each hop is a connection of its
+//! own, the last one closed first (one TLS session at a time), up to [`MAX_REDIRECTS`]; never
+//! from HTTPS down to HTTP; the `Authorization` header never follows one (as ureq's default on the
+//! PC). A POST or a DELETE answered by a redirect gets that answer, as before.
+//!
+//! The buffers, against Hugging Face's answers measured on 2026-12-18 (`curl --http1.1`): its
+//! redirect's headers 2.7 to 2.9 KB, their longest line its `Location` (1,049 to 1,162 bytes); the
+//! request line to its CDN 1,029 to 1,142 bytes. **The request line must fit the send buffer**
+//! (`buffer_size_tx`: ESP-IDF's client writes it whole, else "Out of buffer"), hence
+//! [`SEND_BUFFER`] at more than three times that. The response's headers are not bound by the
+//! receive buffer: ESP-IDF's parser takes them as they come, each value appended across reads
+//! (`http_on_header_value`), up to its parser's limit of 80 KB in all (`HTTP_MAX_HEADER_SIZE`).
+//! Both buffers are allocated by ESP-IDF with each connection, in PSRAM (above
+//! `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 1 KB).
+//!
+//! Headers are never logged: they may hold the Lichess token. A redirect is logged by its hosts
+//! only (a CDN's URL carries its signature).
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,17 +43,20 @@ use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method as EspMethod;
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
 use esp_idf_svc::sys::{self, EspError};
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
+use femtochess_platform::{Http, HttpRequest, HttpResponse, Method, REDIRECTS, redirect_target};
 use log::info;
 
 /// Connecting, the response's headers, each write (the PC's connect timeout).
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a body may be silent before its read gives up.
 const SILENCE: Duration = Duration::from_secs(90);
-/// The client's buffers: received (a response's header lines must fit: ESP-IDF's strict header
-/// buffer), sent (the request line, a long URL, the headers).
+/// The client's buffers: received (what each read of the connection takes; not a bound on the
+/// headers), sent (the request line whole, then the headers in turn: a CDN's signed URL is some
+/// 1.1 KB).
 const RECEIVE_BUFFER: usize = 4096;
-const SEND_BUFFER: usize = 2048;
+const SEND_BUFFER: usize = 4096;
+/// The redirects a GET follows (ureq on the PC: 10). Hugging Face's files take one.
+const MAX_REDIRECTS: usize = 5;
 /// TCP keep-alives: after 20 s of silence, every 5 s, 3 unanswered and the connection is dead.
 const KEEP_ALIVE: (usize, usize, usize) = (20, 5, 3);
 /// The same as the PC's.
@@ -51,63 +73,100 @@ impl Http for Https {
     fn send(&self, request: &HttpRequest<'_>) -> io::Result<HttpResponse> {
         let first = FIRST.swap(false, Ordering::Relaxed);
         let before = first.then(|| (Instant::now(), crate::tasks::heap()));
-        let host = host(request.url).to_string();
-        let error = |e: EspError| io::Error::other(format!("{host}: {e}"));
-        let mut connection = EspHttpConnection::new(&Configuration {
-            buffer_size: Some(RECEIVE_BUFFER),
-            buffer_size_tx: Some(SEND_BUFFER),
-            timeout: Some(TIMEOUT),
-            // As ureq on the PC: only GET and HEAD follow redirects.
-            follow_redirects_policy: FollowRedirectsPolicy::FollowGetHead,
-            crt_bundle_attach: Some(sys::esp_crt_bundle_attach),
-            keep_alive_enable: true,
-            keep_alive_idle: Some(KEEP_ALIVE.0),
-            keep_alive_interval: Some(KEEP_ALIVE.1),
-            keep_alive_count: Some(KEEP_ALIVE.2),
-            ..Default::default()
-        })
-        .map_err(error)?;
-        let length = request.body.len().to_string();
+        let mut url = request.url.to_string();
         let mut headers: Vec<(&str, &str)> = request.headers.to_vec();
-        if !headers
-            .iter()
-            .any(|(name, _)| name.eq_ignore_ascii_case("User-Agent"))
-        {
-            headers.push(("User-Agent", USER_AGENT));
+        let mut redirects = 0;
+        loop {
+            let (connection, status) = open(&url, request.method, &headers, request.body)?;
+            let location = (request.method == Method::Get && REDIRECTS.contains(&status))
+                .then(|| connection.header("Location").map(str::to_owned))
+                .flatten();
+            let Some(location) = location else {
+                if let Some((started, (internal, psram))) = before {
+                    let (now_internal, now_psram) = crate::tasks::heap();
+                    info!(
+                        "https: the first request ({}): {status} in {:?}; while its connection \
+                         is open, internal RAM {} KB less, PSRAM {} KB less",
+                        host(&url),
+                        started.elapsed(),
+                        internal.saturating_sub(now_internal) / 1024,
+                        psram.saturating_sub(now_psram) / 1024
+                    );
+                }
+                return Ok(HttpResponse {
+                    status,
+                    body: Box::new(Body {
+                        connection,
+                        done: false,
+                    }),
+                });
+            };
+            // This hop's connection closed before the next one opens.
+            drop(connection);
+            let from = host(&url).to_string();
+            if redirects == MAX_REDIRECTS {
+                return Err(io::Error::other(format!(
+                    "{from}: more than {MAX_REDIRECTS} redirects"
+                )));
+            }
+            redirects += 1;
+            url = redirect_target(&url, &location).ok_or_else(|| {
+                io::Error::other(format!("{from}: a redirect ({status}) not followed"))
+            })?;
+            headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Authorization"));
+            info!("https: {status} from {from}: on to {}", host(&url));
         }
-        // A length always for a POST (without it, ESP-IDF's client sends the body chunked).
-        if request.method == Method::Post || !request.body.is_empty() {
-            headers.push(("Content-Length", &length));
-        }
-        let method = match request.method {
-            Method::Get => EspMethod::Get,
-            Method::Post => EspMethod::Post,
-            Method::Delete => EspMethod::Delete,
-        };
-        connection
-            .initiate_request(method, request.url, &headers)
-            .map_err(error)?;
-        connection.write_all(request.body).map_err(error)?;
-        connection.initiate_response().map_err(error)?;
-        let status = connection.status();
-        if let Some((started, (internal, psram))) = before {
-            let (now_internal, now_psram) = crate::tasks::heap();
-            info!(
-                "https: the first request ({host}): {status} in {:?}; while its connection is \
-                 open, internal RAM {} KB less, PSRAM {} KB less",
-                started.elapsed(),
-                internal.saturating_sub(now_internal) / 1024,
-                psram.saturating_sub(now_psram) / 1024
-            );
-        }
-        Ok(HttpResponse {
-            status,
-            body: Box::new(Body {
-                connection,
-                done: false,
-            }),
-        })
     }
+}
+
+/// One request to `url` on a connection of its own, its headers fetched: the connection, the
+/// response's status. Redirects are the caller's.
+fn open(
+    url: &str,
+    method: Method,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> io::Result<(EspHttpConnection, u16)> {
+    let host = host(url).to_string();
+    let error = |e: EspError| io::Error::other(format!("{host}: {e}"));
+    let mut connection = EspHttpConnection::new(&Configuration {
+        buffer_size: Some(RECEIVE_BUFFER),
+        buffer_size_tx: Some(SEND_BUFFER),
+        timeout: Some(TIMEOUT),
+        // Followed by `Https::send`, a GET's only (as ureq on the PC).
+        follow_redirects_policy: FollowRedirectsPolicy::FollowNone,
+        crt_bundle_attach: Some(sys::esp_crt_bundle_attach),
+        keep_alive_enable: true,
+        keep_alive_idle: Some(KEEP_ALIVE.0),
+        keep_alive_interval: Some(KEEP_ALIVE.1),
+        keep_alive_count: Some(KEEP_ALIVE.2),
+        ..Default::default()
+    })
+    .map_err(error)?;
+    let length = body.len().to_string();
+    let mut headers = headers.to_vec();
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("User-Agent"))
+    {
+        headers.push(("User-Agent", USER_AGENT));
+    }
+    // A length always for a POST (without it, ESP-IDF's client sends the body chunked).
+    if method == Method::Post || !body.is_empty() {
+        headers.push(("Content-Length", &length));
+    }
+    let esp_method = match method {
+        Method::Get => EspMethod::Get,
+        Method::Post => EspMethod::Post,
+        Method::Delete => EspMethod::Delete,
+    };
+    connection
+        .initiate_request(esp_method, url, &headers)
+        .map_err(error)?;
+    connection.write_all(body).map_err(error)?;
+    connection.initiate_response().map_err(error)?;
+    let status = connection.status();
+    Ok((connection, status))
 }
 
 /// A response's body, read as it arrives.

@@ -1,7 +1,7 @@
 [package]
 name = "femtochess-corep4x"
 description = "FemtoChess's firmware for the M5Stack CoreP4X (ESP32-P4) with the Stamp-AddOn C6"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.97"
 publish = false
@@ -26,8 +26,10 @@ test-sound = ["dep:femtochess-audio"]
 # boot up for some seconds.
 pie-check = ["dep:femtochess-maia3", "dep:shakmaty"]
 # Built for Espressif's emulator, esp-emu, never for a board (#190, src/emu.rs): the e-board on
-# UART1 in place of the USB host (esp-emu's USB-OTG is a device only), and one HTTPS request to a
-# neutral site and one mDNS query once Wi-Fi has an address. tools/esp-emu/ runs it.
+# UART1 in place of the USB host (esp-emu's USB-OTG is a device only), one HTTPS request to a
+# neutral site and one mDNS query once Wi-Fi has an address, and the releases from a test server on
+# the PC, the releases' dataset on Hugging Face served by it, the test key trusted too (#58).
+# tools/esp-emu/ runs it.
 emu = []
 
 [dependencies]

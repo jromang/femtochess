@@ -17,7 +17,9 @@ espflash save-image --chip esp32p4 --flash-size 16mb --merge --skip-padding \
     --partition-table "$board/partitions.csv" --partition-table-offset 0x9000 \
     "$release/femtochess" "$out/femtochess-corep4x.bin"
 
-version="$(git -C "$root" describe --always --dirty)"
+# The firmware's version (its package's), and the commit it was built from.
+package="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$board/Cargo.toml" | head -n 1)"
+version="$package ($(git -C "$root" describe --always --dirty))"
 cat > "$out/manifest.json" <<JSON
 {
   "name": "FemtoChess",

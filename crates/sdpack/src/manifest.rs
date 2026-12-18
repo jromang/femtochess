@@ -362,6 +362,9 @@ mod tests {
             Source::Parts { join: Join::Tsv, parts } if parts.len() == 5
         ));
         assert!(!pack.item("voice-nl").expect("Dutch voices").default);
+        let gaia = pack.item("gaia").expect("Gaia's network");
+        assert!(gaia.default);
+        assert_eq!(gaia.files[0].path, "engines/gaia/gaianet-p4b-n800.bin");
     }
 
     #[test]

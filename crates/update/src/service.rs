@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use femtochess_platform::{Files, Http};
+use femtochess_platform::{Files, Http, Threads, UPDATE_THREAD};
 use femtochess_sdpack::{CARD_RECORD, CardRecord, Changes, File, Manifest, Running, changes};
 use log::{info, warn};
 
@@ -170,9 +170,11 @@ pub struct Service {
 }
 
 impl Service {
-    /// Starts the thread: `http` reaches the releases of `source`, `files` is the card, and
-    /// `running` the firmware's version.
+    /// Starts the thread ([`UPDATE_THREAD`], from `threads`: a board gives it its stack): `http`
+    /// reaches the releases of `source`, `files` is the card, and `running` the firmware's
+    /// version.
     pub fn start(
+        threads: &dyn Threads,
         http: Arc<dyn Http>,
         files: Box<dyn Files>,
         source: Source,
@@ -190,10 +192,7 @@ impl Service {
             found: None,
             seeded: None,
         };
-        if let Err(e) = std::thread::Builder::new()
-            .name("update".into())
-            .spawn(move || worker.run())
-        {
+        if let Err(e) = threads.spawn(UPDATE_THREAD, Box::new(move || worker.run())) {
             warn!("updates: no thread: {e}");
         }
         Service { inbox, states }

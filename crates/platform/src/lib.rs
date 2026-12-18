@@ -219,9 +219,9 @@ impl Capabilities {
 }
 
 /// Starts the application's own threads, by their name: each engine's ([`ENGINE_THREAD`],
-/// [`GAIA_THREAD`]) and the voice's ([`VOICE_THREAD`]). A board gives each its stack size, its
-/// core (the ESP32-P4's second core) and its priority; the PC std's defaults. A thread ends when
-/// `run` returns.
+/// [`GAIA_THREAD`]), the voice's ([`VOICE_THREAD`]) and the updates' ([`UPDATE_THREAD`]). A board
+/// gives each its stack size, its core (the ESP32-P4's second core for the engines and the voice)
+/// and its priority; the PC std's defaults. A thread ends when `run` returns.
 pub trait Threads: Send + Sync {
     /// Starts `run` on a new thread named `name`.
     fn spawn(
@@ -242,6 +242,9 @@ pub const GAIA_THREAD: &str = "gaia";
 /// The voice's thread: it decodes what the voice says, clip by clip, while the loudspeaker plays
 /// it (`femtochess_audio::player`).
 pub const VOICE_THREAD: &str = "voice";
+/// The updates' thread (`femtochess_update`): it checks for a release, downloads it to the card
+/// and checks what it downloaded (each file's SHA-256 as it comes).
+pub const UPDATE_THREAD: &str = "update";
 
 /// A file read in parts (opening books, network weights).
 pub trait ReadSeek: std::io::Read + std::io::Seek + Send {}
@@ -295,10 +298,19 @@ pub trait Update: Send {
     /// once, what takes long being done at the restart.
     fn install(&mut self, image: &str) -> std::io::Result<()>;
 
-    /// The firmware that runs works: the application has run for a while on its first start
-    /// after an install (a board's rescue, which goes back to the previous image after starts
-    /// that failed, stands down).
+    /// The firmware that runs works: the application has run for a while since it started
+    /// (called once a start, after the same while, whether the firmware is new or not). A
+    /// board's rescue, which goes back to the previous image after starts that failed, counts
+    /// this start as one that did not fail. Quick, and nothing to do when nothing is pending.
     fn confirm(&mut self) -> std::io::Result<()>;
+
+    /// Why the install made ready before the last restart did not happen (the image refused
+    /// before anything was written), or why the board went back to its previous firmware (a new
+    /// one whose starts failed): for the application to say that the new firmware could not be
+    /// installed. Said once: `None` afterwards, and whenever nothing went wrong.
+    fn failed_install(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// What the loudspeaker plays: 16-bit mono samples at its rate, which the loudspeaker's own

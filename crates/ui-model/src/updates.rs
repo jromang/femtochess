@@ -11,7 +11,7 @@ use femtochess_core::session::Session;
 use femtochess_platform::Part;
 use femtochess_update::{Available, Failure, Request, State};
 
-use crate::{Action, Command, Language, Ui, text};
+use crate::{Action, Command, Language, Ui, View, text};
 
 /// How long the news of a release, or of an update done, stays on Home.
 const NEWS: Duration = Duration::from_secs(10);
@@ -77,6 +77,24 @@ pub struct UpdateRow {
     /// a line to read.
     pub ticked: Option<bool>,
     pub command: Option<Command>,
+}
+
+/// The screen a board shows while it writes `release`'s firmware over its own (#58), in the
+/// language of the preferences' `language` code (English for a code the device does not have):
+/// the updates' page with its headline, not to be switched off, and an empty progress bar, which
+/// the board fills as it writes. `progress` is the bar's (0 to 1): the board draws it empty and
+/// full, and copies from the full one as it goes.
+pub fn installing_view(language: &str, release: &str, progress: f32) -> View {
+    let lang = Language::from_code(language).unwrap_or_default();
+    View::Updates(UpdatesView {
+        title: text::updates(lang),
+        headline: text::updates_installing(lang, release),
+        text: text::updates_text_writing(lang),
+        problem: false,
+        progress: Some(progress.clamp(0.0, 1.0)),
+        rows: Vec::new(),
+        actions: Vec::new(),
+    })
 }
 
 /// A size in megabytes, as the installer writes it: two decimals under one, one above.
@@ -230,6 +248,14 @@ impl Ui {
     /// Says on Home that the firmware was updated, to `version`.
     pub fn updated(&mut self, version: &str, now: Duration) {
         self.notice = Some((text::updates_updated(self.language(), version), now + NEWS));
+    }
+
+    /// Says on Home, and on the updates' page, that the new firmware could not be installed: the
+    /// board refused its image before writing it, or went back to the firmware before it.
+    pub fn install_failed(&mut self, now: Duration) {
+        let failure = Failure::Install;
+        self.notice = Some((failed(self.language(), &failure), now + NEWS));
+        self.updates.state = State::Failed(failure);
     }
 
     /// Takes the item offered at `at`, or leaves it, before the download.
@@ -787,5 +813,45 @@ mod tests {
         };
         assert_eq!(home.notice, "Updated to FemtoChess 0.2.0");
         assert_eq!(home.tiles[3].detail, "Wi-Fi, voice…");
+    }
+
+    /// The board's own screen while it writes a new firmware: in the preferences' language,
+    /// English for a code it does not have; its bar where the board says.
+    #[test]
+    fn the_install_screen_speaks_the_preferences_language() {
+        let View::Updates(fr) = installing_view("fr", "0.2.0", 0.0) else {
+            panic!("the updates' page")
+        };
+        assert_eq!(fr.headline, "Installation de FemtoChess 0.2.0");
+        assert_eq!(
+            fr.text,
+            "N'éteignez pas l'échiquier. Il redémarre de lui-même dans une minute environ."
+        );
+        assert_eq!(fr.progress, Some(0.0));
+        assert!(fr.actions.is_empty() && fr.rows.is_empty() && !fr.problem);
+        let View::Updates(en) = installing_view("xx", "0.2.0", 2.0) else {
+            panic!("the updates' page")
+        };
+        assert_eq!(en.headline, "Installing FemtoChess 0.2.0");
+        assert_eq!(
+            en.text,
+            "Do not switch the board off. It restarts by itself in about a minute."
+        );
+        assert_eq!(en.progress, Some(1.0));
+    }
+
+    /// A firmware the board did not install, or went back from: said on Home and on the page.
+    #[test]
+    fn a_failed_install_is_said_on_home_and_on_the_page() {
+        let (mut s, mut ui) = ui();
+        ui.install_failed(T);
+        let View::Home(home) = view(&s, &ui, "Maia", Duration::from_secs(9)) else {
+            panic!("Home")
+        };
+        assert_eq!(home.notice, "The new firmware could not be installed.");
+        ui.apply(&mut s, Command::OpenUpdates, T);
+        let shown = page(&s, &ui);
+        assert_eq!(shown.text, "The new firmware could not be installed.");
+        assert!(shown.problem);
     }
 }

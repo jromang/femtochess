@@ -651,6 +651,7 @@ updates-ready-files-headline = Die neuen Dateien sind auf der Karte
 updates-text-ready-files = Sie werden nach dem Neustart des Bretts verwendet.
 updates-installing = FemtoChess { $release } wird installiert
 updates-text-installing = Das Brett startet neu, um es zu installieren. Lassen Sie es bis zum Ende eingeschaltet.
+updates-text-writing = Schalten Sie das Brett nicht aus. Es startet in etwa einer Minute von selbst neu.
 updates-firmware-row = Firmware { $version }
 updates-files =
     { $count ->

@@ -655,6 +655,7 @@ updates-ready-files-headline = Los archivos nuevos están en la tarjeta
 updates-text-ready-files = Se usarán en cuanto el tablero se reinicie.
 updates-installing = Instalando FemtoChess { $release }
 updates-text-installing = El tablero se reinicia para instalarlo. Manténgalo encendido hasta el final.
+updates-text-writing = No apague el tablero. Se reinicia solo en un minuto aproximadamente.
 updates-firmware-row = Firmware { $version }
 updates-files =
     { $count ->

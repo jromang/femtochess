@@ -1528,6 +1528,8 @@ texts! {
     updates_ready_files_headline = "updates-ready-files-headline";
     updates_text_ready_files = "updates-text-ready-files";
     updates_text_installing = "updates-text-installing";
+    /// The board's own screen while it writes the new firmware: not to be switched off.
+    updates_text_writing = "updates-text-writing";
     updates_check_now = "updates-check-now";
     updates_restart_to_install = "updates-restart-to-install";
     updates_restart_to_use = "updates-restart-to-use";

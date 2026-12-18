@@ -58,6 +58,8 @@ slint = { version = "1.19", default-features = false, features = [
   "libm",
 ] }
 femtochess-ui-model = { path = "../../crates/ui-model" }
+# Where the releases come from (#58).
+femtochess-update = { path = "../../crates/update" }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 shakmaty = { version = "0.30", optional = true }

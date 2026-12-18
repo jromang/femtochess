@@ -366,6 +366,83 @@ with the Rust kernels and 0.29 s with these: the products 56 ms (3.08 s in Rust)
 31 ms (45), the dequantization 23 ms (59), the rest 183 ms (GELU some 59, the attention's other
 work some 110).
 
+### Gaia's P4-B kernels (#83)
+
+Gaia's network on the board is P4-B (gaiachess's `src/nnue_p4/`, `nnue-p4`), whose kernels are
+plain Rust (`nnue_p4::scalar`) for the P4: rustc does not know the PIE. gaiachess takes a host's
+own under `embedded` (its #502, branch `p4b-pie`): **a hook** (`nnue_p4::hook`, reached through
+`femtochess_gaia::kernels`), where the host installs function pointers for the kernels it has
+(`hook::install`, a `Kernels` of five `Option`s); every kernel left out, and all before the
+install, is gaiachess's reference. The firmware installs ours at the start of the application's
+thread, at every boot, right after Maia's (`src/main.rs`; the log says `Gaia's P4-B kernels on the
+PIE installed (#83)`): every Gaia the application builds evaluates with them. Under `embedded`
+gaiachess lays out the arrays the kernels take 16-byte aligned (`repr(C, align(16))`: the weights
+in the order of their file, the accumulators of every ply, the Finny table's), as the PIE's 128-bit
+loads and stores need; `src/pie.rs` checks each pointer and runs the reference for one that is not
+(none is: `pie-check` counts them).
+
+**Which kernels**: those the profile of P4-B on RV32 showed (#195's harness under qemu, the
+firmware's profile with Zba/Zbb/Zbs, per function through a TCG plugin that counts each address's
+instructions, attributed to the innermost inlined function by `llvm-symbolizer`; n800's network).
+A node of the bench costs 39,380 instructions: the head (`forward`: L1's and L2's products, `dot4`
+alone 43 % of the node) 27,905 (70.9 %), the accumulators' moves (`add_sub`, `add_sub2`) 3,914
+(9.9 %), the pairwise product (`activate`) 1,585 (4.0 %), the refreshes from the Finny table
+(`add_row`, `sub_row`) 593 (1.5 %), and the rest of the search 4,800 (12 %). An evaluation
+(gaiachess's `bench::run_eval`: a move's updates, then the output) costs 77,730, 55,570 of them in
+`forward`. So the hook carries the four rows and **the output**, the pairwise product then the head
+in one call (`hook::Output`: no activations to hand over between the two).
+
+The kernels, in assembly in `components/femtochess_pie` (each file's header holds its contract and
+why it equals the reference), reached from `src/pie.rs`:
+
+- **The rows** (`gaia_rows.S`: `add_sub`, `add_sub2`, `add_row`, `sub_row`), 16 lanes a step of a
+  hardware loop of 16 (`esp.lp.setup`): `esp.vldext.s8.ip` loads 16 int8 of a row sign-extended to
+  int16 in two registers; `esp.vsub.s16`, `esp.vadd.s16` and their `.ld.incp` and `.st.incp`
+  forms subtract and add, loading the next sums and storing the last ones on the way. 7, 10, 6
+  and 6 instructions a step: 0.45, 0.64 and 0.39 an element.
+- **The pairwise product** (`gaia_head.S`, `femtochess_pie_gaia_activate`), 16 outputs a step of
+  16 instructions: `esp.vmax.s16` and `esp.vmin.s16` clamp both halves to 0…255 (the right one at
+  0 too, which changes nothing: a product below 0 gives 0 either way), `esp.vmul.u16` multiplies
+  and shifts by 9 (SAR; its rounding is CFG's `vxrm`, which the kernel sets to FLOOR and restores),
+  `esp.vunzip.8` packs the low bytes.
+- **The head** (`gaia_head.S`, `femtochess_pie_gaia_forward`), on gaiachess's own layout (T7's:
+  a group's 4 inputs to its outputs, 16 bytes for 4 outputs): one pass over the groups for each 16
+  bytes of a group, `esp.vldbc.32.ip` repeating the group's 4 inputs in a register's 4 words and
+  `esp.vmulas.s8.qacc.ld.xp` adding each lane's product into QACC while loading the next group's
+  weights (2 instructions for 16 products), then the 16 lanes stored, a 4 × 4 transposition
+  (`esp.vunzip.32`) and `esp.vadd.s32` sum each output's 4 lanes and add the biases. L1: 8 passes
+  of 64 groups, dense (the zero groups the reference skips cost 2 instructions each here, less
+  than finding them); L2: 16 of 16. The squared and linear activations, the gate and L3 in the
+  core's integer instructions with Zbb's `min`, `max`, `minu` (from v6.1.1 ESP-IDF assembles our
+  components with them), a1 · L3's weights in QACC. About 3,100 instructions an output and 500 for
+  the pairwise product.
+
+**Bit for bit, where P4-B goes.** The PIE's `esp.vadd.s16`, `esp.vsub.s16`, its QACC and
+`esp.vadd.s32` saturate (GAS sets their sat bit), where gaiachess's reference wraps; the two agree
+on every sum within range, and P4-B's always are: an accumulator holds the feature transformer's
+bias and at most 32 rows of ±128, 64 on the way between two boards (a refresh from the Finny
+table), so within the int16 range for biases within ±24,575 (n800's: −39 to 231); a head's sums
+are at most 256 products of 127 by ±128 besides its bias. Each instruction's sat bit at 0 (GAS's
+`trunc` operand) would wrap like the reference, but esp-emu 1.6.0 does not run those forms (an
+`Illegal instruction`; it runs every saturating one): the kernels keep GAS's default, which ESP-DL
+uses too. The `pie-check` build shows what the PIE does beyond (below).
+
+Under esp-emu (about one cycle an instruction, not the board's time; the `pie-check` run's tables):
+
+| Kernel, a call | PIE | Rust | Speed-up |
+|---|---|---|---|
+| `add_sub` | 137 | 2,570 | 18.8× |
+| `add_sub2` | 187 | 3,082 | 16.5× |
+| `add_row`, `sub_row` | 117 | 1,801 | 15.4× |
+| `activate` (its wrapper's copy of the 256 bytes out included) | 500 | 3,239 | 6.5× |
+| `forward`, the kernel alone (60 % of the groups of activations not zero) | 3,216 | 22,916 | 7.1× |
+| the output, as the hook calls it (`activate`, then `forward` on dense activations) | 3,577 | 41,632 | 11.6× |
+
+An evaluation within two moves of 12 positions (its moves' updates and the walk's own moves
+included, as `bench::run_eval`): 66,900 cycles with Rust's kernels, 5,801 with the PIE's (11.5×).
+A node of a search to depth 8 on four positions (56,829 nodes, the same with both): 32,911 cycles,
+6,825 (4.8×): the network is now some 2,000 cycles of a node, the rest of the search 4,800.
+
 ### The NVS
 
 The game in progress is kept in the NVS (namespace `femtochess`, `platform::Store`), each write
@@ -448,7 +525,7 @@ nodes a second (#81), which these counts do not give (the caches, the PSRAM).
 
 ### Size
 
-The application image weighs 13.93 MB, 83.66 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.93 MB, 83.68 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -494,7 +571,10 @@ tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed al
 its own and the allocator made its large aligned blocks from plain ones (5.6 KB more, 14,038,160
 bytes), before the Rust was built with Zba, Zbb and Zbs (#195: 109 KB less, 13,926,272 bytes;
 13,874,560 with `emu`, 13,979,344 with `pie-check`, 13,927,632 with both: the Rust's code 3.1 %
-shorter, `femtochess-retro`'s 33 KB, gaiachess's 19 KB, shakmaty's 9 KB, Slint's 5 KB).
+shorter, `femtochess-retro`'s 33 KB, gaiachess's 19 KB, shakmaty's 9 KB, Slint's 5 KB), before
+Gaia's P4-B kernels on the PIE (#83: 2.8 KB more, 13,929,104 bytes; 13,877,392 with `emu`,
+14,021,456 with `pie-check`, 13,969,712 with both: the kernels' 1 KB of assembly, their Rust
+wrappers and gaiachess's hook; the check 42 KB more, its cases and searches).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1500,6 +1580,50 @@ time a move in int8 (estimated 0.35 s a pass, with the PSRAM's reads); the card'
 (`running:` reports; under esp-emu, "The engines: memory, stacks and load times"); and the
 tutor's judge's time to depth 10 and 14 (estimated 3 to 12 s and 30 to 90 s).
 
+Then **Gaia's network on the PIE** (#83, "Gaia's P4-B kernels", above). Its kernels are installed
+at every boot after Maia's, without a check: `Gaia's P4-B kernels on the PIE installed (#83)`
+before the bring-up. The `pie-check` build checks them too, with Gaia's network on the card for
+its second half (`engines/gaia/gaianet-p4b-n800.bin`); under esp-emu it holds the boot up some
+1 s more before step 1 and some 10 s more after step 14 (most of it the searches with Rust's
+kernels). In the log:
+
+- **Before `bring-up 1/19`**, after Maia's lines: `PIE check: Gaia's kernels: all equal (1570
+  cases, 95920 values, in …)`. Otherwise `PIE check: Gaia's kernels: DIFFERENT, first in <case>:
+  lane …: PIE …, Rust …`, the case naming the kernel and its inputs (`add_sub, Reachable sums,
+  Extremes rows`, `add_row to the ends, …`, `activate, … to move`, `forward, <network>, head …,
+  activations …`, `output, …`); or `DIFFERENT paths: N calls ran Rust's kernels`: arrays not
+  16-byte aligned, which the hook's contract rules out (gaiachess #502). Then `PIE check: Gaia's
+  rows beyond P4-B's reach: 38 of 16384 sums leave the int16 range, the PIE saturates them, as the
+  TRM says`: `NOT as the TRM says` would mean the chip's `esp.vadd.s16` or `esp.vsub.s16` does
+  something else there, which Gaia never meets, worth a line in #83 all the same. Then the table
+  of each kernel's cycles, the PIE's (the best of three) against Rust's (report it in #83). Under
+  esp-emu: `add_sub` 137 against 2,570, `add_sub2` 187 against 3,082, `add_row` and `sub_row` 117
+  against 1,801, `activate` 500 against 3,239, `forward` 3,216 against 22,916, the output 3,577
+  against 41,632.
+  - An `Illegal instruction` fault in a `femtochess_pie_gaia_…` function: an instruction this chip
+    lacks (the disassembly, as for Maia's), or one esp-emu runs but the chip does not: to report
+    in #83, and the hook's kernel left out (`src/pie.rs`, `GAIA_KERNELS`).
+- **After `bring-up 14/19`** and Maia's passes, with the network: `PIE check: Gaia built in …`,
+  then `PIE check: Gaia's evaluations: all 9928 equal (within two moves of 12 positions); cycles an
+  evaluation …: Rust …, board … (…×)`, for each of four positions `PIE check: Gaia to depth 8 on
+  <FEN>: <move>, <N> nodes, both` (or `DIFFERENT: Rust …, board …`), and `PIE check: Gaia's
+  searches: 56829 nodes; cycles a node: Rust …, board … (…×); Rust … ms, board … ms at 400 MHz`.
+  Under esp-emu: 66,900 and 5,801 cycles an evaluation, 32,911 and 6,825 a node; on the board,
+  with the caches and the PSRAM, the real ones (the network's weights are in PSRAM: a head's 12 KB
+  read an evaluation, a row's 256 bytes an update; #81). Without the network: `no …
+  gaianet-p4b-n800.bin on the card: no evaluations nor searches of Gaia`.
+- **Last**: `PIE check: passed: Gaia's P4-B runs the board's kernels (installed)`, or `PIE check:
+  FAILED (the difference above): Gaia's P4-B runs the board's kernels all the same (installed);
+  report it in #83`.
+
+What only the board can tell (#83): the kernels bit for bit on the real chip (the run above);
+their cycles, an evaluation's and a node's, with the PSRAM's latencies; and Gaia's speed in play,
+the tutor's judge's times to depth 10 and 14 and a Depth cadence's moves (with the kernels, under
+esp-emu, the judge's depth 10 came 1.85 to 1.90 s after Gaia was built, 9.3 s before: "In
+Espressif's emulator"). Whether the head's
+weights would gain from internal RAM (12 KB a head, 96 KB for the eight) is the board's to measure
+too: here they stay in PSRAM, with the rest of the network.
+
 Then **the tutor, whole** (#90), Maia and Gaia together: Settings › Tutor, "Mistakes and
 players", then a game against Maia: `analysis: Gaia built in …, beside Maia …` (the judge), then
 `tutor: the judge's lines before 1., depth 10: …` (and 14) while you think, its times the board's;
@@ -1653,6 +1777,25 @@ Bluetooth LE. In emulated time, about one cycle an instruction: the judge's dept
 after Gaia was built (9.5 to 9.6 s in three runs before); Maia's pass with the PIE's kernels
 291 ms (293), with Rust's 3,467 ms (3,363; "Zba, Zbb and Zbs in the Rust"); the PSRAM's lowest
 free 5,818 KB, its smallest largest block 4,032 KB, the internal RAM's lowest 139 KB.
+
+**With Gaia's P4-B kernels on the PIE** (#83; two runs of 2026-12-18, `--pie-check`, the
+tutor's scenario, gaiachess `979ff6dd`, its branch `p4b-pie`, some 10 minutes with the builds):
+every step of the checklist and every check `ok`, the new ones too: `Gaia's P4-B kernels on the
+PIE installed (#83)`; Gaia's kernels all equal (1570 cases, 95920 values), the rows beyond P4-B's
+reach saturated as the TRM says (38 of 16,384 sums); all 9,928 evaluations equal, four searches
+to depth 8 the same (56,829 nodes, their best moves), `passed`; Maia's check unchanged (all equal,
+4355 logits, 291 ms against 3,467). In emulated time: an evaluation 5,801 cycles with the PIE's
+kernels against 66,900 with Rust's (11.5×), a node 6,825 against 32,911 (4.8×); **the judge's
+depth 10 came 1.85 and 1.90 s after Gaia was built**, 9.3 s before (Gaia built in 38 ms: the
+check had read its network). The tutor's run as before, with a judge that searches deeper in the
+same time: its lines before 1. at depth 10 the same (Nc3 +0.2, Nc3 +0.2, d3 +0.1), Bb5's verdict
+at depth 10 (−4.9 and −4.7, −4.7 before: the table filled by deeper searches meanwhile), O-O's
+share, the hint (Nxe5, Bb3 before), Gaia the opponent, the tutor's Maia built beside it in 7.4 and
+7.9 s (10.7 to 12.4 before), its share, the judge at depth 14 before 1. of the game against Gaia
+4.7 to 5.6 s after its depth 10, a verdict at depth 14 (10 before); the PSRAM's lowest free 5,707
+and 5,708 KB, its smallest largest block 3,968 and 3,776 KB (the check's Gaia reads the network,
+which stays, before the application's engines; 5,818 and 4,032 before), the internal RAM's lowest
+139 KB.
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10

@@ -48,6 +48,9 @@ typedef struct {
     fc_flasher_job_t job;
     uint8_t *buffer;
     esp_flash_t *chip;
+    /* The SPI1 host's driver, copied, its functions that ESP-IDF leaves in the flash replaced
+     * (`fc_flasher_direct`): the chip's host follows it from the point of no return. */
+    spi_flash_host_driver_t host_driver;
     /* The panel's DMA (the DW-GDMA channel that feeds the DSI bridge), restarted on `frame` at the
      * end of each of its frames; `lli` and `lli_nc` the one link list item it then follows (its
      * address for the DMA, and the CPU's uncached alias of it). Off when `dma` is NULL. */
@@ -60,6 +63,11 @@ typedef struct {
 
 /* The flasher itself, in IRAM: never returns (flasher.c). */
 void fc_flasher_run(fc_flasher_t *flasher) __attribute__((noreturn));
+
+/* In IRAM, in place of the SPI1 host driver's `supports_direct_read` and `supports_direct_write`,
+ * which ESP-IDF leaves in the flash (flasher.c's header). True: the flasher's buffer is internal
+ * RAM, which the driver reads and writes directly whatever they answer. */
+bool fc_flasher_direct(spi_flash_host_inst_t *host, const void *p);
 
 /* Whether the bootloader would start the application image `image` on this chip: ESP-IDF's own
  * checks (`bootloader_common_check_chip_validity`: its chip id, the chip revisions it accepts;

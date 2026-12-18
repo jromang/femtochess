@@ -20,10 +20,20 @@
  *   flash's auto-suspend makes optional) its API, its chip drivers, its SPI1 host and the HAL are
  *   in IRAM (spi_flash/linker.lf), as they must be for the NVS. Its OS hooks are this file's (as
  *   `esp_flash_app_disable_os_functions` gives the panic handler its no-OS ones,
- *   spi_flash_os_func_noos.c). After each write it invalidates the cache's copy of the pages it
- *   changed (`spi_flash_check_and_flush_cache`), which reads `g_rom_flashchip.chip_size` through
- *   that same ROM pointer: prepare.c checks that it still holds the flash's size before the point
- *   of no return.
+ *   spi_flash_os_func_noos.c). Two functions of its SPI1 host's driver are the exception:
+ *   `supports_direct_read` and `supports_direct_write` (esp_hal_mspi/spi_flash_hal.c, which
+ *   spi_flash/linker.lf does not place in IRAM), which `esp_flash_read`/`_write` call before
+ *   their `start` hook, the cache still on. Once the block that holds them is rewritten, the new
+ *   image's bytes run in their place (under esp-emu, an illegal instruction after the 211th of
+ *   218 blocks, when the two images' layouts differed). The flasher therefore works with a copy
+ *   of that driver in internal RAM, those two replaced by `fc_flasher_direct`, and prepare.c
+ *   checks that every other function of that driver, and every one of the chip's driver, runs
+ *   from IRAM or ROM. Nothing else changes: the driver uses a buffer in internal RAM directly
+ *   whatever those two answer (`direct |= esp_ptr_in_dram(buffer)`), and the flasher's is one.
+ *   After each write the driver invalidates the cache's copy of the pages it changed
+ *   (`spi_flash_check_and_flush_cache`), which reads `g_rom_flashchip.chip_size` through that
+ *   same ROM pointer: prepare.c checks that it still holds the flash's size before the point of
+ *   no return.
  *
  * - **The caches and the PSRAM.** The P4's flash and PSRAM have their own MSPI controllers
  *   (soc_caps.h: SOC_PSRAM_MEMSPI_IS_INDEPENDENT), behind one cache: L1 and L2 for the external
@@ -461,6 +471,13 @@ static IRAM_ATTR uint32_t ms_since(int64_t since)
     return (uint32_t)(esp_timer_get_time() - since) / 1000;
 }
 
+bool IRAM_ATTR fc_flasher_direct(spi_flash_host_inst_t *host, const void *p)
+{
+    (void)host;
+    (void)p;
+    return true;
+}
+
 void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
 {
     /* The point of no return. */
@@ -471,6 +488,7 @@ void IRAM_ATTR fc_flasher_run(fc_flasher_t *f)
     int64_t start = esp_timer_get_time();
     f->chip->os_func = &s_os;
     f->chip->os_func_data = f;
+    f->chip->host->driver = &f->host_driver;
     keep_panel(f);
     say(DRAM_STR("interrupts off, the other core stalled; writing # bytes at offset #"), f->job.size,
         f->job.offset, 0);

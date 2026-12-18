@@ -15,6 +15,7 @@
 #include "esp_cpu.h"
 #include "esp_err.h"
 #include "esp_flash.h"
+#include "esp_flash_chips/spi_flash_chip_driver.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_memory_utils.h"
@@ -102,6 +103,75 @@ static bool find_panel_dma(fc_flasher_t *f)
     f->lli = lli;
     f->lli_nc = nc;
     return true;
+}
+
+/* Whether `fn` runs from IRAM or ROM, or is not there: not from the flash. */
+static bool off_flash(const void *fn)
+{
+    return fn == NULL || esp_ptr_in_iram(fn) || esp_ptr_in_rom(fn);
+}
+
+/* The SPI1 host's driver copied for the flasher, its two functions that ESP-IDF leaves in the
+ * flash replaced (flasher.c's header); then every function of that copy, and those of the chip's
+ * driver, checked to run from IRAM or ROM, and their tables to be in internal RAM. False, said in
+ * the log, when one does not. */
+static bool flash_drivers_off_flash(fc_flasher_t *f)
+{
+    const esp_flash_t *chip = f->chip;
+    if (chip->host == NULL || chip->host->driver == NULL || chip->chip_drv == NULL || !esp_ptr_in_dram(chip->host)
+        || !esp_ptr_in_dram(chip->host->driver) || !esp_ptr_in_dram(chip->chip_drv)) {
+        ESP_LOGE(TAG, "the flash's drivers are not in internal RAM");
+        return false;
+    }
+    f->host_driver = *chip->host->driver;
+    f->host_driver.supports_direct_read = fc_flasher_direct;
+    f->host_driver.supports_direct_write = fc_flasher_direct;
+    bool all = true;
+    const void *const *host = (const void *const *)&f->host_driver;
+    for (size_t i = 0; i < sizeof(f->host_driver) / sizeof(void *); i++) {
+        if (!off_flash(host[i])) {
+            ESP_LOGE(TAG, "the flash's host driver's function %u runs from the flash (%p)", (unsigned)i, host[i]);
+            all = false;
+        }
+    }
+    const spi_flash_chip_t *drv = chip->chip_drv;
+    const void *const functions[] = {
+        drv->probe,
+        drv->reset,
+        drv->detect_size,
+        drv->erase_chip,
+        drv->erase_sector,
+        drv->erase_block,
+        drv->get_chip_write_protect,
+        drv->set_chip_write_protect,
+        drv->get_protected_regions,
+        drv->set_protected_regions,
+        drv->read,
+        drv->write,
+        drv->program_page,
+        drv->write_encrypted,
+        drv->wait_idle,
+        drv->set_io_mode,
+        drv->get_io_mode,
+        drv->read_id,
+        drv->read_reg,
+        drv->yield,
+        drv->sus_setup,
+        drv->read_unique_id,
+        drv->get_chip_caps,
+        drv->config_host_io_mode,
+    };
+    for (size_t i = 0; i < sizeof(functions) / sizeof(functions[0]); i++) {
+        if (!off_flash(functions[i])) {
+            ESP_LOGE(TAG, "the flash chip driver's function %u runs from the flash (%p)", (unsigned)i, functions[i]);
+            all = false;
+        }
+    }
+    if (drv->timeout != NULL && !esp_ptr_in_dram(drv->timeout)) {
+        ESP_LOGE(TAG, "the flash chip driver's timeouts are in the flash");
+        all = false;
+    }
+    return all;
 }
 
 /* Whether the job's screen holds together: both frames in PSRAM, the bar within them (or none:
@@ -202,6 +272,10 @@ esp_err_t fc_flasher_install(const fc_flasher_job_t *job)
     s_flasher.buffer = buffer;
     s_flasher.chip = chip;
     s_flasher.channel = -1;
+    if (!flash_drivers_off_flash(&s_flasher)) {
+        heap_caps_free(buffer);
+        return ESP_ERR_NOT_SUPPORTED;
+    }
     bool panel = find_panel_dma(&s_flasher);
     uint32_t blocks = (job->size + FC_FLASHER_BLOCK - 1) / FC_FLASHER_BLOCK;
     ESP_LOGW(TAG,

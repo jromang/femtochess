@@ -15,6 +15,10 @@
 //! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
 //!   which the emulator builds trust; and, for the update's test, a version given at build time
 //!   (`update::VERSION`) and a firmware that fails at every start ([`fail_if_built_to`]).
+//! - **The releases' dataset on Hugging Face served by that test server** ([`Mirror`]): a real
+//!   release names its firmware there before it is published, and is installed so under esp-emu
+//!   before it is (`tools/esp-emu/run.py --scenario release`). Every other URL, Hugging Face's
+//!   other repositories among them, is the network's.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -28,7 +32,9 @@ use esp_idf_svc::sys::{
     uart_word_length_t_UART_DATA_8_BITS,
 };
 use femtochess_core::reader::{self, BoardEvent, BoardRequest};
-use femtochess_platform::{BoardLink, Http, HttpRequest, LinkError, LocalNetwork, Method};
+use femtochess_platform::{
+    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
+};
 use log::{info, warn};
 
 use crate::tasks;
@@ -54,6 +60,43 @@ const READER_STACK: usize = 16 * 1024;
 /// firmware reaches the PC's loopback address (esp-emulator's docs/guides/BROWSER.md, "the same as
 /// with --net user in the native emulator").
 pub const UPDATES: &str = "http://10.0.2.1:8649";
+
+/// The releases' dataset's files on Hugging Face (`femtochess_update::BASE` without its revision,
+/// `main`): `…/resolve/<revision>/<path>`.
+fn published(url: &str) -> Option<&str> {
+    let (resolve, _) = femtochess_update::BASE.rsplit_once('/')?;
+    let (_revision, path) = url
+        .strip_prefix(resolve)?
+        .strip_prefix('/')?
+        .split_once('/')?;
+    Some(path)
+}
+
+/// The board's HTTP client, the releases' dataset on Hugging Face served by the test server
+/// ([`UPDATES`]): `…/femtochess-releases/resolve/<revision>/<path>` is `UPDATES/<path>`.
+pub struct Mirror(pub Arc<dyn Http>);
+
+impl Http for Mirror {
+    fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse> {
+        match published(request.url) {
+            Some(path) => {
+                let url = format!("{UPDATES}/{path}");
+                info!("emu: the releases' {path} from the test server, {url}");
+                self.0.send(&HttpRequest {
+                    url: &url,
+                    ..*request
+                })
+            }
+            None => self.0.send(request),
+        }
+    }
+}
+
+/// The network's HTTP client wrapped in the [`Mirror`].
+pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::Network {
+    network.http = Arc::new(Mirror(network.http));
+    network
+}
 
 /// A firmware that fails at every start, for the rescue's test (#58, `tools/esp-emu/run.py
 /// --scenario update`): built with `FEMTOCHESS_EMU_PANIC` set, it panics once the install mode has

@@ -1,0 +1,21 @@
+[package]
+name = "femtochess-update"
+description = "Updates of the firmware and of the card's content: a signed release checked, its files downloaded, off the screen's thread"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-platform.workspace = true
+femtochess-sdpack.workspace = true
+log.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+# Releases signed with the test key, in the tests.
+ed25519-dalek.workspace = true
+
+[lints]
+workspace = true

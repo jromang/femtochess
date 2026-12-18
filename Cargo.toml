@@ -34,6 +34,7 @@ femtochess-sdpack = { path = "crates/sdpack" }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
+femtochess-update = { path = "crates/update" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"
 shakmaty-syzygy = "0.28"

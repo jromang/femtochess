@@ -262,7 +262,12 @@ impl<T: Timing> Cpu<T> {
         }
         self.flush_sync(bus);
         self.clocks += self.timing.read(size, instruction);
-        match bus.read(addr & ADDR_MASK, size, fc) {
+        let access = if instruction && size == Size::Word {
+            bus.fetch_word(addr & ADDR_MASK, fc)
+        } else {
+            bus.read(addr & ADDR_MASK, size, fc)
+        };
+        match access {
             Ok(v) => Ok(v),
             Err(_) => Err(self.fail(FaultKind::Bus {
                 addr,

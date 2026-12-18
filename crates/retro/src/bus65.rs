@@ -1,6 +1,6 @@
 //! The one bus of all the 6502 machines. The core ([`crate::cpu::m65`]) is built for each type of
-//! bus it drives, and each run loop inlines it: so every machine drives the same type,
-//! [`Bus65`], through the same loop ([`run`]), and the core is built once per CPU model.
+//! bus it drives. Most machines share the paged loop ([`run`]). The fastest
+//! fixed-map boards use [`run_flat`] to access ROM and RAM directly.
 //!
 //! - The memory map is data: a page table ([`Memory::map`], 256 pages of 256 bytes), each page
 //!   read from the ROM or read and written in the RAM at an offset, inline, without a call (an
@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 mod bus;
 
-pub(crate) use bus::{Bus65, Chip, Cpu65, Io65, Map, Mem, Pins, run};
+pub(crate) use bus::{Bus65, Chip, Cpu65, Io65, Map, Mem, Pins, run, run_flat};
 
 /// A machine's memories and the state the bus shares: its ROMs (shared by its snapshots), its
 /// RAMs, its page table and its lines.

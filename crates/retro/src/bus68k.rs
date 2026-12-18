@@ -37,26 +37,37 @@ pub(crate) fn rom<const N: usize>(bytes: &[u8], pad: u8) -> Arc<[u8; N]> {
 
 /// Runs `cpu` on `bus` for at least `cycles` of its clocks, the interrupt level on its pins
 /// looked at before each instruction; the clocks it ran.
-#[inline(never)]
+#[inline]
 pub(crate) fn run_slice(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> u32 {
-    let mut used = 0u32;
-    while used < cycles {
-        bus.pins.elapsed = used;
-        cpu.set_ipl(bus.pins.ipl);
-        used += step(cpu, bus);
-    }
-    used
+    run_cycles(cpu, bus, cycles).0
 }
 
-/// One instruction of `cpu` on `bus`; the clocks it took. The 68000's step is inlined in the
-/// caller's loop (it only dispatches to the engine's handlers), the family engine's is not (it
-/// holds the whole engine's fast path).
-#[inline(always)]
-pub(crate) fn step(cpu: &mut Processor, bus: &mut Bus68k<'_>) -> u32 {
+/// Select the CPU once per slice. The family engine can keep its hot
+/// registers across instructions and only save its host registers once.
+#[inline(never)]
+pub(crate) fn run_cycles(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> (u32, u32) {
+    let mut used = 0u32;
+    let mut steps = 0;
     match cpu {
-        Processor::M68000(c) => c.step(bus),
-        Processor::M68k(_) => cpu.step(bus),
+        Processor::M68000(c) => {
+            while used < cycles {
+                bus.pins.elapsed = used;
+                c.set_ipl(bus.pins.ipl);
+                used += c.step(bus) + std::mem::take(&mut bus.pins.waits);
+                steps += 1;
+            }
+        }
+        Processor::M68k(c) => {
+            let c = &mut **c;
+            while used < cycles {
+                bus.pins.elapsed = used;
+                c.ipl = bus.pins.ipl;
+                used += c.step(bus) + std::mem::take(&mut bus.pins.waits);
+                steps += 1;
+            }
+        }
     }
+    (used, steps)
 }
 
 /// The CPU stopped for good (a double fault).

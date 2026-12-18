@@ -783,6 +783,10 @@ impl Cpu {
     #[inline(always)]
     pub(crate) fn interrupt_due<B: Bus>(&mut self, bus: &mut B) -> bool {
         let level = self.ipl;
+        if level == 0 {
+            self.nmi_seen = false;
+            return false;
+        }
         let mask = ((self.sr & SR_I) >> 8) as u8;
         let edge = level == 7 && !self.nmi_seen;
         if level != 7 {

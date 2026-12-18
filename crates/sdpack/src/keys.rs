@@ -5,9 +5,11 @@
 //! (`latest.json.sig`) is the 64 raw bytes of the Ed25519 signature of the signed file's exact
 //! bytes.
 
+use ed25519_dalek::hazmat::raw_verify;
 use ed25519_dalek::{Signature, VerifyingKey};
 
 use crate::Error;
+use crate::hash::{self, Hashes};
 
 /// The release key, which signs what FemtoChess publishes: every build trusts it. Its private
 /// half never enters the repository.
@@ -53,18 +55,43 @@ pub enum Signer {
 }
 
 /// Checks that `signature` (64 raw bytes) is a trusted key's over exactly `data`: whose it is.
-/// Strict Ed25519: no weak key, no malleable signature.
+/// Strict Ed25519: no weak key, no malleable signature. Its SHA-512 is the installed one
+/// ([`hash::install`]).
 pub fn verify(data: &[u8], signature: &[u8], trusted: Trusted) -> Result<Signer, Error> {
+    verify_using(data, signature, trusted, hash::installed())
+}
+
+/// [`verify`] with `hashes`'s SHA-512 (a board's check of its own hashes).
+pub fn verify_using(
+    data: &[u8],
+    signature: &[u8],
+    trusted: Trusted,
+    hashes: Hashes,
+) -> Result<Signer, Error> {
     let signature = Signature::from_slice(signature).map_err(|_| Error::Signature)?;
     trusted
         .keys()
         .iter()
         .find(|(key, _)| {
-            VerifyingKey::from_bytes(key)
-                .is_ok_and(|key| key.verify_strict(data, &signature).is_ok())
+            VerifyingKey::from_bytes(key).is_ok_and(|key| {
+                hash::scoped(hashes, || {
+                    strict(&key, data, &signature, raw_verify::<hash::Sha512>)
+                })
+            })
         })
         .map(|(_, signer)| *signer)
         .ok_or(Error::Signature)
+}
+
+/// Ed25519's check of a signature, with a SHA-512 of its own ([`raw_verify`]).
+type Check = fn(&VerifyingKey, &[u8], &Signature) -> Result<(), ed25519_dalek::SignatureError>;
+
+/// `VerifyingKey::verify_strict`, its hash `check`'s: the key and the signature's R both points
+/// not of small order (R decompressed), then `check` (its s reduced, and the group equation).
+fn strict(key: &VerifyingKey, data: &[u8], signature: &Signature, check: Check) -> bool {
+    // R decompressed as `verify_strict` does it (`CompressedEdwardsY::decompress`), as a key is.
+    let r_strong = VerifyingKey::from_bytes(signature.r_bytes()).is_ok_and(|r| !r.is_weak());
+    !key.is_weak() && r_strong && check(key, data, signature).is_ok()
 }
 
 /// A key file's key (see the module): the line of 64 hexadecimal digits after the comments; none
@@ -218,6 +245,147 @@ mod tests {
             verify(DATA, &[], Trusted::ReleaseAndTest),
             Err(Error::Signature)
         );
+    }
+
+    /// Signatures made by hand, as an attacker would, checked by `verify_strict` and by ours
+    /// (its SHA-512 sha2's, directly and through the hook): the same verdicts.
+    #[test]
+    fn checks_as_verify_strict_does() {
+        use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+        use curve25519_dalek::scalar::Scalar;
+        use ed25519_dalek::hazmat::ExpandedSecretKey;
+        use sha2::Digest;
+
+        let seed = parse_key(include_bytes!("../keys/test.key")).expect("keys/test.key");
+        let secret = ExpandedSecretKey::from(&seed).scalar;
+        let public = SigningKey::from_bytes(&seed).verifying_key().to_bytes();
+        // Ed25519's k: SHA-512(R ‖ A ‖ M), reduced.
+        let k = |r: &[u8; 32], key: &[u8; 32], message: &[u8]| {
+            Scalar::from_hash(
+                sha2::Sha512::new()
+                    .chain_update(r)
+                    .chain_update(key)
+                    .chain_update(message),
+            )
+        };
+        let signature = |r: [u8; 32], s: [u8; 32]| {
+            let mut bytes = [0u8; 64];
+            bytes[..32].copy_from_slice(&r);
+            bytes[32..].copy_from_slice(&s);
+            bytes
+        };
+        let identity: [u8; 32] = {
+            let mut y = [0; 32];
+            y[0] = 1;
+            y
+        };
+        // A point of order 8 ("Taming the many EdDSAs", Chalkias et al.).
+        let order_8: [u8; 32] = [
+            0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b, 0x76, 0x0d, 0x10,
+            0x67, 0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39, 0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77,
+            0x92, 0xac, 0x03, 0x7a,
+        ];
+        // ℓ, the group's order, little-endian.
+        let order: [u8; 32] = [
+            0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9,
+            0xde, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+        ];
+
+        // (what, key, signature, message, whether the cofactorless equation holds).
+        type Case = (&'static str, [u8; 32], [u8; 64], Vec<u8>, bool);
+        let mut cases: Vec<Case> = Vec::new();
+        let good = test_signing_key().sign(DATA).to_bytes();
+        cases.push(("a good signature", public, good, DATA.to_vec(), true));
+        let mut other = DATA.to_vec();
+        other.push(b' ');
+        cases.push(("another message", public, good, other, false));
+        // R the identity, s = k·a: [s]B = R + [k]A holds, R of small order.
+        let s = k(&identity, &public, DATA) * secret;
+        cases.push((
+            "R of small order",
+            public,
+            signature(identity, s.to_bytes()),
+            DATA.to_vec(),
+            true,
+        ));
+        // A weak key (the identity): R = [s]B passes for any message.
+        let s = Scalar::from_bytes_mod_order([42; 32]);
+        let r = (ED25519_BASEPOINT_POINT * s).compress().to_bytes();
+        cases.push((
+            "a key of order 1",
+            identity,
+            signature(r, s.to_bytes()),
+            DATA.to_vec(),
+            true,
+        ));
+        // A weak key of order 8: R = [s]B passes when 8 divides k.
+        let mut seed_s = 0u8;
+        let (r, s) = loop {
+            seed_s += 1;
+            let s = Scalar::from_bytes_mod_order([seed_s; 32]);
+            let r = (ED25519_BASEPOINT_POINT * s).compress().to_bytes();
+            if k(&r, &order_8, DATA).to_bytes()[0] % 8 == 0 {
+                break (r, s);
+            }
+        };
+        cases.push((
+            "a key of order 8",
+            order_8,
+            signature(r, s.to_bytes()),
+            DATA.to_vec(),
+            true,
+        ));
+        // s + ℓ: the same equation, s not reduced.
+        let mut unreduced = [0u8; 32];
+        let mut carry = 0u16;
+        for i in 0..32 {
+            let sum = u16::from(good[32 + i]) + u16::from(order[i]) + carry;
+            unreduced[i] = sum as u8;
+            carry = sum >> 8;
+        }
+        let mut r = [0u8; 32];
+        r.copy_from_slice(&good[..32]);
+        cases.push((
+            "s not reduced",
+            public,
+            signature(r, unreduced),
+            DATA.to_vec(),
+            false,
+        ));
+        // R not a point (y = 2 has no x on the curve).
+        let mut not_a_point = [0u8; 32];
+        not_a_point[0] = 2;
+        assert!(VerifyingKey::from_bytes(&not_a_point).is_err());
+        cases.push((
+            "R not a point",
+            public,
+            signature(not_a_point, good[32..].try_into().expect("32 bytes")),
+            DATA.to_vec(),
+            false,
+        ));
+
+        for (what, key, bytes, message, cofactorless) in cases {
+            let signature = Signature::from_bytes(&bytes);
+            let Ok(key) = VerifyingKey::from_bytes(&key) else {
+                panic!("{what}: not a key");
+            };
+            let theirs = key.verify_strict(&message, &signature).is_ok();
+            let ours = strict(&key, &message, &signature, raw_verify::<sha2::Sha512>);
+            assert_eq!(ours, theirs, "{what}");
+            // Through the hook, its software SHA-512 (a board's build has none).
+            #[cfg(feature = "software-sha512")]
+            {
+                let hooked = hash::scoped(Hashes::SOFTWARE, || {
+                    strict(&key, &message, &signature, raw_verify::<hash::Sha512>)
+                });
+                assert_eq!(hooked, theirs, "{what}, through the hook");
+            }
+            assert_eq!(
+                raw_verify::<sha2::Sha512>(&key, &message, &signature).is_ok(),
+                cofactorless,
+                "{what}: the equation alone"
+            );
+        }
     }
 
     #[test]

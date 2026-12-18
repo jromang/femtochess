@@ -1665,9 +1665,11 @@ dependencies = [
 name = "femtochess-sdpack"
 version = "0.2.0"
 dependencies = [
+ "digest",
  "ed25519-dalek",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

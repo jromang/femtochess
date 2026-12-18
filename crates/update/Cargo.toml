@@ -14,8 +14,9 @@ log.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-# Releases signed with the test key, in the tests.
+# Releases signed with the test key, in the tests, checked in software.
 ed25519-dalek.workspace = true
+femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
 
 [lints]
 workspace = true

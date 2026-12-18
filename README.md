@@ -35,6 +35,7 @@ cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a
 cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
 cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
 cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
+cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
@@ -84,7 +85,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
-`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`) draw with no window, at 480 × 480 into a
+`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -251,6 +252,20 @@ hold Maia and Gaia together (Maia in int8 on the board), so the tutor is whole o
 where they would not fit, there is no verdict against Maia (but a computer of the network's), and
 against the others the share comes from the tree only: Settings › Tutor says what is missing.
 `--tutor-demo DIR` plays a game with a blunder taken back and a mistake kept, and writes its PGN.
+
+### Updates
+
+With Wi-Fi up and out of a game, FemtoChess looks for a new release once a day; Settings › Updates
+looks at once, and shows the firmware's version. A release is a signed manifest (`crates/sdpack`),
+compared with the card's record (`femtochess/pack.json`, which the web installer writes). Nothing
+is downloaded or installed without the player's yes (`crates/update`): the firmware's image goes
+to `update/femtochess.bin`; the card's new and changed files take their places once every one of
+them is checked; the items new in a release are offered, never imposed; the player's own files
+(games, settings, ROMs, endgame tables) are never touched. The card's files are used from the
+next start, and the firmware is installed as the board restarts (on the CoreP4X, the next step
+of #58). The simulator pretends the install: it logs it, and its next run has the new version.
+`--update-base URL --update-test-key` takes releases from a test server, and `--update-demo DIR`
+runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 

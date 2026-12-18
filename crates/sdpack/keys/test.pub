@@ -1,0 +1,4 @@
+# FemtoChess's TEST key (public half, Ed25519): for the tests, the simulator's end-to-end runs
+# and the firmware's emulator builds only, which trust it only when they ask for it. Committed
+# on purpose: anyone can sign with it. Nothing published is ever signed with it.
+018593d050868a31bd1d1aafd532a12761b51eb0907b719509accdd1c43f5a60

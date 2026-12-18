@@ -61,6 +61,7 @@ mod pie_check;
 mod sdcard;
 mod tasks;
 mod touch;
+mod update;
 mod usb;
 mod wifi;
 
@@ -169,6 +170,24 @@ fn capabilities(
         .filter(|&(_, up)| !up)
         .map(|(part, _)| part)
         .collect(),
+    }
+}
+
+/// Where the releases come from (#58): FemtoChess's, signed by the release key; built for
+/// esp-emu, a test server on the PC that runs the emulator, in plain HTTP, whose releases the test
+/// key signs (`emu.rs`).
+fn updates() -> femtochess_app::Updates {
+    #[cfg(feature = "emu")]
+    let source = femtochess_update::Source {
+        base: emu::UPDATES.to_string(),
+        trusted: femtochess_update::Trusted::ReleaseAndTest,
+        board: femtochess_update::BOARD.to_string(),
+    };
+    #[cfg(not(feature = "emu"))]
+    let source = femtochess_update::Source::default();
+    femtochess_app::Updates {
+        source,
+        automatic: true,
     }
 }
 
@@ -310,6 +329,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         // Maia in int8 (#155): `maia3-5m-int8` from the card, else `maia3-5m` quantized while
         // it is read; the PIE's kernels compute it.
         maia_int8: true,
+        updates: updates(),
         ..Config::default()
     };
     let parts = Parts {
@@ -326,8 +346,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         speaker,
         phone,
         network,
-        free_space: None,
-        update: None,
+        free_space: board
+            .card()
+            .then(|| Arc::new(sdcard::free_space) as femtochess_app::FreeSpace),
+        update: Some(Box::new(update::BoardUpdate)),
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
     let timings = app.borrow().timings();

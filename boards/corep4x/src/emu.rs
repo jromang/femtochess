@@ -12,6 +12,8 @@
 //! - **A request to a neutral site** and **an mDNS query** once Wi-Fi has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
+//! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
+//!   which the emulator builds trust.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -44,6 +46,10 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The reader's thread, as over USB (`usb.rs`).
 const READER_PRIORITY: u8 = 6;
 const READER_STACK: usize = 16 * 1024;
+
+/// The releases' folder under esp-emu (#58): a test server on the PC, which the emulated network
+/// reaches at 10.0.2.2, in plain HTTP (`tools/esp-emu/`).
+pub const UPDATES: &str = "http://10.0.2.2:8649";
 
 /// The neutral site of the network's check: IANA's example domain.
 const NEUTRAL_URL: &str = "https://example.com/";

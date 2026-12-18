@@ -146,3 +146,13 @@ pub fn mount() -> Result<Card, EspError> {
         free,
     })
 }
+
+/// The FAT file system's free space now, in bytes (the updates check it before a download).
+pub fn free_space() -> std::io::Result<u64> {
+    let (mut total, mut free) = (0, 0);
+    // SAFETY: `MOUNT` is a C string; the call writes the two sizes, and fails if nothing is
+    // mounted there.
+    esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &mut total, &mut free) })
+        .map_err(std::io::Error::other)?;
+    Ok(free)
+}

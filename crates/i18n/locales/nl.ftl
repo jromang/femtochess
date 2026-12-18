@@ -543,6 +543,63 @@ month-short-october = okt
 month-short-november = nov
 month-short-december = dec
 
+## Settings › Updates: the firmware's version, a new release, its download and its install
+
+updates = Updates
+updates-not-checked = { $version } · niet gecontroleerd
+updates-checking = { $version } · controleren…
+updates-up-to-date = { $version } · bijgewerkt
+updates-available = { $release } beschikbaar
+updates-downloading = Downloaden { $percent }
+updates-ready = { $release } klaar om te installeren
+updates-ready-files = Nieuwe bestanden klaar
+updates-failed = { $version } · niet bijgewerkt
+updates-notice = FemtoChess { $release } is beschikbaar: Instellingen › Updates
+updates-updated = Bijgewerkt naar FemtoChess { $version }
+updates-firmware = FemtoChess { $version }
+updates-release = FemtoChess { $release } is beschikbaar
+updates-text-not-checked = Nog niet gecontroleerd.
+updates-text-checking = Zoeken naar een nieuwe versie…
+updates-text-up-to-date = Bijgewerkt: versie { $release } is de nieuwste.
+updates-text-available = U hebt { $version }. Er verandert niets tot u herstart.
+updates-text-offered = Bijgewerkt. Nieuw in versie { $release }: vink aan wat u wilt toevoegen.
+updates-downloading-release = FemtoChess { $release } downloaden
+updates-progress = { $done } van { $total }
+updates-ready-headline = FemtoChess { $release } is klaar
+updates-text-ready = Het wordt geïnstalleerd als het bord herstart, in ongeveer een minuut: laat het bord aan tot het klaar is.
+updates-ready-files-headline = De nieuwe bestanden staan op de kaart
+updates-text-ready-files = Ze worden gebruikt zodra het bord herstart.
+updates-installing = FemtoChess { $release } installeren
+updates-text-installing = Het bord herstart om het te installeren. Laat het aan tot het klaar is.
+updates-firmware-row = Firmware { $version }
+updates-files =
+    { $count ->
+        [one] { $count } bestand
+       *[other] { $count } bestanden
+    }
+updates-withdrawn = Verwijderd
+updates-removed =
+    { $count ->
+        [one] Eén bestand gaat van de kaart
+       *[other] { $count } bestanden gaan van de kaart
+    }
+updates-check-now = Nu controleren
+updates-download = { $size } downloaden
+updates-restart-to-install = Herstarten en installeren
+updates-restart-to-use = Herstarten
+updates-after-the-game = Updates wachten tot de partij voorbij is.
+megabytes = { $size } MB
+update-failed-offline = De updateserver is niet bereikbaar: heeft de Wi-Fi toegang tot internet?
+update-failed-server = De updateserver gaf een fout ({ $status }).
+update-failed-signature = Deze versie is niet door FemtoChess ondertekend: geweigerd.
+update-failed-manifest = De lijst met bestanden van deze versie is onleesbaar.
+update-failed-later = Deze versie vraagt een nieuwere FemtoChess: installeer haar met de FemtoChess-installer.
+update-failed-space = Te weinig ruimte op de kaart: { $needed } nodig, { $free } vrij.
+update-failed-file = Een bestand was niet het juiste ({ $file }): er is niets veranderd.
+update-failed-cut = De verbinding werd verbroken: er is niets veranderd.
+update-failed-card = Er kon niet op de kaart worden geschreven.
+update-failed-install = De nieuwe firmware kon niet worden geïnstalleerd.
+
 ## What the board asks on its squares, as notices
 
 book-chosen = Boek: { $name }

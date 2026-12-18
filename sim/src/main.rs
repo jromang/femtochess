@@ -8,8 +8,14 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
-//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR] [--engine NAME] [--elo N]
-//! [--without wifi,ble,audio,eboard,card] [--failed wifi,…] [--clock unset] [--language fr]`
+//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR]
+//! [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card] [--failed wifi,…]
+//! [--clock unset] [--language fr] [--update-base URL] [--update-test-key]`
+//!
+//! The updates (#58): the releases from `--update-base` (a test server; FemtoChess's by default),
+//! signed by the release key, or by the test key too with `--update-test-key`. The firmware's
+//! install is pretended: logged, and its version remembered for the next run
+//! (`~/.local/share/femtochess/firmware-version`, which a simulator of another version ignores).
 
 mod ble;
 mod capabilities_demo;
@@ -29,6 +35,8 @@ mod store;
 mod threads;
 mod time_demo;
 mod tutor_demo;
+mod update;
+mod update_demo;
 mod vintage_demo;
 mod wifi;
 
@@ -76,6 +84,8 @@ enum Mode {
     /// The tutor (#90): its settings, a blunder taken back, a mistake kept, the players' share,
     /// the game's PGN with its comments.
     TutorDemo(std::path::PathBuf),
+    /// An update from release 0.1.0 to 0.2.0 (#58), served on this PC, on a scratch card.
+    UpdateDemo(std::path::PathBuf),
 }
 
 struct Args {
@@ -102,14 +112,18 @@ struct Args {
     clock_unset: bool,
     /// The screens' language for this run, over the preferences: `--language fr`.
     language: Option<Language>,
+    /// Where the releases are: `--update-base URL`.
+    update_base: Option<String>,
+    /// Releases signed by the test key are taken too: `--update-test-key`.
+    update_test_key: bool,
 }
 
 const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|maia3-5m-int8|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
-[--ble] [--ble-name NAME]";
+[--ble] [--ble-name NAME] [--update-base URL] [--update-test-key]";
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
@@ -125,6 +139,8 @@ fn parse_args() -> Result<Args, String> {
         failed: Vec::new(),
         clock_unset: false,
         language: None,
+        update_base: None,
+        update_test_key: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -151,6 +167,9 @@ fn parse_args() -> Result<Args, String> {
             "--time-demo" => parsed.mode = Mode::TimeDemo(value()?.into()),
             "--screens-demo" => parsed.mode = Mode::ScreensDemo(value()?.into()),
             "--tutor-demo" => parsed.mode = Mode::TutorDemo(value()?.into()),
+            "--update-demo" => parsed.mode = Mode::UpdateDemo(value()?.into()),
+            "--update-base" => parsed.update_base = Some(value()?),
+            "--update-test-key" => parsed.update_test_key = true,
             "--without" => parsed.without.extend(parts(&value()?)?),
             "--failed" => parsed.failed.extend(parts(&value()?)?),
             "--clock" => match value()?.as_str() {
@@ -213,13 +232,15 @@ fn maia_dir() -> std::path::PathBuf {
         .unwrap_or_default()
 }
 
-/// The application's messages on the standard error, as they are (the other crates' are not
-/// wanted).
+/// The application's messages and its updates' on the standard error, as they are (the other
+/// crates' are not wanted).
 struct Stderr;
 
 impl log::Log for Stderr {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.target().starts_with("femtochess_app") && metadata.level() <= log::Level::Info
+        let target = metadata.target();
+        (target.starts_with("femtochess_app") || target.starts_with("femtochess_update"))
+            && metadata.level() <= log::Level::Info
     }
 
     fn log(&self, record: &log::Record<'_>) {
@@ -250,7 +271,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         failed,
         clock_unset,
         language,
+        update_base,
+        update_test_key,
     } = parse_args()?;
+    // The updates' run: its server and its scratch card, in place of the card.
+    let mut update_setup = match &mode {
+        Mode::UpdateDemo(dir) => {
+            std::fs::create_dir_all(dir)?;
+            Some(update_demo::prepare(dir)?)
+        }
+        _ => None,
+    };
+    let sd = update_setup.as_ref().map_or(sd, |setup| setup.card.clone());
     // A device that lacks a part, or whose part failed, has none.
     let lacks = |part| without.contains(&part) || failed.contains(&part);
     // No card in the slot: a folder that is not there.
@@ -290,6 +322,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | Mode::TimeDemo(_)
             | Mode::ScreensDemo(_)
             | Mode::TutorDemo(_)
+            | Mode::UpdateDemo(_)
     );
     // The time demo starts as a board whose clock lost its time.
     let clock_unset = clock_unset || matches!(mode, Mode::TimeDemo(_));
@@ -317,6 +350,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut time_demo = None;
     let mut screens_demo = None;
     let mut tutor_demo = None;
+    let mut update_demo = None;
     // The screens demo's stand-ins for the network's far ends and the secrets.
     let stand_ins = match &mode {
         Mode::ScreensDemo(_) => Some((
@@ -380,7 +414,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         | Mode::LichessDemo(_)
         | Mode::VintageDemo(_)
         | Mode::CapabilitiesDemo(_)
-        | Mode::TimeDemo(_) => {
+        | Mode::TimeDemo(_)
+        | Mode::UpdateDemo(_) => {
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             if let Mode::TimeDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -408,6 +443,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Mode::CapabilitiesDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
                 capabilities_demo = Some(capabilities_demo::CapabilitiesDemo::new(dir.clone()));
+            }
+            if let (Mode::UpdateDemo(dir), Some(setup)) = (&mode, update_setup.take()) {
+                update_demo = Some(update_demo::UpdateDemo::new(dir.clone(), setup));
             }
             if let Mode::LichessDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -485,7 +523,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             language,
         },
+        // Looked for by itself as a board does, but in the scripted runs (the updates' own
+        // looks on its server).
+        updates: femtochess_app::Updates {
+            source: femtochess_update::Source {
+                base: match &update_demo {
+                    Some(demo) => demo.base().to_string(),
+                    None => update_base.unwrap_or_else(|| femtochess_update::BASE.to_string()),
+                },
+                trusted: if update_test_key || update_demo.is_some() {
+                    femtochess_update::Trusted::ReleaseAndTest
+                } else {
+                    femtochess_update::Trusted::Release
+                },
+                board: femtochess_update::BOARD.to_string(),
+            },
+            automatic: !scripted || update_demo.is_some(),
+        },
     };
+    // The firmware's version, remembered across the interactive runs (the updates' run keeps it
+    // in its folder, the other scripted runs nowhere); the card's free space.
+    let memory = match &mode {
+        Mode::UpdateDemo(dir) => Some(dir.join("firmware-version")),
+        _ if scripted => None,
+        _ => Some(update::SimUpdate::default_memory()),
+    };
+    let update = update::SimUpdate::new(sd.clone(), memory);
+    let space_of = sd.clone();
+    let free_space: femtochess_app::FreeSpace = Arc::new(move || update::free_space(&space_of));
     let parts = Parts {
         capabilities,
         card: sd,
@@ -494,6 +559,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         secrets: match &stand_ins {
             Some((_, _, memory, _)) => {
                 let memory = memory.clone();
+                Box::new(move || Box::new(memory.clone()) as Box<dyn Secrets>)
+            }
+            // The updates' run: no account, no network remembered.
+            None if update_demo.is_some() => {
+                let memory = stand_ins::MemorySecrets::default();
                 Box::new(move || Box::new(memory.clone()) as Box<dyn Secrets>)
             }
             None => Box::new(|| Box::new(secrets::FileSecrets::new()) as Box<dyn Secrets>),
@@ -516,10 +586,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None => Network {
                 wifi: Box::new(wifi::SimWifi),
                 wifi_port: WIFI_PORT,
-                http: Arc::new(net::UreqHttp::new()),
+                // The updates' run never leaves this PC.
+                http: if update_demo.is_some() {
+                    Arc::new(update::LocalOnly(net::UreqHttp::new()))
+                } else {
+                    Arc::new(net::UreqHttp::new())
+                },
                 local: Arc::new(localnet::PcNetwork::new()),
             },
         }),
+        free_space: Some(free_space),
+        update: Some(Box::new(update)),
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
 
@@ -578,6 +655,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     let _ = slint::quit_event_loop();
                 }
+                if let Some(script) = update_demo.as_mut()
+                    && !script.advance(&app, device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
             },
         );
     }
@@ -589,8 +671,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     slint::run_event_loop()?;
     let mut app = app.borrow_mut();
     app.close();
-    // Restarted from the board: the simulator starts again, with the same arguments.
-    if app.power() == Some(Power::Restart) {
+    // Restarted from the board (or for an update): the simulator starts again, with the same
+    // arguments; never a scripted run.
+    if !scripted && app.power() == Some(Power::Restart) {
         std::process::Command::new(std::env::current_exe()?)
             .args(std::env::args_os().skip(1))
             .spawn()?;

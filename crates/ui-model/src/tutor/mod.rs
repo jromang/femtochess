@@ -35,7 +35,7 @@ use femtochess_core::commands::Mode;
 use femtochess_core::game::Game;
 use femtochess_core::pgn::Annotation;
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN, Opponent, TutorLevel};
-use femtochess_core::session::{FinishedGame, Phase, Session};
+use femtochess_core::session::{FinishedGame, NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Chess, Color, Move, Position};
 use femtochess_engines::{Analysis, Score};
@@ -880,7 +880,7 @@ impl Ui {
             news = vec![text::tutor_missing_notice(lang, why)];
         }
         if !news.is_empty() {
-            self.notice = Some((news.join(" · "), now));
+            self.notice = Some((news.join(" · "), now + NOTE_DURATION));
         }
         if self.tutor.moves.len() <= ply {
             self.tutor.moves.resize(ply + 1, None);

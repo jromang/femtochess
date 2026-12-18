@@ -198,6 +198,17 @@ pub enum Command {
     SetTutor(TutorLevel),
     /// The tutor's screen: the move stays as it is (its Take back is [`Command::Undo`]).
     KeepMove,
+    /// Settings › Updates (#58).
+    OpenUpdates,
+    /// Looks for a release, now.
+    CheckUpdates,
+    /// An item a release offers, by its place among them: taken, or left.
+    ToggleOffer(usize),
+    /// Downloads what the release brings, with the items taken.
+    DownloadUpdate,
+    CancelUpdate,
+    /// Downloaded: the board restarts to install the firmware, or to use the card's new files.
+    RestartToUpdate,
 }
 
 pub use femtochess_lichess::service::{
@@ -243,6 +254,12 @@ pub use home::{HomeTile, HomeView};
 
 pub mod tutor;
 pub use tutor::TutorView;
+
+mod updates;
+pub use femtochess_update::{
+    Available, Failure as UpdateFailure, Request as UpdateRequest, State as UpdateState,
+};
+pub use updates::{UpdateRow, UpdatesView};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
@@ -294,6 +311,10 @@ pub struct Applied {
     pub power: Option<Power>,
     /// The time set by hand, for the wall clock: seconds since 1970, UTC.
     pub set_clock: Option<u64>,
+    /// For the updates' service.
+    pub update: Vec<UpdateRequest>,
+    /// The player said yes to the firmware downloaded: install it, then restart.
+    pub install: bool,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -365,7 +386,8 @@ pub struct Ui {
     vintages: Vec<String>,
     /// The vintage machines' picker is open, over the New game screen.
     vintage_picker: Option<vintage::Picker>,
-    /// Short news of the screens' own (a book chosen on the board), and since when.
+    /// Short news of the screens' own (a book chosen on the board, a release found), and until
+    /// when.
     notice: Option<(String, Duration)>,
     /// Where the board stands with Wi-Fi.
     wifi: WifiState,
@@ -409,6 +431,8 @@ pub struct Ui {
     /// Maia's weights are there: the human-like opponent is Maia (the provisional engine
     /// otherwise).
     maia: bool,
+    /// The firmware's version and its updates.
+    updates: updates::Updates,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -498,6 +522,7 @@ impl Ui {
             analysing_once: false,
             tutor: tutor::Tutor::default(),
             maia: true,
+            updates: updates::Updates::default(),
         }
     }
 
@@ -566,7 +591,7 @@ impl Ui {
     pub fn notice(&self, now: Duration) -> Option<&str> {
         self.notice
             .as_ref()
-            .filter(|(_, at)| now.saturating_sub(*at) < NOTE_DURATION)
+            .filter(|(_, until)| now < *until)
             .map(|(text, _)| text.as_str())
     }
 
@@ -645,7 +670,7 @@ impl Ui {
                 text::restarting(lang)
             }
         };
-        self.notice = Some((notice, now));
+        self.notice = Some((notice, now + NOTE_DURATION));
         applied.preferences_changed = self.prefs != before;
         let plays = |p: &Preferences| {
             (
@@ -1229,7 +1254,7 @@ impl Ui {
             }
             (Command::SetMode(mode), _) => {
                 let (notice, effects) = self.choose_mode(session, mode, now);
-                self.notice = Some((notice, now));
+                self.notice = Some((notice, now + NOTE_DURATION));
                 applied.preferences_changed = true;
                 applied.effects = effects;
             }
@@ -1467,7 +1492,8 @@ impl Ui {
                         | SettingsScreen::Books(_)
                         | SettingsScreen::Wifi
                         | SettingsScreen::Computers
-                        | SettingsScreen::DateTime,
+                        | SettingsScreen::DateTime
+                        | SettingsScreen::Updates,
                     ) => Some(SettingsScreen::List),
                     Some(SettingsScreen::TimeZones(_)) => Some(SettingsScreen::DateTime),
                     // Where it was opened from.
@@ -1588,6 +1614,41 @@ impl Ui {
                 }
             }
             (Command::KeepMove, _) => self.keep_move(),
+            (Command::OpenUpdates, _) => self.settings = Some(SettingsScreen::Updates),
+            (Command::CheckUpdates, _) => {
+                if self.update_idle() && !self.game_in_progress(session) {
+                    applied.update.push(UpdateRequest::Check);
+                }
+            }
+            (Command::ToggleOffer(at), _) => self.toggle_offer(at),
+            (Command::DownloadUpdate, _) => {
+                if let Some(request) = self.download_update(session) {
+                    applied.update.push(request);
+                }
+            }
+            (Command::CancelUpdate, _) => {
+                if matches!(self.updates.state, UpdateState::Downloading { .. }) {
+                    applied.update.push(UpdateRequest::Cancel);
+                }
+            }
+            (Command::RestartToUpdate, _) => {
+                let ready = match self.updates.state {
+                    _ if self.game_in_progress(session) => None,
+                    UpdateState::Ready { firmware } => Some(firmware),
+                    _ => None,
+                };
+                match ready {
+                    Some(true) => {
+                        self.updates.state = UpdateState::Installing;
+                        applied.install = true;
+                    }
+                    Some(false) => {
+                        applied.power = Some(Power::Restart);
+                        self.notice = Some((text::restarting(lang), now + NOTE_DURATION));
+                    }
+                    None => {}
+                }
+            }
             (Command::OpenSoundSettings, _) => self.settings = Some(SettingsScreen::Sound),
             (Command::SetSound(level), _) => {
                 applied.preferences_changed = self.prefs.sound != level;
@@ -1734,6 +1795,8 @@ pub enum View {
     TimeZones(TimeZoneView),
     /// The time set by hand.
     SetTime(SetTimeView),
+    /// Settings › Updates.
+    Updates(UpdatesView),
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
@@ -2032,6 +2095,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             return View::Settings(settings::voices_view(lang, &ui.prefs, &ui.voices));
         }
         Some(SettingsScreen::Sound) => return View::Sound(settings::sound_view(lang, &ui.prefs)),
+        Some(SettingsScreen::Updates) => return View::Updates(ui.updates_view(session)),
         None => {}
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {

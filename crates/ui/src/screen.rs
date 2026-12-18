@@ -196,6 +196,14 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         View::Wifi(v) => v.actions.get(i).map(|a| a.command),
         _ => None,
     }));
+    d.on_update_row(from_view(|view, i| match view {
+        View::Updates(v) => v.rows.get(i)?.command,
+        _ => None,
+    }));
+    d.on_update_action(from_view(|view, i| match view {
+        View::Updates(v) => v.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
 
     d.on_game_action(from_view(|view, i| match view {
         View::Game(g) => g.actions.get(i).map(|a| a.command),

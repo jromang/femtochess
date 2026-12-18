@@ -28,8 +28,15 @@ femtochess-retro.workspace = true
 femtochess-tablebase.workspace = true
 femtochess-ui = { path = "../ui", default-features = false }
 femtochess-ui-model.workspace = true
+femtochess-update.workspace = true
 femtochess-wifi.workspace = true
 log.workspace = true
+
+[dev-dependencies]
+# Releases signed with the test key, in the tests.
+ed25519-dalek.workspace = true
+femtochess-sdpack.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

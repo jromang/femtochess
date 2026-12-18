@@ -1,7 +1,8 @@
 //! FemtoChess on the M5Stack CoreP4X: the whole application (`femtochess-app`, the simulator's)
 //! and the board's drivers.
 //!
-//! At boot: Improv Serial on the USB console (`improv.rs`); the free heap; the board's bring-up
+//! At boot: Improv Serial on the USB console (`improv.rs`); the free heap; the updates' SHA-256
+//! and Ed25519's SHA-512 on the SHA accelerator (`sha.rs`, #203); the board's bring-up
 //! (`board.rs`: the I2C bus, the power management chip and the I/O expander, the rails, the SD
 //! card, the clock and the system's time from it, the LCD and the touch panel), each step logged,
 //! the C6 module and Wi-Fi started on a thread of their own once their rail is on (`net.rs`); the
@@ -62,6 +63,7 @@ mod pie;
 #[cfg(feature = "pie-check")]
 mod pie_check;
 mod sdcard;
+mod sha;
 mod tasks;
 mod touch;
 mod update;
@@ -210,6 +212,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // (#83): every Gaia the application builds evaluates with them.
     femtochess_gaia::kernels::install(Some(&pie::GAIA_KERNELS));
     info!("Gaia's P4-B kernels on the PIE installed (#83)");
+    // The updates' SHA-256 and Ed25519's SHA-512 on the SHA accelerator (#203), before the install
+    // mode checks anything; built for esp-emu or with `pie-check`, its known answers checked and
+    // timed first.
+    femtochess_sdpack::hash::install(sha::hashes());
     // The NVS, before the drivers: the install mode's and the rescue's (#58) count of the failed
     // starts, and the install asked for.
     let partition = EspDefaultNvsPartition::take()?;

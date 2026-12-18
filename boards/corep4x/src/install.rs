@@ -6,7 +6,8 @@
 //! 1. keeps a copy of the image that runs on the card, `update/previous.bin`, its SHA-256, size and
 //!    version beside it (`update/previous.json`), unless that copy is already there (the rescue
 //!    puts that copy back instead);
-//! 2. reads the image to install into the PSRAM, whole, hashing it as it reads;
+//! 2. reads the image to install into the PSRAM, whole, hashing it as it reads (every SHA-256 here
+//!    on the SHA accelerator, `sha.rs`);
 //! 3. checks it: the downloaded image against its manifest, `update/latest.json`, whose signature
 //!    it checks again (the release key; the test key too, built for esp-emu), for this board, of
 //!    this size and SHA-256; the previous image against its record;
@@ -35,9 +36,9 @@ use esp_idf_svc::sys::{
     esp_partition_type_t_ESP_PARTITION_TYPE_APP,
 };
 use femtochess_platform::Store;
+use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{Manifest, Trusted, hex};
 use log::{error, info, warn};
-use sha2::{Digest, Sha256};
 
 use crate::board::Board;
 use crate::nvs::NvsStore;
@@ -234,9 +235,10 @@ fn install(
         Source::Update => femtochess_update::FIRMWARE,
         Source::Previous => PREVIOUS_IMAGE,
     };
-    let (image, sha256) = read_image(&card(path)).map_err(|e| format!("{path}: {e}"))?;
+    let (image, sha256, hashing) = read_image(&card(path)).map_err(|e| format!("{path}: {e}"))?;
     info!(
-        "install: {path} read into PSRAM, {} bytes, in {:?}; SHA-256 {}",
+        "install: {path} read into PSRAM, {} bytes, in {:?} (its SHA-256 in {hashing:?}); SHA-256 \
+         {}",
         image.len(),
         read_at.elapsed(),
         hex(&sha256)
@@ -434,7 +436,9 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
         hash.update(&buf[..n]);
         at += n;
     }
-    let sha256 = hex(&hash.finalize());
+    let sha256 = hex(&hash
+        .finalize()
+        .ok_or("the running image's SHA-256 failed")?);
     if let Ok(record) = previous_record()
         && record.sha256 == sha256
         && record.size == len as u64
@@ -458,7 +462,10 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
             at += n;
         }
         file.sync_all()?;
-        Ok(hex(&hash.finalize()))
+        let sum = hash
+            .finalize()
+            .ok_or_else(|| io::Error::other("its SHA-256 failed"))?;
+        Ok(hex(&sum))
     };
     let copied = copy().map_err(|e| format!("{PREVIOUS_IMAGE}: {e}"))?;
     if copied != sha256 {
@@ -478,8 +485,8 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
 }
 
 /// Reads a whole file into the PSRAM (the allocator's first choice, `heap.rs`), rounded up to a
-/// word for the flasher's copies, and its SHA-256.
-fn read_image(path: &Path) -> io::Result<(Vec<u8>, [u8; 32])> {
+/// word for the flasher's copies: it, its SHA-256, and the time spent hashing.
+fn read_image(path: &Path) -> io::Result<(Vec<u8>, [u8; 32], Duration)> {
     let mut file = File::open(path)?;
     let len = usize::try_from(file.metadata()?.len()).map_err(io::Error::other)?;
     let mut image = Vec::new();
@@ -488,18 +495,25 @@ fn read_image(path: &Path) -> io::Result<(Vec<u8>, [u8; 32])> {
         .map_err(|_| io::Error::other(format!("no {len} bytes of PSRAM")))?;
     image.resize(len, 0);
     let mut hash = Sha256::new();
+    let mut hashing = Duration::ZERO;
     let mut at = 0;
     while at < len {
         let n = CHUNK.min(len - at);
         file.read_exact(&mut image[at..at + n])?;
+        let hashed = Instant::now();
         hash.update(&image[at..at + n]);
+        hashing += hashed.elapsed();
         at += n;
     }
     let mut more = [0u8; 1];
     if file.read(&mut more)? != 0 {
         return Err(io::Error::other("the file grew while it was read"));
     }
-    Ok((image, hash.finalize().into()))
+    let hashed = Instant::now();
+    let sha256 = hash
+        .finalize()
+        .ok_or_else(|| io::Error::other("its SHA-256 failed"))?;
+    Ok((image, sha256, hashing + hashed.elapsed()))
 }
 
 /// Checks the downloaded image against its manifest beside it, whose signature it checks again:
@@ -514,8 +528,10 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32]) -> Result<String, String> {
     } else {
         Trusted::Release
     };
+    let checked = Instant::now();
     let (manifest, signer) = Manifest::verified(&json, &signature, trusted)
         .map_err(|e| format!("{}: {e}", femtochess_update::MANIFEST))?;
+    let checked = checked.elapsed();
     let firmware = manifest
         .firmware
         .ok_or_else(|| format!("{}: no firmware", femtochess_update::MANIFEST))?;
@@ -533,8 +549,8 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32]) -> Result<String, String> {
         return Err("the image's SHA-256 is not its manifest's".into());
     }
     info!(
-        "install: the manifest signed by the {signer:?} key: firmware {} for the {}, {} bytes, \
-         SHA-256 equal",
+        "install: the manifest signed by the {signer:?} key (checked in {checked:?}): firmware {} \
+         for the {}, {} bytes, SHA-256 equal",
         firmware.version, firmware.board, firmware.size
     );
     Ok(firmware.version.to_string())
@@ -597,7 +613,7 @@ fn check_app_image(image: &[u8], len: usize) -> Result<(), String> {
     }
     if image[23] == 1 {
         let digest = Sha256::digest(&image[..len - 32]);
-        if digest.as_slice() != &image[len - 32..len] {
+        if digest.as_ref().map(|d| &d[..]) != Some(&image[len - 32..len]) {
             return Err("the image's own SHA-256 does not match its content".into());
         }
     }

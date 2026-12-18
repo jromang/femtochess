@@ -1561,7 +1561,6 @@ dependencies = [
  "getrandom",
  "log",
  "serde_json",
- "sha2",
  "shakmaty",
  "slint",
 ]

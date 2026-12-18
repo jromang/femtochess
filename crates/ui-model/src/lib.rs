@@ -259,7 +259,7 @@ mod updates;
 pub use femtochess_update::{
     Available, Failure as UpdateFailure, Request as UpdateRequest, State as UpdateState,
 };
-pub use updates::{UpdateRow, UpdatesView};
+pub use updates::{UpdateRow, UpdatesView, installing_view};
 
 /// The setup screen's choices.
 #[derive(Clone, Debug)]

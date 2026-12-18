@@ -4,7 +4,7 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
-                       [--scenario tutor|game] [--no-int8]
+                       [--scenario tutor|game|update] [--no-int8]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -39,6 +39,30 @@ the board as they are announced:
   (`boards/corep4x/README.md`, "What esp-emu lacks for us").
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
   with the two kings in the centre).
+- `update` (#58): the board's own updates, end to end. Three firmwares are built (`emu` and
+  `pie-check`): v1 (the package's version, 0.1.0), v2 (0.1.1) and v3 (0.1.2, failing at every
+  start), their versions given at build time (`FEMTOCHESS_EMU_VERSION`, `FEMTOCHESS_EMU_PANIC`),
+  never in the package; each image saved with our bootloader, as a release must be. A server on
+  this PC (port 8649, which the emulated network reaches at 10.0.2.1, its gateway) serves
+  releases made by `femtochess-pack release` and signed with the test key, each with its
+  firmware and a changed card file; the card is small, with that file and its record. Four
+  sessions, each a power-on (both emulators started again on the flash the last one saved,
+  `--save-state`: under esp-emu the C6 module's network works in the first start of its emulator
+  only, `update_session`):
+  1. v1 finds release 0.1.1 by itself, its image saved without our bootloader; Settings ›
+     Updates opened by taps (the list swiped to its end), Download, Restart to install: the
+     install mode refuses it before writing, and v1 says so;
+  2. the right 0.1.1 published; Check now, Download, Restart to install: the install mode, the
+     flasher; v2 says it was updated and confirms;
+  3. release 0.1.2 published; Check now, Download, Restart to install: v3 fails three times, the
+     rescue puts v2 back, which says so and confirms;
+  4. 0.1.2 installed once more, and the power cut (`reset` on the control channel) while the
+     flasher writes, after its 16th block; the session ends once the bootloader has found no
+     bootable application three times; then the flash, as the cut left it, started in a new
+     emulator with its console on UART0, for the bootloader's lines (`boot-after-cut.log`).
+  The flash below the factory partition is read at each point of no return and at the next
+  start's first line (`read-region`), and the factory partition after each install. Without the
+  e-board, the phone, or Bumble.
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
 script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
 the firmware is built with the `pie-check` feature too (Maia's int8 kernels and Gaia's P4-B kernels
@@ -55,6 +79,8 @@ niced, two jobs at most. Emulated time is not the board's: no timing here is the
 
 import argparse
 import array
+import hashlib
+import json
 import os
 import pathlib
 import queue
@@ -115,8 +141,8 @@ def free_port():
         return s.getsockname()[1]
 
 
-def nice_cargo(args, cwd):
-    subprocess.run(["nice", "-n", "19", "cargo", *args, "-j", "2"], cwd=cwd, check=True)
+def nice_cargo(args, cwd, env=None):
+    subprocess.run(["nice", "-n", "19", "cargo", *args, "-j", "2"], cwd=cwd, check=True, env=env)
 
 
 def build(args, out):
@@ -669,13 +695,615 @@ def read_games(out):
     return " | ".join(saved)
 
 
+# ------------------------------------------------------------------------------------------------
+# The update's scenario (#58): the board installs its new firmware, the rescue, a power cut.
+
+# The firmware's three versions: v1 the package's, v2 and v3 given at build time
+# (`FEMTOCHESS_EMU_VERSION`, `boards/corep4x/src/update.rs`), v3 failing at every start
+# (`FEMTOCHESS_EMU_PANIC`, `src/emu.rs`).
+V1, V2, V3 = "0.1.0", "0.1.1", "0.1.2"
+VERSIONS = [("v1", V1, None), ("v2", V2, None), ("v3", V3, "the rescue's test")]
+# The releases' server on this PC, which the emulated network reaches at 10.0.2.1, its gateway
+# (`src/emu.rs`'s `UPDATES`), and the test key that signs its releases.
+RELEASES_PORT = 8649
+RELEASES = f"http://10.0.2.1:{RELEASES_PORT}"
+TEST_KEY = ROOT / "crates/sdpack/keys/test.key"
+# The card's file that each release changes, and its item.
+CARD_FILE = "books/emu-card.txt"
+CARD_ITEM = "emu-card"
+# Where the three builds are kept between runs (`--no-build` takes them from there).
+UPDATE_BUILDS = BOARD / "target/esp-emu/update"
+# The flash: the bootloader at 0x2000, the partition table at 0x9000, the NVS (0xA000), otadata,
+# phy_init, nvs_keys, then the factory partition at 0x20000 (`partitions.csv`).
+FACTORY = 0x20000
+BELOW_FACTORY = [("bootloader", 0x0, 0x9000), ("partition table", 0x9000, 0x1000),
+                 ("nvs", 0xA000, 0x6000), ("otadata", 0x10000, 0x2000), ("phy_init", 0x12000, 0x1000),
+                 ("nvs_keys", 0x13000, 0x1000), ("free, up to factory", 0x14000, 0xC000)]
+# The screens' places (the touch panel's coordinates, the window's pixel plus one): Home's
+# Settings tile; a settings list scrolled to its end, its last row (the updates'); the updates'
+# page, its one action across the bar, or the first of two.
+HOME_SETTINGS = (357, 404)
+LAST_SETTINGS_ROW = (241, 441)
+ONE_ACTION = (241, 437)
+FIRST_OF_TWO = (121, 437)
+# How long (real seconds) a phase may wait for its next step.
+UPDATE_STEP_WAIT = 1200
+
+
+def build_update(args, out):
+    """The three firmwares (`emu` and `pie-check`: the station's DHCP needs the check's hold at the
+    boot, "What esp-emu lacks for us"), each one's ELF and application image (`espflash save-image`,
+    as a release has it), v1's merged image; the parts, the C6's firmware."""
+    UPDATE_BUILDS.mkdir(parents=True, exist_ok=True)
+    for name, version, fail in VERSIONS:
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("FEMTOCHESS_EMU_VERSION", "FEMTOCHESS_EMU_PANIC")}
+        if name != "v1":
+            env["FEMTOCHESS_EMU_VERSION"] = version
+        if fail:
+            env["FEMTOCHESS_EMU_PANIC"] = fail
+        if not args.no_build:
+            say(f"building {name} ({version}{', failing at every start' if fail else ''})")
+            nice_cargo(["build", "--release", "--features", "emu,pie-check"], BOARD, env=env)
+            shutil.copy(RELEASE / "femtochess", UPDATE_BUILDS / f"{name}.elf")
+            shutil.copy(RELEASE / "bootloader.bin", UPDATE_BUILDS / "bootloader.bin")
+        # The application image as the factory partition holds it: saved with our bootloader,
+        # whose header gives the chip revisions it runs on (v3.0 to v3.99). Saved without it,
+        # espflash takes its own bootloader's (up to v1.99): the image a careless release would
+        # publish, which this chip's bootloader would not start (v2's, for the install mode to
+        # refuse).
+        save = ["espflash", "save-image", "--chip", "esp32p4", "--flash-size", "16mb"]
+        subprocess.run([*save, "--bootloader", str(UPDATE_BUILDS / "bootloader.bin"),
+                        str(UPDATE_BUILDS / f"{name}.elf"), str(out / f"{name}.bin")],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if name == "v2":
+            subprocess.run([*save, str(UPDATE_BUILDS / f"{name}.elf"), str(out / "v2-unbootable.bin")],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        shutil.copy(UPDATE_BUILDS / f"{name}.elf", out / f"{name}.elf")
+    if not args.no_build:
+        say("building the parts, the release tool")
+        nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
+        nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-pack"], ROOT)
+        if not args.no_radio:
+            subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
+    image = out / "p4.bin"
+    subprocess.run(
+        ["espflash", "save-image", "--chip", "esp32p4", "--flash-size", "16mb", "--merge",
+         "--bootloader", str(UPDATE_BUILDS / "bootloader.bin"), "--partition-table",
+         str(BOARD / "partitions.csv"), "--partition-table-offset", "0x9000", str(out / "v1.elf"),
+         str(image)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for wasm in (HERE / "parts/target/wasm32-unknown-unknown/release").glob("*.wasm"):
+        shutil.copy(wasm, out / wasm.name)
+    return image
+
+
+def card_item(version, folder):
+    """The card's file of release `version` (its text says which), and the item that holds it."""
+    path = folder / f"emu-card-{version}.txt"
+    path.write_text(f"FemtoChess's card file, release {version} (esp-emu's update scenario)\n")
+    data = path.read_bytes()
+    return {"id": CARD_ITEM, "title": "esp-emu's card file", "detail": "changed by each release",
+            "default": True,
+            "files": [{"path": CARD_FILE, "url": f"{RELEASES}/{path.name}", "size": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest(), "source": str(path)}]}
+
+
+def publish(out, version, image):
+    """Release `version` in the releases' folder: its firmware (`image`), its card file, its
+    manifest `latest.json` made by `femtochess-pack release` and signed with the test key."""
+    folder = out / "releases"
+    folder.mkdir(exist_ok=True)
+    item = card_item(version, folder)
+    item["files"][0].pop("source")
+    pack = out / f"pack-{version}.json"
+    pack.write_text(json.dumps({"version": 1, "comment": "esp-emu's release", "items": [item]},
+                               indent=2) + "\n")
+    firmware = folder / f"femtochess-{version}.bin"
+    shutil.copy(image, firmware)
+    tool = str(ROOT / "target/debug/femtochess-pack")
+    staged = out / "latest.json"
+    subprocess.run([tool, "release", "--pack", str(pack), "--firmware", str(firmware), "--board",
+                    "corep4x", "--version", version, "--firmware-url", f"{RELEASES}/{firmware.name}",
+                    "--out", str(staged)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([tool, "sign", "--key", str(TEST_KEY), str(staged)], check=True,
+                   stdout=subprocess.DEVNULL)
+    # The signature first, then the manifest: the server never pairs a manifest with another's.
+    os.replace(out / "latest.json.sig", folder / "latest.json.sig")
+    os.replace(staged, folder / "latest.json")
+    return hashlib.sha256(firmware.read_bytes()).hexdigest()
+
+
+class UpdateRun:
+    """The user and the releases' publisher, driven by the firmware's log lines, over four
+    sessions (`update_main`), each a power cycle:
+    1. v1 finds release 0.1.1 by itself, its image saved without our bootloader; Settings ›
+       Updates, Download, Restart to install: refused before anything is written, v1 says so;
+    2. the right 0.1.1 published; v1, Check now, Download, Restart to install: the install mode,
+       the flasher, v2 says it was updated and confirms;
+    3. release 0.1.2 published (v3, which fails at every start); v2, Check now, Download, Restart
+       to install: v3 fails three times, the rescue puts v2 back, which says so and confirms;
+    4. v2 installs 0.1.2 once more, and the power is cut while the flasher writes it."""
+
+    def __init__(self, out):
+        self.out = out
+        self.p4 = self.ctrl = None
+        self.session = 0
+        self.session_over = False
+        self.step = "boot"
+        self.since = time.monotonic()
+        self.pending = []
+        self.polled = 0.0
+        self.done = False
+        self.events = []
+        self.joined = False       # Improv's network, remembered from then on
+        self.started = 0          # the application's starts in this session
+        self.on_page = False      # Settings › Updates shown, since this start
+        self.reads = []           # (what, file) of the flash's regions read
+        self.installs = 0         # the flasher's points of no return
+        self.rescued = False
+        self.cut = False
+        self.unbootable = 0
+
+    def begin(self, session, p4, ctrl):
+        self.session, self.p4, self.ctrl = session, p4, ctrl
+        self.session_over = False
+        self.started = 0
+        self.pending = []
+        self.to(f"session {session}")
+
+    def note(self, what):
+        self.events.append(what)
+        say(what)
+
+    def to(self, step):
+        self.step = step
+        self.since = time.monotonic()
+        say(f"step: {step}")
+
+    def later(self, ms, what, action):
+        self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
+
+    def over(self, ms, why):
+        """The session ends `ms` of emulated time from now."""
+        self.note(f"session {self.session}: {why}")
+        self.later(ms, "the session's end", lambda: setattr(self, "session_over", True))
+
+    def tap(self, xy, what):
+        answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
+        self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
+
+    def swipe_up(self):
+        """A finger from the bottom to the top of the screen, in 240 ms."""
+        control(self.ctrl, "part touch input down:241,460")
+        for i, y in enumerate((380, 300, 220, 140, 60), start=1):
+            control(self.ctrl, f"part touch input move:241,{y} after {40 * i}")
+        control(self.ctrl, "part touch input up after 240")
+
+    def to_updates_page(self, then_ms, what, xy):
+        """Home's Settings tile, the list swiped to its end, its last row (Settings › Updates);
+        then `what` tapped at `xy`, `then_ms` after."""
+
+        def shown():
+            self.tap(LAST_SETTINGS_ROW, "Settings › Updates")
+            self.on_page = True
+        self.later(1500, "Settings", lambda: self.tap(HOME_SETTINGS, "Home's Settings tile"))
+        for i in range(4):
+            self.later(3500 + 900 * i, "a swipe", self.swipe_up)
+        self.later(8000, "Updates", shown)
+        self.later(8000 + then_ms, what, lambda: self.tap(xy, what))
+
+    def read_flash(self, what):
+        """The flash below the factory partition, now (`read-region` on the control channel)."""
+        path = self.out / f"flash-below-factory-{len(self.reads):02d}.bin"
+        answer = control(self.ctrl, f"read-region 0x0 0x{FACTORY:x} {path}")
+        self.reads.append((what, path))
+        self.note(f"read the flash below the factory partition ({what}): {answer}")
+
+    def read_factory(self, what, length):
+        path = self.out / f"factory-{what}.bin"
+        answer = control(self.ctrl, f"read-region 0x{FACTORY:x} 0x{length:x} {path}")
+        self.note(f"read the factory partition ({what}, {length} bytes): {answer}")
+        return path
+
+    def line(self, text):
+        if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
+            self.on_page = False
+            self.note(f"started: FemtoChess {m.group(1)}")
+            if self.reads and self.reads[-1][0].startswith("point of no return"):
+                # The first start after an install: the flash below the factory partition again,
+                # and the factory partition, as long as the image that starts.
+                self.read_flash(f"first line of {m.group(1)}")
+                name = {V1: "v1", V2: "v2", V3: "v3"}.get(m.group(1))
+                if name:
+                    size = (self.out / f"{name}.bin").stat().st_size
+                    self.read_factory(f"install-{self.installs}", size)
+        if "femtochess: the application started" in text:
+            self.started += 1
+            if not self.joined:
+                self.joined = True
+                self.p4.send(improv_join(SSID, PASSWORD))
+                self.note(f"Improv: asked the board to join {SSID!r}")
+        if "wifi: address" in text and self.session > 1 and self.started == 1 and not self.on_page:
+            # The day's check made already: Settings › Updates, Check now.
+            self.to_updates_page(2500, "Check now", ONE_ACTION)
+            self.to(f"session {self.session}: check")
+        if "flasher: the point of no return" in text:
+            self.installs += 1
+            self.read_flash(f"point of no return {self.installs}")
+            self.to(f"install {self.installs}")
+        if (m := re.search(r"flasher: (\d+) of (\d+) blocks written", text)) and self.session == 4 \
+                and not self.cut and int(m.group(1)) >= 16:
+            self.cut = True
+            answer = control(self.ctrl, "reset")
+            self.note(f"the power cut ('reset' on the control channel) with {m.group(1)} of "
+                      f"{m.group(2)} blocks written: {answer}")
+            self.to("after the cut")
+        if self.cut and "No bootable app partitions" in text:
+            # The bootloader, at each start after the cut (the emulated clock starts again with
+            # each of them: no wait in emulated time here).
+            self.unbootable += 1
+            if self.unbootable == 3:
+                self.note("session 4: the bootloader found no bootable application, 3 starts in a row")
+                self.session_over = True
+        if m := re.search(r"updates: (\S+) available", text):
+            self.note(f"found: {text.split('updates: ', 1)[-1]}")
+            if self.on_page:
+                self.later(2000, "Download", lambda: self.tap(FIRST_OF_TWO, "Download"))
+            else:
+                self.to_updates_page(2500, "Download", FIRST_OF_TWO)
+            self.to(f"download {m.group(1)}")
+        if "updates: downloaded and in place (firmware: true)" in text:
+            self.note("downloaded and in place")
+            self.later(2000, "Restart to install", lambda: self.tap(ONE_ACTION, "Restart to install"))
+        if m := re.search(r"updates: updated from (\S+) to (\S+)", text):
+            self.note(f"the application: updated from {m.group(1)} to {m.group(2)}")
+        if m := re.search(r"updates: firmware (\S+) confirmed", text):
+            self.note(f"confirmed: {m.group(1)}")
+            if m.group(1) == V2 and self.session == 2:
+                self.over(3000, "v2 confirmed")
+        if "updates: the new firmware was not installed" in text:
+            self.note(f"the application: {text.split('updates: ', 1)[-1]}")
+            if self.session == 1:
+                self.over(3000, "the image refused, and said")
+            if self.session == 3 and self.installs >= 3:
+                self.rescued = True
+        if "update: this start runs" in text:
+            self.note(text.split("update: ", 1)[-1])
+        if "this start confirmed" in text and self.session == 3 and self.rescued:
+            self.over(3000, "v2 back, and confirmed")
+
+    def tick(self):
+        if time.monotonic() - self.polled < 1:
+            return
+        self.polled = time.monotonic()
+        if self.pending:
+            now = emulated_ms(self.ctrl)
+            for due in [p for p in self.pending if p[0] <= now]:
+                self.pending.remove(due)
+                due[2]()
+        if not self.done and time.monotonic() - self.since > UPDATE_STEP_WAIT:
+            self.note(f"step {self.step}: nothing after {UPDATE_STEP_WAIT} s; the run gives up")
+            self.done = True
+
+
+def card_files(out):
+    """The card's files of the update (its file, its record, `update/`): their sizes and SHA-256."""
+    env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+    found = {}
+    for path in (CARD_FILE, "femtochess/pack.json", "update/latest.json",
+                 "update/femtochess.bin", "update/previous.bin", "update/previous.json"):
+        target = out / "card-files" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copied = subprocess.run(["mcopy", "-o", "-i", str(out / "card.img"), f"::/{path}",
+                                 str(target)], capture_output=True, env=env)
+        if copied.returncode == 0:
+            data = target.read_bytes()
+            found[path] = (len(data), hashlib.sha256(data).hexdigest(), data)
+    return found
+
+
+def update_stack(log):
+    """The update thread's stack at its fullest, from the firmware's reports (bytes never used)."""
+    marks = [int(n) for n in re.findall(r"stack of update: (\d+) bytes never used", log)]
+    if not marks:
+        return None
+    return f"at most {32 * 1024 - min(marks)} bytes used ({min(marks)} never used), over HTTP"
+
+
+def update_summary(out, run, original):
+    log = (out / "p4.log").read_text(errors="replace")
+    lines = []
+
+    def found(pattern, after=0):
+        m = re.compile(pattern).search(log, after)
+        return m.group(0)[:220] if m else None
+
+    def all_of(pattern):
+        return [m.group(0)[:220] for m in re.finditer(pattern, log)]
+
+    starts = all_of(r"FemtoChess \S+ on the CoreP4X")
+    checks = [
+        ("starts, in order", " → ".join(s.split()[1] for s in starts) or None),
+        ("v1 refuses 0.1.1 saved without our bootloader",
+         found(r"install: not installed: the bootloader would not start[^\n]*")),
+        ("v1 says so", found(r"updates: the new firmware was not installed: the bootloader[^\n]*")),
+        ("v1 finds 0.1.1", found(r"updates: 0\.1\.1 available[^\n]*")),
+        ("v1 downloads it", found(r"updates: downloaded and in place \(firmware: true\)")),
+        ("v1 asks for the install", found(r"update: update/femtochess\.bin installs at the next start")),
+    ]
+    # Each start's install mode: the failed starts it counted; where it had something to do (an
+    # install asked for, or the rescue), each of its steps, up to the flasher's end, or to why it
+    # stopped before the point of no return, or to the power cut.
+    modes = [m.start() for m in re.finditer(r"install: last reset", log)]
+    counted = []
+    for n, at in enumerate(modes, start=1):
+        part = log[at:modes[n] if n < len(modes) else len(log)]
+
+        def step(pattern):
+            m = re.search(pattern, part)
+            return m.group(0)[:220] if m else None
+        what = step(r"install: last reset [^\n]*") or ""
+        counted.append(re.sub(r"install: last reset (\S+), (\d+) failed start\(s\).*", r"\1 \2", what))
+        failed = re.search(r"(\d+) failed start\(s\)", what)
+        rescue = "install asked: None" in what and failed and int(failed.group(1)) >= 3
+        if "install asked: Some(" not in what and not rescue:
+            continue
+        version = re.findall(r"FemtoChess (\S+) on the CoreP4X", log[:at])
+        name = f"start {n} ({version[-1] if version else '?'}), {'the rescue' if rescue else 'the install'}"
+        steps = [
+            ("why", r"install: last reset [^\n]*"),
+            ("the running image kept", r"install: (?:update/previous\.bin is already the running image|the running image \(\S+, \d+ bytes\) copied)[^\n]*"
+             if not rescue else None),
+            ("the image read", r"install: \S+ read into PSRAM[^\n]*"),
+            ("its manifest" if not rescue else "its record",
+             r"install: the manifest signed by[^\n]*" if not rescue else r"install: \S+ is the image \S+ records[^\n]*"),
+            ("an application image for this chip", r"install: \S+: an ESP32-P4 application image[^\n]*"),
+            ("the screen", r"install: the screen shown[^\n]*"),
+            ("the PSRAM before the image", r"femtochess::tasks: install: PSRAM [^\n]*"),
+            ("the PSRAM with the image", r"install: image read: PSRAM [^\n]*"),
+            ("ready", r"install: \S+ ready to write[^\n]*"),
+            ("the point of no return", r"flasher: the point of no return[^\n]*"),
+            ("the flasher's passes", r"flasher: pass \d+: [^\n]*"),
+            ("the flasher's end", r"flasher: (?:installed|NOT installed)[^\n]*"),
+        ]
+        refused = step(r"install: not installed: [^\n]*")
+        written = "flasher: the point of no return" in part
+        for label, pattern in steps:
+            if pattern is None:
+                continue
+            text = "; ".join(m[:220] for m in re.findall(pattern, part)) if label == "the flasher's passes" \
+                else step(pattern)
+            if text:
+                checks.append((f"{name}: {label}", text))
+            elif refused and not written:
+                checks.append((f"{name}: refused before the point of no return", refused))
+                break
+            elif written and run.cut and label.startswith("the flasher's"):
+                checks.append((f"{name}: the power cut", "during the write, as planned (below)"))
+                break
+            else:
+                checks.append((f"{name}: {label}", None))
+    checks.append(("each start's last reset and failed starts in a row", " → ".join(counted) or None))
+    checks += [
+        ("v2 says it was updated", found(r"updates: updated from 0\.1\.0 to 0\.1\.1")),
+        ("v2 confirms", found(r"updates: firmware 0\.1\.1 confirmed")),
+        ("v2 finds 0.1.2", found(r"updates: 0\.1\.2 available[^\n]*")),
+        ("v3 fails at its starts", f"{len(all_of(r'this firmware fails at every start on purpose'))} start(s) failed"
+         if "fails at every start on purpose" in log else None),
+        ("the rescue", found(r"install: last reset Crash, 3 failed start\(s\)[^\n]*")),
+        ("v2 again, it says so", found(r"updates: the new firmware was not installed: \S+ failed to start[^\n]*")),
+        ("v2's start confirmed after the rescue", found(r"firmware 0\.1\.1 ran a while: this start confirmed")),
+        ("the update thread's stack (32 KB, src/tasks.rs)", update_stack(log)),
+    ]
+    # The flash below the factory partition: the same at each point of no return and at the next
+    # start's first line; the bootloader and the table as v1's merged image has them.
+    merged = (out / "p4.bin").read_bytes()
+    for i, (what, path) in enumerate(run.reads):
+        if not path.exists():
+            continue
+        data = path.read_bytes()
+        same_boot = all(data[o:o + n] == merged[o:o + n] for name, o, n in BELOW_FACTORY[:2])
+        line = f"{what}: bootloader and table {'as flashed' if same_boot else 'CHANGED'}"
+        if what.startswith("first line") and i > 0 and run.reads[i - 1][1].exists():
+            before = run.reads[i - 1][1].read_bytes()
+            diffs = [name for name, o, n in BELOW_FACTORY if data[o:o + n] != before[o:o + n]]
+            line += f"; against the point of no return: {'all the same' if not diffs else 'changed: ' + ', '.join(diffs)}"
+        checks.append((f"flash below 0x{FACTORY:X}", line))
+    # The factory partition after each install, against the image installed.
+    for path in sorted(out.glob("factory-install-*.bin")) + [out / "factory-after-cut.bin"]:
+        name = path.stem.removeprefix("factory-")
+        if path.exists():
+            data = path.read_bytes()
+            matches = [v for v, _, _ in VERSIONS if (out / f"{v}.bin").read_bytes() == data]
+            line = f"{len(data)} bytes: " + (f"{matches[0]}'s image exactly" if matches else "no image's")
+            if not matches and name == "after-cut":
+                # How far the new image got: its first bytes, then the old one's or erased flash.
+                new_image, old_image = (out / "v3.bin").read_bytes(), (out / "v2.bin").read_bytes()
+                same = next((i for i, (a, b) in enumerate(zip(data, new_image)) if a != b), len(data))
+                block = same // 0x10000
+                rest = data[(block + 1) * 0x10000:]
+                old_rest = old_image[(block + 1) * 0x10000:(block + 1) * 0x10000 + len(rest)]
+                line += (f"; v3's for its first {same} bytes (block {block} of 64 KB being written), "
+                         f"then {'v2' if rest == old_rest else 'other'} bytes")
+            checks.append((f"factory partition {name}", line))
+    files = card_files(out)
+    if CARD_FILE in files:
+        checks.append(("the card's file", files[CARD_FILE][2].decode(errors="replace").strip()))
+    if "update/previous.json" in files:
+        checks.append(("update/previous.json", files["update/previous.json"][2].decode().replace("\n", " ")))
+    if run.cut:
+        tail = log[log.rfind("flasher: interrupts off"):]
+        checks.append(("after the power cut, on the console", "no start of a firmware"
+                       if not re.search(r"FemtoChess \S+ on the CoreP4X", tail) else None))
+    boot = out / "boot-after-cut.log"
+    if boot.exists():
+        text = boot.read_text(errors="replace")
+        errors = [l.strip() for l in text.splitlines()
+                  if re.search(r"^E \(|invalid|[Ff]ailed|not bootable|No bootable|abort", l.strip())]
+        started = re.search(r"FemtoChess \S+ on the CoreP4X", text)
+        # Expected: the bootloader's errors, no firmware started.
+        checks.append(("powered again after the cut, no firmware (the bootloader on UART0)",
+                       None if started else " | ".join(list(dict.fromkeys(errors))[:6]) or None))
+    checks += heap_marks(log)
+    lines.append("")
+    for what, result in checks:
+        lines.append(f"{'ok ' if result else 'NO '} {what}: {result or '-'}")
+    lines.append("")
+    lines.append("events: " + "; ".join(run.events))
+    text = "\n".join(lines)
+    (out / "summary.txt").write_text(text + "\n")
+    print(text)
+
+
+def update_session(args, out, emu, env, tools, images, run, session, deadline, radio):
+    """One power-on of the board: the C6 module's emulator, the P4's on the flash the last session
+    left (`--save-state`), the frames; until `run` says the session is over. Under esp-emu the C6
+    module's slave keeps running when the P4 restarts (the reset pulse on GPIO 42 does not reach
+    it) and the link then fails; and a C6 reset on its control channel brings the link back but
+    never DHCP: so each session needs the network in its first start only."""
+    ports = {name: free_port() for name in ("frames", "control")}
+    lines = queue.Queue()
+    procs = []
+    for stale in ("hosted.sock",):
+        (out / stale).unlink(missing_ok=True)
+    say(f"session {session}: the board powered on")
+    try:
+        if radio:
+            c6 = BOARD / "target/esp-emu/c6"
+            procs.append(Process(f"c6-s{session}", [*emu, "--chip", "esp32c6", "--firmware", str(c6 / "merged_flash.bin"),
+                                                    "--elf", str(c6 / "network_adapter.elf"),
+                                                    "--hosted", "bridge:slave:hosted.sock",
+                                                    "--net", "user,net=10.0.2.0/24", "--wifi-ssid", SSID,
+                                                    "--wifi-password", PASSWORD, "--wifi-auth", args.wifi_auth,
+                                                    "--timeout", f"{args.seconds}s",
+                                                    "--log-file", f"c6-emu-s{session}.log"],
+                                 out, cwd=out, env=env))
+            for _ in range(100):
+                if (out / "hosted.sock").exists():
+                    break
+                time.sleep(0.1)
+        radio_args = ["--hosted", "bridge:host:hosted.sock", "--hosted-reset-gpio", "42"] if radio else []
+        elfs = [str(images[name][0]) for name, _, _ in VERSIONS]
+        p4 = Process(f"p4-s{session}", [*emu, "--chip", "esp32p4", "--psram-size", "32M",
+                                        "--firmware", "flash.bin", "--save-state",
+                                        "--elf", *elfs, "--no-panic-intercept", "--console", "usb-jtag",
+                                        "--sd", "card.img,cs=50",
+                                        "--cosim-board", "board.json", "--cosim-tcp", f"127.0.0.1:{ports['frames']}",
+                                        "--control-tcp", f"127.0.0.1:{ports['control']}",
+                                        *radio_args, "--timeout", f"{args.seconds}s",
+                                        "--log-file", f"p4-emu-s{session}.log"],
+                     out, cwd=out, stdin=True, lines=lines, env=env)
+        procs.append(p4)
+        time.sleep(1)
+        procs.append(Process(f"frames-s{session}", [sys.executable, "-I", str(HERE / "frames.py"),
+                                                    str(ports["frames"]), str(out / f"frames-s{session}"),
+                                                    "--emu-tools", str(tools), "--max", "3000"], out))
+        run.begin(session, p4, ports["control"])
+        while time.monotonic() < deadline and not run.done and not run.session_over:
+            try:
+                name, text = lines.get(timeout=1)
+            except queue.Empty:
+                name, text = None, None
+            if text is None and name is not None:
+                break
+            if text is not None:
+                run.line(text)
+            run.tick()
+        if run.cut:
+            run.read_factory("after-cut", (out / "v3.bin").stat().st_size)
+            # The whole flash as the cut left it, for the board powered again (below).
+            answer = control(ports["control"], f"read-region 0x0 0x1000000 {out / 'flash-after-cut.bin'}")
+            run.note(f"read the whole flash after the cut: {answer}")
+    finally:
+        emulators = [p for p in procs if p.name.startswith(("p4", "c6"))]
+        for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
+            proc.stop(wait=60 if proc.name.startswith("frames") else 30, interrupt=True)
+
+
+def update_main(args, out):
+    # A run stopped (SIGTERM) stops its emulators and its server too (the `finally` below).
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    with socket.socket() as probe:
+        # As http.server binds: a port left in TIME_WAIT is free.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", RELEASES_PORT))
+        except OSError as e:
+            sys.exit(f"port {RELEASES_PORT}, the releases' server's, is taken: {e}")
+    radio = not args.no_radio
+    image = build_update(args, out)
+    tools = emu_tools(args)
+    images = {name: (out / f"{name}.elf", out / f"{name}.bin") for name, _, _ in VERSIONS}
+    # The card: release 0.1.0's file and record (as the web installer leaves it); release 0.1.1
+    # published (v2).
+    (out / "releases").mkdir(exist_ok=True)
+    item = card_item(V1, out / "releases")
+    (out / "card-pack.json").write_text(json.dumps(
+        {"version": 1, "comment": "esp-emu's card, release 0.1.0", "items": [item]}, indent=2) + "\n")
+    subprocess.run([sys.executable, str(HERE / "make-card.py"), str(out / "card.img"), "--update",
+                    str(out / "card-pack.json")], check=True, stdout=subprocess.DEVNULL)
+    # Release 0.1.1 first with its image saved without our bootloader: refused before anything is
+    # written (UpdateRun publishes the right one then).
+    publish(out, V2, out / "v2-unbootable.bin")
+    (out / "board.json").write_text(
+        '{ "parts": {\n'
+        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
+        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
+        "} }\n")
+    (out / "settings.json").write_text('{"autoupdate": false}\n')
+    emu = ["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color", "never"]
+    # The board's flash, kept from one session to the next (`--save-state`), as a board's is from
+    # one power-on to the next.
+    shutil.copy(image, out / "flash.bin")
+    env = dict(os.environ, RUST_LOG=args.emu_log) if args.emu_log else None
+    run = UpdateRun(out)
+    releases = None
+    deadline = time.monotonic() + args.seconds
+    try:
+        releases = Process("releases", [sys.executable, "-I", "-m", "http.server", str(RELEASES_PORT),
+                                        "--bind", "127.0.0.1", "--directory", str(out / "releases")],
+                           out)
+        for session in range(1, 5):
+            if run.done or time.monotonic() >= deadline:
+                break
+            if session == 2:
+                publish(out, V2, out / "v2.bin")
+                run.note("release 0.1.1 published again, its image saved with our bootloader")
+            if session == 3:
+                publish(out, V3, out / "v3.bin")
+                run.note("release 0.1.2 published (v3, which fails at every start)")
+            update_session(args, out, emu, env, tools, images, run, session, deadline, radio)
+    finally:
+        if releases is not None:
+            releases.stop(interrupt=True)
+    if run.cut and (out / "flash-after-cut.bin").exists():
+        # The board powered again after the cut: the same flash in a new emulator, its console on
+        # UART0 for the ROM's and the bootloader's lines, 20 s.
+        say("the board powered again after the cut: its ROM and bootloader on UART0, 20 s")
+        with open(out / "boot-after-cut.log", "wb") as log:
+            subprocess.run(["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color",
+                            "never", "--chip", "esp32p4", "--psram-size", "32M", "--firmware",
+                            "flash-after-cut.bin", "--console", "uart0", "--timeout", "20s",
+                            "--log-file", "boot-after-cut-emu.log"],
+                           cwd=out, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+    # The sessions' consoles, one after the other, for the summary.
+    with open(out / "p4.log", "wb") as whole:
+        for session in range(1, 5):
+            part = out / f"p4-s{session}.log"
+            if part.exists():
+                whole.write(f"=== session {session}: the board powered on ===\n".encode())
+                whole.write(part.read_bytes())
+    update_summary(out, run, image)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "target/esp-emu/run")
     ap.add_argument("--seconds", type=int,
                     help="the emulators' wall-clock limit (default 3600 for the tutor, 900 for the game)")
-    ap.add_argument("--scenario", choices=("tutor", "game"), default="tutor",
-                    help="the tutor's run (Maia and Gaia together) or a plain game (the module's notes)")
+    ap.add_argument("--scenario", choices=("tutor", "game", "update"), default="tutor",
+                    help="the tutor's run (Maia and Gaia together), a plain game, or the board's "
+                         "updates, rescue and power cut (the module's notes)")
     ap.add_argument("--no-int8", action="store_true",
                     help="Maia's f32 file only on the card, quantized by the firmware while it reads it")
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
@@ -690,13 +1318,16 @@ def main():
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
     if args.seconds is None:
-        args.seconds = 3600 if args.scenario == "tutor" else 900
+        args.seconds = {"tutor": 3600, "game": 900, "update": 10800}[args.scenario]
     if not args.esp_emu:
         sys.exit("no esp-emu: --esp-emu PATH, $ESP_EMU, or tools/esp-emu/install-esp-emu.sh")
     out = args.out.resolve()
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
+    if args.scenario == "update":
+        update_main(args, out)
+        return
     radio = not args.no_radio
     image, elf = build(args, out)
     tools = emu_tools(args)

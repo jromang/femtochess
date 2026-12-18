@@ -454,6 +454,107 @@ without its NVS (`src/wifi.rs`), so a network's password lives in the module's R
 next network or the module's reset. The `nvs_keys` partition stays, unused. Keys longer than the
 NVS's 15 characters are hashed (`src/nvs.rs`).
 
+### Updates: the install mode, the flasher and the rescue (#58)
+
+The board has one application partition, `factory` (`partitions.csv`): no second slot to write
+while the firmware runs. A new firmware is downloaded to the card by the application
+(`crates/update`, Settings › Updates), then written over the running one at the next start, from
+PSRAM, by a flasher in internal RAM. **A power cut during that write (about a minute on the board)
+leaves the board without a firmware: it is then reflashed over USB with the web installer.** The
+developer chose this over changing the partitions (decided on 2026-12-18).
+
+**The install.** Restart to install writes `fw-install = update` in the NVS (namespace
+`femtochess`, `src/update.rs`) and the application restarts the board. Early in the next start,
+after the bring-up and the card but before the radio, the engines and the application, the
+install mode (`src/install.rs`):
+1. copies the running image to the card, `update/previous.bin`, with its version, size and
+   SHA-256 in `update/previous.json`, unless that copy is already there (its length from the
+   image's header and segments, its SHA-256 read from the flash);
+2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it;
+3. checks it against `update/latest.json` and its signature, checked again (the release key; the
+   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256;
+4. checks that it is an ESP32-P4 application image: its magic byte, chip id 0x0012, its segments
+   up to its checksum, the SHA-256 the build appends (the bootloader's own check), its
+   application description; and that this chip's bootloader would start it, with ESP-IDF's own
+   checks (`bootloader_common_check_chip_validity`, `bootloader_common_check_efuse_blk_validity`:
+   the chip revisions and eFuse block revisions the image accepts). **A release's image must be
+   saved with our bootloader** (`espflash save-image --bootloader …/bootloader.bin`): without it,
+   espflash writes its own bootloader's range into the header, up to chip revision v1.99, and the
+   bootloader of this v3.1 chip refuses it ("chip revision check failed", seen under esp-emu);
+   the install mode now refuses such an image before writing anything;
+5. shows "Installing FemtoChess X", "Do not switch the board off. It restarts by itself in about a
+   minute." with an empty progress bar, in the language of the card's preferences (the updates'
+   page drawn by Slint: `femtochess_ui_model::installing_view`, six languages);
+6. forgets the install asked for (a start that fails from here on does not try it again) and calls
+   the flasher.
+
+Anything wrong before the flasher's point of no return writes nothing: the install is forgotten,
+why is kept in the NVS (`fw-note`), and the board restarts as it was; the application then says
+"The new firmware could not be installed." on Home and on the updates' page
+(`platform::Update::failed_install`). A start that follows a crash while an install was asked
+forgets it too (the install mode itself may have crashed).
+
+**The flasher** (`components/femtochess_flasher/`, C, FemtoChess's own code; its header gives the
+reasons in full, with ESP-IDF's sources):
+- **ESP-IDF's flash driver, not the ROM's legacy functions.** `esp_rom_spiflash_*` read their
+  chip's description through `rom_spiflash_legacy_data` (0x4ffbffe8), in the memory ESP-IDF gives
+  the heap once the scheduler runs (`heap/port/esp32p4/memory_layout.c`), and the ROM's header says
+  not to call them from an application. `esp_flash_*` on the default chip, the NVS's own driver,
+  is in IRAM (`SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM`); its OS hooks are the flasher's, as the panic
+  handler gets its no-OS ones.
+- **The caches and the PSRAM.** The P4's flash and PSRAM have their own MSPI controllers
+  (`SOC_PSRAM_MEMSPI_IS_INDEPENDENT`) behind one cache; ESP-IDF keeps that cache on during a write
+  when no flash page is mapped (`spi_flash_os_func_app.c`, the firmware run from PSRAM). This
+  firmware runs from the flash, so the flasher does what ESP-IDF does for it: each 64 KB block is
+  copied from the PSRAM into an internal buffer with the cache on and the flash idle, then erased
+  and written with the external memory's cache suspended (`esp_cache_suspend_ext_mem_cache`, its
+  `start` hook).
+- **Nothing else runs**: all interrupts off on its core, the other core stalled
+  (`esp_cpu_stall`), the branch predictor off; its code in IRAM and its data in DRAM
+  (`linker.lf`), built without jump tables nor hidden `memcpy`, its stack the application's task's
+  (internal RAM, checked). Every function it reaches by direct calls is in IRAM or ROM (checked in
+  the ELF); the only exception in ESP-IDF's driver is an error log for an I/O mode the chip lacks,
+  which the boot's own reads would have met. Its calls through pointers too: the SPI1 host's
+  driver has two functions in the flash (`supports_direct_read`/`_write`, `spi_flash_hal.c`), which
+  `esp_flash_read`/`_write` call with the cache on, so once their block is rewritten the new
+  image's bytes run there (under esp-emu: an illegal instruction after 211 of 218 blocks, when the
+  two images' layouts differed). The flasher writes through a copy of that driver in internal RAM
+  with those two replaced, and checks, before the point of no return, that every function of that
+  copy and of the chip's driver is in IRAM or ROM.
+- **The watchdogs**: the task and interrupt watchdogs (MWDT0, MWDT1) disabled, as
+  `esp_restart_noos` does, and the RTC watchdog kept off, as the application keeps it. It is no
+  safety net here: a reset in the middle of the write leaves the same half-written partition as a
+  hang. (An earlier esp-emu run with it armed and fed reset the chip after 208 of 218 blocks; that
+  was the crash above, in the host driver's functions left in the flash, which the panic handler
+  ends with an RTC watchdog of its own, `esp_panic_handler_enable_rtc_wdt`, not the feed failing.)
+  The flash driver's own timeouts end a wait the flash never ends.
+- **The screen**: ESP-IDF's DPI driver restarts the panel's DMA from its interrupt at each frame's
+  end, so with the interrupts off the flasher restarts it itself, as that interrupt would, on the
+  frame buffer shown (a link list item of its own), between blocks and in the driver's waits. The
+  progress bar is copied into that frame from the same screen drawn with the bar full, then
+  written back from the cache.
+- **The end**: the partition read back and hashed (SHA-256 in software, in IRAM); the same as the
+  image's: the chip reset (`esp_rom_software_reset_system`); else the image written once more,
+  checked, and the chip reset all the same.
+- **Only the factory partition**: the blocks the image covers, within the partition the table
+  names `factory` (checked before the point of no return). Never the bootloader, the table, the
+  NVS, and never an eFuse (`build.rs`'s guard covers the component).
+
+**The rescue.** Every start that follows a crash (a panic, a watchdog, a locked CPU) counts as a
+failed one (`fw-bad-starts` in the NVS); any other start (a power-on, the board's own restart)
+begins the count again, and so does a start that runs for 30 s (`App` calls
+`platform::Update::confirm` once a start after `CONFIRM_AFTER`; a new firmware's version is kept
+then too). At the third failed start in a row, if `update/previous.bin` is there, of another
+version than the one that runs, and matches its record, the install mode puts it back the same
+way, and the application then says the new firmware could not be installed. A previous image that
+does not check is removed, so that it is not tried again.
+- **It covers** a firmware that crashes after the early start: once the card is mounted (bring-up
+  step 11) and within its first 30 s, as a firmware that fails at every start does.
+- **It does not cover** a crash before the install mode (the bring-up's steps 1 to 11, the PIE's
+  kernels), a firmware that crashes only after running 30 s, a firmware that hangs without a
+  watchdog's reset, a bootloader that cannot load the image, nor a power cut while the flasher
+  writes: then only a reflash over USB (the web installer) brings the board back.
+
 ### Zba, Zbb and Zbs in the Rust (#195)
 
 **The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the
@@ -1646,7 +1747,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game] [--no-int8]
+    [--scenario tutor|game|update] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -1655,8 +1756,9 @@ in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the ch
 `p4.log` (the firmware's console), `c6.log`, `ble.log`, `eboard.log`, `frames/` (the screen),
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
 saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
-scenario: `tutor` by default (below), or `game` (Play, Start, a game against Maia with a takeback
-by hand, the kings in the centre); `--no-int8` leaves Maia's int8 file off the card. A run takes
+scenario: `tutor` by default (below), `game` (Play, Start, a game against Maia with a takeback
+by hand, the kings in the centre), or `update` (the board's own updates, below: "The updates'
+run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
 `mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
 `~/.cache/femtochess/esp-emu`), and some 300 MB of disk.
@@ -1666,7 +1768,7 @@ What `tools/esp-emu/` holds:
 | File | What |
 |---|---|
 | `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
-| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256 |
+| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256; `--update PACK.json`: a small card for the updates' scenario instead (the book, the openings' names, PACK.json's files and its record `femtochess/pack.json`, no clock at rest) |
 | `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
 | `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |
 | `compare.py` | a captured frame against the PC's drawing of the same screen, pixel by pixel in RGB565 |
@@ -1798,6 +1900,45 @@ and 5,708 KB, its smallest largest block 3,968 and 3,776 KB (the check's Gaia re
 which stays, before the application's engines; 5,818 and 4,032 before), the internal RAM's lowest
 139 KB.
 
+**The updates' run** (`--scenario update`, #58; run of 2026-12-18, some 35 minutes with the
+builds): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, which panics at every start), each built with `emu`
+and `pie-check`, served from the PC as releases signed by the test key, each with a new version of
+a card file (`books/emu-card.txt`). In `target/esp-emu/update-run/`: `summary.txt`, `p4.log` (the
+four sessions' consoles one after the other; `p4-sN.log` each), `frames-sN/`, `boot-after-cut.log`,
+the flash below the factory partition at each point of no return and at the next start's first
+line (`flash-below-factory-NN.bin`), the factory partition after each install (`factory-*.bin`).
+- **Session 1**: v1 finds 0.1.1 by itself, Settings › Updates, Download, Restart to install. Its
+  image was saved without our bootloader (espflash's own then gives the chip revisions up to
+  v1.99): the install mode refuses it before writing (`the bootloader would not start this image
+  on this chip (its chip revisions, error 266): refused`), the board starts v1 again, and the
+  application says so. The running image was kept first (`update/previous.bin`, 17.3 s).
+- **Session 2**: the right 0.1.1, Check now, Download, Restart to install. The install mode:
+  `update/previous.bin` already the running image (1.6 s to check), the image read into PSRAM
+  (11.7 s), its manifest (signed by the test key, the board, the size, the SHA-256), an
+  application image this chip's bootloader takes (1.4 s), the screen, ready 14.8 s after the
+  install mode's start; the flasher: 218 blocks written in 1.7 s and read back in 2.2 s, SHA-256
+  equal, 245 frames sent to the panel while it wrote (the bar moves in `frames-s2/`). v2 says
+  "Updated from 0.1.0 to 0.1.1" and confirms; the card's file is the release's.
+- **Session 3**: 0.1.2 installed the same way (126 blocks), the running 0.1.1 kept first. It
+  panics at each start: `last reset Crash, 1`, then `2`, then `3 failed start(s) in a row`; at the
+  third, the rescue: `update/previous.bin` read, checked against its record, written. v2 starts,
+  says "0.1.2 failed to start 3 times in a row: back to 0.1.1", and confirms after 30 s.
+- **Session 4**: 0.1.2 once more, and the power cut (`reset` on the control channel) after 16 of
+  its 126 blocks: the factory partition holds v3's first 1,048,576 bytes (16 blocks), then v2's. The
+  bootloader, at each start: `Segment 1 0xfffff060-0xfffff0c0 invalid: bad load address range`,
+  `Factory app partition is not bootable`, `No bootable app partitions in the partition table`,
+  and again (in the same emulator, then in a new one, `boot-after-cut.log`). **The board no longer
+  starts: only a reflash over USB, with the web installer, brings it back**, as accepted.
+- **Untouched**: the flash below 0x20000 (the bootloader, the table, the NVS, `otadata`,
+  `phy_init`, `nvs_keys`) the same at each start's first line as at the point of no return before
+  it, the bootloader and the table as flashed throughout; the factory partition, after each
+  install, the image installed byte for byte.
+- **Measures**: the PSRAM, 31.8 MB free at the install mode's start, 17.7 MB with the 14.3 MB
+  image in it, 16.8 MB at the point of no return (the screen's two frames); the update thread's
+  stack (32 KB, in PSRAM): at most 12.9 KB used, over HTTP (to measure again over HTTPS). The
+  emulated times above are not the board's: esp-emu writes its flash at once, where the board's
+  flash erases and writes 14 MB in about a minute (to measure on the board, #58).
+
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10
 multiply-adds a cycle; Maia's pass 0.29 s with the PIE, 3.4 s without; Wi-Fi's link 1.8 s after the
@@ -1826,6 +1967,13 @@ the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviou
 - **The default EEPROM at 0x50** answers on every HP I2C port without parts; a driver that probes
   0x50 (M5Stack's M5IOE1) takes it for a device. A way to leave it out would help register-file
   boards (`--i2c-dev`).
+- **The C6 module across a P4 restart** (#58's runs): the P4's reset pulse on GPIO 42
+  (`--hosted-reset-gpio 42`) did not restart the C6's emulator, whose ESP-Hosted slave then keeps
+  its old session, and the restarted P4's link fails ("Failed to get ESP_Hosted slave transport
+  up"); a reset of the C6 on its own control channel brings the link and Bluetooth back, but the
+  station, joined, never gets DHCP's answer again. The updates' scenario therefore needs the
+  network only in the first start of each emulator pair, and powers the board on again between
+  its phases (the flash kept with `--save-state`).
 - (Bumble's, not esp-emu's: its link carries no scan response, so the board's name, in the scan
   response, is not seen; and it routes a controller's data by its random address.)
 

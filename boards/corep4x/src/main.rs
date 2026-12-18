@@ -5,7 +5,9 @@
 //! (`board.rs`: the I2C bus, the power management chip and the I/O expander, the rails, the SD
 //! card, the clock and the system's time from it, the LCD and the touch panel), each step logged,
 //! the C6 module and Wi-Fi started on a thread of their own once their rail is on (`net.rs`); the
-//! network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
+//! install mode (`install.rs`, #58), when the application asked for a new firmware's install or
+//! the starts before this one crashed: the radio then waits, and the new firmware is written over
+//! the running one, the board restarting; the network's blocked matrix product timed (#52); the screen's drawing checked and its first frame
 //! shown, then the backlight (`display.rs`); the USB host for the e-board and the e-board's
 //! reader (`usb.rs`); the sound's codec (`audio.rs`, and its thread when the application opens
 //! the loudspeaker); the C6 module's outcome (step 18: Wi-Fi, HTTPS, the local network, SNTP) and
@@ -51,6 +53,7 @@ mod hosted;
 mod https;
 mod i2c;
 mod improv;
+mod install;
 mod lcd;
 mod localnet;
 mod net;
@@ -95,7 +98,7 @@ static HEAP: heap::PsramFirst = heap::PsramFirst;
 fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
-    info!("FemtoChess {} on the CoreP4X", env!("CARGO_PKG_VERSION"));
+    info!("FemtoChess {} on the CoreP4X", update::VERSION);
     heap::log_failures();
     // The installer's questions over USB answered from the start.
     let console = improv::start();
@@ -207,13 +210,33 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // (#83): every Gaia the application builds evaluates with them.
     femtochess_gaia::kernels::install(Some(&pie::GAIA_KERNELS));
     info!("Gaia's P4-B kernels on the PIE installed (#83)");
-    // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
+    // The NVS, before the drivers: the install mode's and the rescue's (#58) count of the failed
+    // starts, and the install asked for.
+    let partition = EspDefaultNvsPartition::take()?;
+    let mut install_store = nvs::NvsStore::open(partition.clone())?;
+    let early = install::early(&mut install_store);
+    // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18); the radio waits
+    // while an install may run.
     let mut radio = None;
-    let mut board = board::bring_up(|| radio = net::start());
+    let may_install = early.may_install();
+    let mut board = board::bring_up(|| {
+        if !may_install {
+            radio = net::start();
+        }
+    });
     tasks::report("bring-up");
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
     }
+    // The install mode (#58): returns when nothing installs at this start.
+    if may_install {
+        install::run(&early, &mut board, &mut install_store);
+        radio = net::start();
+    }
+    drop(install_store);
+    // Built for esp-emu to fail at every start (the rescue's test), it fails here.
+    #[cfg(feature = "emu")]
+    emu::fail_if_built_to();
     // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card,
     // and the check's verdict; the board's kernels stay installed whatever it says.
     #[cfg(feature = "pie-check")]
@@ -223,7 +246,6 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     #[cfg(feature = "pie-check")]
     pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia);
     time_matrix_product();
-    let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;
     // The wall clock: the system's time, the RTC's, and whether it was set by hand (the NVS).
     let wall = clock::BoardClock::new(
@@ -332,6 +354,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         updates: updates(),
         ..Config::default()
     };
+    let board_update = update::BoardUpdate::new(nvs::NvsStore::open(partition.clone())?);
     let parts = Parts {
         capabilities,
         card: PathBuf::from(SD),
@@ -349,7 +372,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         free_space: board
             .card()
             .then(|| Arc::new(sdcard::free_space) as femtochess_app::FreeSpace),
-        update: Some(Box::new(update::BoardUpdate)),
+        update: Some(Box::new(board_update)),
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
     let timings = app.borrow().timings();

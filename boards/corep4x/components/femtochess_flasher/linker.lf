@@ -1,0 +1,6 @@
+# flasher.c runs once the flash may no longer be read: its code in IRAM, its constants and data in
+# DRAM.
+[mapping:femtochess_flasher]
+archive: libfemtochess_flasher.a
+entries:
+    flasher (noflash)

@@ -454,6 +454,97 @@ without its NVS (`src/wifi.rs`), so a network's password lives in the module's R
 next network or the module's reset. The `nvs_keys` partition stays, unused. Keys longer than the
 NVS's 15 characters are hashed (`src/nvs.rs`).
 
+### Updates: the install mode, the flasher and the rescue (#58)
+
+The board has one application partition, `factory` (`partitions.csv`): no second slot to write
+while the firmware runs. A new firmware is downloaded to the card by the application
+(`crates/update`, Settings › Updates), then written over the running one at the next start, from
+PSRAM, by a flasher in internal RAM. **A power cut during that write (about a minute on the board)
+leaves the board without a firmware: it is then reflashed over USB with the web installer.** The
+developer chose this over changing the partitions (decided on 2026-12-18).
+
+**The install.** Restart to install writes `fw-install = update` in the NVS (namespace
+`femtochess`, `src/update.rs`) and the application restarts the board. Early in the next start,
+after the bring-up and the card but before the radio, the engines and the application, the
+install mode (`src/install.rs`):
+1. copies the running image to the card, `update/previous.bin`, with its version, size and
+   SHA-256 in `update/previous.json`, unless that copy is already there (its length from the
+   image's header and segments, its SHA-256 read from the flash);
+2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it;
+3. checks it against `update/latest.json` and its signature, checked again (the release key; the
+   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256;
+4. checks that it is an ESP32-P4 application image: its magic byte, chip id 0x0012, its segments
+   up to its checksum, the SHA-256 the build appends (the bootloader's own check), its
+   application description; and that this chip's bootloader would start it, with ESP-IDF's own
+   checks (`bootloader_common_check_chip_validity`, `bootloader_common_check_efuse_blk_validity`:
+   the chip revisions and eFuse block revisions the image accepts). **A release's image must be
+   saved with our bootloader** (`espflash save-image --bootloader …/bootloader.bin`): without it,
+   espflash writes its own bootloader's range into the header, up to chip revision v1.99, and the
+   bootloader of this v3.1 chip refuses it ("chip revision check failed", seen under esp-emu);
+   the install mode now refuses such an image before writing anything;
+5. shows "Installing FemtoChess X", "Do not switch the board off. It restarts by itself in about a
+   minute." with an empty progress bar, in the language of the card's preferences (the updates'
+   page drawn by Slint: `femtochess_ui_model::installing_view`, six languages);
+6. forgets the install asked for (a start that fails from here on does not try it again) and calls
+   the flasher.
+
+Anything wrong before the flasher's point of no return writes nothing: the install is forgotten,
+why is kept in the NVS (`fw-note`), and the board restarts as it was; the application then says
+"The new firmware could not be installed." on Home and on the updates' page
+(`platform::Update::failed_install`). A start that follows a crash while an install was asked
+forgets it too (the install mode itself may have crashed).
+
+**The flasher** (`components/femtochess_flasher/`, C, FemtoChess's own code; its header gives the
+reasons in full, with ESP-IDF's sources):
+- **ESP-IDF's flash driver, not the ROM's legacy functions.** `esp_rom_spiflash_*` read their
+  chip's description through `rom_spiflash_legacy_data` (0x4ffbffe8), in the memory ESP-IDF gives
+  the heap once the scheduler runs (`heap/port/esp32p4/memory_layout.c`), and the ROM's header says
+  not to call them from an application. `esp_flash_*` on the default chip, the NVS's own driver,
+  is in IRAM (`SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM`); its OS hooks are the flasher's, as the panic
+  handler gets its no-OS ones.
+- **The caches and the PSRAM.** The P4's flash and PSRAM have their own MSPI controllers
+  (`SOC_PSRAM_MEMSPI_IS_INDEPENDENT`) behind one cache; ESP-IDF keeps that cache on during a write
+  when no flash page is mapped (`spi_flash_os_func_app.c`, the firmware run from PSRAM). This
+  firmware runs from the flash, so the flasher does what ESP-IDF does for it: each 64 KB block is
+  copied from the PSRAM into an internal buffer with the cache on and the flash idle, then erased
+  and written with the external memory's cache suspended (`esp_cache_suspend_ext_mem_cache`, its
+  `start` hook).
+- **Nothing else runs**: all interrupts off on its core, the other core stalled
+  (`esp_cpu_stall`), the branch predictor off; its code in IRAM and its data in DRAM
+  (`linker.lf`), built without jump tables nor hidden `memcpy`, its stack the application's task's
+  (internal RAM, checked). Every function it reaches by direct calls is in IRAM or ROM (checked in
+  the ELF); the only exception in ESP-IDF's driver is an error log for an I/O mode the chip lacks,
+  which the boot's own reads would have met.
+- **The watchdogs**: the task and interrupt watchdogs (MWDT0, MWDT1) disabled, as
+  `esp_restart_noos` does; the RTC watchdog armed instead for 20 s, fed after each block and in
+  the driver's waits: a write that hangs ends in a reset rather than a frozen screen.
+- **The screen**: ESP-IDF's DPI driver restarts the panel's DMA from its interrupt at each frame's
+  end, so with the interrupts off the flasher restarts it itself, as that interrupt would, on the
+  frame buffer shown (a link list item of its own), between blocks and in the driver's waits. The
+  progress bar is copied into that frame from the same screen drawn with the bar full, then
+  written back from the cache.
+- **The end**: the partition read back and hashed (SHA-256 in software, in IRAM); the same as the
+  image's: the chip reset (`esp_rom_software_reset_system`); else the image written once more,
+  checked, and the chip reset all the same.
+- **Only the factory partition**: the blocks the image covers, within the partition the table
+  names `factory` (checked before the point of no return). Never the bootloader, the table, the
+  NVS, and never an eFuse (`build.rs`'s guard covers the component).
+
+**The rescue.** Every start that follows a crash (a panic, a watchdog, a locked CPU) counts as a
+failed one (`fw-bad-starts` in the NVS); any other start (a power-on, the board's own restart)
+begins the count again, and so does a start that runs for 30 s (`App` calls
+`platform::Update::confirm` once a start after `CONFIRM_AFTER`; a new firmware's version is kept
+then too). At the third failed start in a row, if `update/previous.bin` is there, of another
+version than the one that runs, and matches its record, the install mode puts it back the same
+way, and the application then says the new firmware could not be installed. A previous image that
+does not check is removed, so that it is not tried again.
+- **It covers** a firmware that crashes after the early start: once the card is mounted (bring-up
+  step 11) and within its first 30 s, as a firmware that fails at every start does.
+- **It does not cover** a crash before the install mode (the bring-up's steps 1 to 11, the PIE's
+  kernels), a firmware that crashes only after running 30 s, a firmware that hangs without a
+  watchdog's reset, a bootloader that cannot load the image, nor a power cut while the flasher
+  writes: then only a reflash over USB (the web installer) brings the board back.
+
 ### Zba, Zbb and Zbs in the Rust (#195)
 
 **The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the

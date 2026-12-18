@@ -470,7 +470,8 @@ install mode (`src/install.rs`):
 1. copies the running image to the card, `update/previous.bin`, with its version, size and
    SHA-256 in `update/previous.json`, unless that copy is already there (its length from the
    image's header and segments, its SHA-256 read from the flash);
-2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it;
+2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it (on the
+   SHA accelerator, as every SHA-256 of the install mode: below, #203);
 3. checks it against `update/latest.json` and its signature, checked again (the release key; the
    test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256;
 4. checks that it is an ESP32-P4 application image: its magic byte, chip id 0x0012, its segments
@@ -643,6 +644,43 @@ with the first release, once it is published:
    confirmed` after 30 s, Settings › Updates "0.2.0 · up to date";
 6. the times and marks written here.
 
+### The updates' hashes on the SHA accelerator (#203)
+
+**What runs on it.** Ed25519's SHA-512, in every check of a release's signature (the update
+service's, the install mode's), and the large SHA-256s: each download, as it comes; the install
+mode's (the image read into PSRAM, the running image kept on the card, the SHA-256 an image
+appends); the files of a card without a record, hashed once at its first check. `src/sha.rs`
+installs them at start, before the install mode, through `femtochess_sdpack::hash`'s hook; the
+PC keeps the `sha2` crate's. `sha2`'s SHA-256 stays where it is small and shared (Lichess's
+sign-in, the ROMs' checks, the bridge's HMAC), and so does the flasher's own SHA-256 in IRAM,
+which runs with the caches and the interrupts off.
+
+**The accelerator** (ESP32-P4 TRM v1.0, chapter 32; `SOC_SHA_SUPPORT_SHA512` and the others in
+ESP-IDF v6.1.1's `soc_caps.h`) hashes SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224,
+SHA-512/256 and SHA-512/t, a block at a time or by DMA. The firmware reaches it through ESP-IDF's
+PSA Crypto (`psa_hash_setup`, `_update`, `_finish`): with `CONFIG_MBEDTLS_HARDWARE_SHA` (on by
+default) its ESP driver runs SHA-256 and SHA-512 there, and TLS already linked it. mbedTLS 4 has no
+software SHA-512 in this build (the driver replaces it), and its `mbedtls_sha512` is no longer
+public. The driver hashes 513 bytes or more by DMA, 3968 bytes at a time, straight from PSRAM (no
+copy: neither flash encryption nor the PSRAM's ECC asks for an alignment), and keeps each hash's
+state in a context of its own, in internal RAM; it takes the accelerator for each update under
+ESP-IDF's lock, which it shares with the AES accelerator (TLS's records): hashes on several threads,
+and TLS beside them, each wait their turn for one update (16 or 64 KB). A hash that fails refuses
+the signature, or is not the file's.
+
+**The flash.** 35,792 bytes less: 14,206,528 bytes, from 14,242,320. `sha2::sha512::compress512`
+(36,074 bytes) has left the link, with `<sha2::Sha256 as Digest>::finalize`; the hook, the PSA
+calls and the strict check's own tests of R and of the key (`VerifyingKey::is_weak`, in place of
+`EdwardsPoint::is_small_order`) take some 3 KB.
+
+**The `pie-check` and `emu` builds** check the accelerator at start (`src/sha.rs`, `check`):
+FIPS 180-4's examples for SHA-256 and SHA-512 (the one million `a` among them, whole and in uneven
+pieces across the blocks and the DMA's sizes), the test key's signature of a fixed message,
+accepted, and refused once altered (`femtochess_sdpack::hash::known_answers`, which the PC's tests
+check in software); then they time it against `sha2`. Built for esp-emu, `sha2`'s SHA-512 is in
+for the comparison (the `emu` feature), and would be used for the run if the accelerator's gave
+wrong answers there.
+
 ### Zba, Zbb and Zbs in the Rust (#195)
 
 **The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the
@@ -714,7 +752,7 @@ nodes a second (#81), which these counts do not give (the caches, the PSRAM).
 
 ### Size
 
-The application image weighs 14.24 MB (14,242,320 bytes, release 0.2.0), 85.56 % of the 15.9 MB
+The application image weighs 14.21 MB (14,206,528 bytes), 85.34 % of the 15.9 MB
 partition (`espflash save-image --chip esp32p4 --flash-size 16mb --partition-table partitions.csv
 --partition-table-offset 0x9000 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints
 it); it was 9.25 MB before the
@@ -767,7 +805,9 @@ Gaia's P4-B kernels on the PIE (#83: 2.8 KB more, 13,929,104 bytes; 13,877,392 w
 wrappers and gaiachess's hook; the check 42 KB more, its cases and searches), 13.93 MB before the
 updates (#58: 14,206,544 bytes with the update service and its screens, the software SHA-512 of
 Ed25519's check among them; 14,236,592 with the install mode and the flasher), before HTTPS
-followed its redirects itself (5.6 KB more, 14,242,320 bytes, the first release, 0.2.0).
+followed its redirects itself (5.6 KB more, 14,242,320 bytes, the first release, 0.2.0), before
+the updates' hashes moved to the SHA accelerator (#203: 35.0 KB less, 14,206,528 bytes, `sha2`'s
+SHA-512 gone).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55

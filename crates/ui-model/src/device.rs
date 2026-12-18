@@ -60,7 +60,9 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
         | Command::WifiForget
         | Command::OpenComputers
         | Command::FindComputers
-        | Command::UseComputer(_) => Some(Part::Wifi),
+        | Command::UseComputer(_)
+        | Command::CheckUpdates
+        | Command::DownloadUpdate => Some(Part::Wifi),
         Command::OpenSoundSettings
         | Command::SetSound(_)
         | Command::OpenVoices

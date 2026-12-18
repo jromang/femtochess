@@ -29,12 +29,15 @@ femtochess-retro.workspace = true
 femtochess-sdpack.workspace = true
 femtochess-ui.workspace = true
 femtochess-ui-model.workspace = true
+femtochess-update.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.
 flate2.workspace = true
 futures.workspace = true
 # The release keys' randomness (femtochess-pack keygen).
 getrandom.workspace = true
 log.workspace = true
+# The card's free space (statvfs), as the rest of the simulator's crates already use it.
+rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.

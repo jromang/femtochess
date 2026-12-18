@@ -88,6 +88,14 @@ export struct RowData {
     enabled: bool,
 }
 
+// A line of what a release brings (Settings › Updates). `tick`: 0 a line to read, 1 an item
+// offered and left, 2 one taken; a touch on an item changes it.
+export struct UpdateRowData {
+    label: string,
+    value: string,
+    tick: int,
+}
+
 export struct ClockTileData {
     label: string,
     sub: string,

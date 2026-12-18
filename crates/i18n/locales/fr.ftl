@@ -552,6 +552,63 @@ month-short-october = oct.
 month-short-november = nov.
 month-short-december = déc.
 
+## Settings › Updates: the firmware's version, a new release, its download and its install
+
+updates = Mises à jour
+updates-not-checked = { $version } · non vérifié
+updates-checking = { $version } · vérification…
+updates-up-to-date = { $version } · à jour
+updates-available = { $release } disponible
+updates-downloading = Téléchargement : { $percent }
+updates-ready = { $release } prêt à installer
+updates-ready-files = Nouveaux fichiers prêts
+updates-failed = { $version } · pas mis à jour
+updates-notice = FemtoChess { $release } est disponible : Réglages › Mises à jour
+updates-updated = FemtoChess mis à jour en { $version }
+updates-firmware = FemtoChess { $version }
+updates-release = FemtoChess { $release } est disponible
+updates-text-not-checked = Pas encore vérifié.
+updates-text-checking = Recherche d'une nouvelle version…
+updates-text-up-to-date = À jour : la version { $release } est la dernière.
+updates-text-available = Vous avez la { $version }. Rien ne change avant le redémarrage.
+updates-text-offered = À jour. Nouveau dans la version { $release } : cochez ce que vous voulez ajouter.
+updates-downloading-release = Téléchargement de FemtoChess { $release }
+updates-progress = { $done } sur { $total }
+updates-ready-headline = FemtoChess { $release } est prêt
+updates-text-ready = Il s'installe au redémarrage de l'échiquier, en une minute environ : laissez l'échiquier sous tension jusqu'à la fin.
+updates-ready-files-headline = Les nouveaux fichiers sont sur la carte
+updates-text-ready-files = Ils serviront dès que l'échiquier aura redémarré.
+updates-installing = Installation de FemtoChess { $release }
+updates-text-installing = L'échiquier redémarre pour l'installer. Laissez-le sous tension jusqu'à la fin.
+updates-firmware-row = Logiciel { $version }
+updates-files =
+    { $count ->
+        [one] { $count } fichier
+       *[other] { $count } fichiers
+    }
+updates-withdrawn = Retirés
+updates-removed =
+    { $count ->
+        [one] Un fichier quitte la carte
+       *[other] { $count } fichiers quittent la carte
+    }
+updates-check-now = Vérifier
+updates-download = Télécharger { $size }
+updates-restart-to-install = Redémarrer et installer
+updates-restart-to-use = Redémarrer
+updates-after-the-game = Les mises à jour attendent la fin de la partie.
+megabytes = { $size } Mo
+update-failed-offline = Le serveur des mises à jour est injoignable : le Wi-Fi a-t-il accès à Internet ?
+update-failed-server = Le serveur des mises à jour a répondu par une erreur ({ $status }).
+update-failed-signature = Cette version n'est pas signée par FemtoChess : refusée.
+update-failed-manifest = La liste des fichiers de cette version est illisible.
+update-failed-later = Cette version demande un FemtoChess plus récent : installez-la avec l'installateur de FemtoChess.
+update-failed-space = Pas assez de place sur la carte : { $needed } nécessaires, { $free } libres.
+update-failed-file = Un fichier n'était pas le bon ({ $file }) : rien n'a changé.
+update-failed-cut = La connexion a été coupée : rien n'a changé.
+update-failed-card = Impossible d'écrire sur la carte.
+update-failed-install = Le nouveau logiciel n'a pas pu être installé.
+
 ## What the board asks on its squares, as notices
 
 book-chosen = Livre : { $name }

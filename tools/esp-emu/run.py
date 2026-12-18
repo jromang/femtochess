@@ -4,7 +4,7 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
-                       [--scenario tutor|game|update] [--no-int8]
+                       [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -40,9 +40,9 @@ the board as they are announced:
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
   with the two kings in the centre).
 - `update` (#58): the board's own updates, end to end. Three firmwares are built (`emu` and
-  `pie-check`): v1 (the package's version, 0.1.0), v2 (0.1.1) and v3 (0.1.2, failing at every
-  start), their versions given at build time (`FEMTOCHESS_EMU_VERSION`, `FEMTOCHESS_EMU_PANIC`),
-  never in the package; each image saved with our bootloader, as a release must be. A server on
+  `pie-check`): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, failing at every start), their versions
+  given at build time (`FEMTOCHESS_EMU_VERSION`, `FEMTOCHESS_EMU_PANIC`), never in the package;
+  each image saved with our bootloader, as a release must be. A server on
   this PC (port 8649, which the emulated network reaches at 10.0.2.1, its gateway) serves
   releases made by `femtochess-pack release` and signed with the test key, each with its
   firmware and a changed card file; the card is small, with that file and its record. Four
@@ -63,6 +63,16 @@ the board as they are announced:
   The flash below the factory partition is read at each point of no return and at the next
   start's first line (`read-region`), and the factory partition after each install. Without the
   e-board, the phone, or Bumble.
+- `release` (#58, `--release DIR`): a real release, as `tools/release.sh` leaves it in DIR (its
+  manifest signed by the release key, the plain build's image), installed before it is published.
+  v1 (0.1.0, `emu` and `pie-check`) is the board; the server on this PC serves DIR, and the `emu`
+  build serves the releases' dataset from it (`src/emu.rs`, `Mirror`): the release's firmware URL
+  on Hugging Face comes from DIR. The card has two of the release's items, Gaia's network and the
+  French voice, with older files: the board downloads the release's from Hugging Face itself, over
+  HTTPS (its CDN, and its cache's relative redirect). One session: v1 finds the release by itself,
+  Download, Restart to install; the install mode checks the manifest (the release key), the
+  flasher writes the image; the release's firmware, the plain build, starts, says it was updated,
+  and confirms after 30 s.
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
 script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
 the firmware is built with the `pie-check` feature too (Maia's int8 kernels and Gaia's P4-B kernels
@@ -698,8 +708,8 @@ def read_games(out):
 # ------------------------------------------------------------------------------------------------
 # The update's scenario (#58): the board installs its new firmware, the rescue, a power cut.
 
-# The firmware's three versions: v1 the package's, v2 and v3 given at build time
-# (`FEMTOCHESS_EMU_VERSION`, `boards/corep4x/src/update.rs`), v3 failing at every start
+# The firmware's three versions, given at build time (`FEMTOCHESS_EMU_VERSION`,
+# `boards/corep4x/src/update.rs`), older than the package's, v3 failing at every start
 # (`FEMTOCHESS_EMU_PANIC`, `src/emu.rs`).
 V1, V2, V3 = "0.1.0", "0.1.1", "0.1.2"
 VERSIONS = [("v1", V1, None), ("v2", V2, None), ("v3", V3, "the rescue's test")]
@@ -738,8 +748,7 @@ def build_update(args, out):
     for name, version, fail in VERSIONS:
         env = {k: v for k, v in os.environ.items()
                if k not in ("FEMTOCHESS_EMU_VERSION", "FEMTOCHESS_EMU_PANIC")}
-        if name != "v1":
-            env["FEMTOCHESS_EMU_VERSION"] = version
+        env["FEMTOCHESS_EMU_VERSION"] = version
         if fail:
             env["FEMTOCHESS_EMU_PANIC"] = fail
         if not args.no_build:
@@ -823,6 +832,9 @@ class UpdateRun:
     3. release 0.1.2 published (v3, which fails at every start); v2, Check now, Download, Restart
        to install: v3 fails three times, the rescue puts v2 back, which says so and confirms;
     4. v2 installs 0.1.2 once more, and the power is cut while the flasher writes it."""
+
+    # How long (real seconds) a step may wait for the next.
+    step_wait = UPDATE_STEP_WAIT
 
     def __init__(self, out):
         self.out = out
@@ -981,8 +993,8 @@ class UpdateRun:
             for due in [p for p in self.pending if p[0] <= now]:
                 self.pending.remove(due)
                 due[2]()
-        if not self.done and time.monotonic() - self.since > UPDATE_STEP_WAIT:
-            self.note(f"step {self.step}: nothing after {UPDATE_STEP_WAIT} s; the run gives up")
+        if not self.done and time.monotonic() - self.since > self.step_wait:
+            self.note(f"step {self.step}: nothing after {self.step_wait} s; the run gives up")
             self.done = True
 
 
@@ -1183,7 +1195,7 @@ def update_session(args, out, emu, env, tools, images, run, session, deadline, r
                     break
                 time.sleep(0.1)
         radio_args = ["--hosted", "bridge:host:hosted.sock", "--hosted-reset-gpio", "42"] if radio else []
-        elfs = [str(images[name][0]) for name, _, _ in VERSIONS]
+        elfs = [str(elf) for elf, _ in images.values()]
         p4 = Process(f"p4-s{session}", [*emu, "--chip", "esp32p4", "--psram-size", "32M",
                                         "--firmware", "flash.bin", "--save-state",
                                         "--elf", *elfs, "--no-panic-intercept", "--console", "usb-jtag",
@@ -1295,15 +1307,268 @@ def update_main(args, out):
                 whole.write(part.read_bytes())
     update_summary(out, run, image)
 
+# ------------------------------------------------------------------------------------------------
+# A real release's scenario (#58): the release `tools/release.sh` made, signed by the release key,
+# installed by a 0.1.0 board before it is published.
+
+RELEASE_FROM = "0.1.0"
+RELEASE_BUILDS = BOARD / "target/esp-emu/release"
+# The card's files the release brings again, from Hugging Face over HTTPS: Gaia's network through
+# Hugging Face's CDN (a 302 to a signed URL), the French voice's index through its own cache (a 307
+# to a path), the voice's pack through the CDN (a file the card's record lacks).
+RELEASE_ITEMS = {"gaia": ["engines/gaia/gaianet-p4b-n800.bin"],
+                 "voice-fr": ["voices/fr-christina.json"]}
+GAIA_SHA256 = "787315aa6820996db6ecf5c646f83390e300b7adb4a9efeceb3e54b8c97843d9"
+
+
+def build_release_board(args, out):
+    """v1 (`emu` and `pie-check`, 0.1.0), its merged image; the parts, the release tool, the C6's
+    firmware."""
+    RELEASE_BUILDS.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k != "FEMTOCHESS_EMU_PANIC"}
+    env["FEMTOCHESS_EMU_VERSION"] = RELEASE_FROM
+    if not args.no_build:
+        say(f"building v1 ({RELEASE_FROM}, emu and pie-check)")
+        nice_cargo(["build", "--release", "--features", "emu,pie-check"], BOARD, env=env)
+        shutil.copy(RELEASE / "femtochess", RELEASE_BUILDS / "v1.elf")
+        shutil.copy(RELEASE / "bootloader.bin", RELEASE_BUILDS / "bootloader.bin")
+        say("building the parts, the release tool")
+        nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
+        nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-pack"], ROOT)
+        if not args.no_radio:
+            subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
+    shutil.copy(RELEASE_BUILDS / "v1.elf", out / "v1.elf")
+    image = out / "p4.bin"
+    subprocess.run(
+        ["espflash", "save-image", "--chip", "esp32p4", "--flash-size", "16mb", "--merge",
+         "--bootloader", str(RELEASE_BUILDS / "bootloader.bin"), "--partition-table",
+         str(BOARD / "partitions.csv"), "--partition-table-offset", "0x9000", str(out / "v1.elf"),
+         str(image)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for wasm in (HERE / "parts/target/wasm32-unknown-unknown/release").glob("*.wasm"):
+        shutil.copy(wasm, out / wasm.name)
+    return image
+
+
+def release_card(out, manifest):
+    """The card: RELEASE_ITEMS' files as an older release had them (other bytes, so other SHA-256),
+    in a record of release 0.1.0 (`make-card.py --update`)."""
+    folder = out / "card-files-before"
+    folder.mkdir(exist_ok=True)
+    items = []
+    for item in manifest["items"]:
+        if item["id"] not in RELEASE_ITEMS:
+            continue
+        files = []
+        for f in item["files"]:
+            if f["path"] not in RELEASE_ITEMS[item["id"]]:
+                continue
+            source = folder / pathlib.Path(f["path"]).name
+            source.write_text(f"{f['path']}, as release {RELEASE_FROM} had it (esp-emu's release "
+                              "scenario)\n")
+            data = source.read_bytes()
+            files.append(dict(f, size=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                              source=str(source)))
+        items.append(dict(item, files=files))
+    pack = out / "card-pack.json"
+    pack.write_text(json.dumps({"version": 1, "comment": f"esp-emu's card, release {RELEASE_FROM}",
+                                "items": items}, indent=2) + "\n")
+    subprocess.run([sys.executable, str(HERE / "make-card.py"), str(out / "card.img"), "--update",
+                    str(pack)], check=True, stdout=subprocess.DEVNULL)
+
+
+class ReleaseRun(UpdateRun):
+    """The user, driven by the firmware's log lines, in one session: v1 finds the release by
+    itself; Settings › Updates, Download, Restart to install; the release's firmware starts,
+    says it was updated and confirms."""
+
+    # The release's files from Hugging Face over HTTPS, in emulated time, besides the firmware.
+    step_wait = 2 * UPDATE_STEP_WAIT
+
+    def __init__(self, out, version, image):
+        super().__init__(out)
+        self.version, self.image = version, image
+
+    def line(self, text):
+        if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
+            self.note(f"started: FemtoChess {m.group(1)}")
+            if self.reads and self.reads[-1][0].startswith("point of no return"):
+                self.read_flash(f"first line of {m.group(1)}")
+                self.read_factory("install", self.image.stat().st_size)
+        if "femtochess: the application started" in text:
+            self.started += 1
+            if not self.joined:
+                self.joined = True
+                self.p4.send(improv_join(SSID, PASSWORD))
+                self.note(f"Improv: asked the board to join {SSID!r}")
+        if m := re.search(r"updates: (\S+) available", text):
+            self.note(f"found: {text.split('updates: ', 1)[-1]}")
+            self.to_updates_page(2500, "Download", FIRST_OF_TWO)
+            self.to(f"download {m.group(1)}")
+        if "updates: downloaded and in place (firmware: true)" in text:
+            self.note("downloaded and in place")
+            self.later(2000, "Restart to install", lambda: self.tap(ONE_ACTION, "Restart to install"))
+        if "flasher: the point of no return" in text:
+            self.installs += 1
+            self.read_flash(f"point of no return {self.installs}")
+            self.to("install")
+        if m := re.search(r"updates: updated from (\S+) to (\S+)", text):
+            self.note(f"the application: updated from {m.group(1)} to {m.group(2)}")
+        if m := re.search(r"updates: firmware (\S+) confirmed", text):
+            self.note(f"confirmed: {m.group(1)}")
+            if m.group(1) == self.version:
+                self.over(3000, f"{self.version} confirmed")
+        for failure in ("updates: the release refused", "updates: the download failed",
+                        "updates: the new firmware was not installed", "install: not installed"):
+            if failure in text and not self.session_over:
+                self.note(f"FAILED: {text.strip()[:200]}")
+                self.over(3000, "a failure")
+
+
+def release_summary(out, run, folder, manifest):
+    log = (out / "p4.log").read_text(errors="replace")
+    image = run.image
+    lines = []
+
+    def found(pattern, after=0):
+        m = re.compile(pattern).search(log, after)
+        return m.group(0)[:220] if m else None
+
+    def all_of(pattern):
+        return [m.group(0)[:220] for m in re.finditer(pattern, log)]
+
+    new_start = log.find(f"FemtoChess {run.version} on the CoreP4X")
+    before, after = (log[:new_start], log[new_start:]) if new_start >= 0 else (log, "")
+    starts = all_of(r"FemtoChess \S+ on the CoreP4X")
+    hops = sorted(set(re.sub(r"^.*https: ", "", h) for h in all_of(r"https: \d+ from [^\n]*")))
+    marks = [int(n) for n in re.findall(r"stack of update: (\d+) bytes never used", before)]
+    checks = [
+        ("the release", f"{manifest['release']}, firmware {manifest['firmware']['version']} "
+                        f"({manifest['firmware']['size']} bytes) at {manifest['firmware']['url']}"),
+        ("starts, in order", " → ".join(s.split()[1] for s in starts) or None),
+        ("v1 checks the release's signature", found(r"updates: a release signed by the \S+ key")),
+        ("v1 finds it", found(r"updates: \S+ available[^\n]*")),
+        ("the firmware from the test server (the emu build's mirror)",
+         found(r"emu: the releases' \S+ from the test server[^\n]*")),
+        ("Hugging Face's redirects followed (Https)", "; ".join(hops) or None),
+        ("v1 downloads it", found(r"updates: downloaded and in place \(firmware: true\)")),
+        ("v1 asks for the install", found(r"update: update/femtochess\.bin installs at the next start")),
+        ("the install mode: the manifest", found(r"install: the manifest signed by[^\n]*")),
+        ("the install mode: the image", found(r"install: \S+: an ESP32-P4 application image[^\n]*")),
+        ("the install mode: ready", found(r"install: \S+ ready to write[^\n]*")),
+        ("the flasher", "; ".join(m[:160] for m in all_of(r"flasher: pass \d+: [^\n]*")) or None),
+        ("the flasher's end", found(r"flasher: (?:installed|NOT installed)[^\n]*")),
+        (f"{run.version} starts", found(rf"FemtoChess {re.escape(run.version)} on the CoreP4X")),
+        (f"{run.version} says it was updated", found(rf"updates: updated from {RELEASE_FROM} to {re.escape(run.version)}")),
+        (f"{run.version} confirms", found(rf"updates: firmware {re.escape(run.version)} confirmed")),
+        (f"{run.version} is the plain build: no emu line after its start",
+         "none" if new_start >= 0 and "emu:" not in after else None),
+        (f"{run.version}: the e-board's USB host (step 16)", found(r"bring-up 16/19 [^\n]*", max(new_start, 0))),
+        ("the update thread's stack over HTTPS (32 KB, src/tasks.rs)",
+         f"at most {32 * 1024 - min(marks)} bytes used ({min(marks)} never used)" if marks else None),
+    ]
+    for what, path in run.reads:
+        if path.exists():
+            data = path.read_bytes()
+            merged = (out / "p4.bin").read_bytes()
+            same = all(data[o:o + n] == merged[o:o + n] for _, o, n in BELOW_FACTORY[:2])
+            checks.append((f"flash below 0x{FACTORY:X}, {what}", "bootloader and table as flashed"
+                           if same else "CHANGED"))
+    factory = out / "factory-install.bin"
+    if factory.exists():
+        checks.append(("the factory partition after the install",
+                       "the release's image exactly" if factory.read_bytes() == image.read_bytes()
+                       else "NOT the release's image"))
+    files = {f["path"]: f for item in manifest["items"] for f in item["files"]}
+    env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+    wanted = [path for paths in RELEASE_ITEMS.values() for path in paths] + ["voices/fr-christina.opus"]
+    for path in wanted + ["femtochess/pack.json"]:
+        target = out / "card-files" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copied = subprocess.run(["mcopy", "-o", "-i", str(out / "card.img"), f"::/{path}", str(target)],
+                                capture_output=True, env=env)
+        if copied.returncode != 0:
+            checks.append((f"the card's {path}", None))
+            continue
+        data = target.read_bytes()
+        if path == "femtochess/pack.json":
+            record = json.loads(data)
+            release = record.get("release") or (record.get("manifest") or {}).get("release")
+            checks.append(("the card's record", f"release {release}, installed "
+                                                f"{', '.join(record.get('installed', []))}"))
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        good = digest == files[path]["sha256"] and (path != RELEASE_ITEMS["gaia"][0] or digest == GAIA_SHA256)
+        checks.append((f"the card's {path}", f"{len(data)} bytes, SHA-256 {digest[:16]}…, "
+                                             f"{'the release' if good else 'NOT the release'}'s" if good
+                       else None))
+    checks += heap_marks(log)
+    for what, result in checks:
+        lines.append(f"{'ok ' if result else 'NO '} {what}: {result or '-'}")
+    lines.append("")
+    lines.append("events: " + "; ".join(run.events))
+    text = "\n".join(lines)
+    (out / "summary.txt").write_text(text + "\n")
+    print(text)
+
+
+def release_main(args, out):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    if not args.release:
+        sys.exit("--scenario release needs --release DIR (tools/release.sh's folder)")
+    folder = pathlib.Path(args.release).resolve()
+    manifest = json.loads((folder / "latest.json").read_text())
+    image = folder / pathlib.Path(manifest["firmware"]["url"]).name
+    if not image.exists() or not (folder / "latest.json.sig").exists():
+        sys.exit(f"{folder}: no {image.name} or no latest.json.sig")
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", RELEASES_PORT))
+        except OSError as e:
+            sys.exit(f"port {RELEASES_PORT}, the releases' server's, is taken: {e}")
+    radio = not args.no_radio
+    build_release_board(args, out)
+    # The release as published: its manifest, signature and image, checked first as the boards
+    # check them (the release key only).
+    subprocess.run([str(ROOT / "target/debug/femtochess-pack"), "verify", str(folder / "latest.json")],
+                   check=True)
+    tools = emu_tools(args)
+    release_card(out, manifest)
+    (out / "board.json").write_text(
+        '{ "parts": {\n'
+        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
+        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
+        "} }\n")
+    (out / "settings.json").write_text('{"autoupdate": false}\n')
+    emu = ["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color", "never"]
+    shutil.copy(out / "p4.bin", out / "flash.bin")
+    env = dict(os.environ, RUST_LOG=args.emu_log) if args.emu_log else None
+    run = ReleaseRun(out, manifest["firmware"]["version"], image)
+    releases = None
+    deadline = time.monotonic() + args.seconds
+    try:
+        releases = Process("releases", [sys.executable, "-I", "-m", "http.server", str(RELEASES_PORT),
+                                        "--bind", "127.0.0.1", "--directory", str(folder)], out)
+        update_session(args, out, emu, env, tools, {"v1": (out / "v1.elf", out / "p4.bin")}, run, 1,
+                       deadline, radio)
+    finally:
+        if releases is not None:
+            releases.stop(interrupt=True)
+    shutil.copy(out / "p4-s1.log", out / "p4.log")
+    release_summary(out, run, folder, manifest)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "target/esp-emu/run")
     ap.add_argument("--seconds", type=int,
                     help="the emulators' wall-clock limit (default 3600 for the tutor, 900 for the game)")
-    ap.add_argument("--scenario", choices=("tutor", "game", "update"), default="tutor",
-                    help="the tutor's run (Maia and Gaia together), a plain game, or the board's "
-                         "updates, rescue and power cut (the module's notes)")
+    ap.add_argument("--scenario", choices=("tutor", "game", "update", "release"), default="tutor",
+                    help="the tutor's run (Maia and Gaia together), a plain game, the board's "
+                         "updates, rescue and power cut, or a real release installed (the module's "
+                         "notes)")
+    ap.add_argument("--release", help="the release's folder, as tools/release.sh leaves it "
+                                      "(--scenario release)")
     ap.add_argument("--no-int8", action="store_true",
                     help="Maia's f32 file only on the card, quantized by the firmware while it reads it")
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
@@ -1318,7 +1583,7 @@ def main():
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
     if args.seconds is None:
-        args.seconds = {"tutor": 3600, "game": 900, "update": 10800}[args.scenario]
+        args.seconds = {"tutor": 3600, "game": 900, "update": 10800, "release": 5400}[args.scenario]
     if not args.esp_emu:
         sys.exit("no esp-emu: --esp-emu PATH, $ESP_EMU, or tools/esp-emu/install-esp-emu.sh")
     out = args.out.resolve()
@@ -1327,6 +1592,9 @@ def main():
     out.mkdir(parents=True)
     if args.scenario == "update":
         update_main(args, out)
+        return
+    if args.scenario == "release":
+        release_main(args, out)
         return
     radio = not args.no_radio
     image, elf = build(args, out)

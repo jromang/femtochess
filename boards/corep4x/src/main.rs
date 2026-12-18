@@ -311,6 +311,9 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         None => (None, None, None),
     };
     tasks::report("network");
+    // Built for esp-emu: the releases' dataset served by the test server.
+    #[cfg(feature = "emu")]
+    let network = network.map(emu::mirror_releases);
     // 19. Bluetooth LE on the same module, waited for.
     let bluetooth = match bluetooth {
         Some(bluetooth) => bluetooth.finish(),

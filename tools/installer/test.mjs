@@ -102,6 +102,18 @@ test("Maia's int8 file is as pinned", { skip: !process.env.FEMTOCHESS_ONLINE }, 
   for (const file of packItem("maia3-5m-int8").files) await fetchFile(file);
 });
 
+test("Gaia's network by default, where crates/gaia looks for it", () => {
+  const gaia = packItem("gaia");
+  assert.equal(gaia.default, true);
+  const source = readFileSync(new URL("../../crates/gaia/src/lib.rs", import.meta.url), "utf8");
+  const network = /pub const NETWORK: &str = "([^"]+)";/.exec(source)?.[1];
+  assert.deepEqual(gaia.files.map((f) => f.path), [network]);
+});
+
+test("Gaia's network is as pinned", { skip: !process.env.FEMTOCHESS_ONLINE }, async () => {
+  for (const file of packItem("gaia").files) await fetchFile(file);
+});
+
 /** A zip whose files are deflated, as most archives are. */
 function deflatedZip(files) {
   const encoder = new TextEncoder();

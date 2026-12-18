@@ -64,7 +64,7 @@ use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
 use log::{info, warn};
 
-pub use card::FolderFiles;
+pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 pub use secrets::MemorySecrets;

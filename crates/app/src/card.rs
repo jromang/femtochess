@@ -1,19 +1,42 @@
 //! The SD card as a folder of the file system: where a board mounts it (`/sdcard`), or the folder
 //! that stands for it on the PC.
 
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use femtochess_platform::{Files, ReadSeek};
 
+/// The card's free space, in bytes, as the host can tell it: the board's file system's (FAT's),
+/// the PC's folder's.
+pub type FreeSpace = Arc<dyn Fn() -> std::io::Result<u64> + Send + Sync>;
+
 /// Files under a root folder: the SD card.
-#[derive(Debug)]
+#[derive(Clone)]
 pub struct FolderFiles {
     root: PathBuf,
+    free_space: Option<FreeSpace>,
+}
+
+impl std::fmt::Debug for FolderFiles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FolderFiles")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FolderFiles {
     pub fn new(root: PathBuf) -> FolderFiles {
-        FolderFiles { root }
+        FolderFiles {
+            root,
+            free_space: None,
+        }
+    }
+
+    /// The card, whose free space `free_space` tells.
+    pub fn with_free_space(root: PathBuf, free_space: Option<FreeSpace>) -> FolderFiles {
+        FolderFiles { root, free_space }
     }
 
     /// The card's root in the file system.
@@ -24,9 +47,10 @@ impl FolderFiles {
     /// The path under the root; paths leaving the card are refused.
     fn resolve(&self, path: &str) -> std::io::Result<PathBuf> {
         let relative = Path::new(path);
-        if relative
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
+        if !path.is_empty()
+            && relative
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)))
         {
             Ok(self.root.join(relative))
         } else {
@@ -38,12 +62,18 @@ impl FolderFiles {
     }
 }
 
+/// Creates the folders of the file at `full`.
+fn folders_of(full: &Path) -> std::io::Result<()> {
+    match full.parent() {
+        Some(parent) => std::fs::create_dir_all(parent),
+        None => Ok(()),
+    }
+}
+
 impl Files for FolderFiles {
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()> {
         let full = self.resolve(path)?;
-        if let Some(parent) = full.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
+        folders_of(&full)?;
         std::fs::write(full, data)
     }
 
@@ -55,16 +85,62 @@ impl Files for FolderFiles {
         let file = std::fs::File::open(self.resolve(path)?)?;
         Ok(Box::new(std::io::BufReader::new(file)))
     }
+
+    fn create(&mut self, path: &str) -> std::io::Result<Box<dyn Write + Send>> {
+        let full = self.resolve(path)?;
+        folders_of(&full)?;
+        let file = std::fs::File::create(full)?;
+        // The card's blocks: writes of a few kilobytes at a time.
+        Ok(Box::new(std::io::BufWriter::with_capacity(16 * 1024, file)))
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> std::io::Result<()> {
+        let (from, to) = (self.resolve(from)?, self.resolve(to)?);
+        folders_of(&to)?;
+        match std::fs::rename(&from, &to) {
+            // FAT renames only to a free name: the old file goes first.
+            Err(_) if to.is_file() && from.is_file() => {
+                std::fs::remove_file(&to)?;
+                std::fs::rename(&from, &to)
+            }
+            done => done,
+        }
+    }
+
+    fn remove(&mut self, path: &str) -> std::io::Result<()> {
+        match std::fs::remove_file(self.resolve(path)?) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            done => done,
+        }
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.resolve(path).is_ok_and(|full| full.is_file())
+    }
+
+    fn free_space(&self) -> std::io::Result<u64> {
+        match &self.free_space {
+            Some(free_space) => free_space(),
+            None => Err(std::io::ErrorKind::Unsupported.into()),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// An empty card in the temporary folder.
+    fn card(name: &str) -> (PathBuf, FolderFiles) {
+        let root =
+            std::env::temp_dir().join(format!("femtochess-card-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        (root.clone(), FolderFiles::new(root))
+    }
+
     #[test]
     fn files_are_written_read_and_kept_on_the_card() {
-        let root = std::env::temp_dir().join(format!("femtochess-card-{}", std::process::id()));
-        let mut card = FolderFiles::new(root.clone());
+        let (root, mut card) = card("rw");
         card.write("games/a.pgn", b"1. e4 *").expect("written");
         assert_eq!(card.read("games/a.pgn").expect("read"), b"1. e4 *");
         let mut text = String::new();
@@ -74,5 +150,66 @@ mod tests {
         assert!(card.read("../a.pgn").is_err());
         assert!(card.write("/tmp/a.pgn", b"").is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A download: written in parts to a file of its own, then renamed over the old one; the old
+    /// name's file removed; what is there, known.
+    #[test]
+    fn a_download_is_written_in_parts_then_renamed() {
+        let (root, mut card) = card("download");
+        card.write("voices/en-al.opus", b"old").expect("written");
+        {
+            let mut part = card.create("voices/en-al.opus.part").expect("created");
+            part.write_all(b"new ").expect("written");
+            part.write_all(b"voice").expect("written");
+            part.flush().expect("flushed");
+        }
+        assert_eq!(card.read("voices/en-al.opus").expect("read"), b"old");
+        card.rename("voices/en-al.opus.part", "voices/en-al.opus")
+            .expect("renamed");
+        assert_eq!(card.read("voices/en-al.opus").expect("read"), b"new voice");
+        assert!(card.exists("voices/en-al.opus"));
+        assert!(!card.exists("voices/en-al.opus.part"));
+        assert!(!card.exists("voices"), "a folder is no file");
+        // Into a folder not there yet; a file created again is emptied first.
+        card.write("a.part", b"long content").expect("written");
+        card.create("a.part")
+            .and_then(|mut w| w.write_all(b"short").and_then(|()| w.flush()))
+            .expect("created again");
+        card.rename("a.part", "update/femtochess.bin")
+            .expect("renamed");
+        assert_eq!(card.read("update/femtochess.bin").expect("read"), b"short");
+        // Removed, twice.
+        card.remove("update/femtochess.bin").expect("removed");
+        card.remove("update/femtochess.bin")
+            .expect("removed again: nothing to do");
+        assert!(!card.exists("update/femtochess.bin"));
+        assert!(card.rename("nowhere", "elsewhere").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn paths_leaving_the_card_are_refused() {
+        let (root, mut card) = card("leave");
+        for path in ["../x", "/tmp/x", "a/../../x", ""] {
+            assert!(card.create(path).is_err(), "{path}");
+            assert!(card.remove(path).is_err(), "{path}");
+            assert!(card.rename("a", path).is_err(), "{path}");
+            assert!(card.rename(path, "a").is_err(), "{path}");
+            assert!(!card.exists(path), "{path}");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_free_space_is_the_hosts() {
+        let (root, card) = card("space");
+        assert_eq!(
+            card.free_space().map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::Unsupported)
+        );
+        let card = FolderFiles::with_free_space(root, Some(Arc::new(|| Ok(1234))));
+        assert_eq!(card.free_space().ok(), Some(1234));
+        assert_eq!(card.clone().free_space().ok(), Some(1234));
     }
 }

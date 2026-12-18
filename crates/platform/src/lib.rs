@@ -249,7 +249,7 @@ pub trait ReadSeek: std::io::Read + std::io::Seek + Send {}
 impl<T: std::io::Read + std::io::Seek + Send> ReadSeek for T {}
 
 /// Files on the SD card (a folder on the PC). Paths are relative to the card's root and use
-/// `/` (`games/2026-12-12-1830.pgn`).
+/// `/` (`games/2026-12-12-1830.pgn`); a path that leaves the card is refused.
 pub trait Files: Send {
     /// Writes a whole file, creating its folders.
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
@@ -259,6 +259,46 @@ pub trait Files: Send {
 
     /// Opens a file to read it in parts, without loading it.
     fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>>;
+
+    /// Creates a file to write it in parts as they come (a download), creating its folders; a
+    /// file already there is emptied first. What was written is on the card once the writer is
+    /// flushed (where a failure to write shows) and dropped.
+    fn create(&mut self, path: &str) -> std::io::Result<Box<dyn std::io::Write + Send>>;
+
+    /// Renames the file `from` to `to`, replacing the file at `to` if there is one (FAT renames
+    /// only to a free name: that file is removed first there), creating `to`'s folders.
+    fn rename(&mut self, from: &str, to: &str) -> std::io::Result<()>;
+
+    /// Removes a file; one that is not there is no error.
+    fn remove(&mut self, path: &str) -> std::io::Result<()>;
+
+    /// Whether a file is there.
+    fn exists(&self, path: &str) -> bool;
+
+    /// The card's free space, in bytes (`Unsupported` when the board cannot tell).
+    fn free_space(&self) -> std::io::Result<u64>;
+}
+
+/// The firmware's own updates (#58): the version that runs, the install of a new one, and the
+/// word that a new one works. A board installs a new image as it restarts, writing its
+/// application's partition from the card; the simulator pretends.
+pub trait Update: Send {
+    /// The version of the firmware that runs, a semantic version ("0.1.0").
+    fn version(&self) -> String;
+
+    /// Makes ready the install of the firmware image at `image`, a path on the card
+    /// (`update/femtochess.bin`), whose size and SHA-256 were checked as it was downloaded. Its
+    /// manifest is beside it, `update/latest.json` with its signature `update/latest.json.sig`:
+    /// they say its version and its SHA-256 again, for the board to check before it writes. The
+    /// image is installed as the board restarts, which the host does when the application says
+    /// (`Power::Restart`, after this returned). Called from the screen's thread: it returns at
+    /// once, what takes long being done at the restart.
+    fn install(&mut self, image: &str) -> std::io::Result<()>;
+
+    /// The firmware that runs works: the application has run for a while on its first start
+    /// after an install (a board's rescue, which goes back to the previous image after starts
+    /// that failed, stands down).
+    fn confirm(&mut self) -> std::io::Result<()>;
 }
 
 /// What the loudspeaker plays: 16-bit mono samples at its rate, which the loudspeaker's own

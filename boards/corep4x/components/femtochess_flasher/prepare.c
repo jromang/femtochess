@@ -1,7 +1,7 @@
 /*
  * FemtoChess's flasher (#58), its first half, while the system still runs: checks what it is asked
- * to write and where, makes ready the internal buffer, the flash chip, the panel's DMA and the RTC
- * watchdog's time, then hands over to flasher.c, from which nothing comes back. A refusal here
+ * to write and where, makes ready the internal buffer, the flash chip and the panel's DMA, then
+ * hands over to flasher.c, from which nothing comes back. A refusal here
  * changes nothing: the caller boots as usual. The design is in flasher.c's header.
  */
 #include <stdbool.h>
@@ -19,21 +19,16 @@
 #include "esp_log.h"
 #include "esp_memory_utils.h"
 #include "esp_partition.h"
-#include "esp_private/rtc_clk.h"
 #include "esp_rom_spiflash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hal/cache_ll.h"
 #include "hal/dw_gdma_ll.h"
 #include "soc/reg_base.h"
-#include "soc/rtc.h"
 
 #include "flasher.h"
 
 static const char *TAG = "flasher";
-
-/* How long the RTC watchdog waits for the flasher before it resets the chip. */
-#define FC_RTC_WATCHDOG_S 20
 
 /* The DPI driver's transfer of a frame to the DSI bridge (esp_lcd_panel_dpi.c,
  * `dpi_panel_init`): from the frame buffer in 64-bit items, bursts of 512 items of 16 beats, to
@@ -206,17 +201,15 @@ esp_err_t fc_flasher_install(const fc_flasher_job_t *job)
     s_flasher.job = *job;
     s_flasher.buffer = buffer;
     s_flasher.chip = chip;
-    s_flasher.rtc_ticks = rtc_clk_slow_freq_get_hz() * FC_RTC_WATCHDOG_S;
     s_flasher.channel = -1;
     bool panel = find_panel_dma(&s_flasher);
     uint32_t blocks = (job->size + FC_FLASHER_BLOCK - 1) / FC_FLASHER_BLOCK;
     ESP_LOGW(TAG,
              "the point of no return: %" PRIu32 " bytes from PSRAM %p to flash 0x%" PRIx32 "-0x%" PRIx32
              " (%" PRIu32 " blocks of 64 KB) in the factory partition 0x%" PRIx32 "-0x%" PRIx32
-             "; the panel's DMA %s; the RTC watchdog at %d s",
+             "; the panel's DMA %s; the watchdogs off",
              job->size, job->image, job->offset, job->offset + blocks * FC_FLASHER_BLOCK, blocks, job->offset,
-             job->offset + job->partition_size, panel ? "kept going by the flasher" : "not found: no screen",
-             FC_RTC_WATCHDOG_S);
+             job->offset + job->partition_size, panel ? "kept going by the flasher" : "not found: no screen");
     /* The console's driver sends what it holds before the interrupts go. */
     vTaskDelay(pdMS_TO_TICKS(100));
     fc_flasher_run(&s_flasher);

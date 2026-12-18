@@ -3,8 +3,9 @@
 //! A server on this PC, in this process, serves release 0.2.0 signed by the test key: the
 //! firmware 0.2.0, the opening names changed (joined from two parts, as the installer joins
 //! them), a book withdrawn, and Gaia's next network offered. The card is a scratch card of the
-//! run's own (`DIR/card`), filled as the installer fills it from release 0.1.0; nothing else is
-//! read or written, whatever is on the simulator's card, and nothing leaves this PC.
+//! run's own (`DIR/card`), filled as the installer fills it from release 0.1.0, and the
+//! simulator's pretend firmware is 0.1.0 too, whatever the simulator's own version; nothing else
+//! is read or written, whatever is on the simulator's card, and nothing leaves this PC.
 //!
 //! The run: Settings › Updates not checked yet; Wi-Fi joined, the day's check by itself, Home's
 //! news; the settings' row and the page of what the release brings; Gaia's network ticked; the
@@ -189,7 +190,8 @@ fn names(base: &str, release: &str, parts: &[&[u8]]) -> Item {
 pub fn prepare(dir: &Path) -> std::io::Result<Setup> {
     let card = dir.join("card");
     let _ = std::fs::remove_dir_all(&card);
-    let _ = std::fs::remove_file(dir.join("firmware-version"));
+    // The pretend firmware runs 0.1.0, the card's release, whatever the simulator's version.
+    crate::update::remember(&dir.join("firmware-version"), "0.1.0")?;
     std::fs::create_dir_all(&card)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let base = format!("http://{}", listener.local_addr()?);

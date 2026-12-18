@@ -92,7 +92,8 @@ pub fn start() -> Option<Console> {
 fn serve(actions: &Sender<Action>, news: &Receiver<News>) {
     let info = DeviceInfo {
         firmware: "FemtoChess".into(),
-        version: env!("CARGO_PKG_VERSION").into(),
+        // The version the board says it runs (under esp-emu, the one given at build time).
+        version: crate::update::VERSION.into(),
         chip: "ESP32-P4".into(),
         name: "FemtoChess".into(),
     };

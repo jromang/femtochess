@@ -13,7 +13,8 @@
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
 //! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
-//!   which the emulator builds trust.
+//!   which the emulator builds trust; and, for the update's test, a version given at build time
+//!   (`update::VERSION`) and a firmware that fails at every start ([`fail_if_built_to`]).
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -47,9 +48,21 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 const READER_PRIORITY: u8 = 6;
 const READER_STACK: usize = 16 * 1024;
 
-/// The releases' folder under esp-emu (#58): a test server on the PC, which the emulated network
-/// reaches at 10.0.2.2, in plain HTTP (`tools/esp-emu/`).
-pub const UPDATES: &str = "http://10.0.2.2:8649";
+/// The releases' folder under esp-emu (#58): a test server on the PC, in plain HTTP
+/// (`tools/esp-emu/run.py --scenario update`). esp-emu's user-mode network (`--net
+/// user,net=10.0.2.0/24`) gives the firmware 10.0.2.2 and its gateway 10.0.2.1, through which the
+/// firmware reaches the PC's loopback address (esp-emulator's docs/guides/BROWSER.md, "the same as
+/// with --net user in the native emulator").
+pub const UPDATES: &str = "http://10.0.2.1:8649";
+
+/// A firmware that fails at every start, for the rescue's test (#58, `tools/esp-emu/run.py
+/// --scenario update`): built with `FEMTOCHESS_EMU_PANIC` set, it panics once the install mode has
+/// had its chance, before the radio and the application. Without it, nothing.
+pub fn fail_if_built_to() {
+    if let Some(why) = option_env!("FEMTOCHESS_EMU_PANIC") {
+        panic!("emu: this firmware fails at every start on purpose ({why})");
+    }
+}
 
 /// The neutral site of the network's check: IANA's example domain.
 const NEUTRAL_URL: &str = "https://example.com/";

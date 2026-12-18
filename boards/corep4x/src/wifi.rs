@@ -478,8 +478,25 @@ impl Wifi for Radio {
         self.leave();
     }
 
+    /// Joined, as the module says. When the module does not answer in time, the station is taken
+    /// as still joined: its answers share the SDIO link with the network's data, which a large
+    /// download fills (ESP-Hosted's `task still writing Rx data to queue`, then an RPC timeout,
+    /// seen under esp-emu while a 14 MB firmware came, #58); taking that for a drop made the
+    /// application's Wi-Fi service join again, which cut the download. A real drop comes as the
+    /// module's event, and the next check, answered, says so.
     fn is_connected(&mut self) -> bool {
-        self.joined.is_some() && self.wifi.is_up().unwrap_or(false)
+        if self.joined.is_none() {
+            return false;
+        }
+        match self.wifi.is_up() {
+            Ok(up) => up,
+            Err(e) => {
+                warn!(
+                    "wifi: the module did not say whether the station is joined ({e}): taken as joined"
+                );
+                true
+            }
+        }
     }
 
     fn start_access_point(&mut self, ssid: &str, password: &str) -> io::Result<IpAddr> {

@@ -593,6 +593,7 @@ updates-ready-files-headline = I nuovi file sono sulla scheda
 updates-text-ready-files = Saranno usati appena la scacchiera si sarà riavviata.
 updates-installing = Installazione di FemtoChess { $release }
 updates-text-installing = La scacchiera si riavvia per installarlo. La tenga accesa fino alla fine.
+updates-text-writing = Non spenga la scacchiera. Si riavvia da sola tra circa un minuto.
 updates-firmware-row = Firmware { $version }
 updates-files =
     { $count ->

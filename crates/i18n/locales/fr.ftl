@@ -580,6 +580,7 @@ updates-ready-files-headline = Les nouveaux fichiers sont sur la carte
 updates-text-ready-files = Ils serviront dès que l'échiquier aura redémarré.
 updates-installing = Installation de FemtoChess { $release }
 updates-text-installing = L'échiquier redémarre pour l'installer. Laissez-le sous tension jusqu'à la fin.
+updates-text-writing = N'éteignez pas l'échiquier. Il redémarre de lui-même dans une minute environ.
 updates-firmware-row = Logiciel { $version }
 updates-files =
     { $count ->

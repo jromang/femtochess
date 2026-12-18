@@ -33,6 +33,7 @@ use femtochess_ui::platform::{
 };
 use femtochess_ui::slint::{ComponentHandle, PlatformError};
 use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+use femtochess_ui_model::installing_view;
 use log::{info, warn};
 
 use crate::board::{self, Board};
@@ -219,4 +220,108 @@ impl Display {
             }
         }
     }
+}
+
+/// The install mode's screen (`install.rs`, #58), shown on the panel for the flasher, which keeps
+/// it there while it writes and fills its progress bar.
+pub struct InstallScreen {
+    /// The frame buffer the panel shows (PSRAM), its progress bar empty.
+    pub frame: *mut Rgb565Pixel,
+    /// The same screen with its bar full, the same way up, for the flasher to copy from.
+    pub full: Vec<Rgb565Pixel>,
+    pub width: u32,
+    pub height: u32,
+    /// Where the two differ, in the frame's memory order: columns `.0..` `.1`, rows `.2..` `.3`
+    /// (all zero: no bar).
+    pub bar: (u32, u32, u32, u32),
+}
+
+/// Draws the install's screen ("Installing FemtoChess `version`", not to be switched off, an
+/// empty progress bar) in `language` into the LCD's second frame buffer, shows it, lights the
+/// backlight; and the same screen with its bar full. `None` without an LCD (nothing then shows
+/// the install). Slint's platform is installed here: the start goes no further than the install.
+pub fn install_screen(
+    lcd: Option<Lcd>,
+    board: &Board,
+    language: &str,
+    version: &str,
+) -> Option<InstallScreen> {
+    let mut lcd = lcd?;
+    let drawn = (|| -> Result<InstallScreen, PlatformError> {
+        SoftwarePlatform::install()?;
+        let window = DeviceWindow::new()?;
+        platform::set_size(window.window(), WIDTH, HEIGHT);
+        window.show()?;
+        let rotation = if UPSIDE_DOWN {
+            RenderingRotation::Rotate180
+        } else {
+            RenderingRotation::NoRotation
+        };
+        platform::set_frames(window.window(), RepaintBufferType::NewBuffer, rotation);
+        let screen = Screen::new(window.clone_strong(), |_| {});
+        screen.show(installing_view(language, version, 1.0));
+        let mut full = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
+        platform::render(window.window(), &mut full);
+        screen.show(installing_view(language, version, 0.0));
+        let empty = lcd.frame_buffer(1);
+        platform::render(window.window(), empty);
+        let bar = differ(empty, &full, WIDTH);
+        let frame = empty.as_mut_ptr();
+        // The window is never closed: the chip restarts at the install's end.
+        std::mem::forget(screen);
+        std::mem::forget(window);
+        Ok(InstallScreen {
+            frame,
+            full,
+            width: WIDTH,
+            height: HEIGHT,
+            bar,
+        })
+    })();
+    let screen = match drawn {
+        Ok(screen) => screen,
+        Err(e) => {
+            warn!("install: the screen not drawn: {e}");
+            return None;
+        }
+    };
+    match lcd.show(1) {
+        Ok(sent) => {
+            if !lcd.wait_frames(sent.wrapping_add(1), SWITCH_WAIT) {
+                warn!(
+                    "install: the panel did not take the install's screen within {SWITCH_WAIT:?}"
+                );
+            }
+        }
+        Err(e) => warn!("install: the LCD did not take the screen: {e}"),
+    }
+    if let Err(e) = board.set_backlight(100) {
+        warn!("install: the backlight: {e}");
+    }
+    info!(
+        "install: the screen shown ({}×{}), its progress bar at columns {}..{}, rows {}..{} of \
+         the frame",
+        screen.width, screen.height, screen.bar.0, screen.bar.1, screen.bar.2, screen.bar.3
+    );
+    Some(screen)
+}
+
+/// The smallest box (columns, rows) out of which two frames of `width` columns are the same;
+/// zeros when they are.
+fn differ(a: &[Rgb565Pixel], b: &[Rgb565Pixel], width: u32) -> (u32, u32, u32, u32) {
+    let width = width as usize;
+    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
+    for (i, (p, q)) in a.iter().zip(b).enumerate() {
+        if p != q {
+            let (x, y) = (i % width, i / width);
+            x0 = x0.min(x);
+            x1 = x1.max(x + 1);
+            y0 = y0.min(y);
+            y1 = y1.max(y + 1);
+        }
+    }
+    if x1 == 0 {
+        return (0, 0, 0, 0);
+    }
+    (x0 as u32, x1 as u32, y0 as u32, y1 as u32)
 }

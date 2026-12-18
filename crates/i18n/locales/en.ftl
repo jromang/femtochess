@@ -686,6 +686,8 @@ updates-ready-files-headline = The new files are on the card
 updates-text-ready-files = They are used once the board restarts.
 updates-installing = Installing FemtoChess { $release }
 updates-text-installing = The board restarts to install it. Keep it powered until it is done.
+# The board's own screen while it writes its new firmware, under "Installing FemtoChess 0.2.0".
+updates-text-writing = Do not switch the board off. It restarts by itself in about a minute.
 # A release's firmware, on its line.
 updates-firmware-row = Firmware { $version }
 # An item's files to download, when there are several.

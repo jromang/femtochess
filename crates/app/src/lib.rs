@@ -342,8 +342,9 @@ pub struct App {
     /// The last check made by itself in this run, and the time of the last one kept (UTC).
     checked: Option<Duration>,
     checked_utc: Option<u64>,
-    /// A new firmware's first start: confirmed after a while ([`CONFIRM_AFTER`]).
+    /// This start, confirmed after a while ([`CONFIRM_AFTER`]); a new firmware's first one.
     confirm: bool,
+    first_start: bool,
     confirm_after: Duration,
     /// The install the player said yes to, in so many ticks (its screen drawn first).
     install_in: Option<u8>,
@@ -393,7 +394,7 @@ impl App {
             phone,
             network,
             free_space,
-            update,
+            mut update,
         } = parts;
         let Overrides {
             engine,
@@ -641,7 +642,9 @@ impl App {
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);
         // The firmware's version, and whether this is its first start (a new one, not yet
-        // confirmed); the scripted runs confirm nothing.
+        // confirmed). Every start is confirmed after a while (a board's rescue counts it as one
+        // that did not fail), a new firmware's version kept then; the scripted runs confirm
+        // nothing.
         let version = update
             .as_ref()
             .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |u| u.version());
@@ -650,10 +653,15 @@ impl App {
             .then(|| store.get(RAN_KEY))
             .flatten()
             .and_then(|bytes| String::from_utf8(bytes).ok());
-        let confirm = !scripted && ran.as_deref() != Some(version.as_str());
+        let first_start = ran.as_deref() != Some(version.as_str());
         if let Some(old) = ran.filter(|old| *old != version) {
             info!("updates: updated from {old} to {version}");
             ui.updated(&version, Duration::ZERO);
+        }
+        // An install that did not happen, or a firmware the board went back from: said once.
+        if let Some(why) = update.as_mut().and_then(|u| u.failed_install()) {
+            warn!("updates: the new firmware was not installed: {why}");
+            ui.install_failed(Duration::ZERO);
         }
         let checked_utc = (!scripted)
             .then(|| store.get(CHECKED_KEY))
@@ -663,6 +671,7 @@ impl App {
             files: files.clone(),
             source: update_config.source.clone(),
             version: version.clone(),
+            threads: threads.clone(),
         };
         let (lichess, computers, wifi, updates) = match network {
             Some(network) => {
@@ -732,7 +741,8 @@ impl App {
             version,
             checked: None,
             checked_utc,
-            confirm,
+            confirm: !scripted,
+            first_start,
             confirm_after: CONFIRM_AFTER,
             install_in: None,
         };
@@ -814,6 +824,7 @@ impl App {
                 files: self.files.clone(),
                 source: self.update_config.source.clone(),
                 version: self.version.clone(),
+                threads: self.threads.clone(),
             };
             let services = Services::start(
                 network,
@@ -1676,19 +1687,24 @@ impl App {
         }
     }
 
-    /// The new firmware has run a while: it works.
+    /// The firmware has run a while since this start: it works. A new firmware's version is
+    /// kept then, so that its next starts say nothing.
     fn confirm_update(&mut self) {
         let done = match self.update.as_mut() {
             Some(update) => update.confirm(),
             None => Ok(()),
         };
         match done {
-            Ok(()) => {
+            Ok(()) if self.first_start => {
                 info!("updates: firmware {} confirmed", self.version);
                 if let Err(e) = self.store.set(RAN_KEY, self.version.as_bytes()) {
                     warn!("updates: the version confirmed not kept: {e}");
                 }
             }
+            Ok(()) => info!(
+                "updates: firmware {} ran a while: this start confirmed",
+                self.version
+            ),
             Err(e) => warn!("updates: firmware {} not confirmed: {e}", self.version),
         }
     }
@@ -1933,11 +1949,12 @@ struct Services {
 }
 
 /// What the updates' service starts with: the card, where the releases are, the firmware's
-/// version.
+/// version, and the board's threads, which start its own.
 struct UpdateService {
     files: FolderFiles,
     source: femtochess_update::Source,
     version: String,
+    threads: Arc<dyn Threads>,
 }
 
 impl Services {
@@ -1959,6 +1976,7 @@ impl Services {
         });
         Services {
             updates: femtochess_update::Service::start(
+                update.threads.as_ref(),
                 network.http.clone(),
                 Box::new(update.files.clone()),
                 update.source.clone(),

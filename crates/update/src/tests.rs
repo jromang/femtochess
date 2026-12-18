@@ -942,3 +942,89 @@ fn a_release_for_a_later_femtochess() {
         .serve(&format!("{BASE}/latest.json.sig"), Answer::Body(signature));
     assert_eq!(world.check(), State::Failed(Failure::Later));
 }
+
+/// A board's hashes, `sha2`'s underneath, counted: SHA-256s and SHA-512s made.
+mod board_hashes {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use femtochess_sdpack::hash::Hasher;
+
+    pub static SHA256: AtomicUsize = AtomicUsize::new(0);
+    pub static SHA512: AtomicUsize = AtomicUsize::new(0);
+
+    enum Counted {
+        Sha256(sha2::Sha256),
+        Sha512(sha2::Sha512),
+    }
+
+    impl Hasher for Counted {
+        fn update(&mut self, data: &[u8]) {
+            match self {
+                Counted::Sha256(hash) => sha2::Digest::update(hash, data),
+                Counted::Sha512(hash) => sha2::Digest::update(hash, data),
+            }
+        }
+
+        fn finish(self: Box<Self>, out: &mut [u8]) -> bool {
+            match *self {
+                Counted::Sha256(hash) => out.copy_from_slice(&sha2::Digest::finalize(hash)),
+                Counted::Sha512(hash) => out.copy_from_slice(&sha2::Digest::finalize(hash)),
+            }
+            true
+        }
+    }
+
+    pub fn sha256() -> Box<dyn Hasher> {
+        SHA256.fetch_add(1, Ordering::Relaxed);
+        Box::new(Counted::Sha256(sha2::Digest::new()))
+    }
+
+    pub fn sha512() -> Box<dyn Hasher> {
+        SHA512.fetch_add(1, Ordering::Relaxed);
+        Box::new(Counted::Sha512(sha2::Digest::new()))
+    }
+
+    pub fn made() -> (usize, usize) {
+        (
+            SHA256.load(Ordering::Relaxed),
+            SHA512.load(Ordering::Relaxed),
+        )
+    }
+}
+
+#[test]
+fn a_boards_hashes_check_the_release_the_downloads_and_the_card() {
+    use femtochess_sdpack::hash::{self, Hashes};
+    // Right ones: the tests running meanwhile get right answers from them too.
+    hash::install(Hashes {
+        sha256: Some(board_hashes::sha256),
+        sha512: Some(board_hashes::sha512),
+    });
+    // A card without a record: its files hashed (Maia's and the voices', of the release's sizes).
+    let card = MemoryCard::with(&[
+        ("engines/maia3/maia3-5m-int8.safetensors", MAIA_1),
+        ("voices/en-al.opus", AL),
+    ]);
+    let world = World::on(card, Trusted::ReleaseAndTest);
+    world.publish(&release_0_2_0(), &test_key());
+    let (sha256, sha512) = board_hashes::made();
+    let available = world.available();
+    let (checked256, checked512) = board_hashes::made();
+    assert!(checked512 > sha512, "the release's signature");
+    assert!(checked256 >= sha256 + 2, "the card's two files");
+    assert_eq!(available.files.len(), 1, "Maia's new weights");
+    assert_eq!(world.download(&[]), State::Ready { firmware: true });
+    let (downloaded256, _) = board_hashes::made();
+    assert!(
+        downloaded256 >= checked256 + 2,
+        "Maia's weights and the image"
+    );
+    assert_eq!(
+        world
+            .card
+            .get("engines/maia3/maia3-5m-int8.safetensors")
+            .as_deref(),
+        Some(MAIA_2)
+    );
+    hash::install(Hashes::SOFTWARE);
+}

@@ -3,15 +3,16 @@
 use std::io::{Read, Seek, SeekFrom};
 
 use femtochess_platform::Files;
+use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{CardRecord, Item, Manifest, hex};
-use sha2::{Digest, Sha256};
 
 /// What the card's files say it holds, as a record to compare `new` with: the items of `new` of
 /// which a file is on the card, each with those of its files that are there as they are (their
 /// SHA-256 computed, for the files of the size `new` gives; one of another size is another file,
 /// to download, like one missing). `None` when none of `new`'s items is there: every item is then
-/// offered. Hashing reads the files: a second on the PC for a full card, a few minutes on a board,
-/// once (the record is written with the first update).
+/// offered. Hashing reads the files (with the board's SHA-256 when it installed one): a second on
+/// the PC for a full card, as long as the card takes to read them on a board, once (the record is
+/// written with the first update).
 pub(crate) fn record(new: &Manifest, files: &dyn Files) -> Option<CardRecord> {
     let items: Vec<Item> = new
         .items
@@ -56,7 +57,7 @@ pub(crate) fn record(new: &Manifest, files: &dyn Files) -> Option<CardRecord> {
 }
 
 /// The SHA-256 of the card's file at `path` when it is `size` bytes long; `None` otherwise (or
-/// unread).
+/// unread, or its hash failed).
 fn sha256_of(files: &dyn Files, path: &str, size: u64) -> Option<String> {
     let mut file = files.open(path).ok()?;
     // Another size: another file, not read.
@@ -81,5 +82,8 @@ fn sha256_of(files: &dyn Files, path: &str, size: u64) -> Option<String> {
             Err(_) => return None,
         }
     }
-    (read == size).then(|| hex(&hash.finalize()))
+    if read != size {
+        return None;
+    }
+    hash.finalize().map(|sum| hex(&sum))
 }

@@ -679,7 +679,10 @@ pieces across the blocks and the DMA's sizes), the test key's signature of a fix
 accepted, and refused once altered (`femtochess_sdpack::hash::known_answers`, which the PC's tests
 check in software); then they time it against `sha2`. Built for esp-emu, `sha2`'s SHA-512 is in
 for the comparison (the `emu` feature), and would be used for the run if the accelerator's gave
-wrong answers there.
+wrong answers there. Under esp-emu every answer is right (below, "The SHA accelerator"). **On the
+board, to confirm**: the `pie-check` build's known answers on the real accelerator (the plain build
+has no SHA-512 but the accelerator's: a wrong one would refuse every release), its times against
+`sha2` (esp-emu's are not the board's), and a release downloaded over HTTPS and installed.
 
 ### Zba, Zbb and Zbs in the Rust (#195)
 
@@ -2105,6 +2108,27 @@ factory partition after the install, `card-files/`.
 - What it cannot show: the board's own network, radio and flash (esp-emu's user-mode network
   reaches Hugging Face from this PC; its flash writes at once), and the dataset itself, before it
   is published: the board's first release on the board (above, "Releases") does.
+
+**The SHA accelerator** (#203; the update's and the release's runs of 2026-12-18, the release
+folder signed by the test key, as a dry run). esp-emu 1.6.0's documentation lists SHA-1, SHA-224
+and SHA-256 for its accelerators, yet it runs the P4's SHA-512 too: at each v1 start, all 12 known
+answers right on the accelerator (SHA-256 and SHA-512, by blocks and by DMA from PSRAM, and the
+test key's signature), so the runs used it for both; every check of both summaries passed (but the
+release's "signed by the release key", a dry run's). Emulated times, against `sha2` in the same
+build (esp-emu computes the accelerator's hashes at once: its times are not the board's):
+- **SHA-256 of 4 MiB in PSRAM**: `sha2` 412 ms (10.2 MB/s), the accelerator 6.4 ms by 64 KiB, 8.3
+  ms by 16 KiB, the same digest.
+- **The install mode's image** (14.3 MB): read and hashed in 10.31 s, 21.9 ms of it the hash, where
+  it took 11.68 s before (`sha2`'s 1.4 s); ready to write 10.7 s after the install mode's start,
+  where it was 14.8 s (the running image's check from the flash and the image's appended SHA-256 on
+  the accelerator too).
+- **A download's hashing**: 50 ms for the 14.3 MB image (`sha2`: some 1.4 s), 6.5 ms for Gaia's
+  network (3.2 MB) over HTTPS, beside TLS on the AES accelerator, which shares its lock.
+- **One Ed25519 check**: 8.0 ms with either SHA-512 for the 62-byte message (the curve's
+  arithmetic is the rest); of a manifest's 20 KB, 12.6 ms with `sha2`'s, 8.0 ms with the
+  accelerator's. The release's real manifest (30 KB), with the release key tried before the test
+  key: 16 to 20 ms.
+- The update thread's stack: at most 14.4 KB of its 32 KB used (12.9 KB before).
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10

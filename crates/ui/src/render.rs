@@ -10,7 +10,7 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
     AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, HomeTileData,
-    LichessRowData, RowData, SquareData, StatusData, TileData, VintageItemData,
+    LichessRowData, RowData, SquareData, StatusData, TileData, UpdateRowData, VintageItemData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
@@ -240,6 +240,31 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 })
                 .collect();
             d.set_st_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+        }
+        View::Updates(v) => {
+            d.set_screen(27);
+            d.set_up_title(v.title.as_str().into());
+            d.set_up_headline(v.headline.as_str().into());
+            d.set_up_text(v.text.as_str().into());
+            d.set_up_problem(v.problem);
+            d.set_up_progress(v.progress.unwrap_or(-1.0));
+            let rows: Vec<UpdateRowData> = v
+                .rows
+                .iter()
+                .map(|r| UpdateRowData {
+                    label: r.label.as_str().into(),
+                    value: r.value.as_str().into(),
+                    tick: match r.ticked {
+                        None => 0,
+                        Some(false) => 1,
+                        Some(true) => 2,
+                    },
+                })
+                .collect();
+            d.set_up_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+            let labels: Vec<SharedString> =
+                v.actions.iter().map(|a| a.label.as_str().into()).collect();
+            d.set_up_actions(ModelRc::from(Rc::new(VecModel::from(labels))));
         }
         View::Sound(v) => {
             d.set_screen(13);

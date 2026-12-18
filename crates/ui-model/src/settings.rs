@@ -29,6 +29,8 @@ pub(crate) enum SettingsScreen {
     TimeZones(femtochess_core::zones::Region),
     /// The time set by hand.
     SetTime,
+    /// The firmware's version and its updates.
+    Updates,
 }
 
 /// A voice on the card, as its index describes it.
@@ -290,6 +292,12 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::vintage_speed(lang, prefs.vintage_speed),
                 Command::NextVintageSpeed,
             ),
+            // The last: the firmware's version, and its updates.
+            SettingsRow::new(
+                text::updates(lang),
+                crate::updates::summary(lang, &ui.updates),
+                Command::OpenUpdates,
+            ),
         ],
     }
 }
@@ -426,8 +434,8 @@ mod tests {
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
 
-    /// The vintage machines' row, the last: always on by default, then real time, then as fast
-    /// as possible, in turn.
+    /// The vintage machines' row: always on by default, then real time, then as fast as possible,
+    /// in turn.
     #[test]
     fn turns_the_vintage_machines_speed() {
         use femtochess_core::preferences::VintageSpeed;
@@ -440,7 +448,10 @@ mod tests {
             let View::Settings(list) = view(s, ui, "Maia", t) else {
                 panic!("settings")
             };
-            list.rows.last().cloned().expect("a row")
+            list.rows
+                .into_iter()
+                .find(|r| r.command == Command::NextVintageSpeed)
+                .expect("a row")
         };
         let first = row(&ui, &s);
         assert_eq!(first.label, "Vintage machines");

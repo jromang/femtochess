@@ -66,7 +66,7 @@ impl Ui {
     /// A game is in progress: a move played and the game not over (but Gaia analysing: no game
     /// is played then), the engine to play (its first move too), a game a power cut interrupted
     /// offered, an online game. Home and the clock at rest stay away from it.
-    pub(crate) fn game_in_progress(&self, session: &Session) -> bool {
+    pub fn game_in_progress(&self, session: &Session) -> bool {
         let analysing = session.watching() && session.mode() == Mode::Analysis;
         let moves_played = session.game().ply_count() > 0
             && !matches!(session.phase(), Phase::Over(_) | Phase::WaitingForStart)
@@ -210,9 +210,11 @@ impl Ui {
                     Some(text::not_yet(lang)),
                     None,
                 ),
+                // A release there to download or install, said under Settings.
                 tile(
                     text::settings_tile(lang),
-                    text::settings_detail(lang),
+                    self.update_tile()
+                        .unwrap_or_else(|| text::settings_detail(lang)),
                     None,
                     Some(Command::OpenSettings),
                 ),

@@ -118,9 +118,19 @@
 //!   from the user's ROM.
 //! - [`tschess`]: Mark Taylor's program on SciSys's Travel Sensor Chess (1982), from the user's
 //!   ROM.
+//! - CXG Sensor Computachess (1981 and 1985), with pressure sensors.
+//!
+//! The H8/300 machines share [`cpu::h8`]. They include [`gk2000`] and the Trainers,
+//! Saitek's Blitz, Prisma and Chess Academy, the Sphinx Legend and Krypton Challenge,
+//! [`novagh8`] (Diamond, Sapphire, Zircon II, Emerald Classic Plus and Obsidian),
+//! [`ivan`] (Excalibur) and Mephisto's modular [`mm6`].
+//!
+//! Other boards include the magnetic CXG Chess 3008, Chess King [`master`],
+//! Mephisto [`excalibur`] and the keypad consoles [`ggm`] and [`intel02`].
 
 pub mod arb;
 pub mod avrmax;
+mod blitz;
 mod board;
 pub mod boris;
 pub mod brikett;
@@ -130,6 +140,7 @@ mod bus8;
 pub mod cc1;
 pub mod cexpert;
 pub mod challenger;
+mod chess3008;
 pub mod chessking;
 pub mod chessmate;
 pub mod chessmst;
@@ -139,6 +150,7 @@ mod cmos65;
 pub mod companion;
 pub mod companion2;
 pub mod compuchess;
+mod computachess;
 pub mod conchess;
 pub mod conic;
 pub mod cp2000;
@@ -154,29 +166,37 @@ pub mod eag68k;
 pub mod elegance;
 pub mod elite;
 pub mod europa;
+pub mod excalibur;
 pub mod exechess;
 mod fairchild;
 mod fidel;
 pub mod fidelity;
 pub mod follow;
+pub mod ggm;
+pub mod gk2000;
+mod h8pressure;
 mod hd44780;
 mod hitachi;
 mod hmcs;
 mod i8255;
 pub mod im01;
 pub mod intchess;
+pub mod intel02;
+pub mod ivan;
 mod keypad;
 mod leds;
 pub mod leonardo;
 mod m6502;
 pub mod machines;
 pub mod mark5;
+pub mod master;
 pub mod mattel;
 pub mod mephisto;
 pub mod mephisto68k;
 pub mod microchess;
 pub mod minichess;
 pub mod mm1;
+pub mod mm6;
 pub mod modular;
 pub mod mondial;
 pub mod mondial68k;
@@ -184,6 +204,8 @@ pub mod montec;
 pub mod nmicro;
 pub mod novag;
 pub mod novag6301;
+pub mod novagh8;
+mod opponent;
 mod pcf2112;
 mod pia;
 pub mod polgar;

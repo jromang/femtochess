@@ -74,6 +74,29 @@ MAKER.update({'cac': 'Fidelity', 'fscc6': 'Fidelity'})
 AUTHOR = {s: 'D. Kittinger' for s in ('const36', 'constq')}
 AUTHOR.update({s: 'D. & K. Spracklen' for s in ('cscet', 'super9cc', 'feasbua', 'feasx', 'fscc9ps', 'fexcel12a', 'fexcel12', 'fexcel',
                                                  'fexcelpa', 'granits', 'feagpriv', 'chesstera', 'chesster', 'kishona', 'kishon')})
+# Cartridges use their software-list names on the card.
+for s in ('boris25', 'morphy', 'sandy', 'steinitz'):
+    MAKER[s] = 'Applied Concepts'
+    elo[s] = elo.get('ggm_' + s)
+for s, alias in [('chess', 'intel02a'), ('chess2', 'intel02'), ('kblitzx', 'kblitz'),
+                 ('kblitzxa', 'kblitza'), ('regency', 'kchal'), ('cougar', 'centurion')]:
+    elo.setdefault(s, elo.get(alias))
+FAMILY.update(dict(scpchessa='scpchess', excaltm='excal', kblitza='kblitz', kblitzx='kblitz',
+                   kblitzxa='kblitz', cougar='centurion', gk2000a='gk2000', tatraina='tatrain',
+                   schachak='chessac', ivanto='ivant', kchala='kchal', regency='kchal'))
+for brand, keys in {
+    'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa ch3008 slegend',
+    'Chess King': 'master', 'Mephisto': 'excal excaltm mm6 schachak',
+    'Saitek & SciSys': 'kblitz kblitza kblitzx kblitzxa prisma gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac',
+    'Novag': 'sapphire sapphire2 diamond diamond2 zircon2 emerclp obsidian',
+    'Excalibur': 'ivanto ivant igor egrandmas', 'Krypton': 'kchala kchal regency',
+}.items():
+    MAKER.update(dict.fromkeys(keys.split(), brand))
+AUTHOR.update(dict.fromkeys('gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac schachak mm6'.split(), 'F. Morsch'))
+AUTHOR.update(dict.fromkeys('slegend kchala kchal regency'.split(), 'G. Horváth'))
+AUTHOR.update(dict.fromkeys('kblitz kblitza kblitzx kblitzxa prisma'.split(), 'Heuristic Software'))
+AUTHOR.update(dict.fromkeys('ivanto ivant igor'.split(), 'R. Nelson'))
+AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 emerclp'.split(), 'D. Kittinger'))
 def family(s):
     if s in FAMILY: return FAMILY[s]
     p = sets.get(s, {}).get('parent') or '0'

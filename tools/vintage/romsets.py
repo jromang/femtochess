@@ -1,7 +1,8 @@
 """Parses MAME drivers' ROM_START blocks and SYST lines, matches the files with the archive's zips
 by CRC. Writes sets.json: set -> {driver, parent, year, maker, title, config, files:[{region, file,
 offset, size, crc, sha1, flags, found:[zip, member]}]}."""
-import json, os, re, sys, zipfile, zlib, hashlib
+import json, os, re, sys, zipfile
+import xml.etree.ElementTree as ET
 src, roms, out = sys.argv[1:4]
 sets = {}
 for fn in sorted(os.listdir(src)):
@@ -30,6 +31,29 @@ for fn in sorted(os.listdir(src)):
         year, name, parent, config, maker, title = m.groups()
         if name in sets:
             sets[name].update(year=int(year), parent=parent, config=config, maker=maker, title=title)
+# Cartridges have no ROM_START block. Ignore reloads and non-chess software.
+for system, driver, carts in [
+    ('ggm', 'appliedconcepts/ggm', {'boris25', 'morphy', 'sandy', 'steinitz'}),
+    ('intellect02', 'ussr/intellect02', {'chess', 'chess2'}),
+]:
+    path = os.path.join(src, system + '.xml')
+    if not os.path.exists(path):
+        continue
+    for cart in ET.parse(path).findall('software'):
+        name = cart.get('name')
+        if name not in carts:
+            continue
+        files = [dict(region='rom', file=r.get('name'), offset=int(r.get('offset', '0'), 0),
+                      size=int(r.get('size'), 0), crc=r.get('crc'), sha1=r.get('sha1'), flags='ROM_LOAD')
+                 for r in cart.findall('./part/dataarea/rom[@crc]')]
+        sets[name] = dict(driver=driver, parent='0', year=int(cart.findtext('year')),
+                          config=system, maker=cart.findtext('publisher'),
+                          title=cart.findtext('description'), files=files)
+# MAME aliases and the names used for the same dumps in CB-Emu.
+for alias, parent in [('cougar', 'centurion'), ('kblitzx', 'kblitz'),
+                      ('kblitzxa', 'kblitza'), ('regency', 'kchal')]:
+    if parent in sets and alias not in sets:
+        sets[alias] = dict(sets[parent], parent=parent)
 # CRC index of the archive
 index = {}
 for z in sorted(os.listdir(roms)):

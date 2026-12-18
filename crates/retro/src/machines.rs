@@ -69,6 +69,21 @@ pub fn plays(set: &str) -> bool {
         || savant::Model::of_set(set).is_some()
         || robotadv::Model::of_set(set).is_some()
         || avrmax::Model::of_set(set).is_some()
+        || matches!(set, "scpchess" | "scpchessa")
+        || set == "master"
+        || intel02::Model::of_set(set).is_some()
+        || ggm::Model::of_set(set).is_some()
+        || excalibur::Model::of_set(set).is_some()
+        || set == "ch3008"
+        || gk2000::Model::of_set(set).is_some()
+        || matches!(
+            set,
+            "prisma" | "chessac" | "schachak" | "slegend" | "kchal" | "kchala" | "regency"
+        )
+        || novagh8::Model::of_set(set).is_some()
+        || matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa")
+        || ivan::Model::of_set(set).is_some()
+        || set == "mm6"
         || minichess::Model::of_set(set).is_some()
         || tschess::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
@@ -295,6 +310,45 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = avrmax::Model::of_set(set) {
         return Some(Box::new(avrmax::AvrMax::new(model, rom, "")));
+    }
+    if matches!(set, "scpchess" | "scpchessa") {
+        return computachess::engine(set, rom);
+    }
+    if set == "master" {
+        return Some(Box::new(master::Master::new(rom, "2")));
+    }
+    if let Some(model) = intel02::Model::of_set(set) {
+        return Some(Box::new(intel02::Intellect::new(model, rom, "")));
+    }
+    if let Some(model) = ggm::Model::of_set(set) {
+        return Some(Box::new(ggm::Ggm::new(model, rom, "")));
+    }
+    if let Some(model) = excalibur::Model::of_set(set) {
+        return Some(Box::new(excalibur::Excalibur::new(model, rom, "0")));
+    }
+    if set == "ch3008" {
+        return chess3008::engine(set, rom);
+    }
+    if let Some(model) = gk2000::Model::of_set(set) {
+        return Some(Box::new(gk2000::Gk2000::new(model, rom, "")));
+    }
+    if matches!(
+        set,
+        "prisma" | "chessac" | "schachak" | "slegend" | "kchal" | "kchala" | "regency"
+    ) {
+        return h8pressure::engine(set, rom);
+    }
+    if let Some(model) = novagh8::Model::of_set(set) {
+        return Some(Box::new(novagh8::Novag::new(model, rom, "")));
+    }
+    if matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa") {
+        return blitz::engine(set, rom);
+    }
+    if let Some(model) = ivan::Model::of_set(set) {
+        return Some(Box::new(ivan::Ivan::new(model, rom, "")));
+    }
+    if set == "mm6" {
+        return Some(Box::new(mm6::Mm6::new(rom, "a4")));
     }
     if let Some(model) = minichess::Model::of_set(set) {
         return Some(Box::new(minichess::MiniChess::new(model, rom, "")));

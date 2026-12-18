@@ -3,10 +3,14 @@
 The vintage opponents' tables are partly generated. These scripts keep them in step when machines
 are added (`crates/retro`). Python 3, no packages; `fetch.sh` needs the GitHub CLI.
 
-1. `fetch.sh DIR`: MAME's chess drivers (`mame-drivers.txt`) and Randy's `retro.ini`.
+1. `fetch.sh DIR` downloads MAME's chess drivers (`mame-drivers.txt`), the `ggm` and
+   `intellect02` cartridge lists and Randy's `retro.ini`.
 2. `romsets.py DIR/src ROMS_DIR sets.json`: every set of those drivers, its files in MAME's
    `ROM_START` order (region, offset, size, CRC, SHA-1, `ROM_CONTINUE`…), its parent, maker and
    year, and where each file is in a folder of MAME zips (`ROMS_DIR`) by CRC.
+   Cartridges use their software-list names. The display artwork and speech samples are
+   omitted from the installer. Keep both chips for `ivanto`, since its banked sound ROM
+   also holds executable code. The Blitz and Regency aliases use their parents' dumps.
 3. `add_roms.py 'set|name|file|size|crc32|sha1|sha256' …`: adds files to the known ROMs
    (`crates/retro/src/rom.rs` `KNOWN` and `tools/installer/roms.json`).
 4. `integrate.py spec.json`: adds machines to the vintage list and its level tables
@@ -21,3 +25,38 @@ are added (`crates/retro`). Python 3, no packages; `fetch.sh` needs the GitHub C
 
 `cargo test --release -p femtochess-retro --test machines -- --nocapture` then checks that every
 machine of the registry answers from its set.
+
+## Checking the H8 and cartridge boards
+
+Set `FEMTOCHESS_ROMS` to a directory of per-machine ZIPs. Check the count printed by
+`machines` because missing archives skip their games. To include the H8 instruction
+tests, both colours, castling, en passant and promotion lines, run
+
+```sh
+cargo test --release -p femtochess-retro --lib --test machines --test gk2000 \
+  --test mm6 --test ivan --test novagh8 --test master_excalibur --test ggm --test intel02
+```
+
+The MM VI starts with an erased [93C56](https://github.com/mamedev/mame/blob/master/src/devices/machine/eepromser.cpp).
+Takebacks restore the contents. Writes complete immediately and no EEPROM file is
+saved on the card. The H8 machines play with the serial port disconnected and speech
+disabled. The Grandmaster's two timed levels were measured with its own program.
+
+The H8/300 core averaged 62 RV32 instructions per H8 instruction in a synthetic loop
+of 16 instructions (44 states) compiled with `rustc -O` for `riscv32imafc-unknown-none-elf`.
+The difference between 2,000 and 1,000 iterations under `qemu-riscv32 -one-insn-per-tb`
+was 987,318 instructions.
+
+For two ROM searches, we counted RV32 instructions under QEMU between 0.35 and
+1.75 seconds of emulated time, using `opt-level=s`, fat LTO and `+zba,+zbb,+zbs`.
+The GK 2000 (10 MHz, after 1.Na3) used 189 million instructions per emulated
+second, down from 309 million. The Obsidian (16 MHz, after 1.g4 d5 2.f3,
+simplified board I/O) used 310 million, down from 487 million. At 400 MHz,
+real time requires an average of 0.47 and 0.77
+instructions per clock respectively with a dedicated core. Actual throughput
+depends on cache misses, branch stalls and other tasks on the P4.
+
+The GK 2000 also polls the board using a stopped timer as scratch storage.
+Over the same interval following entry of 1.e4, avoiding redundant timer
+updates reduced the cost from 1,056 to 218 million instructions per emulated
+second. This path matters even when the opening move comes from the book.

@@ -12,5 +12,8 @@ while read -r driver; do
   out="$dir/src/$(echo "$driver" | tr / _)"
   gh api "repos/mamedev/mame/contents/src/mame/$driver" -H "Accept: application/vnd.github.raw" > "$out"
 done < "$here/mame-drivers.txt"
+for list in ggm intellect02; do
+  gh api "repos/mamedev/mame/contents/hash/$list.xml" -H "Accept: application/vnd.github.raw" > "$dir/src/$list.xml"
+done
 gh api repos/RandyR99/mame_for_picochess/contents/retro.ini -H "Accept: application/vnd.github.raw" > "$dir/retro.ini"
 echo "fetched into $dir"

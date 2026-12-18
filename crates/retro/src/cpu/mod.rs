@@ -4,6 +4,7 @@
 pub mod avr8;
 pub mod cosmac;
 pub mod f8;
+pub mod h8;
 pub mod hd6301;
 pub mod hmcs40;
 pub mod i8080;

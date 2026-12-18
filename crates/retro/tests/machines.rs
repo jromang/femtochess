@@ -31,13 +31,13 @@ fn every_machine_answers_from_its_set() {
         if !machines::plays(set) {
             continue;
         }
-        let Some(rom) = std::fs::read(dir.join(format!("{set}.zip")))
-            .ok()
-            .and_then(|zip| rom::load_set(&zip, set))
-        else {
+        let path = dir.join(format!("{set}.zip"));
+        if !path.exists() {
             skipped += 1;
             continue;
-        };
+        }
+        let zip = std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let rom = rom::load_set(&zip, set).unwrap_or_else(|| panic!("{set}: incomplete archive"));
         let mut engine = machines::engine(set, &rom).expect("the machine");
         let start = Chess::default();
         let e4 = UciMove::from_ascii(b"e2e4")
@@ -61,6 +61,18 @@ fn every_machine_answers_from_its_set() {
 /// program where needed. A clone shares the parent's ROM even without its own dump.
 #[test]
 fn program_modules_and_clones_use_their_boards_roms() {
+    for (alias, parent) in [
+        ("kblitzx", "kblitz"),
+        ("kblitzxa", "kblitza"),
+        ("cougar", "centurion"),
+        ("regency", "kchal"),
+        ("schachak", "chessac"),
+        ("sapphire2", "diamond2"),
+    ] {
+        let hashes = |set: &str| rom::set_files(set).map(|r| r.sha256).collect::<Vec<_>>();
+        assert!(!hashes(alias).is_empty());
+        assert_eq!(hashes(alias), hashes(parent));
+    }
     for (clone, parent) in [("compan3", "turbo16k"), ("tmate", "conquist")] {
         let hashes = |set: &str| rom::set_files(set).map(|r| r.sha256).collect::<Vec<_>>();
         assert_eq!(hashes(clone), hashes(parent));
@@ -117,6 +129,11 @@ fn line(set: &str, white: &str, black: &[&str]) {
         match set {
             "compan3" => "2",
             "tmate" => "4",
+            "ch3008" => "a2",
+            "prisma" => "a3",
+            "kblitz" | "kblitza" => "a4",
+            "chessac" => "63",
+            "slegend" | "kchal" => "6",
             _ => "1",
         },
     );
@@ -148,6 +165,35 @@ fn line(set: &str, white: &str, black: &[&str]) {
         position.play_unchecked(reply);
         history.push(position.clone());
     }
+}
+
+#[test]
+fn cxg_and_h8_sensor_boards_follow_special_moves() {
+    for set in [
+        "scpchess",
+        "scpchessa",
+        "kblitz",
+        "kblitza",
+        "prisma",
+        "chessac",
+        "slegend",
+        "kchal",
+    ] {
+        line(set, "g1f3 g2g3 f1g2 e1g1 a2a3", &[]);
+    }
+    line("scpchessa", "d2d4 b1c3 c1f4 d1d2 e1c1 a2a3", &[]);
+    // The Prisma must also see the pawn come off d5 after e.p.
+    line(
+        "prisma",
+        "e2e4 e4e5 e5d6 a2a3",
+        &["e7e6", "d7d5", "f8d6", "g8f6"],
+    );
+    // The Chess 3008 captures the castling rook and promotes on f1.
+    line(
+        "ch3008",
+        "e2e4 g1f3 f1c4 e1g1 a2a3",
+        &["d7d5", "d5e4", "e4f3", "f3g2", "g2f1q"],
+    );
 }
 
 #[test]

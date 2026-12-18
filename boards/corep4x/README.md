@@ -2,7 +2,8 @@
 
 The firmware for the M5Stack CoreP4X (ESP32-P4NRW32X, chip revision v3, 16 MB flash, 32 MB
 PSRAM) with the Stamp-AddOn C6 (Wi-Fi and Bluetooth LE through ESP-Hosted). Rust with ESP-IDF
-(`std`), built for `riscv32imafc-esp-espidf`.
+(`std`), built for `riscv32imafc-esp-espidf` with the bit-manipulation extensions Zba, Zbb and
+Zbs.
 
 This crate is its own Cargo workspace: it is built for the board, while the repository's main
 workspace is built for the PC. The logic crates of `crates/` are shared by path.
@@ -60,7 +61,10 @@ the bug-fix release of v6.1, which is the version of M5Stack's factory firmware.
 
 Since v6.1.1, ESP-IDF builds its C for the ESP32-P4 from revision v3 (`CONFIG_ESP32P4_REV_MIN_300`)
 with the bit-manipulation extensions, Zba, Zbb and Zbs (`-march=rv32imafcb_…`, where v6.1 had
-`rv32imafc_…`); our components with it. The Rust is still built for `riscv32imafc`, without them.
+`rv32imafc_…`: ESP-IDF's commit 9b554b76ae, "enable zb* extensions for esp32p4 greater v3"); our
+components with it. The Rust is built with them too (#195): `-C target-feature=+zba,+zbb,+zbs` in
+the rustflags of `.cargo/config.toml`, which `build-std` applies to std, core and compiler_builtins
+as to every other crate. A change of the rustflags rebuilds every crate.
 
 ## Flashing
 

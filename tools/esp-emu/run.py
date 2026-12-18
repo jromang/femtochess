@@ -72,7 +72,8 @@ the board as they are announced:
   HTTPS (its CDN, and its cache's relative redirect). One session: v1 finds the release by itself,
   Download, Restart to install; the install mode checks the manifest (the release key), the
   flasher writes the image; the release's firmware, the plain build, starts, says it was updated,
-  and confirms after 30 s.
+  and confirms after 30 s. The `emu` build trusts the test key too: a folder signed by it runs (a
+  dry run), and the summary then says it is not signed by the release key.
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
 script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
 the firmware is built with the `pie-check` feature too (Maia's int8 kernels and Gaia's P4-B kernels
@@ -1424,7 +1425,7 @@ class ReleaseRun(UpdateRun):
                 self.over(3000, "a failure")
 
 
-def release_summary(out, run, folder, manifest):
+def release_summary(out, run, folder, manifest, verified):
     log = (out / "p4.log").read_text(errors="replace")
     image = run.image
     lines = []
@@ -1444,6 +1445,8 @@ def release_summary(out, run, folder, manifest):
     checks = [
         ("the release", f"{manifest['release']}, firmware {manifest['firmware']['version']} "
                         f"({manifest['firmware']['size']} bytes) at {manifest['firmware']['url']}"),
+        ("signed by the release key (femtochess-pack verify)",
+         verified.split(": ", 1)[-1] if "by the release key" in verified else None),
         ("starts, in order", " → ".join(s.split()[1] for s in starts) or None),
         ("v1 checks the release's signature", found(r"updates: a release signed by the \S+ key")),
         ("v1 finds it", found(r"updates: \S+ available[^\n]*")),
@@ -1528,10 +1531,12 @@ def release_main(args, out):
             sys.exit(f"port {RELEASES_PORT}, the releases' server's, is taken: {e}")
     radio = not args.no_radio
     build_release_board(args, out)
-    # The release as published: its manifest, signature and image, checked first as the boards
-    # check them (the release key only).
-    subprocess.run([str(ROOT / "target/debug/femtochess-pack"), "verify", str(folder / "latest.json")],
-                   check=True)
+    # The release's signature, checked first: the emu build trusts the test key too (for a dry
+    # run); the summary says which key signed it, and only the release key's is a release.
+    verified = subprocess.run([str(ROOT / "target/debug/femtochess-pack"), "verify", "--test-key",
+                               str(folder / "latest.json")], check=True, capture_output=True,
+                              text=True).stdout.strip()
+    say(verified)
     tools = emu_tools(args)
     release_card(out, manifest)
     (out / "board.json").write_text(
@@ -1555,7 +1560,7 @@ def release_main(args, out):
         if releases is not None:
             releases.stop(interrupt=True)
     shutil.copy(out / "p4-s1.log", out / "p4.log")
-    release_summary(out, run, folder, manifest)
+    release_summary(out, run, folder, manifest, verified)
 
 
 def main():

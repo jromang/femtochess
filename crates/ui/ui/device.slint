@@ -3127,8 +3127,11 @@ export component DeviceWindow inherits Window {
                 root.close-settings();
             }
         }
-        // Where the updates stand, and a download's progress.
+        // Where the updates stand, and a download's progress: as tall as its texts, the list
+        // under it taking the rest.
         VerticalLayout {
+            vertical-stretch: 0;
+            alignment: LayoutAlignment.start;
             padding-left: 20px;
             padding-right: 20px;
             padding-top: 14px;

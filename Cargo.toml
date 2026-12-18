@@ -30,7 +30,9 @@ femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
-femtochess-sdpack = { path = "crates/sdpack" }
+# Without its software SHA-512: the PC's crates that check signatures ask for it
+# (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
+femtochess-sdpack = { path = "crates/sdpack", default-features = false }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }

@@ -40,6 +40,14 @@ impl SimUpdate {
     }
 }
 
+/// Keeps in `memory` that the pretend firmware is `version`, over the simulator's own.
+pub fn remember(memory: &Path, version: &str) -> io::Result<()> {
+    if let Some(folder) = memory.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(memory, format!("{OWN} {version}\n"))
+}
+
 impl Update for SimUpdate {
     fn version(&self) -> String {
         self.installed().unwrap_or_else(|| OWN.to_string())
@@ -59,10 +67,7 @@ impl Update for SimUpdate {
             firmware.version, firmware.board
         );
         if let Some(memory) = &self.memory {
-            if let Some(folder) = memory.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(memory, format!("{OWN} {}\n", firmware.version))?;
+            remember(memory, &firmware.version.to_string())?;
             eprintln!(
                 "update: the next run is firmware {} (until {} is removed)",
                 firmware.version,

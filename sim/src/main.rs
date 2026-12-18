@@ -485,6 +485,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             language,
         },
+        // Looked for by itself as a board does, but in the scripted runs.
+        updates: femtochess_app::Updates {
+            automatic: !scripted,
+            ..femtochess_app::Updates::default()
+        },
     };
     let parts = Parts {
         capabilities,
@@ -520,6 +525,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 local: Arc::new(localnet::PcNetwork::new()),
             },
         }),
+        free_space: None,
+        update: None,
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
 

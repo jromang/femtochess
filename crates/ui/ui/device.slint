@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar } from "common.slint";
+import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -123,7 +123,8 @@ export component DeviceWindow inherits Window {
     // 0 the set-up screen (waiting for the start position), 1 game, 2 engine move to play,
     // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
-    // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home.
+    // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
+    // tutor's verdict, 27 Settings › Updates.
     in property <int> screen;
     in property <string> link-status;
 
@@ -345,6 +346,15 @@ export component DeviceWindow inherits Window {
     in property <[ChoiceData]> sh-fields;
     in property <string> sh-value;
     in property <string> sh-save;
+    // Settings › Updates: where they stand (a problem in coral), a download's progress (from 0 to
+    // 1; none below 0), what a release brings, the buttons.
+    in property <string> up-title;
+    in property <string> up-headline;
+    in property <string> up-text;
+    in property <bool> up-problem;
+    in property <float> up-progress: -1;
+    in property <[UpdateRowData]> up-rows;
+    in property <[string]> up-actions;
 
     in property <[SquareData]> board;
     in property <bool> has-arrow;
@@ -415,6 +425,8 @@ export component DeviceWindow inherits Window {
     // Home's "or set up the pieces", its tiles, and Back to it from the set-up screen.
     callback set-up-pieces();
     callback home-tile(int);
+    callback update-row(int);
+    callback update-action(int);
     callback go-home();
 
     // Home (mockup "Home with the time"): the top bar; the Play card, which opens New game, its
@@ -3102,6 +3114,141 @@ export component DeviceWindow inherits Window {
                 text: action;
                 clicked => {
                     root.analysis-action(i);
+                }
+            }
+        }
+    }
+
+    if root.screen == 27: VerticalLayout {
+        TitleBar {
+            title: root.up-title;
+            status: "";
+            back => {
+                root.close-settings();
+            }
+        }
+        // Where the updates stand, and a download's progress.
+        VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 8px;
+            Text {
+                text: root.up-headline;
+                font-size: 28px;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            if root.up-text != "": Text {
+                text: root.up-text;
+                font-size: 24px;
+                color: root.up-problem ? Theme.coral : Theme.muted;
+                wrap: word-wrap;
+            }
+            if root.up-progress >= 0: Rectangle {
+                height: 10px;
+                border-radius: 5px;
+                background: Theme.surface;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.up-progress, 0, 1);
+                    height: parent.height;
+                    border-radius: 5px;
+                    background: Theme.blue;
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        // What the release brings: they scroll by finger, a thin bar for the position.
+        Rectangle {
+            vertical-stretch: 1;
+            updates-list := Flickable {
+                content-height: updates-column.preferred-height;
+                updates-column := VerticalLayout {
+                    width: updates-list.width;
+                    for row[i] in root.up-rows: Rectangle {
+                        // An item offered is a finger's target.
+                        height: row.tick == 0 ? 76px : 90px;
+                        background: update-touch.pressed ? Theme.surface-pressed : transparent;
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: row.label;
+                                    font-size: 28px;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                }
+                                if row.value != "": Text {
+                                    text: row.value;
+                                    font-size: 24px;
+                                    color: Theme.muted;
+                                    overflow: elide;
+                                }
+                            }
+                            // Its box: ticked when taken.
+                            if row.tick != 0: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 36px;
+                                    height: 36px;
+                                    border-radius: 6px;
+                                    border-width: 2px;
+                                    border-color: row.tick == 2 ? Theme.blue : Theme.dim;
+                                    background: row.tick == 2 ? Theme.blue : transparent;
+                                    if row.tick == 2: Path {
+                                        width: 28px;
+                                        height: 28px;
+                                        viewbox-width: 24;
+                                        viewbox-height: 24;
+                                        commands: "M5 12.5 L9.5 17 L19 7.5";
+                                        stroke: Theme.ground;
+                                        stroke-width: 3px;
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: Theme.line;
+                        }
+                        update-touch := TouchArea {
+                            enabled: row.tick != 0;
+                            clicked => {
+                                root.update-row(i);
+                            }
+                        }
+                    }
+                }
+            }
+            if updates-list.content-height > updates-list.height: Rectangle {
+                property <length> track: updates-list.height - 16px;
+                property <length> bar: max(32px, self.track * updates-list.height / updates-list.content-height);
+                x: parent.width - 8px;
+                y: 8px + (self.track - self.bar) * (-updates-list.content-y) / (updates-list.content-height - updates-list.height);
+                width: 4px;
+                height: self.bar;
+                border-radius: 2px;
+                background: #3A4248;
+            }
+        }
+        if root.up-actions.length > 0: HorizontalLayout {
+            height: 88px;
+            spacing: 1px;
+            for action[i] in root.up-actions: BarButton {
+                text: action;
+                clicked => {
+                    root.update-action(i);
                 }
             }
         }

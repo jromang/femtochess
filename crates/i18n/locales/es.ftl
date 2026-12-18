@@ -627,6 +627,63 @@ month-short-october = oct
 month-short-november = nov
 month-short-december = dic
 
+## Settings › Updates: the firmware's version, a new release, its download and its install
+
+updates = Actualizaciones
+updates-not-checked = { $version } · sin comprobar
+updates-checking = { $version } · comprobando…
+updates-up-to-date = { $version } · al día
+updates-available = { $release } disponible
+updates-downloading = Descargando { $percent }
+updates-ready = { $release } lista para instalar
+updates-ready-files = Archivos nuevos listos
+updates-failed = { $version } · sin actualizar
+updates-notice = FemtoChess { $release } está disponible: Ajustes › Actualizaciones
+updates-updated = Actualizado a FemtoChess { $version }
+updates-firmware = FemtoChess { $version }
+updates-release = FemtoChess { $release } está disponible
+updates-text-not-checked = Aún sin comprobar.
+updates-text-checking = Buscando una versión nueva…
+updates-text-up-to-date = Al día: la versión { $release } es la última.
+updates-text-available = Tiene la { $version }. Nada cambia hasta que reinicie.
+updates-text-offered = Al día. Novedades de la versión { $release }: marque lo que quiera añadir.
+updates-downloading-release = Descargando FemtoChess { $release }
+updates-progress = { $done } de { $total }
+updates-ready-headline = FemtoChess { $release } está listo
+updates-text-ready = Se instala al reiniciar el tablero, en un minuto aproximadamente: mantenga el tablero encendido hasta el final.
+updates-ready-files-headline = Los archivos nuevos están en la tarjeta
+updates-text-ready-files = Se usarán en cuanto el tablero se reinicie.
+updates-installing = Instalando FemtoChess { $release }
+updates-text-installing = El tablero se reinicia para instalarlo. Manténgalo encendido hasta el final.
+updates-firmware-row = Firmware { $version }
+updates-files =
+    { $count ->
+        [one] { $count } archivo
+       *[other] { $count } archivos
+    }
+updates-withdrawn = Retirados
+updates-removed =
+    { $count ->
+        [one] Un archivo sale de la tarjeta
+       *[other] { $count } archivos salen de la tarjeta
+    }
+updates-check-now = Comprobar
+updates-download = Descargar { $size }
+updates-restart-to-install = Reiniciar e instalar
+updates-restart-to-use = Reiniciar
+updates-after-the-game = Las actualizaciones esperan al final de la partida.
+megabytes = { $size } MB
+update-failed-offline = No se pudo contactar con el servidor de actualizaciones: ¿tiene el Wi-Fi acceso a Internet?
+update-failed-server = El servidor de actualizaciones respondió con un error ({ $status }).
+update-failed-signature = Esta versión no está firmada por FemtoChess: rechazada.
+update-failed-manifest = No se pudo leer la lista de archivos de esta versión.
+update-failed-later = Esta versión necesita un FemtoChess más reciente: instálela con el instalador de FemtoChess.
+update-failed-space = No hay espacio suficiente en la tarjeta: hacen falta { $needed } y hay { $free } libres.
+update-failed-file = Un archivo no era el correcto ({ $file }): no ha cambiado nada.
+update-failed-cut = Se cortó la conexión: no ha cambiado nada.
+update-failed-card = No se pudo escribir en la tarjeta.
+update-failed-install = No se pudo instalar el firmware nuevo.
+
 ## What the board asks on its squares, as notices
 
 # A book chosen on the board.

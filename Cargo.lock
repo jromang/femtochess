@@ -1757,6 +1757,7 @@ dependencies = [
 name = "femtochess-app"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
@@ -1768,11 +1769,14 @@ dependencies = [
  "femtochess-platform",
  "femtochess-remote",
  "femtochess-retro",
+ "femtochess-sdpack",
  "femtochess-tablebase",
  "femtochess-ui",
  "femtochess-ui-model",
+ "femtochess-update",
  "femtochess-wifi",
  "log",
+ "sha2",
 ]
 
 [[package]]
@@ -1991,6 +1995,7 @@ dependencies = [
  "femtochess-otree",
  "femtochess-platform",
  "femtochess-remote",
+ "femtochess-update",
  "femtochess-wifi",
  "qrcodegen",
  "serde_json",

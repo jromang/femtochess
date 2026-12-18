@@ -15,8 +15,15 @@
 //! - [`screen`] connects the device's window: its touches become [`App::command`]s;
 //! - each tick (every 50 ms), [`App::tick`] feeds what arrived and lets time pass, then
 //!   [`App::draw`] shows the view on the screen; the host draws the window when it changed;
-//! - [`App::power_due`] says when the player switched the board off or restarted it, and
-//!   [`App::close`] saves the game in progress before.
+//! - [`App::power_due`] says when the player switched the board off or restarted it (or said yes
+//!   to an update), and [`App::close`] saves the game in progress before.
+//!
+//! **Updates** (#58): with Wi-Fi up, out of a game, the application looks for a release once a
+//! day ([`Updates`]), and Settings › Updates looks at once; every download and every install waits
+//! for the player's yes (`femtochess_update`). The card's new files are used from the next start;
+//! a new firmware is installed as the board restarts ([`femtochess_platform::Update`]), which, on
+//! its first start, the application confirms after [`CONFIRM_AFTER`], and says once that it was
+//! updated.
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
@@ -58,10 +65,13 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LocalNetwork, Part, Secrets, Store, Threads, WallClock, Wifi,
+    LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
 };
 use femtochess_ui::{DeviceWindow, Screen};
-use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
+use femtochess_ui_model::{
+    self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
+    UpdateState, WifiState,
+};
 use log::{info, warn};
 
 pub use card::{FolderFiles, FreeSpace};
@@ -77,6 +87,14 @@ pub const MIN_THINKING: Duration = Duration::from_millis(800);
 pub const POWER_DELAY: Duration = Duration::from_millis(1500);
 /// How long Gaia thinks over a hint.
 const HINT_TIME: Duration = Duration::from_millis(1500);
+/// How long the application runs on a new firmware's first start before it confirms it works.
+pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
+/// The least time between two checks for a release that the application makes by itself.
+const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
+const RAN_KEY: &str = "update-ran";
+/// The store's key of the time of the last check made by itself: seconds since 1970, UTC.
+const CHECKED_KEY: &str = "update-checked";
 
 /// How the host runs the application.
 #[derive(Clone, Debug, Default)]
@@ -98,6 +116,25 @@ pub struct Config {
     /// the reference's).
     pub maia_int8: bool,
     pub overrides: Overrides,
+    pub updates: Updates,
+}
+
+/// Where the releases come from, and whether the application looks for them by itself.
+#[derive(Clone, Debug)]
+pub struct Updates {
+    pub source: femtochess_update::Source,
+    /// Once a day by itself, with Wi-Fi up and out of a game (the boards'); else only from
+    /// Settings › Updates (the simulator's scripted runs, but the updates' own).
+    pub automatic: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Updates {
+        Updates {
+            source: femtochess_update::Source::default(),
+            automatic: true,
+        }
+    }
 }
 
 /// What the host forces over the preferences (the simulator's command line).
@@ -149,6 +186,11 @@ pub struct Parts {
     /// The Bluetooth LE peripheral for the Pegasus emulation, when it is on.
     pub phone: Option<Box<dyn BleUart>>,
     pub network: Option<Network>,
+    /// The card's free space, which the updates check before a download.
+    pub free_space: Option<FreeSpace>,
+    /// The firmware's version, its install and its confirmation: none, the application's own
+    /// version, and no install.
+    pub update: Option<Box<dyn Update>>,
 }
 
 impl std::fmt::Debug for Parts {
@@ -289,6 +331,22 @@ pub struct App {
     /// its notice read.
     power: Option<(Power, Duration)>,
     timings: Timings,
+    /// The firmware's updates: its version, its install, its confirmation.
+    update: Option<Box<dyn Update>>,
+    /// The updates' service, off the screen's thread (with the network).
+    updates: Option<femtochess_update::Service>,
+    /// Where the releases come from, and whether to look for them by itself.
+    update_config: Updates,
+    /// The firmware's version.
+    version: String,
+    /// The last check made by itself in this run, and the time of the last one kept (UTC).
+    checked: Option<Duration>,
+    checked_utc: Option<u64>,
+    /// A new firmware's first start: confirmed after a while ([`CONFIRM_AFTER`]).
+    confirm: bool,
+    confirm_after: Duration,
+    /// The install the player said yes to, in so many ticks (its screen drawn first).
+    install_in: Option<u8>,
 }
 
 impl std::fmt::Debug for App {
@@ -320,6 +378,7 @@ impl App {
             maia_dir,
             maia_int8,
             overrides,
+            updates: update_config,
         } = config;
         let Parts {
             mut capabilities,
@@ -333,6 +392,8 @@ impl App {
             speaker,
             phone,
             network,
+            free_space,
+            update,
         } = parts;
         let Overrides {
             engine,
@@ -343,7 +404,7 @@ impl App {
             rest_after,
             language,
         } = overrides;
-        let files = FolderFiles::new(sd.clone());
+        let files = FolderFiles::with_free_space(sd.clone(), free_space);
         let mut prefs = match files.read(preferences::PATH) {
             Ok(bytes) => {
                 let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
@@ -579,16 +640,42 @@ impl App {
         let offered = engines::vintages(&sd);
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);
-        let (lichess, computers, wifi) = match network {
+        // The firmware's version, and whether this is its first start (a new one, not yet
+        // confirmed); the scripted runs confirm nothing.
+        let version = update
+            .as_ref()
+            .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |u| u.version());
+        ui.set_firmware_version(version.clone());
+        let ran = (!scripted)
+            .then(|| store.get(RAN_KEY))
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        let confirm = !scripted && ran.as_deref() != Some(version.as_str());
+        if let Some(old) = ran.filter(|old| *old != version) {
+            info!("updates: updated from {old} to {version}");
+            ui.updated(&version, Duration::ZERO);
+        }
+        let checked_utc = (!scripted)
+            .then(|| store.get(CHECKED_KEY))
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok()?.parse().ok());
+        let update_service = UpdateService {
+            files: files.clone(),
+            source: update_config.source.clone(),
+            version: version.clone(),
+        };
+        let (lichess, computers, wifi, updates) = match network {
             Some(network) => {
-                let services = Services::start(network, secrets.as_ref(), scripted);
+                let services =
+                    Services::start(network, secrets.as_ref(), scripted, &update_service);
                 (
                     Some(services.lichess),
                     Some(services.computers),
                     Some(services.wifi),
+                    Some(services.updates),
                 )
             }
-            None => (None, None, None),
+            None => (None, None, None, None),
         };
         let mut app = App {
             session,
@@ -639,6 +726,15 @@ impl App {
             capabilities,
             power: None,
             timings: Timings::default(),
+            update,
+            updates,
+            update_config,
+            version,
+            checked: None,
+            checked_utc,
+            confirm,
+            confirm_after: CONFIRM_AFTER,
+            install_in: None,
         };
         // Opens the voice of the preferences (or of the overrides).
         app.apply_preferences();
@@ -714,10 +810,21 @@ impl App {
                 }
                 Err(e) => warn!("the computers of the network: {e}"),
             }
-            let services = Services::start(network, self.secrets.as_ref(), self.scripted);
+            let update_service = UpdateService {
+                files: self.files.clone(),
+                source: self.update_config.source.clone(),
+                version: self.version.clone(),
+            };
+            let services = Services::start(
+                network,
+                self.secrets.as_ref(),
+                self.scripted,
+                &update_service,
+            );
             self.lichess = Some(services.lichess);
             self.computers = Some(services.computers);
             self.wifi = Some(services.wifi);
+            self.updates = Some(services.updates);
         }
         capabilities.wifi &= self.lichess.is_some();
         if capabilities == self.capabilities {
@@ -1247,6 +1354,15 @@ impl App {
                 computers.send(request);
             }
         }
+        if let Some(updates) = self.updates.as_ref().filter(|_| self.capabilities.wifi) {
+            for request in applied.update {
+                updates.send(request);
+            }
+        }
+        // The install the player said yes to: its screen drawn first, then the install.
+        if applied.install {
+            self.install_in = Some(1);
+        }
         if applied.try_voice {
             self.speak(voice::sample());
         }
@@ -1486,6 +1602,7 @@ impl App {
             let applied = self.ui.on_computers(event);
             self.applied(applied);
         }
+        self.updates_tick();
         while let Some(event) = self.lichess.as_ref().and_then(|l| l.poll()) {
             let now = self.now();
             let applied = self.ui.on_lichess(&mut self.session, event, now);
@@ -1499,6 +1616,106 @@ impl App {
         self.tutor_tick();
         self.ui.rest(&self.session, self.now());
         self.light_board();
+    }
+
+    /// The updates: their news for the screens; a new firmware confirmed once it has run a
+    /// while; the install the player said yes to; the check made by itself.
+    fn updates_tick(&mut self) {
+        let now = self.now();
+        while let Some(state) = self.updates.as_ref().and_then(|u| u.poll()) {
+            self.ui.on_update(state, now);
+        }
+        if self.confirm && now >= self.confirm_after {
+            self.confirm = false;
+            self.confirm_update();
+        }
+        match self.install_in.take() {
+            Some(0) => self.install(),
+            Some(ticks) => self.install_in = Some(ticks - 1),
+            None => {}
+        }
+        if self.check_due(now) {
+            if let Some(updates) = &self.updates {
+                info!("updates: the day's check");
+                updates.send(femtochess_update::Request::Check);
+            }
+            self.checked = Some(now);
+            if let Some(utc) = self.clock.now().filter(|&s| s >= KNOWN_FROM) {
+                self.checked_utc = Some(utc);
+                if !self.scripted
+                    && let Err(e) = self.store.set(CHECKED_KEY, utc.to_string().as_bytes())
+                {
+                    warn!("updates: the check's time not kept: {e}");
+                }
+            }
+        }
+    }
+
+    /// Whether to look for a release now, unasked: once a day, with Wi-Fi up, nothing under way,
+    /// out of a game (online or on the board).
+    fn check_due(&self, now: Duration) -> bool {
+        let up = self.capabilities.wifi && matches!(self.ui.wifi(), WifiState::Connected { .. });
+        if !self.update_config.automatic
+            || self.updates.is_none()
+            || !up
+            || !self.ui.update_idle()
+            || self.ui.game_in_progress(&self.session)
+            || self
+                .checked
+                .is_some_and(|at| now.saturating_sub(at) < CHECK_EVERY)
+        {
+            return false;
+        }
+        // A day since the last one, before this start too, when the time is known.
+        match (
+            self.clock.now().filter(|&s| s >= KNOWN_FROM),
+            self.checked_utc,
+        ) {
+            (Some(utc), Some(last)) => utc < last || utc - last >= CHECK_EVERY.as_secs(),
+            _ => true,
+        }
+    }
+
+    /// The new firmware has run a while: it works.
+    fn confirm_update(&mut self) {
+        let done = match self.update.as_mut() {
+            Some(update) => update.confirm(),
+            None => Ok(()),
+        };
+        match done {
+            Ok(()) => {
+                info!("updates: firmware {} confirmed", self.version);
+                if let Err(e) = self.store.set(RAN_KEY, self.version.as_bytes()) {
+                    warn!("updates: the version confirmed not kept: {e}");
+                }
+            }
+            Err(e) => warn!("updates: firmware {} not confirmed: {e}", self.version),
+        }
+    }
+
+    /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
+    fn install(&mut self) {
+        let now = self.now();
+        let done = match self.update.as_mut() {
+            Some(update) => update.install(femtochess_update::FIRMWARE),
+            None => Err(std::io::ErrorKind::Unsupported.into()),
+        };
+        match done {
+            Ok(()) => {
+                info!("updates: the firmware installs as the board restarts");
+                self.power = Some((Power::Restart, now));
+            }
+            Err(e) => {
+                warn!("updates: the firmware not installed: {e}");
+                self.ui
+                    .on_update(UpdateState::Failed(UpdateFailure::Install), now);
+            }
+        }
+    }
+
+    /// The firmware's version.
+    pub fn version(&self) -> &str {
+        &self.version
     }
 
     /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
@@ -1712,11 +1929,41 @@ struct Services {
     lichess: Service,
     computers: femtochess_remote::service::Service,
     wifi: femtochess_wifi::service::Service,
+    updates: femtochess_update::Service,
+}
+
+/// What the updates' service starts with: the card, where the releases are, the firmware's
+/// version.
+struct UpdateService {
+    files: FolderFiles,
+    source: femtochess_update::Source,
+    version: String,
 }
 
 impl Services {
-    fn start(network: Network, secrets: &dyn Fn() -> Box<dyn Secrets>, scripted: bool) -> Services {
+    fn start(
+        network: Network,
+        secrets: &dyn Fn() -> Box<dyn Secrets>,
+        scripted: bool,
+        update: &UpdateService,
+    ) -> Services {
+        let running = femtochess_update::Version::parse(&update.version).unwrap_or_else(|e| {
+            warn!("updates: {e}: any firmware is newer");
+            femtochess_update::Version {
+                major: 0,
+                minor: 0,
+                patch: 0,
+                pre: String::new(),
+                build: String::new(),
+            }
+        });
         Services {
+            updates: femtochess_update::Service::start(
+                network.http.clone(),
+                Box::new(update.files.clone()),
+                update.source.clone(),
+                running,
+            ),
             lichess: Service::start(network.http, secrets(), femtochess_lichess::signin::PORT),
             computers: femtochess_remote::service::Service::start(network.local, secrets()),
             // The scripted runs remember no network, and take any free port.

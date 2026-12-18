@@ -326,6 +326,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         speaker,
         phone,
         network,
+        free_space: None,
+        update: None,
     };
     let app = Rc::new(RefCell::new(App::new(config, parts)?));
     let timings = app.borrow().timings();

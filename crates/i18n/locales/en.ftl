@@ -647,6 +647,80 @@ month-short-october = Oct
 month-short-november = Nov
 month-short-december = Dec
 
+## Settings › Updates: the firmware's version, a new release, its download and its install
+
+# The settings' row, and its page's title.
+updates = Updates
+# The row's value: $version is the firmware's ("0.1.0"), then where its updates stand.
+updates-not-checked = { $version } · not checked
+updates-checking = { $version } · checking…
+updates-up-to-date = { $version } · up to date
+# A newer release, $release its version: on the row, and under Home's Settings tile.
+updates-available = { $release } available
+# $percent as `percent` writes it: "45%".
+updates-downloading = Downloading { $percent }
+# Downloaded: the new firmware, to install as the board restarts.
+updates-ready = { $release } ready to install
+# Downloaded: the card's new files only, used from the next start.
+updates-ready-files = New files ready
+updates-failed = { $version } · not updated
+# Home's news of a release found, and after an update.
+updates-notice = FemtoChess { $release } is available: Settings › Updates
+updates-updated = Updated to FemtoChess { $version }
+# The page's headline: the firmware that runs; a newer release.
+updates-firmware = FemtoChess { $version }
+updates-release = FemtoChess { $release } is available
+updates-text-not-checked = Not checked yet.
+updates-text-checking = Looking for a new release…
+updates-text-up-to-date = Up to date: release { $release } is the latest.
+# Under a release's headline: nothing changes before the restart that follows the download.
+updates-text-available = You have { $version }. Nothing changes until you restart.
+# A release that changes nothing here, but offers items to add.
+updates-text-offered = Up to date. New in release { $release }: tick what to add.
+updates-downloading-release = Downloading FemtoChess { $release }
+# The sizes as `megabytes` writes them: "3.1 MB of 14.2 MB".
+updates-progress = { $done } of { $total }
+updates-ready-headline = FemtoChess { $release } is ready
+updates-text-ready = It installs as the board restarts, in about a minute: keep the board powered until it is done.
+updates-ready-files-headline = The new files are on the card
+updates-text-ready-files = They are used once the board restarts.
+updates-installing = Installing FemtoChess { $release }
+updates-text-installing = The board restarts to install it. Keep it powered until it is done.
+# A release's firmware, on its line.
+updates-firmware-row = Firmware { $version }
+# An item's files to download, when there are several.
+updates-files = { $count } files
+# The line of the card's files that a release withdraws.
+updates-withdrawn = Withdrawn
+updates-removed =
+    { $count ->
+        [one] One file goes from the card
+       *[other] { $count } files go from the card
+    }
+# The buttons. $size as `megabytes` writes it.
+updates-check-now = Check now
+updates-download = Download { $size }
+updates-restart-to-install = Restart to install
+# The card's new files only.
+updates-restart-to-use = Restart to use them
+# In place of the buttons, during a game.
+updates-after-the-game = Updates wait until the game is over.
+# A size: $size in megabytes, its decimals as the language writes them ("13.9").
+megabytes = { $size } MB
+# Why a check or a download failed.
+update-failed-offline = Could not reach the updates' server: is the Wi-Fi on the Internet?
+# $status: the server's HTTP status, "503".
+update-failed-server = The updates' server answered with an error ({ $status }).
+update-failed-signature = This release is not signed by FemtoChess: refused.
+update-failed-manifest = This release's list of files could not be read.
+update-failed-later = This release needs a newer FemtoChess: install it with the web installer.
+update-failed-space = Not enough room on the card: { $needed } needed, { $free } free.
+# $file: the file's name.
+update-failed-file = A file was not the right one ({ $file }): nothing changed.
+update-failed-cut = The connection was cut: nothing changed.
+update-failed-card = The card could not be written.
+update-failed-install = The new firmware could not be installed.
+
 ## What the board asks on its squares, as notices
 
 # A book chosen on the board.

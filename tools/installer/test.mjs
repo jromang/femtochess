@@ -9,7 +9,25 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { crc32, fetchFile, joinTsv, romSets, scanFiles, scanRoms, sha256Hex, zip } from "./installer.js";
+import {
+  CARD_RECORD,
+  cardRecord,
+  compareVersions,
+  crc32,
+  fetchFile,
+  fillCard,
+  fillPlan,
+  joinTsv,
+  newestManifest,
+  parseCardRecord,
+  readCardRecord,
+  recordBytes,
+  romSets,
+  scanFiles,
+  scanRoms,
+  sha256Hex,
+  zip,
+} from "./installer.js";
 import { deflateRawSync } from "node:zlib";
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -201,3 +219,191 @@ test("a set of two files goes on the card whole, in the machine's order", async 
   assert.deepEqual(again.map((f) => f.rom.file), ["low", "high"]);
 });
 
+
+// ---- The card's record ----
+
+test("compares versions as semver.org does", () => {
+  const ordered = [
+    "0.1.0", "0.2.0-alpha", "0.2.0-alpha.1", "0.2.0-alpha.beta", "0.2.0-beta.2", "0.2.0-beta.11",
+    "0.2.0-rc.1", "0.2.0", "0.2.1", "0.10.0", "1.0.0",
+  ];
+  for (let i = 1; i < ordered.length; i++) {
+    assert.ok(compareVersions(ordered[i - 1], ordered[i]) < 0, `${ordered[i - 1]} < ${ordered[i]}`);
+    assert.ok(compareVersions(ordered[i], ordered[i - 1]) > 0);
+  }
+  assert.equal(compareVersions("0.2.0+a", "0.2.0+b"), 0, "build metadata does not count");
+  assert.throws(() => compareVersions("0.2", "0.2.0"));
+  assert.throws(() => compareVersions("v0.2.0", "0.2.0"));
+});
+
+test("keeps the newer manifest: a release's over none", () => {
+  const first = { version: 1, items: [] };
+  const again = { version: 1, items: [], comment: "again" };
+  const older = { schema: 2, release: "0.2.0", items: [] };
+  const newer = { schema: 2, release: "0.10.0", items: [] };
+  assert.equal(newestManifest(first, again), first, "as new: the first");
+  assert.equal(newestManifest(first, older), older);
+  assert.equal(newestManifest(older, first), older);
+  assert.equal(newestManifest(older, newer), newer);
+  assert.equal(newestManifest(newer, older), newer);
+});
+
+test("today's pack as the card's record", () => {
+  const pack = JSON.parse(readFileSync(new URL("./sd-pack.json", import.meta.url)));
+  const defaults = pack.items.filter((item) => item.default).map((item) => item.id);
+  const text = new TextDecoder().decode(recordBytes(pack, [...defaults].reverse()));
+  const record = JSON.parse(text);
+  assert.equal(record.version, 1);
+  assert.deepEqual(record.items, pack.items, "the manifest as it is");
+  assert.deepEqual(record.installed, defaults, "in the manifest's order");
+  assert.ok(text.endsWith("]\n}\n"));
+  const read = parseCardRecord(text);
+  assert.deepEqual(read.installed, defaults);
+  assert.deepEqual(read.manifest, pack, "the manifest without its record's field");
+  assert.deepEqual(cardRecord(record, ["books", "nowhere"]).installed, ["books"], "the manifest's ids only");
+});
+
+test("a record that is not one counts as none", () => {
+  assert.equal(parseCardRecord("{"), null);
+  assert.equal(parseCardRecord('{"items": 3}'), null);
+  assert.equal(parseCardRecord("[]"), null);
+  assert.deepEqual(parseCardRecord('{"version": 1, "items": [], "installed": [1, "a"]}').installed, ["a"]);
+});
+
+/** A card in memory, as the File System Access API shows a folder: its files by path, and the
+ * paths in the order they were written. */
+function memoryCard(files = new Map()) {
+  const written = [];
+  const folder = (prefix) => ({
+    async getDirectoryHandle(name, { create = false } = {}) {
+      const path = `${prefix}${name}/`;
+      if (!create && ![...files.keys()].some((p) => p.startsWith(path))) {
+        throw new DOMException(path, "NotFoundError");
+      }
+      return folder(path);
+    },
+    async getFileHandle(name, { create = false } = {}) {
+      const path = `${prefix}${name}`;
+      if (!create && !files.has(path)) throw new DOMException(path, "NotFoundError");
+      return {
+        getFile: async () => new Blob([files.get(path) ?? new Uint8Array()]),
+        createWritable: async () => ({
+          write: async (data) => {
+            files.set(path, new Uint8Array(data));
+            written.push(path);
+          },
+          close: async () => {},
+        }),
+      };
+    },
+  });
+  return { root: folder(""), files, written };
+}
+
+/** A manifest of `items` ({ id: { path: content } }): a release's, or schema 1's without one. Each
+ * file's URL carries its content, which `get` gives back. */
+async function packOf(release, items) {
+  const pack = release ? { schema: 2, release, items: [] } : { version: 1, items: [] };
+  for (const [id, files] of Object.entries(items)) {
+    const list = [];
+    for (const [path, content] of Object.entries(files)) {
+      list.push({ path, url: `https://example.org/${path}?${content}`, size: bytes(content).length,
+        sha256: await sha256Hex(bytes(content)) });
+    }
+    pack.items.push({ id, title: id, detail: "", default: true, files: list });
+  }
+  return pack;
+}
+
+const get = async (url) => bytes(url.split("?")[1]);
+const text = (card, path) => new TextDecoder().decode(card.files.get(path));
+
+test("fills the card, then writes its record last", async () => {
+  // Gaia's network, once it is published, is an item like the others.
+  const pack = await packOf(null, {
+    maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia" },
+    gaia: { "engines/gaia/gaianet-p4b-n800.bin": "n800" },
+    "voice-nl": { "voices/nl-henri.opus": "henri" },
+  });
+  const card = memoryCard();
+  assert.equal(await readCardRecord(card.root), null, "an empty card has none");
+  await fillCard(card.root, fillPlan(pack, null, ["maia", "gaia"]), {
+    extra: [{ path: "engines/retro/rebel5.zip", bytes: bytes("rom") }],
+    get,
+  });
+  assert.equal(text(card, "engines/gaia/gaianet-p4b-n800.bin"), "n800");
+  assert.equal(text(card, "engines/retro/rebel5.zip"), "rom");
+  assert.ok(!card.files.has("voices/nl-henri.opus"), "not chosen");
+  assert.equal(card.written.at(-1), CARD_RECORD);
+  const record = await readCardRecord(card.root);
+  assert.deepEqual(record.installed, ["maia", "gaia"]);
+  assert.deepEqual(record.manifest, pack);
+});
+
+test("merges the items the card already holds", async () => {
+  const pack = await packOf(null, {
+    maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia" },
+    "voice-nl": { "voices/nl-henri.opus": "henri" },
+  });
+  const card = memoryCard();
+  await fillCard(card.root, fillPlan(pack, null, ["maia"]), { get });
+  card.written.length = 0;
+  const plan = fillPlan(pack, await readCardRecord(card.root), ["voice-nl"]);
+  assert.deepEqual(plan.installed, ["maia", "voice-nl"]);
+  await fillCard(card.root, plan, { get });
+  assert.deepEqual(card.written, ["voices/nl-henri.opus", CARD_RECORD], "Maia was already there");
+  assert.deepEqual((await readCardRecord(card.root)).installed, ["maia", "voice-nl"]);
+});
+
+test("keeps the card's newer manifest, and fills from it", async () => {
+  // Updated by FemtoChess to 0.3.0, then given a voice by an older installer page.
+  const updated = await packOf("0.3.0", {
+    maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia-0.3" },
+    "voice-nl": { "voices/nl-henri.opus": "henri-0.3" },
+  });
+  const card = memoryCard();
+  await fillCard(card.root, fillPlan(updated, null, ["maia"]), { get });
+  const page = await packOf(null, {
+    maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia-0.1" },
+    "voice-nl": { "voices/nl-henri.opus": "henri-0.1" },
+    old: { "books/old.bin": "old" },
+  });
+  const plan = fillPlan(page, await readCardRecord(card.root), ["maia", "voice-nl", "old"]);
+  assert.equal(plan.manifest.release, "0.3.0");
+  await fillCard(card.root, plan, { get });
+  assert.equal(text(card, "engines/maia3/maia3-5m-int8.safetensors"), "maia-0.3", "never older");
+  assert.equal(text(card, "voices/nl-henri.opus"), "henri-0.3", "from the newer manifest");
+  assert.equal(text(card, "books/old.bin"), "old", "what only the page has is written…");
+  const record = await readCardRecord(card.root);
+  assert.equal(record.manifest.release, "0.3.0");
+  assert.deepEqual(record.installed, ["maia", "voice-nl"], "…but not recorded");
+});
+
+test("brings the card's items up to date from a newer pack", async () => {
+  const first = await packOf(null, { maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia-0.1" } });
+  const card = memoryCard();
+  await fillCard(card.root, fillPlan(first, null, ["maia"]), { get });
+  const release = await packOf("0.2.0", { maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia-0.2" } });
+  await fillCard(card.root, fillPlan(release, await readCardRecord(card.root), []), { get });
+  assert.equal(text(card, "engines/maia3/maia3-5m-int8.safetensors"), "maia-0.2");
+  const record = await readCardRecord(card.root);
+  assert.equal(record.manifest.release, "0.2.0");
+  assert.deepEqual(record.installed, ["maia"]);
+});
+
+test("a fill that stops leaves the card's record as it was", async () => {
+  const pack = await packOf(null, {
+    maia: { "engines/maia3/maia3-5m-int8.safetensors": "maia" },
+    "voice-nl": { "voices/nl-henri.opus": "henri" },
+  });
+  const card = memoryCard();
+  await fillCard(card.root, fillPlan(pack, null, ["maia"]), { get });
+  const before = text(card, CARD_RECORD);
+  const failing = async (url) => {
+    if (url.includes("henri")) throw new Error("offline");
+    return get(url);
+  };
+  const plan = fillPlan(pack, await readCardRecord(card.root), ["voice-nl"]);
+  await assert.rejects(fillCard(card.root, plan, { get: failing }), /offline/);
+  assert.equal(text(card, CARD_RECORD), before);
+});

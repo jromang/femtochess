@@ -12,6 +12,14 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
    Access API), keeping files that are already right. Other browsers get the same files as a ZIP
    to unpack at the card's root.
 
+   Last, once every file is there, the page writes the card's record, `femtochess/pack.json`: the
+   manifest it filled the card from, with `"installed": [item ids]`. FemtoChess's updates compare
+   it with a new release (`crates/sdpack`). When the card already has one, the items it lists are
+   brought up to date with the chosen ones and kept in `installed`, each from the newer of the two
+   manifests (a release's is newer than none), which the record keeps: a card updated by
+   FemtoChess is never set back by an older page. A ZIP carries the record of its own items, which
+   replaces the card's when it is unpacked.
+
 | On the card | From |
 |---|---|
 | `engines/maia3/maia3-5m-int8.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3): CSSLab's Maia-3 5M in 8-bit integers, the board's (its PIE computes it, #155), made by `femtochess-maia3 quantize` (`crates/maia3/README.md`) |
@@ -51,4 +59,10 @@ every small file against its source:
 ```sh
 node --test tools/installer/test.mjs                       # the page's functions
 FEMTOCHESS_ONLINE=1 node --test tools/installer/test.mjs   # and the pack's small files
+cargo test -p femtochess-sdpack                            # read as the boards read it
 ```
+
+Item ids are never renamed: a card's record names its items by them. No file goes in the folders
+updates never touch (`config/`, `games/`, `tablebases/`, `engines/retro/`, and the updater's
+`femtochess/` and `update/`). A release's signed manifest, `latest.json`, is made from this file
+and the firmware's image by `femtochess-pack release` (`sim/src/bin/pack.rs`).

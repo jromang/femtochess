@@ -7,7 +7,7 @@
 //!
 //! PB7 toggled by timer 1.
 //!
-//! Not modelled: CA1 and CB1 (and the ports' input latches they would close: as on the chip, a
+//! Not modelled: CB1 (and the ports' input latches they would close: as on the chip, a
 //! latch is transparent until they do), handshakes and pulses on CA2/CB2, shifting in, timer 2
 //! as an 8-bit counter for the shift register.
 
@@ -338,6 +338,13 @@ impl Via {
     fn clear_port_b(&mut self) {
         let cb2_independent = self.pcr & 0xa0 == 0x20;
         self.ifr &= !(INT_CB1 | if cb2_independent { 0 } else { INT_CB2 });
+    }
+
+    /// An edge on CA1, rising or falling as selected by PCR bit zero.
+    pub(crate) fn ca1_edge(&mut self, rising: bool) {
+        if rising == (self.pcr & 1 != 0) {
+            self.ifr |= INT_CA1;
+        }
     }
 
     /// CA2's level, an input: its active edge interrupts.

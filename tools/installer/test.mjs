@@ -179,7 +179,13 @@ test("the ROM table lists the machines, each set's files together", () => {
   const runs = sets.filter((set, i) => i === 0 || sets[i - 1] !== set);
   assert.equal(new Set(runs).size, runs.length, "a set's files follow one another");
   for (const set of ["rebel5", "supercon", "fexcelp", "amsterd", "arbv2", "gms40", "y532xl",
-    "strong", "csss", "hmss", "fscc6", "cac", "compan3", "tmate"]) {
+    "strong", "csss", "hmss", "fscc6", "cac", "compan3", "tmate",
+    "boris25", "centurion", "ch3008", "chess", "chess2", "chessac", "cougar",
+    "diamond", "diamond2", "egrandmas", "emerclp", "excal", "excaltm", "gk2000",
+    "gk2000a", "gk2100", "igor", "ivant", "ivanto", "kblitz", "kblitza",
+    "kblitzx", "kblitzxa", "kchal", "kchala", "master", "mm6", "morphy",
+    "obsidian", "prisma", "regency", "sandy", "sapphire", "sapphire2", "schachak",
+    "scpchess", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }
   for (const rom of table.roms) {

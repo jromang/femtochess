@@ -15,10 +15,11 @@
 //! NVS, the network's services. Its loop then gives the touches to the window (read on a thread of
 //! their own, `touch.rs`), feeds the session, draws the screen when it changed, sets the clock from
 //! the network's time, carries Improv's requests and logs the memory and the stacks every
-//! [`REPORT_EVERY`]. Maia's int8 kernels on the PIE (`pie.rs`) are installed at the start of the
-//! application's thread, at every boot: Maia runs in int8 on the board (#155), beside Gaia. Built
-//! with the `pie-check` feature, they are first checked against their references and timed, before
-//! the bring-up, and Maia's forward passes after it (`pie_check.rs`).
+//! [`REPORT_EVERY`]. Maia's int8 kernels and Gaia's P4-B kernels on the PIE (`pie.rs`) are installed
+//! at the start of the application's thread, at every boot: Maia runs in int8 on the board (#155),
+//! beside Gaia, whose network's accumulators and head run on the PIE (#83). Built with the
+//! `pie-check` feature, they are first checked against their references and timed, before the
+//! bring-up, and Maia's forward passes, Gaia's evaluations and searches after it (`pie_check.rs`).
 //!
 //! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
 //! does without: no microphones (#104). What it has but did not start is declared failed, and the
@@ -173,16 +174,20 @@ fn capabilities(
 
 /// The application and its loop, on the application's thread.
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
-    // Maia's int8 kernels checked and timed (the `pie-check` feature), before the drivers:
-    // nothing needs to be plugged in; and before they are installed, since the check compares
-    // them with the Rust references.
+    // Maia's int8 kernels and Gaia's P4-B kernels checked and timed (the `pie-check` feature),
+    // before the drivers: nothing needs to be plugged in; and before they are installed, since the
+    // check compares them with the Rust references.
     #[cfg(feature = "pie-check")]
-    let pie_equal = pie_check::kernels();
+    let pie_verdicts = pie_check::kernels();
     // Maia's int8 products on the PIE from now on, at every boot (#155; decided on 2026-12-17: no
     // check at the boot, the `pie-check` feature is the board's diagnostic), before the
     // application builds its engine.
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");
+    // Gaia's P4-B kernels on the PIE from now on too, at every boot, through gaiachess's hook
+    // (#83): every Gaia the application builds evaluates with them.
+    femtochess_gaia::kernels::install(Some(&pie::GAIA_KERNELS));
+    info!("Gaia's P4-B kernels on the PIE installed (#83)");
     // 1 to 14, and from 3 on the C6 module's bring-up on its own thread (18).
     let mut radio = None;
     let mut board = board::bring_up(|| radio = net::start());
@@ -193,7 +198,11 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card,
     // and the check's verdict; the board's kernels stay installed whatever it says.
     #[cfg(feature = "pie-check")]
-    pie_check::maia(std::path::Path::new(SD), pie_equal);
+    pie_check::maia(std::path::Path::new(SD), pie_verdicts.maia);
+    // Gaia's evaluations and searches with the board's kernels and with Rust's, with its network
+    // on the card; its kernels stay installed whatever the check says.
+    #[cfg(feature = "pie-check")]
+    pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia);
     time_matrix_product();
     let partition = EspDefaultNvsPartition::take()?;
     let store = nvs::NvsStore::open(partition.clone())?;

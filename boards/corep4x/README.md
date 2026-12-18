@@ -514,7 +514,13 @@ reasons in full, with ESP-IDF's sources):
   (`linker.lf`), built without jump tables nor hidden `memcpy`, its stack the application's task's
   (internal RAM, checked). Every function it reaches by direct calls is in IRAM or ROM (checked in
   the ELF); the only exception in ESP-IDF's driver is an error log for an I/O mode the chip lacks,
-  which the boot's own reads would have met.
+  which the boot's own reads would have met. Its calls through pointers too: the SPI1 host's
+  driver has two functions in the flash (`supports_direct_read`/`_write`, `spi_flash_hal.c`), which
+  `esp_flash_read`/`_write` call with the cache on, so once their block is rewritten the new
+  image's bytes run there (under esp-emu: an illegal instruction after 211 of 218 blocks, when the
+  two images' layouts differed). The flasher writes through a copy of that driver in internal RAM
+  with those two replaced, and checks, before the point of no return, that every function of that
+  copy and of the chip's driver is in IRAM or ROM.
 - **The watchdogs**: the task and interrupt watchdogs (MWDT0, MWDT1) disabled, as
   `esp_restart_noos` does, and the RTC watchdog kept off, as the application keeps it. It is no
   safety net here: under esp-emu its feed did not hold it (armed for 20 s and fed after each

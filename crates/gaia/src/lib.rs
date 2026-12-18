@@ -19,6 +19,9 @@
 //! The last two are started by std from the caller's thread without a board's say: a board
 //! that places the caller's stack (the ESP32-P4's PSRAM, its second core) has them inherit
 //! its settings.
+//!
+//! Its network's kernels are gaiachess's plain Rust, unless a board installs its own through
+//! [`kernels`] (#83: the ESP32-P4's PIE), which give the same integers to the bit.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -88,6 +91,8 @@ pub fn is_network(path: &Path) -> bool {
     }
 }
 
+pub mod kernels;
+
 /// Gaia, playing the side to move at full strength.
 pub struct Gaia {
     pool: ThreadPool,
@@ -119,6 +124,21 @@ impl Gaia {
         Ok(Gaia {
             pool: ThreadPool::new(1, HASH_MB),
         })
+    }
+
+    /// A search of the position `fen` to `depth`, Gaia's table and histories cleared first: its
+    /// best move (UCI) and its nodes. The same position, depth and network give the same
+    /// nodes, whatever the kernels (a board's check of its own, [`kernels`]).
+    pub fn nodes_to_depth(&mut self, fen: &str, depth: u32) -> Option<(String, u64)> {
+        let position = GaiaPosition::from_fen(fen).ok()?;
+        self.pool.clear();
+        let limits = SearchLimits {
+            depth: Some(i32::try_from(depth).ok()?),
+            ..SearchLimits::default()
+        };
+        let (best, _ponder) = self.pool.start_search(&position, limits);
+        let nodes = self.pool.threads.first()?.nodes;
+        Some((best.to_uci(), nodes))
     }
 }
 

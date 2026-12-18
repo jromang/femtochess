@@ -1653,6 +1653,7 @@ dependencies = [
 name = "femtochess-retro"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "femtochess-engines",
  "femtochess-m68k",
  "flate2",

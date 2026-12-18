@@ -506,7 +506,12 @@ impl Machine {
             if now >= end {
                 return Ok(());
             }
-            if !self.cpu.run_until(deadline) {
+            let running = if self.model.board() == Board::Milano {
+                self.cpu.run_until(deadline)
+            } else {
+                self.cpu.run_polgar(deadline)
+            };
+            if !running {
                 return Err(Halt::Crashed);
             }
         }

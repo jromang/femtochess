@@ -90,6 +90,17 @@ pub enum CoprocessorResult {
 
 /// The bus a core drives.
 pub trait Bus {
+    /// Can an access or translation return a bus fault? Only infallible buses
+    /// may opt out of the 68030/040 register rollback log.
+    const CAN_FAULT: bool = true;
+
+    /// An aligned program word. A flat ROM bus can specialize this frequent
+    /// access. By default it is exactly one ordinary read cycle.
+    #[inline(always)]
+    fn fetch_word(&mut self, addr: u32, fc: FunctionCode) -> Result<u32, BusFault> {
+        self.read(addr, Size::Word, fc)
+    }
+
     /// One read cycle; a word or long is big-endian, a byte comes back in the low 8 bits. An `Err` is a bus error. The
     /// 68020+ engine restores no registers for one before the 68030.
     fn read(&mut self, addr: u32, size: Size, fc: FunctionCode) -> Result<u32, BusFault>;

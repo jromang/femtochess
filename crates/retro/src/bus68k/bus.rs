@@ -18,7 +18,8 @@
 //! ends on such boundaries (every machine's do). One that does not fit is passed on, as each
 //! machine's own bus did, to the next memory or to the I/O.
 //!
-//! This file needs only `core` and `m68k`: the RISC-V bench builds it as it is.
+//! A word view of aligned ROMs lets RV32 fetch each instruction with one
+//! halfword load. Unaligned or odd-sized images use the ordinary byte bus.
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 
@@ -80,6 +81,7 @@ pub(crate) struct Bus68k<'a> {
     mask: u32,
     /// The ROM at 0, and the cycles each read of it waits.
     rom: &'a [u8],
+    words: &'a [u16],
     rom_wait: u32,
     /// The RAM at `ram_base`, and the cycles each access to it waits.
     ram_base: u32,
@@ -94,10 +96,12 @@ pub(crate) struct Bus68k<'a> {
 
 impl<'a> Bus68k<'a> {
     /// A bus of the address lines in `mask`, without memory yet: everything goes to `io`.
+    #[inline(always)]
     pub(crate) fn new(mask: u32, pins: &'a mut Pins, io: &'a mut dyn Io68k) -> Self {
         Bus68k {
             mask,
             rom: &[],
+            words: &[],
             rom_wait: 0,
             ram_base: 0,
             ram: &mut [],
@@ -111,12 +115,14 @@ impl<'a> Bus68k<'a> {
 
     /// A ROM at `base` (none if empty): the first at 0 is read inline, each read waiting `wait`
     /// cycles; the others out of line (without waits).
+    #[inline(always)]
     pub(crate) fn rom(mut self, base: u32, bytes: &'a [u8], wait: u32) -> Self {
         if bytes.is_empty() {
             return self;
         }
         if base == 0 && self.rom.is_empty() {
             (self.rom, self.rom_wait) = (bytes, wait);
+            self.words = bytemuck::try_cast_slice(bytes).unwrap_or_default();
             return self;
         }
         debug_assert_eq!(wait, 0, "waits only on the ROM read inline");
@@ -125,6 +131,7 @@ impl<'a> Bus68k<'a> {
 
     /// A RAM at `base` (none if empty): the first is read and written inline, each access
     /// waiting `wait` cycles; the others out of line (without waits), in the order given.
+    #[inline(always)]
     pub(crate) fn ram(mut self, base: u32, bytes: &'a mut [u8], wait: u32) -> Self {
         if bytes.is_empty() {
             return self;
@@ -143,6 +150,7 @@ impl<'a> Bus68k<'a> {
         self.add(base, len, Bytes::Ram(bytes))
     }
 
+    #[inline(always)]
     fn add(mut self, base: u32, len: u32, bytes: Bytes<'a>) -> Self {
         let size = match &bytes {
             Bytes::Rom(b) => b.len(),
@@ -243,6 +251,19 @@ impl<'a> Bus68k<'a> {
 }
 
 impl Bus for Bus68k<'_> {
+    const CAN_FAULT: bool = false;
+
+    #[inline(always)]
+    fn fetch_word(&mut self, address: u32, fc: FunctionCode) -> Result<u32, BusFault> {
+        if let Some(&word) = self.words.get((address >> 1) as usize) {
+            if self.rom_wait != 0 {
+                self.pins.waits += self.rom_wait;
+            }
+            return Ok(u32::from(u16::from_be(word)));
+        }
+        self.read(address, Size::Word, fc)
+    }
+
     #[inline]
     fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
         Ok(match self.read_inline(address, size) {
@@ -305,4 +326,51 @@ fn store(mem: &mut [u8], i: u32, size: Size, value: u32) -> bool {
         },
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Io;
+    impl Io68k for Io {
+        fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
+            0xfeed
+        }
+        fn write(&mut self, _: &mut Pins, _: u32, _: Size, _: u32) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn program_fetch_preserves_endianness_waits_and_fallbacks() {
+        let storage = [0x1234u16.to_be(), 0x5678u16.to_be(), 0];
+        let bytes: &[u8] = bytemuck::cast_slice(&storage);
+        for rom in [&bytes[..4], &bytes[1..5], &bytes[..3]] {
+            let mut pins = Pins::default();
+            let mut ram = [0xab, 0xcd];
+            let mut io = Io;
+            let mut bus = Bus68k::new(0xffff, &mut pins, &mut io)
+                .rom(0, rom, 3)
+                .ram(0x100, &mut ram, 1);
+            let fc = FunctionCode(6);
+            let expected = u32::from(u16::from_be_bytes([rom[0], rom[1]]));
+            assert_eq!(
+                bus.fetch_word(0, fc).expect("infallible machine bus"),
+                expected
+            );
+            assert_eq!(
+                bus.fetch_word(0x10000, fc).expect("infallible machine bus"),
+                expected
+            );
+            assert_eq!(
+                bus.fetch_word(0x100, fc).expect("infallible machine bus"),
+                0xabcd
+            );
+            assert_eq!(
+                bus.fetch_word(0x200, fc).expect("infallible machine bus"),
+                0xfeed
+            );
+            assert_eq!(bus.pins.waits, 7);
+        }
+    }
 }

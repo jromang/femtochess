@@ -75,23 +75,7 @@ impl Timebase {
             // A slice: up to the next interrupt, look at the LEDs or the end.
             let slice = (end.min(self.next_tick) - self.cycles).min(SLICE) as u32;
             let slice = slice.min(self.to_sample);
-            let mut done = 0u32;
-            let mut steps = 0u32;
-            if bus.pins.ipl != 0 {
-                cpu.set_ipl(self.level);
-                while done < slice {
-                    done += bus68k::step(cpu, bus) + std::mem::take(&mut bus.pins.waits);
-                    steps += 1;
-                    if bus.pins.ipl == 0 {
-                        cpu.set_ipl(0);
-                        break;
-                    }
-                }
-            }
-            while done < slice {
-                done += bus68k::step(cpu, bus) + std::mem::take(&mut bus.pins.waits);
-                steps += 1;
-            }
+            let (done, steps) = bus68k::run_cycles(cpu, bus, slice);
             self.cycles += u64::from(done);
             self.instructions += u64::from(steps);
             if done >= self.to_sample {

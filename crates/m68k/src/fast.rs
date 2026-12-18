@@ -544,7 +544,7 @@ impl Cpu {
     /// Runs one instruction: `step`'s `execute`.
     #[inline(always)]
     fn execute_fast<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.model.at_least_030() {
+        if B::CAN_FAULT && self.model.at_least_030() {
             self.undo_len = 0;
             self.undo_sr = self.sr;
             self.snap = SNAP_UNDO;
@@ -706,7 +706,7 @@ impl Cpu {
     /// 68030 and 68040 keep them all.
     #[inline(never)]
     fn general<B: Bus>(&mut self, bus: &mut B, op: u16) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.execute_op(bus, op);
@@ -726,7 +726,7 @@ impl Cpu {
     #[cold]
     #[inline(never)]
     fn general_odd<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.execute(bus);
@@ -736,7 +736,7 @@ impl Cpu {
     /// RTE, by the general code: its pops move A7 between the reads.
     #[inline(never)]
     fn rte_saved<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.rte(bus);
@@ -752,8 +752,8 @@ impl Cpu {
     /// Logs the value address register `r` had before the instruction changed it, for a refused access to undo on the
     /// 68030 and 68040.
     #[inline(always)]
-    fn log_a(&mut self, r: usize, old: u32) {
-        if self.snap == SNAP_NONE {
+    fn log_a<B: Bus>(&mut self, r: usize, old: u32) {
+        if !B::CAN_FAULT || self.snap == SNAP_NONE {
             return;
         }
         let i = usize::from(self.undo_len & 3);
@@ -777,7 +777,7 @@ impl Cpu {
                 fc,
             });
         };
-        let Ok(v) = bus.read(p & self.address_mask, Size::Word, FunctionCode(fc)) else {
+        let Ok(v) = bus.fetch_word(p & self.address_mask, FunctionCode(fc)) else {
             return self.fail(Exc::BusError {
                 addr: pc,
                 write: false,
@@ -897,7 +897,7 @@ impl Cpu {
     #[inline(always)]
     fn f_push<B: Bus>(&mut self, bus: &mut B, v: u32) -> F {
         let old = self.a[7];
-        self.log_a(7, old);
+        self.log_a::<B>(7, old);
         let a = old.wrapping_sub(4);
         self.a[7] = a;
         self.f_wr::<B, LONG>(bus, a, v)
@@ -921,13 +921,13 @@ impl Cpu {
             2 => Ok(self.a[r]),
             3 => {
                 let a = self.a[r];
-                self.log_a(r, a);
+                self.log_a::<B>(r, a);
                 self.a[r] = a.wrapping_add(if S == BYTE && r == 7 { 2 } else { 1 << S });
                 Ok(a)
             }
             4 => {
                 let old = self.a[r];
-                self.log_a(r, old);
+                self.log_a::<B>(r, old);
                 let a = old.wrapping_sub(if S == BYTE && r == 7 { 2 } else { 1 << S });
                 self.a[r] = a;
                 Ok(a)
@@ -1215,7 +1215,7 @@ impl Cpu {
     fn f_unlk<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
         let reg = (op & 7) as usize;
         let old = self.a[7];
-        self.log_a(7, old);
+        self.log_a::<B>(7, old);
         self.a[7] = self.a[reg];
         let v = self.f_pop(bus)?;
         self.a[reg] = v;
@@ -1471,7 +1471,7 @@ impl Cpu {
         let (mode, reg) = ((op >> 3) & 7, (op & 7) as usize);
         let mask = self.fetch(bus)?;
         if op & 0x0400 != 0 {
-            if self.snap != SNAP_NONE {
+            if B::CAN_FAULT && self.snap != SNAP_NONE {
                 self.snapshot_all();
             }
             let addr = if mode == 3 {

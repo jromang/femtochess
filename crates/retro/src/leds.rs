@@ -38,23 +38,19 @@ impl<const N: usize> Matrix<N> {
         if self.rows == 0 || self.data == 0 || elapsed == 0 {
             return;
         }
-        // Bits walked by shifts: the target has no count-trailing-zeros instruction.
-        let (mut rows, mut base) = (self.rows, 0u32);
+        // Zbb CTZ on the P4. Only visit driven rows and lit columns.
+        let mut rows = self.rows;
         while rows != 0 {
-            if rows & 1 != 0 {
-                let (mut data, mut at) = (self.data, base);
-                while data != 0 {
-                    if data & 1 != 0
-                        && let Some(t) = self.on.get_mut(at as usize)
-                    {
-                        *t = t.saturating_add(elapsed);
-                    }
-                    data >>= 1;
-                    at += 1;
+            let base = rows.trailing_zeros() * self.cols;
+            rows &= rows - 1;
+            let mut data = self.data;
+            while data != 0 {
+                let at = base + data.trailing_zeros();
+                if let Some(t) = self.on.get_mut(at as usize) {
+                    *t = t.saturating_add(elapsed);
                 }
+                data &= data - 1;
             }
-            rows >>= 1;
-            base += self.cols;
         }
     }
 

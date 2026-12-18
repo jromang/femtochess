@@ -1,0 +1,76 @@
+//! What a FemtoChess release holds, signed, and what the card holds.
+//!
+//! **The manifest** (`latest.json`) is the JSON of the web installer's `sd-pack.json`, extended
+//! (schema 2):
+//!
+//! ```json
+//! { "schema": 2, "release": "0.2.0",
+//!   "firmware": { "board": "corep4x", "version": "0.2.0", "url": "https://…/femtochess.bin",
+//!                 "size": 13885488, "sha256": "…" },
+//!   "items": [ { "id": "maia3-5m-int8", "title": "Maia-3 5M", "detail": "…", "default": true,
+//!                "files": [ { "path": "engines/maia3/maia3-5m-int8.safetensors",
+//!                             "url": "https://…", "size": 5363496, "sha256": "…" } ] } ] }
+//! ```
+//!
+//! - `firmware` is optional: a release of card content alone is valid. A release should still
+//!   name the latest firmware, so that a board on an older one finds it.
+//! - A file comes from one `url`, or from `parts` joined as `join` says (`"tsv"`).
+//! - Versions are semantic versions ([`Version`]); SHA-256 in lowercase hexadecimal.
+//! - Schema 1 is the installer's `sd-pack.json` as it was first: `"version": 1`, no `release`,
+//!   no `firmware`. It is still read.
+//! - Unknown fields are ignored; a schema above [`SCHEMA`] is refused ([`Error::Schema`]).
+//! - Paths are relative, `/`-separated, unique without case (FAT), and never in the folders of
+//!   [`KEPT_OFF`].
+//!
+//! **The signature** (`latest.json.sig`) is detached: the 64 raw bytes of the Ed25519 signature
+//! of the manifest's exact bytes. [`Manifest::verified`] checks it with the keys a build trusts
+//! ([`Trusted`]): the release key always, the test key only when the caller asks for it.
+//! Signing is `femtochess-pack`'s (`sim/src/bin/pack.rs`), never the boards'.
+//!
+//! **The card's record** ([`CARD_RECORD`], `femtochess/pack.json`) is plain and unsigned: the
+//! manifest the card was filled from, with `"installed": [item ids]`. [`changes`] compares it
+//! with a new manifest: the files to download and to remove, the items to offer, the firmware.
+
+mod card;
+mod changes;
+mod keys;
+mod manifest;
+mod version;
+
+pub use card::{CARD_RECORD, CardRecord};
+pub use changes::{Changes, Running, changes};
+pub use keys::{RELEASE_KEY, Signer, TEST_KEY, Trusted, hex, parse_key, verify};
+pub use manifest::{File, Firmware, Item, Join, KEPT_OFF, Manifest, SCHEMA, Source};
+pub use version::Version;
+
+/// Why a manifest, a record or a signature is refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Not JSON, or not a manifest's shape: what the reader said.
+    Json(String),
+    /// A schema this build does not read: a later FemtoChess's.
+    Schema(u32),
+    /// Read, but wrong: what is wrong.
+    Invalid(String),
+    /// Not a semantic version.
+    Version(String),
+    /// Not a trusted key's signature of these bytes.
+    Signature,
+    /// An item the manifest does not have.
+    UnknownItem(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Json(why) => write!(f, "not a manifest: {why}"),
+            Error::Schema(schema) => write!(f, "manifest schema {schema}, for a later FemtoChess"),
+            Error::Invalid(why) => write!(f, "invalid manifest: {why}"),
+            Error::Version(text) => write!(f, "not a version: {text:?}"),
+            Error::Signature => write!(f, "not signed by a trusted key"),
+            Error::UnknownItem(id) => write!(f, "no item {id:?} in the manifest"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

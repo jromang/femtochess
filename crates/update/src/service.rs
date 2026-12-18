@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Instant;
 
 use femtochess_platform::{Files, Http, Threads, UPDATE_THREAD};
 use femtochess_sdpack::{CARD_RECORD, CardRecord, Changes, File, Manifest, Running, changes};
@@ -303,6 +304,7 @@ impl Worker {
     fn release(&mut self) -> Result<Found, Failure> {
         let json = self.small(&self.source.url("latest.json"), MANIFEST_LIMIT)?;
         let signature = self.small(&self.source.url("latest.json.sig"), 1024)?;
+        let checked = Instant::now();
         let (manifest, signer) = Manifest::verified(&json, &signature, self.source.trusted)
             .map_err(|e| {
                 warn!("updates: the release refused: {e}");
@@ -316,7 +318,10 @@ impl Worker {
             warn!("updates: a manifest without a release");
             return Err(Failure::Manifest);
         };
-        info!("updates: a release signed by the {signer:?} key");
+        info!(
+            "updates: a release signed by the {signer:?} key (checked in {:?})",
+            checked.elapsed()
+        );
         let card = match self.files.read(CARD_RECORD) {
             Ok(bytes) => match CardRecord::parse(&bytes) {
                 Ok(record) => Some(record),
@@ -343,10 +348,12 @@ impl Worker {
         {
             return record.clone();
         }
+        let started = Instant::now();
         let record = seed::record(manifest, self.files.as_ref());
         info!(
-            "updates: no record on the card; its files hold {:?}",
-            record.as_ref().map(|r| &r.installed)
+            "updates: no record on the card; its files hold {:?} (read and hashed in {:?})",
+            record.as_ref().map(|r| &r.installed),
+            started.elapsed()
         );
         self.seeded = Some((json.to_vec(), record.clone()));
         record

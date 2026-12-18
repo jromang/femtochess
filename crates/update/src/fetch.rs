@@ -1,14 +1,15 @@
 //! A file downloaded into its `.part` file as it comes: from one URL, or joined from parts; its
-//! size and SHA-256 checked; the progress told, a cancel heard between two reads.
+//! size and SHA-256 checked (the board's SHA-256 when it installed one: `femtochess_sdpack::hash`);
+//! the progress told, a cancel heard between two reads.
 
 use std::io::{Read, Write};
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
+use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{File, Join, Source as From, hex};
-use log::warn;
-use sha2::{Digest, Sha256};
+use log::{info, warn};
 
 use crate::service::{Failure, Request, State, Worker};
 
@@ -77,6 +78,8 @@ pub(crate) fn get(http: &dyn Http, url: &str) -> Result<HttpResponse, Failure> {
 struct Sink {
     out: Box<dyn Write + Send>,
     hash: Sha256,
+    /// The time spent hashing.
+    hashing: Duration,
     written: u64,
     /// The file's size: more is refused.
     size: u64,
@@ -99,6 +102,7 @@ impl Worker {
         let mut sink = Sink {
             out,
             hash: Sha256::new(),
+            hashing: Duration::ZERO,
             written: 0,
             size: file.size,
         };
@@ -127,11 +131,20 @@ impl Worker {
             warn!("updates: {}: cut after {} bytes", file.path, sink.written);
             return Err(Stop::Failed(Failure::Cut));
         }
-        let sum = hex(&sink.hash.finalize());
+        let hashed = Instant::now();
+        let Some(sum) = sink.hash.finalize().map(|sum| hex(&sum)) else {
+            warn!("updates: {}: its SHA-256 failed", file.path);
+            return Err(wrong());
+        };
+        let hashing = sink.hashing + hashed.elapsed();
         if sum != file.sha256 {
             warn!("updates: {}: SHA-256 {sum}, not the release's", file.path);
             return Err(wrong());
         }
+        info!(
+            "updates: {}: {} bytes, their SHA-256 the release's (hashed in {hashing:?})",
+            file.path, sink.written
+        );
         Ok(())
     }
 
@@ -175,7 +188,9 @@ impl Worker {
                 warn!("updates: {}: {e}", progress.file);
                 Stop::Failed(Failure::Card)
             })?;
+            let hashed = Instant::now();
             sink.hash.update(bytes);
+            sink.hashing += hashed.elapsed();
             sink.written += bytes.len() as u64;
             progress.done += bytes.len() as u64;
             self.tell(progress, false);

@@ -1715,7 +1715,6 @@ dependencies = [
  "femtochess-platform",
  "femtochess-sdpack",
  "log",
- "sha2",
 ]
 
 [[package]]

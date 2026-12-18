@@ -1,6 +1,5 @@
-"""Adds a batch of vintage machines to FemtoChess: the preferences' VINTAGE list and level tables
-(crates/core/src/preferences.rs), the New game texts (crates/ui-model/src/text.rs), and the
-known ROMs' names (crates/retro/src/rom.rs, tools/installer/roms.json).
+"""Adds the vintage programs and levels (preferences.rs), names (text.rs), English
+descriptions (en.ftl) and known ROM names (rom.rs and tools/installer/roms.json).
 Usage: python3 integrate.py spec.json
 spec = {"after": "<set already in VINTAGE>", "machines": [{"set", "name", "detail"}...],
         "levels": {"CONST": {"sets": [...], "rows": "level(...), ..."}}}"""
@@ -28,9 +27,13 @@ s = s[:m.start()] + f'pub const VINTAGE: [&str; {len(items)}] = [\n{body}\n];' +
 consts, arms = '', ''
 covered = set()
 for name, lv in spec['levels'].items():
-    rows = [r.strip() for r in re.findall(r'level\([^)]*\([^)]*\)\)', lv['rows'])]
-    assert rows, name
-    consts += f'    const {name}: [VintageLevel; {len(rows)}] = [\n' + ''.join(f'        {r},\n' for r in rows) + '    ];\n'
+    if 'reuse' in lv:
+        name = lv['reuse']
+        assert f'const {name}:' in s, name
+    else:
+        rows = [r.strip() for r in re.findall(r'level\([^)]*\([^)]*\)\)', lv['rows'])]
+        assert rows, name
+        consts += f'    const {name}: [VintageLevel; {len(rows)}] = [\n' + ''.join(f'        {r},\n' for r in rows) + '    ];\n'
     arms += '        ' + ' | '.join(f'"{x}"' for x in lv['sets']) + f' => &{name},\n'
     covered |= set(lv['sets'])
 missing = set(sets) - covered
@@ -44,8 +47,14 @@ open(p, 'w').write(s)
 # text.rs
 p = f'{repo}/crates/ui-model/src/text.rs'
 s = open(p).read()
-i = s.index('        _ => (\n            "Turochamp 1948",')
-add = ''.join(f'        "{m["set"]}" => (\n            {rust_str(m["name"])},\n            {rust_str(m["detail"])},\n        ),\n' for m in machines)
+i = s.index('        _ => "Turochamp 1948",')
+add = ''.join(f'        "{m["set"]}" => {rust_str(m["name"])},\n' for m in machines)
+s = s[:i] + add + s[i:]
+open(p, 'w').write(s)
+p = f'{repo}/crates/i18n/locales/en.ftl'
+s = open(p).read()
+i = s.index('vintage-about-turochamp =')
+add = ''.join(f'vintage-about-{m["set"]} = {m["detail"]}\n' for m in machines)
 s = s[:i] + add + s[i:]
 open(p, 'w').write(s)
 

@@ -281,7 +281,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
 - **The machines**: Mephisto (Hegener + Glaser: the first Mephistos, MM I to MM V, B&P, Rebel,
   Mondial, Polgar, Academy, Milano, Monte Carlo, Europa, Lang's Amsterdam to London on the
   modular boards, Berlin, Genius and the tournament machines), Fidelity (Chess Challenger 1 to
-  10, Sensory 8 to 12, Champion, Prestige, Elite, Excellence, Par Excellence, Designer, Elegance,
+  10, Sensory 6 and 8 to 12, Champion, Prestige, Elite, Excellence, Par Excellence, Designer, Elegance,
   Excel 68000, Elite Avant Garde up to the V11, Chesster), Novag (Super Sensor IV,
   Constellations, Super Expert and Forte, Savant, Primo, VIP, Diablo, Scorpio, the Robot
   Adversary), SciSys and Saitek (Boris Master's Delta-1, Chess Traveler, Mark V and VI, Super
@@ -295,7 +295,10 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   `cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
   there from whatever you have (a set, a collection, zips within zips); only the files FemtoChess
   knows are kept, each checked by its SHA-256 ([`tools/installer/roms.json`](tools/installer/roms.json)).
-  No ROM is in this repository.
+  For Sensor Chess, import the base ROM with the Strong Play, Classical Style Super Strong or
+  Hyper Modern Super Strong cartridge. The SC6 and Challenger Advanced Chess cartridges each
+  work on their own. Importing the Turbo 16K and Conquistador ROMs also installs the 8 MHz
+  Companion III and Team-Mate respectively. No ROM is in this repository.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
@@ -309,7 +312,10 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   on the emulator where it has none.
 - **Tests**: `cargo test --release -p femtochess-retro` plays games with every machine whose ROMs
   are on the card (`$FEMTOCHESS_ROMS` points elsewhere): both sides, every level, takebacks,
-  promotions; `--test machines` builds each one from its set and asks it a move.
+  and promotions. `--test machines` checks the reply to 1. e4 for every set. For the SC6, Challenger
+  Advanced Chess, the three Sensor Chess cartridges, Companion III and Team-Mate it also checks
+  both castlings, en passant and promotions. Only the last two accept a player's choice of rook,
+  bishop or knight here. The other five adapters stop following the game on an underpromotion.
 - **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
   moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
   1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,

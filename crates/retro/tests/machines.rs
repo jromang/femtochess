@@ -4,7 +4,7 @@
 //! the card are skipped.
 
 use femtochess_engines::Limits;
-use femtochess_retro::{machines, rom};
+use femtochess_retro::{follow::Hands, machines, rom, scisys, sensory48, turbo16k};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
@@ -55,4 +55,269 @@ fn every_machine_answers_from_its_set() {
         played += 1;
     }
     eprintln!("{played} machines answered, {skipped} sets not on the card");
+}
+
+/// The installer builds each cartridge set from its files, including the base
+/// program where needed. A clone shares the parent's ROM even without its own dump.
+#[test]
+fn program_modules_and_clones_use_their_boards_roms() {
+    for (clone, parent) in [("compan3", "turbo16k"), ("tmate", "conquist")] {
+        let hashes = |set: &str| rom::set_files(set).map(|r| r.sha256).collect::<Vec<_>>();
+        assert_eq!(hashes(clone), hashes(parent));
+        assert_eq!(
+            turbo16k::Model::of_set(clone)
+                .expect("8 MHz clone")
+                .crystal(),
+            8_000_000
+        );
+    }
+    for (set, size) in [("strong", 2048), ("csss", 4096), ("hmss", 4096)] {
+        let files: Vec<_> = rom::set_files(set).collect();
+        assert_eq!(files.len(), 2);
+        assert_eq!(
+            files[0].sha256,
+            rom::set_files("schess")
+                .next()
+                .expect("Sensor Chess ROM")
+                .sha256
+        );
+        assert_eq!(files[1].size, size);
+        let mut bytes = vec![1; 4096];
+        bytes.extend(vec![2; size]);
+        let image = scisys::Model::of_set(set)
+            .expect("Sensor Chess cartridge")
+            .image(&bytes);
+        assert_eq!(&image[0xf000..], &bytes[..4096]);
+        assert_eq!(&image[0x8000..0x8000 + size], &bytes[4096..]);
+        assert!(image[0x8000 + size..0x9000].iter().all(|&b| b == 0xff));
+    }
+    let mut module = [0; 8192];
+    module[4096..].fill(1);
+    assert_eq!(&*sensory48::Model::Advanced.image(&module), &module[4096..]);
+}
+
+fn load(set: &str) -> Option<Vec<u8>> {
+    let path = roms()?.join(format!("{set}.zip"));
+    if !path.exists() {
+        eprintln!("no ROM for {set}: skipped");
+        return None;
+    }
+    Some(rom::load_set(&std::fs::read(path).expect("read set"), set).expect("complete set"))
+}
+
+/// Play White's moves through the same history and Level option as a game.
+/// If Black's moves are specified too, check what the follower read from the display.
+fn line(set: &str, white: &str, black: &[&str]) {
+    let Some(data) = load(set) else {
+        return;
+    };
+    let mut engine = machines::engine(set, &data).expect("machine");
+    engine.set_option(
+        "Level",
+        match set {
+            "compan3" => "2",
+            "tmate" => "4",
+            _ => "1",
+        },
+    );
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let limits = Limits {
+        movetime: Some(std::time::Duration::from_secs(5)),
+        ..Limits::default()
+    };
+    for (i, token) in white.split_whitespace().enumerate() {
+        let mv = UciMove::from_ascii(token.as_bytes())
+            .expect("UCI")
+            .to_move(&position)
+            .unwrap_or_else(|_| panic!("{set}: illegal {token}"));
+        position.play_unchecked(mv);
+        history.push(position.clone());
+        let reply = engine
+            .go(&position, &history, &limits)
+            .unwrap_or_else(|| panic!("{set}: no reply to {token}"))
+            .best;
+        assert!(position.is_legal(reply), "{set}: {reply:?}");
+        if !black.is_empty() {
+            assert_eq!(
+                UciMove::from_standard(reply).to_string(),
+                black[i],
+                "{set} after {token}"
+            );
+        }
+        position.play_unchecked(reply);
+        history.push(position.clone());
+    }
+}
+
+#[test]
+fn both_castlings_and_the_turn_after_them() {
+    for set in ["strong", "csss", "hmss", "cac", "fscc6", "compan3", "tmate"] {
+        // Hyper Modern castles too, immediately after White's short castling.
+        line(
+            set,
+            "g1f3 g2g3 f1g2 e1g1 a2a3",
+            if set == "hmss" {
+                &["g8f6", "g7g6", "f8g7", "e8g8", "d7d6"]
+            } else {
+                &[]
+            },
+        );
+        line(set, "d2d4 b1c3 c1f4 d1d2 e1c1 a2a3", &[]);
+    }
+}
+
+#[test]
+fn the_fidelity_modules_follow_en_passant_and_promote_with_capture() {
+    line(
+        "fscc6",
+        "c2c4 d2d4 d4d5 d5e6 e1d1",
+        &["d7d5", "d5c4", "e7e5", "d8d1", "c8e6"],
+    );
+    line(
+        "cac",
+        "e2e4 e4e5 e5d6 a2a3",
+        &["c7c5", "d7d5", "e7d6", "b8c6"],
+    );
+    // The following queen move catches a misread promotion, notably on the CAC.
+    line(
+        "fscc6",
+        "a2a3 e2e4 f2f4 g2g3 b2b3 c2c3 d2d3",
+        &["e7e5", "d7d5", "e5f4", "f4g3", "g3h2", "h2g1q", "g1h1"],
+    );
+    line(
+        "cac",
+        "a2a3 e2e4 f2f4 g2g3 a1a2 c2c3 d2d3 b2b3",
+        &[
+            "e7e5", "b8c6", "e5f4", "g8f6", "f4g3", "g3h2", "h2g1q", "g1h1",
+        ],
+    );
+}
+
+const NEVER: fn() -> bool = || false;
+
+/// Enter both sides in the machine's two-player mode. No changes to its memory.
+fn enter(machine: &mut impl Hands, moves: &str) -> Chess {
+    let mut position = Chess::default();
+    for token in moves.split_whitespace() {
+        let mv = UciMove::from_ascii(token.as_bytes())
+            .expect("UCI")
+            .to_move(&position)
+            .expect(token);
+        machine.play(&position, mv, &NEVER).expect(token);
+        position.play_unchecked(mv);
+        machine.run(0.7, &NEVER).expect("runs");
+    }
+    position
+}
+
+fn reply(machine: &mut impl Hands, position: &Chess) -> String {
+    let shown = machine
+        .answer_within(position, 30.0, &NEVER)
+        .expect("a reply");
+    assert!(position.is_legal(shown.m));
+    UciMove::from_standard(shown.m).to_string()
+}
+
+const EP: &str = "e2e4 a7a6 e4e5 d7d5 e5d6";
+const RACE: &str = "a2a4 h7h5 a4a5 h5h4 a5a6 h4h3 a6b7 h3g2";
+
+#[test]
+fn the_clones_play_on_after_en_passant_and_each_promotion() {
+    use turbo16k::{Key, Machine, Model};
+    for model in [Model::Companion3, Model::TeamMate] {
+        let Some(data) = load(model.set()) else {
+            continue;
+        };
+        let mut start = Machine::new(model, &data);
+        start.run(model.waking(), &NEVER).expect("runs");
+        start.go();
+        start.run(1.0, &NEVER).expect("runs");
+        start
+            .press(Key::MultiMove, 1.0, &NEVER)
+            .expect("multi move");
+        let play = |moves: &str| {
+            let mut board = start.clone();
+            let position = enter(&mut board, moves);
+            board.press(Key::MultiMove, 1.0, &NEVER).expect("auto");
+            board.press(Key::Play, 1.0, &NEVER).expect("play");
+            reply(&mut board, &position)
+        };
+        assert_eq!(play(EP), "e7d6");
+        // Move the new piece. A knight checks on c7, forcing the king to
+        // move instead of the black pawn promoting with capture.
+        for (promotion, to, expected) in [
+            ("q", "a7", "g2h1q"),
+            ("r", "a7", "g2h1q"),
+            ("b", "b7", "g2f1q"),
+            ("n", "c7", "e8e7"),
+        ] {
+            let moves = format!("{RACE} b7a8{promotion} e7e6 a8{to}");
+            assert_eq!(play(&moves), expected, "{model:?}: {moves}");
+        }
+    }
+}
+
+#[test]
+fn sensor_chess_cartridges_follow_en_passant_and_promotions() {
+    use scisys::{Key, Machine, Model};
+    for model in [Model::Strong, Model::Classical, Model::HyperModern] {
+        let Some(data) = load(model.set()) else {
+            continue;
+        };
+        let mut start = Machine::new(model, &data);
+        start.run(model.waking(), &NEVER).expect("runs");
+        start
+            .press(Key::PlayerPlayer, 1.0, &NEVER)
+            .expect("two players");
+        for (moves, expected) in [
+            (EP.to_string(), "e7d6"),
+            (format!("{RACE} b7a8q e7e6 a8a7"), "g2h1q"),
+        ] {
+            let mut board = start.clone();
+            let position = enter(&mut board, &moves);
+            board
+                .press(Key::PlayerComputer, 1.0, &NEVER)
+                .expect("one player");
+            board.press(Key::Move, 1.0, &NEVER).expect("move");
+            assert_eq!(reply(&mut board, &position), expected, "{model:?}");
+        }
+    }
+}
+
+/// A queen-only adapter must stop before it enters the wrong piece, even
+/// when that queen and the requested rook or bishop could make the same move.
+#[test]
+fn unsupported_underpromotions_do_not_change_the_board() {
+    let position = RACE
+        .split_whitespace()
+        .fold(Chess::default(), |mut p, token| {
+            let mv = UciMove::from_ascii(token.as_bytes())
+                .expect("UCI")
+                .to_move(&p)
+                .expect(token);
+            p.play_unchecked(mv);
+            p
+        });
+    fn check(board: &mut impl Hands, position: &Chess) {
+        let before = board.seconds();
+        for token in ["b7a8r", "b7a8b", "b7a8n"] {
+            let mv = UciMove::from_ascii(token.as_bytes())
+                .expect("UCI")
+                .to_move(position)
+                .expect(token);
+            assert!(board.play(position, mv, &NEVER).is_err());
+            assert_eq!(board.seconds(), before);
+        }
+    }
+    for model in [
+        scisys::Model::Strong,
+        scisys::Model::Classical,
+        scisys::Model::HyperModern,
+    ] {
+        check(&mut scisys::Machine::new(model, &[]), &position);
+    }
+    for model in [sensory48::Model::Advanced, sensory48::Model::Sc6] {
+        check(&mut sensory48::Machine::new(model, &[]), &position);
+    }
 }

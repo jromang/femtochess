@@ -1110,6 +1110,13 @@ vintage-about-atm18mcc = micro-Max von H.G. Muller auf dem ATM18 Mini Chess Comp
 vintage-about-cc2schach = micro-Max von H.G. Muller auf dem CC2-Schachzwerg von Elektor (deutsche Ausgabe), aus Ihrem ROM
 vintage-about-smchess = Programm von Mark Taylor für den SciSys Mini Chess, aus Ihrem ROM
 vintage-about-tschess = Programm von Mark Taylor für den SciSys Travel Sensor Chess, aus Ihrem ROM
+vintage-about-strong = Programm von Julio Kaplan und Craig Barnes für den SciSys Sensor Chess (Strong Play), aus Ihrem ROM
+vintage-about-csss = Programm von Julio Kaplan und Craig Barnes für den SciSys Sensor Chess (Classical Style Super Strong), aus Ihrem ROM
+vintage-about-hmss = Programm von Julio Kaplan und Craig Barnes für den SciSys Sensor Chess (Hyper Modern Super Strong), aus Ihrem ROM
+vintage-about-fscc6 = Programm von Ron Nelson für den Fidelity Sensory Chess Challenger 6, aus Ihrem ROM
+vintage-about-cac = Programm von Ron Nelson für den Fidelity Mini Sensory II (Challenger Advanced Chess), aus Ihrem ROM
+vintage-about-compan3 = Programm von Julio Kaplan und Craig Barnes für den SciSys Kasparov Companion III, aus Ihrem ROM
+vintage-about-tmate = Programm von Julio Kaplan und Craig Barnes für den Saitek Kasparov Team-Mate, aus Ihrem ROM
 vintage-about-turochamp = Die Papiermaschine von Turing und Champernowne: für Anfänger
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

@@ -5,7 +5,7 @@
 //!
 //! - a 6502 at 2 MHz; President Chess: 2 KB of RAM, the program's 16 KB at `$C000`, an NMI
 //!   about 100 times a second; Sensor Chess: 1 KB of RAM (256 bytes on the first boards), its
-//!   4 KB at `$F000`, no interrupt at all (the program counts its time in its own loops);
+//!   4 KB at `$F000` and optional cartridge at `$8000`, no interrupt (it counts time in loops);
 //! - a board of magnets (President Chess) or of buttons (Sensor Chess, a pressed square reads
 //!   pressed for half a second: the program looks at it twice a second), whose files are
 //!   selected by a mux, the keys on the mux's next lines;
@@ -37,16 +37,28 @@ pub const CLOCK: u64 = 2_000_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     PresidentChess,
+    Strong,
+    Classical,
+    HyperModern,
     SensorChess,
 }
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::PresidentChess, Model::SensorChess];
+    pub const ALL: [Model; 5] = [
+        Model::Strong,
+        Model::Classical,
+        Model::HyperModern,
+        Model::PresidentChess,
+        Model::SensorChess,
+    ];
 
     /// The MAME set, the name on the card (`prschess.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::PresidentChess => "prschess",
+            Model::Strong => "strong",
+            Model::Classical => "csss",
+            Model::HyperModern => "hmss",
             Model::SensorChess => "schess",
         }
     }
@@ -55,6 +67,9 @@ impl Model {
     pub fn name(self) -> &'static str {
         match self {
             Model::PresidentChess => "President Chess 1982",
+            Model::Strong => "Strong Play 1981",
+            Model::Classical => "Classical Super Strong 1982",
+            Model::HyperModern => "Hyper Modern Super Strong 1982",
             Model::SensorChess => "Sensor Chess 1981",
         }
     }
@@ -68,6 +83,15 @@ impl Model {
         self == Model::PresidentChess
     }
 
+    fn cartridge(self) -> bool {
+        matches!(self, Model::Strong | Model::Classical | Model::HyperModern)
+    }
+
+    /// Sensor Chess with a cartridge runs a longer power-on sequence.
+    pub fn waking(self) -> f64 {
+        if self.cartridge() { 10.0 } else { 3.0 }
+    }
+
     /// The 64 KB its addresses read, from its set's ROMs in order (`rom::load_set`): the
     /// program at the top of memory.
     pub fn image(self, set: &[u8]) -> Vec<u8> {
@@ -75,6 +99,12 @@ impl Model {
         let start = if self.president() { 0xc000 } else { 0xf000 };
         let n = set.len().min(0x10000 - start);
         image[start..start + n].copy_from_slice(&set[..n]);
+        // The Sensor Chess set starts with the built-in program, then the optional
+        // cartridge. Strong Play fills only the first 2 KB of the slot.
+        if self.cartridge() && set.len() > n {
+            let size = (set.len() - n).min(0x1000);
+            image[0x8000..0x8000 + size].copy_from_slice(&set[n..n + size]);
+        }
         image
     }
 }
@@ -231,8 +261,7 @@ impl Io65 for Io {
                 0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
                 0xf000..=0xffff => mem.rom[usize::from(address)],
                 0x6000 => self.input(),
-                // The empty cartridge slot.
-                0x8000..=0x8fff => 0xff,
+                0x8000..=0x8fff => mem.rom[usize::from(address)],
                 _ => 0,
             }
         }
@@ -385,6 +414,7 @@ impl Machine {
             mem.map.rom(0xc000, 0xffff, usize::from);
         } else {
             mem.map.ram(0x0000, 0x03ff, usize::from);
+            mem.map.rom(0x8000, 0x8fff, usize::from);
             mem.map.rom(0xf000, 0xffff, usize::from);
         }
         // The NMI a pulse: the tick's.
@@ -488,7 +518,7 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Role};
+use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Follower, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
@@ -565,6 +595,11 @@ impl Hands for Machine {
     /// A move pressed (or lifted and put); a promotion's piece told after it, then the piece
     /// changed on the President Chess's board: lifted and put back.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // Sensor Chess promotes to a queen. Its piece keys select a piece
+        // for verification, leaving the queen on the board.
+        if self.model.cartridge() && m.promotion().is_some_and(|role| role != Role::Queen) {
+            return Err(Halt::Stopped);
+        }
         pressure::play(self, position, m, stop)?;
         self.taken_en_passant(m);
         if m.is_promotion() && self.model.president() {
@@ -587,6 +622,11 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
+        // The cartridges light the checked king before showing the reply.
+        // Pressing the king then would lose the actual move's starting square.
+        if position.is_check() && self.model.cartridge() {
+            self.run(2.0, stop).ok()?;
+        }
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
         if m.is_promotion() {
@@ -616,10 +656,10 @@ impl Machine {
     }
 }
 
-/// The machine switched on and set to `level`: it looks at its board after two seconds.
+/// The machine switched on and set to `level`: wait for its power-on sequence.
 fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
-    m.run(3.0, stop)?;
+    m.run(m.model.waking(), stop)?;
     if level != 1 {
         m.set_level(level, stop)?;
     }

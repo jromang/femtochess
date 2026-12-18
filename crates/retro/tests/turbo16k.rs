@@ -24,7 +24,7 @@ const NEVER: fn() -> bool = || false;
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::Conquistador => &["4", "F", "5", "6", "7", "8", "E", "B"],
+        Model::Conquistador | Model::TeamMate => &["4", "F", "5", "6", "7", "8", "E", "B"],
         _ => &["2", "F", "3", "4", "5", "6", "8", "E", "B"],
     }
 }

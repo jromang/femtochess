@@ -552,6 +552,13 @@ pub fn vintage_name(set: &str) -> &'static str {
         "cc2schach" => "CC2-Schachzwerg 2009",
         "smchess" => "Mini Chess 1981",
         "tschess" => "Travel Sensor Chess 1982",
+        "strong" => "Strong Play 1981",
+        "csss" => "Classical Super Strong 1982",
+        "hmss" => "Hyper Modern Super Strong 1982",
+        "fscc6" => "Sensory Chess Challenger 6 1982",
+        "cac" => "Challenger Advanced Chess 1982",
+        "compan3" => "Companion III 1986",
+        "tmate" => "Team-Mate 1988",
         _ => "Turochamp 1948",
     }
 }

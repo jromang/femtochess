@@ -6319,6 +6319,96 @@
       "crc32": "8ded1df6",
       "sha1": "6bcbebb8e1fde472e1ccd0036cb3f00b27f72d89",
       "sha256": "50021fd81ef80da144ba03f5ceb7e1c3425ce3ea877e90322fe8c96feb4ff61a"
+    },
+    {
+      "set": "strong",
+      "name": "Strong Play 1981",
+      "file": "y02-rom",
+      "size": 4096,
+      "crc32": "25181e03",
+      "sha1": "4d3a606b196b9019c00795b2cd65ce10fbef932c",
+      "sha256": "7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"
+    },
+    {
+      "set": "strong",
+      "name": "Strong Play 1981",
+      "file": "c69055_2316by02ma",
+      "size": 2048,
+      "crc32": "6bae40e6",
+      "sha1": "f89c769b5b6eb25909e39d9c41efbfc9f275bcd4",
+      "sha256": "a390f77caabea5103455bf11f1404469d9b037f3d89a75ff2ed54b045fa457a1"
+    },
+    {
+      "set": "csss",
+      "name": "Classical Super Strong 1982",
+      "file": "y02-rom",
+      "size": 4096,
+      "crc32": "25181e03",
+      "sha1": "4d3a606b196b9019c00795b2cd65ce10fbef932c",
+      "sha256": "7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"
+    },
+    {
+      "set": "csss",
+      "name": "Classical Super Strong 1982",
+      "file": "c45046_y02_mb",
+      "size": 4096,
+      "crc32": "caff380d",
+      "sha1": "5b227f0d9e457c56642bd217192744f8df60e685",
+      "sha256": "bb6f323371ea48e1c6d8cfb37cc2c7fbc58a844d2c0f675624be287d99f7dd84"
+    },
+    {
+      "set": "hmss",
+      "name": "Hyper Modern Super Strong 1982",
+      "file": "y02-rom",
+      "size": 4096,
+      "crc32": "25181e03",
+      "sha1": "4d3a606b196b9019c00795b2cd65ce10fbef932c",
+      "sha256": "7e6f18833d59c8162f211f29cc80e74503376793bfced515db44a9f49a1078a8"
+    },
+    {
+      "set": "hmss",
+      "name": "Hyper Modern Super Strong 1982",
+      "file": "y02_mc",
+      "size": 4096,
+      "crc32": "ee761d96",
+      "sha1": "9c85398ae5ceec72c1a648baf39d1aa7bc315163",
+      "sha256": "76cdd53d00f9b89c73b26687adb6e17b726cd1a30ed115536a5479324873841f"
+    },
+    {
+      "set": "fscc6",
+      "name": "Sensory Chess Challenger 6 1982",
+      "file": "101-1035a01",
+      "size": 4096,
+      "crc32": "0024971f",
+      "sha1": "76b16364913ada2fb94b9e6a8524b924e6832ddf",
+      "sha256": "87cad2266fff6de7e62cb48d381b742f19f70ef9921bb283b1f80895c12dbe26"
+    },
+    {
+      "set": "cac",
+      "name": "Challenger Advanced Chess 1982",
+      "file": "mk36977n-4_101-1038a01",
+      "size": 8192,
+      "crc32": "b31e3542",
+      "sha1": "490086981e8f5770dae477b12b6d945e0b196107",
+      "sha256": "8ed73f7114c6f22e27a8ddc2b976ffbd73692684faa448890f462a2323faa202"
+    },
+    {
+      "set": "compan3",
+      "name": "Companion III 1986",
+      "file": "1986_sx5a_scisys_6301y0a96p.u1",
+      "size": 16384,
+      "crc32": "65dd0626",
+      "sha1": "aa82242cb05f6c063430297a07a702d31c99a3ed",
+      "sha256": "096c20a19f720fe642a884a7f77dec5b23ce521a39b942e39a721304ad74eb5e"
+    },
+    {
+      "set": "tmate",
+      "name": "Team-Mate 1988",
+      "file": "1988_sx8a_saitek_31y0g84p.u1",
+      "size": 16384,
+      "crc32": "083e0346",
+      "sha1": "32bd8609d16c885afbd5566c64330f84f3c46099",
+      "sha256": "58fec0a129860b2c68ddc2a8993752c2fdecf6beee0cb044764387dcee96c3c5"
     }
   ]
 }

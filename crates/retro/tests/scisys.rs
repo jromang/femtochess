@@ -88,7 +88,7 @@ fn every_level_is_taken() {
             continue;
         };
         let mut fresh = Machine::new(model, &set);
-        fresh.run(3.0, &NEVER).expect("runs");
+        fresh.run(model.waking(), &NEVER).expect("runs");
         for level in levels(model) {
             let mut m = fresh.clone();
             let n = level.parse().expect("a number");
@@ -136,7 +136,7 @@ fn speed() {
             continue;
         };
         let mut m = Machine::new(model, &set);
-        m.run(3.0, &NEVER).expect("runs");
+        m.run(model.waking(), &NEVER).expect("runs");
         m.go(&NEVER).expect("runs");
         let start = std::time::Instant::now();
         m.run(30.0, &NEVER).expect("runs");

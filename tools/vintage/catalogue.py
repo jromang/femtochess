@@ -15,9 +15,14 @@ elo.setdefault('gms30', elo.get('gms3')); elo.setdefault('gms40', elo.get('gms4'
 prefs = open(f'{repo}/crates/core/src/preferences.rs').read()
 vintage = re.findall(r'"([^"]+)"', re.search(r'pub const VINTAGE: \[&str; \d+\] = \[(.*?)\];', prefs, re.S).group(1))
 text = open(f'{repo}/crates/ui-model/src/text.rs').read()
-names = {}
-for m in re.finditer(r'"(\w+)" => \(\n\s*"((?:[^"\\]|\\.)*)",\n\s*"((?:[^"\\]|\\.)*)",', text):
-    names[m.group(1)] = (m.group(2).replace('\\"', '"'), m.group(3).replace('\\"', '"'))
+about = open(f'{repo}/crates/i18n/locales/en.ftl').read()
+details = dict(re.findall(r'^vintage-about-(\w+) = (.*)$', about, re.M))
+names = {key: (name, details[key]) for key, name in
+         re.findall(r'"(\w+)" => "([^"]+)",', text) if key in vintage}
+# Randy's schess entry loads the Classical Style cartridge.
+for key, alias in [('strong', 'schessa'), ('hmss', 'schessc'), ('csss', 'schess')]:
+    elo[key] = elo.get(alias)
+elo.pop('schess', None)
 names['turochamp'] = ('Turochamp 1948', "Turing and Champernowne's paper machine")
 AUTHORS = [
     ('Lars Hjorth', 'U. Rathsman, L. Hjorth'), ('Richard Lang', 'R. Lang'), ("Lang's", 'R. Lang'),
@@ -64,6 +69,8 @@ MAKER = {'avrmax': 'Elektor', 'avrmaxg': 'Elektor', 'atm18mcc': 'Elektor', 'cc2s
          'cncchess': 'Conic', 'feldo': 'Fidelity', 'miniscc': 'Fidelity', 'classic': 'Fidelity', 'classica': 'Fidelity', 'gambitv': 'Fidelity',
 'bup': 'Mephisto', 'bupa': 'Mephisto', 'bupb': 'Mephisto', 'bupp': 'Mephisto', 'bup25': 'Mephisto', 'mm4tk': 'Mephisto',
          'feagv11': 'Fidelity', 'cscet': 'Fidelity', 'csce': 'Fidelity'}
+MAKER.update({s: 'Saitek & SciSys' for s in ('strong', 'csss', 'hmss', 'compan3', 'tmate')})
+MAKER.update({'cac': 'Fidelity', 'fscc6': 'Fidelity'})
 AUTHOR = {s: 'D. Kittinger' for s in ('const36', 'constq')}
 AUTHOR.update({s: 'D. & K. Spracklen' for s in ('cscet', 'super9cc', 'feasbua', 'feasx', 'fscc9ps', 'fexcel12a', 'fexcel12', 'fexcel',
                                                  'fexcelpa', 'granits', 'feagpriv', 'chesstera', 'chesster', 'kishona', 'kishon')})

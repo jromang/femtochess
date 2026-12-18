@@ -315,7 +315,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 351] = [
+pub const VINTAGE: [&str; 358] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -480,6 +480,13 @@ pub const VINTAGE: [&str; 351] = [
     "exechess",
     "smchess",
     "tschess",
+    "strong",
+    "csss",
+    "hmss",
+    "fscc6",
+    "cac",
+    "compan3",
+    "tmate",
     "tchess",
     "chesstrvi",
     "intchess",
@@ -2045,6 +2052,22 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("3", Move(20)),
         level("4", Move(30)),
     ];
+    const SC6: [VintageLevel; 5] = [
+        level("1", Move(7)),
+        level("2", Move(30)),
+        level("3", Move(60)),
+        level("4", Move(120)),
+        level("5", Move(180)),
+    ];
+    // Challenger Advanced Chess, measured on the Mini Sensory II after 1. a3,
+    // outside its book. Level 6 gave no reply in seven minutes.
+    const CAC: [VintageLevel; 5] = [
+        level("1", Move(4)),
+        level("2", Move(12)),
+        level("3", Move(39)),
+        level("4", Move(80)),
+        level("5", Move(125)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2202,6 +2225,11 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "avrmax" | "avrmaxg" | "atm18mcc" | "cc2schach" => &AVRMAX,
         "smchess" => &SMCHESS,
         "tschess" => &TSCHESS,
+        "strong" | "csss" | "hmss" => &SCHESS,
+        "compan3" => &TURBO16K,
+        "tmate" => &CONQUIST,
+        "fscc6" => &SC6,
+        "cac" => &CAC,
         _ => &[],
     }
 }

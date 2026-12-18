@@ -26,6 +26,7 @@ const NEVER: fn() -> bool = || false;
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
         Model::MiniSensory => &["1", "2", "3"],
+        Model::Sc6 | Model::Advanced => &["1", "2", "3", "4", "5"],
         Model::Micro2 => &["2", "3", "4", "7", "8", "5", "6"],
         _ => &["1", "2", "3", "4", "5", "6", "7"],
     }
@@ -89,7 +90,10 @@ fn the_machines_play_both_sides() {
 fn switched_on(model: Model, set: &[u8]) -> Machine {
     let mut m = Machine::new(model, set);
     m.run(1.0, &NEVER).expect("runs");
-    if matches!(model, Model::MiniSensory | Model::Eldorado) {
+    if matches!(
+        model,
+        Model::MiniSensory | Model::Advanced | Model::Eldorado
+    ) {
         m.press(Key::NewGame, 0.6, &NEVER).expect("runs");
         m.run(0.6, &NEVER).expect("runs");
         m.press(Key::Clear, 0.6, &NEVER).expect("runs");

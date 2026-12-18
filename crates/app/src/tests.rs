@@ -1912,11 +1912,13 @@ fn the_tutor_against_gaia() {
     let _ = std::fs::remove_dir_all(card);
 }
 
-/// The firmware's side of the updates: its version, and what it was asked (installs, confirms).
+/// The firmware's side of the updates: its version, and what it was asked (installs, confirms);
+/// why its last install failed, said once.
 #[derive(Clone, Debug)]
 struct FakeUpdate {
     version: String,
     asked: Arc<Mutex<Vec<String>>>,
+    failed: Option<String>,
 }
 
 impl Update for FakeUpdate {
@@ -1936,6 +1938,10 @@ impl Update for FakeUpdate {
             asked.push("confirm".into());
         }
         Ok(())
+    }
+
+    fn failed_install(&mut self) -> Option<String> {
+        self.failed.take()
     }
 }
 
@@ -2052,6 +2058,7 @@ fn app_updating(
         update: Some(Box::new(FakeUpdate {
             version: "0.1.0".into(),
             asked: asked.clone(),
+            failed: None,
         })),
     };
     let config = Config {
@@ -2177,7 +2184,8 @@ fn no_check_by_itself_twice_a_day() {
 }
 
 /// A new firmware's first start: said once, and confirmed after a while; the next start says
-/// nothing and confirms nothing.
+/// nothing, and is confirmed after a while too (a board's rescue counts it as one that did not
+/// fail), the version kept as it was.
 #[test]
 fn a_new_firmware_is_said_once_and_confirmed_after_a_while() {
     let card = empty_card("update-confirm");
@@ -2207,6 +2215,57 @@ fn a_new_firmware_is_said_once_and_confirmed_after_a_while() {
     again.confirm_after = Duration::ZERO;
     assert_eq!(again.ui().notice(again.now()), None);
     again.tick();
-    assert_eq!(asked.lock().map(|a| a.len()).unwrap_or_default(), 1);
+    again.tick();
+    assert_eq!(
+        asked.lock().map(|a| a.clone()).unwrap_or_default(),
+        ["confirm", "confirm"]
+    );
+    assert_eq!(store.get(RAN_KEY).as_deref(), Some(&b"0.1.0"[..]));
+    let _ = std::fs::remove_dir_all(card);
+}
+
+/// An install the board did not make (or a firmware it went back from): Home and the updates'
+/// page say so, once.
+#[test]
+fn a_failed_install_is_said_once() {
+    let card = empty_card("update-failed-install");
+    let store = SharedStore::default();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut capabilities = capabilities(false);
+    capabilities.wifi = true;
+    let app = App::new(
+        Config {
+            seed: 1,
+            ..Config::default()
+        },
+        Parts {
+            capabilities,
+            card: card.clone(),
+            store: Box::new(store.clone()),
+            clock: Box::new(TestClock::at(Some(DEC_15_2330))),
+            secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
+            threads: Arc::new(StdThreads),
+            board: None,
+            board_requests: None,
+            speaker: None,
+            phone: None,
+            network: None,
+            free_space: None,
+            update: Some(Box::new(FakeUpdate {
+                version: "0.1.0".into(),
+                asked: asked.clone(),
+                failed: Some("the image's SHA-256 is not the manifest's".into()),
+            })),
+        },
+    )
+    .expect("an application");
+    assert_eq!(
+        app.ui().notice(app.now()),
+        Some("The new firmware could not be installed.")
+    );
+    assert!(matches!(
+        app.ui().update_state(),
+        UpdateState::Failed(femtochess_update::Failure::Install)
+    ));
     let _ = std::fs::remove_dir_all(card);
 }

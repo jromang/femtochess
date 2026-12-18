@@ -571,6 +571,7 @@ updates-ready-files-headline = De nieuwe bestanden staan op de kaart
 updates-text-ready-files = Ze worden gebruikt zodra het bord herstart.
 updates-installing = FemtoChess { $release } installeren
 updates-text-installing = Het bord herstart om het te installeren. Laat het aan tot het klaar is.
+updates-text-writing = Zet het bord niet uit. Het herstart vanzelf over ongeveer een minuut.
 updates-firmware-row = Firmware { $version }
 updates-files =
     { $count ->

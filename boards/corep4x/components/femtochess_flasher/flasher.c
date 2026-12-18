@@ -64,12 +64,13 @@
  *   and MWDT1, fed by tasks and interrupts that no longer run: both are disabled, as
  *   `esp_restart_noos` disables them. The RTC watchdog, which the application keeps off
  *   (esp_system/startup_funcs.c, `init_disable_rtc_wdt`), is disabled too, whatever set it since.
- *   Not armed as a safety net: under esp-emu its feed did not hold it (armed for 20 s and fed
- *   after each block, it reset the chip 1.6 s of emulated time later, some 20 s of the PC's, with
- *   208 of 218 blocks written: the emulator runs it on the PC's clock), and on the board a reset
- *   in the middle of the write leaves the same half-written partition as a hang. Nothing can
- *   then stop the write; the flash driver's own timeouts end a wait the flash never ends (an
- *   erase that fails is tried twice more, then the check finds it).
+ *   Not armed as a safety net: a reset in the middle of the write leaves the same half-written
+ *   partition as a hang. (An earlier esp-emu run with it armed for 20 s and fed after each block
+ *   reset the chip after 208 of 218 blocks. That was the crash in the host driver's functions left
+ *   in the flash, above, which the panic handler ends with an RTC watchdog of its own,
+ *   panic.c `esp_panic_handler_enable_rtc_wdt`, not the feed failing.) Nothing can then stop
+ *   the write; the flash driver's own timeouts end a wait the flash never ends (an erase that
+ *   fails is tried twice more, then the check finds it).
  * - **The screen.** ESP-IDF's DPI driver (esp_lcd/dsi/esp_lcd_panel_dpi.c) feeds the panel from
  *   its frame buffer in PSRAM with the DW-GDMA, one block a frame, which its interrupt starts again
  *   at each frame's end (`mipi_dsi_dma_trans_done_cb`). With the interrupts off, the panel would

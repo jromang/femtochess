@@ -7,11 +7,27 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = ["software-sha512"]
+# Ed25519's SHA-512 in software (the sha2 crate's) when no board installed its own (`hash`): the
+# PC's. A board's build leaves it out and installs its hardware's, and sha2's SHA-512 leaves its
+# flash.
+software-sha512 = []
+
 [dependencies]
-# Verifying only, here: signing is femtochess-pack's (sim/src/bin/pack.rs).
-ed25519-dalek.workspace = true
+# The hash a board installs, as Ed25519 takes it (`hash::Sha512`).
+digest = { version = "0.11", default-features = false }
+# Verifying only, here: signing is femtochess-pack's (sim/src/bin/pack.rs). `hazmat`: Ed25519's
+# check with the SHA-512 a board installs.
+ed25519-dalek = { workspace = true, features = ["hazmat"] }
 serde.workspace = true
 serde_json.workspace = true
+# SHA-256 when no board installed its own, and SHA-512 with `software-sha512`.
+sha2.workspace = true
+
+[dev-dependencies]
+# Signatures the strict check refuses, made by hand.
+curve25519-dalek = { version = "5", default-features = false, features = ["digest"] }
 
 [lints]
 workspace = true

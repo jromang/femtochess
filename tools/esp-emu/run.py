@@ -1023,6 +1023,41 @@ def update_stack(log):
     return f"at most {32 * 1024 - min(marks)} bytes used ({min(marks)} never used), over HTTP"
 
 
+def sha_checks(log):
+    """The SHA accelerator's known answers and times (`src/sha.rs`, #203: built with `emu` or
+    `pie-check`), each download's hashing and the signatures' checks. esp-emu 1.6.0 runs the
+    accelerator's SHA-512 too, though its documentation lists SHA-1, SHA-224 and SHA-256 only."""
+    def found(pattern):
+        m = re.search(pattern, log)
+        return m.group(0)[:300] if m else None
+    answers = found(r"sha: the accelerator's known answers: [^\n]*")
+    hashed = re.findall(r"updates: (\S+): (\d+) bytes, their SHA-256 the release's \(hashed in ([^)]*)\)",
+                        log)
+    checked = re.findall(r"(?:updates: a release|install: the manifest) signed by the \S+ key "
+                         r"\(checked in ([^)]*)\)", log)
+    images = re.findall(r"install: (\S+) read into PSRAM, (\d+) bytes, in (\S+) \(its SHA-256 in ([^)]*)\)",
+                        log)
+    checks = [
+        ("the SHA accelerator's known answers (src/sha.rs)",
+         answers if answers and "WRONG" not in answers else None),
+        ("the updates' SHA-512", found(r"sha: (?:the updates' SHA-256 and SHA-512 on the accelerator|"
+                                       r"the accelerator's SHA-512 gives wrong answers under this emulator[^\n]*)")),
+        ("SHA-256 timed, 64 KiB reads", found(r"sha: SHA-256 of 4 MiB in PSRAM as the install mode[^\n]*")),
+        ("SHA-256 timed, 16 KiB reads", found(r"sha: SHA-256 of 4 MiB in PSRAM as a download[^\n]*")),
+        ("Ed25519 timed", found(r"sha: one Ed25519 check[^\n]*")),
+        ("the downloads hashed", "; ".join(f"{path}: {size} bytes in {took}" for path, size, took in hashed)
+         or None),
+        ("the signatures checked", ", ".join(checked) or None),
+        ("the install mode's images read and hashed",
+         "; ".join(f"{path}: {size} bytes read in {read}, hashed in {took}" for path, size, read, took in images)
+         or None),
+    ]
+    seeded = found(r"updates: no record on the card; its files hold [^\n]*")
+    if seeded:
+        checks.append(("a card without a record, its files hashed", seeded))
+    return checks
+
+
 def update_summary(out, run, original):
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
@@ -1108,6 +1143,7 @@ def update_summary(out, run, original):
         ("v2's start confirmed after the rescue", found(r"firmware 0\.1\.1 ran a while: this start confirmed")),
         ("the update thread's stack (32 KB, src/tasks.rs)", update_stack(log)),
     ]
+    checks += sha_checks(log)
     # The flash below the factory partition: the same at each point of no return and at the next
     # start's first line; the bootloader and the table as v1's merged image has them.
     merged = (out / "p4.bin").read_bytes()
@@ -1469,6 +1505,7 @@ def release_summary(out, run, folder, manifest, verified):
         ("the update thread's stack over HTTPS (32 KB, src/tasks.rs)",
          f"at most {32 * 1024 - min(marks)} bytes used ({min(marks)} never used)" if marks else None),
     ]
+    checks += sha_checks(before)
     for what, path in run.reads:
         if path.exists():
             data = path.read_bytes()

@@ -26,7 +26,9 @@ femtochess-otree.workspace = true
 femtochess-platform.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
-femtochess-sdpack.workspace = true
+# The releases' signatures checked in software, as the PC does (`femtochess-pack verify`, the
+# updates).
+femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
 femtochess-ui.workspace = true
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true

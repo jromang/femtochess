@@ -399,6 +399,7 @@ mod tests {
         assert_eq!(manifest.items.len(), 2);
     }
 
+    #[cfg(feature = "software-sha512")]
     #[test]
     fn a_manifest_is_read_once_its_signature_is_good() {
         use ed25519_dalek::{Signer as _, SigningKey};

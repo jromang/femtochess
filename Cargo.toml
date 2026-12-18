@@ -30,6 +30,7 @@ femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-sdpack = { path = "crates/sdpack" }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
@@ -51,6 +52,9 @@ flate2 = "1"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
+# Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
+# boards keep their flash (no precomputed tables).
+ed25519-dalek = { version = "3", default-features = false }
 getrandom = "0.4"
 qrcodegen = "1.8"
 opus-pure = "0.2.6"

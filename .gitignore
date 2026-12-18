@@ -17,6 +17,9 @@ CLAUDE.md
 *.pem
 *.key
 .env
+# But for the test key, committed on purpose: anyone may sign with it, no build trusts it unless
+# asked to (crates/sdpack/src/keys.rs).
+!/crates/sdpack/keys/test.key
 
 # Editors and OS
 .vscode/

@@ -3,6 +3,7 @@
 a small useful part of the SD pack.
 
   tools/esp-emu/make-card.py OUT.img [--cache DIR] [--gaia FILE] [--tutor] [--no-int8]
+  tools/esp-emu/make-card.py OUT.img --update PACK.json [--cache DIR]
 
 What goes on it (some 73 MB of the image's 128 MiB):
 - engines/maia3/maia3-5m-int8.safetensors (Maia in int8, #155, the board's) and
@@ -19,6 +20,13 @@ What goes on it (some 73 MB of the image's 128 MiB):
 - config/settings.toml: the defaults, but Maia answering at once (`human_time = false`), so that a
   scripted game does not wait for its human-like delays; with `--tutor`, the tutor at "Mistakes
   and players", 10 s a move (Gaia's searches are slow in emulated time), and no clock at rest.
+
+With `--update PACK.json` (the update's scenario, #58), a small card instead: the preferences
+(the defaults, but Maia answering at once and no clock at rest), the default book and
+`books.ini`, the openings' names, and each file of PACK.json's items (`path`, from a local
+`source` beside its `sha256`), with the card's record, `femtochess/pack.json`: PACK.json, its
+items installed, as the web installer writes it. The firmware's images and their copies
+(`update/`, some 45 MB at most) take the room left.
 
 A file already on the simulator's card (~/.local/share/femtochess/sd) or in the cache with the
 expected SHA-256 is taken from there; the others are downloaded into the cache (by default
@@ -126,22 +134,44 @@ def main():
     ap.add_argument("--tutor", action="store_true",
                     help="the tutor at \"Mistakes and players\", 10 s a move")
     ap.add_argument("--no-int8", action="store_true", help="Maia's f32 file only")
+    ap.add_argument("--update", type=pathlib.Path, metavar="PACK.json",
+                    help="the update's small card: PACK.json's files and its record")
     args = ap.parse_args()
 
     pack = json.loads((ROOT / "tools/installer/sd-pack.json").read_text())
     by_path = {f["path"]: f for item in pack["items"] for f in item["files"] if "sha256" in f}
     files = {}
-    for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
-        files[path] = fetch(by_path[path], args.cache)
-    files[OPENINGS] = openings(pack, args.cache)
-    if args.gaia.is_file():
-        files[GAIA] = args.gaia
-    else:
-        print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
     settings = args.cache / "settings.toml"
     settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(SETTINGS + (TUTOR_SETTINGS if args.tutor else ""))
-    files["config/settings.toml"] = settings
+    if args.update:
+        for path in ["books/engine/h-varied.bin", "books/engine/books.ini"]:
+            files[path] = fetch(by_path[path], args.cache)
+        files[OPENINGS] = openings(pack, args.cache)
+        update = json.loads(args.update.read_text())
+        for item in update["items"]:
+            for f in item["files"]:
+                source = pathlib.Path(f.pop("source"))
+                if sha256(source) != f["sha256"]:
+                    sys.exit(f"{source}: not the SHA-256 {args.update} gives")
+                files[f["path"]] = source
+        # The card's record, as the web installer writes it: the pack, its items installed.
+        update["installed"] = [item["id"] for item in update["items"]]
+        record = args.cache / "pack-record.json"
+        record.write_text(json.dumps(update, indent=2) + "\n")
+        files["femtochess/pack.json"] = record
+        # No clock at rest: a tap on it would only wake the screen.
+        settings.write_text(SETTINGS + '\n[device]\nclock_at_rest = "never"\n')
+        files["config/settings.toml"] = settings
+    else:
+        for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
+            files[path] = fetch(by_path[path], args.cache)
+        files[OPENINGS] = openings(pack, args.cache)
+        if args.gaia.is_file():
+            files[GAIA] = args.gaia
+        else:
+            print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
+        settings.write_text(SETTINGS + (TUTOR_SETTINGS if args.tutor else ""))
+        files["config/settings.toml"] = settings
 
     args.out.unlink(missing_ok=True)
     with open(args.out, "wb") as f:

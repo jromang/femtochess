@@ -1746,7 +1746,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game] [--no-int8]
+    [--scenario tutor|game|update] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -1755,8 +1755,9 @@ in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the ch
 `p4.log` (the firmware's console), `c6.log`, `ble.log`, `eboard.log`, `frames/` (the screen),
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
 saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
-scenario: `tutor` by default (below), or `game` (Play, Start, a game against Maia with a takeback
-by hand, the kings in the centre); `--no-int8` leaves Maia's int8 file off the card. A run takes
+scenario: `tutor` by default (below), `game` (Play, Start, a game against Maia with a takeback
+by hand, the kings in the centre), or `update` (the board's own updates, below: "The updates'
+run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
 `mkfs.vfat`, uv (Bumble, from PyPI), git (Espressif's co-simulation tools, cloned at v1.6.0 into
 `~/.cache/femtochess/esp-emu`), and some 300 MB of disk.
@@ -1766,7 +1767,7 @@ What `tools/esp-emu/` holds:
 | File | What |
 |---|---|
 | `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
-| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256 |
+| `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256; `--update PACK.json`: a small card for the updates' scenario instead (the book, the openings' names, PACK.json's files and its record `femtochess/pack.json`, no clock at rest) |
 | `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
 | `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |
 | `compare.py` | a captured frame against the PC's drawing of the same screen, pixel by pixel in RGB565 |
@@ -1898,6 +1899,45 @@ and 5,708 KB, its smallest largest block 3,968 and 3,776 KB (the check's Gaia re
 which stays, before the application's engines; 5,818 and 4,032 before), the internal RAM's lowest
 139 KB.
 
+**The updates' run** (`--scenario update`, #58; run of 2026-12-18, some 35 minutes with the
+builds): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, which panics at every start), each built with `emu`
+and `pie-check`, served from the PC as releases signed by the test key, each with a new version of
+a card file (`books/emu-card.txt`). In `target/esp-emu/update-run/`: `summary.txt`, `p4.log` (the
+four sessions' consoles one after the other; `p4-sN.log` each), `frames-sN/`, `boot-after-cut.log`,
+the flash below the factory partition at each point of no return and at the next start's first
+line (`flash-below-factory-NN.bin`), the factory partition after each install (`factory-*.bin`).
+- **Session 1**: v1 finds 0.1.1 by itself, Settings › Updates, Download, Restart to install. Its
+  image was saved without our bootloader (espflash's own then gives the chip revisions up to
+  v1.99): the install mode refuses it before writing (`the bootloader would not start this image
+  on this chip (its chip revisions, error 266): refused`), the board starts v1 again, and the
+  application says so. The running image was kept first (`update/previous.bin`, 17.3 s).
+- **Session 2**: the right 0.1.1, Check now, Download, Restart to install. The install mode:
+  `update/previous.bin` already the running image (1.6 s to check), the image read into PSRAM
+  (11.7 s), its manifest (signed by the test key, the board, the size, the SHA-256), an
+  application image this chip's bootloader takes (1.4 s), the screen, ready 14.8 s after the
+  install mode's start; the flasher: 218 blocks written in 1.7 s and read back in 2.2 s, SHA-256
+  equal, 245 frames sent to the panel while it wrote (the bar moves in `frames-s2/`). v2 says
+  "Updated from 0.1.0 to 0.1.1" and confirms; the card's file is the release's.
+- **Session 3**: 0.1.2 installed the same way (126 blocks), the running 0.1.1 kept first. It
+  panics at each start: `last reset Crash, 1`, then `2`, then `3 failed start(s) in a row`; at the
+  third, the rescue: `update/previous.bin` read, checked against its record, written. v2 starts,
+  says "0.1.2 failed to start 3 times in a row: back to 0.1.1", and confirms after 30 s.
+- **Session 4**: 0.1.2 once more, and the power cut (`reset` on the control channel) after 16 of
+  its 126 blocks: the factory partition holds v3's first 1,048,576 bytes (16 blocks), then v2's. The
+  bootloader, at each start: `Segment 1 0xfffff060-0xfffff0c0 invalid: bad load address range`,
+  `Factory app partition is not bootable`, `No bootable app partitions in the partition table`,
+  and again (in the same emulator, then in a new one, `boot-after-cut.log`). **The board no longer
+  starts: only a reflash over USB, with the web installer, brings it back**, as accepted.
+- **Untouched**: the flash below 0x20000 (the bootloader, the table, the NVS, `otadata`,
+  `phy_init`, `nvs_keys`) the same at each start's first line as at the point of no return before
+  it, the bootloader and the table as flashed throughout; the factory partition, after each
+  install, the image installed byte for byte.
+- **Measures**: the PSRAM, 31.8 MB free at the install mode's start, 17.7 MB with the 14.3 MB
+  image in it, 16.8 MB at the point of no return (the screen's two frames); the update thread's
+  stack (32 KB, in PSRAM): at most 12.9 KB used, over HTTP (to measure again over HTTPS). The
+  emulated times above are not the board's: esp-emu writes its flash at once, where the board's
+  flash erases and writes 14 MB in about a minute (to measure on the board, #58).
+
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10
 multiply-adds a cycle; Maia's pass 0.29 s with the PIE, 3.4 s without; Wi-Fi's link 1.8 s after the
@@ -1926,6 +1966,13 @@ the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviou
 - **The default EEPROM at 0x50** answers on every HP I2C port without parts; a driver that probes
   0x50 (M5Stack's M5IOE1) takes it for a device. A way to leave it out would help register-file
   boards (`--i2c-dev`).
+- **The C6 module across a P4 restart** (#58's runs): the P4's reset pulse on GPIO 42
+  (`--hosted-reset-gpio 42`) did not restart the C6's emulator, whose ESP-Hosted slave then keeps
+  its old session, and the restarted P4's link fails ("Failed to get ESP_Hosted slave transport
+  up"); a reset of the C6 on its own control channel brings the link and Bluetooth back, but the
+  station, joined, never gets DHCP's answer again. The updates' scenario therefore needs the
+  network only in the first start of each emulator pair, and powers the board on again between
+  its phases (the flash kept with `--save-state`).
 - (Bumble's, not esp-emu's: its link carries no scan response, so the board's name, in the scan
   response, is not seen; and it routes a controller's data by its random address.)
 

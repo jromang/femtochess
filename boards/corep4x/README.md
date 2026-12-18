@@ -2,7 +2,8 @@
 
 The firmware for the M5Stack CoreP4X (ESP32-P4NRW32X, chip revision v3, 16 MB flash, 32 MB
 PSRAM) with the Stamp-AddOn C6 (Wi-Fi and Bluetooth LE through ESP-Hosted). Rust with ESP-IDF
-(`std`), built for `riscv32imafc-esp-espidf`.
+(`std`), built for `riscv32imafc-esp-espidf` with the bit-manipulation extensions Zba, Zbb and
+Zbs.
 
 This crate is its own Cargo workspace: it is built for the board, while the repository's main
 workspace is built for the PC. The logic crates of `crates/` are shared by path.
@@ -60,7 +61,11 @@ the bug-fix release of v6.1, which is the version of M5Stack's factory firmware.
 
 Since v6.1.1, ESP-IDF builds its C for the ESP32-P4 from revision v3 (`CONFIG_ESP32P4_REV_MIN_300`)
 with the bit-manipulation extensions, Zba, Zbb and Zbs (`-march=rv32imafcb_…`, where v6.1 had
-`rv32imafc_…`); our components with it. The Rust is still built for `riscv32imafc`, without them.
+`rv32imafc_…`: ESP-IDF's commit 9b554b76ae, "enable zb* extensions for esp32p4 greater v3"); our
+components with it. The Rust is built with them too (#195): `-C target-feature=+zba,+zbb,+zbs` in
+the rustflags of `.cargo/config.toml`, which `build-std` applies to std, core and compiler_builtins
+as to every other crate (below, "Zba, Zbb and Zbs in the Rust": what it makes of them, and the
+gain). A change of the rustflags rebuilds every crate.
 
 ## Flashing
 
@@ -372,9 +377,78 @@ without its NVS (`src/wifi.rs`), so a network's password lives in the module's R
 next network or the module's reset. The `nvs_keys` partition stays, unused. Keys longer than the
 NVS's 15 characters are hashed (`src/nvs.rs`).
 
+### Zba, Zbb and Zbs in the Rust (#195)
+
+**The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the
+bit-manipulation extensions the ESP32-P4 has from revision v3, the only one this firmware accepts
+(`CONFIG_ESP32P4_REV_MIN_300`), and with which ESP-IDF builds its C since v6.1.1 (above,
+"Building"). rustc and LLVM take them for `riscv32imafc-esp-espidf` without a warning, and
+`build-std` builds std, core, alloc and compiler_builtins with them as every other crate: the 160
+rustc commands of a verbose build for the target all carry the flag (gaiachess, shakmaty, ours,
+std's crates). The PIE's kernels, in assembly, and the C components are ESP-IDF's to build, as
+before.
+
+**What LLVM makes of them** (`riscv32-esp-elf-objdump -d` of the ELF, each function by its
+symbol): 39,771 of these instructions in the Rust, none before (the C had 4,791 already); the
+Rust's code 3.1 % shorter (53,796 instructions fewer) and the image 109 KB smaller (below, "Size"):
+
+| Crate | B instructions | The code's instructions, before → after |
+|---|---|---|
+| gaiachess's move generation and position | 744: `sh3add` 247, `ctz` 175, `sh2add` 64, `cpop` 64, `sh1add` 51, `andn` 48 | 12,061 → 10,019 |
+| gaiachess's search | 1,733: `sh1add` 332, `sh3add` 332, `sh2add` 247, `ctz` 152, `max` 141, `min` 108, `cpop` 106 | 35,988 → 32,835 |
+| gaiachess's evaluation (P4-B), and the rest of it | 114: `cpop` 30, `sh2add` 24, `sh1add` 15, `ctz` 12 | 2,636 → 2,218 |
+| shakmaty | 418: `sh3add` 89, `andn` 80, `ctz` 78, `cpop` 54, `bset` 44 | 10,848 → 9,285 |
+| `femtochess-retro` (the vintage machines) | 15,103: `sh3add` 4,877, `zext.h` 2,108, `sh2add` 1,985, `binvi` 1,913, `sh1add` 887 | 500,220 → 481,255 |
+| `femtochess-m68k` (the 68k cores) | 5,805: `rev8` 1,973 (the big-endian words), `sh2add` 1,765, `bseti` 840, `zext.h` 374 | 129,112 → 126,337 |
+| `femtochess-maia3`, `femtochess-nn` | 207 | 14,847 → 14,631 |
+| core, alloc, std, compiler_builtins | 6,455: `sh2add` 2,010, `sh1add` 1,360, `sh3add` 979, `minu` 699, `maxu` 489 | 269,101 → 257,784 |
+| the rest: Slint, the application and the firmware, the other crates | 9,192 | 746,181 → 732,834 |
+
+For example, in gaiachess's `generate_captures`, the king's square (`trailing_zeros` of a 64-bit
+bitboard) took a multiply by a de Bruijn constant and a table lookup on the half that has it
+(`lui` and `addi` for the constant, `neg`, `and`, `mul`, `srli`, `add`, `lbu`); it is now `ctz`
+(and `addi` 32 for the high half). "More than one checker" was `x & (x − 1) ≠ 0` on both halves
+(`seqz`, `sub`, `addi`, two `and`, `or`); it is `cpop`, `cpop`, `add` and a compare, as are the
+`count_ones() == 1` tests of `is_material_draw` (410 instructions before, 192 after). An array
+indexed by a square or a piece is `sh3add` where it was `slli` and `add`.
+
+**The gain, measured without the board.** The same Rust, built as the firmware builds it
+(RV32IMAFC, `ilp32f`, static code, `opt-level = "s"` with gaiachess and `femtochess-nn` at 3, fat
+LTO, one codegen unit, `build-std`), once without the extensions and once with them, as a Linux
+program that `qemu-riscv32` (QEMU 11.1.3, its CPU with the extensions for both) runs and counts the
+instructions of: each work at two sizes, the difference of the counts over the difference of the
+work cancelling the start-up. Every result is the same with and without (the nodes, the
+evaluations' checksum, the perft counts, the cores' state, the machines' moves):
+
+| Work | RISC-V instructions, without → with | Gain |
+|---|---|---|
+| **Gaia's search**: gaiachess's bench, its 27 positions to depth 9 on one thread, P4-B n800 (435,891 nodes) | 41,300 → 39,993 a node | −3.2 % |
+| Gaia's evaluation alone: each legal move's update and forward pass, 27 positions (1,746 evaluations) | 79,467 → 77,731 an evaluation | −2.2 % |
+| Gaia's move generation: perft 4 of the start and of "Kiwipete" (4,282,884 leaves) | 129.4 → 103.5 a leaf | −20.1 % |
+| shakmaty's: the same perft | 178.5 → 164.7 a leaf | −7.7 % |
+| The 6502 core (R65C02, the vintage work's bench program on a flat bus) | 36.85 → 34.76 a 6502 instruction | −5.7 % |
+| The 68000 core (the same program) | 92.64 → 87.10 a 68000 instruction | −6.0 % |
+| MM IV from its ROMs, thinking on 1. Na3 (1.25 s of its time) | 25.12 → 24.99 a cycle of its 4.9 MHz | −0.5 % |
+| Amsterdam from its ROMs, thinking on 1. Na3 (10 s of its time) | 18.88 → 18.47 a cycle of its 12 MHz | −2.2 % |
+| Their whole answer to 1. Na3 as engines (the ROMs unpacked, the machine switched on, the move, its thinking): MM IV d5, Amsterdam e5 | 1,263.7 → 1,262.3 and 5,651.5 → 5,531.4 million | −0.1 %, −2.1 % |
+| Maia's GELU (64 × 512 values, `libm`'s `erff`) | 126.8 → 125.6 a value | −1.0 % |
+| Maia's softmax (a row of 64), layer norm (a row of 256), and a block's int8 attention without the PIE's kernels | 7,296, 5,655 and 5,651,552 → the same within 0.04 % | 0 |
+| Rust's int8 kernels, which the board does not run (it installs the PIE's): the panel product, a row's quantization, a panel's dequantization | 3.99 → 4.12 a multiply-accumulate; 16.79 → 16.50 a value; 12.84 → 12.83 a sum | +3.4 %, −1.7 %, 0 |
+
+So Gaia gains 3 % a node: its nodes are mostly the network's evaluation (int8 and int16 sums),
+which gains 2 %, while its move generation is a fifth shorter. The vintage cores gain some 6 %, the
+machines around them less. Maia's products are the PIE's, and its scalar work does not change;
+Rust's panel kernel, the PC's, loses 3.4 %: LLVM's registers allocated otherwise, two more loads
+and stores in its loop. The C library is the same in both builds (musl for RV32IMAFC, built by
+zig): `expf`, `memcpy` and the like are left out of the comparison, as ESP-IDF's C is already
+built with the extensions. (The harness is not in the repository.)
+
+What only the board can tell: that the chip runs them (below, "Bring-up checklist"), and Gaia's
+nodes a second (#81), which these counts do not give (the caches, the PSRAM).
+
 ### Size
 
-The application image weighs 14.04 MB, 84.33 % of the 15.9 MB partition (`espflash save-image --chip
+The application image weighs 13.93 MB, 83.66 % of the 15.9 MB partition (`espflash save-image --chip
 esp32p4 --flash-size 16mb --partition-table partitions.csv --partition-table-offset 0x9000
 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints it); it was 9.25 MB before the
 application came in (#152), 12.14 MB before the first drivers (ESP-IDF's FAT, SD and SPI drivers
@@ -418,7 +492,9 @@ became the board's (#155: 11.3 KB more, 14,032,560 bytes; 13,980,144 with `emu`,
 tutor's, the hint's and the engines' log lines; Maia's int8 names; the failed allocations' log),
 14,032,448 bytes with gaiachess `cd09e886` (#501), before the touch panel was read on a thread of
 its own and the allocator made its large aligned blocks from plain ones (5.6 KB more, 14,038,160
-bytes).
+bytes), before the Rust was built with Zba, Zbb and Zbs (#195: 109 KB less, 13,926,272 bytes;
+13,874,560 with `emu`, 13,979,344 with `pie-check`, 13,927,632 with both: the Rust's code 3.1 %
+shorter, `femtochess-retro`'s 33 KB, gaiachess's 19 KB, shakmaty's 9 KB, Slint's 5 KB).
 From the symbols' sizes, roughly: the screen 5.8 MB as before (4.64 MB of pre-rendered glyphs, six
 fonts, 378 characters each as signed distance fields of 72 px; the code generated from the `.slint`
 files; Slint itself), the vintage machines 2.1 MB (`femtochess-retro` 1.55 MB, the 68k cores 0.55
@@ -1354,6 +1430,16 @@ the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tas
 - **A vintage machine live** (the Stratos, a 68000 machine): `stack of engine`, no `task_wdt`
   line while it thinks.
 
+Then **the bit-manipulation instructions** (#195; "Zba, Zbb and Zbs in the Rust", above). The Rust
+runs them from its first lines (std's own code has them), as ESP-IDF's C does since v6.1.1: a
+boot that logs `bring-up 1/19` has run them. Otherwise an `Illegal instruction`
+fault on a `cpop`, `ctz`, `sh2add`… (the instruction at its `MEPC`: `riscv32-esp-elf-objdump -d
+--start-address=…`): this chip lacks them; to report in #195, and the firmware built without them
+by taking `-C target-feature=+zba,+zbb,+zbs` out of `.cargo/config.toml`. Then **Gaia's speed**
+(#81): the tutor's judge's times to depth 10 and 14 (below) and a Depth cadence's moves (above),
+against the PC's; qemu counts some 40,000 RISC-V instructions a node of Gaia's search, 3 % fewer
+than without the extensions, and only the board says how many cycles they take.
+
 Then **Maia in int8 on the PIE** (#155). Maia runs in int8 on the board by default, its kernels
 installed at every boot without a check: in the log, `Maia's int8 kernels on the PIE installed`
 before the bring-up, then `Maia's network in int8 (…)` as the application starts (or, without the
@@ -1556,6 +1642,17 @@ application up in 8.8 s, Maia's file read in 5.8 s, some 0.2 s sooner each), the
 addresses in PSRAM (v6.1.1's DPI driver allocates them aligned for the 2D DMA, and what is allocated
 before them changed), and both sides' Wi-Fi capabilities, which have WPA3 OWE for a station since
 v6.1.1.
+
+**With Zba, Zbb and Zbs in the Rust** (#195; run of 2026-12-18, `--pie-check`, the tutor's
+scenario, 7 minutes with the builds), esp-emu 1.6.0 executing them throughout: every step of the
+checklist and every check `ok`. The PIE's check all equal (1123 cases, 347926 values), both
+positions' 4355 logits equal, `passed`, the PIE's cycle counts the same; the tutor's run the same
+(the judge's lines before 1. at depth 10 the same, Bb5's verdict, O-O's share, the hint, Gaia the
+opponent, the tutor's Maia and its share, both games saved), Wi-Fi, SNTP, HTTPS, mDNS and
+Bluetooth LE. In emulated time, about one cycle an instruction: the judge's depth 10 came 9.3 s
+after Gaia was built (9.5 to 9.6 s in three runs before); Maia's pass with the PIE's kernels
+291 ms (293), with Rust's 3,467 ms (3,363; "Zba, Zbb and Zbs in the Rust"); the PSRAM's lowest
+free 5,818 KB, its smallest largest block 4,032 KB, the internal RAM's lowest 139 KB.
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
 instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10

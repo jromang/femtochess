@@ -67,6 +67,36 @@ the rustflags of `.cargo/config.toml`, which `build-std` applies to std, core an
 as to every other crate (below, "Zba, Zbb and Zbs in the Rust": what it makes of them, and the
 gain). A change of the rustflags rebuilds every crate.
 
+## Compressed resources
+
+Release builds use DEFLATE by default. To compare Zstandard, install the
+`zstd` command and add `--features assets-zstd`. Both variants retain all six
+fonts and the full character set. Debug builds skip packing.
+
+[pack.py](pack.py) runs through ldproxy using the project's ESP-IDF GCC.
+A first link collects only the SDF byte arrays and five integer tables
+(Gaia's rook and bishop attacks, Shakmaty's sliding attacks and both 68k
+opcode decoders). Each raster stores the difference from the preceding
+row modulo 256. The script checks the Slint RV32 glyph layout and table
+sizes. A second link gives the arrays the same addresses in a PSRAM
+`NOLOAD` section and stores the compressed stream in flash. All pointers
+and instructions still use ordinary linker relocations.
+
+On boot [assets.rs](src/assets.rs) inflates directly into the reserved
+6,325,504 bytes of PSRAM, reverses the filter and checks a CRC32 over
+the 6,325,480 data bytes before any consumer runs. The tables stay in
+non-executable memory after the optional JIT arena. IDF excludes both
+from the heap. The build-local PMP configuration counts the heap from
+the end of this reservation. The linker fails if a new dependency changes
+a checked layout. Review the script when changing Slint, Rust or ESP-IDF.
+
+Run `python3 -B -m unittest test_pack` here for the codec fixtures. From
+the repository root, `python3 tools/esp-emu/run.py --scenario tutor --no-radio`
+exercises Maia and Gaia together. Add `--vintage-jit` for the smaller hash
+table, and `--assets-zstd` to change codec. After the CRC passes, the
+application logs the compressed and restored sizes, elapsed time and heap
+watermarks.
+
 ## Flashing
 
 With the board's USB-C debug port connected:
@@ -193,10 +223,25 @@ frees theirs at once.
 
 The optional [vintage translators](../../tools/vintage/rv32/sram.md) share
 32 KiB of internal SRAM for 68k traces and 2 MiB of reserved PSRAM for
-linked 68k, H8 and AVR8 code. ESP-IDF memory protection remains enabled.
+linked 68k, H8, AVR8 and SPARClite code. ESP-IDF memory protection remains enabled.
 The standard firmware leaves both reservations available to the system.
 See the [emulator results](../../tools/vintage/rv32/README.md) for timings
 and the hardware validation still required.
+
+**Current release budget.** The [restored resources](#compressed-resources)
+occupy 6.03 MiB of PSRAM. Gaia uses a 6 MiB transposition table in the
+standard release and 4 MiB when the JIT reserves another 2 MiB. The
+simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
+8.25 MiB contiguous while the largest available block was 6.75 MiB.
+The smaller tables leave space for both engines and the same allocation
+size is reused across games.
+
+The two DEFLATE tutor runs in esp-emu with radio off on 2026-12-19
+loaded Gaia beside Maia, then Maia beside Gaia and saved both games.
+Each configuration had at least 1,771 KiB of PSRAM free throughout.
+The largest free block fell to 440 KiB after the change of opponent,
+despite over 2.5 MiB free in total. Check fragmentation
+again before increasing either table or adding large allocations.
 
 **Maia in int8 and Gaia together** (#155, #90; decided on 2026-12-17). Maia runs in int8 on the
 PIE (below, "Maia's int8 kernels"), which leaves room for Gaia beside it: `capabilities()` says
@@ -213,7 +258,7 @@ huge pages, as the board's plain heap allocations are):
 - **Maia-3 5M in int8**: 5.1 MiB of weights and 0.84 MiB of workspace; its reading peaks 5.9 MB
   above it (one tensor's bytes besides; 6.2 MB when its f32 file is quantized while it is read,
   without the int8 file on the card). In f32 it took 20.6 MiB (`crates/maia3/README.md`).
-- **Gaia**, its table at 8 MB (decided on 2026-12-16): 12.5 MiB for its search (the table 8 MiB,
+- **Gaia**, in the earlier tests with an 8 MiB table (2026-12-16): 12.5 MiB for its search (the table 8 MiB,
   its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
   (768 KB, below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
   into its weights. The network then stays: gaiachess keeps it for the process (a search on another
@@ -237,7 +282,7 @@ huge pages, as the board's plain heap allocations are):
   again, wherever the hole begins. It costs some 3 % of those blocks: about 0.35 MiB for Gaia's
   tables.
 
-**Under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
+**Before compression, under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
 firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and
 Bluetooth LE up, the PSRAM free (`tasks::report`, every minute; every 20 s under esp-emu):
 
@@ -255,7 +300,7 @@ about 4 MB instead of 3.7; five runs gave the same within 200 KB). The internal 
 since the boot is 139 KB, its largest block 104 KB (141 to 148 KB and 110 to 114 KB before the
 touch panel's thread and its 6 KB of stack), but 62 KB in one run (Maia's thread's 64 KB stack
 freed for Gaia, the tutor's Maia's taken elsewhere).
-**The margin**: some 5.8 MB of PSRAM stay free with both engines, in blocks of 4 MB at most once
+**Earlier margin with uncompressed assets**: some 5.8 MB of PSRAM stay free with both engines, in blocks of 4 MB at most once
 the engines have been built and freed a few times: enough for what the application allocates while
 it runs (the network's requests, Lichess's streams, a vintage machine's ROM beside Gaia, some
 100 KB to 1 MB), not for a third big engine. **The risk** is the PSRAM's fragmentation, not its
@@ -762,7 +807,29 @@ nodes a second (#81), which these counts do not give (the caches, the PSRAM).
 
 ### Size
 
-The application image weighs 14.21 MB (14,206,528 bytes), 85.34 % of the 15.9 MB
+The factory slot holds 16,646,144 bytes. These sizes are production app
+images from `espflash save-image` on 2026-12-19, including the decoder.
+The times cover decompression, reversing the filter and checking the CRC
+in esp-emu 1.6.0 with radio off. Physical board timing remains unverified.
+
+| Configuration | Image bytes | Free MiB | Packed bytes | Restore ms |
+| --- | ---: | ---: | ---: | ---: |
+| Standard, DEFLATE | 10,370,448 | 5.98 | 1,247,504 | 499 |
+| Vintage JIT, before packing | 15,870,048 | 0.74 | — | — |
+| Vintage JIT, DEFLATE | 10,793,920 | 5.58 | 1,247,504 | 499 |
+| Vintage JIT, Zstandard | 10,658,064 | 5.71 | 1,059,337 | 987 |
+
+Zstandard saves another 135,856 bytes in the application. DEFLATE uses
+the existing inflater and starts faster. The PSRAM low-water mark during
+startup dropped by 2 KiB with DEFLATE and 601 KiB with Zstandard before
+driver initialization. Both released the temporary space. Comparing the
+three packed images with the original JIT build gave identical bytes for
+all 2,256 nonempty rasters and all five tables.
+See [compressed resources](#compressed-resources).
+
+#### Earlier size measurements before compression
+
+The application image weighed 14.21 MB (14,206,528 bytes), 85.34 % of the 15.9 MB
 partition (`espflash save-image --chip esp32p4 --flash-size 16mb --partition-table partitions.csv
 --partition-table-offset 0x9000 target/riscv32imafc-esp-espidf/release/femtochess app.bin` prints
 it); it was 9.25 MB before the

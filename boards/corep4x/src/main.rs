@@ -41,6 +41,8 @@
 // (`emu.rs`): their code stays, unused.
 #![cfg_attr(feature = "emu", allow(dead_code))]
 
+#[cfg(packed_assets)]
+mod assets;
 mod audio;
 mod ble;
 mod board;
@@ -200,6 +202,19 @@ fn updates() -> femtochess_app::Updates {
 
 /// The application and its loop, on the application's thread.
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
+    #[cfg(packed_assets)]
+    {
+        // SAFETY: this is the only application thread, just started.
+        // No font, chess engine or move generator has read its tables.
+        unsafe { assets::restore() };
+        tasks::report("assets");
+        // Keep room for Maia alongside Gaia, including the 2 MiB JIT arena.
+        femtochess_gaia::limit_hash(if cfg!(feature = "m68k-jit-sram") {
+            4
+        } else {
+            6
+        });
+    }
     // Maia's int8 kernels and Gaia's P4-B kernels checked and timed (the `pie-check` feature),
     // before the drivers: nothing needs to be plugged in; and before they are installed, since the
     // check compares them with the Rust references.

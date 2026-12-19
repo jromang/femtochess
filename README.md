@@ -209,9 +209,11 @@ the board: `engines/gaia/gaianet-p4b-n800.bin` (3.2 MB, the first network traine
 better one will replace it); without it, or with a file that is not a P4-B network, the button
 stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD instructions: #83.
 
-Its transposition table is 8 MB, the board's, in the simulator too. With it Gaia takes about
-16 MiB (the table, 4.5 MiB of histories and search data, its 3.1 MiB network, its stack on the
-board), and Maia about 21 in f32 or 6 in int8, the board's (#155: `crates/maia3/README.md`). A
+Gaia uses an 8 MiB transposition table in the simulator. The CoreP4X release reserves
+[PSRAM for compressed resources](boards/corep4x/README.md#compressed-resources) and uses
+6 MiB for Gaia's table, or 4 MiB with the 2 MiB vintage JIT arena. Gaia also needs about
+4.5 MiB of histories and search data, a 3.1 MiB network and its stack. Maia uses about
+21 MiB in f32 or 6 MiB in int8, the board's format (#155, `crates/maia3/README.md`). A
 board says whether they fit together (`Capabilities::maia_and_gaia`): the PC and the CoreP4X do,
 the CoreP4X since its Maia is in int8; Maia then stays beside the analysing Gaia (a hint, the
 analysis modes, Home's Analyse, the tutor's judge), and a Maia of the tutor's own beside a Gaia

@@ -54,7 +54,31 @@ fn main() {
         idf.get("esp_idf_femtochess_jit_regions").is_some(),
         "JIT feature and protected arena configuration disagree (tools/vintage/rv32/sram.md)"
     );
-    embuild::espidf::sysenv::output();
+    println!("cargo:rustc-check-cfg=cfg(packed_assets)");
+    println!("cargo:rerun-if-changed=pack.py");
+    idf.output();
+    let mut link = embuild::espidf::sysenv::link_args().expect("IDF link arguments");
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        assert!(
+            idf.get("esp_idf_spiram_allow_noinit_seg_external_memory")
+                .is_some(),
+            "refresh sdkconfig with external noinit enabled"
+        );
+        println!("cargo:rustc-cfg=packed_assets");
+        let index = link
+            .args
+            .iter()
+            .position(|a| a == "--ldproxy-linker")
+            .expect("ldproxy")
+            + 1;
+        let wrapper = Path::new("pack.py").canonicalize().unwrap();
+        let gcc = std::mem::replace(&mut link.args[index], wrapper.display().to_string());
+        link.args.push(format!("--femto-gcc={gcc}"));
+        if cfg!(feature = "assets-zstd") {
+            link.args.push("--femto-zstd".into());
+        }
+    }
+    link.output();
 }
 
 /// Fails the build if a source file under `path` calls a function that writes eFuses.

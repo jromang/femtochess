@@ -15,6 +15,8 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # PSRAM: Maia's weights (20 MB) and the screen's buffers live there.
 CONFIG_SPIRAM=y
+# Link-time compressed resources are restored here before the application starts.
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
 CONFIG_SPIRAM_MEMTEST=n
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024

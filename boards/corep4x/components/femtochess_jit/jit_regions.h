@@ -22,12 +22,14 @@
     PMP_RESET_AND_ENTRY_SET(11, CACHE_LL_L2MEM_NON_CACHE_ADDR(SOC_DRAM_HIGH), PMP_TOR | RW);
 
     // .ext_ram_noinit is the first section and excluded from IDF's heap
-    // size. Keep entries 15 and 27 for the bootloader, 16 as a lower bound.
+    // size. Restored data follows the JIT in RW, non-executable PSRAM.
+    // Keep entries 15 and 27 for the bootloader, 16 as a lower bound.
     const uintptr_t code_end = (uintptr_t)(femto_regions + sizeof femto_regions);
-    const uintptr_t heap_end = ALIGN_UP(code_end + esp_psram_get_heap_size_to_protect(), SOC_CPU_PMP_REGION_GRANULARITY);
+    const uintptr_t heap_start = (uintptr_t)&_ext_ram_noinit_end;
+    const uintptr_t heap_end = ALIGN_UP(heap_start + esp_psram_get_heap_size_to_protect(), SOC_CPU_PMP_REGION_GRANULARITY);
     ESP_FAULT_ASSERT((uintptr_t)femto_regions == SOC_EXTRAM_LOW &&
-                     code_end == (uintptr_t)&_ext_ram_noinit_end &&
-                     code_end < heap_end && heap_end <= SOC_EXTRAM_HIGH);
+                     code_end <= heap_start &&
+                     heap_start < heap_end && heap_end <= SOC_EXTRAM_HIGH);
     PMP_ENTRY_CFG_RESET(18);
     PMP_ENTRY_CFG_RESET(19);
     PMP_ENTRY_CFG_RESET(22);

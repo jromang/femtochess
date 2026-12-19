@@ -93,12 +93,12 @@ fn v10_game(set: &[u8], na3: bool) {
 
 /// Run through the normal engine so that the takeback exercises cached
 /// CPU snapshots as well as native code and the interpreted peripheral bus.
-#[cfg(feature = "h8-check")]
-fn check_h8s_game(rom: &[u8]) {
+#[cfg(any(feature = "h8-check", feature = "sparc-check"))]
+fn check_game(set: &str, rom: &[u8], replies: [&str; 3]) {
     use shakmaty::{Chess, Position, uci::UciMove};
-    let mut engine = retro::machines::engine("sdiamond", rom).unwrap();
+    let mut engine = retro::machines::engine(set, rom).unwrap();
     let mut history = vec![Chess::default()];
-    for (played, expected) in [("b1a3", "d7d5"), ("d2d4", "e7e6"), ("g1f3", "g8f6")] {
+    for (played, expected) in ["b1a3", "d2d4", "g1f3"].into_iter().zip(replies) {
         if played == "g1f3" {
             history.truncate(3);
         }
@@ -168,7 +168,11 @@ fn main() {
     let load = || retro::rom::load_set(&buf, set).unwrap();
     #[cfg(feature = "h8-check")]
     if set == "sdiamond" && std::env::var_os("H8S_GAME").is_some() {
-        return check_h8s_game(&load());
+        return check_game(set, &load(), ["d7d5", "e7e6", "g8f6"]);
+    }
+    #[cfg(feature = "sparc-check")]
+    if set == "osa_sparc" && std::env::var_os("SPARC_GAME").is_some() {
+        return check_game(set, &load(), ["e7e5", "f8a3", "e5e4"]);
     }
     #[cfg(feature = "h8")]
     if let Ok(played) = std::env::var("FIRST_MOVE") {

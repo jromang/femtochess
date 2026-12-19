@@ -99,9 +99,11 @@ AUTHOR.update(dict.fromkeys(['cpchess2', 'pmicrodx'], 'Intelligent Software'))
 AUTHOR.update(dict.fromkeys('pchess sjunior sroyal granada supra'.split(), 'Intelligent Chess Software'))
 AUTHOR.update(dict.fromkeys('ivanto ivant igor'.split(), 'R. Nelson'))
 AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 sdiamond emerclp'.split(), 'D. Kittinger'))
-MAKER.update(dict.fromkeys('osa_maestroa osa_maestro osa_analyst osa_bforce'.split(), 'Saitek & SciSys'))
+MAKER.update(dict.fromkeys('osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc'.split(), 'Saitek & SciSys'))
 AUTHOR.update(dict.fromkeys('osa_maestroa osa_maestro osa_analyst'.split(), 'J. Kaplan, C. Barnes'))
 AUTHOR['osa_bforce'] = 'F. Morsch'
+AUTHOR["osa_sparc"] = "D. & K. Spracklen"
+elo['osa_sparc'] = elo.get('sparc1')
 elo['osa_maestroa'] = elo.get('maestroa1')
 def family(s):
     if s in FAMILY: return FAMILY[s]

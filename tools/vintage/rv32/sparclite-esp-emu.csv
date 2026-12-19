@@ -1,0 +1,10 @@
+set,build,played,reply,guest_seconds,esp_emu_seconds,speed
+osa_sparc,windows-osa,b1a3,e7e5,10.000,8.569,1.17
+osa_sparc,windows-osa,d2d4,f8a3,8.250,7.255,1.14
+osa_sparc,windows-osa,g1f3,e5e4,4.000,3.689,1.08
+osa_sparc,polling,b1a3,e7e5,10.000,8.067,1.24
+osa_sparc,polling,d2d4,f8a3,8.250,6.863,1.20
+osa_sparc,polling,g1f3,e5e4,4.000,3.505,1.14
+osa_sparc,final-jit,b1a3,e7e5,10.000,8.074,1.24
+osa_sparc,final-jit,d2d4,f8a3,8.250,6.868,1.20
+osa_sparc,final-jit,g1f3,e5e4,4.000,3.510,1.14

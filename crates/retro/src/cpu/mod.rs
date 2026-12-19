@@ -16,5 +16,6 @@ pub mod i8080;
 pub mod i86;
 pub mod m65;
 pub mod mcs48;
+pub(crate) mod sparclite;
 pub mod t11;
 pub mod z80;

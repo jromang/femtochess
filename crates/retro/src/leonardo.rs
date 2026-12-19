@@ -1144,6 +1144,12 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    fn compact(&mut self) {
+        if let Some(slot) = &mut self.core.board.slot {
+            slot.compact();
+        }
+    }
+
     /// The other side's move; a promotion's piece key pressed between lifting the pawn and
     /// putting it down (Ronco's interfaces).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

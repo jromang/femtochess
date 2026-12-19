@@ -90,6 +90,10 @@ pub struct Shown {
 
 /// A machine played by hand.
 pub trait Hands: Clocked + Clone {
+    /// Reduce the footprint of a resting copy kept for takeback.
+    /// The next run must be able to resume directly from this state.
+    fn compact(&mut self) {}
+
     /// Plays `m`, the other side's move in `position`, on the machine's board.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
     /// Asks the machine to play White from the starting position.
@@ -264,6 +268,11 @@ impl<M> Follower<M> {
 }
 
 impl<M: Hands> Follower<M> {
+    fn remember(&mut self, position: Chess, mut machine: M) {
+        machine.compact();
+        self.known.push((position, machine));
+    }
+
     /// The live machine's time (seconds); `None` if none is live.
     pub fn live_seconds(&self) -> Option<f64> {
         self.live.as_ref().map(|live| live.machine.seconds())
@@ -336,7 +345,7 @@ impl<M: Hands> Follower<M> {
                 let m = switched_on().ok()?;
                 #[cfg(feature = "rv32-bench")]
                 println!("end {}", m.seconds());
-                self.known.push((Chess::default(), m.clone()));
+                self.remember(Chess::default(), m.clone());
                 m
             }
         };
@@ -354,7 +363,7 @@ impl<M: Hands> Follower<M> {
             machine.play(pair[0], m, stop).ok()?;
             #[cfg(feature = "rv32-bench")]
             println!("end {}", machine.seconds() - mark);
-            self.known.push((pair[1].clone(), machine.clone()));
+            self.remember(pair[1].clone(), machine.clone());
         }
         if position.turn() == Color::White && *position == Chess::default() {
             machine.go(stop).ok()?;
@@ -392,7 +401,7 @@ impl<M: Hands> Follower<M> {
                 offset,
             });
         }
-        self.known.push((after, machine));
+        self.remember(after, machine);
         Some(shown.m)
     }
 }

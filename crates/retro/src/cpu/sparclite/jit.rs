@@ -1,0 +1,876 @@
+//! Translate the program copied into DRAM by the boot ROM. Only enter a
+//! verified copy. Writes to its instruction words side-exit and invalidate
+//! that snapshot before the interpreter commits the store.
+use super::{C, Core, Halt, N, Port, RAM, ROM, SIZE, V, Z};
+use crate::rv32::{Bounds, Emitter, Image, RomCache, jal};
+
+pub(super) const BASE: u32 = RAM + 0x10000;
+pub(super) const TEXT: u32 = 0xd000;
+const START: usize = ((BASE - RAM) / 4) as usize;
+const WORDS: usize = (TEXT / 4) as usize;
+#[derive(Default, Clone)]
+pub(super) struct Cache {
+    image: RomCache,
+    verified: Option<bool>,
+}
+impl Cache {
+    pub(super) fn written(&mut self, offset: usize) {
+        if (START..START + WORDS).contains(&offset) {
+            self.verified = None;
+        }
+    }
+}
+
+#[cfg(feature = "sparc-jit-check")]
+#[derive(Clone, Default)]
+pub(super) struct Check {
+    shadow: Box<[u32]>,
+    replay: bool,
+    touched: Vec<usize>,
+}
+#[cfg(feature = "sparc-jit-check")]
+impl Check {
+    pub(super) fn write(&mut self, i: usize, v: u32) {
+        if self.replay {
+            self.touched.push(i);
+        } else if !self.shadow.is_empty() {
+            self.shadow[i] = v;
+        }
+    }
+}
+
+impl<P: Port> Core<P> {
+    pub(super) fn native(&mut self, budget: &mut i32) -> Result<(), Halt> {
+        let text = &self.rom[0x28000 / 4..0x28000 / 4 + WORDS];
+        if !*self
+            .jit
+            .verified
+            .get_or_insert_with(|| self.ram[START..START + WORDS] == *text)
+        {
+            return Ok(());
+        }
+        let Some(link) = self.jit.image.get(|| compile(text)) else {
+            return Ok(());
+        };
+        let c = &mut self.cpu;
+        if c.pc & 3 != 0 || c.psr & (N | Z) == N | Z {
+            return Ok(());
+        }
+        let mut f = [0u32; 23];
+        f[0] = if c.psr & Z != 0 {
+            0
+        } else {
+            ((c.psr & N) << 8) | 1
+        };
+        f[1] = (c.psr & V) << 10;
+        f[2] = u32::from(c.psr & C != 0);
+        f[4] = self.port.input();
+        (f[5], f[6]) = self.port.pins();
+        f[8] = c.psr & 7;
+        f[9] = c.wim;
+        f[16] = c.pc - BASE;
+        f[17] = *budget as u32;
+        #[cfg(feature = "sparc-jit-check")]
+        let before = (c.clone(), self.port.clone());
+        #[cfg(feature = "sparc-jit-check")]
+        if self.check.shadow.is_empty() {
+            self.check.shadow = self.ram.clone();
+        }
+        link.enter(
+            &mut f,
+            bytemuck::cast_slice_mut(&mut self.ram),
+            bytemuck::cast_slice(&self.rom),
+            Some(bytemuck::cast_slice_mut(&mut c.regs)),
+        );
+        c.psr = (c.psr & !7) | f[8];
+        if f[5] & 0x80000000 != 0 {
+            self.port.finish(f[5], f[4], f[7]);
+        }
+        c.pc = BASE.wrapping_add(f[16]);
+        c.npc = c.pc.wrapping_add(4);
+        c.flags(f[0], f[2] != 0, f[1] >> 31 != 0);
+        #[cfg(feature = "sparc-jit-check")]
+        {
+            let native = std::mem::replace(&mut self.cpu, before.0);
+            let pins = std::mem::replace(&mut self.port, before.1);
+            let start = self.cpu.pc;
+            std::mem::swap(&mut self.check.shadow, &mut self.ram);
+            self.check.replay = true;
+            let mut left = *budget;
+            for _ in 0..f[18] {
+                assert!(left > 0, "crossed deadline at {start:x}");
+                left -= self.step()? as i32;
+            }
+            self.check.replay = false;
+            std::mem::swap(&mut self.check.shadow, &mut self.ram);
+            assert_eq!(self.port, pins, "port from {start:x}");
+            assert_eq!(self.cpu, native, "from {start:x}, {} steps", f[18]);
+            assert_eq!(left, f[17] as i32, "cycles from {start:x}");
+            for i in self.check.touched.drain(..) {
+                assert_eq!(
+                    self.ram[i], self.check.shadow[i],
+                    "store {i:x} from {start:x}"
+                );
+            }
+        }
+        *budget = f[17] as i32;
+        Ok(())
+    }
+}
+
+// RV32 ABI. Resident SPARC registers stay live across direct links.
+// NZ is the last result, OV has the overflow bit at bit 31, CY is 0/1.
+const T: u32 = 1;
+const SP: u32 = 2;
+const X: u32 = 5;
+const Y: u32 = 6;
+const R: u32 = 7;
+const LEFT: u32 = 8;
+const NZ: u32 = 9;
+const FRAME: u32 = 10;
+const MEM: u32 = 11;
+const OV: u32 = 12;
+const REGS: u32 = 13;
+const CY: u32 = 14;
+const GLOBAL: u32 = 15;
+const PC: u32 = 31;
+#[cfg(feature = "sparc-jit-check")]
+const COUNT: u32 = 30;
+const SAVE: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
+const MAP: [u32; 32] = [
+    0, 0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 0, 28, 29, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+];
+fn resident(r: u32) -> u32 {
+    let x = MAP[r as usize];
+    #[cfg(feature = "sparc-jit-check")]
+    if x == COUNT {
+        return 0;
+    }
+    x
+}
+
+#[derive(Default)]
+struct Builder {
+    code: Vec<u32>,
+    links: Vec<(usize, usize)>,
+    exit: usize,
+    dispatch: usize,
+    rotate: usize,
+    pc: u32,
+    in_call: bool,
+}
+impl Emitter for Builder {
+    fn emit(&mut self, w: u32) {
+        self.code.push(w)
+    }
+}
+
+fn compile(text: &[u32]) -> Option<Image> {
+    let mut b = Builder::default();
+    b.entry();
+    for (i, &w) in text.iter().enumerate() {
+        b.pc = i as u32 * 4;
+        let start = b.code.len();
+        b.code[i + 2] = start as u32 * 4;
+        let links = b.links.len();
+        if b.poll(&text[i..]) {
+            continue;
+        }
+        b.guard(4, 0, LEFT);
+        if !b.translate(w, text.get(i + 1).copied()) {
+            b.code.truncate(start);
+            b.links.truncate(links);
+            b.bail();
+        }
+    }
+    b.pc = TEXT;
+    b.bail();
+    if b.code.len() >= 0x40000 {
+        return None;
+    }
+    for (at, target) in b.links {
+        b.code[at] = jal(b.code[target + 2] as i32 - at as i32 * 4);
+    }
+    Some(Image(
+        b.code,
+        Bounds {
+            text: TEXT,
+            bank: SIZE,
+            window_bytes: 640,
+            rom_bytes: ROM,
+            cpu: "SPARClite",
+        },
+    ))
+}
+
+// Both architectures sign-extend immediates, SPARC from 13 bits and
+// RV32 from 12. Fold the encodable subset into the operation.
+fn small(w: u32) -> Option<u32> {
+    let k = (w as i32) << 19 >> 19;
+    (w & 8192 != 0 && (-2048..2048).contains(&k)).then_some(k as u32)
+}
+impl Builder {
+    fn goto(&mut self, at: usize) {
+        self.emit(jal((at as i32 - self.code.len() as i32) * 4))
+    }
+    fn link(&mut self, pc: u32) {
+        self.links.push((self.code.len(), (pc / 4) as usize));
+        self.emit(0)
+    }
+    fn bail(&mut self) {
+        self.li(PC, self.pc);
+        self.goto(self.exit)
+    }
+    fn guard(&mut self, cc: u32, a: u32, b: u32) {
+        let at = self.code.len();
+        self.emit(0);
+        // A failed delay slot must undo the tentative CALL link.
+        if self.in_call {
+            self.i(0x2003, resident(15), FRAME, 44);
+        }
+        self.bail();
+        self.patch(at, cc, a, b);
+    }
+    fn patch(&mut self, at: usize, cc: u32, a: u32, b: u32) {
+        let off = (self.code.len() - at) as u32 * 4;
+        assert!(off < 4096);
+        self.code[at] = 0x63
+            | cc << 12
+            | a << 15
+            | b << 20
+            | (off & 30) << 7
+            | (off & 0x7e0) << 20
+            | (off & 0x800) >> 4;
+    }
+    fn entry(&mut self) {
+        self.emit(0x17 | X << 7);
+        self.emit(jal((WORDS + 1) as i32 * 4));
+        self.code.resize(WORDS + 2, 0);
+        // No optional window may be dereferenced before this check.
+        self.skip(1, REGS, 0, 1);
+        self.emit(0x8067);
+        self.i(0x7013, Y, REGS, 3);
+        self.skip(0, Y, 0, 1);
+        self.emit(0x8067);
+        self.store(X, FRAME, 12, 2);
+        self.store(12, FRAME, 48, 2);
+        self.imm(SP, SP, (-64i32) as u32);
+        for (i, r) in SAVE.into_iter().enumerate() {
+            self.store(r, SP, i as u32 * 4, 2)
+        }
+        self.li(X, RAM);
+        self.sub(MEM, MEM, X);
+        for g in 1..32 {
+            let r = resident(g);
+            if r != 0 {
+                self.i(0x2003, r, REGS, 4 * g)
+            }
+        }
+        self.global();
+        for (r, off) in [(NZ, 0), (OV, 4), (CY, 8), (PC, 64), (LEFT, 68)] {
+            self.i(0x2003, r, FRAME, off)
+        }
+        #[cfg(feature = "sparc-jit-check")]
+        self.mov(COUNT, 0);
+        self.dispatch = self.code.len();
+        self.li(X, TEXT);
+        self.i(0x7013, Y, PC, 3);
+        self.skip(1, Y, 0, 6);
+        self.skip(7, PC, X, 5);
+        self.i(0x2003, X, FRAME, 12);
+        self.add(Y, X, PC);
+        self.i(0x2003, Y, Y, 8);
+        self.add(X, X, Y);
+        self.i(0x67, 0, X, 0);
+        self.exit = self.code.len();
+        for g in 1..32 {
+            let r = resident(g);
+            if r != 0 {
+                self.store(r, REGS, 4 * g, 2)
+            }
+        }
+        for (r, off) in [(NZ, 0), (OV, 4), (CY, 8), (PC, 64), (LEFT, 68)] {
+            self.store(r, FRAME, off, 2)
+        }
+        #[cfg(feature = "sparc-jit-check")]
+        self.store(COUNT, FRAME, 72, 2);
+        for (i, r) in SAVE.into_iter().enumerate() {
+            self.i(0x2003, r, SP, i as u32 * 4)
+        }
+        self.imm(SP, SP, 64);
+        self.emit(0x8067);
+        // Shared SAVE/RESTORE routine. X is the old CWP, Y the new
+        // CWP. R retains the arithmetic result across the rotation.
+        self.rotate = self.code.len();
+        self.store(Y, FRAME, 32, 2);
+        for (window, save) in [(X, true), (Y, false)] {
+            for (base, len) in [(8, 16), (24, 8)] {
+                if base == 24 {
+                    self.imm(window, window, 1);
+                    self.i(0x7013, window, window, 7);
+                }
+                self.i(0x1013, T, window, 6);
+                self.add(T, T, REGS);
+                for i in 0..len {
+                    let g = base + i;
+                    if save {
+                        let value = self.read(g, OV);
+                        self.store(value, T, 128 + i * 4, 2);
+                    } else {
+                        self.i(0x2003, OV, T, 128 + i * 4);
+                        self.write(g, OV);
+                    }
+                }
+            }
+        }
+        self.i(0x2003, OV, FRAME, 4);
+        self.i(0x2003, T, FRAME, 40);
+        self.emit(0x8067);
+    }
+    fn read(&mut self, g: u32, temp: u32) -> u32 {
+        let r = resident(g);
+        if g == 0 || r != 0 {
+            return r;
+        }
+        self.i(0x2003, temp, REGS, 4 * g);
+        temp
+    }
+    fn write(&mut self, g: u32, value: u32) {
+        if g == 0 {
+            return;
+        }
+        let r = resident(g);
+        if r == 0 {
+            self.store(value, REGS, 4 * g, 2)
+        } else {
+            self.mov(r, value)
+        }
+        if g == 3 {
+            self.global();
+        }
+    }
+    // %g3 is the program's most frequently used data base. Maintain
+    // either a pointer covering the entire RV32 displacement range in
+    // non-code RAM or zero. No assumptions about the register value.
+    fn global(&mut self) {
+        let g = resident(3);
+        self.li(GLOBAL, RAM + 2048);
+        self.sub(T, g, GLOBAL);
+        self.li(GLOBAL, BASE - RAM - 4096);
+        self.i(0x3033, T, GLOBAL, T);
+        self.i(0x7013, GLOBAL, g, 7);
+        self.i(0x6033, T, T, GLOBAL);
+        self.mov(GLOBAL, 0);
+        self.skip(1, T, 0, 1);
+        self.add(GLOBAL, MEM, g);
+    }
+    fn operand(&mut self, w: u32) -> u32 {
+        if w & 8192 == 0 {
+            return self.read(w & 31, Y);
+        }
+        let k = ((w as i32) << 19 >> 19) as u32;
+        if k == 0 {
+            return 0;
+        }
+        self.li(Y, k);
+        Y
+    }
+    fn charge(&mut self, clocks: u32, n: u32) {
+        self.imm(LEFT, LEFT, clocks.wrapping_neg());
+        #[cfg(feature = "sparc-jit-check")]
+        self.imm(COUNT, COUNT, n);
+        let _ = n;
+    }
+    // Standard memory operations only. The RAM is stored as native u32
+    // words. The low address bits select big-endian byte and halfword lanes.
+    fn memory(&mut self, w: u32, op: u32, d: u32) -> Option<u32> {
+        // OSA is synchronous: the host pins cannot change during a
+        // slice. Preserve every RTS fall and any STB rise until poll.
+        if (op == 16 || op == 20) && w & 0x7ffff == 0x80 {
+            if op == 16 {
+                self.i(0x2003, X, FRAME, 16);
+                self.write(d, X);
+                return Some(super::OSA_LOAD);
+            }
+            let value = self.read(d, X);
+            self.i(0x2003, Y, FRAME, 20);
+            self.i(0x2003, R, FRAME, 28);
+            self.i(0x40007033, T, Y, value);
+            self.i(0x7013, T, T, 512);
+            self.i(0x5013, T, T, 8);
+            self.add(R, R, T);
+            self.i(0x40007033, T, value, Y);
+            self.i(0x7013, T, T, 256);
+            self.i(0x5013, T, T, 8);
+            self.i(0x6033, R, R, T);
+            self.store(R, FRAME, 28, 2);
+            self.li(Y, 0x80000000);
+            self.i(0x6033, Y, value, Y);
+            self.store(Y, FRAME, 20, 2);
+            self.i(0x5013, Y, value, 1);
+            self.i(0x7013, Y, Y, 256);
+            self.i(0x2003, T, FRAME, 24);
+            self.skip(0, Y, T, 4);
+            self.i(0x2003, R, FRAME, 16);
+            self.i(0x7013, R, R, 255);
+            self.i(0x6033, R, R, Y);
+            self.store(R, FRAME, 16, 2);
+            return Some(super::OSA_LOAD + 1);
+        }
+        if !matches!(op, 0..=7 | 9 | 10) {
+            return None;
+        }
+        let pair = op & 3 == 3;
+        if pair && d & 1 != 0 {
+            return None;
+        }
+        let lane = match op & 3 {
+            0 | 3 => 0,
+            1 => 3,
+            _ => 2,
+        };
+        let store = op & 4 != 0;
+        let size = match op & 3 {
+            0 | 3 => 2,
+            1 => 0,
+            _ => 1,
+        };
+        let kind = match op {
+            0 | 3 => 2,
+            1 => 4,
+            2 => 5,
+            9 => 0,
+            _ => 1,
+        };
+        let cost = 2 + u32::from(store) + u32::from(pair);
+        if (w >> 14) & 31 == 3
+            && let Some(k) = small(w)
+            && k & (if pair { 7 } else { 3 - lane }) == 0
+        {
+            self.guard(1, GLOBAL, 0);
+            let off = k ^ lane;
+            if store {
+                let value = self.read(d, Y);
+                self.store(value, GLOBAL, off, size);
+                if pair {
+                    let v = self.read(d + 1, Y);
+                    self.store(v, GLOBAL, off.wrapping_add(4), 2);
+                }
+            } else {
+                self.i(3 | kind << 12, R, GLOBAL, off);
+                self.write(d, R);
+                if pair {
+                    self.i(0x2003, R, GLOBAL, off.wrapping_add(4));
+                    self.write(d + 1, R);
+                }
+            }
+            return Some(cost);
+        }
+        let a = self.read((w >> 14) & 31, X);
+        if let Some(k) = small(w) {
+            self.imm(X, a, k);
+        } else {
+            let b = self.operand(w);
+            self.add(X, a, b);
+        }
+        self.i(0x5013, Y, X, 20);
+        self.imm(Y, Y, (-16i32) as u32);
+        if lane != 3 {
+            self.i(0x7013, R, X, if pair { 7 } else { 3 - lane });
+            self.i(0x6033, Y, Y, R);
+        }
+        let mut rom_path = None;
+        if op == 3 {
+            let ram_path = self.code.len();
+            self.emit(0);
+            self.i(0x5013, Y, X, 18);
+            self.i(0x7013, R, X, 7);
+            self.i(0x6033, Y, Y, R);
+            self.guard(0, Y, 0);
+            self.i(0x2003, Y, FRAME, 48);
+            self.add(X, X, Y);
+            self.imm(LEFT, LEFT, (-2i32) as u32);
+            rom_path = Some(self.code.len());
+            self.emit(0);
+            self.patch(ram_path, 0, Y, 0);
+        } else {
+            self.guard(0, Y, 0);
+        }
+        if store {
+            self.li(Y, BASE);
+            self.sub(Y, X, Y);
+            self.li(R, TEXT);
+            self.guard(7, Y, R);
+        }
+        if lane != 0 {
+            self.i(0x4013, X, X, lane)
+        }
+        self.add(X, X, MEM);
+        if let Some(at) = rom_path {
+            self.code[at] = jal((self.code.len() - at) as i32 * 4);
+        }
+        if store {
+            let value = self.read(d, Y);
+            self.store(value, X, 0, size);
+            if pair {
+                let v = self.read(d + 1, Y);
+                self.store(v, X, 4, 2);
+            }
+            Some(if pair { 4 } else { 3 })
+        } else {
+            self.i(3 | kind << 12, R, X, 0);
+            self.write(d, R);
+            if pair {
+                self.i(0x2003, R, X, 4);
+                self.write(d + 1, R);
+            }
+            Some(if pair { 3 } else { 2 })
+        }
+    }
+
+    fn simple(&mut self, w: u32) -> Option<u32> {
+        let d = w >> 25 & 31;
+        let op = w >> 19 & 63;
+        match w >> 30 {
+            0 if w >> 22 & 7 == 4 => {
+                if d != 0 {
+                    self.li(R, w << 10);
+                    self.write(d, R);
+                }
+                return Some(1);
+            }
+            3 => return self.memory(w, op, d),
+            2 if op == 60 || op == 61 => {
+                let a = self.read(w >> 14 & 31, X);
+                let b = self.operand(w);
+                self.add(R, a, b);
+                self.i(0x2003, X, FRAME, 32);
+                self.imm(Y, X, if op == 60 { u32::MAX } else { 1 });
+                self.i(0x7013, Y, Y, 7);
+                self.i(0x2003, T, FRAME, 36);
+                self.i(0x5033, T, T, Y);
+                self.i(0x7013, T, T, 1);
+                self.guard(0, T, 0);
+                self.store(OV, FRAME, 4, 2);
+                // x1 is the return address. Use the frame to preserve
+                // the return PC while the shared routine uses x1.
+                self.emit(0x17 | T << 7);
+                self.imm(T, T, 16);
+                self.store(T, FRAME, 40, 2);
+                self.goto(self.rotate);
+                self.write(d, R);
+                return Some(1);
+            }
+            2 if matches!(op,0..=8|12|16..=23|37..=39) => (),
+            _ => return None,
+        }
+        let a = self.read(w >> 14 & 31, X);
+        if op == 20 && w & 0x3fff == 8192 {
+            self.mov(NZ, a);
+            self.mov(CY, 0);
+            self.mov(OV, 0);
+            self.write(d, a);
+            return Some(1);
+        }
+        if let Some(k) = small(w)
+            && matches!(op,0..=3|17..=19)
+        {
+            let mut r = resident(d);
+            if r == 0 {
+                r = if op & 16 != 0 { NZ } else { R };
+            }
+            let code = match op & 3 {
+                0 => 0x13,
+                1 => 0x7013,
+                2 => 0x6013,
+                _ => 0x4013,
+            };
+            self.i(code, r, a, k);
+            if op & 16 != 0 {
+                self.mov(NZ, r);
+                self.mov(OV, 0);
+                self.mov(CY, 0);
+            }
+            self.write(d, r);
+            return Some(1);
+        }
+        let b = self.operand(w);
+        match op & 15 {
+            0 | 8 => {
+                self.add(R, a, b);
+                if op == 8 {
+                    self.add(R, R, CY)
+                }
+            }
+            1 => self.i(0x7033, R, a, b),
+            2 => self.i(0x6033, R, a, b),
+            3 => self.i(0x4033, R, a, b),
+            4 | 12 => {
+                self.sub(R, a, b);
+                if op == 12 {
+                    self.sub(R, R, CY)
+                }
+            }
+            5 if op == 37 => self.i(0x1033, R, a, b),
+            6 if op == 38 => self.i(0x5033, R, a, b),
+            7 if op == 39 => self.i(0x40005033, R, a, b),
+            5 => self.i(0x40007033, R, a, b),
+            6 => self.i(0x40006033, R, a, b),
+            _ => self.i(0x40004033, R, a, b),
+        }
+        if op & 16 != 0 {
+            self.mov(NZ, R);
+            if op == 16 || op == 20 {
+                self.i(0x4033, T, a, b);
+                self.i(0x4033, OV, a, R);
+                if op == 16 {
+                    self.i(0x40007033, OV, OV, T);
+                    self.i(0x3033, CY, R, a);
+                } else {
+                    self.i(0x7033, OV, OV, T);
+                    self.i(0x3033, CY, a, b);
+                }
+            } else {
+                self.mov(CY, 0);
+                self.mov(OV, 0);
+            }
+        }
+        self.write(d, R);
+        Some(1)
+    }
+
+    // RV32 condition for the untaken path. The original flags remain
+    // live for the delay slot and subsequent branches.
+    fn untaken(&mut self, cond: u32) -> (u32, u32, u32) {
+        let (cc, r) = match cond & 7 {
+            0 => (0, 0),
+            1 => (1, NZ),
+            2 | 3 => {
+                self.i(0x4033, X, NZ, OV);
+                if cond & 7 == 2 {
+                    self.i(0x3013, Y, NZ, 1);
+                    self.sub(Y, 0, Y);
+                    self.i(0x6033, X, X, Y);
+                }
+                (5, X)
+            }
+            4 => {
+                self.i(0x3013, X, NZ, 1);
+                self.i(0x6033, X, X, CY);
+                (0, X)
+            }
+            5 => (0, CY),
+            6 => (5, NZ),
+            _ => (5, OV),
+        };
+        (cc ^ ((cond >> 3) & 1), r, 0)
+    }
+
+    // A poll is one or two loads of ordinary RAM, each followed by a
+    // comparison and a branch. The second load may be in the first
+    // branch's delay slot. The sole destination is overwritten on every
+    // iteration and cannot alias the base. IRQ and host activity cannot
+    // change during this slice. Execute the first iteration, then charge
+    // whole identical iterations. Leave partial iterations to step().
+    fn poll(&mut self, code: &[u32]) -> bool {
+        if code.len() < 8 {
+            return false;
+        }
+        let reg = code[0] >> 25 & 31;
+        if reg == 3 || reg == 0 {
+            return false;
+        }
+        let test = |load: u32, cmp: u32, branch: u32| {
+            let op = load >> 19 & 63;
+            load >> 30 == 3
+                && matches!(op, 0..=2)
+                && load >> 14 & 31 == 3
+                && load >> 25 & 31 == reg
+                && small(load).is_some_and(|k| {
+                    k & (match op {
+                        0 => 3,
+                        1 => 0,
+                        _ => 1,
+                    }) == 0
+                })
+                && cmp >> 25 == 64
+                && matches!(cmp >> 19 & 63, 17 | 20)
+                && cmp >> 14 & 31 == reg
+                && cmp & 8192 != 0
+                && branch >> 30 == 0
+                && branch >> 22 & 7 == 2
+                && matches!(branch >> 25 & 15, 1 | 9)
+        };
+        if !test(code[0], code[1], code[2]) {
+            return false;
+        }
+        let dual = code[3] != 0x01000000;
+        let i = if dual { 3 } else { 0 };
+        let branch = code[i + 2];
+        if code[i + 3] != 0x01000000 || branch & 0x3fffff != 0x400000 - (i as u32 + 2) {
+            return false;
+        }
+        let alt = self
+            .pc
+            .wrapping_add(8)
+            .wrapping_add(((code[2] << 10) as i32 >> 8) as u32);
+        if dual && (!test(code[3], code[4], branch) || code[2] & (1 << 29) != 0 || alt >= TEXT) {
+            return false;
+        }
+        let cycles = if dual { 9 } else { 5 };
+        self.li(T, cycles);
+        self.guard(5, LEFT, T);
+        self.guard(1, GLOBAL, 0);
+        self.simple(code[0]);
+        self.simple(code[1]);
+        if dual {
+            self.simple(code[3]);
+            let (cc, r, z) = self.untaken(code[2] >> 25);
+            let at = self.code.len();
+            self.emit(0);
+            self.charge(6, 4);
+            self.link(alt);
+            self.patch(at, cc, r, z);
+            self.simple(code[4]);
+        }
+        let (cc, r, z) = self.untaken(branch >> 25);
+        let at = self.code.len();
+        self.emit(0);
+        self.li(X, cycles);
+        #[cfg(feature = "sparc-jit-check")]
+        {
+            self.i(0x02005033, Y, LEFT, X); // DIVU
+            self.li(T, i as u32 + 4);
+            self.i(0x02000033, Y, Y, T);
+            self.add(COUNT, COUNT, Y);
+        }
+        self.i(0x02007033, LEFT, LEFT, X); // REMU
+        self.link(self.pc);
+        self.patch(at, cc, r, z);
+        self.charge(cycles, i as u32 + 4 - ((branch >> 29) & 1));
+        self.link(self.pc + 4 * (i as u32 + 4));
+        true
+    }
+
+    fn translate(&mut self, w: u32, delay: Option<u32>) -> bool {
+        let branch = w >> 30 == 0 && w >> 22 & 7 == 2;
+        let call = w >> 30 == 1;
+        let jump = w >> 30 == 2 && (w >> 19) & 63 == 56 && w >> 25 & 31 == 0;
+        if !branch && !call && !jump {
+            let Some(cost) = self.simple(w) else {
+                return false;
+            };
+            self.charge(cost, 1);
+            return true;
+        }
+        let cond = if branch { w >> 25 & 15 } else { 8 };
+        let annul = branch && w & (1 << 29) != 0;
+        let off = if branch {
+            ((w << 10) as i32 >> 8) as u32
+        } else {
+            w << 2
+        };
+        let dest = self.pc.wrapping_add(off);
+        if (!jump && dest >= TEXT) || self.pc + 8 >= TEXT {
+            return false;
+        }
+        // An empty delay slot costs one cycle even when annulled.
+        if branch && delay == Some(0x01000000) && cond != 8 {
+            self.li(T, 1);
+            self.guard(4, T, LEFT);
+            let (cc, a, b) = self.untaken(cond);
+            self.charge(2, 2);
+            self.skip(cc, a, b, 1);
+            self.link(dest);
+            #[cfg(feature = "sparc-jit-check")]
+            if annul {
+                self.imm(COUNT, COUNT, u32::MAX);
+            }
+            self.link(self.pc + 8);
+            return true;
+        }
+        let (cc, a, b) = self.untaken(cond);
+        let at = self.code.len();
+        if cond != 8 {
+            self.emit(0)
+        }
+        if jump {
+            let a = self.read(w >> 14 & 31, X);
+            let b = self.operand(w);
+            self.add(PC, a, b);
+            self.li(T, BASE);
+            self.sub(PC, PC, T);
+            self.i(0x7013, Y, PC, 3);
+            self.guard(0, Y, 0);
+        }
+        if annul && cond == 8 {
+            self.charge(2, 1);
+        } else {
+            // A linked transfer includes its delay instruction. When a
+            // deadline falls between them the interpreter owns both PCs.
+            let Some(slot) = delay else { return false };
+
+            let cost = if jump { 2 } else { 1 };
+            self.li(T, cost);
+            self.guard(4, T, LEFT);
+            if call {
+                self.store(resident(15), FRAME, 44, 2);
+                self.li(resident(15), BASE + self.pc);
+            }
+            self.in_call = call;
+            let extra = self.simple(slot);
+            self.in_call = false;
+            let Some(extra) = extra else { return false };
+            self.charge(cost + extra, 2);
+        }
+        if jump {
+            self.goto(self.dispatch)
+        } else {
+            self.link(dest)
+        }
+        if cond != 8 {
+            self.patch(at, cc, a, b);
+            if annul {
+                self.charge(2, 1);
+                self.link(self.pc + 8)
+            } else {
+                self.charge(1, 1)
+            }
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_writes_inside_the_copied_program_require_reverification() {
+        let mut cache = Cache {
+            verified: Some(true),
+            ..Cache::default()
+        };
+        cache.written(START - 1);
+        cache.written(START + WORDS);
+        assert_eq!(cache.verified, Some(true));
+        let snapshot = cache.clone();
+        cache.written(START);
+        assert_eq!(cache.verified, None);
+        cache.verified = Some(false);
+        cache.written(START + WORDS - 1);
+        assert_eq!(cache.verified, None);
+        assert_eq!(snapshot.verified, Some(true));
+    }
+
+    #[test]
+    fn linked_image_covers_the_last_delay_slot() {
+        let mut text = vec![0x01000000; WORDS];
+        text[WORDS - 2] = 0x10800001; // ba +4
+        text[WORDS - 1] = 0x10800001; // cannot translate without its own slot
+        let image = compile(&text).expect("fallback for a branch at the boundary");
+        assert_eq!(image.1.text, TEXT);
+        assert_eq!(image.1.bank, SIZE);
+    }
+}

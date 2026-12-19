@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 790] = [
+pub static KNOWN: [KnownRom; 795] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6361,6 +6361,46 @@ pub static KNOWN: [KnownRom; 790] = [
         size: 32768,
         crc32: 0xf22e_46d2,
         sha256: hex32("ef918945511a4b4970147f7374af44e32e89950fe434caab0caf55e6aa986902"),
+    },
+    KnownRom {
+        set: "osa_sparc",
+        name: "Kasparov SPARC 1993",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_sparc",
+        name: "Kasparov SPARC 1993",
+        file: "sm16b_518.u5",
+        size: 65536,
+        crc32: 0xcee9_7a8f,
+        sha256: hex32("dce45e5f225af944225d704dd3f63d051f4d0f9137ff2f14b044a62836bacdb8"),
+    },
+    KnownRom {
+        set: "osa_sparc",
+        name: "Kasparov SPARC 1993",
+        file: "sm16b_518.u4",
+        size: 65536,
+        crc32: 0x7ac3_7299,
+        sha256: hex32("b692eea413097ac4f54b5780353eb4e48c54e661ac03f4727d4acf259bf3b5be"),
+    },
+    KnownRom {
+        set: "osa_sparc",
+        name: "Kasparov SPARC 1993",
+        file: "sm16b_518.u3",
+        size: 65536,
+        crc32: 0x2942_6d9e,
+        sha256: hex32("6fc2137e0d3d472d630c4c4a196be1e8bf5a2f42d8db8685168211ccb1c1a177"),
+    },
+    KnownRom {
+        set: "osa_sparc",
+        name: "Kasparov SPARC 1993",
+        file: "sm16b_518.u2",
+        size: 65536,
+        crc32: 0xb227_4cf5,
+        sha256: hex32("487acf70cda2c5f6a0e9676f7221f3576f62a3030a3a145d132d20ddbb0477e2"),
     },
 ];
 

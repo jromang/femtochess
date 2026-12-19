@@ -397,7 +397,13 @@ fn osa_rejects_missing_chips_and_incompatible_hosts() {
 fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
     let leonardo = set_of(Model::Leonardo);
     let renaissance = set_of(Model::Renaissance);
-    for set in ["osa_maestroa", "osa_maestro", "osa_analyst", "osa_bforce"] {
+    for set in [
+        "osa_maestroa",
+        "osa_maestro",
+        "osa_analyst",
+        "osa_bforce",
+        "osa_sparc",
+    ] {
         let Some(rom) = load_set(set) else { continue };
         let (galileo, chips) = rom.split_at(0x8000);
         let module = Module::of_set(set).expect("catalogue module");

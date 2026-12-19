@@ -37,7 +37,13 @@ fn hmcs_menu_levels_play_from_their_roms() {
 
 #[test]
 fn osa_menu_levels_play_from_their_roms() {
-    check_menu_levels(&["osa_maestroa", "osa_maestro", "osa_analyst", "osa_bforce"]);
+    check_menu_levels(&[
+        "osa_maestroa",
+        "osa_maestro",
+        "osa_analyst",
+        "osa_bforce",
+        "osa_sparc",
+    ]);
 }
 
 #[test]

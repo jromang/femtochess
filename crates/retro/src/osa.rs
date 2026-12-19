@@ -1,9 +1,9 @@
 //! Saitek Open Systems Architecture parallel expansion bus. Pin levels and
 //! module maps follow MAME devices/bus/saitek_osa (BSD-3-Clause, hap).
-//! The host and the module each run their own ROM. Both CPUs, their RAM
-//! and the wire states belong to the same takeback snapshot.
+//! The host and the module each run their own ROM. Both CPUs, the game
+//! state and the wire states belong to the same takeback snapshot.
 use crate::{
-    cpu::{h8, m65},
+    cpu::{h8, m65, sparclite},
     follow::Halt,
     hd44780::Hd44780,
 };
@@ -15,6 +15,7 @@ pub enum Module {
     Maestro,
     Analyst,
     BruteForce,
+    Sparc,
 }
 impl Module {
     /// Combined host and module archive in the installer catalogue.
@@ -24,12 +25,14 @@ impl Module {
             "osa_maestro" => Self::Maestro,
             "osa_analyst" => Self::Analyst,
             "osa_bforce" => Self::BruteForce,
+            "osa_sparc" => Self::Sparc,
             _ => return None,
         })
     }
     fn rom_len(self) -> usize {
         match self {
             Self::MaestroA | Self::BruteForce => 0x8000,
+            Self::Sparc => 0x40000,
             _ => 0x10000,
         }
     }
@@ -38,12 +41,13 @@ impl Module {
         match self {
             Self::MaestroA => 12,
             Self::BruteForce => 20,
+            Self::Sparc => 40,
             _ => 16,
         }
     }
 }
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 struct Lines {
     host_data: u8,
     module_data: u8,
@@ -272,9 +276,41 @@ impl h8::Board for BruteForce {
     }
 }
 
+impl sparclite::Port for Lines {
+    #[cfg(feature = "sparc-jit")]
+    fn pins(&self) -> (u32, u32) {
+        (
+            u32::from(self.strobe) << 8 | u32::from(self.rts) << 9,
+            u32::from(self.ack_pin) << 8,
+        )
+    }
+    #[cfg(feature = "sparc-jit")]
+    fn finish(&mut self, output: u32, input: u32, events: u32) {
+        self.module_data = if output & 1024 == 0 {
+            output as u8
+        } else {
+            255
+        };
+        self.strobe = output & 256 != 0;
+        self.rts = output & 512 != 0;
+        self.falling |= self.gate && events & 1 != 0;
+        self.requests += u64::from(events >> 1);
+        self.ack = input & 256 != 0;
+    }
+    fn input(&self) -> u32 {
+        u32::from(self.host_data) | (u32::from(self.ack) << 8)
+    }
+    fn output(&mut self, data: u32) {
+        self.module_data = if data & 1024 == 0 { data as u8 } else { 255 };
+        self.drive_strobe(data & 256 != 0, self.gate);
+        self.rts(data & 512 != 0);
+    }
+}
+
 #[derive(Clone)]
 enum Processor {
     Rockwell(m65::Cpu<m65::R65c02>, Maestro),
+    Fujitsu(Box<sparclite::Core<Lines>>),
     Hitachi(Box<h8::Core<BruteForce>>),
 }
 
@@ -296,7 +332,9 @@ impl Slot {
         if rom.len() != model.rom_len() {
             return None;
         }
-        let processor = if model == Module::BruteForce {
+        let processor = if model == Module::Sparc {
+            Processor::Fujitsu(Box::new(sparclite::Core::new(rom, Lines::default())))
+        } else if model == Module::BruteForce {
             let board = BruteForce {
                 lines: Lines::default(),
                 bank: 0,
@@ -327,10 +365,16 @@ impl Slot {
         })
     }
 
+    pub(crate) fn compact(&mut self) {
+        if let Processor::Fujitsu(core) = &mut self.processor {
+            core.compact();
+        }
+    }
     fn lines(&mut self) -> &mut Lines {
         match &mut self.processor {
             Processor::Rockwell(_, m) => &mut m.lines,
             Processor::Hitachi(c) => &mut c.board.lines,
+            Processor::Fujitsu(c) => &mut c.port,
         }
     }
     pub(crate) fn is3(&self) -> bool {
@@ -341,6 +385,7 @@ impl Slot {
         match &self.processor {
             Processor::Rockwell(_, m) => m.lines.requests,
             Processor::Hitachi(c) => c.board.lines.requests,
+            Processor::Fujitsu(c) => c.port.requests,
         }
     }
 
@@ -363,6 +408,7 @@ impl Slot {
                 }
                 cpu.idle(u64::from(elapsed));
             }
+            Processor::Fujitsu(core) => self.failed = core.run_until(self.target).is_err(),
             Processor::Hitachi(core) => self.failed = core.run_until(self.target).is_err(),
         }
     }
@@ -380,6 +426,7 @@ impl Slot {
             Processor::Rockwell(cpu, _) if self.model == Module::MaestroA => cpu.set_nmi(active),
             Processor::Rockwell(cpu, _) => cpu.set_irq(active),
             Processor::Hitachi(c) => c.irq(0, active),
+            Processor::Fujitsu(c) => c.irq = active,
         }
     }
     pub(crate) fn read(&mut self, now: u64) -> u8 {

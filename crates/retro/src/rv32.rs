@@ -1,4 +1,4 @@
-//! Linked code backend shared by the AVR8, H8 and 68k translators. The first
+//! Linked code backend shared by the AVR8, H8, SPARClite and 68k translators. The first
 //! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
 //! borrowed secondary bank. Only the compilers create images. The platform
@@ -71,10 +71,10 @@ impl Linked {
 
 /// Immutable ROMs share both successful compilations and failed attempts
 /// with snapshots. Writable 68k text has its own invalidation policy.
-#[cfg(any(feature = "h8-jit", feature = "avr-jit"))]
+#[cfg(any(feature = "h8-jit", feature = "avr-jit", feature = "sparc-jit"))]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RomCache(Arc<OnceLock<Option<Arc<Linked>>>>);
-#[cfg(any(feature = "h8-jit", feature = "avr-jit"))]
+#[cfg(any(feature = "h8-jit", feature = "avr-jit", feature = "sparc-jit"))]
 impl RomCache {
     pub(crate) fn get(&self, build: impl FnOnce() -> Option<Image>) -> Option<&Arc<Linked>> {
         INSTALL.get()?;

@@ -1,0 +1,15 @@
+config CACHE_ARBITER_LIVELOCK_FIX
+    bool "Use L1 D-cache strategy 2 after enabling the P4 stall monitors"
+    default y
+    help
+        Start both cores with strategy 0. Enable strategy 2 for the
+        application only after setting up the ASSIST_DEBUG interrupt.
+        Disable this option to keep strategy 0 throughout.
+
+config CACHE_LIVELOCK_BUS_MONITOR_LIMIT_CYCLES
+    int "Data bus stall threshold in CPU cycles"
+    depends on CACHE_ARBITER_LIVELOCK_FIX
+    range 1000 60000
+    default 20000
+    help
+        Fire before the hardware DBUS timeout of 65536 cycles.

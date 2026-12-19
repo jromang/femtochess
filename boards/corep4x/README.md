@@ -108,7 +108,7 @@ espflash flash --monitor --partition-table partitions.csv --partition-table-offs
 
 or `cargo run --release`. For everyone else, `tools/installer/` flashes it from a web page.
 
-### Intermittent reset before the application starts
+### ESP32-P4 cache arbitration during startup
 
 On the CoreP4X (P4 rev 3.2, ESP-IDF 6.1.1), four USB reset logs from different
 builds showed a core 0 `Store access fault` at `MEPC 0x4fc1a572`, followed by
@@ -117,7 +117,58 @@ an automatic restart. In the display test build the return address resolves to
 `app_main` and LCD setup. Save the first boot log and the matching ELF when
 investigating this. A successful second boot alone hides the original failure.
 [ESP-IDF issue 19369](https://github.com/espressif/esp-idf/issues/19369)
-reports the same signature. The cause on this board remains unconfirmed.
+reports the same signature. On the dual-core P4, repeated reads by one CPU
+can block the other CPU's cache miss indefinitely. We have no bus trace
+from the original failures to prove that each one had this cause.
+
+[`femtochess_cache`](components/femtochess_cache/) adapts Espressif's
+[December 7 draft, revision 4](https://github.com/espressif/esp-idf/issues/19369#issuecomment-7470582230)
+to IDF 6.1.1 and the P4 v3. It changes five sources in the application
+build directory. The SDK checkout and bootloader stay intact. The build
+checks the upstream file hashes. Review the workaround when upgrading IDF
+and remove it once the SDK provides the fix. Use a fresh Cargo target
+directory when changing SDK settings or the component.
+
+* The L1 data cache uses strategy 0 while the two cores start. L1 instruction
+  and L2 stay on strategy 2. At entry to the Rust application, after FreeRTOS
+  starts, the main task checks both DRAM0 monitors and switches L1 data to
+  strategy 2 only if their settings match. To keep strategy 0, build with
+  `CONFIG_CACHE_ARBITER_LIVELOCK_FIX=n` in the SDK defaults.
+* The P4's ASSIST_DEBUG hardware interrupts a stall after 20,000 CPU cycles
+  (50 µs at 400 MHz) without a completed access. The DBUS timeout stays
+  enabled at 65,536 cycles. The IRAM handler clears stall events on either
+  core and still forwards stack guard faults to the panic handler. When
+  interrupts are masked, recovery cannot run. Two NOPs in each IPC polling
+  loop reduce contention in this case.
+* Light sleep temporarily uses strategy 0. Wake-up restores the monitors
+  before restoring the saved strategy.
+
+After building the monitored image, run `python3 tests/cache/run.py target/jit32`
+with `qemu-system-riscv32` installed. It exercises the assembly handler with
+256 combinations of simulated status bits and checks register preservation,
+stall acknowledgement and stack guard forwarding. QEMU does not model the
+hardware contention. See also the [engine measurements](../../tools/vintage/rv32/corep4x/README.md#p4-cache-arbiter-check).
+
+To test the early boot window, run the following from this directory in
+the IDF Python environment with the **regular game image** installed.
+Keep the raw logs private. This resets the board 100 times over USB.
+
+```sh
+python check_boot.py --port "$PORT" --count 100 --out target/boot-check
+```
+
+Each reset must reach the monitored mode 2 message with a single USB reset
+and no panic. The first 99 cycles stop at that message, before mounting
+the SD card. The last cycle waits for the application to confirm startup.
+The test stops on a failed or incomplete capture.
+
+On 2026-12-19 the P4 v3.2 at 400 MHz passed all 100 USB resets with the
+same `vintage-jit` image (10,817,920 application bytes, SHA-256
+`537fab0f4b29be1c13efb314f1f2283121f2e8abd962107fe15b6a55560ac420`).
+The handover appeared at 1,961–1,970 ms on the boot log clock. The final
+boot mounted exFAT, found Gaia, 415 vintage programs and the DGT board,
+and confirmed the start. The test did not cycle external power or force
+an actual hardware stall.
 
 ## Pins and settings
 

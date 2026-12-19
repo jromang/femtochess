@@ -136,7 +136,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         display.refresh(window.window());
     };
     let filter = option_env!("FEMTOCHESS_BENCH_SETS");
-    if filter.is_none() {
+    if filter.is_none() || option_env!("FEMTOCHESS_BENCH_GAIA") == Some("1") {
         show("Benchmark · GaiaChess".into(), 0.0);
         AppThreads
             .spawn(GAIA_THREAD, Box::new(gaia))?

@@ -61,6 +61,32 @@ levels or on longer searches. Guest time follows each emulator's timing
 model. MicroChess uses KIM-1 cycles at 1 MHz for the whole reply.
 Turochamp has no hardware clock. Only its elapsed time is meaningful.
 
+## P4 cache arbiter check
+
+On 2026-12-19 we repeated the [Gaia searches](cache-gaia.csv) and
+[six 68k sets](cache-68k.csv) on the same board with the
+[ESP-IDF 6.1.1 backport](../../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup).
+The diagnostic build used 6c7bb3e plus the backport. The application
+SHA-256 was `3e4566853e4644e051b82569cf564802c307c1a4238041ebbc0a2a158a684037`.
+The serial log confirmed the switch from strategy 0 to monitored strategy 2.
+
+All 28 Gaia moves and node counts matched [the original run](gaia.csv).
+The 27 depth-9 searches took 36.311928 s in total (12,139 nodes/s,
+down 1.23%). The depth-12 search took 2.640419 s (13,835 nodes/s,
+up 0.30%). The 12 vintage replies and all emulated phase times matched
+the [68k JIT run](jit68k.csv). Total wall time for the 12 searches went
+from 44.310 to 44.647 s. Each measurement was taken once per build.
+These differences include run-to-run and binary layout variation.
+
+| Slower of the two searches | Previous JIT | Monitored |
+|---|---:|---:|
+| TM Berlin prototype | 1.258× | 1.225× |
+| TM Lyon 50 MHz | 1.270× | 1.243× |
+| TM London 50 MHz | 1.127× | 1.113× |
+| TM Vancouver 50 MHz | 1.174× | 1.156× |
+| Portorose 68030 | 1.655× | 1.662× |
+| Fidelity Elite Avant Garde V11 | 0.645× | 0.643× |
+
 ## Reproduction
 
 Use a card provisioned with the networks and your ROM sets. From the
@@ -84,6 +110,9 @@ the checks at every boot before the game. A complete run ends with
 `BOARDTEST FINISHED`. Reinstall the regular `vintage-jit` image afterwards.
 For a partial repeat, set `FEMTOCHESS_BENCH_SETS` before building to a
 space-separated list of set IDs. This skips Gaia and filters the registry.
+For the cache check, also set `FEMTOCHESS_BENCH_GAIA=1` before building
+and pass `--gaia --sets "$FEMTOCHESS_BENCH_SETS"` to the decoder.
+The six IDs are `port32t berl32t8p lyon32t8 lond32t8 van32t8 feagv11`.
 
 ```sh
 python3 tools/vintage/rv32/board.py --out "$OUT" "$OUT/campaign.log"

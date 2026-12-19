@@ -81,6 +81,7 @@ def main():
     parser.add_argument("--positions", type=Path, help="extract positions from GaiaChess src/bench.rs")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS")
+    parser.add_argument("--gaia", action="store_true", help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)")
     parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -144,7 +145,9 @@ def main():
         print("reply mismatch:", *item)
     if missing:
         print("Missing sets:", " ".join(name for name in names if any((name, m) in missing for m in ("b1a3", "g2g4"))))
-    expected_gaia = set() if args.sets else {(9, i) for i in range(27)} | {(12, 0)}
+    expected_gaia = set() if args.sets and not args.gaia else {(9, i) for i in range(27)} | {(12, 0)}
+    if set(gaia) != expected_gaia:
+        print(f"Gaia rows: expected {len(expected_gaia)}, found {len(gaia)}. Check the --gaia flag and capture.")
     if missing or differences or games.keys() - expected or set(gaia) != expected_gaia:
         sys.exit(1)
 

@@ -25,6 +25,8 @@
 //! The ROMs are the user's own (`engines/retro/feagv7.zip`… on the card), never in this
 //! repository.
 
+mod dual;
+pub use dual::install_v5_worker;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -841,6 +843,18 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.sub.is_some() && self.link_slice <= 4096 && seconds >= 0.005 {
+            return self.run_pair(seconds, stop);
+        }
+        self.run_slices(seconds, stop, None)
+    }
+
+    fn run_slices(
+        &mut self,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+        worker: Option<&dual::Exchange>,
+    ) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
         let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
@@ -867,10 +881,11 @@ impl Machine {
             if self.io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }
-            if self.sub.is_some() {
+            if self.sub.is_some() || worker.is_some() {
                 deadline = deadline.min(now + u64::from(self.link_slice));
             }
             let slice = (deadline - now).max(1) as u32;
+            let exchange = worker.map(|w| (w, w.start(slice)));
             self.io.base = now;
             self.pins.ipl = self.io.ipl();
             let used = bus68k::run_slice(
@@ -879,7 +894,13 @@ impl Machine {
                 slice,
             );
             self.cycles += u64::from(used);
-            if let Some(sub) = &mut self.sub {
+            if let Some((w, epoch)) = exchange {
+                self.link = w.finish(epoch, used, &self.io.port);
+                self.io.port = Port {
+                    view: self.link,
+                    ..Port::default()
+                };
+            } else if let Some(sub) = &mut self.sub {
                 // The second CPU's slice, on its own; then the two meet.
                 sub.run_to(self.cycles);
                 let port = &mut self.io.port;

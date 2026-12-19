@@ -36,6 +36,8 @@ emu = ["femtochess-sdpack/software-sha512"]
 # Experimental native loops for the 68020, 68030 and 68040.
 genius-jit = ["m68k-jit"]
 m68k-jit = ["dep:femtochess-retro"]
+# Development only. Requires the matching ESP-IDF defaults (see tools/vintage/rv32/sram.md).
+m68k-jit-sram = ["m68k-jit"]
 
 [dependencies]
 femtochess-retro = { path = "../../crates/retro", optional = true, features = ["m68k-jit"] }

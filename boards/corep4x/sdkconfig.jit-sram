@@ -1,0 +1,2 @@
+# Development only. This widens permissions for all SRAM and PSRAM.
+CONFIG_ESP_SYSTEM_MEMPROT=n

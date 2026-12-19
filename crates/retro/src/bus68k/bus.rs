@@ -79,6 +79,12 @@ const MORE: usize = 3;
 
 /// The bus a 68k machine's CPU drives, for the time of a run: its memories and its I/O.
 pub(crate) struct Bus68k<'a> {
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) text_written: bool,
+    /// Reuse a validation across slices only while this bus exclusively
+    /// borrows the same RAM and the last slice checked all its writes.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) text_checked: bool,
     /// The address lines.
     pub(crate) mask: u32,
     /// The ROM at 0, and the cycles each read of it waits.
@@ -101,6 +107,10 @@ impl<'a> Bus68k<'a> {
     #[inline(always)]
     pub(crate) fn new(mask: u32, pins: &'a mut Pins, io: &'a mut dyn Io68k) -> Self {
         Bus68k {
+            #[cfg(feature = "m68k-jit")]
+            text_written: false,
+            #[cfg(feature = "m68k-jit")]
+            text_checked: false,
             mask,
             rom: &[],
             words: &[],
@@ -224,6 +234,7 @@ impl<'a> Bus68k<'a> {
     pub(crate) fn writable(&mut self, addr: u32) -> Option<(&mut [u8], u32)> {
         let off = addr.wrapping_sub(self.ram_base) as usize;
         if off < self.ram.len() {
+            self.text_written = true;
             return Some((&mut self.ram[off..], self.ram_wait));
         }
         if addr & !self.mask != 0 || (addr as usize) < self.rom.len() {
@@ -265,6 +276,15 @@ impl<'a> Bus68k<'a> {
     fn write_inline(&mut self, a: u32, size: Size, value: u32) -> bool {
         if !store(self.ram, a.wrapping_sub(self.ram_base), size, value) {
             return false;
+        }
+        #[cfg(feature = "m68k-jit")]
+        {
+            let offset = a.wrapping_sub(self.ram_base);
+            self.text_written |= if self.ram.len() == 0x40000 {
+                (0x4000..0xc000).contains(&offset)
+            } else {
+                offset < 0x4000
+            };
         }
         if self.ram_wait != 0 {
             self.pins.waits += self.ram_wait;

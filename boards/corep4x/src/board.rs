@@ -472,11 +472,12 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
                         11,
                         "SD card",
                         format!(
-                            "{detect}, \"{}\" {:.1} GB at {} kHz, mounted at {}: {:.1} GB free \
+                            "{detect}, \"{}\" {:.1} GB at {} kHz, {} mounted at {}: {:.1} GB free \
                              of {:.1} GB",
                             card.name,
                             gigabytes(card.capacity),
                             card.khz,
+                            card.filesystem,
                             sdcard::MOUNT.to_string_lossy(),
                             gigabytes(card.free),
                             gigabytes(card.total),

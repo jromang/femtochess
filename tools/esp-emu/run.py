@@ -159,6 +159,16 @@ def nice_cargo(args, cwd, env=None):
     subprocess.run(["nice", "-n", "19", "cargo", *args, "-j", "2"], cwd=cwd, check=True, env=env)
 
 
+def configure_board(out):
+    """Wire the CoreP4X virtual parts and disable emulator self-updates."""
+    (out / "board.json").write_text(
+        '{ "parts": {\n'
+        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
+        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
+        "} }\n")
+    (out / "settings.json").write_text('{"autoupdate": false}\n')
+
+
 def build(args, out):
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
@@ -1383,12 +1393,7 @@ def update_main(args, out):
     # Release 0.1.1 first with its image saved without our bootloader: refused before anything is
     # written (UpdateRun publishes the right one then).
     publish(out, V2, out / "v2-unbootable.bin")
-    (out / "board.json").write_text(
-        '{ "parts": {\n'
-        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
-        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
-        "} }\n")
-    (out / "settings.json").write_text('{"autoupdate": false}\n')
+    configure_board(out)
     emu = ["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color", "never"]
     # The board's flash, kept from one session to the next (`--save-state`), as a board's is from
     # one power-on to the next.
@@ -1665,12 +1670,7 @@ def release_main(args, out):
     say(verified)
     tools = emu_tools(args)
     release_card(out, manifest)
-    (out / "board.json").write_text(
-        '{ "parts": {\n'
-        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
-        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
-        "} }\n")
-    (out / "settings.json").write_text('{"autoupdate": false}\n')
+    configure_board(out)
     emu = ["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color", "never"]
     shutil.copy(out / "p4.bin", out / "flash.bin")
     env = dict(os.environ, RUST_LOG=args.emu_log) if args.emu_log else None
@@ -1762,12 +1762,7 @@ def main():
     card += ["--tutor"] if args.scenario == "tutor" else []
     card += ["--no-int8"] if args.no_int8 else []
     subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
-    (out / "board.json").write_text(
-        '{ "parts": {\n'
-        f'    "chips": {{ "module": "corep4x_chips.wasm", "pins": {{ "SCL": 9, "SDA": 11, "EPOCH": {int(time.time())} }} }},\n'
-        '    "touch": { "module": "cst3530.wasm", "pins": { "SCL": 9, "SDA": 11, "INT": 1 } }\n'
-        "} }\n")
-    (out / "settings.json").write_text('{"autoupdate": false}\n')
+    configure_board(out)
     emu = ["nice", "-n", "19", args.esp_emu, "--config", "settings.json", "--log-color", "never"]
     ports = {name: free_port() for name in ("frames", "control", "eboard", "ble")}
     lines = queue.Queue()

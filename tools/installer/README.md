@@ -7,7 +7,8 @@ One page, two steps, nothing to install: Chrome or Edge on a computer.
    bootloader, the partition table at 0x9000 and the application in its first slot. The P4 boots
    from its own flash, not from the card, so this is done once; later updates come from the card
    or over Wi-Fi.
-2. **SD card.** The page downloads each file from its own source at a pinned version, checks its
+2. **SD card.** Use a FAT32 or exFAT microSD card in the computer's reader. The installer
+   keeps the existing file system. The page downloads each file from its own source at a pinned version, checks its
    SHA-256 against `sd-pack.json`, and writes it to the folder the user picks (the File System
    Access API), keeping files that are already right. Other browsers get the same files as a ZIP
    to unpack at the card's root.

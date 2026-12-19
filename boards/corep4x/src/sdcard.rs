@@ -17,6 +17,7 @@
 use std::ffi::CStr;
 use std::ptr;
 
+use esp_idf_svc::sys;
 use esp_idf_svc::sys::{
     EspError, SDMMC_FREQ_DEFAULT, esp, esp_vfs_fat_info, esp_vfs_fat_mount_config_t,
     esp_vfs_fat_sdspi_mount, gpio_num_t, sdmmc_card_t,
@@ -27,6 +28,10 @@ use esp_idf_svc::sys::{
     sdspi_host_set_card_clk, spi_bus_config_t, spi_bus_free, spi_bus_initialize,
     spi_common_dma_t_SPI_DMA_CH_AUTO, spi_host_device_t_SPI3_HOST,
 };
+
+// exFAT changes the layout of FatFs objects. Bindgen must see the same
+// configuration as the C driver, even with an existing ESP-IDF build.
+const _: () = assert!(sys::FF_FS_EXFAT == 1 && size_of::<sys::FSIZE_t>() == 8);
 
 /// Where the card is mounted.
 pub const MOUNT: &CStr = c"/sdcard";
@@ -54,9 +59,35 @@ pub struct Card {
     pub name: String,
     pub capacity: u64,
     pub khz: i32,
+    pub filesystem: &'static str,
     /// The FAT file system's size and free space, in bytes.
     pub total: u64,
     pub free: u64,
+}
+
+/// Read the mounted volume's type from FatFs before sharing it with other tasks.
+fn filesystem(card: &sdmmc_card_t) -> &'static str {
+    // SAFETY: the card is mounted and remains registered for the whole boot.
+    let drive = unsafe { sys::ff_diskio_get_pdrv_card(card) };
+    if drive > 9 {
+        return "unknown";
+    }
+    let path = [b'0' + drive, b':', 0];
+    let mut clusters = 0;
+    let mut fs = ptr::null_mut();
+    // SAFETY: path is terminated and both output pointers are writable.
+    let status = unsafe { sys::f_getfree(path.as_ptr().cast(), &mut clusters, &mut fs) };
+    if status != sys::FRESULT_FR_OK || fs.is_null() {
+        return "unknown";
+    }
+    // SAFETY: FatFs returned the mounted volume and it cannot be unmounted here.
+    match u32::from(unsafe { (*fs).fs_type }) {
+        sys::FS_FAT12 => "FAT12",
+        sys::FS_FAT16 => "FAT16",
+        sys::FS_FAT32 => "FAT32",
+        sys::FS_EXFAT => "exFAT",
+        _ => "unknown",
+    }
 }
 
 /// Mounts the card at [`MOUNT`]: the SPI bus, the SD SPI host (`SDSPI_HOST_DEFAULT()` and
@@ -142,6 +173,7 @@ pub fn mount() -> Result<Card, EspError> {
         name,
         capacity: card.csd.capacity.max(0) as u64 * card.csd.sector_size.max(0) as u64,
         khz: card.real_freq_khz,
+        filesystem: filesystem(card),
         total,
         free,
     })

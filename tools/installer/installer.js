@@ -560,7 +560,7 @@ export async function start() {
       const url = URL.createObjectURL(new Blob([zip(entries)], { type: "application/zip" }));
       element("a", { href: url, download: "femtochess-sd.zip" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      say("Unpack femtochess-sd.zip at the root of the card (FAT32).", "done");
+      say("Unpack femtochess-sd.zip at the root of the card (FAT32 or exFAT).", "done");
     } catch (error) {
       say(`Stopped: ${error.message}`, "error");
     } finally {

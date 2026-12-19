@@ -1051,6 +1051,24 @@ the NVS (`clock.hand` in the `femtochess` namespace) until the network's time re
 
 ### The SD card
 
+Use a FAT32 or exFAT volume, either directly on the card or in an MBR partition.
+This includes SDXC cards with 128 KiB exFAT clusters. The firmware never formats
+the card. Insert it before power-on. Step 11 reports the mounted file system,
+capacity and free space.
+
+ESP-IDF 6.1.1 ships FatFs R0.16 with exFAT disabled in `ffconf.h`.
+[`femtochess_fatfs`](components/femtochess_fatfs/CMakeLists.txt) enables it in
+the build directory. The driver, VFS and Rust bindings share the same headers
+because exFAT changes the layout of FatFs structures. The build checks that
+FatFs file sizes are 64 bits. Sector addresses remain 32 bits for the SD driver.
+If an incremental build still has the old bindings, touch `sdkconfig.defaults`
+and rebuild to rerun ESP-IDF configuration.
+
+After a game run in esp-emu, run `python3 tools/esp-emu/test-cards.py target/esp-emu/run/p4.bin`
+from the repository root with `ESP_EMU` set or `esp-emu` on PATH. The test boots
+three temporary cards, checks FAT32 and exFAT with dosfstools and exfatprogs,
+and verifies that a blank card stays byte-for-byte unchanged.
+
 `src/sdcard.rs`, as the factory firmware's `sd_tools` in SPI mode: SPI3 (its default host; CS 50,
 MOSI 7, MISO 8, SCK 10), transfers of 2048 bytes at most, `SDSPI_HOST_DEFAULT()` limited to
 20 MHz, no internal pull-ups; the SPI bus, then `esp_vfs_fat_sdspi_mount` at `/sdcard`, the bus
@@ -1488,8 +1506,9 @@ each pin set and read back).
     there now.
 11. **SD card**: "none in the slot", or its name, size, clock and free space. `FAILED` with a
     card in: `ESP_ERR_TIMEOUT` or `0x107` (no answer: its power, the L3B rail of step 3, or its
-    pins), `ESP_FAIL` (no FAT file system: the card is never formatted, format it on a PC as
-    FAT32). Then the application's log says what it found on the card (preferences, openings,
+    pins). For `ESP_FAIL` with FatFs error 13 (`FR_NO_FILESYSTEM`), inspect the partition
+    table and check the FAT32 or exFAT volume on a PC before changing it.
+    Then the application's log says what it found on the card (preferences, openings,
     books, voices, ROMs, endgame tables, the engine built).
 12. **Clock RX8130CE**: the date in its registers and what was done with it: "the system's time
     set from it" (the games are then dated), "it LOST its time (VLF set)", "STOPPED", or "never

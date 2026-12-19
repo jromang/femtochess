@@ -23,8 +23,9 @@
 //!   the exact rasteriser's glyphs, would take one set per literal font size (13) in every font,
 //!   about 18 MB for these characters.
 //!
-//! In the CoreP4X's firmware the glyphs take 4.6 MB of flash (2 KB a glyph, 378 characters, six
-//! fonts). What would make them smaller: the pieces' font without the letters it never draws
+//! The six fonts have 378 characters each. Their rasters take 4.6 MB before compression.
+//! CoreP4X releases restore the exact rasters to PSRAM at startup (boards/corep4x/pack.py).
+//! Possible further savings include the pieces' font without the letters it never draws
 //! (0.7 MB; Slint draws them from the machine's fonts), the monospaced fonts without the letters
 //! their texts never show (about 1 MB), fewer fonts, Latin Extended-A dropped (1.5 MB, but some
 //! opening and players' names need it), a smaller distance field (its area: 48 px instead of 72

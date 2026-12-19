@@ -1543,6 +1543,7 @@ dependencies = [
 name = "femtochess-corep4x"
 version = "0.2.0"
 dependencies = [
+ "crc32fast",
  "embuild",
  "esp-idf-svc",
  "femtochess-app",
@@ -1561,6 +1562,8 @@ dependencies = [
  "femtochess-wifi",
  "getrandom",
  "log",
+ "miniz_oxide 0.9.1",
+ "ruzstd",
  "serde_json",
  "shakmaty",
  "slint",

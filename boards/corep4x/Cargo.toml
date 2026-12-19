@@ -17,6 +17,8 @@ path = "src/main.rs"
 harness = false
 
 [features]
+# Compare Zstandard with the default DEFLATE payload on the same board.
+assets-zstd = ["dep:ruzstd"]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
 # default, so that a normal boot is silent.
 test-sound = ["dep:femtochess-audio"]
@@ -42,6 +44,9 @@ vintage-jit = ["h8-jit", "femtochess-retro/sparc-jit", "femtochess-retro/avr-jit
 h8-jit = ["m68k-jit-sram", "femtochess-retro/h8-jit"]
 
 [dependencies]
+miniz_oxide = "0.9"
+crc32fast = "1"
+ruzstd = { version = "0.9", optional = true }
 femtochess-retro = { path = "../../crates/retro", optional = true, features = ["m68k-jit"] }
 log = "0.4"
 esp-idf-svc = "0.54.2"

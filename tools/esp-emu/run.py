@@ -6,7 +6,7 @@
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
-                       [--m68k-jit | --m68k-jit-sram | --h8-jit | --vintage-jit]
+                       [--m68k-jit | --m68k-jit-sram | --h8-jit | --vintage-jit] [--assets-zstd]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -169,6 +169,7 @@ def build(args, out):
         env = dict(os.environ, ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jit-sram")
     release = target / RELEASE_DIR
     features = ",".join(["emu"] + ([args.jit] if args.jit else [])
+                        + (["assets-zstd"] if args.assets_zstd else [])
                         + (["pie-check"] if args.pie_check else [])
                         + (["test-sound"] if args.test_sound else []))
     if not args.no_build:
@@ -591,7 +592,7 @@ def frame_after(out, ms, name):
     return None
 
 
-def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vintage68k):
+def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vintage68k, zstd=False):
     name = vintage68k.stem if vintage68k else None
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
@@ -612,7 +613,9 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         m = re.compile(pattern).search(log, after)
         return (m.start(), logged_at(log, m.start())) if m else (None, None)
 
+    codec = "Zstd" if zstd else "DEFLATE"
     checks = [
+        ("resources restored and CRC verified", found(rf"{codec} assets: [^\n]*")),
         ("application started", found(r"the application started in [^\n]*")),
         ("PIE kernels installed", found(r"Maia's int8 kernels on the PIE installed[^\n]*")),
         ((f"Vintage {name}", found(rf"vintage programs: [^\n]*{name}")) if name else
@@ -1719,6 +1722,8 @@ def main():
     jit.add_argument("--vintage-jit", dest="jit", action="store_const", const="vintage-jit",
                      help="experimental AVR, H8 and 68k JIT, uses dedicated PMP regions")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
+    ap.add_argument("--assets-zstd", action="store_true",
+                    help="use Zstandard for the firmware resources (default DEFLATE)")
     ap.add_argument("--test-sound", action="store_true",
                     help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured")
     ap.add_argument("--no-build", action="store_true", help="what was built last")
@@ -1726,6 +1731,8 @@ def main():
     ap.add_argument("--wifi-auth", default="wpa2-wpa3",
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
+    if args.assets_zstd and args.scenario not in ("game", "tutor"):
+        ap.error("--assets-zstd needs --scenario game or tutor")
     if args.na3 and not args.vintage68k:
         ap.error("--na3 needs --vintage")
     if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):
@@ -1850,7 +1857,7 @@ def main():
         for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
             proc.stop(wait=60 if proc.name == "frames" else 15, interrupt=proc in emulators or proc.name == "ble")
     summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8,
-            args.genius, args.jit, args.vintage68k)
+            args.genius, args.jit, args.vintage68k, args.assets_zstd)
 
 
 if __name__ == "__main__":

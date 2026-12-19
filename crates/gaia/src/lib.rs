@@ -41,9 +41,18 @@ use shakmaty::{Chess, Color, EnPassantMode, Position};
 
 /// Where the network is on the card: GaiaNet P4-B, the network sized for the board (3.2 MB).
 pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n800.bin";
-/// The transposition table, in MB: the board's (decided on 2026-12-16), on the PC too, where the
-/// simulator has the board's Gaia.
+/// Default size of the transposition table, in MiB.
 pub const HASH_MB: usize = 8;
+
+static HASH_LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+/// Set the device's memory budget once, before creating any search pool.
+/// Keep the same size across games so the allocator can reuse the block.
+pub fn limit_hash(mib: usize) {
+    HASH_LIMIT
+        .set(mib.clamp(1, HASH_MB))
+        .expect("set Gaia hash budget once");
+}
 
 /// The stack Gaia's work needs on the caller's thread, with a margin: [`Gaia::new`] (its
 /// per-thread data built on the stack) and its searches. Measured on the PC (x86-64) with the
@@ -122,7 +131,7 @@ impl Gaia {
         // Under `embedded`, the pool allocates its table once, after its thread's data
         // (gaiachess #501): one PSRAM block of the table's size, beside Maia on the board.
         Ok(Gaia {
-            pool: ThreadPool::new(1, HASH_MB),
+            pool: ThreadPool::new(1, *HASH_LIMIT.get_or_init(|| HASH_MB)),
         })
     }
 

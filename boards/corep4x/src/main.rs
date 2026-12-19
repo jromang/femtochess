@@ -210,6 +210,18 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // application builds its engine.
     #[cfg(feature = "m68k-jit")]
     femtochess_retro::jit68k::install(jit68k::execute);
+    #[cfg(feature = "m68k-jit")]
+    femtochess_retro::eag68k::install_v5_worker(|job| {
+        tasks::spawn(
+            c"v5-sub",
+            esp_idf_svc::hal::cpu::Core::Core0,
+            1,
+            16 * 1024,
+            job,
+        )
+    });
+    #[cfg(feature = "m68k-jit-sram")]
+    femtochess_retro::jit68k::install_regions(jit68k::region::publish);
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");
     // Gaia's P4-B kernels on the PIE from now on too, at every boot, through gaiachess's hook

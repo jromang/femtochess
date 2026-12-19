@@ -45,15 +45,80 @@ fn measure(mut machine: impl Hands) {
 #[cfg(feature = "jit")]
 mod jit;
 
+/// Match the board scenario, including the takeback. Time the same
+/// answer_within calls as the fast-mode firmware log.
+#[cfg(feature = "na3")]
+fn v10_game(set: &[u8], na3: bool) {
+    use retro::eag68k::{Key, Machine, Model};
+    use shakmaty::{Chess, Position, uci::UciMove};
+    let stop = &|| false;
+    let model = Model::EagV10;
+    let mut machine = Machine::new(model, &model.image(set));
+    machine.run(1., stop).unwrap();
+    machine.press(Key::NewGame, 1., stop).unwrap();
+    machine.run(3., stop).unwrap();
+    let mut position = Chess::default();
+    let mut saved = None;
+    let first = if na3 { "b1a3" } else { "e2e4" };
+    let last_reply = if na3 { "g8f6" } else { "d7d5" };
+    for (played, expected) in [(first, "e7e6"), ("d2d4", "d7d5"), ("g1f3", last_reply)] {
+        if played == "g1f3" {
+            (machine, position) = saved.take().unwrap();
+        }
+        let m = played
+            .parse::<UciMove>()
+            .unwrap()
+            .to_move(&position)
+            .unwrap();
+        machine.play(&position, m, stop).unwrap();
+        position.play_unchecked(m);
+        let start = machine.seconds();
+        println!("start {played}");
+        let reply = machine.answer_within(&position, 10., stop).unwrap();
+        println!("end {}", machine.seconds() - start);
+        assert_eq!(
+            reply.m,
+            expected
+                .parse::<UciMove>()
+                .unwrap()
+                .to_move(&position)
+                .unwrap()
+        );
+        position.play_unchecked(reply.m);
+        if played == first {
+            saved = Some((machine.clone(), position.clone()));
+        }
+    }
+}
+
 fn main() {
     #[cfg(feature = "jit")]
     retro::jit68k::install(jit::execute);
+    #[cfg(feature = "jit")]
+    if std::env::var_os("V5_PARALLEL").is_some() {
+        retro::eag68k::install_v5_worker(|job| std::thread::Builder::new().spawn(job));
+    }
+    #[cfg(feature = "jit")]
+    retro::jit68k::install_regions(jit::region);
     #[cfg(feature = "jit-check")]
     let _report = jit::Report;
+    #[cfg(feature = "jit-check")]
+    if std::env::var_os("JIT_OPCODES").is_some() {
+        let count = retro::jit68k::check_regions();
+        eprintln!("{count} native opcode forms");
+        assert!(count > 0);
+        return;
+    }
     let set = &std::env::args().nth(1).unwrap();
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "na3")]
+    if set == "feagv10"
+        && let Ok(first) = std::env::var("V10_GAME")
+    {
+        return v10_game(&load(), first == "na3");
+    }
     #[cfg(feature = "jit-check")]
     if set == "gen32" && std::env::var_os("JIT_GAME").is_some() {
         return jit::game(&load());

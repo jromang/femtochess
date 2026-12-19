@@ -83,6 +83,10 @@ pub fn execute(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32) -> 
 }
 
 #[cfg(feature = "jit-check")]
+thread_local! {
+    static REGIONS: RefCell<(u64,u64,Vec<u32>)> = RefCell::new((0,0,vec![0;16384]));
+}
+#[cfg(feature = "jit-check")]
 pub struct Report;
 
 #[cfg(feature = "jit-check")]
@@ -100,7 +104,21 @@ impl Drop for Report {
         });
         let (calls, iterations) = CALLS.get();
         eprintln!("{calls} checked native calls, {iterations} iterations");
-        assert!(calls > 0, "no native code exercised");
+        REGIONS.with_borrow(|(runs, insns, exits)| {
+            if *runs > 0 {
+                eprintln!("{runs} region calls, {insns} instructions checked");
+                let mut misses = exits
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| **n != 0)
+                    .collect::<Vec<_>>();
+                misses.sort_unstable_by_key(|(_, n)| std::cmp::Reverse(**n));
+                for (i, n) in misses.into_iter().take(24) {
+                    eprintln!("exit +{:04x} {n}", i * 2);
+                }
+            }
+            assert!(calls > 0 || *insns > 0, "no native code exercised");
+        });
     }
 }
 
@@ -126,5 +144,74 @@ pub fn game(set: &[u8]) {
         eprintln!("{played} {expected}");
         pos.play_unchecked(reply);
         history.push(pos);
+    }
+}
+
+#[derive(Debug)]
+struct Region {
+    bounds: femtochess_retro::jit68k::Bounds,
+    addr: *mut libc::c_void,
+    size: usize,
+}
+
+// SAFETY: the mapping is immutable after publication and owned by the Arc.
+unsafe impl Send for Region {}
+unsafe impl Sync for Region {}
+
+impl Drop for Region {
+    fn drop(&mut self) {
+        unsafe {
+            libc::munmap(self.addr, self.size);
+        }
+    }
+}
+
+impl femtochess_retro::jit68k::Native for Region {
+    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8]) {
+        self.bounds.check(frame[16], ram, rom);
+        unsafe {
+            let f: unsafe extern "C" fn(*mut u32, *mut u8, *const u8) =
+                std::mem::transmute(self.addr);
+            f(frame.as_mut_ptr(), ram.as_mut_ptr(), rom.as_ptr());
+        }
+        #[cfg(feature = "jit-check")]
+        REGIONS.with_borrow_mut(|(runs, insns, exits)| {
+            *runs += 1;
+            *insns += u64::from(frame[18]);
+            if (frame[17] as i32) > 0 && frame[16] < 0x8000 {
+                exits[frame[16] as usize / 2] += 1;
+            }
+        });
+    }
+}
+
+pub fn region(
+    image: &femtochess_retro::jit68k::Image,
+) -> Option<Arc<dyn femtochess_retro::jit68k::Native>> {
+    let words = image.words();
+    let size = size_of_val(words);
+    #[cfg(feature = "jit-check")]
+    eprintln!("linked region {size} bytes");
+    unsafe {
+        let addr = libc::mmap(
+            std::ptr::null_mut(),
+            size,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+            -1,
+            0,
+        );
+        if addr == libc::MAP_FAILED {
+            return None;
+        }
+        let image = Region {
+            addr,
+            size,
+            bounds: image.bounds(),
+        };
+        addr.cast::<u32>()
+            .copy_from_nonoverlapping(words.as_ptr(), words.len());
+        (libc::mprotect(addr, size, libc::PROT_READ | libc::PROT_EXEC) == 0)
+            .then(|| Arc::new(image) as Arc<_>)
     }
 }

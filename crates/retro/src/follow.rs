@@ -350,7 +350,20 @@ impl<M: Hands> Follower<M> {
             machine.go(stop).ok()?;
         }
         let entered = machine.seconds();
+        #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
+        let search_start = self.time.now();
         let shown = machine.answer_within(position, longest, stop)?;
+        #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
+        if self.speed == Speed::Fast {
+            let elapsed = self.time.now() - search_start;
+            let guest = machine.seconds() - entered;
+            if elapsed > 0.0 {
+                println!(
+                    "vintage search: {guest:.3} guest s in {elapsed:.3} s, {:.2}x",
+                    guest / elapsed
+                );
+            }
+        }
         if self.speed != Speed::Fast && !self.time.wait_until(begun + shown.at - entered, stop) {
             return None;
         }

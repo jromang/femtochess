@@ -3,6 +3,10 @@
 //! direct memory windows, wait states, interrupt level and slice deadline.
 
 pub(super) mod counted;
+mod region;
+#[cfg(feature = "m68k-jit-check")]
+pub use region::check_regions;
+pub use region::{Bounds, Image, Native, install_regions};
 mod rv32;
 mod translate;
 
@@ -125,6 +129,9 @@ pub(crate) struct Cache {
     cooldown: u8,
     counted: (u32, u32),
     ram_hot: bool,
+    region: Option<Arc<region::Region>>,
+    region_failed: bool,
+    rom_page: Vec<Arc<region::Region>>,
 }
 
 impl Cache {
@@ -135,6 +142,9 @@ impl Cache {
             cooldown: 0,
             counted: bus68k::NO_LOOP,
             ram_hot: false,
+            region: None,
+            region_failed: false,
+            rom_page: Vec::new(),
         }))
     }
 
@@ -147,6 +157,7 @@ impl Cache {
         let Processor::M68k(cpu) = processor else {
             unreachable!()
         };
+        let checked = std::mem::take(&mut bus.text_checked);
         if (bus.ram_base as usize) < bus.rom.len()
             || bus.ram.is_empty()
             || cpu.timing
@@ -157,6 +168,40 @@ impl Cache {
         }
         let mut used = 0;
         let mut steps = 0;
+        let offset = cpu.pc.wrapping_sub(bus.ram_base) as usize;
+        if !self.region_failed
+            && cycles >= 32
+            && let Some(window) = region::Region::window(cpu, bus)
+            // The first 5 KiB of the larger window contain polling
+            // routines with frequent calls outside the region. Let
+            // trace discovery handle those short loops on entry.
+            && (window.start == 0 || offset >= window.start + 0x1400)
+            && (window.contains(&offset)
+                || bus.ram_base != 0 && self.region.is_some() && self.trace.is_none())
+        {
+            if !checked && self.region.as_ref().is_some_and(|r| !r.valid(bus)) {
+                self.region = None;
+            }
+            if self.region.is_none() && window.contains(&offset) {
+                self.region = region::Region::compile(bus, window);
+                // Don't keep recompiling an oversized image or retrying a
+                // failed PSRAM allocation on every slice of this machine.
+                self.region_failed = self.region.is_none();
+            }
+            if let Some(region) = &self.region {
+                (used, steps) = region.run(
+                    cpu,
+                    bus,
+                    cycles,
+                    self.trace.as_ref().map(|t| t.pc),
+                    &mut self.rom_page,
+                );
+                if used >= cycles {
+                    bus.text_checked = !bus.text_written;
+                    return (used, steps);
+                }
+            }
+        }
         if (self.ram_hot || self.cooldown > 0) && bus.ram_wait == 0 && self.trace.is_none() {
             let mut misses = 0;
             let mut covered = 0;
@@ -227,7 +272,14 @@ impl Cache {
             used += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
             steps += 1;
             scanned += 1;
-            if self.trace.is_none() && cpu.pc <= pc && pc - cpu.pc <= 128 {
+            // A backward BSR in a polling loop alternates with the loop's
+            // own back edge. Start the trace at the caller so the compiler
+            // can match its RTS and validate the saved return address.
+            if self.trace.is_none()
+                && cpu.pc <= pc
+                && pc - cpu.pc <= 128
+                && bus.rom.get(pc as usize) != Some(&0x61)
+            {
                 if candidate != Some(cpu.pc) {
                     candidate = Some(cpu.pc);
                     hits = 0;
@@ -575,6 +627,33 @@ mod tests {
     }
 
     #[test]
+    fn polling_loop_with_backward_subroutine_discovers_caller() {
+        // MOVEQ #0,D0 / RTS followed by BSR back to MOVEQ / BEQ back to BSR.
+        let rom = [0x70, 0, 0x4e, 0x75, 0x61, 0xfa, 0x67, 0xfc];
+        let (mut cpu, mut ram) = fixture(&[]);
+        cpu.pc = 4;
+        let mut processor = Processor::M68k(Box::new(cpu));
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
+            .rom(0, &rom, 0)
+            .ram(BASE, &mut ram, 0);
+        let mut cache = Cache {
+            trace: None,
+            cooldown: 0,
+            counted: bus68k::NO_LOOP,
+            ram_hot: false,
+            region: None,
+            region_failed: false,
+            rom_page: Vec::new(),
+            execute: |_, _, _, _| unreachable!(),
+        };
+        assert_eq!(cache.run(&mut processor, &mut bus, 72), (72, 12));
+        let trace = cache.trace.expect("polling trace");
+        assert_eq!((trace.pc, trace.steps, trace.clocks), (4, 4, 24));
+    }
+
+    #[test]
     fn whole_iterations_only_and_preserve_extend() {
         // MOVEQ #-1,D0, BRA back. Stub the platform call on the host.
         let (mut cpu, mut ram) = fixture(&[0x70ff, 0x60fc]);
@@ -588,6 +667,9 @@ mod tests {
             cooldown: 0,
             counted: bus68k::NO_LOOP,
             ram_hot: false,
+            region: None,
+            region_failed: false,
+            rom_page: Vec::new(),
             execute: |_, d, _, n| {
                 assert!(matches!(n, 7 | 9));
                 d[0] = u32::MAX;

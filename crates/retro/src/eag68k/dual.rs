@@ -37,16 +37,107 @@ pub(super) struct Exchange {
     request: Line,
     reply: Line,
 }
-impl Exchange {
-    pub(super) fn start(&self, previous: &mut u32, slice: u32) -> u32 {
-        // finish already consumed the previous reply. The main thread
-        // can alternate locally without re-reading the other core's line.
-        *previous ^= EPOCH;
-        let epoch = *previous;
-        self.request.0.store(epoch | slice, Release);
-        epoch
+/// A self-contained TST.B/BMI, BTST/BEQ, TST.B/BMI loop. Decode the
+/// branch destinations from the ROM, with no machine-specific PCs. Both
+/// tested bytes must be private RAM and the latch must be empty.
+#[derive(Clone, Copy)]
+pub(super) struct Wait {
+    pc: u32,
+    tail: u32,
+    first: i16,
+    last: i16,
+}
+
+impl Wait {
+    pub(super) fn decode(rom: &[u8]) -> Option<Self> {
+        (0..rom.len()).step_by(2).find_map(|pc| {
+            let code = rom.get(pc..)?.first_chunk::<16>()?;
+            if code[..2] != [0x4a, 0x2d]
+                || code[4] != 0x6b
+                || code[5] == 0
+                || code[6..15] != [8, 0x39, 0, 0, 0, 0x14, 0, 0, 0x67]
+                || code[15] == 0
+            {
+                return None;
+            }
+            let tail = (pc + 16).checked_add_signed(code[15] as i8 as isize)?;
+            let end = rom.get(tail..)?.first_chunk::<6>()?;
+            if tail & 1 != 0
+                || end[..2] != [0x4a, 0x2d]
+                || end[4] != 0x6b
+                || end[5] == 0
+                || (tail + 6).checked_add_signed(end[5] as i8 as isize)? != pc
+            {
+                return None;
+            }
+            Some(Self {
+                pc: pc as u32,
+                tail: tail as u32,
+                first: i16::from_be_bytes([code[2], code[3]]),
+                last: i16::from_be_bytes([end[2], end[3]]),
+            })
+        })
     }
-    pub(super) fn finish(&self, epoch: u32, used: u32, port: &Port) -> Link {
+
+    fn active(self, sub: &super::SubRun<'_>) -> bool {
+        let Some((pc, a5)) = sub.cpu.rom_pc_a5(sub.bus.rom) else {
+            return false;
+        };
+        if pc != self.pc && pc != self.pc + 6 && pc != self.tail {
+            return false;
+        }
+        let byte = |disp: i16| {
+            sub.bus.ram.get(
+                a5.wrapping_add_signed(i32::from(disp))
+                    .wrapping_sub(sub.bus.ram_base) as usize,
+            )
+        };
+        byte(self.first).is_some_and(|&b| b < 128) && byte(self.last).is_some_and(|&b| b >= 128)
+    }
+}
+
+/// Keep every main-CPU boundary. Delay only unobservable worker requests
+/// until a port action, interrupt or return to the caller. The worker
+/// executes the same guest instructions before merging the next change.
+#[derive(Default)]
+pub(super) struct Cursor {
+    epoch: u32,
+    quiet: u32,
+    deferred: u32,
+    started: bool,
+}
+impl Cursor {
+    pub(super) fn start(&mut self, w: &Exchange, slice: u32) {
+        self.started = self.deferred + slice >= self.quiet;
+        if self.started {
+            self.epoch ^= EPOCH;
+            w.request
+                .0
+                .store(self.epoch | (self.deferred + slice), Release);
+        }
+    }
+
+    pub(super) fn finish(&mut self, w: &Exchange, used: u32, port: &Port, drain: bool) -> Link {
+        self.deferred += used;
+        if !self.started {
+            if self.deferred < self.quiet
+                && !drain
+                && !port.read
+                && port.wrote.is_none()
+                && !port.reset
+            {
+                return port.view;
+            }
+            self.epoch ^= EPOCH;
+        }
+        let (link, quiet) = w.finish(self.epoch, std::mem::take(&mut self.deferred), port);
+        self.quiet = quiet;
+        link
+    }
+}
+
+impl Exchange {
+    fn finish(&self, epoch: u32, used: u32, port: &Port) -> (Link, u32) {
         assert!(used <= 0xffff);
         let write = port.wrote.map_or(0, |v| WRITE | (u32::from(v) << 16));
         self.request.0.store(
@@ -62,10 +153,13 @@ impl Exchange {
             let r = self.reply.0.load(Acquire);
             assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
             if r & EPOCH == epoch {
-                return Link {
-                    to_sub: (r as u8, r & 256 != 0),
-                    to_main: ((r >> 9) as u8, r & (1 << 17) != 0),
-                };
+                return (
+                    Link {
+                        to_sub: (r as u8, r & 256 != 0),
+                        to_main: ((r >> 9) as u8, r & (1 << 17) != 0),
+                    },
+                    ((r >> 18) & 0x1fff) * 4,
+                );
             }
             std::hint::spin_loop();
         }
@@ -107,8 +201,20 @@ impl Exchange {
                 ..Port::default()
             };
             let pack = |(v, full): (u8, bool)| u32::from(v) | (u32::from(full) << 8);
+            // The spare 13 bits encode a conservative horizon in units of
+            // four clocks. STOP can never be produced by this 16K timer.
+            let quiet = if *sub.reset_until > end {
+                (*sub.reset_until - end).min(0x4000)
+            } else if !link.to_sub.1
+                && sub.bus.pins.ipl == 0
+                && sub.wait.is_some_and(|w| w.active(&sub))
+            {
+                sub.next_tick.saturating_sub(end).min(0x4000)
+            } else {
+                0
+            };
             self.reply.0.store(
-                epoch | pack(link.to_sub) | (pack(link.to_main) << 9),
+                epoch | pack(link.to_sub) | (pack(link.to_main) << 9) | ((quiet as u32 / 4) << 18),
                 Release,
             );
             now = end;
@@ -171,6 +277,35 @@ mod tests {
     use m68k::Processor;
     use shakmaty::{Chess, uci::UciMove};
 
+    #[test]
+    fn quiet_slices_drain_on_port_activity_or_an_early_stop() {
+        for action in [READ, WRITE | (0x53 << 16), RESET, 0] {
+            let exchange = Exchange::default();
+            let mut cursor = Cursor {
+                quiet: 1024,
+                ..Cursor::default()
+            };
+            cursor.start(&exchange, 64);
+            cursor.finish(&exchange, 66, &Port::default(), false);
+            assert_eq!(exchange.request.0.load(Acquire), 0);
+
+            let port = Port {
+                read: action == READ,
+                wrote: (action & WRITE != 0).then_some(0x53),
+                reset: action == RESET,
+                ..Port::default()
+            };
+            cursor.start(&exchange, 64);
+            exchange.reply.0.store(EPOCH, Release);
+            cursor.finish(&exchange, 70, &port, action == 0);
+            assert_eq!(
+                exchange.request.0.load(Acquire),
+                EPOCH | FINAL | 136 | action
+            );
+            assert_eq!(cursor.deferred, 0);
+        }
+    }
+
     fn compare(a: &Machine, b: &Machine) {
         let cpu = |a: &Processor, b: &Processor| match (a, b) {
             (Processor::M68000(l), Processor::M68000(r)) => assert_eq!(l, r),
@@ -206,6 +341,7 @@ mod tests {
         let image = model.image(&crate::rom::load_set(&zip, "feagv5").expect("V5 ROM"));
         let make = || Machine::new(model, &image);
         let mut serial = make();
+        assert!(serial.sub.as_ref().unwrap().wait.is_some());
         let stop = &|| false;
         let boot = [0.01, 0.07, 0.92];
         for dt in boot {

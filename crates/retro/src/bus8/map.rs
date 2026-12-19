@@ -168,6 +168,11 @@ impl<'a> Memory<'a> {
         }
     }
 
+    /// Immutable linear code, with the same priority as in read().
+    pub(crate) fn rom_window(&self) -> (u32, &'a [u8]) {
+        (self.base, self.window)
+    }
+
     /// The ROM, all of it.
     pub(crate) fn rom(&self) -> &'a [u8] {
         self.rom

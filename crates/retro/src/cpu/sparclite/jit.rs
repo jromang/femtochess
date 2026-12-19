@@ -1,7 +1,10 @@
 //! Translate the program copied into DRAM by the boot ROM. Only enter a
 //! verified copy. Writes to its instruction words side-exit and invalidate
 //! that snapshot before the interpreter commits the store.
+mod counter;
+
 use super::{C, Core, Halt, N, Port, RAM, ROM, SIZE, V, Z};
+use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Bounds, Emitter, Image, RomCache, jal};
 
 pub(super) const BASE: u32 = RAM + 0x10000;
@@ -161,28 +164,94 @@ struct Builder {
     rotate: usize,
     pc: u32,
     in_call: bool,
-    guards: Vec<(usize, u32, bool)>,
+    guards: Vec<Guard<(u32, bool)>>,
 }
+impl SideExits for Builder {
+    type Recovery = (u32, bool);
+    const MAX_EXIT_WORDS: usize = 4;
+    const FLUSH_AT: usize = 800;
+    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
+        (&mut self.code, &mut self.guards)
+    }
+    fn recover(&mut self, state: Self::Recovery) {
+        let (pc, call) = state;
+        if call {
+            self.i(0x2003, resident(15), FRAME, 44);
+        }
+        self.li(PC, pc);
+        self.goto(self.exit);
+    }
+}
+
 impl Emitter for Builder {
     fn emit(&mut self, w: u32) {
         self.code.push(w)
     }
 }
 
+fn single_cycle(w: u32) -> bool {
+    w >> 30 == 0 && w >> 22 & 7 == 4
+        || w >> 30 == 2 && matches!(w >> 19 & 63, 0..=8 | 12 | 16..=23 | 37..=39)
+}
+
 fn compile(text: &[u32]) -> Option<Image> {
     let mut b = Builder::default();
     b.entry();
+    // A branch or a call may enter a straight line in its middle.
+    // Keep its destinations hot and independently dispatchable.
+    let mut targets = vec![false; text.len()];
     for (i, &w) in text.iter().enumerate() {
-        b.flush(false)?;
+        let d = if w >> 30 == 1 {
+            (w as i32) << 2 >> 2
+        } else if w >> 30 == 0 && w >> 22 & 7 == 2 {
+            (w as i32) << 10 >> 10
+        } else {
+            continue;
+        };
+        if let Some(slot) = targets.get_mut((i as i32 + d) as usize) {
+            *slot = true;
+        }
+        if let Some(slot) = targets.get_mut(i + 2) {
+            *slot = true;
+        }
+    }
+    let mut next = 0;
+    for (i, &w) in text.iter().enumerate() {
+        if i < next {
+            continue;
+        }
+        b.exits(false)?;
         b.pc = i as u32 * 4;
         let start = b.code.len();
         b.code[i + 2] = start as u32 * 4;
         let links = b.links.len();
         let guards = b.guards.len();
+        // Pure integer instructions have a fixed cost and no side exit.
+        // Debit a whole run with one deadline check. The interpreter
+        // takes the first step if the remaining budget is too short.
+        let n = text[i..]
+            .iter()
+            .take(8)
+            .enumerate()
+            .take_while(|&(k, &op)| (k == 0 || !targets[i + k]) && single_cycle(op))
+            .count();
+        if n >= 3 {
+            b.li(T, n as u32 - 1);
+            b.guard(4, T, LEFT);
+            for &op in &text[i..i + n] {
+                if b.simple(op) != Some(1) {
+                    return None;
+                }
+            }
+            b.charge(n as u32, n as u32);
+            next = i + n;
+            continue;
+        }
         if b.poll(&text[i..]) {
             continue;
         }
         b.guard(4, 0, LEFT);
+        b.counter(&text[i..]);
         if !b.translate(w, text.get(i + 1).copied()) {
             b.code.truncate(start);
             b.links.truncate(links);
@@ -192,7 +261,28 @@ fn compile(text: &[u32]) -> Option<Image> {
     }
     b.pc = TEXT;
     b.bail();
-    b.flush(true)?;
+    // An indirect jump, a trap return or a one-instruction deadline
+    // can still arrive at any word. Resume at the next hot label.
+    for i in 0..text.len() {
+        if b.code[i + 2] != 0 {
+            continue;
+        }
+        b.exits(false)?;
+        b.pc = i as u32 * 4;
+        b.code[i + 2] = b.code.len() as u32 * 4;
+        b.guard(4, 0, LEFT);
+        if b.simple(text[i]) != Some(1) {
+            return None;
+        }
+        b.charge(1, 1);
+        if i + 1 == text.len() {
+            b.pc = TEXT;
+            b.bail();
+        } else if b.code[i + 3] != 0 {
+            b.link((i + 1) as u32 * 4);
+        }
+    }
+    b.exits(true)?;
     if b.code.len() >= 0x40000 {
         return None;
     }
@@ -233,51 +323,7 @@ impl Builder {
     fn guard(&mut self, cc: u32, a: u32, b: u32) {
         // A successful guard falls through. Out-of-line exits at the
         // same PC share their recovery code, including CALL rollback.
-        self.guards.push((self.code.len(), self.pc, self.in_call));
-        self.emit(0x63 | (cc ^ 1) << 12 | a << 15 | b << 20);
-    }
-    fn flush(&mut self, force: bool) -> Option<()> {
-        let Some(&(first, _, _)) = self.guards.first() else {
-            return Some(());
-        };
-        if !force && self.code.len() - first + self.guards.len() * 4 < 800 {
-            return Some(());
-        }
-        let skip = self.code.len();
-        self.emit(0);
-        let mut last = None;
-        let mut to = 0;
-        for i in 0..self.guards.len() {
-            let (at, pc, call) = self.guards[i];
-            if last != Some((pc, call)) {
-                last = Some((pc, call));
-                to = self.code.len();
-                if call {
-                    self.i(0x2003, resident(15), FRAME, 44);
-                }
-                self.li(PC, pc);
-                self.goto(self.exit);
-            }
-            let delta = ((to - at) * 4) as u32;
-            if delta >= 4096 {
-                return None;
-            }
-            self.code[at] = crate::rv32::compact::branch(self.code[at], delta);
-        }
-        self.code[skip] = jal(((self.code.len() - skip) * 4) as i32);
-        self.guards.clear();
-        Some(())
-    }
-    fn patch(&mut self, at: usize, cc: u32, a: u32, b: u32) {
-        let off = (self.code.len() - at) as u32 * 4;
-        assert!(off < 4096);
-        self.code[at] = 0x63
-            | cc << 12
-            | a << 15
-            | b << 20
-            | (off & 30) << 7
-            | (off & 0x7e0) << 20
-            | (off & 0x800) >> 4;
+        self.exit_if(cc ^ 1, a, b, (self.pc, self.in_call));
     }
     fn entry(&mut self) {
         self.emit(0x17 | X << 7);
@@ -421,6 +467,13 @@ impl Builder {
     }
     // Standard memory operations only. The RAM is stored as native u32
     // words. The low address bits select big-endian byte and halfword lanes.
+    fn load(&mut self, d: u32, kind: u32, addr: u32, offset: u32) {
+        let reg = resident(d);
+        let dst = if reg == 0 { R } else { reg };
+        self.i(3 | kind << 12, dst, addr, offset);
+        self.write(d, dst);
+    }
+
     fn memory(&mut self, w: u32, op: u32, d: u32) -> Option<u32> {
         // OSA is synchronous: the host pins cannot change during a
         // slice. Preserve every RTS fall and any STB rise until poll.
@@ -495,38 +548,35 @@ impl Builder {
                     self.store(v, GLOBAL, off.wrapping_add(4), 2);
                 }
             } else {
-                self.i(3 | kind << 12, R, GLOBAL, off);
-                self.write(d, R);
+                self.load(d, kind, GLOBAL, off);
                 if pair {
-                    self.i(0x2003, R, GLOBAL, off.wrapping_add(4));
-                    self.write(d + 1, R);
+                    self.load(d + 1, 2, GLOBAL, off.wrapping_add(4));
                 }
             }
             return Some(cost);
         }
         let a = self.read((w >> 14) & 31, X);
-        if let Some(k) = small(w) {
-            self.imm(X, a, k);
+        let addr = if w & 0x3fff == 0 || w & 0x3fff == 8192 {
+            a
         } else {
-            let b = self.operand(w);
-            self.add(X, a, b);
-        }
-        self.i(0x5013, Y, X, 20);
-        self.imm(Y, Y, (-16i32) as u32);
-        if lane != 3 {
-            self.i(0x7013, R, X, if pair { 7 } else { 3 - lane });
-            self.i(0x6033, Y, Y, R);
-        }
+            if let Some(k) = small(w) {
+                self.imm(X, a, k);
+            } else {
+                let b = self.operand(w);
+                self.add(X, a, b);
+            }
+            X
+        };
+        self.aligned_page(Y, addr, 20, if pair { 3 } else { size });
+        self.imm(Y, Y, (RAM >> 20).wrapping_neg());
         let mut rom_path = None;
         if op == 3 {
             let ram_path = self.code.len();
             self.emit(0);
-            self.i(0x5013, Y, X, 18);
-            self.i(0x7013, R, X, 7);
-            self.i(0x6033, Y, Y, R);
+            self.aligned_page(Y, addr, 18, 3);
             self.guard(0, Y, 0);
             self.i(0x2003, Y, FRAME, 48);
-            self.add(X, X, Y);
+            self.add(X, addr, Y);
             self.imm(LEFT, LEFT, (-2i32) as u32);
             rom_path = Some(self.code.len());
             self.emit(0);
@@ -536,14 +586,16 @@ impl Builder {
         }
         if store {
             self.li(Y, BASE);
-            self.sub(Y, X, Y);
+            self.sub(Y, addr, Y);
             self.li(R, TEXT);
             self.guard(7, Y, R);
         }
         if lane != 0 {
-            self.i(0x4013, X, X, lane)
+            self.i(0x4013, X, addr, lane);
+            self.add(X, X, MEM);
+        } else {
+            self.add(X, addr, MEM);
         }
-        self.add(X, X, MEM);
         if let Some(at) = rom_path {
             self.code[at] = jal((self.code.len() - at) as i32 * 4);
         }
@@ -556,11 +608,9 @@ impl Builder {
             }
             Some(if pair { 4 } else { 3 })
         } else {
-            self.i(3 | kind << 12, R, X, 0);
-            self.write(d, R);
+            self.load(d, kind, X, 0);
             if pair {
-                self.i(0x2003, R, X, 4);
-                self.write(d + 1, R);
+                self.load(d + 1, 2, X, 4);
             }
             Some(if pair { 3 } else { 2 })
         }
@@ -643,6 +693,16 @@ impl Builder {
             _ => return None,
         }
         let a = self.read(w >> 14 & 31, X);
+        if matches!(op, 37..=39) && w & 8192 != 0 {
+            let code = match op {
+                37 => 0x1013,
+                38 => 0x5013,
+                _ => 0x40005013,
+            };
+            self.i(code, R, a, w & 31);
+            self.write(d, R);
+            return Some(1);
+        }
         if op == 20 && w & 0x3fff == 8192 {
             self.mov(NZ, a);
             self.mov(CY, 0);

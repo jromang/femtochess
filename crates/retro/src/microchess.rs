@@ -660,7 +660,7 @@ impl Engine for MicroChess {
         let begun = self.time.now();
         let cycles = self.kim.cycles();
         #[cfg(feature = "board-bench")]
-        let started = std::time::Instant::now();
+        let started = crate::follow::start_time();
         let best = self.find(position, history, &limits.stop)?;
         let thought = self.kim.cycles().saturating_sub(cycles) as f64 / CLOCK as f64;
         #[cfg(feature = "board-bench")]

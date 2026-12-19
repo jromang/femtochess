@@ -18,12 +18,23 @@ pub(crate) struct Classic {
     rom: Arc<[u8]>,
     base: u32,
     ram_base: u32,
-    rom_len: usize,
+    // The mapped ROM can be a prefix of the backing allocation. The
+    // translated window and RAM are at most 44 KiB and 32 KiB.
+    rom_len: u32,
+    text_len: u16,
+    ram_len: u16,
     code: Option<Arc<Linked>>,
 }
 
 impl Classic {
     pub(crate) fn attach<const N: usize>(bus: &mut Bus68k<'_>, rom: &Arc<[u8; N]>, base: u32) {
+        // Include both the low interrupt and polling code and the high
+        // search routines on a 128 KiB ROM starting at the reset vectors.
+        let len = if base == 0 && bus.rom.len() == 0x20000 {
+            0xb000
+        } else {
+            TEXT
+        };
         if super::INSTALL.get().is_none()
             || bus.rom_wait != 0
             || bus.ram_wait != 0
@@ -33,7 +44,7 @@ impl Classic {
             || bus.ram_base + bus.ram.len() as u32 > 0x1000000
             || !matches!(bus.rom.len(), 0x10000 | 0x20000)
             || bus.rom.as_ptr() != rom.as_ptr()
-            || base as usize + TEXT + 4 > bus.rom.len()
+            || base as usize + len + 4 > bus.rom.len()
         {
             return;
         }
@@ -42,10 +53,11 @@ impl Classic {
             c.rom.as_ptr() == bus.rom.as_ptr()
                 && c.base == base
                 && c.ram_base == bus.ram_base
-                && c.rom_len == bus.rom.len()
+                && c.rom_len as usize == bus.rom.len()
+                && c.ram_len as usize == bus.ram.len()
         }) {
             let code = emit::compile(
-                &bus.rom[base as usize..base as usize + TEXT],
+                &bus.rom[base as usize..base as usize + len],
                 base,
                 bus.ram_base,
                 true,
@@ -60,7 +72,7 @@ impl Classic {
                 Image(
                     words,
                     Bounds {
-                        text: TEXT as u32,
+                        text: len as u32,
                         bank: bus.ram.len(),
                         rom_bytes: bus.rom.len(),
                         window_bytes: 0,
@@ -73,7 +85,9 @@ impl Classic {
                 rom: rom.clone(),
                 base,
                 ram_base: bus.ram_base,
-                rom_len: bus.rom.len(),
+                rom_len: bus.rom.len() as u32,
+                text_len: len as u16,
+                ram_len: bus.ram.len() as u16,
                 code: code.map(Arc::new),
             });
         }
@@ -98,7 +112,7 @@ impl Classic {
             } else {
                 cpu.pc.wrapping_sub(self.base)
             };
-            if pc < TEXT as u32
+            if pc < u32::from(self.text_len)
                 && pc & 1 == 0
                 && bus.pins.ipl == 0
                 && (frame.live
@@ -165,6 +179,12 @@ impl Classic {
         }
         (cost, frame[18])
     }
+    pub(crate) fn live_pc_a5(&self, state: &Frame) -> Option<(u32, u32)> {
+        state
+            .live
+            .then(|| (self.base + state.regs[16], state.regs[13]))
+    }
+
     pub(crate) fn flush(&self, cpu: &mut Cpu, state: &mut Frame) {
         if state.live {
             self.restore(cpu, &state.regs);

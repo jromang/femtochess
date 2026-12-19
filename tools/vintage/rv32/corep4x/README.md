@@ -26,6 +26,9 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [four-machine follow-up](hot-blocks.md) compares Brute Force,
+Kasparov SPARC, V5 and V11 across four builds on this board.
+
 The [multi-CPU JIT follow-up](linked-cpus.md) tracks the ten sets
 previously below real time and two controls, including individual results
 for both openings and the second MC68000 run.

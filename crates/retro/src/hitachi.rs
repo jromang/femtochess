@@ -149,7 +149,13 @@ fn run_until(
         // At most SLICE cycles: counted in 32 bits.
         let budget = (deadline - now) as u32;
         bus.pins.start = now;
-        let mut used = 0u32;
+        // Long host slices often start in a polling loop. Try once per
+        // slice so that ordinary interpretation has no extra per-step cost.
+        let mut used = if budget >= 16 {
+            cpu.poll_rom(bus, bus.rom_window(), budget)
+        } else {
+            0
+        };
         while used < budget {
             bus.pins.elapsed = used;
             used += cpu.step(bus);

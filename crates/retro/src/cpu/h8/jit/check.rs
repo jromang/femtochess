@@ -1,12 +1,15 @@
 //! Differential mode for RV32 builds. Replay every native call through
 //! Cpu::step without giving it any board access, including rejected entries.
 use super::super::{Board, Part};
-use super::{Cpu, enter};
+use super::Cpu;
+fn enter(cpu: &mut Cpu, native: &super::Linked, window: Option<&mut [u8]>) {
+    super::enter(cpu, native, window, None)
+}
 
-struct NoIo(Option<Vec<u8>>);
+struct NoIo(Option<Vec<u8>>, Option<[u8; 3]>);
 impl Board for NoIo {
-    fn read_port(&mut self, _: u64, _: u8) -> u8 {
-        panic!("native port read")
+    fn read_port(&mut self, _: u64, port: u8) -> u8 {
+        self.1.expect("stable pins")[usize::from(port - 5)]
     }
     fn write_port(&mut self, _: u64, _: u8, _: u8, _: u8) {
         panic!("native port write")
@@ -25,8 +28,9 @@ pub(super) fn compare(
     steps: u32,
     shadow: Option<Vec<u8>>,
     window: Option<&mut [u8]>,
+    pins: Option<[u8; 3]>,
 ) {
-    let mut board = NoIo(shadow);
+    let mut board = NoIo(shadow, pins);
     let start = cpu.pc;
     for _ in 0..steps {
         assert!(cpu.elapsed < cpu.next, "past event at {start:04x}");
@@ -123,6 +127,20 @@ pub fn check_opcodes() -> usize {
 
 // Exercise the guarded paths the single-clock sweep cannot reach.
 fn check_boundaries() {
+    // Cross byte carry, word carry and every instruction deadline.
+    let mut counter = Cpu::new(Part::H8325, &[0x89, 1, 0x91, 0, 0x44, 0xfa]);
+    let code = counter.native.get(&counter, || 16384).expect("carry loop");
+    for start in [0, 1, 0x12ff, 0x7fff, 0xfffc, 0xfffe, 0xffff] {
+        for limit in 1..=33 {
+            counter.pc = 0;
+            counter.ccr = 0xff;
+            counter.r[1] = start;
+            counter.elapsed = 0;
+            counter.next = limit;
+            enter(&mut counter, &code, None);
+            assert_ne!(counter.elapsed, 0);
+        }
+    }
     // ANDC, NOP, MOV.B timer, MOV.W @R0,R1, MOV.W R1,@R0, JMP @R0.
     let mut cpu = Cpu::new(
         Part::H83214,

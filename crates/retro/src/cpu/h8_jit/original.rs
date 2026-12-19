@@ -7,6 +7,13 @@ impl<const ADV: bool> Builder<'_, ADV> {
         let off = a.wrapping_sub(0xff80 - self.bank);
         if !word && a >= 0xff80 {
             let slot = match a {
+                // Host inputs and DDR bits are stable until a write leaves
+                // the block. The high byte marks a supplied snapshot.
+                0xffba | 0xffbb | 0xffbe if !store && self.window == 16384 => {
+                    self.i(0x4003, T, FRAME, 83);
+                    self.guard(0, T, 0);
+                    if a == 0xffbe { 82 } else { 80 + a - 0xffba }
+                }
                 0xffc8 if !store => 52,
                 0xffd0 if !store => 53,
                 0xffcc | 0xffd4 => {
@@ -41,44 +48,75 @@ impl<const ADV: bool> Builder<'_, ADV> {
     // A is a 16-bit guest address. A failed check must leave registers,
     // flags, memory and elapsed clocks at the previous instruction.
     fn access(&mut self, store: bool, word: bool) {
+        let target = self.accessors[store as usize][word as usize];
+        // x5 is the alternate RV32 link register. Preserve PC, which
+        // already holds the destination for an indirect JSR.
+        let [first, second] = jump(self.code.len(), target);
+        if second == 0x13 {
+            self.emit(first | X << 7);
+        } else {
+            self.emit(first);
+            self.emit(second | X << 7);
+        }
+        self.guard(0, W, 0);
+    }
+
+    // One copy per width and direction, shared by ordinary MOVs, stack
+    // operations and bit instructions. Return the resolved pointer in W
+    // for read-modify-write, or zero to resume at this guest instruction.
+    pub(super) fn emit_accessors(&mut self) {
+        for store in [false, true] {
+            for word in [false, true] {
+                self.accessors[store as usize][word as usize] = self.code.len();
+                self.accessor(store, word);
+            }
+        }
+    }
+
+    fn accessor(&mut self, store: bool, word: bool) {
         if word {
             self.i(0x7013, A, A, !1);
         }
         self.li(T, 0xff80 - self.bank);
         self.sub(W, A, T);
         self.i(0x5013, T, W, self.bank.trailing_zeros());
-        let internal = self.code.len();
+        let external = self.code.len();
         self.emit(0);
         self.add(W, W, RAM);
         self.ram(W, 0, store, word);
-        let done = self.code.len();
-        self.emit(0);
-        self.code[internal] = 0x1063 | T << 15 | (((done + 1 - internal) * 4) as u32) << 7;
-        let mut rom_done = None;
+        self.i(0x67, 0, X, 0);
+        self.patch(external, 1, T, 0);
         if !store {
             self.li(T, self.rom.len() as u32 * 2);
-            self.skip(7, A, T, if word { 3 } else { 4 });
+            let outside = self.code.len();
+            self.emit(0);
             if !word {
                 self.i(0x4013, A, A, 1);
             }
             self.add(W, A, ROM);
             self.i(if word { 0x5003 } else { 0x4003 }, R, W, 0);
-            rom_done = Some(self.code.len());
-            self.emit(0);
+            self.i(0x67, 0, X, 0);
+            self.patch(outside, 7, A, T);
         }
         // External bank, bounded below by 0x8000 and above by the
         // internal RAM. A port write leaves the block before switching it.
-        self.i(0x2003, W, FRAME, 76);
-        self.guard(0, W, 0);
+        #[cfg(feature = "h8-jit-check")]
+        let bank = {
+            self.i(0x2003, W, FRAME, 76);
+            W
+        };
+        #[cfg(not(feature = "h8-jit-check"))]
+        let bank = 31;
         self.li(T, 0x8000);
         self.sub(A, A, T);
         self.li(T, self.window.min(0x7f80 - self.bank));
-        self.guard(7, A, T);
-        self.add(W, W, A);
+        self.skip(0, bank, 0, 1);
+        self.skip(6, A, T, 2);
+        self.mov(W, 0);
+        self.i(0x67, 0, X, 0);
+        self.add(W, bank, A);
         self.ram(W, 0, store, word);
-        for site in [Some(done), rom_done].into_iter().flatten() {
-            self.code[site] = jal((self.code.len() - site) as i32 * 4);
-        }
+        self.i(0x67, 0, X, 0);
     }
     fn adjust(&mut self, d: u32, s: u32, offset: u32) {
         let offset = offset as i16 as i32 as u32;
@@ -179,6 +217,30 @@ impl<const ADV: bool> Builder<'_, ADV> {
         }
         Some(())
     }
+    // ADD.B #1,RnL / ADDX.B #0,RnH / BCC .-4 increments a 16-bit
+    // counter until carry. Leave the wrap and the last (possibly partial)
+    // iteration to the normal path. ADD.B replaces every arithmetic flag.
+    fn count_to_carry(&mut self, op: u32) {
+        let i = self.next as usize / 2;
+        if self.rom.get(i..i + 2) != Some(&[((op + 8) << 8) as u16, 0x44fa]) {
+            return;
+        }
+        let reg = REG + (op & 7);
+        self.imm(X, LEFT, u32::MAX);
+        self.i(0x5013, X, X, 3); // (remaining - 1) / (2 + 2 + 4)
+        self.li(Y, 65535);
+        self.sub(Y, Y, reg);
+        self.i(0x0a005033, X, X, Y); // minu
+        self.add(reg, reg, X);
+        #[cfg(feature = "h8-jit-check")]
+        {
+            self.i(0x20002033, Y, X, X); // sh1add
+            self.add(STEPS, STEPS, Y);
+        }
+        self.i(0x1013, X, X, 3);
+        self.sub(LEFT, LEFT, X);
+    }
+
     pub(super) fn original(&mut self) -> Option<()> {
         let ins = self.fetch()?;
         let op = ins >> 8;
@@ -229,6 +291,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
             }
             ByteMove | Memory => ticks = self.memory(op, n)?,
             ArithmeticImm | ArithmeticByte | ArithmeticWord => {
+                if (0x88..=0x8f).contains(&op) && n == 1 {
+                    self.count_to_carry(op);
+                }
                 let word = matches!(op, 9 | 0x19 | 0x1d);
                 let dest = if op >= 128 { op } else { l };
                 if word {

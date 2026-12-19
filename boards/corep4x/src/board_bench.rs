@@ -135,6 +135,15 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         window.set_boot_progress(fraction);
         display.refresh(window.window());
     };
+    retro::follow::install_counters(|start| {
+        unsafe extern "C" {
+            fn femto_bench_sample(out: *mut u32, start: bool);
+        }
+        let mut sample = [0; 5];
+        // SAFETY: the C side writes exactly five u32 counters synchronously.
+        unsafe { femto_bench_sample(sample.as_mut_ptr(), start) };
+        sample
+    });
     let filter = option_env!("FEMTOCHESS_BENCH_SETS");
     if filter.is_none() || option_env!("FEMTOCHESS_BENCH_GAIA") == Some("1") {
         show("Benchmark · GaiaChess".into(), 0.0);

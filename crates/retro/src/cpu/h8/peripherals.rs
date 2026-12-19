@@ -52,6 +52,10 @@ impl Cpu {
     fn stopped_counter(&self, i: usize) -> bool {
         matches!(i, 0x1e | 0x4c | 0x54) && self.io[i - 4] & 7 == 0
     }
+    pub(super) fn pin_data(&self, i: usize, pins: u8) -> u8 {
+        let dir = self.io[i - 2];
+        port(i).1 | (self.io[i] & dir) | (pins & !dir)
+    }
     #[inline(never)]
     pub(super) fn read_io(&mut self, b: &mut dyn Board, i: usize) -> u8 {
         if !self.newer && matches!(i,0..=15|0x20..=0x2f) {
@@ -69,7 +73,7 @@ impl Cpu {
                 } else {
                     b.read_port(self.now(), p)
                 };
-                return missing | (self.io[i] & dir) | (pins & !dir);
+                return self.pin_data(i, pins);
             }
             0x2a | 0x2b => {
                 self.sync();

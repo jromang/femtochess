@@ -21,10 +21,17 @@ def references():
     return replies
 
 
-def read_trace(path, games, gaia, lines):
+def read_trace(path, games, gaia, lines, counters):
     active = None
     phases = {}
+    samples = {}
     for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+        if active and "P4COUNTERS " in line:
+            phase, *values = line.split("P4COUNTERS ", 1)[1].split()
+            if phase not in PHASES or phase in samples or len(values) != 5:
+                raise ValueError(f"{path}:{n}: malformed or duplicate counters for {active}")
+            samples[phase] = tuple(map(int, values))
+            continue
         if "BOARDTEST " not in line:
             continue
         fields = line.split("BOARDTEST ", 1)[1].split()
@@ -34,9 +41,11 @@ def read_trace(path, games, gaia, lines):
             case ["BEGIN", name, move]:
                 active = name, move
                 phases = {}
+                samples = {}
             case ["LINE", name, turn, move]:
                 active = name, int(turn), move
                 phases = {}
+                samples = {}
             case ["PHASE", phase, guest, wall] if active and phase in PHASES:
                 if phase in phases:
                     raise ValueError(f"{path}:{n}: duplicate phase for {active}")
@@ -45,6 +54,7 @@ def read_trace(path, games, gaia, lines):
                 expected = {"turochamp": (), "microchess": ("search",)}.get(name, PHASES)
                 if tuple(phases) == expected:
                     games[active] = reply, phases, int(wall)
+                    counters[active] = samples
                 else:
                     print(f"{path}:{n}: incomplete timing for {active}", file=sys.stderr)
                 active = None
@@ -53,6 +63,7 @@ def read_trace(path, games, gaia, lines):
                 if tuple(phases) != (PHASES if turn == 1 else PHASES[1:]):
                     raise ValueError(f"{path}:{n}: incomplete timing for {active}")
                 lines[name, turn] = move, reply, phases
+                counters[active] = samples
                 active = None
             case ["ERROR", *_]:
                 print(f"{path}:{n}: {' '.join(fields)}", file=sys.stderr)
@@ -91,9 +102,15 @@ def main():
             return
     if not args.logs:
         parser.error("provide logs or --positions")
-    games, gaia, lines = {}, {}, {}
+    games, gaia, lines, counters = {}, {}, {}, {}
     for path in args.logs:
-        read_trace(path, games, gaia, lines)
+        read_trace(path, games, gaia, lines, counters)
+    if any(counters.values()):
+        # Keep raw values. The cycle counter wraps every 10.74 s at 400 MHz.
+        rows = [(key[0], key[1] if len(key) == 3 else None, key[-1], phase, *values)
+                for key, samples in counters.items() for phase, values in samples.items()]
+        write_csv(args.out / "counters.csv",
+                  ["set", "turn", "played", "phase", "cycles_mod32", "i0", "i1", "d0", "d1"], rows)
 
     if args.line:
         name, *moves = args.line.split()

@@ -89,6 +89,10 @@ impl<'a> Bus63<'a> {
         }
     }
 
+    pub(crate) fn rom_window(&self) -> (u32, &'a [u8]) {
+        self.memory.rom_window()
+    }
+
     #[cold]
     #[inline(never)]
     fn read_io(&mut self, a: u16) -> u8 {

@@ -343,7 +343,7 @@ impl<M: Hands> Follower<M> {
                 #[cfg(feature = "rv32-bench")]
                 println!("start boot");
                 #[cfg(feature = "board-bench")]
-                let started = Instant::now();
+                let started = start_time();
                 let m = switched_on().ok()?;
                 #[cfg(feature = "board-bench")]
                 report_time("boot", started, m.seconds());
@@ -365,7 +365,7 @@ impl<M: Hands> Follower<M> {
             #[cfg(feature = "rv32-bench")]
             println!("start input");
             #[cfg(feature = "board-bench")]
-            let started = Instant::now();
+            let started = start_time();
             machine.play(pair[0], m, stop).ok()?;
             #[cfg(feature = "board-bench")]
             report_time("input", started, machine.seconds() - mark);
@@ -386,7 +386,7 @@ impl<M: Hands> Follower<M> {
         #[cfg(feature = "rv32-bench")]
         println!("start reply");
         #[cfg(feature = "board-bench")]
-        let started = Instant::now();
+        let started = start_time();
         let shown = machine.answer_within(position, longest, stop)?;
         #[cfg(feature = "board-bench")]
         report_time("search", started, machine.seconds() - entered);
@@ -1126,9 +1126,28 @@ pub(crate) mod tests {
     }
 }
 
+#[cfg(feature = "board-bench")]
+static COUNTERS: std::sync::OnceLock<fn(bool) -> [u32; 5]> = std::sync::OnceLock::new();
+
+/// Engine cycle counter and L1 misses for instruction and data on each core.
+#[cfg(feature = "board-bench")]
+pub fn install_counters(sample: fn(bool) -> [u32; 5]) {
+    let _ = COUNTERS.set(sample);
+}
+
+#[cfg(feature = "board-bench")]
+pub(crate) fn start_time() -> (Instant, Option<[u32; 5]>) {
+    (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
+}
+
 /// Both clocks in microseconds, sampled before any serial output.
 #[cfg(feature = "board-bench")]
-pub(crate) fn report_time(phase: &str, started: Instant, guest: f64) {
+pub(crate) fn report_time(phase: &str, (started, before): (Instant, Option<[u32; 5]>), guest: f64) {
     let wall = started.elapsed().as_micros();
+    if let (Some(before), Some(sample)) = (before, COUNTERS.get()) {
+        let now = sample(false);
+        let [cycles, i0, i1, d0, d1] = std::array::from_fn(|i| now[i].wrapping_sub(before[i]));
+        println!("P4COUNTERS {phase} {cycles} {i0} {i1} {d0} {d1}");
+    }
     println!("BOARDTEST PHASE {phase} {:.0} {wall}", guest * 1e6);
 }

@@ -27,6 +27,10 @@ for fn in sorted(os.listdir(src)):
             if c and files:
                 files[-1].setdefault('extra', []).append(c.group(1) + '(' + c.group(2).strip() + ')')
         sets[name] = dict(driver=driver, files=files)
+    # Resolve shared chips before SYST so each machine keeps its own wiring and title.
+    for alias, parent in re.findall(r'^\s*#define\s+rom_(\w+)\s+rom_(\w+)\b', text, re.M):
+        if parent in sets and alias not in sets:
+            sets[alias] = dict(driver=driver, files=sets[parent]['files'])
     for m in re.finditer(r'^\s*SYST\(\s*(\d+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*\w+\s*,\s*(\w+)\s*,\s*\w+\s*,\s*\w+\s*,\s*\w+\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"', text, re.M):
         year, name, parent, config, maker, title = m.groups()
         if name in sets:

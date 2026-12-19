@@ -85,6 +85,7 @@ pub fn plays(set: &str) -> bool {
         || matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa")
         || ivan::Model::of_set(set).is_some()
         || set == "mm6"
+        || sphinx400::Model::of_set(set).is_some()
         || hmcs_keypad::Model::of_set(set).is_some()
         || minichess::Model::of_set(set).is_some()
         || tschess::Model::of_set(set).is_some()
@@ -354,6 +355,9 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if set == "mm6" {
         return Some(Box::new(mm6::Mm6::new(rom, "a4")));
+    }
+    if let Some(model) = sphinx400::Model::of_set(set) {
+        return sphinx400::engine(model, set, rom);
     }
     if let Some(model) = hmcs_keypad::Model::of_set(set) {
         return hmcs_keypad::engine(model, set, rom);

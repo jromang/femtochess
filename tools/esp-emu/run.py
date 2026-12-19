@@ -651,6 +651,10 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "mk12": ["d7d5", "g8f6", "g8f6"],
         "electrio": ["d7d5", "g8f6", "b8c6"],
         "pmicrodx": ["d7d5", "e7e6", "b8c6"],
+        "sjunior": ["d7d5", "c7c6", "e7e6"],
+        "sroyal": ["d7d5", "b8c6", "b8c6"],
+        "granada": ["e7e5", "e5d4", "e5e4"],
+        "supra": ["e7e5", "e5d4", "e5e4"],
     }
     avr_replies = {
         "atm18mcc": ["b8c6", "e7e5", "d7d5"],

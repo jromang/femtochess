@@ -11,6 +11,7 @@ mod h8_jit;
 pub mod h8s;
 pub mod hd6301;
 pub mod hmcs40;
+pub mod hmcs400;
 pub mod i8080;
 pub mod i86;
 pub mod m65;

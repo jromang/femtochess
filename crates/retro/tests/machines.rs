@@ -66,6 +66,8 @@ fn program_modules_and_clones_use_their_boards_roms() {
         ("kblitzxa", "kblitza"),
         ("cougar", "centurion"),
         ("regency", "kchal"),
+        ("granada", "sroyal"),
+        ("supra", "sroyal"),
         ("schachak", "chessac"),
         ("sapphire2", "diamond2"),
     ] {
@@ -129,6 +131,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         match set {
             "compan3" => "2",
             "sdiamond" => "b2",
+            "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
             "ch3008" => "a2",
             "prisma" => "a3",
@@ -166,6 +169,38 @@ fn line(set: &str, white: &str, black: &[&str]) {
         position.play_unchecked(reply);
         history.push(position.clone());
     }
+}
+
+#[test]
+fn hmcs400_follows_castling_en_passant_and_promotion() {
+    for set in ["sjunior", "sroyal", "granada", "supra"] {
+        line(set, "e2e4 g1f3 f1c4 e1g1 a2a3", &[]);
+    }
+    // Pin the double pawn push and the reply after the capture.
+    line(
+        "sjunior",
+        "e2e3 f2f4 f4f5 f5e6 a2a3",
+        &["d7d5", "b8d7", "e7e5", "f7e6", "e6e5"],
+    );
+    line(
+        "sroyal",
+        "d2d4 d4d5 d5e6 a2a3",
+        &["g8f6", "e7e5", "d7e6", "f6e4"],
+    );
+    for set in ["granada", "supra"] {
+        line(
+            set,
+            "g2g4 f2f4 f4f5 f5e6 a2a3",
+            &["b8c6", "c6d4", "e7e5", "d7e6", "g8f6"],
+        );
+    }
+    // A queen promotion entered on the keypad, then one read from the LEDs.
+    line("sjunior", "e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8q b2b3", &[]);
+    line(
+        "supra",
+        "g1f3 e2e4 a2a4 a4a5 a5a6 a6b7",
+        &["d7d5", "d5e4", "e4f3", "f3g2", "g2h1q", "c8b7"],
+    );
 }
 
 #[test]

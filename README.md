@@ -298,14 +298,15 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   For Sensor Chess, import the base ROM with the Strong Play, Classical Style Super Strong or
   Hyper Modern Super Strong cartridge. The SC6 and Challenger Advanced Chess cartridges each
   work on their own. Importing the Turbo 16K and Conquistador ROMs also installs the 8 MHz
-  Companion III and Team-Mate respectively. No ROM is in this repository.
+  Companion III and Team-Mate respectively. One CXG Sphinx Royal chip supplies the Royal,
+  Supra and Granada sets. The Sphinx Junior needs its own ROM. No ROM is in this repository.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
   snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro/src/cpu/`,
   follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
-  Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303 and HMCS40, DEC T-11, Atmel
-  AVR; the 68000 family runs on `rc-m68k` (GPL-3.0-or-later). They are written for the
+  Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
+  DEC T-11, Atmel AVR; the 68000 family runs on `rc-m68k` (GPL-3.0-or-later). They are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction); `femtochess_retro::machines` builds any machine from its set.
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured
@@ -316,6 +317,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Advanced Chess, the three Sensor Chess cartridges, Companion III and Team-Mate it also checks
   both castlings, en passant and promotions. Only the last two accept a player's choice of rook,
   bishop or knight here. The other five adapters stop following the game on an underpromotion.
+  The four [HMCS400 Sphinx machines](tools/vintage/README.md#hmcs400) promote to queens.
+  Their tests cover castling, en passant and promotion on the keypad and pressure board.
 - **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
   moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
   1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,

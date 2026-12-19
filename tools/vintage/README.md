@@ -73,13 +73,31 @@ promotion choices. The other four adapters reject user underpromotions
 before touching the board. Electronic Trio and Mk 12 select the chess
 level via their RAM nibble at 0x18 after startup.
 
+## HMCS400
+
+The CXG Sphinx Junior (`sjunior`) runs on a Hitachi HD614140 at 8 MHz
+with a keypad and a four-digit LCD. The Sphinx Royal (`sroyal`),
+Granada (`granada`) and Supra (`supra`) share the same 8 KiB HD614042
+dump. They use the 1988 4 MHz clock, a pressure board and coordinate
+LEDs. The Royal has the second clock panel enabled on D12. The
+installer can build all three sets from the Royal chip.
+
+The interpreter models the two timers, interrupts, standby, the
+memory-mapped stack and the ports used for play. External interrupt
+inputs stay high. Serial transfers, sound and the separate chess clocks
+are outside this implementation. All four adapters reject user
+underpromotions before entering a move. See the [RV32 and firmware
+measurements](rv32/README.md#hmcs400).
+
+## Testing the Hitachi 4-bit machines
+
 With `FEMTOCHESS_ROMS` pointing to the local sets, run the following
-checks for all 24 level options, special moves and takeback.
+checks for 24 HMCS40 and 13 HMCS400 level options, special moves and takeback.
 
 ```sh
 cargo test --release -p femtochess-app hmcs_menu_levels
 cargo test --release -p femtochess-retro --test machines
-for set in cpchess2 pchess electrio mk12 pmicrodx; do
+for set in cpchess2 pchess electrio mk12 pmicrodx sjunior sroyal granada supra; do
     python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
 done

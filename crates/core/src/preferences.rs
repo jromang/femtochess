@@ -315,7 +315,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 406] = [
+pub const VINTAGE: [&str; 410] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -524,6 +524,10 @@ pub const VINTAGE: [&str; 406] = [
     "diamond",
     "diamond2",
     "sdiamond",
+    "sjunior",
+    "sroyal",
+    "granada",
+    "supra",
     "zircon2",
     "emerclp",
     "obsidian",
@@ -2380,6 +2384,17 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("c5", Game(30)),
         level("a5", Moves(40, 90)),
     ];
+    const LV_SJUNIOR: [VintageLevel; 4] = [
+        level("c1", Move(5)),
+        level("c4", Move(10)),
+        level("c8", Move(15)),
+        level("d8", Move(20)),
+    ];
+    const LV_SROYAL: [VintageLevel; 3] = [
+        level("c1", Move(10)),
+        level("c4", Move(30)),
+        level("d8", Move(60)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2570,6 +2585,8 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "mk12" => &LV_MK12,
         "pmicrodx" => &LV_PMICRODX,
         "sdiamond" => &LV_SDIAMOND,
+        "sjunior" => &LV_SJUNIOR,
+        "sroyal" | "granada" | "supra" => &LV_SROYAL,
         _ => &[],
     }
 }

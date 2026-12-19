@@ -67,9 +67,11 @@ newcrest/chess3008.cpp
 newcrest/computachess.cpp
 newcrest/computachess2.cpp
 newcrest/dominator.cpp
+newcrest/junior.cpp
 newcrest/legend.cpp
 newcrest/pchess.cpp
 newcrest/professor.cpp
+newcrest/royal.cpp
 newcrest/senterprise.cpp
 newcrest/sphinx40.cpp
 novag/accord.cpp

@@ -120,6 +120,9 @@
 //!   ROM.
 //! - CXG Sensor Computachess (1981 and 1985), with pressure sensors.
 //!
+//! The CXG Sphinx Junior (keypad and LCD) and Royal, Granada and Supra
+//! (pressure board and LEDs) share [`cpu::hmcs400`].
+//!
 //! The H8/300 machines share [`cpu::h8`]. They include [`gk2000`] and the Trainers,
 //! Saitek's Blitz, Prisma and Chess Academy, the Sphinx Legend and Krypton Challenge,
 //! [`novagh8`] (Diamond, Sapphire, Zircon II, Emerald Classic Plus and Obsidian),
@@ -235,6 +238,7 @@ pub mod sensory48;
 pub mod senterprise;
 pub mod sexpert;
 pub mod sphinx40;
+mod sphinx400;
 pub mod ssystem3;
 pub mod stratos;
 pub mod superstar;

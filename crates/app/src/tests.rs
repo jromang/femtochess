@@ -32,6 +32,7 @@ fn every_rom_program_is_played_by_a_machine() {
 #[test]
 fn hmcs_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cpchess2", "pchess", "electrio", "mk12", "pmicrodx"]);
+    check_menu_levels(&["sjunior", "sroyal", "granada", "supra"]);
 }
 
 #[test]

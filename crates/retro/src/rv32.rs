@@ -2,13 +2,86 @@
 //! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
 //! borrowed secondary bank. Only the compilers create images. The platform
-//! publishes them and validates each call.
+//! publishes them. Linked validates every call before platform dispatch.
 use std::sync::{Arc, OnceLock};
 
 /// Immutable executable mapping owned by the platform. Snapshots share it.
 pub trait Native: Send + Sync + std::fmt::Debug {
-    /// Execute against the checked register frame and primary bank.
-    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8], window: Option<&mut [u8]>);
+    fn enter(&self, call: Call<'_>);
+}
+
+/// A checked invocation. Only the CPU adapters can supply a register frame.
+#[derive(Debug)]
+pub struct Call<'a> {
+    frame: &'a mut [u32; 23],
+    ram: &'a mut [u8],
+    rom: &'a [u8],
+    window: Option<&'a mut [u8]>,
+}
+
+impl<'a> Call<'a> {
+    /// Consume the checked frame. The platform owns executable memory and
+    /// the unsafe jump. Instrumentation can read the registers on return.
+    pub fn dispatch(
+        self,
+        run: impl FnOnce(*mut u32, *mut u8, *const u8, *mut u8),
+    ) -> &'a [u32; 23] {
+        run(
+            self.frame.as_mut_ptr(),
+            self.ram.as_mut_ptr(),
+            self.rom.as_ptr(),
+            self.window.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
+        );
+        self.frame
+    }
+}
+
+pub type Entry = unsafe extern "C" fn(*mut u32, *mut u8, *const u8, *mut u8);
+
+#[derive(Debug)]
+pub(crate) struct Linked {
+    mapping: Arc<dyn Native>,
+    bounds: Bounds,
+}
+
+impl Linked {
+    pub(crate) fn enter(
+        &self,
+        frame: &mut [u32; 23],
+        ram: &mut [u8],
+        rom: &[u8],
+        window: Option<&mut [u8]>,
+    ) {
+        // An unchanged budget and zero instructions resume interpretation.
+        if self.bounds.accepts(frame[16], ram, rom, window.as_deref()) {
+            self.mapping.enter(Call {
+                frame,
+                ram,
+                rom,
+                window,
+            });
+        }
+    }
+
+    #[cfg(all(test, feature = "m68k-jit"))]
+    pub(crate) fn stub(mapping: Arc<dyn Native>, bounds: Bounds) -> Self {
+        Self { mapping, bounds }
+    }
+}
+
+/// Immutable ROMs share both successful compilations and failed attempts
+/// with snapshots. Writable 68k text has its own invalidation policy.
+#[cfg(any(feature = "h8-jit", feature = "avr-jit"))]
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RomCache(Arc<OnceLock<Option<Arc<Linked>>>>);
+#[cfg(any(feature = "h8-jit", feature = "avr-jit"))]
+impl RomCache {
+    pub(crate) fn get(&self, build: impl FnOnce() -> Option<Image>) -> Option<&Arc<Linked>> {
+        INSTALL.get()?;
+        self.0
+            .get_or_init(|| Some(Arc::new(build()?.publish()?)))
+            .as_ref()
+    }
 }
 
 /// Only the region compiler can construct an executable image.
@@ -27,27 +100,31 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    pub fn check(self, pc: u32, ram: &[u8], rom: &[u8], window: Option<&[u8]>) {
-        if let Some(window) = window {
-            assert_ne!(self.window_bytes, 0);
-            assert_eq!(window.len(), self.window_bytes);
-            assert_eq!(window.as_ptr().addr() & 1, 0);
-        }
-        assert!(pc & 1 == 0 && pc < self.text);
-        assert_eq!(ram.len(), self.bank);
-        if self.rom_bytes != 0 {
-            assert!(rom.len() >= self.rom_bytes && rom.as_ptr().addr() & 3 == 0);
-        }
-        assert_eq!(ram.as_ptr().addr() & 3, 0);
+    fn accepts(self, pc: u32, ram: &[u8], rom: &[u8], window: Option<&[u8]>) -> bool {
+        pc & 1 == 0
+            && pc < self.text
+            && ram.len() == self.bank
+            && ram.as_ptr().addr() & 3 == 0
+            && (self.rom_bytes == 0
+                || (rom.len() >= self.rom_bytes && rom.as_ptr().addr() & 3 == 0))
+            && window.is_none_or(|w| {
+                self.window_bytes != 0 && w.len() == self.window_bytes && w.as_ptr().addr() & 1 == 0
+            })
     }
 }
 
 impl Image {
+    pub(crate) fn publish(self) -> Option<Linked> {
+        if self.0.is_empty() {
+            return None;
+        }
+        Some(Linked {
+            mapping: INSTALL.get()?(&self)?,
+            bounds: self.1,
+        })
+    }
     pub fn cpu(&self) -> &'static str {
         self.1.cpu
-    }
-    pub fn bounds(&self) -> Bounds {
-        self.1
     }
     pub fn words(&self) -> &[u32] {
         &self.0
@@ -101,5 +178,40 @@ pub(crate) trait Emitter {
     }
     fn skip(&mut self, cc: u32, a: u32, b: u32, words: u32) {
         self.emit(0x63 | cc << 12 | a << 15 | b << 20 | ((words + 1) * 4) << 7)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_entry_and_every_borrowed_bank_before_dispatch() {
+        let data = [0u32; 5];
+        let bytes = bytemuck::cast_slice::<_, u8>(&data);
+        let b = Bounds {
+            text: 16,
+            bank: 16,
+            rom_bytes: 16,
+            window_bytes: 16,
+            cpu: "test",
+        };
+        let bank = &bytes[..16];
+        let odd = &bytes[1..17];
+        assert!(b.accepts(14, bank, bytes, None));
+        assert!(b.accepts(0, bank, bank, Some(bank)));
+        assert!(!b.accepts(1, bank, bank, None));
+        assert!(!b.accepts(16, bank, bank, None));
+        assert!(!b.accepts(0, bytes, bank, None));
+        assert!(!b.accepts(0, odd, bank, None));
+        assert!(!b.accepts(0, bank, odd, None));
+        assert!(!b.accepts(0, bank, &bank[..15], None));
+        assert!(!b.accepts(0, bank, bank, Some(bytes)));
+        assert!(!b.accepts(0, bank, bank, Some(odd)));
+        let no_window = Bounds {
+            window_bytes: 0,
+            ..b
+        };
+        assert!(!no_window.accepts(0, bank, bank, Some(&[])));
     }
 }

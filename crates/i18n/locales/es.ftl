@@ -1160,6 +1160,11 @@ vintage-about-slegend = CXG Sphinx Legend, con su ROM
 vintage-about-kchala = Krypton Challenge, con su ROM
 vintage-about-kchal = Krypton Challenge, con su ROM
 vintage-about-regency = Krypton Regency, con su ROM
+vintage-about-cpchess2 = CXG Computachess II, con su ROM
+vintage-about-pchess = CXG Pocketchess, con su ROM
+vintage-about-electrio = SciSys Electronic Trio, con su ROM
+vintage-about-mk12 = SciSys Kasparov Mk 12, con su ROM
+vintage-about-pmicrodx = Chess King Pocket Micro De-Luxe, con su ROM
 vintage-about-turochamp = La máquina de papel de Turing y Champernowne: para principiantes
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

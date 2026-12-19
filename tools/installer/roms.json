@@ -6931,6 +6931,51 @@
       "crc32": "72eb3f2b",
       "sha1": "30e4166e351210475cf9709b0feb717d9d3ac747",
       "sha256": "b55c7bdf373735c0e738da227560ba558c14d9ed6867fad0376badc7a0a93eec"
+    },
+    {
+      "set": "cpchess2",
+      "name": "Computachess II 1982",
+      "file": "1982_nc201_newcrest_44840a14",
+      "size": 16384,
+      "crc32": "c3d9c1e0",
+      "sha1": "4185b717a3b6fe916cc438fbdce35dcf32cab825",
+      "sha256": "e9bb4532cbd8852446a820597f265f772f08462500a7d924e322a8f3cefc805b"
+    },
+    {
+      "set": "pchess",
+      "name": "Pocketchess 1986",
+      "file": "1985_white_and_allcock_hd44820b63",
+      "size": 8192,
+      "crc32": "8decfb8f",
+      "sha1": "ac216663fe72cc98607ce44c033bc4b13b309ad1",
+      "sha256": "a99684de5473e78b11334313ab937ed0ecd16146209d8a1d9adef001b48bbd9e"
+    },
+    {
+      "set": "electrio",
+      "name": "Electronic Trio 1985",
+      "file": "1985_sx2b_scisys_44868a12.u1",
+      "size": 16384,
+      "crc32": "3d0cbb25",
+      "sha1": "719616f5140789dc9e3d970839b205b92c8e1a41",
+      "sha256": "8da95a14514848a594984a70cafbca7f147afeccff8e20dae0b9ff5b3fde54b7"
+    },
+    {
+      "set": "mk12",
+      "name": "Kasparov Mk 12 1986",
+      "file": "1986_sx1_scisys_44868a14.u1",
+      "size": 16384,
+      "crc32": "41743fbc",
+      "sha1": "fb6f97ef9eddaf781eb4348a7fa956a874914086",
+      "sha256": "923b77adb43abe90a1f5f000e24dbbfe74113c0845c2adc65873a803d1ea2f5b"
+    },
+    {
+      "set": "pmicrodx",
+      "name": "Pocket Micro De-Luxe 1984",
+      "file": "chessking_mark_2_hd44868a07",
+      "size": 16384,
+      "crc32": "aef47e60",
+      "sha1": "97cb7b51ce354c54c6f0faa903d5bd70d5a108ba",
+      "sha256": "40b64e6054e7136b36b829042e23224ef664abbc684c10f27c1271d199e4dd6d"
     }
   ]
 }

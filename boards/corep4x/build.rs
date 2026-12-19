@@ -45,18 +45,15 @@ fn main() {
     // features alone cannot change how the esp-idf-sys dependency was built.
     let idf = embuild::espidf::sysenv::cfg_args().expect("missing ESP-IDF configuration");
     let protected = idf.get("esp_idf_esp_system_memprot").is_some();
-    if cfg!(feature = "m68k-jit-sram") {
-        assert!(
-            !protected && idf.get("esp_idf_heap_has_exec_heap").is_some(),
-            "m68k-jit-sram needs the experimental sdkconfig.jit-sram build (tools/vintage/rv32/sram.md)"
-        );
-        println!("cargo:warning=Experimental SRAM JIT enables execution from SRAM and PSRAM");
-    } else {
-        assert!(
-            protected,
-            "standard firmware requires CONFIG_ESP_SYSTEM_MEMPROT=y"
-        );
-    }
+    assert!(
+        protected && idf.get("esp_idf_esp_system_memprot_pmp").is_some(),
+        "firmware requires ESP-IDF PMP memory protection"
+    );
+    assert_eq!(
+        cfg!(feature = "m68k-jit-sram"),
+        idf.get("esp_idf_femtochess_jit_regions").is_some(),
+        "JIT feature and protected arena configuration disagree (tools/vintage/rv32/sram.md)"
+    );
     embuild::espidf::sysenv::output();
 }
 

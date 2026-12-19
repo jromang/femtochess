@@ -28,6 +28,10 @@ pub(crate) trait PressureBoard {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt>;
+    /// Some ROMs commit the piece as soon as the target square is pressed.
+    fn promotion_before_target(&self) -> bool {
+        false
+    }
     /// Presses the key of a promotion's piece.
     fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
     /// What the LEDs showed since the last look: one square (one rank and one file lit), and
@@ -160,9 +164,13 @@ pub(crate) fn play<M: PressureBoard>(
     };
     machine.press_square(from, FINGER, stop)?;
     machine.run(PAUSE, stop)?;
+    let early = machine.promotion_before_target();
+    if let Some(role) = m.promotion().filter(|_| early) {
+        machine.press_promotion(role, stop)?;
+    }
     machine.press_square(target(position, m), FINGER, stop)?;
     finish(machine, position, m, stop)?;
-    if let Some(role) = m.promotion() {
+    if let Some(role) = m.promotion().filter(|_| !early) {
         machine.run(PAUSE + FINGER, stop)?;
         machine.press_promotion(role, stop)?;
     }

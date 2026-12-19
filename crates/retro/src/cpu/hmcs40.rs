@@ -1,14 +1,14 @@
-//! Hitachi's HMCS40 4-bit microcontrollers, as the HMCS44 parts have them (the PMOS HD38800 and
-//! HD38805, the CMOS HD44801 and HD44808): the CPU of SciSys's Mini Chess (1981) and Travel
-//! Sensor Chess (1982). Follows MAME's `src/devices/cpu/hmcs40/` (`hmcs40.cpp`, `hmcs40op.cpp`;
-//! BSD-3-Clause, copyright hap).
+//! Hitachi HMCS44 through HMCS47. The 44 and 45 have an 11-bit PC and
+//! 160 RAM nibbles. The 46 and 47 have a 12-bit PC, a bank latch on R70
+//! and 256 independent nibbles. The 45 and 47 expose extra I/O pins.
+//! Follows MAME's `src/devices/cpu/hmcs40/` (BSD-3-Clause, copyright hap).
 //!
 //! - [`Cpu`]: the 4-bit accumulator A and register B, the RAM pointers X and Y with their
 //!   spares SPX and SPY, the status flip-flop S that the conditional jumps test, the carry, the
-//!   four-level return stack, the 11-bit program counter whose low six bits count as a shift
-//!   register (as on the TI TMS1000), and the 160 nibbles of RAM (`$00`–`$7F`, `$80`–`$8F`
+//!   four-level return stack, the program counter whose low six bits count as a shift
+//!   register (as on the TI TMS1000), and RAM on the 44/45 (`$00`–`$7F`, `$80`–`$8F`
 //!   mirrored to `$BF`, `$C0`–`$CF` mirrored to `$FF`). A clone is a snapshot.
-//! - The ROM: 2048 words of 10 bits that the program runs, then the pattern data the P
+//! - The ROM: 2048 or 4096 words of 10 bits that the program runs, then the pattern data the P
 //!   instruction reads (4096 words in all, as MAME loads them: little-endian 16-bit words).
 //! - LPU loads the upper bits of the PC for the jump after the next instruction (a BR or CAL),
 //!   and holds interrupts off for that instruction, as CAL does for the next.
@@ -18,7 +18,7 @@
 //!   interrupt on their rising edges if their masks are clear. With I/E set, a request is taken
 //!   before an instruction (the external one first): the PC pushed, I/E cleared, a jump to
 //!   `$3F` (timer) or `$7F` (external), one cycle more.
-//! - The R ports (R0–R3 on the pins, R4 and R5 latches) and the 16 D lines reach the [`Bus`];
+//! - The R ports and the 16 D lines reach the [`Bus`];
 //!   a read gives the pins ANDed with the latch on CMOS parts (ORed on PMOS ones), as MAME
 //!   reads them. The HLT input stops the clock.
 //!
@@ -28,10 +28,8 @@
 
 use std::sync::Arc;
 
-/// Words of ROM: the program's 2048 and the pattern data above.
+/// Program and pattern words visible to the CPU, excluding factory test banks.
 pub const ROM_WORDS: usize = 0x1000;
-/// The program counter's width: 11 bits.
-const PC_MASK: u16 = 0x7ff;
 
 /// The successor of each value of the PC's low six bits, a shift register (MAME's
 /// `increment_pc`).
@@ -62,18 +60,57 @@ pub enum Part {
     /// HD44801, HD44808: a pin reads its latch ANDed with what drives it; reset sets the
     /// outputs to 1.
     Cmos,
+    /// HMCS45, extended ports.
+    Hd44820,
+    /// HMCS46, extended memory.
+    Hd44840,
+    /// HMCS47, extended ports and memory.
+    Hd44868,
+}
+
+impl Part {
+    fn banked(self) -> bool {
+        matches!(self, Self::Hd44840 | Self::Hd44868)
+    }
+    fn pc_mask(self) -> u16 {
+        if self.banked() { 0xfff } else { 0x7ff }
+    }
+    fn extended_ports(self) -> bool {
+        matches!(self, Self::Hd44820 | Self::Hd44868)
+    }
+    fn writable(self, port: usize) -> bool {
+        match port {
+            6 => self.extended_ports(),
+            7 => self.banked(),
+            _ => true,
+        }
+    }
+
+    /// The upper half of the 44/45 RAM has two mirrored rows.
+    fn ram_index(self, address: u8) -> usize {
+        usize::from(if !self.banked() && address >= 0x80 {
+            address & !0x30
+        } else {
+            address
+        })
+    }
 }
 
 /// The chip's surroundings: the R ports and the D lines. Pins nothing drives read 1 (what a
 /// CMOS part expects); a PMOS part's machine returns 0 for them.
 pub trait Bus {
-    /// The pins of R port `port` (0 to 3), 4 bits.
+    /// The pins of R port `port` (0 to 3 or 5), 4 bits.
     fn read_r(&mut self, _port: u8) -> u8 {
         0xf
     }
 
-    /// R port `port` (0 to 5) written.
+    /// R latch written, including internal registers.
     fn write_r(&mut self, _port: u8, _value: u8) {}
+
+    /// Optional wiring of the two interrupt inputs to a scanned key matrix.
+    fn interrupt_pins(&self) -> Option<u8> {
+        None
+    }
 
     /// The D pins, D0 in bit 0.
     fn read_d(&mut self) -> u16 {
@@ -84,13 +121,14 @@ pub trait Bus {
     fn write_d(&mut self, _value: u16) {}
 }
 
-/// An HMCS44 part: its registers, RAM, ROM, timer and interrupt logic. A clone is a snapshot.
+/// An HMCS40 part: its registers, RAM, ROM, timer and interrupt logic. A clone is a snapshot.
 #[derive(Clone)]
 pub struct Cpu {
     rom: Arc<[u16; ROM_WORDS]>,
     ram: [u8; 256],
     /// All ones on CMOS parts, 0 on PMOS ones.
     polarity: u16,
+    part: Part,
     pc: u16,
     stack: [u16; 4],
     a: u8,
@@ -152,14 +190,6 @@ pub fn rom_image(bytes: &[u8]) -> Arc<[u16; ROM_WORDS]> {
         .unwrap_or_else(|_| unreachable!("the image has ROM_WORDS words"))
 }
 
-/// The RAM's nibble at a 8-bit address: `$80`–`$BF` mirror `$80`–`$8F`, `$C0`–`$FF` mirror
-/// `$C0`–`$CF`.
-#[inline(always)]
-fn ram_index(address: u8) -> usize {
-    let mirrored = (address >> 7) * 0x30;
-    usize::from(address & !mirrored)
-}
-
 /// The 4-bit immediate of most instructions: the opcode's low bits reversed.
 #[inline(always)]
 fn immediate(op: u16) -> u8 {
@@ -173,7 +203,8 @@ impl Cpu {
         let mut cpu = Cpu {
             rom,
             ram: [0; 256],
-            polarity: if part == Part::Cmos { 0xffff } else { 0 },
+            part,
+            polarity: if part == Part::Pmos { 0 } else { 0xffff },
             pc: 0,
             stack: [0; 4],
             a: 0,
@@ -205,11 +236,11 @@ impl Cpu {
         cpu
     }
 
-    /// The RESET pin: the PC at its last address (`$7FF`), the interrupts disabled and masked,
+    /// The RESET pin: the PC at its last address (`$7FF` or `$FFF`), the interrupts disabled and masked,
     /// timer mode, the I/O latches set to their idle level (all ones on CMOS parts) and the
     /// bus told. The registers and RAM stay.
     pub fn reset<B: Bus>(&mut self, bus: &mut B) {
-        self.pc = PC_MASK;
+        self.pc = self.part.pc_mask();
         self.lpu = 0;
         self.block_int = false;
         self.cf = false;
@@ -223,7 +254,7 @@ impl Cpu {
         let level = self.polarity as u8 & 0xf;
         for port in 0..8u8 {
             self.r[usize::from(port)] = level;
-            if port < 6 {
+            if self.part.writable(port as usize) {
                 bus.write_r(port, level);
             }
         }
@@ -286,11 +317,11 @@ impl Cpu {
 
     /// The RAM's nibble at `address` (with its mirrors).
     pub fn ram(&self, address: u8) -> u8 {
-        self.ram[ram_index(address)]
+        self.ram[self.part.ram_index(address)]
     }
 
     pub fn set_ram(&mut self, address: u8, value: u8) {
-        self.ram[ram_index(address)] = value & 0xf;
+        self.ram[self.part.ram_index(address)] = value & 0xf;
     }
 
     /// R port `port`'s latch.
@@ -312,9 +343,13 @@ impl Cpu {
         if self.halt {
             return 1;
         }
+        if let Some(pins) = bus.interrupt_pins() {
+            self.set_int(0, pins & 1 != 0);
+            self.set_int(1, pins & 2 != 0);
+        }
         // LPU's upper bits take effect after the instruction that follows it.
         if self.lpu & 2 != 0 {
-            self.pc = ((u16::from(self.pc_upper) << 6) | (self.pc & 0x3f)) & PC_MASK;
+            self.pc = ((u16::from(self.pc_upper) << 6) | (self.pc & 0x3f)) & self.part.pc_mask();
         }
         self.lpu = (self.lpu << 1) & 2;
         let mut cycles = 1;
@@ -368,7 +403,7 @@ impl Cpu {
     }
 
     fn pop(&mut self) {
-        self.pc = self.stack[0] & PC_MASK;
+        self.pc = self.stack[0] & self.part.pc_mask();
         self.stack = [self.stack[1], self.stack[2], self.stack[3], self.stack[3]];
     }
 
@@ -379,12 +414,12 @@ impl Cpu {
 
     #[inline(always)]
     fn ram_r(&self) -> u8 {
-        self.ram[ram_index(self.address())]
+        self.ram[self.part.ram_index(self.address())]
     }
 
     #[inline(always)]
     fn ram_w(&mut self, value: u8) {
-        self.ram[ram_index(self.address())] = value & 0xf;
+        self.ram[self.part.ram_index(self.address())] = value & 0xf;
     }
 
     /// XSP's exchanges, as bits 0 (X with SPX) and 1 (Y with SPY) of `op` ask.
@@ -400,7 +435,7 @@ impl Cpu {
 
     fn read_r<B: Bus>(&mut self, bus: &mut B, port: usize) -> u8 {
         let port = port & 7;
-        let pins = if port < 4 {
+        let pins = if port < 4 || (port < 6 && self.part.extended_ports()) {
             bus.read_r(port as u8)
         } else {
             self.polarity as u8
@@ -414,7 +449,7 @@ impl Cpu {
 
     fn write_r<B: Bus>(&mut self, bus: &mut B, port: usize, value: u8) {
         let port = port & 7;
-        if port < 6 {
+        if self.part.writable(port) {
             self.r[port] = value & 0xf;
             bus.write_r(port as u8, value & 0xf);
         }
@@ -546,7 +581,7 @@ impl Cpu {
             0x0e0..=0x0e7 => self.b = self.read_r(bus, usize::from(op & 7)),
             // XAMR m: the memory registers, in the last file
             0x0f0..=0x0ff => {
-                let at = ram_index(0xf0 | (op & 0xf) as u8);
+                let at = self.part.ram_index(0xf0 | (op & 0xf) as u8);
                 std::mem::swap(&mut self.a, &mut self.ram[at]);
             }
             // LMAIY
@@ -686,11 +721,15 @@ impl Cpu {
                 if self.s {
                     self.block_int = true;
                     self.pc_upper = (op & 0x1f) as u8;
+                    // Sample the active-low bank select now, before the delay slot.
+                    if self.part.banked() {
+                        self.pc_upper |= (!self.r[7] & 1) << 5;
+                    }
                     self.lpu |= 1;
                 }
             }
             // TBR p
-            0x360..=0x367 => self.pc = self.table_address(op) & PC_MASK,
+            0x360..=0x367 => self.pc = self.table_address(op) & self.part.pc_mask(),
             // P p
             0x368..=0x36f => {
                 self.cycle();
@@ -936,6 +975,40 @@ mod tests {
         assert_eq!((cpu.a, cpu.c), (0xc, 1));
         cpu.step(&mut bus);
         assert_eq!(cpu.a, 0x4);
+    }
+
+    #[test]
+    fn memory_and_ports_vary_independently() {
+        for (part, banked, extended) in [
+            (Part::Cmos, false, false),
+            (Part::Hd44820, false, true),
+            (Part::Hd44840, true, false),
+            (Part::Hd44868, true, true),
+        ] {
+            let mut bus = TestBus::default();
+            let mut cpu = Cpu::new(part, rom_image(&[]), &mut bus);
+            assert_eq!(cpu.pc(), if banked { 0xfff } else { 0x7ff });
+            cpu.set_ram(0x80, 3);
+            cpu.set_ram(0xb0, 7);
+            assert_eq!(cpu.ram(0x80), if banked { 3 } else { 7 });
+            cpu.write_r(&mut bus, 6, 2);
+            cpu.write_r(&mut bus, 7, 0);
+            assert_eq!(cpu.r_latch(6), if extended { 2 } else { 15 });
+            assert_eq!(cpu.r_latch(7), if banked { 0 } else { 15 });
+            assert_eq!(cpu.read_r(&mut bus, 4), if extended { 0 } else { 15 });
+        }
+    }
+
+    #[test]
+    fn bank_select_is_latched_before_the_delay_slot() {
+        let mut bus = TestBus::default();
+        let mut cpu = Cpu::new(Part::Hd44868, rom_image(&[]), &mut bus);
+        cpu.write_r(&mut bus, 7, 0);
+        cpu.execute(&mut bus, lpu(3));
+        cpu.write_r(&mut bus, 7, 1);
+        cpu.step(&mut bus);
+        cpu.step(&mut bus);
+        assert_eq!(cpu.pc() >> 6, 0x23);
     }
 
     #[test]

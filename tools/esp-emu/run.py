@@ -633,7 +633,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
     ]
     # Reference games from the interpreter. The last move replaces 2.d4
     # after takeback, with the machine's current transposition table.
-    na3_replies = {
+    m68k_replies = {
         "feagv5": ["d7d5", "e7e6", "e7e6"],
         "feagv7": ["e7e6", "d7d5", "g8f6"],
         "feagv10": ["e7e6", "d7d5", "g8f6"],
@@ -643,6 +643,13 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "berl32t8p": ["b8c6", "e7e6", "e7e5"],
         "lond32t8": ["g7g6", "g8f6", "f8g7"],
         "fdes2325": ["e7e6", "f8b4", "f8a3"],
+    }
+    hmcs_replies = {
+        "cpchess2": ["d7d5", "c8f5", "c8f5"],
+        "pchess": ["e7e5", "b8c6", "e5e4"],
+        "mk12": ["d7d5", "g8f6", "g8f6"],
+        "electrio": ["d7d5", "g8f6", "b8c6"],
+        "pmicrodx": ["d7d5", "e7e6", "b8c6"],
     }
     avr_replies = {
         "atm18mcc": ["b8c6", "e7e5", "d7d5"],
@@ -659,14 +666,15 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
     if genius:
         expected = ["e7e5", "e5d4", "b8c6"]
     elif name and game.first == "b1a3":
-        expected = na3_replies.get(name) or h8_replies.get(name) or avr_replies.get(name)
+        expected = (m68k_replies.get(name) or h8_replies.get(name)
+                    or avr_replies.get(name) or hmcs_replies.get(name))
     elif name == "feagv10":
         expected = ["e7e6", "d7d5", "d7d5"]
     if expected:
         replies = re.findall(r"game: the engine plays \S+ \((\w+)\)", log)
         checks.append((f"{name or 'Genius'} replies",
                        " ".join(replies) if replies == expected else None))
-    linked = name in na3_replies and name != "feagv5"
+    linked = name in m68k_replies and name != "feagv5"
     if jit == "vintage-jit" and name in avr_replies:
         checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
     if jit in ("h8-jit", "vintage-jit") and name in h8_replies:
@@ -1688,11 +1696,11 @@ def main():
     jit.add_argument("--m68k-jit", dest="jit", action="store_const", const="m68k-jit",
                      help="enable native 68k loops in 2 KiB of SPM")
     jit.add_argument("--m68k-jit-sram", dest="jit", action="store_const", const="m68k-jit-sram",
-                     help="experimental 32 KiB 68k JIT, disables ESP-IDF memory protection")
+                     help="experimental 32 KiB 68k JIT, uses dedicated PMP regions")
     jit.add_argument("--h8-jit", dest="jit", action="store_const", const="h8-jit",
-                     help="experimental H8 and 68k JIT, disables ESP-IDF memory protection")
+                     help="experimental H8 and 68k JIT, uses dedicated PMP regions")
     jit.add_argument("--vintage-jit", dest="jit", action="store_const", const="vintage-jit",
-                     help="experimental AVR, H8 and 68k JIT, disables ESP-IDF memory protection")
+                     help="experimental AVR, H8 and 68k JIT, uses dedicated PMP regions")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument("--test-sound", action="store_true",
                     help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured")

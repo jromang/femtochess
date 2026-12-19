@@ -181,7 +181,10 @@ mod tests {
         assert_eq!(a.link, b.link);
         assert!(a.mem.ram == b.mem.ram);
         assert!(*a.hash.lock() == *b.hash.lock());
-        let (a, b) = (a.sub.as_ref().unwrap(), b.sub.as_ref().unwrap());
+        let (a, b) = (
+            a.sub.as_ref().expect("reference secondary CPU"),
+            b.sub.as_ref().expect("parallel secondary CPU"),
+        );
         cpu(&a.cpu, &b.cpu);
         assert_eq!(
             (a.cycles, a.next_tick, a.reset_until),
@@ -200,30 +203,36 @@ mod tests {
             return;
         };
         let model = Model::EagV5;
-        let image = model.image(&crate::rom::load_set(&zip, "feagv5").unwrap());
+        let image = model.image(&crate::rom::load_set(&zip, "feagv5").expect("V5 ROM"));
         let make = || Machine::new(model, &image);
         let mut serial = make();
         let stop = &|| false;
         let boot = [0.01, 0.07, 0.92];
         for dt in boot {
-            serial.run_slices(dt, stop, None).unwrap();
+            serial.run_slices(dt, stop, None).expect("serial slice");
         }
         let pos = Chess::default();
-        let m = "b1a3".parse::<UciMove>().unwrap().to_move(&pos).unwrap();
-        serial.play(&pos, m, stop).unwrap();
+        let m = "b1a3"
+            .parse::<UciMove>()
+            .expect("Na3")
+            .to_move(&pos)
+            .expect("legal move");
+        serial.play(&pos, m, stop).expect("serial move");
         install_v5_worker(|job| std::thread::Builder::new().spawn(job));
         let mut parallel = make();
         let mut reference = make();
         for dt in boot {
-            reference.run_slices(dt, stop, None).unwrap();
-            parallel.run(dt, stop).unwrap();
+            reference
+                .run_slices(dt, stop, None)
+                .expect("reference slice");
+            parallel.run(dt, stop).expect("parallel slice");
             compare(&reference, &parallel);
         }
-        parallel.play(&pos, m, stop).unwrap();
+        parallel.play(&pos, m, stop).expect("parallel move");
         compare(&serial, &parallel);
         for dt in [0.05, 0.2, 0.25] {
-            serial.run_slices(dt, stop, None).unwrap();
-            parallel.run(dt, stop).unwrap();
+            serial.run_slices(dt, stop, None).expect("serial slice");
+            parallel.run(dt, stop).expect("parallel slice");
             compare(&serial, &parallel);
         }
         assert!(parallel.run(0.5, &|| true).is_err());

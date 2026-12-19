@@ -1,5 +1,76 @@
 # Vintage machines on RV32
 
+## Protected JIT and HMCS45–47
+
+The 68k, H8 and AVR8 backends now share one checked entry point and
+[dedicated executable storage](sram.md). The firmware keeps ESP-IDF
+memory protection enabled. The five new HMCS sets use the interpreter.
+
+The [403-set RV32 run](protected.csv) covers 1.Na3 and 1.g4. All 796
+replies from the [previous 398-set campaign](v11.csv) matched. The
+remaining ten replies are new baselines. The boot, input and search
+columns give host instructions per guest second. At an assumed 320 M/s,
+401 sets fit all six phases. V11 peaks at 348.3 M/s and the two-CPU V5
+at 506.4 M/s in this single-worker run. The latter does not measure
+the P4's parallel worker. These instruction counts exclude the board
+publisher and physical cache latency.
+
+The [firmware run](protected-esp-emu.csv) uses esp-emu 1.6.0 with radio
+off and vintage speed set to fast. All 12 machines completed the game,
+takeback and PGN checks. Each row below gives the slowest of the three
+searches after 1.Na3, 2.d4 and the replacement 2.Nf3. The 21 previous
+replies and guest search durations were unchanged.
+
+| ROM set | Minimum simulated search speed |
+| --- | ---: |
+| feagv11 | 1.15× |
+| berl32t8p | 2.64× |
+| feagv10 | 2.73× |
+| diamond2 | 2.83× |
+| atm18mcc | 3.38× |
+| fdes2325 | 3.52× |
+| berlinpl | 4.27× |
+| pmicrodx | 17.04× |
+| cpchess2 | 26.70× |
+| electrio | 27.29× |
+| mk12 | 27.38× |
+| pchess | 35.58× |
+
+The V11 searches used 6.255, 7.126 and 6.232 simulated seconds for
+7.2, 8.2 and 7.2 guest seconds. These timings exclude move entry and
+startup. Physical board validation remains open.
+
+The combined differential build checked 33,277 68k, 54,987 H8 and
+58,369 AVR opcode forms. During 1.Na3 through the first reply it compared
+337,345,268 linked V11 instructions, 71,938,754 Diamond II instructions
+and 172,808,172 ATmega88 instructions to interpretation. V11 also ran
+3,459 checked trace calls. Run from the repository root with local ROMs.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+mapfile -t sets < <(tail -n +2 "$tools/protected.csv" | cut -d, -f1 | sort -u)
+BENCH_FEATURES=avr bash "$tools/build.sh" "$work/release"
+for move in b1a3 g2g4; do
+    python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" "${sets[@]}" \
+        --first-move "$move" > "$work/$move.csv"
+done
+BENCH_FEATURES=avr-check,h8-check bash "$tools/build.sh" "$work/check"
+for test in JIT_OPCODES H8_OPCODES AVR_OPCODES; do
+    env "$test=1" qemu-riscv32 "$work/check/bench"
+done
+for set in feagv11 diamond2 atm18mcc; do
+    FIRST_MOVE=b1a3 qemu-riscv32 "$work/check/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+for set in feagv11 feagv10 berl32t8p berlinpl fdes2325 diamond2 atm18mcc \
+           cpchess2 pchess electrio mk12 pmicrodx; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+        --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
+done
+```
+
+## Earlier campaigns
+
 [Results for 350 ROM sets](results.csv) compare the same harness on
 `a388d01` and the optimized interpreters. Each value is the number of
 RISC-V instructions executed per second of the machine's time. Lower is
@@ -135,8 +206,8 @@ The `m68k-jit` build reserves 2 KiB of P4 scratchpad with PMP enabled. The nativ
 are immutable until reboot. Equal programs share space across snapshots and
 machines. When the arena is full, new traces fall back to interpretation.
 The Linux bench uses one RX mapping per entry and the same aggregate budget.
-The [experimental 32 KiB SRAM build](sram.md) runs with weaker memory
-protection. Use it only for development.
+The [experimental 32 KiB SRAM build](sram.md) keeps ESP-IDF memory
+protection enabled and adds dedicated PMP regions for generated code.
 
 ### Original results for 31 ROM sets before linked regions
 
@@ -455,7 +526,7 @@ to the interpreter. Without a publisher or if image publication fails,
 the machine continues in the interpreter.
 
 The development firmware uses the [experimental SRAM configuration](sram.md).
-It disables ESP-IDF memory protection for SRAM and PSRAM. The standard
+It reserves protected SRAM and PSRAM ranges for native code. The standard
 build leaves H8 translation off. The hardware build with both translators
 occupied 15,581,232 of 16,646,144 bytes in the application partition.
 
@@ -605,8 +676,8 @@ done
 
 The experimental `vintage-jit` board build uses the same [development
 configuration](sram.md) as `h8-jit`. It reserves 32 KiB of internal SRAM
-for traces and disables ESP-IDF memory protection for executable SRAM
-and PSRAM. The release image measured 15,667,568 bytes out of 16,646,144
+for traces and 2 MiB of PSRAM for linked images. Before this change,
+the release image measured 15,667,568 bytes out of 16,646,144
 available. The default release measured 15,291,248 bytes with memory
 protection enabled.
 
@@ -652,9 +723,8 @@ budget 396 fit, with V11 and the dual-CPU V5 above the limit.
   result. The freed register holds the RAM bound.
 * The board keeps the 32 KiB SRAM reservation. The linked V11 engine
   and four ROM pages occupy 1,020,260 bytes of PSRAM in the game scenario.
-  The experimental `vintage-jit` release image occupies 15,674,400 of
-  16,646,144 bytes. It still uses the [development memory protection
-  settings](sram.md).
+  The earlier `vintage-jit` image occupied 15,674,400 of 16,646,144
+  bytes. See the [protected configuration](sram.md) for current sizes.
 
 ### Firmware game
 

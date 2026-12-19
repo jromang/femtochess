@@ -1,2 +1,4 @@
-# Development only. This widens permissions for all SRAM and PSRAM.
-CONFIG_ESP_SYSTEM_MEMPROT=n
+# Opt-in JIT arenas. Ordinary stacks and heaps keep IDF's data permissions.
+CONFIG_ESP_SYSTEM_MEMPROT=y
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
+CONFIG_FEMTOCHESS_JIT_REGIONS=y

@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 770] = [
+pub static KNOWN: [KnownRom; 775] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6201,6 +6201,46 @@ pub static KNOWN: [KnownRom; 770] = [
         size: 49152,
         crc32: 0x72eb_3f2b,
         sha256: hex32("b55c7bdf373735c0e738da227560ba558c14d9ed6867fad0376badc7a0a93eec"),
+    },
+    KnownRom {
+        set: "cpchess2",
+        name: "Computachess II 1982",
+        file: "1982_nc201_newcrest_44840a14",
+        size: 16384,
+        crc32: 0xc3d9_c1e0,
+        sha256: hex32("e9bb4532cbd8852446a820597f265f772f08462500a7d924e322a8f3cefc805b"),
+    },
+    KnownRom {
+        set: "pchess",
+        name: "Pocketchess 1986",
+        file: "1985_white_and_allcock_hd44820b63",
+        size: 8192,
+        crc32: 0x8dec_fb8f,
+        sha256: hex32("a99684de5473e78b11334313ab937ed0ecd16146209d8a1d9adef001b48bbd9e"),
+    },
+    KnownRom {
+        set: "electrio",
+        name: "Electronic Trio 1985",
+        file: "1985_sx2b_scisys_44868a12.u1",
+        size: 16384,
+        crc32: 0x3d0c_bb25,
+        sha256: hex32("8da95a14514848a594984a70cafbca7f147afeccff8e20dae0b9ff5b3fde54b7"),
+    },
+    KnownRom {
+        set: "mk12",
+        name: "Kasparov Mk 12 1986",
+        file: "1986_sx1_scisys_44868a14.u1",
+        size: 16384,
+        crc32: 0x4174_3fbc,
+        sha256: hex32("923b77adb43abe90a1f5f000e24dbbfe74113c0845c2adc65873a803d1ea2f5b"),
+    },
+    KnownRom {
+        set: "pmicrodx",
+        name: "Pocket Micro De-Luxe 1984",
+        file: "chessking_mark_2_hd44868a07",
+        size: 16384,
+        crc32: 0xaef4_7e60,
+        sha256: hex32("40b64e6054e7136b36b829042e23224ef664abbc684c10f27c1271d199e4dd6d"),
     },
 ];
 

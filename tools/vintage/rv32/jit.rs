@@ -149,7 +149,6 @@ pub fn game(set: &[u8]) {
 
 #[derive(Debug)]
 struct Region {
-    bounds: femtochess_retro::rv32::Bounds,
     addr: *mut libc::c_void,
     size: usize,
 }
@@ -167,18 +166,14 @@ impl Drop for Region {
 }
 
 impl femtochess_retro::rv32::Native for Region {
-    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8], window: Option<&mut [u8]>) {
-        self.bounds.check(frame[16], ram, rom, window.as_deref());
-        unsafe {
-            let f: unsafe extern "C" fn(*mut u32, *mut u8, *const u8, *mut u8) =
-                std::mem::transmute(self.addr);
-            f(
-                frame.as_mut_ptr(),
-                ram.as_mut_ptr(),
-                rom.as_ptr(),
-                window.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
-            );
-        }
+    fn enter(&self, call: femtochess_retro::rv32::Call<'_>) {
+        // SAFETY: this mapping owns the RX image for the whole call.
+        let frame = call.dispatch(|frame, ram, rom, window| unsafe {
+            let run: femtochess_retro::rv32::Entry = std::mem::transmute(self.addr);
+            run(frame, ram, rom, window);
+        });
+        #[cfg(not(feature = "jit-check"))]
+        let _ = frame;
         #[cfg(feature = "jit-check")]
         REGIONS.with_borrow_mut(|(runs, insns, exits)| {
             *runs += 1;
@@ -209,11 +204,7 @@ pub fn region(
         if addr == libc::MAP_FAILED {
             return None;
         }
-        let image = Region {
-            addr,
-            size,
-            bounds: image.bounds(),
-        };
+        let image = Region { addr, size };
         addr.cast::<u32>()
             .copy_from_nonoverlapping(words.as_ptr(), words.len());
         (libc::mprotect(addr, size, libc::PROT_READ | libc::PROT_EXEC) == 0)

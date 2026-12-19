@@ -315,7 +315,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 400] = [
+pub const VINTAGE: [&str; 405] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -489,6 +489,11 @@ pub const VINTAGE: [&str; 400] = [
     "tmate",
     "scpchess",
     "scpchessa",
+    "cpchess2",
+    "pchess",
+    "electrio",
+    "mk12",
+    "pmicrodx",
     "ch3008",
     "master",
     "excal",
@@ -2327,6 +2332,40 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("76", Game(15)),
         level("92", Moves(40, 120)),
     ];
+    const LV_CPCHESS2: [VintageLevel; 5] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(180)),
+        level("6", Move(600)),
+    ];
+    const LV_PCHESS: [VintageLevel; 4] = [
+        level("1", Move(10)),
+        level("4", Move(15)),
+        level("5", Move(20)),
+        level("6", Move(25)),
+    ];
+    const LV_ELECTRIO: [VintageLevel; 5] = [
+        level("2", Move(5)),
+        level("3", Move(10)),
+        level("4", Move(50)),
+        level("5", Move(120)),
+        level("6", Move(900)),
+    ];
+    const LV_MK12: [VintageLevel; 4] = [
+        level("4", Move(5)),
+        level("5", Move(15)),
+        level("6", Move(60)),
+        level("7", Move(75)),
+    ];
+    const LV_PMICRODX: [VintageLevel; 6] = [
+        level("1", Move(5)),
+        level("2", Move(10)),
+        level("3", Move(15)),
+        level("4", Move(60)),
+        level("6", Move(120)),
+        level("8", Move(180)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2511,6 +2550,11 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "ivanto" | "ivant" | "igor" => &LV_IVANTO,
         "egrandmas" => &LV_EGRANDMAS,
         "slegend" | "kchala" | "kchal" | "regency" => &LV_SLEGEND,
+        "cpchess2" => &LV_CPCHESS2,
+        "pchess" => &LV_PCHESS,
+        "electrio" => &LV_ELECTRIO,
+        "mk12" => &LV_MK12,
+        "pmicrodx" => &LV_PMICRODX,
         _ => &[],
     }
 }

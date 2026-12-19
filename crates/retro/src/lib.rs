@@ -178,6 +178,7 @@ mod h8pressure;
 mod hd44780;
 mod hitachi;
 mod hmcs;
+mod hmcs_keypad;
 mod i8255;
 pub mod im01;
 pub mod intchess;

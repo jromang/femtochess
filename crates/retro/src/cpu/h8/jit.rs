@@ -1,8 +1,8 @@
 //! Translate the immutable mask ROM once per machine, shared by its snapshots.
 //! Side-effecting I/O, sleep and IRQ boundaries stay in the interpreter.
 use super::{C, Cpu, H, I, N, V, Z};
-use crate::rv32::{Bounds, INSTALL, Image, Native};
-use std::sync::{Arc, OnceLock};
+use crate::rv32::{Bounds, Image, Linked, RomCache};
+use std::sync::Arc;
 
 #[cfg(feature = "h8-jit-check")]
 mod check;
@@ -11,13 +11,12 @@ mod emit;
 pub use check::check_opcodes;
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct Cache(Arc<OnceLock<Option<Arc<dyn Native>>>>);
+pub(super) struct Cache(RomCache);
 
 impl Cache {
-    pub(super) fn get(&self, cpu: &Cpu) -> Option<Arc<dyn Native>> {
-        let install = INSTALL.get()?;
+    pub(super) fn get(&self, cpu: &Cpu) -> Option<Arc<Linked>> {
         self.0
-            .get_or_init(|| {
+            .get(|| {
                 let size = cpu.rom.len() * 2;
                 let bank = cpu.ram.len();
                 // The interpreter gives ROM reads priority. Decline overlapping
@@ -29,7 +28,7 @@ impl Cache {
                 {
                     return None;
                 }
-                install(&Image(
+                Some(Image(
                     emit::compile(&cpu.rom, bank)?,
                     Bounds {
                         text: size as u32,
@@ -40,13 +39,13 @@ impl Cache {
                     },
                 ))
             })
-            .clone()
+            .cloned()
     }
 }
 
 // The ABI shares PC and clock slots with the 68k engine. N and Z
 // may refer to different results after a bit test, V/C/H are booleans.
-pub(super) fn enter(cpu: &mut Cpu, native: &dyn Native, window: Option<&mut [u8; 32768]>) {
+pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8; 32768]>) {
     let window = window.filter(|w| w.as_ptr().addr() & 1 == 0);
     let mut frame = [0u32; 23];
     let flags = u32::from(cpu.ccr);

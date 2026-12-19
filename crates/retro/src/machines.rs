@@ -36,6 +36,7 @@ pub fn plays(set: &str) -> bool {
         || elegance::Model::of_set(set).is_some()
         || chesster::Model::of_set(set).is_some()
         || leonardo::Model::of_set(set).is_some()
+        || leonardo::Module::of_set(set).is_some()
         || turbo16k::Model::of_set(set).is_some()
         || companion2::Model::of_set(set).is_some()
         || europa::Model::of_set(set).is_some()
@@ -207,6 +208,9 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = chesster::Model::of_set(set) {
         return Some(Box::new(chesster::Chesster::new(model, rom, "")));
+    }
+    if let Some(module) = leonardo::Module::of_set(set) {
+        return leonardo::module_engine(module, set, rom);
     }
     if let Some(model) = leonardo::Model::of_set(set) {
         return Some(Box::new(leonardo::Leonardo::new(model, rom, "")));

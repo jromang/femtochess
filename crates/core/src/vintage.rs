@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 410] = [
+pub static PROGRAMS: [VintageProgram; 414] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -2102,6 +2102,38 @@ pub static PROGRAMS: [VintageProgram; 410] = [
         author: "J. Kaplan, C. Barnes",
         year: 1988,
         elo: Some(1600),
+    },
+    VintageProgram {
+        set: "osa_maestroa",
+        family: "osa_maestroa",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1986,
+        elo: Some(1800),
+    },
+    VintageProgram {
+        set: "osa_maestro",
+        family: "osa_maestro",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1989,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analyst",
+        family: "osa_analyst",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1989,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_bforce",
+        family: "osa_bforce",
+        maker: "Saitek & SciSys",
+        author: "F. Morsch",
+        year: 1992,
+        elo: None,
     },
     VintageProgram {
         set: "conquist",

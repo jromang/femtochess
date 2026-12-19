@@ -2,12 +2,17 @@
 //! `$FEMTOCHESS_ROMS`, else the simulator's card (`~/.local/share/femtochess/sd/engines/retro`).
 //! Without them the tests say so and pass.
 
-use femtochess_retro::leonardo::{Key, Leonardo, Machine, Model};
+use femtochess_retro::follow::Hands;
+use femtochess_retro::leonardo::{Halt, Key, Leonardo, Machine, Model, Module};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Square};
 
 fn set_of(model: Model) -> Option<Vec<u8>> {
+    load_set(model.set())
+}
+
+fn load_set(set: &str) -> Option<Vec<u8>> {
     let dir = std::env::var_os("FEMTOCHESS_ROMS")
         .map(std::path::PathBuf::from)
         .or_else(|| {
@@ -15,7 +20,6 @@ fn set_of(model: Model) -> Option<Vec<u8>> {
                 std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
             })
         })?;
-    let set = model.set();
     rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
 }
 
@@ -376,5 +380,68 @@ fn speed() {
             machine.seconds() / host,
             machine.seconds() * e_clock / host / 1e6
         );
+    }
+}
+
+#[test]
+fn osa_rejects_missing_chips_and_incompatible_hosts() {
+    let chip = vec![0; 0x8000];
+    for host in [Model::TurboS24k, Model::LeonardoV10] {
+        assert!(Machine::with_module(host, &chip, Module::BruteForce, &chip).is_none());
+    }
+    assert!(Machine::with_module(Model::Galileo, &[], Module::MaestroA, &chip).is_none());
+    assert!(Machine::with_module(Model::Galileo, &chip, Module::Maestro, &chip).is_none());
+}
+
+#[test]
+fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
+    let leonardo = set_of(Model::Leonardo);
+    let renaissance = set_of(Model::Renaissance);
+    for set in ["osa_maestroa", "osa_maestro", "osa_analyst", "osa_bforce"] {
+        let Some(rom) = load_set(set) else { continue };
+        let (galileo, chips) = rom.split_at(0x8000);
+        let module = Module::of_set(set).expect("catalogue module");
+        for (host, data) in [
+            (Model::Galileo, Some(galileo)),
+            (Model::Leonardo, leonardo.as_deref()),
+            (Model::Renaissance, renaissance.as_deref()),
+        ] {
+            let Some(host_rom) = data else { continue };
+            let mut m =
+                Machine::with_module(host, host_rom, module, chips).expect("supported pair");
+            assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
+            m.run(8.0, &NEVER).expect("boot");
+            m.go();
+            m.press(Key::NewGame, 1.0, &NEVER).expect("new game");
+            m.run(1.5, &NEVER).expect("settle");
+            m.set_level("e1", &NEVER)
+                .unwrap_or_else(|e| panic!("{host:?} {set} level {e:?}"));
+            assert!(m.module_requests() > 0);
+            let mut p = Chess::default();
+            if host == Model::Galileo {
+                let mut white = m.clone();
+                Hands::go(&mut white, &NEVER).expect("play White");
+                let first = white.answer_within(&p, 35., &NEVER).expect("first move");
+                assert!(p.is_legal(first.m), "{set} as White");
+            }
+            let mv = "e2e4"
+                .parse::<UciMove>()
+                .expect("UCI")
+                .to_move(&p)
+                .expect("legal");
+            m.play(&p, mv, &NEVER).expect("play");
+            p.play_unchecked(mv);
+            let mut saved = m.clone();
+            let reply = m
+                .answer_within(&p, 35., &NEVER)
+                .unwrap_or_else(|| panic!("{host:?} {set} after e4"));
+            assert!(p.is_legal(reply.m));
+            assert!(
+                m.module_requests() > saved.module_requests(),
+                "{host:?} {set}"
+            );
+            assert_eq!(saved.answer_within(&p, 35., &NEVER), Some(reply));
+            assert_eq!(m.module_requests(), saved.module_requests());
+        }
     }
 }

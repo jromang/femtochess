@@ -16,6 +16,10 @@
 //! - the Turbo S-24K: an HD6301Y0 at 12 MHz running its own 16 KB of mask ROM, the Leonardo's
 //!   latches and LEDs, and a button board.
 //!
+//! [`Machine::with_module`] connects a parallel OSA processor to ports 5
+//! and 6. The module shares P6 with the sensor board. Its strobe goes
+//! to the host's IS input via a NAND gate controlled by P53.
+//!
 //! The Leonardo, the Galileo and the Renaissance have the OSA serial link: the program runs it on
 //! the MCU's serial interface, whose bits go out on P24 and come in on P23 (MAME wires an RS-232
 //! port there). [`Machine::osa_send`] and [`Machine::osa_received`] pass bytes over it at the
@@ -53,6 +57,8 @@ use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+pub use crate::osa::Module;
+use crate::osa::Slot;
 
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -437,6 +443,7 @@ struct Io {
     buttons: Lamps,
     /// The SED1502's RAM (Renaissance).
     lcd: [u8; 0x80],
+    slot: Option<Box<Slot>>,
     serial: Serial,
     now: u64,
 }
@@ -517,7 +524,7 @@ impl Io63 for Io {
         }
     }
 
-    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
+    fn port_read(&mut self, now: u64, port: u8) -> u8 {
         match port {
             2 => {
                 let row = usize::from(self.mux & 0x0f);
@@ -540,13 +547,20 @@ impl Io63 for Io {
                 Kind::Renaissance => 0xaf,
                 Kind::Turbo => 0xff,
             },
-            6 => !self.file(),
+            6 => !self.file() & self.slot.as_mut().map_or(255, |slot| slot.read(now)),
             _ => 0xff,
         }
     }
 
     fn port_write(&mut self, now: u64, port: u8, value: u8) {
         self.now = now;
+        if let Some(slot) = &mut self.slot {
+            match port {
+                5 => slot.control(now, value, self.kind == Kind::Renaissance),
+                6 => slot.write(now, value),
+                _ => (),
+            }
+        }
         match (port, self.kind) {
             (2, Kind::Renaissance) => {
                 self.serial.drive(self.now, value & 0x10 != 0);
@@ -620,6 +634,7 @@ impl Machine {
             lamps: Lamps::default(),
             buttons: Lamps::default(),
             lcd: [0; 0x80],
+            slot: None,
             serial: Serial::new(clock),
             now: 0,
         };
@@ -661,9 +676,65 @@ impl Machine {
         self.core.seconds()
     }
 
+    /// Fit a parallel expansion at power-on. The host ROM and module
+    /// chips are separate and ordered as in MAME.
+    pub fn with_module(model: Model, host: &[u8], module: Module, rom: &[u8]) -> Option<Self> {
+        // Leonardo 1.0 needs the EPROM upgrade to set Brute Force levels.
+        if model == Model::TurboS24k
+            || host.len() != 0x8000
+            || (model == Model::LeonardoV10 && module == Module::BruteForce)
+        {
+            return None;
+        }
+        let mut machine = Self::new(model, host);
+        machine.core.board.slot = Some(Box::new(Slot::new(module, rom, machine.core.clock())?));
+        Some(machine)
+    }
+
+    /// Module RTS pulses since power-on.
+    pub fn module_requests(&self) -> u64 {
+        self.core
+            .board
+            .slot
+            .as_ref()
+            .map_or(0, |slot| slot.requests())
+    }
+
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
+        let Some(module) = &self.core.board.slot else {
+            return self.core.run(seconds, stop);
+        };
+        let end = self.core.cycles() + self.core.cycles_in(seconds);
+        let mut check = 0;
+        let mut slice = module.slice();
+        while self.core.cycles() < end {
+            let now = self.core.cycles();
+            if now >= check {
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+                check = now + 16384;
+            }
+            self.core.run_until(end.min(now + slice), stop)?;
+            let now = self.core.cycles();
+            let module = self
+                .core
+                .board
+                .slot
+                .as_mut()
+                .expect("module stays attached during a run");
+            let transition = module.poll(now)?;
+            slice = module.slice();
+            if let Some((edge, high)) = transition {
+                if edge {
+                    self.core.set_is3(true);
+                    self.core.set_is3(false);
+                }
+                self.core.set_is3(high);
+            }
+        }
+        Ok(())
     }
 
     /// Whether the machine is switched off (its CPU in standby).
@@ -676,7 +747,8 @@ impl Machine {
         if self.core.cpu.standby() {
             self.core.reset();
             if self.model.kind() != Kind::Turbo {
-                self.core.set_is3(true);
+                self.core
+                    .set_is3(self.core.board.slot.as_ref().is_none_or(|s| s.is3()));
             }
         }
     }
@@ -821,22 +893,29 @@ const LIT: f32 = 0.03;
 /// A press while setting a level, as Ronco's interfaces press.
 const TAP: f64 = 0.6;
 
-/// A level: a column `a` to `d` and a row `1` to `8` of the level chart.
-fn level_of(level: &str) -> Option<(u8, u8)> {
+/// Module charts extend the host’s four columns to seven or eight.
+fn level_of(level: &str, columns: u8) -> Option<(u8, u8)> {
     let level = level.trim().to_ascii_lowercase();
     let mut chars = level.chars();
     let column = File::from_char(chars.next()?)?;
     let row = Rank::from_char(chars.next()?)?;
-    (chars.next().is_none() && column <= File::D).then_some((column as u8, row as u8))
+    (chars.next().is_none() && (column as u8) < columns).then_some((column as u8, row as u8))
 }
 
 impl Machine {
-    /// The level the LEDs show after Level: the lit file LED (`a` to `d`) and rank LED in their
+    fn columns(&self) -> u8 {
+        match self.core.board.slot.as_ref().map(|s| s.model) {
+            None => 4,
+            Some(Module::BruteForce) => 8,
+            _ => 7,
+        }
+    }
+    /// The level the LEDs show after Level: the lit file LED and rank LED in their
     /// second colour; on the Renaissance the square whose four corners are lit.
     pub fn shown_level(&mut self) -> Option<String> {
         let leds = self.leds();
         let shown = if self.model.kind() == Kind::Renaissance {
-            (0..4u8)
+            (0..self.columns())
                 .flat_map(|x| (0..8u8).map(move |y| (x, y)))
                 .find(|&(x, y)| {
                     let (x, y) = (usize::from(x), usize::from(y));
@@ -845,7 +924,7 @@ impl Machine {
                         .all(|&(r, c)| leds.duty(r, c) > LIT)
                 })
         } else {
-            let x = (0..4u8).find(|&x| leds.duty(usize::from(x), 1) > LIT);
+            let x = (0..self.columns()).find(|&x| leds.duty(usize::from(x), 1) > LIT);
             let y = (0..8u8).find(|&y| leds.duty(usize::from(y), 3) > LIT);
             x.zip(y)
         };
@@ -855,13 +934,22 @@ impl Machine {
     /// Sets the level as Ronco's interfaces do: Level, the level shown read, Tab to the level's
     /// column and + or − to its row (or + and − alone when it is close), then Normal.
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some((x, y)) = level_of(level) else {
+        let Some((x, y)) = level_of(level, self.columns()) else {
             return Ok(());
+        };
+        // Give the module time to process each change, especially the Analyst LCD.
+        let tap = if self.core.board.slot.is_some() {
+            0.8
+        } else {
+            TAP
         };
         self.press(Key::Level, 1.0, stop)?;
         self.leds();
         self.run(0.5, stop)?;
-        if let Some((cx, cy)) = self.shown_level().as_deref().and_then(level_of)
+        if let Some((cx, cy)) = self
+            .shown_level()
+            .as_deref()
+            .and_then(|v| level_of(v, self.columns()))
             && (cx, cy) != (x, y)
         {
             let (x, y, cx, cy) = (i32::from(x), i32::from(y), i32::from(cx), i32::from(cy));
@@ -869,17 +957,32 @@ impl Machine {
             let (tabs, ups) = if (-5..=4).contains(&steps) {
                 (0, steps)
             } else {
-                ((x - cx).rem_euclid(4), y - cy)
+                ((x - cx).rem_euclid(i32::from(self.columns())), y - cy)
             };
             for _ in 0..tabs {
-                self.press(Key::Tab, TAP, stop)?;
+                self.press(Key::Tab, tap, stop)?;
             }
             let key = if ups > 0 { Key::Plus } else { Key::Minus };
             for _ in 0..ups.abs() {
-                self.press(key, TAP, stop)?;
+                self.press(key, tap, stop)?;
             }
         }
+        if self.core.board.slot.is_some() {
+            self.leds();
+        }
         self.run(0.5, stop)?;
+        // A bare host can play on its own. Verify that the expansion actually
+        // requested transfers and that the host displays the module level.
+        if self.core.board.slot.is_some()
+            && (self.module_requests() == 0
+                || self
+                    .shown_level()
+                    .as_deref()
+                    .and_then(|v| level_of(v, self.columns()))
+                    != Some((x, y)))
+        {
+            return Err(Halt::Crashed);
+        }
         self.press(Key::Normal, 1.0, stop)
     }
 
@@ -1088,18 +1191,30 @@ fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<
     m.go();
     m.press(Key::NewGame, 1.0, stop)?;
     m.run(1.5, stop)?;
-    if level != m.model.first_level() {
+    if m.core.board.slot.is_some() || level != m.model.first_level() {
         m.set_level(level, stop)?;
     }
     m.run(LOOK, stop)?;
     Ok(m)
 }
 
+/// The catalogue pairs each module with the Galileo (OSA 1.4) host.
+pub(crate) fn module_engine(module: Module, set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
+    let (host, chips) = rom.split_at_checked(0x8000)?;
+    let fresh = Machine::with_module(Model::Galileo, host, module, chips)?;
+    Some(Box::new(Leonardo {
+        name: crate::rom::set_files(set).next()?.name,
+        fresh,
+        level: "e1".to_owned(),
+        follower: Follower::default(),
+    }))
+}
+
 /// A Leonardo, Galileo, Renaissance or Turbo S-24K playing the side to move, kept in step with
 /// the game.
 #[derive(Clone, Debug)]
 pub struct Leonardo {
-    model: Model,
+    name: &'static str,
     fresh: Machine,
     level: String,
     follower: Follower<Machine>,
@@ -1109,12 +1224,12 @@ impl Leonardo {
     /// The machine from its set's ROM (`rom::load_set`), at `level`: a square of the level
     /// chart, `a1` to `d8` (`a3` plays 5 s a move).
     pub fn new(model: Model, set: &[u8], level: &str) -> Leonardo {
-        let level = match level_of(level) {
+        let level = match level_of(level, 4) {
             Some(_) => level.trim().to_ascii_lowercase(),
             None => model.first_level().to_string(),
         };
         Leonardo {
-            model,
+            name: model.name(),
             fresh: Machine::new(model, set),
             level,
             follower: Follower::default(),
@@ -1155,7 +1270,7 @@ impl Leonardo {
 
 impl Engine for Leonardo {
     fn name(&self) -> &str {
-        self.model.name()
+        self.name
     }
 
     /// `Level`: a square of the level chart, `a1` to `d8`.
@@ -1163,7 +1278,7 @@ impl Engine for Leonardo {
         if self.follower.set_option(name, value) {
             return;
         }
-        if !name.eq_ignore_ascii_case("level") || level_of(value).is_none() {
+        if !name.eq_ignore_ascii_case("level") || level_of(value, self.fresh.columns()).is_none() {
             return;
         }
         let level = value.trim().to_ascii_lowercase();

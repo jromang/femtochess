@@ -178,7 +178,7 @@ def main():
         game = TUTOR_SETTINGS if args.tutor else ""
         if args.vintage68k:
             name = args.vintage68k.stem
-            if not name.isascii() or not name.isalnum():
+            if not name.isascii() or not name.replace("_", "").isalnum():
                 ap.error("expected a vintage set name")
             files[f"engines/retro/{name}.zip"] = args.vintage68k
             game = f'opponent = "vintage"\nvintage = "{name}"\nvintage_speed = "fast"\n'

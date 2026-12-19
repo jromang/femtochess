@@ -1,5 +1,3 @@
-#include "sdkconfig.h"
-#ifdef CONFIG_FEMTOCHESS_JIT_REGIONS
 #include "esp_cache.h"
 #include "hal/cache_ll.h"
 #include <stdbool.h>
@@ -35,4 +33,3 @@ bool femto_publish_code(void *address, const void *source, size_t length)
            memcmp(address, source, length) == 0 &&
            esp_cache_msync(address, span, invalidate | ESP_CACHE_MSYNC_FLAG_TYPE_INST) == ESP_OK;
 }
-#endif

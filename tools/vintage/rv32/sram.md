@@ -1,15 +1,14 @@
 # CoreP4X memory budget for vintage JITs
 
-## Protected, opt-in code storage
+## Protected code storage
 
-All builds require ESP-IDF memory protection and PMP. The standard build
-does not install a translator. The small `m68k-jit` option reserves 2 KiB
-in the P4 scratchpad. The `m68k-jit-sram`, `h8-jit` and `vintage-jit`
-options reserve 32 KiB of internal SRAM for 68k traces and 2 MiB of
-PSRAM for linked images. Use `vintage-jit` to enable 68k, H8 and AVR8.
+Every CoreP4X firmware build includes the 68k, H8, H8S, AVR8 and
+SPARClite translators. The board reserves 32 KiB of internal SRAM for
+68k traces and 2 MiB of PSRAM for linked images. Gaia's transposition
+table is 4 MiB so that Maia can run alongside it.
 
-**Experimental until tested on hardware.** On the P4 v3 the two reserved
-areas have an RX cached view and an RW uncached alias. Ordinary stacks
+On the P4 v3 the two reserved areas have an RX cached view and an RW
+uncached alias. Ordinary stacks
 and heaps retain data permissions. The aliases point at the same physical
 memory, so a privileged writer can still alter executable bytes. This
 is not physical W^X. The default scratchpad policy is unchanged.
@@ -21,8 +20,8 @@ build-local copy. The bootloader and SDK checkout stay unchanged. The
 component checks the upstream source digest and requires review on a
 change. The same layout is installed on each core, including when a
 debugger is attached. The build rejects incompatible or stale settings.
-The startup checks require the PSRAM code array to occupy the complete
-external no-init section at the start of PSRAM.
+The startup checks require the PSRAM code array to start at the beginning
+of PSRAM. Restored assets follow the code in writable, non-executable memory.
 
 | Application PMP entries | Cached | Uncached |
 | --- | --- | --- |
@@ -38,36 +37,20 @@ Failure to allocate or publish leaves the interpreter available.
 The 68k separately checks translated text after guest writes. The H8 and
 AVR8 cache a translation of immutable ROM across snapshots.
 
-| Hardware release build | Application bytes | Partition bytes |
-| --- | ---: | ---: |
-| Standard | 15,320,464 | 16,646,144 |
-| vintage-jit | 15,704,160 | 16,646,144 |
-
-The hardware ELF placed the trace arena at `0x4ff3a000..0x4ff42000`
-and linked images at `0x48000000..0x48200000` (exclusive ends).
-Before enabling this by default, verify the locked permissions on both
-cores, cross-core publication and reuse, and sustained play with the
-display, radio and other engines on a physical board. Simulator results
-cannot establish real cache coherence, permissions or memory latency.
+See the [hardware runs](corep4x/README.md) for measured throughput and
+the [board startup tests](../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup)
+for the image tested on hardware.
 
 ## Reproduction
 
-Run the [board emulator](../../../boards/corep4x/README.md) from the
-repository root. The runner builds in a separate `target/jit32` directory.
-Use `--m68k-jit` for the scratchpad comparison build.
+Build the firmware in `boards/corep4x` with `cargo build --release`.
+The SDK configuration and Cargo dependencies select the protected JIT
+automatically. To run the [board emulator](../../../boards/corep4x/README.md)
+from the repository root, use the same commands as for other games.
 
 ```sh
-python3 tools/esp-emu/run.py --scenario game --m68k-jit-sram --pie-check \
-    --genius "$FEMTOCHESS_ROMS/gen32.zip" --out target/esp-emu/jit32
-```
-
-To compile the development firmware for the board, run the following in
-`boards/corep4x`. Keep the override local to this command. The build checks
-the resolved ESP-IDF settings in both directions.
-
-```sh
-ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.jit-sram' \
-    cargo build --release --target-dir target/jit32 --features vintage-jit
+python3 tools/esp-emu/run.py --scenario game --pie-check \
+    --genius "$FEMTOCHESS_ROMS/gen32.zip" --out target/esp-emu/genius
 ```
 
 Run the allocator tests and inject cache synchronization and readback
@@ -180,12 +163,14 @@ Even the control run timed out waiting for a DHCP address without
 `pie-check`. Test with full networking, engine changes and physical
 hardware before committing to a permanent reservation.
 
-### Reproduce the baseline study
+### Repeat the reservation study on current firmware
 
 Use the [board emulator setup](../../../boards/corep4x/README.md) with
 the C6, board parts and e-board already built. Run from the repository root.
 The commands link a temporary object for each size and restore the usual
-release build at the end. Use the same Genius ZIP for each run.
+release build at the end. Use the same Genius ZIP for each run. These
+reservations now add to the 32 KiB already used by the JIT. The 0 KiB
+case measures the current firmware with no additional reservation.
 
 ```bash
 set -eu
@@ -194,18 +179,18 @@ board=boards/corep4x
 gcc=$(echo "$board"/.embuild/espressif/tools/riscv32-esp-elf/*/*/bin/riscv32-esp-elf-gcc)
 for k in 0 32 64 128; do
     if [ "$k" = 0 ]; then
-        (cd "$board" && cargo build --release --features emu,m68k-jit)
+        (cd "$board" && cargo build --release --features emu)
     else
         printf '.section .noinit.sramstudy,"aw",@nobits\n.balign 64\n.global sram_study\nsram_study:\n.space %s\n.size sram_study, .-sram_study\n' "$((k*1024))" |
             "$gcc" -march=rv32imafc -mabi=ilp32f -x assembler -c -o "$work/$k.o" -
-        (cd "$board" && cargo rustc --release --features emu,m68k-jit --bin femtochess -- \
+        (cd "$board" && cargo rustc --release --features emu --bin femtochess -- \
             -C link-arg=-Wl,-u,sram_study -C link-arg="$work/$k.o")
     fi
     nm -S "$board/target/riscv32imafc-esp-espidf/release/femtochess" |
         grep -E ' (sram_study|_heap_start|_iram_text_end)$'
-    python3 tools/esp-emu/run.py --scenario game --no-build --m68k-jit --seconds 350 \
+    python3 tools/esp-emu/run.py --scenario game --no-build --seconds 350 \
         --genius "$FEMTOCHESS_ROMS/gen32.zip" --out "$work/run-$k"
     grep -a -m1 'running: internal RAM' "$work/run-$k/p4.log"
 done
-(cd "$board" && cargo build --release --features m68k-jit)
+(cd "$board" && cargo build --release)
 ```

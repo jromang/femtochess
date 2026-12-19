@@ -32,13 +32,12 @@ fn main() {
         println!("cargo:rerun-if-changed={dir}");
         check(Path::new(dir));
     }
-    for path in ["sdkconfig.defaults", "sdkconfig.jit-sram"] {
-        println!("cargo:rerun-if-changed={path}");
-        let settings = fs::read_to_string(path).unwrap();
-        for line in settings.lines().map(str::trim) {
-            if EFUSE_SETTINGS.contains(&line) {
-                panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
-            }
+    let path = "sdkconfig.defaults";
+    println!("cargo:rerun-if-changed={path}");
+    let settings = fs::read_to_string(path).unwrap();
+    for line in settings.lines().map(str::trim) {
+        if EFUSE_SETTINGS.contains(&line) {
+            panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
         }
     }
     // Check IDF's resolved settings, including any cached sdkconfig. Cargo
@@ -49,10 +48,9 @@ fn main() {
         protected && idf.get("esp_idf_esp_system_memprot_pmp").is_some(),
         "firmware requires ESP-IDF PMP memory protection"
     );
-    assert_eq!(
-        cfg!(feature = "m68k-jit-sram"),
+    assert!(
         idf.get("esp_idf_femtochess_jit_regions").is_some(),
-        "JIT feature and protected arena configuration disagree (tools/vintage/rv32/sram.md)"
+        "firmware requires protected JIT arenas, rebuild the ESP-IDF configuration (tools/vintage/rv32/sram.md)"
     );
     println!("cargo:rustc-check-cfg=cfg(packed_assets)");
     println!("cargo:rerun-if-changed=pack.py");

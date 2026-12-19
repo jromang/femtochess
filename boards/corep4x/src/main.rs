@@ -59,7 +59,6 @@ mod https;
 mod i2c;
 mod improv;
 mod install;
-#[cfg(feature = "m68k-jit")]
 mod jit;
 mod lcd;
 mod localnet;
@@ -220,11 +219,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         unsafe { assets::restore() };
         tasks::report("assets");
         // Keep room for Maia alongside Gaia, including the 2 MiB JIT arena.
-        femtochess_gaia::limit_hash(if cfg!(feature = "m68k-jit-sram") {
-            4
-        } else {
-            6
-        });
+        femtochess_gaia::limit_hash(4);
     }
     // Maia's int8 kernels and Gaia's P4-B kernels checked and timed (the `pie-check` feature),
     // before the drivers: nothing needs to be plugged in; and before they are installed, since the
@@ -234,9 +229,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // Maia's int8 products on the PIE from now on, at every boot (#155; decided on 2026-12-17: no
     // check at the boot, the `pie-check` feature is the board's diagnostic), before the
     // application builds its engine.
-    #[cfg(feature = "m68k-jit")]
     femtochess_retro::jit68k::install(jit::execute_68k);
-    #[cfg(feature = "m68k-jit")]
     femtochess_retro::eag68k::install_v5_worker(|job| {
         tasks::spawn(
             c"v5-sub",
@@ -246,7 +239,6 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             job,
         )
     });
-    #[cfg(feature = "m68k-jit-sram")]
     femtochess_retro::rv32::install_regions(jit::region::publish);
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");

@@ -7,7 +7,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir hal
-echo '#define CONFIG_FEMTOCHESS_JIT_REGIONS 1' > sdkconfig.h
 echo '#define CACHE_LL_L2MEM_NON_CACHE_ADDR(p) uncached' > hal/cache_ll.h
 cat > esp_cache.h <<'HEADER'
 #include <stddef.h>

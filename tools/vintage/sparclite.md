@@ -95,7 +95,7 @@ for move in b1a3 g2g4; do
 done
 SPARC_GAME=1 qemu-riscv32 "$work/check/bench" osa_sparc \
     < "$FEMTOCHESS_ROMS/osa_sparc.zip"
-python3 tools/esp-emu/run.py --scenario game --na3 --vintage-jit \
+python3 tools/esp-emu/run.py --scenario game --na3 \
     --vintage "$FEMTOCHESS_ROMS/osa_sparc.zip" --no-radio --seconds 600 \
     --out "$work/firmware"
 ```

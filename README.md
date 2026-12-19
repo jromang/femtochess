@@ -212,7 +212,7 @@ instructions: #83.
 
 Gaia uses an 8 MiB transposition table in the simulator. The CoreP4X release reserves
 [PSRAM for compressed resources](boards/corep4x/README.md#compressed-resources) and uses
-6 MiB for Gaia's table, or 4 MiB with the 2 MiB vintage JIT arena. Gaia also needs about
+4 MiB for Gaia's table alongside the 2 MiB vintage JIT arena. Gaia also needs about
 4.5 MiB of histories and search data, a 3.1 MiB network and its stack. Maia uses about
 21 MiB in f32 or 6 MiB in int8, the board's format (#155, `crates/maia3/README.md`). A
 board says whether they fit together (`Capabilities::maia_and_gaia`): the PC and the CoreP4X do,
@@ -313,7 +313,9 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
   Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
   DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
-  (GPL-3.0-or-later). They are written for the
+  (GPL-3.0-or-later). Every CoreP4X firmware build includes the
+  [RV32 JIT](tools/vintage/rv32/sram.md) for 68020–68040, H8, H8S, AVR8 and SPARClite.
+  The CPU cores are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction); `femtochess_retro::machines` builds any machine from its set.
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured

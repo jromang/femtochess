@@ -14,16 +14,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path, help="Cargo target directory of a monitored release build")
     args = parser.parse_args()
-    matches = list(args.target.resolve().glob(
+    # Older builds can share the default target directory. Only the
+    # monitored build compiles the replacement interrupt vector table.
+    databases = args.target.resolve().glob(
         "riscv32imafc-esp-espidf/release/build/esp-idf-sys/*/out/build/compile_commands.json"
-    ))
-    if len(matches) != 1:
-        parser.error("expected a single ESP-IDF build under the given target")
+    )
+    commands = [
+        entry for database in databases for entry in json.loads(database.read_text())
+        if entry["file"].endswith("/femtochess_cache/vectors_clic.S")
+    ]
     # Use the same assembly flags, SDK registers and configuration as the firmware.
-    entries = json.loads(matches[0].read_text())
-    commands = [e for e in entries if e["file"].endswith("/femtochess_cache/vectors_clic.S")]
     if len(commands) != 1:
-        parser.error("expected the monitored vector table")
+        parser.error("expected exactly one monitored vector table under the given target")
     entry = commands[0]
     cmd = shlex.split(entry["command"])
     with tempfile.TemporaryDirectory() as temp:

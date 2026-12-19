@@ -72,8 +72,7 @@ tables using the chip size and CRC, then swaps each byte pair.
 
 ## Native execution
 
-The `h8-jit` feature, included in `vintage-jit`, enables both H8 cores.
-Use the [protected firmware configuration](rv32/sram.md). The H8S backend
+The [CoreP4X firmware](rv32/sram.md) enables both H8 translators. The H8S backend
 targets the 512 KiB ROM and 8 KiB internal RAM map above. The search
 profile concentrated on the first 40 KiB of ROM. Translating 48 KiB
 keeps the dispatch table and code within the 2 MiB publication pool.
@@ -129,7 +128,7 @@ BENCH_FEATURES=h8-check bash "$tools/build.sh" "$work/check"
 H8_OPCODES=1 qemu-riscv32 "$work/check/bench"
 H8S_OPCODES=1 qemu-riscv32 "$work/check/bench"
 H8S_GAME=1 qemu-riscv32 "$work/check/bench" sdiamond < "$FEMTOCHESS_ROMS/sdiamond.zip"
-python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
     --seconds 600 --vintage "$FEMTOCHESS_ROMS/sdiamond.zip" --out target/esp-emu/sdiamond
 ```
 

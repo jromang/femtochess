@@ -3,7 +3,7 @@
 The 2026-12-19 run used an M5Stack CoreP4X, ESP32-P4 revision 3.2 at
 400 MHz, 32 MiB PSRAM, ESP-IDF 6.1.1 and a 128 GB exFAT card. The
 instrumented release build uses the same engine tasks, priorities, PIE
-kernels, memory protection and JIT configuration as `vintage-jit`.
+kernels, memory protection and JIT configuration as the standard firmware.
 The display, radio and USB drivers were running. No other engine was
 searching. The build was based on 727e37c with the startup screen and
 instrumentation added locally. The diagnostic application was 10,932,864
@@ -99,15 +99,14 @@ python3 tools/vintage/rv32/board.py --positions "$GAIA/src/bench.rs" --out "$OUT
 (
     cd boards/corep4x
     export FEMTOCHESS_GAIA_FENS="$OUT/positions.txt"
-    export ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.jit-sram'
-    cargo build --release --locked --target-dir target/jit32 --features board-bench
+    cargo build --release --locked --features board-bench
 )
 ```
 
 Follow the [board instructions](../../../../boards/corep4x/README.md)
 to install the diagnostic build and capture its USB console. It runs
 the checks at every boot before the game. A complete run ends with
-`BOARDTEST FINISHED`. Reinstall the regular `vintage-jit` image afterwards.
+`BOARDTEST FINISHED`. Rebuild with `cargo build --release` and reinstall the regular game image afterwards.
 For a partial repeat, set `FEMTOCHESS_BENCH_SETS` before building to a
 space-separated list of set IDs. This skips Gaia and filters the registry.
 For the cache check, also set `FEMTOCHESS_BENCH_GAIA=1` before building

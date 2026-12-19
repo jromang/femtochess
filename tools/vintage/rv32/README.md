@@ -1,0 +1,410 @@
+# Vintage machines on RV32
+
+[Results for 350 ROM sets](results.csv) compare the same harness on
+`a388d01` and the optimized interpreters. Each value is the number of
+RISC-V instructions executed per second of the machine's time. Lower is
+better. No ROM data is included.
+
+## What fits
+
+The CoreP4X runs the engine on one 400 MHz core. At an **assumed** sustained
+0.8 instructions per cycle, a machine needs to stay below 320 million
+instructions per emulated second to keep up. Each row below counts the sets
+that fit in **all three** short windows at the given throughput.
+
+| Assumed throughput | Before | After |
+| --- | ---: | ---: |
+| 280 M/s | 312 | 321 |
+| 300 M/s | 312 | 322 |
+| 320 M/s | 312 | 325 |
+| 360 M/s | 320 | 325 |
+
+These are workload estimates. The Linux RV32GC bench enables Zba, Zbb and Zbs
+and used size optimization and fat LTO in the 350-set campaign. The P4 uses RV32IMAFC
+with these bit extensions. Linux has a different ABI, double precision and a
+different runtime. QEMU instruction counts omit cache and PSRAM stalls,
+branch penalties and the time other tasks spend on the core. For a hardware
+check, compare machine time against elapsed time in fast mode over several
+moves on a physical board. Espressif discusses [cycle counters, task pinning
+and flash placement](https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-guides/performance/speed.html).
+
+The full CoreP4X firmware also played London 32 under esp-emu with the radio
+disabled and vintage speed set to fast. From the player's move to the engine's
+reply, 1.e4 took 4.17 → 3.27 simulated seconds, 2.d4 took 2.64 → 2.06, and
+2.Nf3 after takeback took 2.64 → 2.04. Both runs saved the same moves and draw.
+
+## Protocol
+
+* Load a user's ZIP through the normal ROM loader and construct the machine.
+  Each set gets its own process. The QEMU plugin counts instructions by
+  translation block. A write to stdout marks each boundary.
+* Measure 125 ms immediately after power-on (`boot`), advance another 875 ms,
+  then measure 125 ms (`poll`). Ask the machine to play White via `Hands::go`
+  and measure the next 125 ms (`play`). Use the actual machine clock delta
+  to include the instruction crossing the end of each window.
+* In a separate run, enter 1.Na3 instead of asking the machine to play White.
+  Measure the next two seconds (`na3`). Blank cells mean the set was outside
+  this 18-machine sample.
+* The windows exercise the emulators, including display and timer activity.
+  A program may still be starting up or already waiting after a book move.
+  Use the integration tests to check that it actually plays. The harness
+  covers public machine constructors with the required controls. It skips
+  other sets and reports their count.
+
+## Repeat the campaign
+
+The run used Linux, Rust nightly-2026-10-19 with rust-src, Zig 0.17.0,
+QEMU 11.1.3 with plugin headers, a C compiler, pkg-config, GLib headers
+and Python 3. Run from the repository root with FEMTOCHESS_ROMS pointing
+to the directory of ZIP files. Keep the two trees on the same toolchain.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/base"
+git archive a388d01 Cargo.toml crates/retro crates/engines crates/m68k |
+    tar -C "$work/base" -xf -
+tools=tools/vintage/rv32
+export BENCH_SIZE_ONLY=1
+for variant in before after; do
+    root=$PWD
+    if [ "$variant" = before ]; then root=$work/base; fi
+    bash "$tools/build.sh" "$work/build" "$root"
+    python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" > "$work/$variant.csv"
+    BENCH_FEATURES=na3 bash "$tools/build.sh" "$work/build" "$root"
+    python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" \
+        mm4tk arbv2 mm5 polgar10 lond32 lyon32 port32 port32b dallas32 roma32 \
+        berlinp gen32 avrmax atm18mcc feagv5 feagv7 feagv10 fdes2325 \
+        > "$work/$variant-na3.csv"
+done
+unset BENCH_SIZE_ONLY
+```
+
+The `play` column of the second run supplies `na3` in the combined CSV.
+Keep the generated Cargo.lock for future runs. ROMs reach QEMU on stdin.
+
+## Design choices
+
+* The 65C02 page table stores offsets relative to the CPU address. The
+  MM IV/V, Polgar, Academy and ARB V2 use fixed maps with direct program
+  fetches. The ARB V2 retains per-instruction VIA deadlines.
+* The 68k loop picks its engine once per slice. The ROM has a checked
+  halfword view and an ordinary byte fallback. Only infallible buses skip
+  rollback logging. The V5 exchanges latches every 64 clocks. Inlining bus
+  construction helps both CPUs without requiring 250,000 inter-core barriers
+  per second. The default firmware keeps the other core for the application and services.
+* The AVR decodes immutable flash once and shares it across snapshots.
+  Each flash word needs two extra bytes, 8 KiB per program. An arithmetic
+  table supplies the result flags. LED matrices walk only set bits via CTZ.
+* The [interpreter dispatch study by Ertl and Gregg](https://jilp.org/vol5/v5paper12.pdf)
+  and [QEMU translator documentation](https://qemu-project.gitlab.io/qemu/devel/tcg.html)
+  describe ways to reduce dispatch overhead. This implementation keeps the
+  instruction boundary for interrupts, faults and memory-mapped I/O.
+
+## Shared 68020, 68030 and 68040 translator
+
+Enable the experimental CoreP4X feature `m68k-jit` to translate loops on
+the device. The earlier `genius-jit` name remains an alias. Both default to
+off. The player supplies the usual ZIP. The firmware needs no external compiler,
+preprocessed ROM or LLVM runtime. The separate 68000 engine stays on its
+interpreter.
+
+The protected build has three fast paths for the flat-clock models.
+
+* A repeated backward branch can start a trace of up to 48 guest instructions.
+  The compiler follows known branches and matched BSR/RTS pairs. It requires a
+  balanced stack and known final NZVC. RV32 computes the extend bit if needed.
+  Following [LLVM's loop invariant code motion](https://llvm.org/docs/Passes.html#licm-loop-invariant-code-motion),
+  the emitter loads live-in words once, holds D0–D7 in caller-saved registers
+  and writes modified words once on exit. It reuses address calculations and
+  removes repetitions with identical effects and no loop-carried dependency.
+* Counted loops can use bulk tests, fills, copies or indirect word restores.
+  The CPU checks the body again on entry and bounds each operation by both the
+  memory window and the remaining clocks. One remembered entry stays active
+  between full probes.
+* Branches with data-dependent successors can use a smaller dispatch loop
+  for code in zero-wait RAM. It reads instructions afresh, charges ROM waits
+  and fuses common instruction pairs. The ordinary interpreter handles misses.
+
+Native loop traces only address the D register array and the primary RAM through
+constant offsets. Calls check the map, address registers, instruction bytes
+and specialized data. Guarded reads must be disjoint from stores. Device
+accesses, pending interrupts, trace mode, unsupported address ranges and
+unrecognized instructions go through the ordinary CPU. All paths share the
+same interrupt deadlines and elapsed clocks for timed I/O.
+
+The `m68k-jit` build reserves 2 KiB of P4 scratchpad with PMP enabled. The native entry points
+are immutable until reboot. Equal programs share space across snapshots and
+machines. When the arena is full, new traces fall back to interpretation.
+The Linux bench uses one RX mapping per entry and the same aggregate budget.
+The [experimental 32 KiB SRAM build](sram.md) runs with weaker memory
+protection. Use it only for development.
+
+### Original results for 31 ROM sets before linked regions
+
+[Raw instruction counts](m68k-jit.csv) compare `8fdb916` (before), the
+updated interpreter at optimization level 3 for the retro and m68k crates
+(interpreter), and the same build with `na3,jit` (after). Each row has
+125 ms of boot, 125 ms of polling and four independent runs after entering
+1.Na3. The four durations are cumulative from the same point. They can include
+initialization, search and waiting for input. A fast average can hide a burst.
+For example, London Tournament (`lond32t`) takes 412 M/s over the first 50 ms
+and 140 M/s over two seconds.
+
+Sets within budget in all six windows out of 31 tested, counting variants separately.
+
+| Assumed RV32 throughput | Before | Updated interpreter | With JIT |
+| --- | ---: | ---: | ---: |
+| 280 M/s | 6 | 8 | 14 |
+| 300 M/s | 6 | 9 | 15 |
+| 320 M/s | 9 | 9 | 18 |
+
+Millions of RV32 instructions per emulated second after the changes.
+The last column divides 320 M/s by the most expensive of all six windows.
+
+| Set | Boot | Poll | 50 ms | 250 ms | 500 ms | 2 s | Estimated minimum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| gen32 | 35 | 70 | 261 | 163 | 213 | 118 | 1.23× |
+| gen32a | 35 | 105 | 268 | 172 | 222 | 145 | 1.19× |
+| gen32l | 35 | 69 | 265 | 146 | 215 | 123 | 1.21× |
+| berlinp | 80 | 51 | 271 | 164 | 114 | 76 | 1.18× |
+| lond32 | 67 | 34 | 143 | 149 | 149 | 137 | 2.14× |
+| lyon32t8 | 251 | 181 | 88 | 182 | 587 | 891 | 0.36× |
+| feagv7 | 107 | 33 | 774 | 748 | 740 | 727 | 0.41× |
+| feagv10 | 354 | 34 | 2059 | 2063 | 2059 | 2073 | 0.15× |
+| feagv11 | 674 | 304 | 5932 | 5958 | 5968 | 5923 | 0.05× |
+
+For `gen32` at 50 ms the original interpreter used 618 M/s, the updated
+interpreter 519 M/s and the JIT build 261 M/s. The tradeoff on `feagv7`
+is 703 → 774 M/s during the first 50 ms, against 584 → 33 M/s when polling.
+The V11 models a 68060 through the 68040 engine. In that run the V10 and V11 fit during
+polling but need much broader coverage of data-dependent search code. No
+physical P4 timings have been collected for this experiment.
+
+### Original firmware check
+
+In esp-emu with the radio off and vintage speed set to fast, Genius played
+1.e4 e5 2.d4 exd4, took back the second move and replied to 2.Nf3 with Nc6.
+The saved game ended in a draw. The firmware log shows 1.03, 0.94 and 0.84
+simulated seconds from each player move to its reply, including application
+work. The original interpreter took 7.57, 6.37 and 5.07 seconds. The four
+native entries used 1,008 of 2,048 scratchpad bytes. The non-emulator
+release image used 15,424,768 of 16,646,144 application bytes. The same game in the
+RV32 differential build checked 92,322 native calls over 1,928,631 iterations.
+
+### Linked 68040 code on the development build
+
+The initial 68040 implementation could keep D0–D7 and A0–A7 live across branches,
+including calls and returns. It compiles the first 16 KiB of a zero-wait
+32 KiB bank when the CPU starts running there. Each even PC has a label.
+The emitter links direct branches and checks indirect targets before indexing
+the label table. It also batches repeated longword moves and self-branching
+DBRA loops up to the cycle deadline. A backward BSR in a ROM polling loop
+no longer hides the loop's own back edge from the trace compiler.
+
+Native loads stay inside the bank. Native stores stay in its upper half.
+A failed address, alignment or opcode check returns to the interpreter before
+the instruction changes guest state. An interpreted write into the translated
+half ends the region run. Entry on a later slice compares the full text with
+the saved copy. An oversized image or failed installation leaves the usual
+traces and interpreter available.
+
+The development firmware and the Linux bench register this backend. The original V10
+image took 451,528 bytes in PSRAM, separate from the 32 KiB internal trace
+arena. The Linux benchmark keeps its previous 2 KiB trace limit. Both
+limits fit the four 52-byte traces observed during the 1.e4 game. Snapshots
+share the immutable region. See [memory and protection](sram.md) before
+building the development firmware.
+
+[New counts for the same 31 sets](m68k-regions.csv) put 19 sets under
+320 M/s in all six windows, up from 18. The table shows millions of RV32
+instructions per emulated second. The last column assumes one core
+sustaining 320 M/s and takes the slowest window.
+
+| Set | Boot | Poll | 50 ms | 250 ms | 500 ms | 2 s | Estimated minimum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| feagv10 | 232 | 38 | 236 | 246 | 246 | 242 | 1.30× |
+| feagv11 | 468 | 103 | 644 | 645 | 635 | 636 | 0.50× |
+
+On the V10, the two-second cost fell by a factor of 8.6. Polling went from
+34 to 38 M/s. The V11 uses the same engine at the substantially higher
+68060 clock. Several 68020 and 68030 sets still exceed the budget, including
+the V7 and Lyon Tournament. The separate 68000 core does not use this path.
+
+### Initial 68040 game checks
+
+For each opening, play 2.d4, take it back and play 2.Nf3. Measure only
+`answer_within`, including the machine's move on the virtual board. The
+fast-mode firmware prints the corresponding guest and elapsed times as
+`vintage search`. The two games exercise very different amounts of polling
+and search. Simulated time in esp-emu and the Linux instruction budget
+are both estimates. Neither accounts for actual P4 cache and PSRAM latency.
+
+| Line | Reply | Guest seconds | esp-emu seconds | Simulated speed | Linux RV32 M/s | At 320 M/s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1.e4 | e6 | 2.2 | 0.149 | 14.78× | 27.1 | 11.80× |
+| 1.e4 e6 2.d4 | d5 | 2.2 | 0.149 | 14.78× | 27.2 | 11.77× |
+| 1.e4 e6 2.Nf3 | d5 | 2.2 | 0.149 | 14.78× | 27.2 | 11.77× |
+| 1.Na3 | e6 | 7.2 | 4.689 | 1.54× | 261.6 | 1.22× |
+| 1.Na3 e6 2.d4 | d5 | 7.2 | 4.808 | 1.50× | 268.3 | 1.19× |
+| 1.Na3 e6 2.Nf3 | Nf6 | 8.2 | 5.374 | 1.53× | 263.3 | 1.22× |
+
+The first response to 1.e4 had taken 8.388 simulated seconds before the
+backward BSR fix. That opening spends much of its time waiting. Use the
+1.Na3 line to assess search. The largest observed cost requires at least
+0.671 sustained instructions per cycle at 400 MHz on one dedicated core.
+The board emulator ran with the radio off. Both games ended in a draw
+after takeback and were saved on the card. No physical board was timed.
+
+The differential build checked 35,568,262 instructions in linked code on
+the V10 through the two-second 1.Na3 window, including startup. It also
+tested every first opcode word with one synthetic state per word. Of
+65,536 cases, 32,274 ran natively. The remainder returned unchanged to
+the interpreter. The test does not exhaust operands or addressing modes.
+
+### Linked code on the 68020, 68030 and 68040
+
+[The new campaign](m68k-family.csv) puts **27 of 31 sets** within the
+320 M/s budget in every window, up from 19 in [the 68040 run](m68k-regions.csv).
+The 31 sets include ROM revisions. Values are millions of RV32 instructions
+per guest second. Boot includes any compilation in the measured interval.
+The estimates divide 320 M/s by the most expensive of the six windows.
+
+| Set | Boot | Poll | 50 ms | 250 ms | 500 ms | 2 s | Earlier minimum | New minimum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lyon Tournament 8 MiB | 258 | 177 | 76 | 100 | 206 | 266 | 0.36× | 1.20× |
+| Lyon Tournament 2 MiB | 244 | 78 | 116 | 150 | 193 | 198 | 0.47× | 1.31× |
+| Fidelity V7 | 207 | 69 | 141 | 157 | 129 | 103 | 0.41× | 1.55× |
+| Fidelity V10 | 270 | 40 | 206 | 210 | 210 | 206 | 1.30× | 1.19× |
+| Fidelity V11 | 510 | 105 | 536 | 535 | 529 | 527 | 0.50× | 0.60× |
+
+* On the 68020 and 68040, straight-line blocks share one deadline check
+  and charge up to seven instructions. A failed access charges only the
+  completed prefix. A backwards pass removes dead register writes before
+  linking. Each guard preserves the architectural state. Signed branches,
+  immediate arithmetic, indexed jumps, rotates and selected ROM reads now
+  stay in native code. The 68020 can also translate up to four hot 4 KiB
+  ROM pages. Primary RAM writes remain confined to data.
+* On the 68030, machines with a 256 KiB bank at zero can translate
+  `$4000..$BFFF`. The first 5 KiB remain reachable from linked code,
+  while external entry there uses the existing polling optimizations.
+  Compiling short polling loops with frequent exits raised London 8 MiB's
+  two-second cost to 500 M/s during tuning. The final gate brings it back
+  to 105 M/s. The CPU reuses a text comparison only within an exclusive
+  bus borrow with all writes checked.
+* Tournament snapshots share the 2 or 8 MiB transposition table. Each
+  snapshot retains its own registers and main RAM. Taking back a move
+  keeps recent hash entries, as on Fidelity. A fresh start clears the table.
+  Copying 8 MiB per snapshot exhausted PSRAM during the Lyon game.
+* The V5 uses two 68000 interpreters. With either board JIT feature,
+  the engine runs the main CPU on core 1 and starts a worker on core 0
+  for the other CPU. They exchange the two port states at the same slice
+  boundaries as the serial implementation. The worker catches up through
+  the final instruction before applying a reset or publishing the latches.
+  Short runs and failed task creation use serial execution. The worker
+  joins before snapshotting. The serial two-second window costs 512 M/s.
+  Host instruction totals with two spinning threads depend on scheduling,
+  so the dual-core measurement uses esp-emu separately from the 31 sets.
+
+The V11 uses the existing 68040 engine at the 72 MHz 68060 model's rate.
+Its search still exceeds the budget. The other three misses are
+`fdes2325` (polling rose from 780 to 864 M/s, while two-second search
+fell from 727 to 100 M/s), `lond32t` and `van32t` (416 and 417 M/s at
+50 ms). On the V10, startup costs more. Its full 1.Na3 replies now cost
+227, 234 and 226 M/s, giving a minimum of 1.37× during search. The 1.e4
+replies cost about 29 M/s each.
+
+The differential harness checked 33,197 native forms across all 65,536
+first words, then exercised a grouped deadline, a rejected store into
+translated text and a successful data write. With the 250 ms 1.Na3
+window it compared 22,238,469 linked instructions on V11, 8,492,692 on
+V10, 4,824,475 on V7 and 206,728 on Lyon 8 MiB, including startup.
+The two-second checks replayed 99,828,034 instructions on V11,
+35,643,207 on V10 and 14,193,524 on V7 without divergence.
+The V5 host test compares both CPUs, RAM, hash contents and ports with
+the serial run across startup, move input and search.
+
+### Five games on the emulated P4
+
+[Measured guest and simulated seconds](m68k-esp-emu.csv) use esp-emu
+1.6.0 with the development firmware, radio off and vintage speed set to
+fast. Each game starts with 1.Na3. The second column of replies is the
+answer to 2.d4, then 2.Nf3 replaces 2.d4 after takeback. All 15 replies
+matched the interpreter. All five games ended in a draw and saved a PGN.
+The V5 log also confirmed the second CPU task on core 0.
+
+| Machine | 1.Na3 | 2.d4 | 2.Nf3 |
+| --- | ---: | ---: | ---: |
+| Lyon Tournament 8 MiB | Nc6 1.38× | e5 1.43× | e5 1.46× |
+| Fidelity V7 | e6 3.89× | d5 3.97× | Nf6 3.99× |
+| Fidelity V11 | e6 0.73× | Nf6 0.72× | Nf6 0.73× |
+| Fidelity V5 | d5 1.15× | e6 1.14× | e6 1.14× |
+| Fidelity V10 | e6 1.77× | d5 1.72× | Nf6 1.78× |
+
+The V11 needs about 38% more throughput to sustain 1× on this line in
+esp-emu. The V5 has little spare capacity for other tasks. These timings
+exclude startup, move input and the UI. Physical P4 testing with cache
+misses, PSRAM contention and radio services is still needed.
+
+### Reproduce the 68k runs
+
+Use the toolchain above. The reference build uses the earlier CPU sources
+and size optimization with the same timing harness. Use a fresh process for
+each set. The CSV's first column lists the sets to run.
+With current sources, the after variant reproduces the 68k family
+campaign. Use the CPU sources from `2eeece9` for the older results with
+the matching bench and build script from that commit.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+mkdir "$work/base"
+git archive 8fdb916 Cargo.toml crates/retro crates/engines crates/m68k |
+    tar -C "$work/base" -xf -
+mapfile -t sets < <(tail -n +2 "$tools/m68k-jit.csv" | cut -d, -f1)
+for variant in before interpreter after; do
+    if [ "$variant" = before ]; then
+        BENCH_SIZE_ONLY=1 BENCH_FEATURES=na3 bash "$tools/build.sh" "$work/build" "$work/base"
+    elif [ "$variant" = interpreter ]; then
+        BENCH_FEATURES=na3 bash "$tools/build.sh" "$work/build"
+    else
+        BENCH_FEATURES=na3,jit bash "$tools/build.sh" "$work/build"
+    fi
+    for ms in 50 250 500 2000; do
+        NA3_MS=$ms python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" "${sets[@]}" \
+            > "$work/$variant-$ms.csv"
+    done
+done
+for opening in e4 na3; do
+    python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" --v10-game "$opening"
+done
+```
+
+The check build replays each native call and compact RAM run with the
+interpreter. It compares PC, D and A registers, SR, clocks and the whole
+primary RAM bank. It requires at least one native call. Run directly under
+QEMU without the counter plugin. The host unit tests compare bulk loops at
+different budgets and try every opcode word on each of the three CPU models.
+
+```sh
+cargo test --release -p femtochess-retro --features m68k-jit-check --lib jit68k
+BENCH_FEATURES=na3,jit-check bash "$tools/build.sh" "$work/build"
+for set in gen32 gen32a gen32l berlinp lond32t8 van32t8 feagv7 feagv10 feagv11 lyon32t lyon32t8 port32t; do
+    NA3_MS=250 qemu-riscv32 "$work/build/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+JIT_OPCODES=1 qemu-riscv32 "$work/build/bench"
+for set in feagv7 feagv10 feagv11; do
+    NA3_MS=2000 qemu-riscv32 "$work/build/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+V10_GAME=e4 qemu-riscv32 "$work/build/bench" feagv10 < "$FEMTOCHESS_ROMS/feagv10.zip"
+JIT_GAME=1 qemu-riscv32 "$work/build/bench" gen32 < "$FEMTOCHESS_ROMS/gen32.zip"
+python3 tools/esp-emu/run.py --scenario game --no-radio --genius "$FEMTOCHESS_ROMS/gen32.zip" \
+    --m68k-jit --out "$work/native"
+python3 tools/esp-emu/run.py --scenario game --no-radio --feagv10 "$FEMTOCHESS_ROMS/feagv10.zip" \
+    --m68k-jit-sram --seconds 350 --out "$work/e4"
+python3 tools/esp-emu/run.py --scenario game --no-radio --feagv10 "$FEMTOCHESS_ROMS/feagv10.zip" \
+    --m68k-jit-sram --seconds 350 --na3 --out "$work/na3"
+for set in feagv5 feagv7 feagv11 lyon32t8; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --m68k-jit-sram \
+        --vintage68k "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
+done
+```

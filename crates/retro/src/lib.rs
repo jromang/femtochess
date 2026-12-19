@@ -183,6 +183,8 @@ pub mod im01;
 pub mod intchess;
 pub mod intel02;
 pub mod ivan;
+#[cfg(feature = "m68k-jit")]
+pub mod jit68k;
 mod keypad;
 mod leds;
 pub mod leonardo;

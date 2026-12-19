@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Build outside the firmware workspace. Pass a second source tree for A/B runs.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(realpath "${2:-$here/../../..}")
+if [[ -e "$1" && ! -e "$1/.vintage-rv32" && -n "$(ls -A "$1")" ]]; then
+    echo "Choose an empty directory for the RV32 bench." >&2
+    exit 1
+fi
+mkdir -p "$1/src"
+touch "$1/.vintage-rv32"
+cd "$1"
+cp "$here/bench.rs" src/main.rs
+cp "$here/jit.rs" src/jit.rs
+jit_features='jit = []
+jit-check = []'
+if [[ "${BENCH_FEATURES:-}" == *jit* ]]; then
+    jit_features='jit = ["dep:libc", "femtochess-retro/m68k-jit"]
+jit-check = ["jit", "dep:shakmaty", "femtochess-retro/m68k-jit-check"]'
+fi
+cat > Cargo.toml <<MANIFEST
+[package]
+name = "vintage-rv32"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+[features]
+na3 = ["dep:shakmaty"]
+$jit_features
+[dependencies]
+libc = { version = "0.2", optional = true }
+shakmaty = { version = "0.30", optional = true }
+femtochess-retro = { path = "$root/crates/retro" }
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+MANIFEST
+# Keep the size-only profile available to reproduce older firmware builds.
+if [[ "${BENCH_SIZE_ONLY:-0}" != 1 ]]; then
+    cat >> Cargo.toml <<'PROFILE'
+[profile.release.package.femtochess-retro]
+opt-level = 3
+[profile.release.package.femtochess-m68k]
+opt-level = 3
+PROFILE
+fi
+cc -shared -fPIC $(pkg-config --cflags glib-2.0) "$here/phases.c" -o phases.so
+cat > linker <<'LINKER'
+#!/usr/bin/env bash
+exec zig cc -target riscv32-linux-musl "$@"
+LINKER
+chmod +x linker
+export RUSTFLAGS="-C target-feature=+zba,+zbb,+zbs,+crt-static -C linker=$PWD/linker -C link-self-contained=no"
+cargo +nightly-2026-10-19 build --release --features "${BENCH_FEATURES:-}" -Zbuild-std=std,panic_abort --target riscv32gc-unknown-linux-musl
+cp target/riscv32gc-unknown-linux-musl/release/vintage-rv32 bench

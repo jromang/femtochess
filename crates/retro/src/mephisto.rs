@@ -657,7 +657,13 @@ impl Machine {
             }
             // A CPU that waits (WAI) steps a cycle at a time.
             self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
-            if !bus65::run(&mut self.cpu, &mut self.mem.bus(&mut self.io)) {
+            let bus = &mut self.mem.bus(&mut self.io);
+            let running = if nmi {
+                bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)
+            } else {
+                bus65::run(&mut self.cpu, bus)
+            };
+            if !running {
                 return Err(Halt::Crashed);
             }
         }

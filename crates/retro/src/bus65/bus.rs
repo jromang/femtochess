@@ -98,10 +98,18 @@ const OFFSET: u32 = 0x00ff_ffff;
 #[derive(Clone, Debug)]
 pub(crate) struct Map([u32; 256]);
 
+// Store each entry minus its CPU page base. One addition of the whole
+// address recovers the flags and offset, including the low byte.
+fn base(page: usize) -> u32 {
+    (page as u32) << 8
+}
+
 impl Map {
     /// Every page to the I/O.
     pub(crate) fn new() -> Map {
-        Map([OUT | IO; 256])
+        Map(core::array::from_fn(|page| {
+            (OUT | IO).wrapping_sub(base(page))
+        }))
     }
 
     /// Sets the pages from address `first` to address `last`: `kind`, at the offsets `offset`
@@ -111,7 +119,8 @@ impl Map {
             let at = offset(page << 8) as u32;
             debug_assert!(at & 0xff == 0 && at <= OFFSET, "a page's offset");
             let entry = &mut self.0[usize::from(page)];
-            *entry = if *entry & COUNTED != 0 {
+            let addr = u32::from(page) << 8;
+            let value = if entry.wrapping_add(addr) & COUNTED != 0 {
                 let kind = match kind {
                     0 => ROM_OUT,
                     RAM => RAM_OUT,
@@ -121,6 +130,7 @@ impl Map {
             } else {
                 kind | at
             };
+            *entry = value.wrapping_sub(addr);
         }
     }
 
@@ -147,7 +157,8 @@ impl Map {
 
     /// Every access counted for the clock divider: every page out of line.
     pub(crate) fn counted(&mut self) {
-        for entry in &mut self.0 {
+        for (page, entry) in self.0.iter_mut().enumerate() {
+            *entry = entry.wrapping_add(base(page));
             let kind = if *entry & OUT != 0 {
                 *entry & KIND
             } else if *entry & RAM != 0 {
@@ -155,7 +166,7 @@ impl Map {
             } else {
                 ROM_OUT
             };
-            *entry = OUT | COUNTED | kind | (*entry & OFFSET);
+            *entry = (OUT | COUNTED | kind | (*entry & OFFSET)).wrapping_sub(base(page));
         }
     }
 }
@@ -190,7 +201,8 @@ impl<'a> Bus65<'a> {
     #[inline(always)]
     fn page(&self, address: u16) -> (u32, usize) {
         let entry = self.mem.map.0[usize::from(address >> 8)];
-        (entry, (entry | u32::from(address & 0xff)) as usize)
+        let index = entry.wrapping_add(u32::from(address));
+        (index, index as usize)
     }
 
     /// A read of a page out of line: counted, then from its memory, else from the I/O.
@@ -200,7 +212,7 @@ impl<'a> Bus65<'a> {
         if entry & COUNTED != 0 {
             self.mem.pins.count(address);
         }
-        let i = ((entry & OFFSET) | u32::from(address & 0xff)) as usize;
+        let i = (entry & OFFSET) as usize;
         let memory: &[u8] = match entry & (OUT | KIND) {
             OUT_ROM => self.mem.rom,
             OUT_RAM => self.mem.ram,
@@ -220,7 +232,7 @@ impl<'a> Bus65<'a> {
         if entry & COUNTED != 0 {
             self.mem.pins.count(address);
         }
-        let i = ((entry & OFFSET) | u32::from(address & 0xff)) as usize;
+        let i = (entry & OFFSET) as usize;
         let memory: &mut [u8] = match entry & (OUT | KIND) {
             OUT_RAM => self.mem.ram,
             OUT_RAM2 => self.mem.ram2,
@@ -279,7 +291,7 @@ impl Bus for Bus65<'_> {
 
 /// Runs `cpu` on `bus` until the slice's end ([`Pins::deadline`]), the lines handed to the CPU
 /// before each instruction, the time kept; `false` if the CPU stopped for good (STP, an NMOS
-/// KIL). The one place a CPU runs: built once per CPU model.
+/// KIL). The paged loop is built once per CPU model.
 #[inline(never)]
 pub(crate) fn run<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
     // The lines as last handed over; anything else to start with, so they are.
@@ -296,11 +308,11 @@ pub(crate) fn run<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
         pins.start = start;
         pins.elapsed = 0;
         pins.budget = (pins.deadline - start).min(SPAN) as u32;
-        let base = start as u32;
+        let mut elapsed = 0u32;
         loop {
-            let elapsed = (cpu.cycles() as u32).wrapping_sub(base);
             let pins = &mut *bus.mem.pins;
             if elapsed >= pins.budget {
+                cpu.idle(u64::from(elapsed));
                 continue 'slice;
             }
             pins.elapsed = elapsed;
@@ -309,7 +321,8 @@ pub(crate) fn run<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
                 handed = hand_over(cpu, pins, lines);
             }
             let slow_pc = cpu.pc & 0x6000 != 0;
-            let spent = cpu.step(bus);
+            let spent = cpu.step_uncounted(bus);
+            elapsed += spent;
             count = count.wrapping_add(1);
             if extra != 0 {
                 // The divider: each cycle with A13 or A14 high lasts `extra` more: the accesses
@@ -319,14 +332,16 @@ pub(crate) fn run<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
                 let slow = pins.slow + if slow_pc { internal } else { 0 };
                 pins.accesses = 0;
                 pins.slow = 0;
-                cpu.idle(u64::from(slow * extra));
+                elapsed += slow * extra;
             }
             if cpu.state() != State::Running {
                 if matches!(cpu.state(), State::Stopped | State::Jammed) {
+                    cpu.idle(u64::from(elapsed));
                     break 'slice false;
                 }
                 if bus.mem.pins.idle_on_wait {
                     // Waiting (WAI): nothing changes the lines before the slice's end.
+                    cpu.idle(u64::from(elapsed));
                     let deadline = bus.mem.pins.deadline;
                     cpu.idle(deadline.saturating_sub(cpu.cycles()));
                     continue 'slice;
@@ -416,5 +431,181 @@ impl Cpu65 {
     #[inline]
     pub(crate) fn cycles(&self) -> u64 {
         with_cpu!(self, c => c.cycles())
+    }
+}
+
+// These boards use a fixed, flat map. RAM starts at zero and the rest of
+// the address space below ROM is I/O. Avoid a page lookup for each byte
+// on the 16 and 18 MHz variants. Keep the regular bus for I/O and writes
+// outside RAM so the device sees the same memory and pins.
+struct Flat<'a, 'b, const ROM: u16> {
+    bus: &'a mut Bus65<'b>,
+    image: &'b [u8; 65536],
+}
+
+impl<const ROM: u16> Bus for Flat<'_, '_, ROM> {
+    #[inline(always)]
+    fn fetch(&mut self, a: u16) -> u8 {
+        if a >= ROM {
+            self.image[a as usize]
+        } else {
+            self.read(a)
+        }
+    }
+    #[inline(always)]
+    fn fetch_arg(&mut self, a: u16) -> u8 {
+        self.fetch(a)
+    }
+    #[inline(always)]
+    fn fetch_pair(&mut self, a: u16, next: u16) -> u16 {
+        if a >= ROM && next != 0 {
+            u16::from_le_bytes([self.image[a as usize], self.image[next as usize]])
+        } else {
+            self.bus.fetch_pair(a, next)
+        }
+    }
+    #[inline(always)]
+    fn read(&mut self, a: u16) -> u8 {
+        if let Some(&v) = self.bus.mem.ram.get(a as usize) {
+            v
+        } else if a >= ROM {
+            self.image[a as usize]
+        } else {
+            self.bus.io.read(&mut self.bus.mem, a)
+        }
+    }
+    #[inline(always)]
+    fn write(&mut self, a: u16, v: u8) {
+        if let Some(b) = self.bus.mem.ram.get_mut(a as usize) {
+            *b = v;
+        } else {
+            self.bus.io.write(&mut self.bus.mem, a, v);
+        }
+    }
+}
+
+/// A flat board with no clock divider or idle shortcut. The timer or
+/// board sampling deadlines keep slices below SPAN.
+#[inline(never)]
+pub(crate) fn run_flat<M: Model, const ROM: u16, const TIMED: bool>(
+    cpu: &mut Cpu<M>,
+    bus: &mut Bus65<'_>,
+) -> bool {
+    let start = cpu.cycles();
+    let pins = &mut *bus.mem.pins;
+    if start >= pins.deadline {
+        return true;
+    }
+    let span = pins.deadline - start;
+    if span > SPAN {
+        return run(cpu, bus);
+    }
+    pins.start = start;
+    pins.budget = span as u32;
+    let mut handed = !pins.lines;
+    let mut elapsed = 0;
+    let mut steps = 0u32;
+    let Ok(image) = bus.mem.rom.try_into() else {
+        return run(cpu, bus);
+    };
+    // Only the ARB V2 has a VIA which can change the interrupt line or
+    // reschedule the deadline mid-slice. The others have an NMI pulse
+    // between slices. The CPU latches its rising edge even after it falls.
+    if !TIMED {
+        debug_assert!(pins.nmi_pulse && !pins.hold_irq);
+        hand_over(cpu, pins, pins.lines);
+    }
+    let mut limit = pins.budget;
+    let mut flat = Flat::<ROM> { bus, image };
+    while elapsed < limit {
+        if TIMED {
+            let pins = &mut *flat.bus.mem.pins;
+            pins.elapsed = elapsed;
+            if pins.lines != handed {
+                handed = hand_over(cpu, pins, pins.lines);
+            }
+        }
+        elapsed += cpu.step_uncounted(&mut flat);
+        if TIMED {
+            limit = flat.bus.mem.pins.budget;
+        }
+        steps += 1;
+        if matches!(cpu.state(), State::Stopped | State::Jammed) {
+            break;
+        }
+    }
+    cpu.idle(u64::from(elapsed));
+    // A one-instruction slice ends before the pulse has been lowered.
+    if !TIMED && steps > 1 {
+        cpu.set_nmi(false);
+    }
+    flat.bus.mem.pins.instructions += u64::from(steps);
+    !matches!(cpu.state(), State::Stopped | State::Jammed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus65::Memory;
+
+    #[derive(Default)]
+    struct Io(Vec<(u64, u16, u8)>);
+
+    impl Io65 for Io {
+        fn read(&mut self, mem: &mut Mem<'_>, addr: u16) -> u8 {
+            self.0.push((mem.pins.now(), addr, 0));
+            0x5a
+        }
+        fn write(&mut self, mem: &mut Mem<'_>, addr: u16, v: u8) {
+            let at = mem.pins.now();
+            self.0.push((at, addr, v));
+            mem.pins.set_deadline(at + 1);
+            mem.pins.set_irq(true);
+        }
+    }
+
+    #[test]
+    fn flat_and_paged_match_across_io_and_timer_deadlines() {
+        let mut image = vec![0; 65536];
+        // LDA $8000, STA $01, STA $8001, INC $01, JMP $A000.
+        image[0xa000..0xa00d].copy_from_slice(&[
+            0xad, 0, 0x80, 0x85, 1, 0x8d, 1, 0x80, 0xe6, 1, 0x4c, 0, 0xa0,
+        ]);
+        image[0xfffd] = 0xa0;
+        let mut mem = Memory::new(image.into(), 0x8000);
+        mem.map.ram(0, 0x7fff, usize::from);
+        mem.map.rom(0xa000, 0xffff, usize::from);
+        let mut io = Io::default();
+        let mut cpu = Cpu::<W65c02s>::new();
+        cpu.reset(&mut mem.bus(&mut io));
+        cpu.idle(u64::from(u32::MAX) - 12);
+        let (mut reference, mut other, mut devices) = (cpu.clone(), mem.clone(), Io::default());
+        for _ in 0..5 {
+            let end = cpu.cycles() + 100;
+            mem.pins.deadline = end;
+            other.pins.deadline = end;
+            assert!(run_flat::<_, 0xa000, true>(&mut cpu, &mut mem.bus(&mut io)));
+            assert!(run(&mut reference, &mut other.bus(&mut devices)));
+            assert_eq!(cpu, reference);
+            assert_eq!(mem.ram, other.ram);
+            assert_eq!(io.0, devices.0);
+            assert_eq!(mem.pins.instructions, other.pins.instructions);
+        }
+        assert_eq!(io.0.len(), 10);
+    }
+
+    #[test]
+    fn mapped_offsets_survive_counting_and_bank_changes() {
+        let mut mem = Memory::new(vec![0x11; 512].into(), 256);
+        mem.map.rom(0xfe00, 0xffff, |a| usize::from(a - 0xfe00));
+        mem.map.ram(0x8000, 0x80ff, |_| 0);
+        mem.map.counted();
+        mem.map.rom(0xff00, 0xffff, |_| 0);
+        let mut io = Io::default();
+        let mut bus = mem.bus(&mut io);
+        bus.write(0x80ff, 0x42);
+        assert_eq!(bus.read(0x80ff), 0x42);
+        assert_eq!(bus.fetch_pair(0xffff, 0), 0x5a11);
+        assert_eq!(bus.mem.pins.accesses, 4);
     }
 }

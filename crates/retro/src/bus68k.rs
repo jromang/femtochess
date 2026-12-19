@@ -37,26 +37,78 @@ pub(crate) fn rom<const N: usize>(bytes: &[u8], pad: u8) -> Arc<[u8; N]> {
 
 /// Runs `cpu` on `bus` for at least `cycles` of its clocks, the interrupt level on its pins
 /// looked at before each instruction; the clocks it ran.
-#[inline(never)]
+#[inline]
 pub(crate) fn run_slice(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> u32 {
-    let mut used = 0u32;
-    while used < cycles {
-        bus.pins.elapsed = used;
-        cpu.set_ipl(bus.pins.ipl);
-        used += step(cpu, bus);
-    }
-    used
+    run_cycles(cpu, bus, cycles).0
 }
 
-/// One instruction of `cpu` on `bus`; the clocks it took. The 68000's step is inlined in the
-/// caller's loop (it only dispatches to the engine's handlers), the family engine's is not (it
-/// holds the whole engine's fast path).
-#[inline(always)]
-pub(crate) fn step(cpu: &mut Processor, bus: &mut Bus68k<'_>) -> u32 {
-    match cpu {
-        Processor::M68000(c) => c.step(bus),
-        Processor::M68k(_) => cpu.step(bus),
+/// Select the CPU once per slice. The family engine can keep its hot
+/// registers across instructions and only save its host registers once.
+#[inline(never)]
+pub(crate) fn run_cycles(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> (u32, u32) {
+    #[cfg(feature = "m68k-jit")]
+    if let Processor::M68k(c) = cpu
+        && c.model.at_least_020()
+        && !c.timing
+        && cycles > 0
+        && let Some(mut jit) = bus.pins.jit.take().or_else(crate::jit68k::Cache::new)
+    {
+        let result = jit.run(cpu, bus, cycles);
+        bus.pins.jit = Some(jit);
+        return result;
     }
+    interpret(cpu, bus, cycles, 0, NO_LOOP)
+}
+
+/// No counted loop to watch. The first element is the entry PC, the second
+/// is the branch PC. The translator only accepts even entry addresses.
+pub(crate) const NO_LOOP: (u32, u32) = (1, 1);
+
+/// Resume at a cycle offset within the original slice. Timed I/O must see
+/// the elapsed clocks even when translated blocks precede the access.
+#[inline(never)]
+pub(crate) fn interpret(
+    cpu: &mut Processor,
+    bus: &mut Bus68k<'_>,
+    cycles: u32,
+    start: u32,
+    _watch: (u32, u32),
+) -> (u32, u32) {
+    let mut used = start;
+    let mut steps = 0;
+    match cpu {
+        Processor::M68000(c) => {
+            while used < cycles {
+                bus.pins.elapsed = used;
+                c.set_ipl(bus.pins.ipl);
+                used += c.step(bus) + std::mem::take(&mut bus.pins.waits);
+                steps += 1;
+            }
+        }
+        Processor::M68k(c) => {
+            let c = &mut **c;
+            while used < cycles {
+                bus.pins.elapsed = used;
+                c.ipl = bus.pins.ipl;
+                used += c.step(bus) + std::mem::take(&mut bus.pins.waits);
+                steps += 1;
+                // Keep one cheap entry comparison in the interpreter even
+                // while full trace discovery is on cooldown. Re-decode
+                // the entire loop on a hit in case its code has changed.
+                #[cfg(feature = "m68k-jit")]
+                if c.pc == _watch.0
+                    && used < cycles
+                    && crate::jit68k::eligible(c, bus)
+                    && let Some((cost, n)) =
+                        crate::jit68k::counted::run(c, bus, _watch.1, cycles - used)
+                {
+                    used += cost;
+                    steps += n;
+                }
+            }
+        }
+    }
+    (used, steps)
 }
 
 /// The CPU stopped for good (a double fault).

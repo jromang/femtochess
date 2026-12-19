@@ -1553,6 +1553,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-nn",
  "femtochess-platform",
+ "femtochess-retro",
  "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",
@@ -1653,6 +1654,7 @@ dependencies = [
 name = "femtochess-retro"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "femtochess-engines",
  "femtochess-m68k",
  "flate2",

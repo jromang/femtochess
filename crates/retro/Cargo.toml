@@ -7,7 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+genius-jit = ["m68k-jit"]
+m68k-jit = []
+m68k-jit-check = ["m68k-jit"]
+
 [dependencies]
+bytemuck = "1"
 femtochess-engines.workspace = true
 flate2.workspace = true
 # The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).

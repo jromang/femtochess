@@ -533,7 +533,11 @@ impl Core {
         self.io.catch_up(now);
         self.mem.pins.deadline = end;
         self.io.lines(&mut self.mem.pins);
-        self.cpu.run(&mut self.mem.bus(&mut self.io))
+        let bus = &mut self.mem.bus(&mut self.io);
+        match &mut self.cpu {
+            Cpu65::W65c02s(cpu) => bus65::run_flat::<_, 0xa000, true>(cpu, bus),
+            other => other.run(bus),
+        }
     }
 }
 

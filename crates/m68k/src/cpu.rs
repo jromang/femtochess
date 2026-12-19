@@ -224,7 +224,14 @@ impl Cpu {
         };
     }
 
-    pub(crate) fn set_ccr(&mut self, value: u16) {
+    /// A translated loop can skip interrupt sampling only while no interrupt
+    /// is due and the level-seven edge detector needs no update.
+    pub fn can_batch(&self, level: u8) -> bool {
+        level < 7 && !self.nmi_seen && level <= ((self.sr & SR_I) >> 8) as u8
+    }
+
+    /// Update the five condition codes without changing modes or switching stacks.
+    pub fn set_ccr(&mut self, value: u16) {
         self.sr = (self.sr & !0x1F) | (value & 0x1F);
     }
 
@@ -783,6 +790,10 @@ impl Cpu {
     #[inline(always)]
     pub(crate) fn interrupt_due<B: Bus>(&mut self, bus: &mut B) -> bool {
         let level = self.ipl;
+        if level == 0 {
+            self.nmi_seen = false;
+            return false;
+        }
         let mask = ((self.sr & SR_I) >> 8) as u8;
         let edge = level == 7 && !self.nmi_seen;
         if level != 7 {

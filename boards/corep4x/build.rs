@@ -32,12 +32,30 @@ fn main() {
         println!("cargo:rerun-if-changed={dir}");
         check(Path::new(dir));
     }
-    println!("cargo:rerun-if-changed=sdkconfig.defaults");
-    let settings = fs::read_to_string("sdkconfig.defaults").unwrap_or_default();
-    for line in settings.lines().map(str::trim) {
-        if EFUSE_SETTINGS.contains(&line) {
-            panic!("sdkconfig.defaults: `{line}` burns eFuses; FemtoChess never writes an eFuse");
+    for path in ["sdkconfig.defaults", "sdkconfig.jit-sram"] {
+        println!("cargo:rerun-if-changed={path}");
+        let settings = fs::read_to_string(path).unwrap();
+        for line in settings.lines().map(str::trim) {
+            if EFUSE_SETTINGS.contains(&line) {
+                panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
+            }
         }
+    }
+    // Check IDF's resolved settings, including any cached sdkconfig. Cargo
+    // features alone cannot change how the esp-idf-sys dependency was built.
+    let idf = embuild::espidf::sysenv::cfg_args().expect("missing ESP-IDF configuration");
+    let protected = idf.get("esp_idf_esp_system_memprot").is_some();
+    if cfg!(feature = "m68k-jit-sram") {
+        assert!(
+            !protected && idf.get("esp_idf_heap_has_exec_heap").is_some(),
+            "m68k-jit-sram needs the experimental sdkconfig.jit-sram build (tools/vintage/rv32/sram.md)"
+        );
+        println!("cargo:warning=Experimental SRAM JIT enables execution from SRAM and PSRAM");
+    } else {
+        assert!(
+            protected,
+            "standard firmware requires CONFIG_ESP_SYSTEM_MEMPROT=y"
+        );
     }
     embuild::espidf::sysenv::output();
 }

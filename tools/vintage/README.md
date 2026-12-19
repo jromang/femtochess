@@ -60,3 +60,6 @@ The GK 2000 also polls the board using a stopped timer as scratch storage.
 Over the same interval following entry of 1.e4, avoiding redundant timer
 updates reduced the cost from 1,056 to 218 million instructions per emulated
 second. This path matters even when the opening move comes from the book.
+
+For the cross-machine RV32 measurements, the complete CSV and instructions
+to repeat the experiments, see [the vintage benchmarks](rv32/README.md).

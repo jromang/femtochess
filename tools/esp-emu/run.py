@@ -5,6 +5,8 @@
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
+                       [--genius GEN32.ZIP | --vintage68k SET.ZIP] [--na3]
+                       [--m68k-jit | --m68k-jit-sram]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -108,7 +110,8 @@ import wave
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = ROOT / "tools/esp-emu"
 BOARD = ROOT / "boards/corep4x"
-RELEASE = BOARD / "target/riscv32imafc-esp-espidf/release"
+RELEASE_DIR = "riscv32imafc-esp-espidf/release"
+RELEASE = BOARD / "target" / RELEASE_DIR
 EMU_VERSION = "v1.6.0"
 CACHE = pathlib.Path.home() / ".cache/femtochess/esp-emu"
 
@@ -159,11 +162,19 @@ def nice_cargo(args, cwd, env=None):
 def build(args, out):
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
-    features = ",".join(["emu"] + (["pie-check"] if args.pie_check else [])
+    target = BOARD / "target"
+    env = None
+    if args.m68k_jit == "m68k-jit-sram":
+        target /= "jit32"
+        env = dict(os.environ, ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jit-sram")
+    release = target / RELEASE_DIR
+    features = ",".join(["emu"] + ([args.m68k_jit] if args.m68k_jit else [])
+                        + (["pie-check"] if args.pie_check else [])
                         + (["test-sound"] if args.test_sound else []))
     if not args.no_build:
         say(f"building the firmware with {features}")
-        nice_cargo(["build", "--release", "--features", features], BOARD)
+        nice_cargo(["build", "--release", "--features", features, "--target-dir", str(target)],
+                   BOARD, env)
         say("building the parts")
         nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
         say("building the e-board")
@@ -171,10 +182,10 @@ def build(args, out):
         if not args.no_radio:
             subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
     image, elf = out / "p4.bin", out / "p4.elf"
-    shutil.copy(RELEASE / "femtochess", elf)
+    shutil.copy(release / "femtochess", elf)
     subprocess.run(
         ["espflash", "save-image", "--chip", "esp32p4", "--flash-size", "16mb", "--merge",
-         "--bootloader", str(RELEASE / "bootloader.bin"), "--partition-table",
+         "--bootloader", str(release / "bootloader.bin"), "--partition-table",
          str(BOARD / "partitions.csv"), "--partition-table-offset", "0x9000", str(elf), str(image)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for wasm in (HERE / "parts/target/wasm32-unknown-unknown/release").glob("*.wasm"):
@@ -255,8 +266,9 @@ class Game:
     """The user: Wi-Fi from Improv, a tap on Play, the game on the e-board; driven by the
     firmware's log lines."""
 
-    def __init__(self, p4, eboard, ctrl, radio):
+    def __init__(self, p4, eboard, ctrl, radio, na3=False):
         self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
+        self.first = "b1a3" if na3 else FIRST
         self.engine_moves = 0
         # The emulated time (ms) once Start has been tapped and its game is on the screen.
         self.play_from = None
@@ -315,7 +327,7 @@ class Game:
         self.polled = time.monotonic()
         if emulated_ms(self.ctrl) >= self.play_from:
             self.moved = True
-            self.board(f"move {FIRST}")
+            self.board(f"move {self.first}")
 
 
 class TutorGame:
@@ -579,7 +591,8 @@ def frame_after(out, ms, name):
     return None
 
 
-def summary(out, game, radio, ble, test_sound, scenario, int8):
+def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vintage68k):
+    name = vintage68k.stem if vintage68k else None
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
     steps = {}
@@ -602,7 +615,9 @@ def summary(out, game, radio, ble, test_sound, scenario, int8):
     checks = [
         ("application started", found(r"the application started in [^\n]*")),
         ("PIE kernels installed", found(r"Maia's int8 kernels on the PIE installed[^\n]*")),
-        ("Maia in int8", found(r"Maia's network in int8[^\n]*")),
+        ((f"Vintage {name}", found(rf"vintage programs: [^\n]*{name}")) if name else
+         ("Genius 68030", found(r"vintage programs: [^\n]*gen32")) if genius else
+         ("Maia in int8", found(r"Maia's network in int8[^\n]*"))),
         ("the e-board on UART1", found(r"board: connected, [^\n]*")),
         # A tap's interrupt may come after the tick that read the panel first: the line that
         # it works, if it ever does.
@@ -616,7 +631,33 @@ def summary(out, game, radio, ble, test_sound, scenario, int8):
          if not found(r"PIE check: Gaia to depth \d+ on [^\n]*DIFFERENT") else None),
         ("PIE check: Gaia passed", found(r"PIE check: passed: Gaia[^\n]*")),
     ]
-    if not int8:
+    # Reference games from the interpreter. The last move replaces 2.d4
+    # after takeback, with the machine's current transposition table.
+    na3_replies = {
+        "feagv5": ["d7d5", "e7e6", "e7e6"],
+        "feagv7": ["e7e6", "d7d5", "g8f6"],
+        "feagv10": ["e7e6", "d7d5", "g8f6"],
+        "feagv11": ["e7e6", "g8f6", "g8f6"],
+        "lyon32t8": ["b8c6", "e7e5", "e7e5"],
+    }
+    expected = None
+    if genius:
+        expected = ["e7e5", "e5d4", "b8c6"]
+    elif name and game.first == "b1a3":
+        expected = na3_replies.get(name)
+    elif name == "feagv10":
+        expected = ["e7e6", "d7d5", "d7d5"]
+    if expected:
+        replies = re.findall(r"game: the engine plays \S+ \((\w+)\)", log)
+        checks.append((f"{name or 'Genius'} replies",
+                       " ".join(replies) if replies == expected else None))
+    linked = name in na3_replies and name != "feagv5"
+    if jit and (genius or linked):
+        region = "SRAM" if jit == "m68k-jit-sram" else "SPM"
+        checks.append(("68k JIT", found(rf"68k JIT: \d+ bytes at {region} offset \d+")))
+    if linked and jit == "m68k-jit-sram":
+        checks.append(("68k linked code", found(r"68k JIT: linked [^\n]*")))
+    if not int8 and not genius and not name:
         checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
     if scenario == "game":
         checks += [
@@ -1616,6 +1657,18 @@ def main():
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
     ap.add_argument("--emu-tools", help="the esp-emulator repository's tools/ (default: cloned)")
     ap.add_argument("--no-radio", action="store_true", help="the P4 alone, without the C6 module")
+    vintage = ap.add_mutually_exclusive_group()
+    vintage.add_argument("--vintage68k", "--feagv10", type=pathlib.Path, metavar="SET.ZIP",
+                         help="run the game with a local Fidelity or tournament 68k ROM")
+    ap.add_argument("--na3", action="store_true",
+                    help="start the vintage game with 1.Na3 to exercise search")
+    vintage.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
+                         help="run the game with the user's Genius 68030 ROM")
+    jit = ap.add_mutually_exclusive_group()
+    jit.add_argument("--m68k-jit", action="store_const", const="m68k-jit",
+                     help="enable native 68k loops in 2 KiB of SPM")
+    jit.add_argument("--m68k-jit-sram", dest="m68k_jit", action="store_const", const="m68k-jit-sram",
+                     help="experimental 32 KiB 68k JIT, disables ESP-IDF memory protection")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument("--test-sound", action="store_true",
                     help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured")
@@ -1624,6 +1677,12 @@ def main():
     ap.add_argument("--wifi-auth", default="wpa2-wpa3",
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
+    if args.na3 and not args.vintage68k:
+        ap.error("--na3 needs --vintage68k")
+    if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):
+        ap.error("--vintage68k needs --scenario game and a local set ZIP")
+    if args.genius and (args.scenario != "game" or not args.genius.is_file()):
+        ap.error("--genius needs --scenario game and a local gen32.zip")
     if args.seconds is None:
         args.seconds = {"tutor": 3600, "game": 900, "update": 10800, "release": 5400}[args.scenario]
     if not args.esp_emu:
@@ -1642,6 +1701,8 @@ def main():
     image, elf = build(args, out)
     tools = emu_tools(args)
     card = [sys.executable, str(HERE / "make-card.py"), str(out / "card.img")]
+    card += ["--vintage68k", str(args.vintage68k)] if args.vintage68k else []
+    card += ["--genius", str(args.genius)] if args.genius else []
     card += ["--tutor"] if args.scenario == "tutor" else []
     card += ["--no-int8"] if args.no_int8 else []
     subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
@@ -1697,8 +1758,10 @@ def main():
         eboard = Process("eboard", [str(ROOT / "target/debug/femtochess-eboard"),
                                     f"127.0.0.1:{ports['eboard']}"], out, stdin=True)
         procs.append(eboard)
-        kind = TutorGame if args.scenario == "tutor" else Game
-        game = kind(p4, eboard, ports["control"], radio)
+        if args.scenario == "tutor":
+            game = TutorGame(p4, eboard, ports["control"], radio)
+        else:
+            game = Game(p4, eboard, ports["control"], radio, args.na3)
         deadline = time.monotonic() + args.seconds
         network_done = not radio
         ble_done = not radio
@@ -1737,7 +1800,8 @@ def main():
         emulators = [p for p in procs if p.name in ("p4", "c6")]
         for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
             proc.stop(wait=60 if proc.name == "frames" else 15, interrupt=proc in emulators or proc.name == "ble")
-    summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8)
+    summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8,
+            args.genius, args.m68k_jit, args.vintage68k)
 
 
 if __name__ == "__main__":

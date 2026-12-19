@@ -123,6 +123,13 @@ pub trait Bus {
         self.read(address)
     }
 
+    /// Two consecutive operand bytes. `next` already accounts for the
+    /// CPU address mask, including the 6504 wrap at $1FFF.
+    #[inline(always)]
+    fn fetch_pair(&mut self, address: u16, next: u16) -> u16 {
+        u16::from_le_bytes([self.fetch_arg(address), self.fetch_arg(next)])
+    }
+
     /// A read whose byte the CPU ignores: the 6502's dummy cycles (an index added across a page,
     /// a pull's first cycle, an implied instruction's second, a NOP's operand...). Nothing by
     /// default; a bus whose reads have side effects can make it a read, as MAME has it.
@@ -530,15 +537,21 @@ impl<M: Model> Cpu<M> {
     /// from one loop.
     #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        let cycles = self.step_uncounted(bus);
+        self.count(cycles);
+        cycles
+    }
+
+    /// The shared bus already keeps elapsed time for each access. It commits
+    /// that time to the CPU in one addition at the end of the slice.
+    #[inline(always)]
+    pub(crate) fn step_uncounted<B: Bus>(&mut self, bus: &mut B) -> u32 {
         if self.attention
             && let Some(cycles) = self.attend(bus)
         {
-            self.count(cycles);
             return cycles;
         }
-        let cycles = self.execute(bus);
-        self.count(cycles);
-        cycles
+        self.execute(bus)
     }
 
     /// Before an instruction, when something may need it: a halt, the interrupts, the I flag's
@@ -666,9 +679,12 @@ impl<M: Model> Cpu<M> {
 
     #[inline(always)]
     fn abs<B: Bus>(&mut self, bus: &mut B) -> u16 {
-        let low = self.arg(bus);
-        let high = self.arg(bus);
-        u16::from_le_bytes([low, high])
+        let address = self.pc;
+        self.pc = address.wrapping_add(2);
+        bus.fetch_pair(
+            address & M::ADDRESS_MASK,
+            address.wrapping_add(1) & M::ADDRESS_MASK,
+        )
     }
 
     /// `zp,X` or `zp,Y`: the base read first (the W65C02S reads the operand again).
@@ -698,8 +714,7 @@ impl<M: Model> Cpu<M> {
     /// there when a page is crossed, always when `ALWAYS` (stores, read-modify-writes).
     #[inline(always)]
     fn abs_indexed<const ALWAYS: bool, B: Bus>(&mut self, bus: &mut B, index: u8) -> (u16, u32) {
-        let low = self.arg(bus);
-        let high = self.arg(bus);
+        let [low, high] = self.abs(bus).to_le_bytes();
         let sum = u16::from(low) + u16::from(index);
         let crossed = u32::from(sum >> 8);
         if ALWAYS || crossed != 0 {

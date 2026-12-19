@@ -488,15 +488,20 @@ impl Machine {
                 self.next_tick += tick;
                 bus.pins.ipl = level;
             }
-            self.cpu.set_ipl(bus.pins.ipl);
-            self.cycles += u64::from(bus68k::step(&mut self.cpu, bus));
-            self.cycles += u64::from(std::mem::take(&mut bus.pins.waits));
+            // A step takes at least four clocks. Keep the original stop
+            // check at exactly 50,000 instructions even across a long tick.
+            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
+            let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
+            self.cycles += u64::from(done);
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);
             }
-            count = count.wrapping_add(1);
-            if count.is_multiple_of(50_000) && stop() {
-                return Err(Halt::Stopped);
+            count += steps;
+            if count == 50_000 {
+                count = 0;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
             }
         }
         Ok(())

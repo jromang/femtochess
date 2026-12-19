@@ -18,13 +18,16 @@
 //! ends on such boundaries (every machine's do). One that does not fit is passed on, as each
 //! machine's own bus did, to the next memory or to the I/O.
 //!
-//! This file needs only `core` and `m68k`: the RISC-V bench builds it as it is.
+//! A word view of aligned ROMs lets RV32 fetch each instruction with one
+//! halfword load. Unaligned or odd-sized images use the ordinary byte bus.
 
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 
 /// What a machine's run loop, its I/O and the bus share on every step.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Pins {
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) jit: Option<Box<crate::jit68k::Cache>>,
     /// The interrupt level the machine drives on the CPU's pins (0: none).
     pub(crate) ipl: u8,
     /// The cycles run in the slice so far, before the instruction about to run.
@@ -76,15 +79,22 @@ const MORE: usize = 3;
 
 /// The bus a 68k machine's CPU drives, for the time of a run: its memories and its I/O.
 pub(crate) struct Bus68k<'a> {
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) text_written: bool,
+    /// Reuse a validation across slices only while this bus exclusively
+    /// borrows the same RAM and the last slice checked all its writes.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) text_checked: bool,
     /// The address lines.
-    mask: u32,
+    pub(crate) mask: u32,
     /// The ROM at 0, and the cycles each read of it waits.
-    rom: &'a [u8],
-    rom_wait: u32,
+    pub(crate) rom: &'a [u8],
+    words: &'a [u16],
+    pub(crate) rom_wait: u32,
     /// The RAM at `ram_base`, and the cycles each access to it waits.
-    ram_base: u32,
-    ram: &'a mut [u8],
-    ram_wait: u32,
+    pub(crate) ram_base: u32,
+    pub(crate) ram: &'a mut [u8],
+    pub(crate) ram_wait: u32,
     more: [Region<'a>; MORE],
     /// The memories in `more`.
     count: usize,
@@ -94,10 +104,16 @@ pub(crate) struct Bus68k<'a> {
 
 impl<'a> Bus68k<'a> {
     /// A bus of the address lines in `mask`, without memory yet: everything goes to `io`.
+    #[inline(always)]
     pub(crate) fn new(mask: u32, pins: &'a mut Pins, io: &'a mut dyn Io68k) -> Self {
         Bus68k {
+            #[cfg(feature = "m68k-jit")]
+            text_written: false,
+            #[cfg(feature = "m68k-jit")]
+            text_checked: false,
             mask,
             rom: &[],
+            words: &[],
             rom_wait: 0,
             ram_base: 0,
             ram: &mut [],
@@ -111,12 +127,14 @@ impl<'a> Bus68k<'a> {
 
     /// A ROM at `base` (none if empty): the first at 0 is read inline, each read waiting `wait`
     /// cycles; the others out of line (without waits).
+    #[inline(always)]
     pub(crate) fn rom(mut self, base: u32, bytes: &'a [u8], wait: u32) -> Self {
         if bytes.is_empty() {
             return self;
         }
         if base == 0 && self.rom.is_empty() {
             (self.rom, self.rom_wait) = (bytes, wait);
+            self.words = bytemuck::try_cast_slice(bytes).unwrap_or_default();
             return self;
         }
         debug_assert_eq!(wait, 0, "waits only on the ROM read inline");
@@ -125,6 +143,7 @@ impl<'a> Bus68k<'a> {
 
     /// A RAM at `base` (none if empty): the first is read and written inline, each access
     /// waiting `wait` cycles; the others out of line (without waits), in the order given.
+    #[inline(always)]
     pub(crate) fn ram(mut self, base: u32, bytes: &'a mut [u8], wait: u32) -> Self {
         if bytes.is_empty() {
             return self;
@@ -143,6 +162,7 @@ impl<'a> Bus68k<'a> {
         self.add(base, len, Bytes::Ram(bytes))
     }
 
+    #[inline(always)]
     fn add(mut self, base: u32, len: u32, bytes: Bytes<'a>) -> Self {
         let size = match &bytes {
             Bytes::Rom(b) => b.len(),
@@ -166,6 +186,75 @@ impl<'a> Bus68k<'a> {
         self.io.sample();
     }
 
+    // Bound every direct window by the CPU and board address lines.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn linear(&self, cpu_mask: u32) -> bool {
+        let mask = self.mask & cpu_mask;
+        let fits = |addr: u32, len: u32| {
+            addr.checked_add(len.saturating_sub(1))
+                .is_some_and(|end| end <= mask)
+        };
+        mask & mask.wrapping_add(1) == 0
+            && self.ram_base & 3 == 0
+            && fits(self.ram_base, self.ram.len() as u32)
+            && self.more[..self.count].iter().all(|r| fits(r.base, r.len))
+    }
+
+    /// A contiguous, side-effect-free bus window. Refuse aliases, mirrors,
+    /// bank crossings and I/O. Used only for proven linear loop accesses.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn span(&self, addr: u32) -> Option<(&[u8], u32)> {
+        if (addr as usize) < self.rom.len() {
+            return Some((&self.rom[addr as usize..], self.rom_wait));
+        }
+        let off = addr.wrapping_sub(self.ram_base) as usize;
+        if off < self.ram.len() {
+            return Some((&self.ram[off..], self.ram_wait));
+        }
+        if addr & !self.mask != 0 {
+            return None;
+        }
+        for r in &self.more[..self.count] {
+            let off = addr.wrapping_sub(r.base);
+            if off < r.len {
+                if r.mask != u32::MAX {
+                    return None;
+                }
+                let bytes: &[u8] = match &r.bytes {
+                    Bytes::Ram(b) => b,
+                    Bytes::Rom(b) => b,
+                };
+                return Some((&bytes[off as usize..r.len as usize], 0));
+            }
+        }
+        None
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn writable(&mut self, addr: u32) -> Option<(&mut [u8], u32)> {
+        let off = addr.wrapping_sub(self.ram_base) as usize;
+        if off < self.ram.len() {
+            self.text_written = true;
+            return Some((&mut self.ram[off..], self.ram_wait));
+        }
+        if addr & !self.mask != 0 || (addr as usize) < self.rom.len() {
+            return None;
+        }
+        for r in &mut self.more[..self.count] {
+            let off = addr.wrapping_sub(r.base);
+            if off < r.len {
+                if r.mask != u32::MAX {
+                    return None;
+                }
+                let Bytes::Ram(b) = &mut r.bytes else {
+                    return None;
+                };
+                return Some((&mut b[off as usize..r.len as usize], 0));
+            }
+        }
+        None
+    }
+
     /// A read of the ROM or the RAM.
     #[inline(always)]
     fn read_inline(&mut self, a: u32, size: Size) -> Option<u32> {
@@ -187,6 +276,15 @@ impl<'a> Bus68k<'a> {
     fn write_inline(&mut self, a: u32, size: Size, value: u32) -> bool {
         if !store(self.ram, a.wrapping_sub(self.ram_base), size, value) {
             return false;
+        }
+        #[cfg(feature = "m68k-jit")]
+        {
+            let offset = a.wrapping_sub(self.ram_base);
+            self.text_written |= if self.ram.len() == 0x40000 {
+                (0x4000..0xc000).contains(&offset)
+            } else {
+                offset < 0x4000
+            };
         }
         if self.ram_wait != 0 {
             self.pins.waits += self.ram_wait;
@@ -243,6 +341,29 @@ impl<'a> Bus68k<'a> {
 }
 
 impl Bus for Bus68k<'_> {
+    const CAN_FAULT: bool = false;
+
+    #[inline(always)]
+    fn fetch_word(&mut self, address: u32, fc: FunctionCode) -> Result<u32, BusFault> {
+        if let Some(&word) = self.words.get((address >> 1) as usize) {
+            if self.rom_wait != 0 {
+                self.pins.waits += self.rom_wait;
+            }
+            return Ok(u32::from(u16::from_be(word)));
+        }
+        // The faster machines copy their text to RAM. Check this bank
+        // directly, without a second ROM lookup or a general data cycle.
+        let off = address.wrapping_sub(self.ram_base) as usize;
+        if off & 1 == 0
+            && let Ok(words) = bytemuck::try_cast_slice::<u8, u16>(self.ram)
+            && let Some(&word) = words.get(off >> 1)
+        {
+            self.pins.waits += self.ram_wait;
+            return Ok(u16::from_be(word) as u32);
+        }
+        self.read(address, Size::Word, fc)
+    }
+
     #[inline]
     fn read(&mut self, address: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
         Ok(match self.read_inline(address, size) {
@@ -305,4 +426,51 @@ fn store(mem: &mut [u8], i: u32, size: Size, value: u32) -> bool {
         },
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Io;
+    impl Io68k for Io {
+        fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
+            0xfeed
+        }
+        fn write(&mut self, _: &mut Pins, _: u32, _: Size, _: u32) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn program_fetch_preserves_endianness_waits_and_fallbacks() {
+        let storage = [0x1234u16.to_be(), 0x5678u16.to_be(), 0];
+        let bytes: &[u8] = bytemuck::cast_slice(&storage);
+        for rom in [&bytes[..4], &bytes[1..5], &bytes[..3]] {
+            let mut pins = Pins::default();
+            let mut ram = [0xab, 0xcd];
+            let mut io = Io;
+            let mut bus = Bus68k::new(0xffff, &mut pins, &mut io)
+                .rom(0, rom, 3)
+                .ram(0x100, &mut ram, 1);
+            let fc = FunctionCode(6);
+            let expected = u32::from(u16::from_be_bytes([rom[0], rom[1]]));
+            assert_eq!(
+                bus.fetch_word(0, fc).expect("infallible machine bus"),
+                expected
+            );
+            assert_eq!(
+                bus.fetch_word(0x10000, fc).expect("infallible machine bus"),
+                expected
+            );
+            assert_eq!(
+                bus.fetch_word(0x100, fc).expect("infallible machine bus"),
+                0xabcd
+            );
+            assert_eq!(
+                bus.fetch_word(0x200, fc).expect("infallible machine bus"),
+                0xfeed
+            );
+            assert_eq!(bus.pins.waits, 7);
+        }
+    }
 }

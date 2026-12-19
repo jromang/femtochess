@@ -33,7 +33,7 @@
 //!
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
@@ -450,17 +450,27 @@ struct Memory {
     /// The program's RAM (the tournament machines' at 0: the ROM is read there until the CPU
     /// has its reset vectors).
     ram: Region<Vec<u8>>,
-    /// The Genius's second RAM, the tournament machines' at `$80000000`.
+    /// The Genius's second RAM is private to each snapshot.
     ram2: Region<Vec<u8>>,
+    /// The tournament machines' 2 or 8 MiB search table at $80000000.
+    /// Like the Fidelity hash RAM, keep the current table on takeback.
+    /// Cloning the 8 MiB bank per ply exhausts the board's PSRAM.
+    table: Option<Arc<Mutex<Vec<u8>>>>,
 }
 
 impl Memory {
     /// The CPU's bus: the ROM, the RAMs, the I/O.
-    fn bus<'a>(&'a mut self, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+    fn bus<'a>(
+        &'a mut self,
+        pins: &'a mut Pins,
+        io: &'a mut Io,
+        table: Option<&'a mut Vec<u8>>,
+    ) -> Bus68k<'a> {
+        let bank = table.unwrap_or(&mut self.ram2.bytes);
         Bus68k::new(self.address_mask, pins, io)
             .rom(self.rom.base, &self.rom.bytes, self.rom_wait)
             .ram(self.ram.base, &mut self.ram.bytes, 0)
-            .ram(self.ram2.base, &mut self.ram2.bytes, 0)
+            .ram(self.ram2.base, bank, 0)
     }
 }
 
@@ -726,7 +736,7 @@ impl Machine {
             base: 0,
             bytes: Vec::new(),
         };
-        let (ram, ram2) = match board {
+        let (ram, mut ram2) = match board {
             Board::M16 => (region(0x40_0000, 0x8_0000), none()),
             Board::M32 => (region(0x4000_0000, 0x10_0000), none()),
             Board::Genius => (region(0x8000_0000, 0x4_0000), region(0x4000_0000, 0x8_0000)),
@@ -744,7 +754,10 @@ impl Machine {
             | Bitboard::from_rank(Rank::Second)
             | Bitboard::from_rank(Rank::Seventh)
             | Bitboard::from_rank(Rank::Eighth);
+        let table = matches!(board, Board::TmV | Board::TmT)
+            .then(|| Arc::new(Mutex::new(std::mem::take(&mut ram2.bytes))));
         let mut mem = Memory {
+            table,
             address_mask: match board {
                 Board::M16 | Board::Berlin | Board::BerlinPro => 0xff_ffff,
                 _ => 0xffff_ffff,
@@ -787,7 +800,8 @@ impl Machine {
         // The tournament machines read their reset vectors from the ROM, seen at 0 until then.
         let rom_base = mem.rom.base;
         mem.rom.base = 0;
-        cpu.reset(&mut mem.bus(&mut pins, &mut io));
+        // Reset only fetches the two vectors from ROM.
+        cpu.reset(&mut mem.bus(&mut pins, &mut io, None));
         mem.rom.base = rom_base;
         let (rate, level) = model.interrupt();
         Machine {
@@ -816,7 +830,13 @@ impl Machine {
 
     /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+        let table = self.mem.table.clone();
+        let mut locked = table
+            .as_ref()
+            .map(|t| t.lock().unwrap_or_else(|e| e.into_inner()));
+        let bus = &mut self
+            .mem
+            .bus(&mut self.pins, &mut self.io, locked.as_deref_mut());
         self.time.run(&mut self.cpu, bus, seconds, stop)
     }
 
@@ -1244,6 +1264,9 @@ impl Hands for Machine {
 /// The machine switched on and set to `level`, at the starting position.
 fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
+    if let Some(table) = &m.mem.table {
+        table.lock().unwrap_or_else(|e| e.into_inner()).fill(0);
+    }
     m.wait_ready(stop)?;
     if parse_level(level) != parse_level(m.model.first_level()) && !m.set_level(level, stop)? {
         return Err(Halt::Crashed);

@@ -1,0 +1,152 @@
+//! Run unchanged machine implementations on RV32. Each line on stdout
+//! makes one write syscall, timestamped by the QEMU plugin.
+use femtochess_retro as retro;
+use retro::follow::Hands;
+use std::io::Read;
+
+fn measure(mut machine: impl Hands) {
+    let stop = &|| false;
+    let na3 = std::env::var("NA3_MS")
+        .map(|ms| f64::from(ms.parse::<u32>().unwrap()) / 1000.0)
+        .unwrap_or(2.0);
+    for phase in ["boot", "poll", "play"] {
+        if phase == "play" {
+            #[cfg(not(feature = "na3"))]
+            machine.go(stop).unwrap();
+            #[cfg(feature = "na3")]
+            {
+                use shakmaty::{Chess, Move, Role, Square};
+                let knight = Move::Normal {
+                    role: Role::Knight,
+                    from: Square::B1,
+                    to: Square::A3,
+                    capture: None,
+                    promotion: None,
+                };
+                machine.play(&Chess::default(), knight, stop).unwrap();
+            }
+        }
+        let start = machine.seconds();
+        println!("start {phase}");
+        let duration = if cfg!(feature = "na3") && phase == "play" {
+            na3
+        } else {
+            0.125
+        };
+        machine.run(duration, stop).unwrap();
+        std::hint::black_box(&machine);
+        println!("end {}", machine.seconds() - start);
+        if phase == "boot" {
+            machine.run(0.875, stop).unwrap();
+        }
+    }
+}
+
+#[cfg(feature = "jit")]
+mod jit;
+
+/// Match the board scenario, including the takeback. Time the same
+/// answer_within calls as the fast-mode firmware log.
+#[cfg(feature = "na3")]
+fn v10_game(set: &[u8], na3: bool) {
+    use retro::eag68k::{Key, Machine, Model};
+    use shakmaty::{Chess, Position, uci::UciMove};
+    let stop = &|| false;
+    let model = Model::EagV10;
+    let mut machine = Machine::new(model, &model.image(set));
+    machine.run(1., stop).unwrap();
+    machine.press(Key::NewGame, 1., stop).unwrap();
+    machine.run(3., stop).unwrap();
+    let mut position = Chess::default();
+    let mut saved = None;
+    let first = if na3 { "b1a3" } else { "e2e4" };
+    let last_reply = if na3 { "g8f6" } else { "d7d5" };
+    for (played, expected) in [(first, "e7e6"), ("d2d4", "d7d5"), ("g1f3", last_reply)] {
+        if played == "g1f3" {
+            (machine, position) = saved.take().unwrap();
+        }
+        let m = played
+            .parse::<UciMove>()
+            .unwrap()
+            .to_move(&position)
+            .unwrap();
+        machine.play(&position, m, stop).unwrap();
+        position.play_unchecked(m);
+        let start = machine.seconds();
+        println!("start {played}");
+        let reply = machine.answer_within(&position, 10., stop).unwrap();
+        println!("end {}", machine.seconds() - start);
+        assert_eq!(
+            reply.m,
+            expected
+                .parse::<UciMove>()
+                .unwrap()
+                .to_move(&position)
+                .unwrap()
+        );
+        position.play_unchecked(reply.m);
+        if played == first {
+            saved = Some((machine.clone(), position.clone()));
+        }
+    }
+}
+
+fn main() {
+    #[cfg(feature = "jit")]
+    retro::jit68k::install(jit::execute);
+    #[cfg(feature = "jit")]
+    if std::env::var_os("V5_PARALLEL").is_some() {
+        retro::eag68k::install_v5_worker(|job| std::thread::Builder::new().spawn(job));
+    }
+    #[cfg(feature = "jit")]
+    retro::jit68k::install_regions(jit::region);
+    #[cfg(feature = "jit-check")]
+    let _report = jit::Report;
+    #[cfg(feature = "jit-check")]
+    if std::env::var_os("JIT_OPCODES").is_some() {
+        let count = retro::jit68k::check_regions();
+        eprintln!("{count} native opcode forms");
+        assert!(count > 0);
+        return;
+    }
+    let set = &std::env::args().nth(1).unwrap();
+    let mut buf = Vec::new();
+    std::io::stdin().read_to_end(&mut buf).unwrap();
+    let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "na3")]
+    if set == "feagv10"
+        && let Ok(first) = std::env::var("V10_GAME")
+    {
+        return v10_game(&load(), first == "na3");
+    }
+    #[cfg(feature = "jit-check")]
+    if set == "gen32" && std::env::var_os("JIT_GAME").is_some() {
+        return jit::game(&load());
+    }
+    macro_rules! models {
+        ($($module:ident $($transform:ident)?),* $(,)?) => {
+            $({
+                use retro::$module::{Machine, Model};
+                if let Some(model) = Model::of_set(set) {
+                    let bytes = &load();
+                    $(let bytes = &model.$transform(bytes);)?
+                    return measure(Machine::new(model, bytes));
+                }
+            })*
+        }
+    }
+    models!(
+        diablo image, eag68k image, mephisto68k image, modular image, mondial68k image,
+        roma2 image, sphinx40 image, desdis image, avrmax, boris, brikett, chessking,
+        chesstrv, compuchess, cp2000, debut, delta1, exechess, im01, minichess, mm1,
+        nmicro, tryom, tschess, arb, cexpert, challenger, chessmst, chesster, companion2,
+        conchess, csc, cyrus, dominator, elegance, elite, europa, fidelity, leonardo,
+        mark5, mephisto, mondial, montec, novag, novag6301, polgar, primo, robotadv,
+        sc12, sc2, sc9, scc, senterprise, sexpert, ssystem3, stratos, superstar, triomphe,
+        turbo16k, vip, y301xl, yeno, sensory48, scisys, ivan,
+    );
+    if set == "mm6" {
+        return measure(retro::mm6::Machine::new(&load()));
+    }
+    std::process::exit(77)
+}

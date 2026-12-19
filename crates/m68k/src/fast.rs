@@ -18,6 +18,7 @@
 use crate::bus::{Bus, FunctionCode, Size};
 use crate::cpu::{Cpu, Exc, SNAP_NONE, SNAP_UNDO, SR_T1};
 use crate::ea;
+mod ram;
 
 /// An access or an instruction stopped by an exception, which is in `Cpu::exc`.
 #[derive(Clone, Copy, Debug)]
@@ -137,6 +138,41 @@ enum H {
     ShiftB,
     ShiftW,
     ShiftL,
+    MoveByteD,
+    LoadByte,
+    LoadBytePost,
+    LoadBytePre,
+    LoadByteDisp,
+    LoadByteIndex,
+    StoreByte,
+    MoveWordD,
+    LoadWord,
+    LoadWordPost,
+    LoadWordDisp,
+    StoreWord,
+    PopWordToMem,
+    PushWordD,
+    PushWordA,
+    MoveLongA,
+    LoadLongPost,
+    LoadLongIndex,
+    CopyLong,
+    FillLong,
+    MoveAddressD,
+    MoveAddressA,
+    AddByteD,
+    AddWordD,
+    AddAddressA,
+    AndByteD,
+    XorLongD,
+    CmpLongD,
+    QuickWordD,
+    TestByteD,
+    TestLongPost,
+    ClearWord,
+    ShortBranch,
+    LslByteImm,
+    Dbra,
 }
 
 /// The handler of every opcode word on the 68020, 68030 and 68040 (the same for the three: what differs between them
@@ -145,7 +181,49 @@ static DECODE: [H; 0x10000] = {
     let mut table = [H::General; 0x10000];
     let mut op = 0;
     while op < 0x10000 {
-        table[op] = classify(op as u16);
+        // Bake the addressing modes of common register and memory forms
+        // into the existing handlers. The two register numbers stay dynamic.
+        let op16 = op as u16;
+        table[op] = match (classify(op16), op16 & 0xf1f8) {
+            (H::MoveB, 0x1000) => H::MoveByteD,
+            (H::MoveB, 0x1010) => H::LoadByte,
+            (H::MoveB, 0x1018) => H::LoadBytePost,
+            (H::MoveB, 0x1020) => H::LoadBytePre,
+            (H::MoveB, 0x1028) => H::LoadByteDisp,
+            (H::MoveB, 0x1030) => H::LoadByteIndex,
+            (H::MoveB, 0x1080) => H::StoreByte,
+            (H::MoveW, 0x3000) => H::MoveWordD,
+            (H::MoveW, 0x3010) => H::LoadWord,
+            (H::MoveW, 0x3018) => H::LoadWordPost,
+            (H::MoveW, 0x3028) => H::LoadWordDisp,
+            (H::MoveW, 0x3080) => H::StoreWord,
+            (H::MoveW, 0x3098) => H::PopWordToMem,
+            (H::MoveW, 0x3100) => H::PushWordD,
+            (H::MoveW, 0x3108) => H::PushWordA,
+            (H::MoveL, 0x2008) => H::MoveLongA,
+            (H::MoveL, 0x2018) => H::LoadLongPost,
+            (H::MoveL, 0x2030) => H::LoadLongIndex,
+            (H::MoveL, 0x20d8) => H::CopyLong,
+            (H::MoveL, 0x20c0) => H::FillLong,
+            (H::MoveaL, 0x2040) => H::MoveAddressD,
+            (H::MoveaL, 0x2048) => H::MoveAddressA,
+            (H::AddB, 0xd000) => H::AddByteD,
+            (H::AddW, 0xd040) => H::AddWordD,
+            (H::AddaW, 0xd0c8) => H::AddAddressA,
+            (H::AndB, 0xc000) => H::AndByteD,
+            (H::EorL, 0xb180) => H::XorLongD,
+            (H::CmpL, 0xb080) => H::CmpLongD,
+            (H::AddqW, 0x5040) => H::QuickWordD,
+            (H::TstB, 0x4000) => H::TestByteD,
+            (H::TstL, 0x4098) => H::TestLongPost,
+            (H::ClrW, 0x4050) => H::ClearWord,
+            (H::Bcc, _) if op16 & 0xFF00 != 0x6100 && op16 as u8 != 0 && op16 as u8 != 255 => {
+                H::ShortBranch
+            }
+            (H::ShiftB, 0xe108) => H::LslByteImm,
+            (H::Dbcc, _) if op16 & 0xfff8 == 0x51c8 => H::Dbra,
+            (handler, _) => handler,
+        };
         op += 1;
     }
     table
@@ -544,7 +622,7 @@ impl Cpu {
     /// Runs one instruction: `step`'s `execute`.
     #[inline(always)]
     fn execute_fast<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.model.at_least_030() {
+        if B::CAN_FAULT && self.model.at_least_030() {
             self.undo_len = 0;
             self.undo_sr = self.sr;
             self.snap = SNAP_UNDO;
@@ -558,6 +636,49 @@ impl Cpu {
         }
         let op = self.fetch(bus)?;
         match DECODE[op as usize] {
+            H::ShortBranch => {
+                if self.cond(op >> 8) {
+                    self.pc = self.pc.wrapping_add_signed(op as i8 as i32);
+                }
+                Ok(())
+            }
+            H::Dbra => self.f_dbcc(bus, (op & 7) | 0x51c8),
+            H::LslByteImm => {
+                self.f_shift::<BYTE>((op & 0x0e07) | 0xe108);
+                Ok(())
+            }
+            H::MoveByteD => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1000),
+            H::LoadByte => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1010),
+            H::LoadBytePost => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1018),
+            H::LoadBytePre => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1020),
+            H::LoadByteDisp => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1028),
+            H::LoadByteIndex => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1030),
+            H::StoreByte => self.f_move::<B, BYTE>(bus, (op & 0x0e07) | 0x1080),
+            H::MoveWordD => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3000),
+            H::LoadWord => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3010),
+            H::LoadWordPost => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3018),
+            H::LoadWordDisp => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3028),
+            H::StoreWord => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3080),
+            H::PopWordToMem => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3098),
+            H::PushWordD => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3100),
+            H::PushWordA => self.f_move::<B, WORD>(bus, (op & 0x0e07) | 0x3108),
+            H::MoveLongA => self.f_move::<B, LONG>(bus, (op & 0x0e07) | 0x2008),
+            H::LoadLongPost => self.f_move::<B, LONG>(bus, (op & 0x0e07) | 0x2018),
+            H::LoadLongIndex => self.f_move::<B, LONG>(bus, (op & 0x0e07) | 0x2030),
+            H::CopyLong => self.f_move::<B, LONG>(bus, (op & 0x0e07) | 0x20d8),
+            H::FillLong => self.f_move::<B, LONG>(bus, (op & 0x0e07) | 0x20c0),
+            H::MoveAddressD => self.f_movea::<B, LONG>(bus, (op & 0x0e07) | 0x2040),
+            H::MoveAddressA => self.f_movea::<B, LONG>(bus, (op & 0x0e07) | 0x2048),
+            H::AddByteD => self.f_add::<B, BYTE>(bus, (op & 0x0e07) | 0xd000),
+            H::AddWordD => self.f_add::<B, WORD>(bus, (op & 0x0e07) | 0xd040),
+            H::AddAddressA => self.f_adda::<B, WORD>(bus, (op & 0x0e07) | 0xd0c8),
+            H::AndByteD => self.f_or_and::<B, BYTE, false>(bus, (op & 0x0e07) | 0xc000),
+            H::XorLongD => self.f_eor::<B, LONG>(bus, (op & 0x0e07) | 0xb180),
+            H::CmpLongD => self.f_cmp::<B, LONG>(bus, (op & 0x0e07) | 0xb080),
+            H::QuickWordD => self.f_addq::<B, WORD>(bus, (op & 0x0e07) | 0x5040),
+            H::TestByteD => self.f_tst::<B, BYTE>(bus, (op & 0x0e07) | 0x4a00),
+            H::TestLongPost => self.f_tst::<B, LONG>(bus, (op & 0x0e07) | 0x4a98),
+            H::ClearWord => self.f_clr::<B, WORD>(bus, (op & 0x0e07) | 0x4250),
             H::MoveB => self.f_move::<B, BYTE>(bus, op),
             H::MoveW => self.f_move::<B, WORD>(bus, op),
             H::MoveL => self.f_move::<B, LONG>(bus, op),
@@ -706,7 +827,7 @@ impl Cpu {
     /// 68030 and 68040 keep them all.
     #[inline(never)]
     fn general<B: Bus>(&mut self, bus: &mut B, op: u16) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.execute_op(bus, op);
@@ -726,7 +847,7 @@ impl Cpu {
     #[cold]
     #[inline(never)]
     fn general_odd<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.execute(bus);
@@ -736,7 +857,7 @@ impl Cpu {
     /// RTE, by the general code: its pops move A7 between the reads.
     #[inline(never)]
     fn rte_saved<B: Bus>(&mut self, bus: &mut B) -> F {
-        if self.snap != SNAP_NONE {
+        if B::CAN_FAULT && self.snap != SNAP_NONE {
             self.snapshot_all();
         }
         let r = self.rte(bus);
@@ -752,8 +873,8 @@ impl Cpu {
     /// Logs the value address register `r` had before the instruction changed it, for a refused access to undo on the
     /// 68030 and 68040.
     #[inline(always)]
-    fn log_a(&mut self, r: usize, old: u32) {
-        if self.snap == SNAP_NONE {
+    fn log_a<B: Bus>(&mut self, r: usize, old: u32) {
+        if !B::CAN_FAULT || self.snap == SNAP_NONE {
             return;
         }
         let i = usize::from(self.undo_len & 3);
@@ -777,7 +898,7 @@ impl Cpu {
                 fc,
             });
         };
-        let Ok(v) = bus.read(p & self.address_mask, Size::Word, FunctionCode(fc)) else {
+        let Ok(v) = bus.fetch_word(p & self.address_mask, FunctionCode(fc)) else {
             return self.fail(Exc::BusError {
                 addr: pc,
                 write: false,
@@ -897,7 +1018,7 @@ impl Cpu {
     #[inline(always)]
     fn f_push<B: Bus>(&mut self, bus: &mut B, v: u32) -> F {
         let old = self.a[7];
-        self.log_a(7, old);
+        self.log_a::<B>(7, old);
         let a = old.wrapping_sub(4);
         self.a[7] = a;
         self.f_wr::<B, LONG>(bus, a, v)
@@ -921,13 +1042,13 @@ impl Cpu {
             2 => Ok(self.a[r]),
             3 => {
                 let a = self.a[r];
-                self.log_a(r, a);
+                self.log_a::<B>(r, a);
                 self.a[r] = a.wrapping_add(if S == BYTE && r == 7 { 2 } else { 1 << S });
                 Ok(a)
             }
             4 => {
                 let old = self.a[r];
-                self.log_a(r, old);
+                self.log_a::<B>(r, old);
                 let a = old.wrapping_sub(if S == BYTE && r == 7 { 2 } else { 1 << S });
                 self.a[r] = a;
                 Ok(a)
@@ -1215,7 +1336,7 @@ impl Cpu {
     fn f_unlk<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
         let reg = (op & 7) as usize;
         let old = self.a[7];
-        self.log_a(7, old);
+        self.log_a::<B>(7, old);
         self.a[7] = self.a[reg];
         let v = self.f_pop(bus)?;
         self.a[reg] = v;
@@ -1471,7 +1592,7 @@ impl Cpu {
         let (mode, reg) = ((op >> 3) & 7, (op & 7) as usize);
         let mask = self.fetch(bus)?;
         if op & 0x0400 != 0 {
-            if self.snap != SNAP_NONE {
+            if B::CAN_FAULT && self.snap != SNAP_NONE {
                 self.snapshot_all();
             }
             let addr = if mode == 3 {

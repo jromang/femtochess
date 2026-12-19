@@ -191,6 +191,13 @@ frees theirs at once.
 
 ### The engines: memory, stacks and load times
 
+The optional [vintage translators](../../tools/vintage/rv32/sram.md) share
+32 KiB of internal SRAM for 68k traces and 2 MiB of reserved PSRAM for
+linked 68k, H8 and AVR8 code. ESP-IDF memory protection remains enabled.
+The standard firmware leaves both reservations available to the system.
+See the [emulator results](../../tools/vintage/rv32/README.md) for timings
+and the hardware validation still required.
+
 **Maia in int8 and Gaia together** (#155, #90; decided on 2026-12-17). Maia runs in int8 on the
 PIE (below, "Maia's int8 kernels"), which leaves room for Gaia beside it: `capabilities()` says
 `maia_and_gaia: true`, and the application keeps both in memory (`crates/app`, `App`). The

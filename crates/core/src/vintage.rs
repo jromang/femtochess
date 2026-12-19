@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 400] = [
+pub static PROGRAMS: [VintageProgram; 405] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -1406,6 +1406,46 @@ pub static PROGRAMS: [VintageProgram; 400] = [
         author: "M. Taylor",
         year: 1981,
         elo: Some(840),
+    },
+    VintageProgram {
+        set: "cpchess2",
+        family: "cpchess2",
+        maker: "CXG",
+        author: "Intelligent Software",
+        year: 1982,
+        elo: Some(1090),
+    },
+    VintageProgram {
+        set: "pchess",
+        family: "pchess",
+        maker: "CXG",
+        author: "Intelligent Chess Software",
+        year: 1986,
+        elo: Some(1085),
+    },
+    VintageProgram {
+        set: "electrio",
+        family: "electrio",
+        maker: "Saitek & SciSys",
+        author: "Heuristic Software",
+        year: 1985,
+        elo: Some(930),
+    },
+    VintageProgram {
+        set: "mk12",
+        family: "mk12",
+        maker: "Saitek & SciSys",
+        author: "Heuristic Software",
+        year: 1986,
+        elo: Some(930),
+    },
+    VintageProgram {
+        set: "pmicrodx",
+        family: "pmicrodx",
+        maker: "Chess King",
+        author: "Intelligent Software",
+        year: 1984,
+        elo: Some(965),
     },
     VintageProgram {
         set: "ch3008",

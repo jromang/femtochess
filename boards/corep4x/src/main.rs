@@ -56,7 +56,7 @@ mod i2c;
 mod improv;
 mod install;
 #[cfg(feature = "m68k-jit")]
-mod jit68k;
+mod jit;
 mod lcd;
 mod localnet;
 mod net;
@@ -209,7 +209,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // check at the boot, the `pie-check` feature is the board's diagnostic), before the
     // application builds its engine.
     #[cfg(feature = "m68k-jit")]
-    femtochess_retro::jit68k::install(jit68k::execute);
+    femtochess_retro::jit68k::install(jit::execute_68k);
     #[cfg(feature = "m68k-jit")]
     femtochess_retro::eag68k::install_v5_worker(|job| {
         tasks::spawn(
@@ -221,7 +221,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         )
     });
     #[cfg(feature = "m68k-jit-sram")]
-    femtochess_retro::rv32::install_regions(jit68k::region::publish);
+    femtochess_retro::rv32::install_regions(jit::region::publish);
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");
     // Gaia's P4-B kernels on the PIE from now on too, at every boot, through gaiachess's hook

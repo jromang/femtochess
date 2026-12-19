@@ -63,3 +63,26 @@ second. This path matters even when the opening move comes from the book.
 
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
+
+## HMCS45, HMCS46 and HMCS47
+
+The HMCS40 interpreter covers Pocketchess (`pchess`), Computachess II
+(`cpchess2`), Electronic Trio (`electrio`), Kasparov Mk 12 (`mk12`) and
+Pocket Micro De-Luxe (`pmicrodx`). Computachess II accepts all four
+promotion choices. The other four adapters reject user underpromotions
+before touching the board. Electronic Trio and Mk 12 select the chess
+level via their RAM nibble at 0x18 after startup.
+
+With `FEMTOCHESS_ROMS` pointing to the local sets, run the following
+checks for all 24 level options, special moves and takeback.
+
+```sh
+cargo test --release -p femtochess-app hmcs_menu_levels
+cargo test --release -p femtochess-retro --test machines
+for set in cpchess2 pchess electrio mk12 pmicrodx; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+        --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
+done
+```
+
+The [H8S/2000 feasibility study](h8s.md) covers the two later Novag machines.

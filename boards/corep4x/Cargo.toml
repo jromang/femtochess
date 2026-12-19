@@ -135,5 +135,6 @@ extra_components = [
   { component_dirs = ["components/femtochess_audio"] },
   { component_dirs = ["components/femtochess_ble"] },
   { component_dirs = ["components/femtochess_pie"] },
+  { component_dirs = ["components/femtochess_jit"] },
   { component_dirs = ["components/femtochess_flasher"] },
 ]

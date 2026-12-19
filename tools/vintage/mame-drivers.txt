@@ -9,6 +9,7 @@ chess/conic_cchess2.cpp
 chess/regence.cpp
 chess/tasc.cpp
 chessking/master.cpp
+chessking/pmicrodx.cpp
 chessking/triomphe.cpp
 commodore/chessmate.cpp
 ddr/chessmst.cpp
@@ -64,8 +65,10 @@ mattel/chess.cpp
 newcrest/chess2001.cpp
 newcrest/chess3008.cpp
 newcrest/computachess.cpp
+newcrest/computachess2.cpp
 newcrest/dominator.cpp
 newcrest/legend.cpp
+newcrest/pchess.cpp
 newcrest/professor.cpp
 newcrest/senterprise.cpp
 newcrest/sphinx40.cpp
@@ -95,6 +98,7 @@ saitek/companion2.cpp
 saitek/corona.cpp
 saitek/cp2000.cpp
 saitek/delta1.cpp
+saitek/electrio.cpp
 saitek/exechess.cpp
 saitek/gk2000.cpp
 saitek/intchess.cpp

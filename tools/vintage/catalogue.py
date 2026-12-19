@@ -85,16 +85,18 @@ FAMILY.update(dict(scpchessa='scpchess', excaltm='excal', kblitza='kblitz', kbli
                    kblitzxa='kblitz', cougar='centurion', gk2000a='gk2000', tatraina='tatrain',
                    schachak='chessac', ivanto='ivant', kchala='kchal', regency='kchal'))
 for brand, keys in {
-    'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa ch3008 slegend',
-    'Chess King': 'master', 'Mephisto': 'excal excaltm mm6 schachak',
-    'Saitek & SciSys': 'kblitz kblitza kblitzx kblitzxa prisma gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac',
+    'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa cpchess2 pchess ch3008 slegend',
+    'Chess King': 'master pmicrodx', 'Mephisto': 'excal excaltm mm6 schachak',
+    'Saitek & SciSys': 'electrio mk12 kblitz kblitza kblitzx kblitzxa prisma gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac',
     'Novag': 'sapphire sapphire2 diamond diamond2 zircon2 emerclp obsidian',
     'Excalibur': 'ivanto ivant igor egrandmas', 'Krypton': 'kchala kchal regency',
 }.items():
     MAKER.update(dict.fromkeys(keys.split(), brand))
 AUTHOR.update(dict.fromkeys('gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac schachak mm6'.split(), 'F. Morsch'))
 AUTHOR.update(dict.fromkeys('slegend kchala kchal regency'.split(), 'G. Horváth'))
-AUTHOR.update(dict.fromkeys('kblitz kblitza kblitzx kblitzxa prisma'.split(), 'Heuristic Software'))
+AUTHOR.update(dict.fromkeys('electrio mk12 kblitz kblitza kblitzx kblitzxa prisma'.split(), 'Heuristic Software'))
+AUTHOR.update(dict.fromkeys(['cpchess2', 'pmicrodx'], 'Intelligent Software'))
+AUTHOR['pchess'] = 'Intelligent Chess Software'
 AUTHOR.update(dict.fromkeys('ivanto ivant igor'.split(), 'R. Nelson'))
 AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 emerclp'.split(), 'D. Kittinger'))
 def family(s):

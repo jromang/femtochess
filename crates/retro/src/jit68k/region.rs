@@ -1,7 +1,7 @@
 //! Linked native code for zero-wait primary RAM. Every branch lands on a compiler label or returns to the CPU.
 //! Data addresses are checked before any guest state is committed.
 use super::{Bus68k, Cpu, eligible};
-use crate::rv32::{Bounds, INSTALL, Image, Native};
+use crate::rv32::{Bounds, INSTALL, Image, Linked};
 use std::sync::Arc;
 mod emit;
 
@@ -12,7 +12,7 @@ const BANK: usize = 2 * TEXT;
 pub(super) struct Region {
     base: u32,
     text: Box<[u8]>,
-    native: Arc<dyn Native>,
+    native: Linked,
     ram_base: u32,
     rom: bool,
     pub(super) cycles_only: bool,
@@ -47,7 +47,7 @@ impl Region {
     fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>, anchor: Option<u32>) -> Option<Arc<Self>> {
         let rom = Self::direct_rom(bus);
         let words = emit::compile(text, base, bus.ram_base, rom, anchor)?;
-        let native = INSTALL.get()?(&Image(
+        let native = Image(
             words,
             Bounds {
                 text: text.len() as u32,
@@ -60,7 +60,8 @@ impl Region {
                 },
                 cpu: "68k",
             },
-        ))?;
+        )
+        .publish()?;
         Some(Arc::new(Self {
             base,
             text: text.into(),
@@ -440,6 +441,25 @@ pub fn check_regions() -> usize {
     supported
 }
 
+pub(super) fn unchanged(original: &[u8], current: &[u8]) -> bool {
+    if original.len() != current.len() {
+        return false;
+    }
+    let (Ok(saved), Ok(current)) = (
+        bytemuck::try_cast_slice::<_, [u32; 8]>(original),
+        bytemuck::try_cast_slice::<_, [u32; 8]>(current),
+    ) else {
+        return *original == *current;
+    };
+    saved.iter().zip(current).all(|(a, b)| {
+        let mut diff = 0;
+        for k in 0..8 {
+            diff |= a[k] ^ b[k]
+        }
+        diff == 0
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,8 +468,8 @@ mod tests {
 
     #[derive(Debug)]
     struct Decline;
-    impl Native for Decline {
-        fn enter(&self, _: &mut [u32; 23], _: &mut [u8], _: &[u8], _: Option<&mut [u8]>) {}
+    impl crate::rv32::Native for Decline {
+        fn enter(&self, _: crate::rv32::Call<'_>) {}
     }
     impl Io68k for Decline {
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
@@ -471,7 +491,16 @@ mod tests {
         let region = Region {
             base,
             text: bus.ram[..TEXT].into(),
-            native: Arc::new(Decline),
+            native: Linked::stub(
+                Arc::new(Decline),
+                Bounds {
+                    text: TEXT as u32,
+                    bank: BANK,
+                    window_bytes: 0,
+                    rom_bytes: 0,
+                    cpu: "68k",
+                },
+            ),
             ram_base: base,
             rom: false,
             cycles_only: false,
@@ -496,23 +525,4 @@ mod tests {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
         assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None).is_none());
     }
-}
-
-pub(super) fn unchanged(original: &[u8], current: &[u8]) -> bool {
-    if original.len() != current.len() {
-        return false;
-    }
-    let (Ok(saved), Ok(current)) = (
-        bytemuck::try_cast_slice::<_, [u32; 8]>(original),
-        bytemuck::try_cast_slice::<_, [u32; 8]>(current),
-    ) else {
-        return *original == *current;
-    };
-    saved.iter().zip(current).all(|(a, b)| {
-        let mut diff = 0;
-        for k in 0..8 {
-            diff |= a[k] ^ b[k]
-        }
-        diff == 0
-    })
 }

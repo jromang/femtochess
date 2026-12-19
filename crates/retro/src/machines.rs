@@ -69,7 +69,7 @@ pub fn plays(set: &str) -> bool {
         || savant::Model::of_set(set).is_some()
         || robotadv::Model::of_set(set).is_some()
         || avrmax::Model::of_set(set).is_some()
-        || matches!(set, "scpchess" | "scpchessa")
+        || computachess::Model::of_set(set).is_some()
         || set == "master"
         || intel02::Model::of_set(set).is_some()
         || ggm::Model::of_set(set).is_some()
@@ -84,6 +84,7 @@ pub fn plays(set: &str) -> bool {
         || matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa")
         || ivan::Model::of_set(set).is_some()
         || set == "mm6"
+        || hmcs_keypad::Model::of_set(set).is_some()
         || minichess::Model::of_set(set).is_some()
         || tschess::Model::of_set(set).is_some()
         || ONE_MACHINE.contains(&set)
@@ -311,8 +312,8 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     if let Some(model) = avrmax::Model::of_set(set) {
         return Some(Box::new(avrmax::AvrMax::new(model, rom, "")));
     }
-    if matches!(set, "scpchess" | "scpchessa") {
-        return computachess::engine(set, rom);
+    if let Some(model) = computachess::Model::of_set(set) {
+        return computachess::engine(model, set, rom);
     }
     if set == "master" {
         return Some(Box::new(master::Master::new(rom, "2")));
@@ -349,6 +350,9 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if set == "mm6" {
         return Some(Box::new(mm6::Mm6::new(rom, "a4")));
+    }
+    if let Some(model) = hmcs_keypad::Model::of_set(set) {
+        return hmcs_keypad::engine(model, set, rom);
     }
     if let Some(model) = minichess::Model::of_set(set) {
         return Some(Box::new(minichess::MiniChess::new(model, rom, "")));

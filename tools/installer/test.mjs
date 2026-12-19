@@ -185,6 +185,7 @@ test("the ROM table lists the machines, each set's files together", () => {
     "gk2000a", "gk2100", "igor", "ivant", "ivanto", "kblitz", "kblitza",
     "kblitzx", "kblitzxa", "kchal", "kchala", "master", "mm6", "morphy",
     "obsidian", "prisma", "regency", "sandy", "sapphire", "sapphire2", "schachak",
+    "cpchess2", "pchess", "electrio", "mk12", "pmicrodx",
     "scpchess", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }

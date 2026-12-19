@@ -2,15 +2,15 @@
 //! Return before I/O, sleep or interrupt-mask changes. Each entry checks
 //! the earlier of the next timer event and the board slice deadline.
 use super::{Cpu, DATA_SIZE, Decoded, FLASH_WORDS};
-use crate::rv32::{Bounds, INSTALL, Image, Native};
-use std::sync::{Arc, OnceLock};
+use crate::rv32::{Bounds, Image, Linked, RomCache};
+use std::sync::Arc;
 
 mod emit;
 
 #[derive(Clone)]
 pub(super) struct Cache {
     flash: Arc<[u16; FLASH_WORDS]>,
-    linked: Arc<OnceLock<Option<Arc<dyn Native>>>>,
+    linked: RomCache,
 }
 impl Cache {
     pub(super) fn new(flash: Arc<[u16; FLASH_WORDS]>) -> Self {
@@ -19,14 +19,13 @@ impl Cache {
             linked: Default::default(),
         }
     }
-    fn get(&self, decoded: &[Decoded; FLASH_WORDS]) -> Option<&dyn Native> {
-        let install = INSTALL.get()?;
+    fn get(&self, decoded: &[Decoded; FLASH_WORDS]) -> Option<&Linked> {
         self.linked
-            .get_or_init(|| {
+            .get(|| {
                 if self.flash.as_ptr().addr() & 3 != 0 {
                     return None;
                 }
-                install(&Image(
+                Some(Image(
                     emit::compile(decoded)?,
                     Bounds {
                         text: FLASH_WORDS as u32 * 2,
@@ -37,7 +36,7 @@ impl Cache {
                     },
                 ))
             })
-            .as_deref()
+            .map(Arc::as_ref)
     }
 }
 impl Cpu {

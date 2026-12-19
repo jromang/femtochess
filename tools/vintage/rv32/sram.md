@@ -1,15 +1,60 @@
-# CoreP4X memory budget for the 68k JIT
+# CoreP4X memory budget for vintage JITs
 
-## Experimental 32 KiB code cache
+## Protected, opt-in code storage
 
-The `m68k-jit-sram` feature selects a 32 KiB arena in internal SRAM.
-**Development only.** Its ESP-IDF settings make all internal SRAM and
-PSRAM executable, including stacks. Keep the standard settings for releases.
-The normal `m68k-jit` feature uses 2 KiB of scratchpad with memory protection.
+All builds require ESP-IDF memory protection and PMP. The standard build
+does not install a translator. The small `m68k-jit` option reserves 2 KiB
+in the P4 scratchpad. The `m68k-jit-sram`, `h8-jit` and `vintage-jit`
+options reserve 32 KiB of internal SRAM for 68k traces and 2 MiB of
+PSRAM for linked images. Use `vintage-jit` to enable 68k, H8 and AVR8.
+
+**Experimental until tested on hardware.** On the P4 v3 the two reserved
+areas have an RX cached view and an RW uncached alias. Ordinary stacks
+and heaps retain data permissions. The aliases point at the same physical
+memory, so a privileged writer can still alter executable bytes. This
+is not physical W^X. The default scratchpad policy is unchanged.
+The JIT only accepts images from the internal RV32 emitters.
+
+The [IDF component](../../../boards/corep4x/components/femtochess_jit/)
+specializes the RAM layout of the ESP-IDF 6.1.1 application in a generated
+build-local copy. The bootloader and SDK checkout stay unchanged. The
+component checks the upstream source digest and requires review on a
+change. The same layout is installed on each core, including when a
+debugger is attached. The build rejects incompatible or stale settings.
+The startup checks require the PSRAM code array to occupy the complete
+external no-init section at the start of PSRAM.
+
+| Application PMP entries | Cached | Uncached |
+| --- | --- | --- |
+| Internal RAM | 4–8, IRAM RX, data RW, traces RX, data RW | 9–11, IRAM RX, remainder RW |
+| External RAM | 12–14, linked images RX, heap RW | 16–17, RW |
+
+The publisher copies through the uncached view, fences stores, invalidates
+the cached data view, verifies the bytes and invalidates instruction
+cache lines. The executing core issues `fence.i` on every entry. Traces
+occupy whole lines and are never overwritten. Linked images lease contiguous
+4 KiB pages until the last snapshot or active call releases its reference.
+Failure to allocate or publish leaves the interpreter available.
+The 68k separately checks translated text after guest writes. The H8 and
+AVR8 cache a translation of immutable ROM across snapshots.
+
+| Hardware release build | Application bytes | Partition bytes |
+| --- | ---: | ---: |
+| Standard | 15,320,464 | 16,646,144 |
+| vintage-jit | 15,704,160 | 16,646,144 |
+
+The hardware ELF placed the trace arena at `0x4ff3a000..0x4ff42000`
+and linked images at `0x48000000..0x48200000` (exclusive ends).
+Before enabling this by default, verify the locked permissions on both
+cores, cross-core publication and reuse, and sustained play with the
+display, radio and other engines on a physical board. Simulator results
+cannot establish real cache coherence, permissions or memory latency.
+
+## Reproduction
 
 Run the [board emulator](../../../boards/corep4x/README.md) from the
 repository root. The runner builds in a separate `target/jit32` directory.
-Use `--m68k-jit` for the protected comparison build.
+Use `--m68k-jit` for the scratchpad comparison build.
 
 ```sh
 python3 tools/esp-emu/run.py --scenario game --m68k-jit-sram --pie-check \
@@ -22,23 +67,23 @@ the resolved ESP-IDF settings in both directions.
 
 ```sh
 ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.jit-sram' \
-    cargo build --release --target-dir target/jit32 --features m68k-jit-sram
+    cargo build --release --target-dir target/jit32 --features vintage-jit
 ```
 
-The linker reserves the arena in `.noinit.jit` before the heap. Each new
-entry is written back in whole cache lines under the program lock. The
-calling core executes `fence.i` before each call. A full arena or a failed
-writeback sends the trace to the interpreter. The log reports a new trace
-only after its first native call returns.
+Run the allocator tests and inject cache synchronization and readback
+failures into the RV32 publisher from the repository root. The second test
+uses Zig and QEMU with simulated cache views.
 
-The same build enables [linked code](README.md#linked-code-on-the-68020-68030-and-68040).
-The 32 KiB reservation is for loop traces. The separate region compiler
-initially requests 768 KiB per 16 KiB guest region, 1,020 KiB per 32 KiB
-region or 192 KiB per 4 KiB ROM page, plus label fixups and guard sites.
-It publishes an immutable, cache-line-aligned copy in PSRAM, then drops
-the temporary buffer. Published code is capped at 1,020 KiB per region.
-Snapshots share the image and a saved copy of the translated guest text.
-The last owner releases them. The protected build has no PSRAM publisher.
+```sh
+rustc --edition 2024 --test boards/corep4x/src/jit/pool.rs -o /tmp/femtochess-jit-pool
+/tmp/femtochess-jit-pool
+bash tools/vintage/rv32/test-publisher.sh
+```
+
+## Historical measurements before the dedicated PMP layout
+
+The following measurements and addresses refer to earlier firmware.
+The current publisher and alignment are described above.
 
 The 1.Na3 games in esp-emu gave the following sizes before rounding.
 V7 reached four ROM pages during the complete game. The shorter Linux
@@ -50,7 +95,7 @@ measurement used only three.
 | V10, V11 | 647,396 | 0 | 16 KiB |
 | Lyon Tournament 8 MiB | 970,712 | 0 | 32 KiB |
 
-### Validation
+### Earlier validation
 
 In the CoreP4X release ELF with ESP-IDF 6.1.1 the SRAM arena occupies
 `0x4ff39fc0..0x4ff41fc0`. The start of the heap moves by exactly 32 KiB.
@@ -73,7 +118,7 @@ ran an 8-byte entry to fill the arena exactly, rejected another entry
 and reused all 130 earlier programs. Physical cache coherence on the two
 P4 cores still needs a hardware test.
 
-## What the firmware can execute
+### Earlier investigation of the stock IDF layout
 
 The normal release ELF places the end of executable internal SRAM at
 `_iram_text_end = 0x4ff35580` and starts the heap at `0x4ff3fe60`. On our

@@ -28,6 +28,45 @@ fn every_rom_program_is_played_by_a_machine() {
     }
 }
 
+/// Exercise the actual menu values, including non-consecutive levels.
+#[test]
+fn hmcs_menu_levels_play_from_their_roms() {
+    use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_retro::{machines, rom};
+
+    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
+        return;
+    };
+    let start = Chess::default();
+    let mut position = start.clone();
+    let e4 = "e2e4"
+        .parse::<UciMove>()
+        .expect("e4")
+        .to_move(&position)
+        .expect("legal");
+    position.play_unchecked(e4);
+    let history = [start, position.clone()];
+    for set in ["cpchess2", "pchess", "electrio", "mk12", "pmicrodx"] {
+        let path = Path::new(&dir).join(format!("{set}.zip"));
+        if !path.exists() {
+            continue;
+        }
+        let bytes = rom::load_set(&std::fs::read(path).expect("ROM archive"), set).expect(set);
+        let mut engine = machines::engine(set, &bytes).expect(set);
+        let levels = preferences::vintage_levels(set);
+        assert!(!levels.is_empty());
+        for level in levels {
+            engine.set_option("Level", level.option);
+            let result = engine.go(&position, &history, &femtochess_engines::Limits::default());
+            assert!(
+                result.is_some_and(|r| position.is_legal(r.best)),
+                "{set} level {}",
+                level.option
+            );
+        }
+    }
+}
+
 /// std's threads, as the PC starts them.
 #[derive(Debug)]
 struct StdThreads;

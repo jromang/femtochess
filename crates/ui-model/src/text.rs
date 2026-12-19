@@ -601,6 +601,11 @@ pub fn vintage_name(set: &str) -> &'static str {
         "kchala" => "Challenge 1994",
         "kchal" => "Challenge 1996",
         "regency" => "Regency 1996",
+        "cpchess2" => "Computachess II 1982",
+        "pchess" => "Pocketchess 1986",
+        "electrio" => "Electronic Trio 1985",
+        "mk12" => "Kasparov Mk 12 1986",
+        "pmicrodx" => "Pocket Micro De-Luxe 1984",
         _ => "Turochamp 1948",
     }
 }

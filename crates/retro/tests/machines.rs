@@ -168,6 +168,47 @@ fn line(set: &str, white: &str, black: &[&str]) {
 }
 
 #[test]
+fn hmcs45_to_47_follow_the_board_after_special_moves() {
+    for set in ["cpchess2", "electrio", "mk12", "pchess", "pmicrodx"] {
+        line(set, "e2e4 g1f3 f1c4 e1g1 a2a3", &[]);
+    }
+    line(
+        "mk12",
+        "d2d4 d4d5 d5e6 a2a3",
+        &["g8f6", "e7e5", "f7e6", "d7d5"],
+    );
+    line("cpchess2", "e2e4 d2d4 d4d5 d5e6 a2a3", &[]);
+    line("pmicrodx", "g1f3 c2c4 c4c5 c5d6 a2a3", &[]);
+    line("electrio", "e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8q b2b3", &[]);
+    line("mk12", "b2b3 d2d4 a2a4 a4a5 a5a6 a6b7 b7c8q d4c5", &[]);
+    line("pchess", "g1f3 e2e4 a2a4 a4a5 a5a6 a6b7 b7c8q b2b3", &[]);
+    // Black also promotes one move earlier.
+    line(
+        "pmicrodx",
+        "a2a3 g1f3 h2h4 h4h5 h5h6 h6g7 g7f8q b2b3",
+        &[
+            "e7e5", "b8c6", "e5e4", "e4f3", "f3g2", "g2h1q", "e8f8", "d7d5",
+        ],
+    );
+}
+
+#[test]
+fn computachess_ii_selects_the_piece_before_landing() {
+    for (piece, target, reply, last) in [
+        ("q", "g8", "c5f8", "d1b2"),
+        ("r", "g8", "c5f8", "d1b2"),
+        ("b", "g7", "c5g1", "d1b2"),
+        ("n", "f7", "c5g1", "e8f7"),
+    ] {
+        line(
+            "cpchess2",
+            &format!("a2a3 e2e4 h2h4 h4h5 h5h6 h6g7 g7h8{piece} h8{target}"),
+            &["e7e5", "g8f6", "f6e4", "f8c5", "e4f2", "f2d1", reply, last],
+        );
+    }
+}
+
+#[test]
 fn cxg_and_h8_sensor_boards_follow_special_moves() {
     for set in [
         "scpchess",

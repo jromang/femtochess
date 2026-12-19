@@ -644,6 +644,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "lond32t8": ["g7g6", "g8f6", "f8g7"],
         "fdes2325": ["e7e6", "f8b4", "f8a3"],
     }
+    h8s_replies = {"sdiamond": ["d7d5", "e7e6", "g8f6"]}
     hmcs_replies = {
         "cpchess2": ["d7d5", "c8f5", "c8f5"],
         "pchess": ["e7e5", "b8c6", "e5e4"],
@@ -667,7 +668,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         expected = ["e7e5", "e5d4", "b8c6"]
     elif name and game.first == "b1a3":
         expected = (m68k_replies.get(name) or h8_replies.get(name)
-                    or avr_replies.get(name) or hmcs_replies.get(name))
+                    or avr_replies.get(name) or hmcs_replies.get(name) or h8s_replies.get(name))
     elif name == "feagv10":
         expected = ["e7e6", "d7d5", "d7d5"]
     if expected:
@@ -677,6 +678,8 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
     linked = name in m68k_replies and name != "feagv5"
     if jit == "vintage-jit" and name in avr_replies:
         checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
+    if jit in ("h8-jit", "vintage-jit") and name in h8s_replies:
+        checks.append(("H8S linked code", found(r"H8S JIT: linked [^\n]*")))
     if jit in ("h8-jit", "vintage-jit") and name in h8_replies:
         checks.append(("H8 linked code", found(r"H8 JIT: linked [^\n]*")))
     # The Designer runs linked RAM code without installing an SRAM loop.

@@ -1,6 +1,7 @@
 //! Hitachi H8/300, original 16-bit address space. Instruction encodings, timings and
 //! peripheral maps follow MAME's H8 core (Olivier Galibert and hap, BSD-3-Clause).
 //! Time here is in system clocks, after the crystal divider on the 325 family.
+use super::h8_flags::{C, H, I, N, V, Z};
 use crate::follow::Halt;
 use std::sync::Arc;
 
@@ -75,12 +76,6 @@ impl<B: Board> Core<B> {
         &self.cpu.ram
     }
 }
-const I: u8 = 128;
-const H: u8 = 32;
-const N: u8 = 8;
-const Z: u8 = 4;
-const V: u8 = 2;
-const C: u8 = 1;
 
 #[derive(Clone, Debug)]
 pub struct Cpu {
@@ -108,7 +103,7 @@ pub struct Cpu {
 // LLVM lowers a sparse opcode match to a long sequence of range
 // checks on RV32. Classify the first byte once at compile time.
 #[derive(Clone, Copy)]
-enum Op {
+pub(super) enum Op {
     Direct,
     Branch,
     Memory,
@@ -138,7 +133,7 @@ enum Op {
     MemoryBit,
     Invalid,
 }
-const DECODE: [Op; 256] = {
+pub(super) const DECODE: [Op; 256] = {
     use Op::*;
     let mut table = [Invalid; 256];
     let mut i = 0;
@@ -407,52 +402,11 @@ impl Cpu {
         result
     }
     fn condition(&self, op: u8) -> bool {
-        // For each combination NZVC, one bit per branch opcode. On RV32
-        // the variable bit test is a single Zbs BEXT.
-        const TAKEN: [u16; 16] = {
-            let mut table = [0; 16];
-            let mut f = 0u8;
-            while f < 16 {
-                let lt = (f & N != 0) ^ (f & V != 0);
-                let even = 1
-                    | (((f & (C | Z) == 0) as u16) << 2)
-                    | (((f & C == 0) as u16) << 4)
-                    | (((f & Z == 0) as u16) << 6)
-                    | (((f & V == 0) as u16) << 8)
-                    | (((f & N == 0) as u16) << 10)
-                    | ((!lt as u16) << 12)
-                    | (((!lt && f & Z == 0) as u16) << 14);
-                // Each odd opcode tests the opposite condition.
-                table[f as usize] = even | ((even << 1) ^ 0xaaaa);
-                f += 1;
-            }
-            table
-        };
-        TAKEN[(self.ccr & 15) as usize] & (1 << (op & 15)) != 0
+        super::h8_flags::condition(self.ccr, op)
     }
     fn bit(&mut self, op: u8, h: u8, x: u8) -> u8 {
-        let mask = 1 << ((if op <= 0x63 { self.byte(h) } else { h }) & 7);
-        let bit = (x & mask != 0) ^ (h & 8 != 0);
-        let carry = self.ccr & C != 0;
-        match op {
-            0x60 | 0x70 => return x | mask,
-            0x61 | 0x71 => return x ^ mask,
-            0x62 | 0x72 => return x & !mask,
-            0x63 | 0x73 => self.flag(Z, x & mask == 0),
-            0x67 => {
-                return if carry ^ (h & 8 != 0) {
-                    x | mask
-                } else {
-                    x & !mask
-                };
-            }
-            0x74 => self.flag(C, carry | bit),
-            0x75 => self.flag(C, carry ^ bit),
-            0x76 => self.flag(C, carry & bit),
-            0x77 => self.flag(C, bit),
-            _ => {}
-        }
-        x
+        let index = if op <= 0x63 { self.byte(h) } else { h };
+        super::h8_flags::bit(&mut self.ccr, op, h, index, x)
     }
     fn step(&mut self, b: &mut dyn Board) -> Result<u32, Halt> {
         let instruction = self.fetch(b);

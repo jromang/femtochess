@@ -88,7 +88,7 @@ for brand, keys in {
     'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa cpchess2 pchess ch3008 slegend',
     'Chess King': 'master pmicrodx', 'Mephisto': 'excal excaltm mm6 schachak',
     'Saitek & SciSys': 'electrio mk12 kblitz kblitza kblitzx kblitzxa prisma gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac',
-    'Novag': 'sapphire sapphire2 diamond diamond2 zircon2 emerclp obsidian',
+    'Novag': 'sapphire sapphire2 diamond diamond2 sdiamond zircon2 emerclp obsidian',
     'Excalibur': 'ivanto ivant igor egrandmas', 'Krypton': 'kchala kchal regency',
 }.items():
     MAKER.update(dict.fromkeys(keys.split(), brand))
@@ -98,7 +98,7 @@ AUTHOR.update(dict.fromkeys('electrio mk12 kblitz kblitza kblitzx kblitzxa prism
 AUTHOR.update(dict.fromkeys(['cpchess2', 'pmicrodx'], 'Intelligent Software'))
 AUTHOR['pchess'] = 'Intelligent Chess Software'
 AUTHOR.update(dict.fromkeys('ivanto ivant igor'.split(), 'R. Nelson'))
-AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 emerclp'.split(), 'D. Kittinger'))
+AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 sdiamond emerclp'.split(), 'D. Kittinger'))
 def family(s):
     if s in FAMILY: return FAMILY[s]
     p = sets.get(s, {}).get('parent') or '0'

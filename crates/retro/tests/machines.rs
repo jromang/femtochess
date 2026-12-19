@@ -128,6 +128,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         "Level",
         match set {
             "compan3" => "2",
+            "sdiamond" => "b2",
             "tmate" => "4",
             "ch3008" => "a2",
             "prisma" => "a3",
@@ -407,4 +408,19 @@ fn unsupported_underpromotions_do_not_change_the_board() {
     for model in [sensory48::Model::Advanced, sensory48::Model::Sc6] {
         check(&mut sensory48::Machine::new(model, &[]), &position);
     }
+}
+
+#[test]
+fn star_diamond_answers_uncommon_openings() {
+    line("sdiamond", "b1a3 d2d4", &["d7d5", "e7e6"]);
+    line("sdiamond", "g2g4", &["d7d5"]);
+}
+
+#[test]
+fn star_diamond_follows_castling() {
+    line(
+        "sdiamond",
+        "e2e4 g1f3 f1c4 e1g1 a2a3",
+        &["c7c6", "d7d5", "d5c4", "c8g4", "b8d7"],
+    );
 }

@@ -5,6 +5,10 @@ pub mod avr8;
 pub mod cosmac;
 pub mod f8;
 pub mod h8;
+mod h8_flags;
+#[cfg(feature = "h8-jit")]
+mod h8_jit;
+pub mod h8s;
 pub mod hd6301;
 pub mod hmcs40;
 pub mod i8080;

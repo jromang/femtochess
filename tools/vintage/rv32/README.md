@@ -1,5 +1,8 @@
 # Vintage machines on RV32
 
+See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
+JIT measurements, differential replay and firmware game with takeback.
+
 ## Protected JIT and HMCS45–47
 
 The 68k, H8 and AVR8 backends now share one checked entry point and

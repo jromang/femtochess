@@ -87,6 +87,7 @@ novag/primo.cpp
 novag/robotadv.cpp
 novag/sapphire.cpp
 novag/savant.cpp
+novag/sdiamond.cpp
 novag/sexpert.cpp
 novag/vip.cpp
 novag/zircon2.cpp

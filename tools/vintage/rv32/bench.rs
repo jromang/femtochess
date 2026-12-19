@@ -91,6 +91,35 @@ fn v10_game(set: &[u8], na3: bool) {
     }
 }
 
+/// Run through the normal engine so that the takeback exercises cached
+/// CPU snapshots as well as native code and the interpreted peripheral bus.
+#[cfg(feature = "h8-check")]
+fn check_h8s_game(rom: &[u8]) {
+    use shakmaty::{Chess, Position, uci::UciMove};
+    let mut engine = retro::machines::engine("sdiamond", rom).unwrap();
+    let mut history = vec![Chess::default()];
+    for (played, expected) in [("b1a3", "d7d5"), ("d2d4", "e7e6"), ("g1f3", "g8f6")] {
+        if played == "g1f3" {
+            history.truncate(3);
+        }
+        let mut position = history.last().unwrap().clone();
+        let mv = played
+            .parse::<UciMove>()
+            .unwrap()
+            .to_move(&position)
+            .unwrap();
+        position.play_unchecked(mv);
+        history.push(position.clone());
+        let reply = engine
+            .go(&position, &history, &Default::default())
+            .unwrap()
+            .best;
+        assert_eq!(UciMove::from_standard(reply).to_string(), expected);
+        position.play_unchecked(reply);
+        history.push(position);
+    }
+}
+
 fn main() {
     #[cfg(feature = "jit")]
     retro::jit68k::install(jit::execute);
@@ -121,6 +150,13 @@ fn main() {
         return;
     }
     #[cfg(feature = "h8-check")]
+    if std::env::var_os("H8S_OPCODES").is_some() {
+        let n = retro::cpu::h8s::check_opcodes();
+        eprintln!("{n} native H8S opcode forms");
+        assert!(n > 40_000);
+        return;
+    }
+    #[cfg(feature = "h8-check")]
     if std::env::var_os("H8_OPCODES").is_some() {
         let n = retro::cpu::h8::check_opcodes();
         eprintln!("{n} native H8 opcode forms");
@@ -130,6 +166,10 @@ fn main() {
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "h8-check")]
+    if set == "sdiamond" && std::env::var_os("H8S_GAME").is_some() {
+        return check_h8s_game(&load());
+    }
     #[cfg(feature = "h8")]
     if let Ok(played) = std::env::var("FIRST_MOVE") {
         use shakmaty::{Chess, Position, uci::UciMove};

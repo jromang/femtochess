@@ -1085,6 +1085,7 @@ vintage-about-pchess = CXG Pocketchess, depuis votre ROM
 vintage-about-electrio = SciSys Electronic Trio, depuis votre ROM
 vintage-about-mk12 = SciSys Kasparov Mk 12, depuis votre ROM
 vintage-about-pmicrodx = Chess King Pocket Micro De-Luxe, depuis votre ROM
+vintage-about-sdiamond = Novag Star Diamond, depuis votre ROM
 vintage-about-turochamp = Machine de papier de Turing et Champernowne : pour débutants
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

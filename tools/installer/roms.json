@@ -6976,6 +6976,15 @@
       "crc32": "aef47e60",
       "sha1": "97cb7b51ce354c54c6f0faa903d5bd70d5a108ba",
       "sha256": "40b64e6054e7136b36b829042e23224ef664abbc684c10f27c1271d199e4dd6d"
+    },
+    {
+      "set": "sdiamond",
+      "name": "Star Diamond 2003",
+      "file": "39vf400a.ic3",
+      "size": 524288,
+      "crc32": "ee9a4fee",
+      "sha1": "b86e5efa5b7b9ddbe9fe1dabfe8cbc2bc40809b8",
+      "sha256": "27f5935d8e41c6b84d4735b33468ca40515be0160a18a361b17639d3d04c6a91"
     }
   ]
 }

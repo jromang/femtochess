@@ -229,6 +229,7 @@ pub mod sc2;
 pub mod sc9;
 pub mod scc;
 pub mod scisys;
+mod sdiamond;
 mod sensors;
 pub mod sensory48;
 pub mod senterprise;

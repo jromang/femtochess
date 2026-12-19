@@ -85,4 +85,5 @@ for set in cpchess2 pchess electrio mk12 pmicrodx; do
 done
 ```
 
-The [H8S/2000 feasibility study](h8s.md) covers the two later Novag machines.
+The [H8S/2000 notes](h8s.md) cover the playable Novag Star Diamond, its
+ROM and firmware tests, and the remaining Star Sapphire controller work.

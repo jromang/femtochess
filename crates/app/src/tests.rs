@@ -31,6 +31,15 @@ fn every_rom_program_is_played_by_a_machine() {
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
 fn hmcs_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["cpchess2", "pchess", "electrio", "mk12", "pmicrodx"]);
+}
+
+#[test]
+fn h8s_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["sdiamond"]);
+}
+
+fn check_menu_levels(sets: &[&str]) {
     use femtochess_core::shakmaty::uci::UciMove;
     use femtochess_retro::{machines, rom};
 
@@ -46,7 +55,7 @@ fn hmcs_menu_levels_play_from_their_roms() {
         .expect("legal");
     position.play_unchecked(e4);
     let history = [start, position.clone()];
-    for set in ["cpchess2", "pchess", "electrio", "mk12", "pmicrodx"] {
+    for &set in sets {
         let path = Path::new(&dir).join(format!("{set}.zip"));
         if !path.exists() {
             continue;

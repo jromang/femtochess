@@ -315,7 +315,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 405] = [
+pub const VINTAGE: [&str; 406] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -523,6 +523,7 @@ pub const VINTAGE: [&str; 405] = [
     "sapphire2",
     "diamond",
     "diamond2",
+    "sdiamond",
     "zircon2",
     "emerclp",
     "obsidian",
@@ -2366,6 +2367,19 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("6", Move(120)),
         level("8", Move(180)),
     ];
+    const LV_SDIAMOND: [VintageLevel; 11] = [
+        level("b2", Move(5)),
+        level("b3", Move(10)),
+        level("b5", Move(30)),
+        level("b6", Move(60)),
+        level("b8", Move(180)),
+        level("c1", Game(3)),
+        level("c2", Game(5)),
+        level("c3", Game(10)),
+        level("c4", Game(15)),
+        level("c5", Game(30)),
+        level("a5", Moves(40, 90)),
+    ];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2555,6 +2569,7 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "electrio" => &LV_ELECTRIO,
         "mk12" => &LV_MK12,
         "pmicrodx" => &LV_PMICRODX,
+        "sdiamond" => &LV_SDIAMOND,
         _ => &[],
     }
 }

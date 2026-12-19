@@ -33,15 +33,15 @@ const A: u32 = 24;
 const SAVED: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const FIELDS: [u32; 6] = [P, LEFT, STEPS, X, CV, NZ];
 
+use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Emitter, jal};
 
 // Side exits can reconstruct MOVE flags from the destination register.
 // When the result was stored to memory only NZ must stay live.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Flags(u32, u32);
-#[derive(Clone, Copy)]
-struct Guard {
-    site: usize,
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Recovery {
     pc: u32,
     pending: u32,
     prior: u32,
@@ -63,7 +63,7 @@ struct Builder<'a> {
     aligned: bool,
     code: Vec<u32>,
     links: Vec<(usize, u32, bool)>,
-    guards: Vec<Guard>,
+    guards: Vec<Guard<Recovery>>,
     flags: Option<(usize, Flags)>,
     overwrites: bool,
     pending: u32,
@@ -74,6 +74,35 @@ struct Builder<'a> {
     cost: u32,
     exit: usize,
     dispatch: usize,
+}
+impl SideExits for Builder<'_> {
+    type Recovery = Recovery;
+    const MAX_EXIT_WORDS: usize = 10;
+    const FLUSH_AT: usize = 630;
+    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
+        (&mut self.code, &mut self.guards)
+    }
+    fn recover(&mut self, state: Self::Recovery) {
+        let Recovery {
+            pc,
+            pending,
+            prior,
+            flags,
+        } = state;
+        if pending != 0 {
+            self.imm(LEFT, LEFT, 0u32.wrapping_sub(pending));
+        }
+        if prior != 0 {
+            self.steps(prior);
+        }
+        if let Some(Flags(r, size)) = flags {
+            if r != NZ {
+                self.sx(NZ, r, size);
+            }
+            self.mov(CV, 0);
+        }
+        self.bail(pc);
+    }
 }
 
 impl Emitter for Builder<'_> {
@@ -101,63 +130,17 @@ impl Builder<'_> {
     // Keep the common case straight-line. Failed checks on the same
     // instruction share a cold exit, before any guest state has changed.
     fn require(&mut self, cc: u32, a: u32, b: u32) {
-        self.guards.push(Guard {
-            site: self.code.len(),
-            pc: self.pc,
-            pending: self.pending,
-            prior: self.prior,
-            flags: None,
-        });
-        self.emit(0x63 | (cc ^ 1) << 12 | a << 15 | b << 20);
-    }
-
-    // Branches reach 4 KiB. Flush a group while there is still room
-    // for the exits themselves. Never publish an out-of-range fixup.
-    fn exits(&mut self, force: bool) -> Option<()> {
-        let Some(&Guard { site: first, .. }) = self.guards.first() else {
-            return Some(());
-        };
-        if !force && self.code.len() - first + self.guards.len() * 10 < 630 {
-            return Some(());
-        }
-        let skip = self.code.len();
-        self.emit(0);
-        let mut last = None;
-        let mut dest = 0;
-        for i in 0..self.guards.len() {
-            let Guard {
-                site,
-                pc,
-                pending,
-                prior,
-                flags,
-            } = self.guards[i];
-            if last != Some((pc, pending, prior, flags)) {
-                last = Some((pc, pending, prior, flags));
-                dest = self.code.len();
-                if pending != 0 {
-                    self.imm(LEFT, LEFT, 0u32.wrapping_sub(pending));
-                }
-                if prior != 0 {
-                    self.steps(prior);
-                }
-                if let Some(Flags(r, size)) = flags {
-                    if r != NZ {
-                        self.sx(NZ, r, size);
-                    }
-                    self.mov(CV, 0);
-                }
-                self.bail(pc);
-            }
-            let delta = (dest - site) as u32 * 4;
-            if delta >= 4096 {
-                return None;
-            }
-            self.code[site] |= (delta & 0x800) >> 4 | (delta & 0x7e0) << 20 | (delta & 30) << 7;
-        }
-        self.code[skip] = jal((self.code.len() - skip) as i32 * 4);
-        self.guards.clear();
-        Some(())
+        self.exit_if(
+            cc ^ 1,
+            a,
+            b,
+            Recovery {
+                pc: self.pc,
+                pending: self.pending,
+                prior: self.prior,
+                flags: None,
+            },
+        );
     }
     fn translate(&mut self, pc: u32, targets: &[bool]) -> Option<u32> {
         // Leave space for the pending exits and one unrolled instruction.
@@ -239,12 +222,12 @@ impl Builder<'_> {
             // that failed a guard, including the initial deadline test.
             self.code[start] = 0x13 | LEFT << 7 | LEFT << 15 | self.cost.wrapping_neg() << 20;
             for g in &mut self.guards[guards..] {
-                g.pending = g.pending.wrapping_sub(self.cost);
+                g.recovery.pending = g.recovery.pending.wrapping_sub(self.cost);
             }
             if cfg!(feature = "m68k-jit-check") {
                 self.code[start + 3] |= (self.prior + 1) << 20;
                 for g in &mut self.guards[guards + 1..] {
-                    g.prior = g.prior.wrapping_sub(self.prior + 1);
+                    g.recovery.prior = g.recovery.prior.wrapping_sub(self.prior + 1);
                 }
             }
         }
@@ -744,6 +727,15 @@ impl Builder<'_> {
         };
         self.aligned = false;
         self.memory = EA;
+        if write && size != 0 && self.anchor.is_some() {
+            // Rotate the low alignment bits into the page number. Only
+            // an aligned access to page one (0x4000..0x8000) may write.
+            self.aligned_page(T, EA, 14, size);
+            self.imm(T, T, u32::MAX);
+            self.require(0, T, 0);
+            self.add(EA, EA, RAM);
+            return;
+        }
         if size != 0 {
             self.i(0x7013, T, EA, if write { (1 << size) - 1 } else { 1 });
             self.require(0, T, 0)
@@ -1157,7 +1149,7 @@ impl Builder<'_> {
             self.code.truncate(self.code.len() - remove);
             for g in &mut self.guards[guards..] {
                 g.site -= remove;
-                g.flags = Some(f);
+                g.recovery.flags = Some(f);
             }
             if let Some((end, _)) = &mut self.flags {
                 *end -= remove;
@@ -1276,8 +1268,14 @@ impl Builder<'_> {
                 self.sub(P, V, BASE);
                 // Rotate bit zero into the high bits checked for range.
                 self.i(0x5013, T, P, 0x601);
-                self.i(0x5013, T, T, self.text.len().trailing_zeros() - 1);
-                self.require(0, T, 0);
+                if self.text.len().is_power_of_two() {
+                    self.i(0x5013, T, T, self.text.len().trailing_zeros() - 1);
+                    self.require(0, T, 0);
+                } else {
+                    // ROR 1 places an odd PC above any valid halfword index.
+                    self.li(EA, self.text.len() as u32 / 2);
+                    self.require(6, T, EA);
+                }
                 if op == 0x4e75 {
                     self.advance(31, 2)
                 } else if op & 0xfff8 == 0x4e90 {
@@ -1303,10 +1301,15 @@ impl Builder<'_> {
                 if target >= self.text.len() as u32 || target & 1 != 0 {
                     return None;
                 }
-                if self.classic.is_none() && target == self.pc && op & 0x0f00 == 0x100 {
+                if target == self.pc && op & 0x0f00 == 0x100 {
                     // DBRA to itself. Include the step crossing the deadline.
                     self.imm(T, LEFT, u32::MAX);
-                    self.i(0x5013, T, T, 3);
+                    if self.classic.is_some() {
+                        self.li(V, 10);
+                        self.i(0x02005033, T, T, V); // divu
+                    } else {
+                        self.i(0x5013, T, T, 3);
+                    }
                     self.zx(P, r, 1);
                     self.i(0x0a005033, T, T, P); // minu
                     self.imm(T, T, 1);
@@ -1318,12 +1321,20 @@ impl Builder<'_> {
                         self.store(V, SP, 68, 2);
                     }
                     self.sub(V, r, T);
-                    self.i(0x1013, T, T, 3);
+                    if self.classic.is_some() {
+                        self.li(P, 10);
+                        self.i(0x02000033, T, T, P);
+                    } else {
+                        self.i(0x1013, T, T, 3);
+                    }
                     self.sub(LEFT, LEFT, T);
                     self.merge(r, V, 1);
                     self.sx(V, r, 1);
                     self.imm(V, V, 1);
                     self.conditional(0, V, 0, target);
+                    if self.classic.is_some() {
+                        self.imm(LEFT, LEFT, (-4i32) as u32);
+                    }
                     return Some(());
                 }
                 self.charge();
@@ -1714,6 +1725,21 @@ impl Builder<'_> {
                 self.sx(NZ, V, 1);
                 self.i(0x5013, CV, r, 15);
                 self.i(0x7013, CV, CV, 1);
+            }
+            // LSR.B/W Dn,Dm. A zero count clears C but leaves X alone.
+            // Clamp beyond the operand width before RV32 masks to five bits.
+            _ if self.classic.is_none() && op & 0xf138 == 0xe028 && size < 2 => {
+                self.zx(V, r, size);
+                self.i(0x7013, P, dn, 63);
+                self.li(T, (8 << size) + 1);
+                self.i(0x0a005033, P, P, T);
+                self.imm(T, P, u32::MAX);
+                self.i(0x48005033, CV, V, T); // bext, bit 31 is zero for count 0
+                self.skip(0, P, 0, 1);
+                self.mov(X, CV);
+                self.i(0x5033, V, V, P);
+                self.sx(NZ, V, size);
+                self.merge_clean(r, V, size);
             }
             _ if op & 0xf038 == 0xe008 && size < 3 => {
                 self.zx(V, r, size);

@@ -509,6 +509,7 @@ impl Link {
 /// first through [`Link`] between slices (on the board, each CPU on its own core).
 #[derive(Clone)]
 struct Sub {
+    wait: Option<dual::Wait>,
     cpu: Processor,
     rom: Arc<[u8; 0x1_0000]>,
     ram: Box<[u8; 0x4000]>,
@@ -565,7 +566,11 @@ impl Memory {
             crate::jit68k::Classic::attach(
                 &mut bus,
                 &self.rom,
-                if m.rom_end == 0x1_0000 { 0 } else { 0x3000 },
+                if m.v5 || m.rom_end == 0x1_0000 {
+                    0
+                } else {
+                    0x3000
+                },
             );
         }
         bus = bus.ram(m.hash_base, &mut hash[..m.hash_len as usize], 0);
@@ -873,7 +878,7 @@ impl Machine {
         let mut bus = self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
         let mut cpu = bus68k::Slices::new(&mut self.cpu, &bus);
         let mut other = self.sub.as_deref_mut().map(Sub::runner);
-        let mut epoch = 0;
+        let mut cursor = dual::Cursor::default();
         while self.cycles < end {
             let io = bus.device::<Io>();
             let now = self.cycles;
@@ -900,14 +905,18 @@ impl Machine {
                 deadline = deadline.min(now + u64::from(self.link_slice));
             }
             let slice = (deadline - now).max(1) as u32;
-            let exchange = worker.map(|w| (w, w.start(&mut epoch, slice)));
+            if let Some(w) = worker {
+                cursor.start(w, slice);
+            }
             io.base = now;
             bus.pins.ipl = io.ipl();
             let used = cpu.run(&mut bus, slice);
             let port = &mut bus.device::<Io>().port;
             self.cycles += u64::from(used);
-            if let Some((w, epoch)) = exchange {
-                self.link = w.finish(epoch, used, port);
+            let halted = cpu.halted();
+            let stopped = !halted && stop();
+            if let Some(w) = worker {
+                self.link = cursor.finish(w, used, port, self.cycles >= end || halted || stopped);
                 *port = Port {
                     view: self.link,
                     ..Port::default()
@@ -926,10 +935,10 @@ impl Machine {
                 };
                 *sub.port() = *port;
             }
-            if cpu.halted() {
+            if halted {
                 return Err(Halt::Crashed);
             }
-            if stop() {
+            if stopped {
                 return Err(Halt::Stopped);
             }
         }
@@ -1004,6 +1013,7 @@ impl Sub {
     fn new(image: &[u8]) -> Sub {
         let rom = bus68k::rom(image.get(0x2_0000..).unwrap_or(&[]), 0);
         let mut sub = Sub {
+            wait: dual::Wait::decode(&rom[..]),
             cpu: Processor::new(m68k::Model::M68000),
             rom,
             ram: bus68k::zeroed(),
@@ -1045,6 +1055,7 @@ impl Sub {
     fn runner(&mut self) -> SubRun<'_> {
         let bus = Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port);
         SubRun {
+            wait: self.wait,
             cpu: bus68k::Slices::new(&mut self.cpu, &bus),
             bus,
             cycles: &mut self.cycles,
@@ -1055,6 +1066,7 @@ impl Sub {
 }
 
 struct SubRun<'a> {
+    wait: Option<dual::Wait>,
     bus: Bus68k<'a>,
     cpu: bus68k::Slices<'a>,
     cycles: &'a mut u64,

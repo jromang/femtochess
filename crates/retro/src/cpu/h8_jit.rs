@@ -4,6 +4,7 @@
 //! Both cores share dispatch, linking, guarded exits and lazy CCR values.
 mod advanced;
 mod original;
+use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Emitter, jal};
 
 const SP: u32 = 2;
@@ -39,11 +40,23 @@ struct Builder<'a, const ADV: bool> {
     code: Vec<u32>,
     // Unresolved direct jumps and local branches to cold exits.
     links: Vec<(usize, usize)>,
-    guards: Vec<(usize, u32)>,
+    guards: Vec<Guard<u32>>,
     pc: u32,
     next: u32,
     exit: usize,
     dispatch: usize,
+    accessors: [[usize; 2]; 2],
+}
+impl<const ADV: bool> SideExits for Builder<'_, ADV> {
+    type Recovery = u32;
+    const MAX_EXIT_WORDS: usize = 4;
+    const FLUSH_AT: usize = 880;
+    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
+        (&mut self.code, &mut self.guards)
+    }
+    fn recover(&mut self, state: Self::Recovery) {
+        self.bail(state);
+    }
 }
 
 impl<const ADV: bool> Emitter for Builder<'_, ADV> {
@@ -88,37 +101,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         }
     }
     fn guard(&mut self, cc: u32, a: u32, b: u32) {
-        self.guards.push((self.code.len(), self.pc));
-        self.emit(0x63 | cc << 12 | a << 15 | b << 20);
-    }
-    fn exits(&mut self, force: bool) -> Option<()> {
-        let &(first, _) = match self.guards.first() {
-            Some(g) => g,
-            None => return Some(()),
-        };
-        if !force && self.code.len() - first + self.guards.len() * 4 < 880 {
-            return Some(());
-        }
-        let skip = self.code.len();
-        self.emit(0);
-        let mut last = None;
-        let mut to = 0;
-        for i in 0..self.guards.len() {
-            let (site, pc) = self.guards[i];
-            if last != Some(pc) {
-                last = Some(pc);
-                to = self.code.len();
-                self.bail(pc);
-            }
-            let delta = ((to - site) * 4) as u32;
-            if delta >= 4096 {
-                return None;
-            }
-            self.code[site] |= (delta & 0x800) >> 4 | (delta & 0x7e0) << 20 | (delta & 30) << 7;
-        }
-        self.code[skip] = jal((self.code.len() - skip) as i32 * 4);
-        self.guards.clear();
-        Some(())
+        self.exit_if(cc, a, b, self.pc);
     }
     fn entry(&mut self) {
         self.emit(0x17 | X << 7); // auipc x5,0
@@ -126,7 +109,12 @@ impl<const ADV: bool> Builder<'_, ADV> {
         self.code.resize(2 + self.rom.len(), 0);
         // Preserve the optional borrowed external bank (fourth ABI argument)
         // in a private slot before reusing a3 as the dispatch table.
+        #[cfg(feature = "h8-jit-check")]
         self.store(TABLE, FRAME, 76, 2);
+        #[cfg(not(feature = "h8-jit-check"))]
+        if !ADV {
+            self.mov(31, TABLE);
+        }
         self.mov(TABLE, X);
         // H8S keeps the base of its on-chip RAM resident between blocks.
         if ADV {
@@ -450,8 +438,12 @@ fn build<const ADV: bool>(rom: &[u16], bank: usize, window: usize) -> Option<Vec
         next: 0,
         exit: 0,
         dispatch: 0,
+        accessors: [[0; 2]; 2],
     };
     b.entry();
+    if !ADV {
+        b.emit_accessors();
+    }
     let mut pc = 0;
     while pc < rom.len() as u32 * 2 {
         pc = b.translate(pc)?;

@@ -74,6 +74,26 @@ impl<'a> Slices<'a> {
         }
         run_slice(self.cpu, bus, slice)
     }
+    /// Only expose a running, non-tracing CPU executing the current ROM.
+    pub(crate) fn rom_pc_a5(&self, rom: &[u8]) -> Option<(u32, u32)> {
+        #[cfg(feature = "m68k-jit")]
+        if let Some(jit) = &self.native
+            && let Some(state) = jit.live_pc_a5(&self.frame)
+        {
+            return Some(state);
+        }
+        let Processor::M68000(cpu) = &*self.cpu else {
+            return None;
+        };
+        let queue = rom.get(cpu.pc as usize..)?.first_chunk::<4>()?;
+        let [a, b] = cpu.prefetch();
+        (cpu.run_state() == RunState::Running
+            && cpu.sr() & 0x8000 == 0
+            && cpu.pc & 1 == 0
+            && u32::from_be_bytes(*queue) == (u32::from(a) << 16 | u32::from(b)))
+        .then_some((cpu.pc, cpu.a[5]))
+    }
+
     pub(crate) fn halted(&self) -> bool {
         halted(self.cpu)
     }

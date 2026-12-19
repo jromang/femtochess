@@ -7,6 +7,10 @@ use std::sync::{Arc, OnceLock};
 
 #[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "sparc-jit"))]
 pub(crate) mod compact;
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "sparc-jit"))]
+pub(crate) mod exits;
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "sparc-jit"))]
+mod optimize;
 
 /// Immutable executable mapping owned by the platform. Snapshots share it.
 pub trait Native: Send + Sync + std::fmt::Debug {
@@ -178,6 +182,19 @@ pub(crate) trait Emitter {
     }
     fn store(&mut self, s: u32, at: u32, off: u32, size: u32) {
         self.emit(0x23 | size << 12 | s << 20 | at << 15 | (off & 31) << 7 | (off & 0xfe0) << 20)
+    }
+    /// Fold the misalignment bits into the page number. Comparing the
+    /// result with a valid page checks alignment and bounds together.
+    #[cfg(any(feature = "m68k-jit", feature = "sparc-jit"))]
+    fn aligned_page(&mut self, out: u32, addr: u32, shift: u32, align: u32) {
+        debug_assert!(align <= shift && shift < 32);
+        let source = if align == 0 {
+            addr
+        } else {
+            self.i(0x5013, out, addr, 0x600 | align); // rori
+            out
+        };
+        self.i(0x5013, out, source, shift - align);
     }
     fn skip(&mut self, cc: u32, a: u32, b: u32, words: u32) {
         self.emit(0x63 | cc << 12 | a << 15 | b << 20 | ((words + 1) * 4) << 7)

@@ -34,6 +34,11 @@ pub trait Board {
     fn mapped_ram(&mut self) -> Option<&mut [u8]> {
         self.ram_window().map(|b| &mut b[..])
     }
+    /// Stable external inputs for P5, P6 and P7 until the next port write.
+    #[cfg(feature = "h8-jit")]
+    fn input_pins(&self) -> Option<[u8; 3]> {
+        None
+    }
     fn read_port(&mut self, _now: u64, _port: u8) -> u8 {
         0xff
     }
@@ -273,7 +278,8 @@ impl Cpu {
                             && usize::from(self.pc >> 1) < self.rom.len()
                             && self.io[0x44] & 1 != 0
                         {
-                            jit::enter(self, code, b.mapped_ram());
+                            let pins = b.input_pins();
+                            jit::enter(self, code, b.mapped_ram(), pins);
                             elapsed = self.elapsed;
                             if elapsed >= self.next {
                                 break;

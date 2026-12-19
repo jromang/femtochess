@@ -67,10 +67,10 @@ pub(crate) fn branch(w: u32, d: u32) -> u32 {
     w & 0x01ff_f07f | (d & 0x1000) << 19 | (d & 0x800) >> 4 | (d & 0x7e0) << 20 | (d & 30) << 7
 }
 
-fn jump_offset(w: u32) -> u32 {
+pub(super) fn jump_offset(w: u32) -> u32 {
     ((w as i32 >> 31) << 20) as u32 | (w & 0xff000) | (w >> 9 & 0x800) | (w >> 20 & 0x7fe)
 }
-fn branch_offset(w: u32) -> u32 {
+pub(super) fn branch_offset(w: u32) -> u32 {
     ((w as i32 >> 31) << 12) as u32 | (w & 128) << 4 | (w >> 20 & 0x7e0) | (w >> 7 & 30)
 }
 // Choose widths using the original distances. Re-encode the immediate
@@ -152,6 +152,7 @@ pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
 }
 fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
     let (header, body) = code.split_at_mut(prefix + table);
+    super::optimize::linked(body, &header[prefix..], base)?;
     let mut offsets = Vec::new();
     if offsets.try_reserve_exact(body.len() + 1).is_err() {
         return Some(()); // The original linked code is still usable.

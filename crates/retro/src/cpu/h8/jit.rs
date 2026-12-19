@@ -46,7 +46,12 @@ impl Cache {
 
 // The ABI shares PC and clock slots with the 68k engine. N and Z
 // may refer to different results after a bit test, V/C/H are booleans.
-pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8]>) {
+pub(super) fn enter(
+    cpu: &mut Cpu,
+    native: &Linked,
+    window: Option<&mut [u8]>,
+    pins: Option<[u8; 3]>,
+) {
     let window = window.filter(|w| w.as_ptr().addr() & 1 == 0);
     let mut frame = [0u32; 23];
     let left = cpu.next - cpu.elapsed;
@@ -63,6 +68,14 @@ pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8]>) {
     frame[15] = u32::from_le_bytes([cpu.ccr & I, u8::from(cpu.pending != 0), cpu.io[0x61], 0]);
     frame[16] = u32::from(cpu.pc);
     frame[17] = left;
+    if let Some([p5, p6, p7]) = pins {
+        frame[20] = u32::from_le_bytes([
+            cpu.pin_data(0x3a, p5),
+            cpu.pin_data(0x3b, p6),
+            cpu.pin_data(0x3e, p7),
+            1,
+        ]);
+    }
     #[cfg(feature = "h8-jit-check")]
     let before = cpu.clone();
     #[cfg(feature = "h8-jit-check")]
@@ -89,5 +102,5 @@ pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8]>) {
     cpu.pc = frame[16] as u16;
     cpu.elapsed += left.wrapping_sub(frame[17]);
     #[cfg(feature = "h8-jit-check")]
-    check::compare(before, cpu, frame[18], shadow, window);
+    check::compare(before, cpu, frame[18], shadow, window, pins);
 }

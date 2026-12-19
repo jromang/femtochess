@@ -278,6 +278,13 @@ impl Machine {
             self.io.now = self.cycles;
             let mut used = 0u32;
             while used < budget {
+                #[cfg(feature = "avr-jit")]
+                {
+                    used += self.cpu.run_native(budget - used);
+                    if used >= budget {
+                        break;
+                    }
+                }
                 used += self.cpu.step(&mut self.io);
             }
             self.cycles += u64::from(used);

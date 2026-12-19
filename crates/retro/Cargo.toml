@@ -10,6 +10,8 @@ license.workspace = true
 [features]
 genius-jit = ["m68k-jit"]
 rv32-bench = []
+avr-jit = []
+avr-jit-check = ["avr-jit"]
 h8-jit = []
 h8-jit-check = ["h8-jit"]
 m68k-jit = []

@@ -243,11 +243,19 @@ fn decode(op: u16) -> Decoded {
     Decoded { op, kind, arg }
 }
 
+#[cfg(feature = "avr-jit")]
+mod jit;
+#[cfg(feature = "avr-jit-check")]
+pub use jit::check_opcodes;
+
 /// An ATmega88: its registers, data space, flash and timer 2. A clone is a snapshot.
 #[derive(Clone)]
+#[cfg_attr(feature = "avr-jit", repr(C, align(4)))]
 pub struct Cpu {
     /// Registers, I/O and SRAM.
     mem: [u8; DATA_SIZE],
+    #[cfg(feature = "avr-jit")]
+    native: jit::Cache,
     flash: Arc<[Decoded; FLASH_WORDS]>,
     /// A word address. The PC and the stack pointer are kept in 32 bits: the host loads and
     /// stores them whole.
@@ -350,6 +358,8 @@ impl Cpu {
     pub fn new(flash: Arc<[u16; FLASH_WORDS]>) -> Cpu {
         let mut cpu = Cpu {
             mem: [0; DATA_SIZE],
+            #[cfg(feature = "avr-jit")]
+            native: jit::Cache::new(flash.clone()),
             flash: flash
                 .iter()
                 .copied()

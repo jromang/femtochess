@@ -25,20 +25,27 @@ impl Region {
         bus.ram_base.checked_add(bus.ram.len() as u32)?;
         match (cpu.model, bus.ram.len()) {
             (m68k::Model::M68020 | m68k::Model::M68040, BANK) => Some(0..TEXT),
+            // Berlin Professional copies its engine near the top of
+            // the 1 MiB bank. Keep the low work area and stack writable.
+            (m68k::Model::M68020, 0x100000) if bus.ram_base == 0x400000 => Some(0xe4000..0xec000),
             (m68k::Model::M68030, 0x40000) if bus.ram_base == 0 => Some(0x4000..0xc000),
             _ => None,
         }
     }
 
-    pub(super) fn compile(bus: &Bus68k<'_>, window: std::ops::Range<usize>) -> Option<Arc<Self>> {
+    pub(super) fn compile(
+        bus: &Bus68k<'_>,
+        window: std::ops::Range<usize>,
+        anchor: Option<u32>,
+    ) -> Option<Arc<Self>> {
         let base = bus.ram_base + window.start as u32;
         let text = &bus.ram[window];
-        Self::publish(text, base, bus)
+        Self::publish(text, base, bus, anchor)
     }
 
-    fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>) -> Option<Arc<Self>> {
+    fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>, anchor: Option<u32>) -> Option<Arc<Self>> {
         let rom = Self::direct_rom(bus);
-        let words = emit::compile(text, base, bus.ram_base, rom)?;
+        let words = emit::compile(text, base, bus.ram_base, rom, anchor)?;
         let native = INSTALL.get()?(&Image(
             words,
             Bounds {
@@ -71,19 +78,7 @@ impl Region {
         let Some(current) = bus.ram.get(offset..).and_then(|b| b.get(..self.text.len())) else {
             return false;
         };
-        let (Ok(saved), Ok(current)) = (
-            bytemuck::try_cast_slice::<_, [u32; 8]>(&self.text),
-            bytemuck::try_cast_slice::<_, [u32; 8]>(current),
-        ) else {
-            return *self.text == *current;
-        };
-        saved.iter().zip(current).all(|(a, b)| {
-            let mut diff = 0;
-            for k in 0..8 {
-                diff |= a[k] ^ b[k]
-            }
-            diff == 0
-        })
+        unchanged(&self.text, current)
     }
 
     pub(super) fn run(
@@ -102,11 +97,13 @@ impl Region {
         let mut index = 0;
         bus.text_written = false;
         let mut rom_checked = 0u32;
+        let mut probed = false;
         while clocks < budget && misses < 1024 && Some(cpu.pc) != trace {
             bus.pins.elapsed = clocks;
             cpu.ipl = bus.pins.ipl;
             let mut active = self;
             if cpu.model == m68k::Model::M68020
+                && bus.ram.len() == BANK
                 && (cpu.pc as usize) < bus.rom.len()
                 && Self::direct_rom(bus)
             {
@@ -120,7 +117,7 @@ impl Region {
                         && trace.is_none()
                         && rom.len() < 4
                         && !rom.iter().any(|r| r.base == page)
-                        && let Some(r) = Self::publish(text, page, bus)
+                        && let Some(r) = Self::publish(text, page, bus, None)
                     {
                         rom_checked |= 1 << rom.len();
                         rom.push(r);
@@ -181,6 +178,21 @@ impl Region {
                 }
             }
             bus.pins.elapsed = clocks;
+            if !probed
+                && misses >= 32
+                && bus.ram.len() == BANK
+                && bus
+                    .rom
+                    .get(cpu.pc as usize..)
+                    .is_some_and(|b| matches!(b, [0x4e, 0x40..=0x4f, ..]))
+            {
+                probed = true;
+                if let Some((cost, n)) = super::idle::fold(cpu, bus, budget - clocks) {
+                    clocks += cost;
+                    steps += n;
+                    continue;
+                }
+            }
             let branch = cpu.pc;
             clocks += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
             steps += 1;
@@ -271,7 +283,7 @@ pub fn check_regions() -> usize {
             chunk[2..].copy_from_slice(&[0x00, 0x04, 0, 0x08, 0x4e, 0x71]);
         }
         let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(BASE, &mut ram, 0);
-        let region = Region::compile(&bus, 0..TEXT).expect("executable mapping");
+        let region = Region::compile(&bus, 0..TEXT, None).expect("executable mapping");
         for i in 0..TEXT / 8 {
             let op = (root + i) as u32;
             let mut cpu = Cpu::new(Model::M68040);
@@ -303,7 +315,7 @@ pub fn check_regions() -> usize {
     let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
         .rom(0, bytemuck::cast_slice(&rom), 0)
         .ram(BASE, &mut ram, 0);
-    let region = Region::compile(&bus, 0..TEXT).expect("grouped mapping");
+    let region = Region::compile(&bus, 0..TEXT, None).expect("grouped mapping");
     for (left, offset, expected) in [(8, TEXT, (0, 0)), (9, 4, (8, 2)), (9, TEXT, (16, 3))] {
         let mut cpu = Cpu::new(Model::M68040);
         cpu.pc = BASE;
@@ -311,6 +323,25 @@ pub fn check_regions() -> usize {
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, left), expected);
     }
     assert_eq!(bus.ram[TEXT], 2);
+    // MOVE.L 4(A6),8(A5) / MOVEA.L D0,A5. The latter must leave
+    // native code before modifying the guarded data base.
+    bus.ram[..8].copy_from_slice(&[0x2b, 0x6e, 0, 4, 0, 8, 0x2a, 0x40]);
+    let anchor = BASE + 0x5100;
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("guarded frame mapping");
+    for (a5, a6, steps) in [
+        (anchor, BASE + 0x4000, 1),
+        (anchor + 4, BASE + 0x4000, 0),
+        (anchor, BASE + 0x2000, 0),
+        (anchor, BASE + 0x4002, 0),
+        (anchor, BASE + 0x6000, 0),
+    ] {
+        let mut cpu = Cpu::new(Model::M68040);
+        cpu.pc = BASE;
+        cpu.a[5] = a5;
+        cpu.a[6] = a6;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
+        assert_eq!(cpu.a[5], a5);
+    }
     supported
 }
 
@@ -367,6 +398,25 @@ mod tests {
     #[test]
     fn oversized_unrolled_image_falls_back() {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
-        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false).is_none());
+        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None).is_none());
     }
+}
+
+pub(super) fn unchanged(original: &[u8], current: &[u8]) -> bool {
+    if original.len() != current.len() {
+        return false;
+    }
+    let (Ok(saved), Ok(current)) = (
+        bytemuck::try_cast_slice::<_, [u32; 8]>(original),
+        bytemuck::try_cast_slice::<_, [u32; 8]>(current),
+    ) else {
+        return *original == *current;
+    };
+    saved.iter().zip(current).all(|(a, b)| {
+        let mut diff = 0;
+        for k in 0..8 {
+            diff |= a[k] ^ b[k]
+        }
+        diff == 0
+    })
 }

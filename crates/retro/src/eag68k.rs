@@ -860,60 +860,62 @@ impl Machine {
         let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
         let shared = self.hash.clone();
         let mut hash = shared.lock();
+        // A V5 slice lasts just 64 clocks. Keep both memory maps borrowed
+        // through all the rendezvous in this run.
+        let mut bus = self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
+        let mut other = self.sub.as_deref_mut().map(Sub::runner);
+        let mut epoch = 0;
         while self.cycles < end {
+            let io = bus.device::<Io>();
             let now = self.cycles;
             if now >= self.next_tick {
-                self.io.irq = true;
+                io.irq = true;
                 self.irq_until = self.next_tick + pulse;
                 self.ticks += 1;
                 self.next_tick = (self.ticks + 1) * clock / 600;
             }
-            if self.io.irq && now >= self.irq_until {
-                self.io.irq = false;
+            if io.irq && now >= self.irq_until {
+                io.irq = false;
             }
-            if self.io.pressed.is_some() && now >= self.pressed_until {
-                self.io.pressed = None;
+            if io.pressed.is_some() && now >= self.pressed_until {
+                io.pressed = None;
             }
             let mut deadline = end.min(self.next_tick);
-            if self.io.irq {
+            if io.irq {
                 deadline = deadline.min(self.irq_until);
             }
-            if self.io.pressed.is_some() {
+            if io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }
-            if self.sub.is_some() || worker.is_some() {
+            if other.is_some() || worker.is_some() {
                 deadline = deadline.min(now + u64::from(self.link_slice));
             }
             let slice = (deadline - now).max(1) as u32;
-            let exchange = worker.map(|w| (w, w.start(slice)));
-            self.io.base = now;
-            self.pins.ipl = self.io.ipl();
-            let used = bus68k::run_slice(
-                &mut self.cpu,
-                &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash),
-                slice,
-            );
+            let exchange = worker.map(|w| (w, w.start(&mut epoch, slice)));
+            io.base = now;
+            bus.pins.ipl = io.ipl();
+            let used = bus68k::run_slice(&mut self.cpu, &mut bus, slice);
+            let port = &mut bus.device::<Io>().port;
             self.cycles += u64::from(used);
             if let Some((w, epoch)) = exchange {
-                self.link = w.finish(epoch, used, &self.io.port);
-                self.io.port = Port {
-                    view: self.link,
-                    ..Port::default()
-                };
-            } else if let Some(sub) = &mut self.sub {
-                // The second CPU's slice, on its own; then the two meet.
-                sub.run_to(self.cycles);
-                let port = &mut self.io.port;
-                if port.reset {
-                    // A 555 holds its reset 52 ms.
-                    sub.reset_until = self.cycles + clock * 52 / 1000;
-                }
-                self.link = self.link.merged(port, &sub.port);
+                self.link = w.finish(epoch, used, port);
                 *port = Port {
                     view: self.link,
                     ..Port::default()
                 };
-                sub.port = *port;
+            } else if let Some(sub) = &mut other {
+                // The second CPU's slice, on its own; then the two meet.
+                sub.run_to(self.cycles);
+                if port.reset {
+                    // A 555 holds its reset 52 ms.
+                    *sub.reset_until = self.cycles + clock * 52 / 1000;
+                }
+                self.link = self.link.merged(port, sub.port());
+                *port = Port {
+                    view: self.link,
+                    ..Port::default()
+                };
+                *sub.port() = *port;
             }
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);
@@ -1023,26 +1025,49 @@ impl Sub {
         self.cpu.reset(bus);
     }
 
+    fn runner(&mut self) -> SubRun<'_> {
+        SubRun {
+            bus: Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port),
+            cpu: &mut self.cpu,
+            cycles: &mut self.cycles,
+            next_tick: &mut self.next_tick,
+            reset_until: &mut self.reset_until,
+        }
+    }
+}
+
+struct SubRun<'a> {
+    bus: Bus68k<'a>,
+    cpu: &'a mut Processor,
+    cycles: &'a mut u64,
+    next_tick: &'a mut u64,
+    reset_until: &'a mut u64,
+}
+
+impl SubRun<'_> {
+    fn port(&mut self) -> &mut Port {
+        self.bus.device()
+    }
+
     /// Runs the CPU up to `cycles`, on its own: what it does to the link stays in its port.
     fn run_to(&mut self, cycles: u64) {
-        while self.cycles < cycles {
-            if self.cycles < self.reset_until {
-                self.cycles = self.reset_until.min(cycles);
-                if self.cycles == self.reset_until {
-                    self.reset();
+        while *self.cycles < cycles {
+            if *self.cycles < *self.reset_until {
+                *self.cycles = (*self.reset_until).min(cycles);
+                if *self.cycles == *self.reset_until {
+                    self.cpu.reset(&mut self.bus);
                 }
                 continue;
             }
-            if self.cycles >= self.next_tick {
+            if *self.cycles >= *self.next_tick {
                 // Its timer ran through its reset too.
-                self.pins.ipl = 2;
-                while self.next_tick <= self.cycles {
-                    self.next_tick += 0x4000;
+                self.bus.pins.ipl = 2;
+                while *self.next_tick <= *self.cycles {
+                    *self.next_tick += 0x4000;
                 }
             }
-            let slice = (cycles.min(self.next_tick) - self.cycles).max(1) as u32;
-            let bus = &mut Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port);
-            self.cycles += u64::from(bus68k::run_slice(&mut self.cpu, bus, slice));
+            let slice = (cycles.min(*self.next_tick) - *self.cycles).max(1) as u32;
+            *self.cycles += u64::from(bus68k::run_slice(self.cpu, &mut self.bus, slice));
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Linked code backend shared by the H8 and 68k translators. The first
+//! Linked code backend shared by the AVR8, H8 and 68k translators. The first
 //! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
 //! borrowed 32 KiB bank. Only the compilers create images. The platform
@@ -67,7 +67,7 @@ pub(crate) fn jal(delta: i32) -> u32 {
     0x6f | (v & 0x100000) << 11 | (v & 0x7fe) << 20 | (v & 0x800) << 9 | (v & 0xff000)
 }
 
-/// RV32 instruction encodings shared by the two guest register allocators.
+/// RV32 instruction encodings shared by the guest register allocators.
 pub(crate) trait Emitter {
     fn emit(&mut self, w: u32);
     fn i(&mut self, op: u32, d: u32, s: u32, k: u32) {

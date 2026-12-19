@@ -89,9 +89,8 @@ Keep the generated Cargo.lock for future runs. ROMs reach QEMU on stdin.
   fetches. The ARB V2 retains per-instruction VIA deadlines.
 * The 68k loop picks its engine once per slice. The ROM has a checked
   halfword view and an ordinary byte fallback. Only infallible buses skip
-  rollback logging. The V5 exchanges latches every 64 clocks. Inlining bus
-  construction helps both CPUs without requiring 250,000 inter-core barriers
-  per second. The default firmware keeps the other core for the application and services.
+  rollback logging. The V5 exchanges latches every 64 clocks. Both CPUs
+  keep their memory maps for the duration of a run.
 * The AVR decodes immutable flash once and shares it across snapshots.
   Each flash word needs two extra bytes, 8 KiB per program. An arithmetic
   table supplies the result flags. LED matrices walk only set bits via CTZ.
@@ -495,6 +494,125 @@ for set in "${sets[@]}"; do
 done
 for set in diamond2 sapphire2 cougar mm6 gk2100; do
     python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --h8-jit \
+        --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
+done
+```
+
+## AVR8 and 68k campaign
+
+[RV32 measurements](avr-68k.csv) compare the H8 and 68k build at
+`253880b` with the combined AVR8, H8 and 68k build. Each row gives the
+RV32 instructions per guest second for startup, entering the player's
+move, and waiting for the complete reply. Both runs started a fresh game
+for each opening. All 796 replies agreed across the 398 sets.
+
+| Single-core budget | All six windows before | All six windows after |
+| --- | ---: | ---: |
+| 280 M/s | 386 | 392 |
+| 300 M/s | 389 | 396 |
+| 320 M/s | 391 | 396 |
+| 360 M/s | 392 | 396 |
+
+The V5 runs both 68000s serially in those counts. The firmware runs
+the second processor on core 0. [Firmware timings](avr-68k-esp-emu.csv)
+cover nine games in esp-emu 1.6.0 with radio off and speed set to fast.
+The player plays 1.Na3, then 2.d4, takes that move back and plays 2.Nf3.
+All 27 replies and guest durations matched the earlier games. All nine
+games saved a draw on the simulated card.
+
+| Machine | Slowest search before | Slowest search after |
+| --- | ---: | ---: |
+| ATM18 Mini Chess | 0.87× | 3.16× |
+| CC2-Schachzwerg | 0.87× | 3.16× |
+| Berlin Professional London | 0.87× | 4.16× |
+| Designer Mach IV | 3.35× | 3.35× |
+| Berlin Tournament prototype | 1.24× | 2.52× |
+| London Tournament 8 MiB | 1.14× | 2.27× |
+| Elite Avant Garde V10 | 1.72× | 1.97× |
+| Elite Avant Garde V11 | 0.72× | 0.81× |
+| Elite Avant Garde V5 | 1.14× | 1.16× |
+
+The Designer's gain comes before the search. On 1.Na3 its startup cost
+fell from 669 to 265 M/s, and input from 615 to 164 M/s. The two Berlin
+Professional sets pay about 8 M/s extra at startup to translate the
+relocated engine. V11 models a 72 MHz 68060 with the 68040 core. On
+1.Na3 it still needs 494 M/s, down from 558 M/s. Its slowest firmware
+search took 10.102 simulated seconds for 8.200 guest seconds.
+These are simulated timings. Physical P4 cache and PSRAM costs remain
+unmeasured.
+
+### Implementation and checks
+
+* The ATmega88 translator links all 4,096 flash words with the shared
+  RV32 backend. Snapshots share the immutable mapping. Each entry stops at
+  the first instruction boundary reaching the timer event or the slice
+  deadline. The interpreter handles I/O, sleep, interrupts and unsupported
+  operations. The two 16 MHz programs use 210,184 and 210,500 bytes of
+  linked code in PSRAM.
+* The 68020 translator supports a 32 KiB code window at offset 0xe4000
+  in 1 MiB of RAM. A TRAP polling loop can advance by whole periods
+  within a slice if a private trial repeats the entire CPU and RAM state
+  without any external access or pending interrupt.
+* The 68030 and other family cores reuse a code check while the bus has
+  exclusive access to RAM. Writes overlapping code and paths that can
+  bypass the write barrier require revalidation. DBEQ, ASR.W and
+  ROXR.B have additional native forms.
+* The 68040 translator guards A5 on entry and checks A6 within a block.
+  Displacements inside a validated data page use RV32 load and store
+  immediates. A failed guard returns to the interpreter before the access.
+* Both V5 buses stay mapped across slices. The main core alternates
+  request epochs locally and still waits for the reply every 64 clocks.
+  The host test compares serial and parallel state through boot and play.
+
+The checking builds replay native instructions against the interpreter.
+The synthetic sweeps exercised 58,369 AVR8 and 33,277 68k first words
+natively. Extra cases check timer deadlines, indirect I/O, stack bounds,
+invalid frame pointers, code writes and slice exits. The four AVR8 sets
+matched through 424,089,056 translated instructions across both openings.
+On 1.Na3, V11 matched through 334,160,422 translated instructions
+and Berlin Tournament through 76,581,005.
+
+### Reproduce the campaign
+
+Set `FEMTOCHESS_ROMS` to the local ZIP directory. The CSV lists the
+measured sets. The comparison rejects missing sets and changed replies
+before writing the combined CSV. It reports the number of sets meeting
+each budget on stderr.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+mapfile -t sets < <(tail -n +2 "$tools/avr-68k.csv" | cut -d, -f1 | sort -u)
+mkdir "$work/base" "$work/before" "$work/after"
+git archive 253880b Cargo.toml crates/retro crates/engines crates/m68k |
+    tar -C "$work/base" -xf -
+BENCH_FEATURES=h8 bash "$tools/build.sh" "$work/before" "$work/base"
+BENCH_FEATURES=avr bash "$tools/build.sh" "$work/after"
+for variant in before after; do
+    for move in b1a3 g2g4; do
+        python3 "$tools/run.py" "$work/$variant" "$FEMTOCHESS_ROMS" "${sets[@]}" \
+            --first-move "$move" > "$work/$variant/$move.csv"
+    done
+done
+python3 "$tools/compare.py" "$work/before" "$work/after" > "$work/results.csv"
+BENCH_FEATURES=avr-check bash "$tools/build.sh" "$work/check"
+AVR_OPCODES=1 qemu-riscv32 "$work/check/bench"
+JIT_OPCODES=1 qemu-riscv32 "$work/check/bench"
+for set in atm18mcc cc2schach avrmax avrmaxg feagv11 berlinpl berl32t8p; do
+    FIRST_MOVE=b1a3 qemu-riscv32 "$work/check/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+```
+
+The experimental `vintage-jit` board build uses the same [development
+configuration](sram.md) as `h8-jit`. It reserves 32 KiB of internal SRAM
+for traces and disables ESP-IDF memory protection for executable SRAM
+and PSRAM. The release image measured 15,667,568 bytes out of 16,646,144
+available. The default release measured 15,291,248 bytes with memory
+protection enabled.
+
+```sh
+for set in atm18mcc cc2schach berlinpl fdes2325 berl32t8p lond32t8 feagv10 feagv11 feagv5; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```

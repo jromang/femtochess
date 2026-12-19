@@ -114,6 +114,12 @@ fn main() {
         assert!(count > 0);
         return;
     }
+    #[cfg(feature = "avr-check")]
+    if std::env::var_os("AVR_OPCODES").is_some() {
+        let n = retro::cpu::avr8::check_opcodes();
+        eprintln!("{n} native AVR opcode forms");
+        return;
+    }
     #[cfg(feature = "h8-check")]
     if std::env::var_os("H8_OPCODES").is_some() {
         let n = retro::cpu::h8::check_opcodes();

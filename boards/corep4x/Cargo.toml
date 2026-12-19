@@ -38,6 +38,7 @@ genius-jit = ["m68k-jit"]
 m68k-jit = ["dep:femtochess-retro"]
 # Development only. Requires the matching ESP-IDF defaults (see tools/vintage/rv32/sram.md).
 m68k-jit-sram = ["m68k-jit"]
+vintage-jit = ["h8-jit", "femtochess-retro/avr-jit"]
 h8-jit = ["m68k-jit-sram", "femtochess-retro/h8-jit"]
 
 [dependencies]

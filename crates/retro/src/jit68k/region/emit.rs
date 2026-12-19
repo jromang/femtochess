@@ -29,6 +29,10 @@ struct Builder<'a> {
     base: u32,
     ram_base: u32,
     rom: bool,
+    anchor: Option<u32>,
+    frame_checked: bool,
+    displacement: u32,
+    aligned: bool,
     code: Vec<u32>,
     links: Vec<(usize, u32)>,
     guards: Vec<(usize, u32, u32, u32)>,
@@ -114,6 +118,7 @@ impl Builder<'_> {
         self.pc = pc;
         self.next = pc;
         self.cost = 0;
+        self.frame_checked = false;
         self.pending = 0;
         self.prior = 0;
         self.straight = false;
@@ -257,6 +262,10 @@ impl Builder<'_> {
         self.store(10, SP, 52, 2);
         self.store(EA, SP, 56, 2);
         if self.rom {
+            if self.anchor.is_some() {
+                self.li(T, 2048);
+                self.add(12, 12, T);
+            }
             self.store(12, SP, 60, 2);
         }
         self.li(BASE, self.base);
@@ -267,6 +276,17 @@ impl Builder<'_> {
         for (i, r) in FIELDS.into_iter().enumerate() {
             self.i(0x2003, r, T, 64 + 4 * i as u32)
         }
+        // A5 is often a stable pointer into the data segment. Check the
+        // assumption once on entry, before jumping to any guest label.
+        if let Some(anchor) = self.anchor {
+            // Bias RAM by half an immediate range. A whole 4 KiB
+            // page now fits in the signed load/store displacement.
+            self.li(T, 2048);
+            self.add(RAM, RAM, T);
+            self.li(T, anchor);
+            self.skip(0, T, A + 5, 1);
+            self.emit(0);
+        }
         self.dispatch = self.code.len();
         self.i(0x2003, EA, SP, 56);
         self.i(0x20002033, T, P, EA); // sh1add
@@ -274,6 +294,9 @@ impl Builder<'_> {
         self.add(T, EA, T);
         self.i(0x67, 0, T, 0);
         self.exit = self.code.len();
+        if self.anchor.is_some() {
+            self.code[self.dispatch - 1] = jal((self.exit - self.dispatch + 1) as i32 * 4);
+        }
         self.i(0x2003, T, SP, 52);
         for i in 0..16 {
             self.store(D + i, T, 4 * i, 2)
@@ -336,13 +359,20 @@ impl Builder<'_> {
             return;
         }
         self.zx(T, s, size);
+        self.merge_clean(d, T, size)
+    }
+    fn merge_clean(&mut self, d: u32, s: u32, size: u32) {
+        if size == 2 {
+            self.mov(d, s);
+            return;
+        }
         if size == 0 {
             self.i(0x7013, d, d, !255)
         } else {
             self.i(0x5013, d, d, 16);
             self.i(0x1013, d, d, 16)
         }
-        self.i(0x6033, d, d, T);
+        self.i(0x6033, d, d, s);
     }
 
     // EA is a guest address. Delay postincrement and predecrement until
@@ -408,9 +438,68 @@ impl Builder<'_> {
             _ => {}
         }
     }
+    // A displacement from a guarded data base can be resolved at
+    // translation time. Only naturally aligned, in-bank operands qualify.
+    fn fixed(&mut self, ea: u32, size: u32) -> bool {
+        let Some(anchor) = self.anchor else {
+            return false;
+        };
+        let Some(pair) = self
+            .text
+            .get(self.next as usize..)
+            .and_then(|b| b.first_chunk())
+        else {
+            return false;
+        };
+        let disp = i16::from_be_bytes(*pair) as i32;
+        let off = match ea {
+            45 => {
+                let off = anchor.wrapping_add_signed(disp).wrapping_sub(self.ram_base);
+                if !(0x4000..0x8000).contains(&off) || off & ((1 << size) - 1) != 0 {
+                    return false;
+                }
+                self.li(EA, off & !4095);
+                off
+            }
+            46 if (0..4096).contains(&disp) && disp & ((1 << size) - 1) == 0 => {
+                // A frame anywhere in the first 8 KiB of data can
+                // address a further 4 KiB without touching guest code.
+                self.sub(EA, A + 6, BASE);
+                if !self.frame_checked {
+                    self.li(T, !0x1ffc);
+                    self.i(0x7033, T, T, EA);
+                    self.li(P, 0x4000);
+                    self.require(0, T, P);
+                    self.frame_checked = true;
+                }
+                disp as u32
+            }
+            _ => return false,
+        };
+        self.next += 2;
+        self.cost += 4;
+        self.add(EA, EA, RAM);
+        self.displacement = (off & 4095).wrapping_sub(2048);
+        self.aligned = true;
+        true
+    }
+    fn operand(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
+        if !self.fixed(ea, size) {
+            self.addr(ea, size)?;
+            self.pointer(size, write);
+        }
+        Some(())
+    }
     fn pointer(&mut self, size: u32, write: bool) {
+        self.displacement = if self.anchor.is_some() {
+            (-2048i32) as u32
+        } else {
+            0
+        };
+        self.aligned = false;
         let large = self.text.len() == 0x8000;
-        if self.ram_base != self.base && !large {
+        let relocated = large && self.ram_base != 0;
+        if relocated || (self.ram_base != self.base && !large) {
             self.li(T, self.ram_base);
             self.sub(EA, EA, T);
         } else if !large {
@@ -421,20 +510,29 @@ impl Builder<'_> {
             self.require(0, T, 0)
         }
         if !write && size == 2 {
-            self.li(T, if large { 0x40000 - 4 } else { 0x8000 - 4 });
+            self.li(
+                T,
+                if relocated {
+                    0x100000 - 4
+                } else if large {
+                    0x40000 - 4
+                } else {
+                    0x8000 - 4
+                },
+            );
             self.require(7, T, EA);
             self.add(EA, EA, RAM);
             return;
         }
         if large {
             if write {
-                // Both the low 16 KiB and addresses above the code are data.
+                // Exclude the two 16 KiB pages occupied by translated code.
                 self.i(0x5013, T, EA, 14);
-                self.imm(T, T, u32::MAX);
+                self.imm(T, T, ((self.base - self.ram_base) >> 14).wrapping_neg());
                 self.i(0x3013, T, T, 2);
                 self.require(0, T, 0);
             }
-            self.i(0x5013, T, EA, 18);
+            self.i(0x5013, T, EA, if relocated { 20 } else { 18 });
         } else if write {
             self.i(0x5013, T, EA, 14);
             self.imm(T, T, u32::MAX);
@@ -445,13 +543,16 @@ impl Builder<'_> {
         self.add(EA, EA, RAM);
     }
     fn load(&mut self, size: u32) {
-        if size == 2 {
-            self.i(0x5003, V, EA, 0);
-            self.i(0x5003, T, EA, 2);
+        let off = self.displacement;
+        if size == 2 && self.aligned {
+            self.i(0x2003, V, EA, off);
+        } else if size == 2 {
+            self.i(0x5003, V, EA, off);
+            self.i(0x5003, T, EA, off.wrapping_add(2));
             self.i(0x1013, T, T, 16);
             self.i(0x6033, V, V, T);
         } else {
-            self.i([0x4003, 0x5003][size as usize], V, EA, 0);
+            self.i([0x4003, 0x5003][size as usize], V, EA, off);
         }
         if size != 0 {
             self.i(0x5013, V, V, 0x698)
@@ -470,7 +571,7 @@ impl Builder<'_> {
             }
             src = T;
         }
-        self.store(src, EA, 0, size);
+        self.store(src, EA, self.displacement, size);
         self.cost += 4;
     }
     fn read(&mut self, ea: u32, size: u32) -> Option<()> {
@@ -481,6 +582,7 @@ impl Builder<'_> {
                 let v = self.constant(size)?;
                 self.li(V, v)
             }
+            45 | 46 if self.fixed(ea, size) => self.load(size),
             _ => {
                 self.addr(ea, size)?;
                 if self.rom && (self.text.len() == 4096 || matches!(ea, 48..=55)) {
@@ -610,8 +712,9 @@ impl Builder<'_> {
         self.add(EA, EA, RAM);
         self.add(V, V, RAM);
         for at in 0..n {
-            self.i(0x2003, T, EA, at * 4);
-            self.store(T, V, at * 4, 2);
+            let off = (at * 4).wrapping_sub(if self.anchor.is_some() { 2048 } else { 0 });
+            self.i(0x2003, T, EA, off);
+            self.store(T, V, off, 2);
         }
         self.imm(src, src, span);
         self.imm(dst, dst, span);
@@ -624,6 +727,28 @@ impl Builder<'_> {
     }
 
     fn instruction(&mut self) -> Option<()> {
+        let start = self.code.len();
+        let links = self.links.len();
+        let result = self.lower();
+        // Keep the entry invariant through direct and indirect branches.
+        // An instruction defining A5 must execute in the interpreter.
+        if self.anchor.is_some() {
+            for w in &self.code[start..] {
+                if matches!(w & 127, 0x03 | 0x13 | 0x33 | 0x37) {
+                    let rd = (w >> 7) & 31;
+                    if rd == A + 5 {
+                        self.links.truncate(links);
+                        return None;
+                    }
+                    if rd == A + 6 {
+                        self.frame_checked = false;
+                    }
+                }
+            }
+        }
+        result
+    }
+    fn lower(&mut self) -> Option<()> {
         let op = self.fetch()?;
         let ea = op & 63;
         let r = D + (op & 7);
@@ -644,8 +769,7 @@ impl Builder<'_> {
                 if ea < 8 {
                     self.merge(r, V, 0)
                 } else {
-                    self.addr(ea, 0)?;
-                    self.pointer(0, true);
+                    self.operand(ea, 0, true)?;
                     self.write(0);
                     self.advance(ea, 0)
                 }
@@ -686,13 +810,13 @@ impl Builder<'_> {
                 };
                 return self.branch((op >> 8) & 15, (self.pc + 2).wrapping_add_signed(disp));
             }
-            0x51c8..=0x51cf => {
+            0x51c8..=0x51cf | 0x57c8..=0x57cf => {
                 let disp = self.fetch()? as i16 as i32;
                 let target = (self.pc + 2).wrapping_add_signed(disp);
                 if target >= self.text.len() as u32 || target & 1 != 0 {
                     return None;
                 }
-                if target == self.pc {
+                if target == self.pc && op & 0x0f00 == 0x100 {
                     // DBRA to itself. Include the step crossing the deadline.
                     self.imm(T, LEFT, u32::MAX);
                     self.i(0x5013, T, T, 3);
@@ -711,6 +835,14 @@ impl Builder<'_> {
                     return Some(());
                 }
                 self.charge();
+                // DBEQ skips decrement and branch when Z is set.
+                if op & 0x0f00 == 0x700 {
+                    if self.next >= self.text.len() as u32 {
+                        return None;
+                    }
+                    self.skip(1, Z, 0, 1);
+                    self.link(self.next);
+                }
                 self.zx(P, r, 1);
                 self.imm(V, r, u32::MAX);
                 self.merge(r, V, 1);
@@ -744,7 +876,11 @@ impl Builder<'_> {
                 match dest {
                     0..=7 => {
                         self.advance(ea, size);
-                        self.merge(dn, V, size);
+                        if ea >= 16 {
+                            self.merge_clean(dn, V, size);
+                        } else {
+                            self.merge(dn, V, size);
+                        }
                         self.nz(V, size)
                     }
                     8..=15 if size != 0 => {
@@ -755,8 +891,7 @@ impl Builder<'_> {
                         if (24..40).contains(&ea) && (ea & 7 == dest & 7 || dest >= 48) {
                             return None;
                         }
-                        self.addr(dest, size)?;
-                        self.pointer(size, true);
+                        self.operand(dest, size, true)?;
                         self.write(size);
                         self.advance(ea, size);
                         self.advance(dest, size);
@@ -778,8 +913,7 @@ impl Builder<'_> {
                 if ea < 8 {
                     self.merge(r, 0, size)
                 } else if ea <= 57 {
-                    self.addr(ea, size)?;
-                    self.pointer(size, true);
+                    self.operand(ea, size, true)?;
                     self.mov(V, 0);
                     self.write(size);
                     self.advance(ea, size);
@@ -822,8 +956,7 @@ impl Builder<'_> {
                 if ea < 8 {
                     self.mov(V, r)
                 } else {
-                    self.addr(ea, 0)?;
-                    self.pointer(0, size != 0);
+                    self.operand(ea, 0, size != 0)?;
                     self.load(0)
                 }
                 let mask = if ea < 8 { 31 } else { 7 };
@@ -859,8 +992,7 @@ impl Builder<'_> {
                 } else {
                     None
                 };
-                self.addr(ea, size)?;
-                self.pointer(size, !cmp);
+                self.operand(ea, size, !cmp)?;
                 self.load(size);
                 let src = if let Some(value) = imm {
                     self.li(P, value);
@@ -978,6 +1110,27 @@ impl Builder<'_> {
                     self.merge(r, V, size);
                 }
             }
+            _ if op & 0xf1f8 == 0xe040 => {
+                self.sx(V, r, 1);
+                self.i(0x5013, X, V, count - 1);
+                self.i(0x7013, X, X, 1);
+                self.i(0x40005013, V, V, count);
+                self.mov(N, V);
+                self.mov(Z, V);
+                self.mov(CV, X);
+                self.merge(r, V, 1)
+            }
+            _ if op & 0xfff8 == 0xe210 => {
+                self.zx(V, r, 0);
+                self.i(0x1013, T, X, 7);
+                self.i(0x7013, X, V, 1);
+                self.i(0x5013, V, V, 1);
+                self.i(0x6033, V, V, T);
+                self.sx(N, V, 0);
+                self.mov(Z, N);
+                self.mov(CV, X);
+                self.merge(r, V, 0)
+            }
             _ if op & 0xfff8 == 0xe340 => {
                 self.math(r, r, 1, false, false)?;
                 self.merge(r, V, 1)
@@ -1034,7 +1187,13 @@ fn delta(reg: u32, size: u32) -> u32 {
     }
 }
 
-pub(super) fn compile(text: &[u8], base: u32, ram_base: u32, rom: bool) -> Option<Vec<u32>> {
+pub(super) fn compile(
+    text: &[u8],
+    base: u32,
+    ram_base: u32,
+    rom: bool,
+    anchor: Option<u32>,
+) -> Option<Vec<u32>> {
     let mut code = Vec::new();
     code.try_reserve_exact(if text.len() == 4096 {
         48 * 1024
@@ -1049,6 +1208,10 @@ pub(super) fn compile(text: &[u8], base: u32, ram_base: u32, rom: bool) -> Optio
         base,
         ram_base,
         rom,
+        anchor,
+        frame_checked: false,
+        displacement: 0,
+        aligned: false,
         code,
         links: Vec::new(),
         guards: Vec::new(),

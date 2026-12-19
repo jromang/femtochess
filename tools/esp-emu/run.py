@@ -6,7 +6,7 @@
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
-                       [--m68k-jit | --m68k-jit-sram | --h8-jit]
+                       [--m68k-jit | --m68k-jit-sram | --h8-jit | --vintage-jit]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -164,7 +164,7 @@ def build(args, out):
     C6's firmware."""
     target = BOARD / "target"
     env = None
-    if args.jit in ("m68k-jit-sram", "h8-jit"):
+    if args.jit in ("m68k-jit-sram", "h8-jit", "vintage-jit"):
         target /= "jit32"
         env = dict(os.environ, ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jit-sram")
     release = target / RELEASE_DIR
@@ -639,6 +639,14 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "feagv10": ["e7e6", "d7d5", "g8f6"],
         "feagv11": ["e7e6", "g8f6", "g8f6"],
         "lyon32t8": ["b8c6", "e7e5", "e7e5"],
+        "berlinpl": ["g7g6", "f8g7", "f8g7"],
+        "berl32t8p": ["b8c6", "e7e6", "e7e5"],
+        "lond32t8": ["g7g6", "g8f6", "f8g7"],
+        "fdes2325": ["e7e6", "f8b4", "f8a3"],
+    }
+    avr_replies = {
+        "atm18mcc": ["b8c6", "e7e5", "d7d5"],
+        "cc2schach": ["b8c6", "e7e5", "d7d5"],
     }
     h8_replies = {
         "diamond2": ["d7d5", "e7e6", "e7e6"],
@@ -651,7 +659,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
     if genius:
         expected = ["e7e5", "e5d4", "b8c6"]
     elif name and game.first == "b1a3":
-        expected = na3_replies.get(name) or h8_replies.get(name)
+        expected = na3_replies.get(name) or h8_replies.get(name) or avr_replies.get(name)
     elif name == "feagv10":
         expected = ["e7e6", "d7d5", "d7d5"]
     if expected:
@@ -659,12 +667,15 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         checks.append((f"{name or 'Genius'} replies",
                        " ".join(replies) if replies == expected else None))
     linked = name in na3_replies and name != "feagv5"
-    if jit == "h8-jit" and name in h8_replies:
+    if jit == "vintage-jit" and name in avr_replies:
+        checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
+    if jit in ("h8-jit", "vintage-jit") and name in h8_replies:
         checks.append(("H8 linked code", found(r"H8 JIT: linked [^\n]*")))
-    if jit and (genius or linked):
-        region = "SRAM" if jit in ("m68k-jit-sram", "h8-jit") else "SPM"
+    # The Designer runs linked RAM code without installing an SRAM loop.
+    if jit and (genius or (linked and name != "fdes2325")):
+        region = "SRAM" if jit in ("m68k-jit-sram", "h8-jit", "vintage-jit") else "SPM"
         checks.append(("68k JIT", found(rf"68k JIT: \d+ bytes at {region} offset \d+")))
-    if linked and jit in ("m68k-jit-sram", "h8-jit"):
+    if linked and jit in ("m68k-jit-sram", "h8-jit", "vintage-jit"):
         checks.append(("68k linked code", found(r"68k JIT: linked [^\n]*")))
     if not int8 and not genius and not name:
         checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
@@ -1680,6 +1691,8 @@ def main():
                      help="experimental 32 KiB 68k JIT, disables ESP-IDF memory protection")
     jit.add_argument("--h8-jit", dest="jit", action="store_const", const="h8-jit",
                      help="experimental H8 and 68k JIT, disables ESP-IDF memory protection")
+    jit.add_argument("--vintage-jit", dest="jit", action="store_const", const="vintage-jit",
+                     help="experimental AVR, H8 and 68k JIT, disables ESP-IDF memory protection")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument("--test-sound", action="store_true",
                     help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured")

@@ -89,6 +89,9 @@ pub(crate) fn run(
         if n == 0 {
             return None;
         }
+        // Scattered stores bypass Bus68k::write_inline. Their destinations
+        // can include another part of the compiled region.
+        bus.text_written = true;
         ccr = c.sr() & 31;
     } else if db && body >= 2 && body.is_multiple_of(2) && op & 0xf1f8 == 0x1080 {
         // Strided byte fill: MOVE.B Dn,(An) / ADDQ.W #stride,An, unrolled.

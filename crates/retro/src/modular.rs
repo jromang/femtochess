@@ -467,10 +467,12 @@ impl Memory {
         table: Option<&'a mut Vec<u8>>,
     ) -> Bus68k<'a> {
         let bank = table.unwrap_or(&mut self.ram2.bytes);
+        // The tournament hash RAM and high ROM are disjoint. Give the
+        // RAM the first extra slot so the JIT can borrow it directly.
         Bus68k::new(self.address_mask, pins, io)
-            .rom(self.rom.base, &self.rom.bytes, self.rom_wait)
             .ram(self.ram.base, &mut self.ram.bytes, 0)
             .ram(self.ram2.base, bank, 0)
+            .rom(self.rom.base, &self.rom.bytes, self.rom_wait)
     }
 }
 

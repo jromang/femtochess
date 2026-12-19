@@ -66,7 +66,7 @@ for move in b1a3 g2g4; do
         < "$FEMTOCHESS_ROMS/osa_bforce.zip"
 done
 # Keep the firmware search timer and SRAM layout with H8 translation off.
-python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --m68k-jit-sram \
+python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
     --vintage "$FEMTOCHESS_ROMS/osa_bforce.zip" --out "$work/interpreter"
 ```
 
@@ -168,7 +168,7 @@ for set in feagv11 diamond2 atm18mcc; do
 done
 for set in feagv11 feagv10 berl32t8p berlinpl fdes2325 diamond2 atm18mcc \
            cpchess2 pchess electrio mk12 pmicrodx; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
@@ -276,9 +276,7 @@ Keep the generated Cargo.lock for future runs. ROMs reach QEMU on stdin.
 
 ## Shared 68020, 68030 and 68040 translator
 
-Enable the experimental CoreP4X feature `m68k-jit` to translate loops on
-the device. The earlier `genius-jit` name remains an alias. Both default to
-off. The player supplies the usual ZIP. The firmware needs no external compiler,
+CoreP4X translates loops on the device in every firmware build. The player supplies the usual ZIP. The firmware needs no external compiler,
 preprocessed ROM or LLVM runtime. The separate 68000 engine stays on its
 interpreter.
 
@@ -306,12 +304,11 @@ accesses, pending interrupts, trace mode, unsupported address ranges and
 unrecognized instructions go through the ordinary CPU. All paths share the
 same interrupt deadlines and elapsed clocks for timed I/O.
 
-The `m68k-jit` build reserves 2 KiB of P4 scratchpad with PMP enabled. The native entry points
+The [CoreP4X memory layout](sram.md) reserves 32 KiB of protected internal
+SRAM for traces and 2 MiB of PSRAM for linked images. Native trace entry points
 are immutable until reboot. Equal programs share space across snapshots and
 machines. When the arena is full, new traces fall back to interpretation.
-The Linux bench uses one RX mapping per entry and the same aggregate budget.
-The [experimental 32 KiB SRAM build](sram.md) keeps ESP-IDF memory
-protection enabled and adds dedicated PMP regions for generated code.
+The Linux bench uses one RX mapping per entry.
 
 ### Original results for 31 ROM sets before linked regions
 
@@ -469,7 +466,7 @@ The estimates divide 320 M/s by the most expensive of the six windows.
   snapshot retains its own registers and main RAM. Taking back a move
   keeps recent hash entries, as on Fidelity. A fresh start clears the table.
   Copying 8 MiB per snapshot exhausted PSRAM during the Lyon game.
-* The V5 uses two 68000 interpreters. With either board JIT feature,
+* The V5 uses two 68000 interpreters. On the CoreP4X,
   the engine runs the main CPU on core 1 and starts a worker on core 0
   for the other CPU. They exchange the two port states at the same slice
   boundaries as the serial implementation. The worker catches up through
@@ -572,13 +569,13 @@ done
 V10_GAME=e4 qemu-riscv32 "$work/build/bench" feagv10 < "$FEMTOCHESS_ROMS/feagv10.zip"
 JIT_GAME=1 qemu-riscv32 "$work/build/bench" gen32 < "$FEMTOCHESS_ROMS/gen32.zip"
 python3 tools/esp-emu/run.py --scenario game --no-radio --genius "$FEMTOCHESS_ROMS/gen32.zip" \
-    --m68k-jit --out "$work/native"
+    --out "$work/native"
 python3 tools/esp-emu/run.py --scenario game --no-radio --feagv10 "$FEMTOCHESS_ROMS/feagv10.zip" \
-    --m68k-jit-sram --seconds 350 --out "$work/e4"
+    --seconds 350 --out "$work/e4"
 python3 tools/esp-emu/run.py --scenario game --no-radio --feagv10 "$FEMTOCHESS_ROMS/feagv10.zip" \
-    --m68k-jit-sram --seconds 350 --na3 --out "$work/na3"
+    --seconds 350 --na3 --out "$work/na3"
 for set in feagv5 feagv7 feagv11 lyon32t8; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --m68k-jit-sram \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage68k "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
@@ -629,9 +626,8 @@ side-effecting I/O, unmapped targets and unsupported operations also return
 to the interpreter. Without a publisher or if image publication fails,
 the machine continues in the interpreter.
 
-The development firmware uses the [experimental SRAM configuration](sram.md).
-It reserves protected SRAM and PSRAM ranges for native code. The standard
-build leaves H8 translation off. The hardware build with both translators
+The firmware uses the [protected SRAM configuration](sram.md) for H8
+and 68k translation. The earlier build with just those translators
 occupied 15,581,232 of 16,646,144 bytes in the application partition.
 
 ### Reproduce the H8 runs
@@ -668,7 +664,7 @@ for set in "${sets[@]}"; do
     FIRST_MOVE=b1a3 qemu-riscv32 "$work/check/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
 done
 for set in diamond2 sapphire2 cougar mm6 gk2100; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --h8-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
@@ -778,16 +774,14 @@ for set in atm18mcc cc2schach avrmax avrmaxg feagv11 berlinpl berl32t8p; do
 done
 ```
 
-The experimental `vintage-jit` board build uses the same [development
-configuration](sram.md) as `h8-jit`. It reserves 32 KiB of internal SRAM
-for traces and 2 MiB of PSRAM for linked images. Before this change,
-the release image measured 15,667,568 bytes out of 16,646,144
-available. The default release measured 15,291,248 bytes with memory
-protection enabled.
+AVR8 shares the [protected code storage](sram.md) with the other
+translators. Before compression, the JIT image measured 15,667,568 bytes
+out of 16,646,144 available. The corresponding interpreter image measured
+15,291,248 bytes with memory protection enabled.
 
 ```sh
 for set in atm18mcc cc2schach berlinpl fdes2325 berl32t8p lond32t8 feagv10 feagv11 feagv5; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
@@ -881,7 +875,7 @@ BENCH_FEATURES=na3,jit-check bash "$tools/build.sh" "$work/check"
 JIT_OPCODES=1 qemu-riscv32 "$work/check/bench"
 NA3_MS=7500 qemu-riscv32 "$work/check/bench" feagv11 < "$FEMTOCHESS_ROMS/feagv11.zip"
 for set in feagv11 feagv10 berl32t8p berlinpl fdes2325 atm18mcc diamond2; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```

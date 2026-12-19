@@ -6,7 +6,7 @@
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
                        [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
-                       [--m68k-jit | --m68k-jit-sram | --h8-jit | --vintage-jit] [--assets-zstd]
+                       [--assets-zstd]
 
 What it runs, each process's output in OUT (default: target/esp-emu/run):
 - the ESP32-P4: the firmware built with its `emu` feature (`src/emu.rs`), merged as the installer
@@ -110,8 +110,7 @@ import wave
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = ROOT / "tools/esp-emu"
 BOARD = ROOT / "boards/corep4x"
-RELEASE_DIR = "riscv32imafc-esp-espidf/release"
-RELEASE = BOARD / "target" / RELEASE_DIR
+RELEASE = BOARD / "target/riscv32imafc-esp-espidf/release"
 EMU_VERSION = "v1.6.0"
 CACHE = pathlib.Path.home() / ".cache/femtochess/esp-emu"
 
@@ -172,20 +171,13 @@ def configure_board(out):
 def build(args, out):
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
-    target = BOARD / "target"
-    env = None
-    if args.jit in ("m68k-jit-sram", "h8-jit", "vintage-jit"):
-        target /= "jit32"
-        env = dict(os.environ, ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jit-sram")
-    release = target / RELEASE_DIR
-    features = ",".join(["emu"] + ([args.jit] if args.jit else [])
+    features = ",".join(["emu"]
                         + (["assets-zstd"] if args.assets_zstd else [])
                         + (["pie-check"] if args.pie_check else [])
                         + (["test-sound"] if args.test_sound else []))
     if not args.no_build:
         say(f"building the firmware with {features}")
-        nice_cargo(["build", "--release", "--features", features, "--target-dir", str(target)],
-                   BOARD, env)
+        nice_cargo(["build", "--release", "--features", features], BOARD)
         say("building the parts")
         nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
         say("building the e-board")
@@ -193,10 +185,10 @@ def build(args, out):
         if not args.no_radio:
             subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
     image, elf = out / "p4.bin", out / "p4.elf"
-    shutil.copy(release / "femtochess", elf)
+    shutil.copy(RELEASE / "femtochess", elf)
     subprocess.run(
         ["espflash", "save-image", "--chip", "esp32p4", "--flash-size", "16mb", "--merge",
-         "--bootloader", str(release / "bootloader.bin"), "--partition-table",
+         "--bootloader", str(RELEASE / "bootloader.bin"), "--partition-table",
          str(BOARD / "partitions.csv"), "--partition-table-offset", "0x9000", str(elf), str(image)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for wasm in (HERE / "parts/target/wasm32-unknown-unknown/release").glob("*.wasm"):
@@ -602,7 +594,7 @@ def frame_after(out, ms, name):
     return None
 
 
-def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vintage68k, zstd=False):
+def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68k, zstd=False):
     name = vintage68k.stem if vintage68k else None
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
@@ -701,19 +693,18 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         checks.append((f"{name or 'Genius'} replies",
                        " ".join(replies) if replies == expected else None))
     linked = name in m68k_replies and name != "feagv5"
-    if jit == "vintage-jit" and name == "osa_sparc":
+    if name == "osa_sparc":
         checks.append(("SPARClite linked code", found(r"SPARClite JIT: linked [^\n]*")))
-    if jit == "vintage-jit" and name in avr_replies:
+    if name in avr_replies:
         checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
-    if jit in ("h8-jit", "vintage-jit") and name in h8s_replies:
+    if name in h8s_replies:
         checks.append(("H8S linked code", found(r"H8S JIT: linked [^\n]*")))
-    if jit in ("h8-jit", "vintage-jit") and name in h8_replies:
+    if name in h8_replies:
         checks.append(("H8 linked code", found(r"H8 JIT: linked [^\n]*")))
     # The Designer runs linked RAM code without installing an SRAM loop.
-    if jit and (genius or (linked and name != "fdes2325")):
-        region = "SRAM" if jit in ("m68k-jit-sram", "h8-jit", "vintage-jit") else "SPM"
-        checks.append(("68k JIT", found(rf"68k JIT: \d+ bytes at {region} offset \d+")))
-    if linked and jit in ("m68k-jit-sram", "h8-jit", "vintage-jit"):
+    if genius or (linked and name != "fdes2325"):
+        checks.append(("68k JIT", found(r"68k JIT: \d+ bytes at SRAM offset \d+")))
+    if linked:
         checks.append(("68k linked code", found(r"68k JIT: linked [^\n]*")))
     if not int8 and not genius and not name:
         checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
@@ -1712,15 +1703,6 @@ def main():
                     help="start the vintage game with 1.Na3 to exercise search")
     vintage.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
                          help="run the game with the user's Genius 68030 ROM")
-    jit = ap.add_mutually_exclusive_group()
-    jit.add_argument("--m68k-jit", dest="jit", action="store_const", const="m68k-jit",
-                     help="enable native 68k loops in 2 KiB of SPM")
-    jit.add_argument("--m68k-jit-sram", dest="jit", action="store_const", const="m68k-jit-sram",
-                     help="experimental 32 KiB 68k JIT, uses dedicated PMP regions")
-    jit.add_argument("--h8-jit", dest="jit", action="store_const", const="h8-jit",
-                     help="experimental H8 and 68k JIT, uses dedicated PMP regions")
-    jit.add_argument("--vintage-jit", dest="jit", action="store_const", const="vintage-jit",
-                     help="experimental AVR, H8 and 68k JIT, uses dedicated PMP regions")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument("--assets-zstd", action="store_true",
                     help="use Zstandard for the firmware resources (default DEFLATE)")
@@ -1852,7 +1834,7 @@ def main():
         for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
             proc.stop(wait=60 if proc.name == "frames" else 15, interrupt=proc in emulators or proc.name == "ble")
     summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8,
-            args.genius, args.jit, args.vintage68k, args.assets_zstd)
+            args.genius, args.vintage68k, args.assets_zstd)
 
 
 if __name__ == "__main__":

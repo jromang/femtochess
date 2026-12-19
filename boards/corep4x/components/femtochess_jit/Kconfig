@@ -1,6 +1,6 @@
 config FEMTOCHESS_JIT_REGIONS
-    bool "Reserve protected code storage for the vintage translators"
+    bool
     depends on IDF_TARGET_ESP32P4 && ESP_SYSTEM_MEMPROT_PMP && SPIRAM_PRE_CONFIGURE_MEMORY_PROTECTION
     depends on SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY && !SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
     depends on !SPIRAM_FETCH_INSTRUCTIONS && !SPIRAM_RODATA && !SPIRAM_MEMTEST
-    default n
+    default y

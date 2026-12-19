@@ -1,6 +1,5 @@
 //! Platform code publication for all vintage JITs. Small 68k traces live
-//! in SPM or internal SRAM. Linked images use reserved PSRAM pages.
-#[cfg(feature = "m68k-jit-sram")]
+//! in internal SRAM. Linked images use reserved PSRAM pages.
 mod pool;
 
 use femtochess_retro::jit68k::{Program, Ram};
@@ -8,16 +7,7 @@ use std::sync::{Arc, Mutex};
 
 static PROGRAMS: Mutex<Vec<(Arc<Program>, usize)>> = Mutex::new(Vec::new());
 
-#[cfg(not(feature = "m68k-jit-sram"))]
-const WORDS: usize = 512;
-#[cfg(not(feature = "m68k-jit-sram"))]
-// SAFETY: the IDF linker script collects .spm.data.* in spm_idram_seg.
-#[unsafe(link_section = ".spm.data.jit")]
-static mut ARENA: [u32; WORDS] = [0; WORDS];
-
-#[cfg(feature = "m68k-jit-sram")]
 const WORDS: usize = 32 * 1024 / size_of::<u32>();
-#[cfg(feature = "m68k-jit-sram")]
 unsafe extern "C" {
     #[link_name = "femto_traces"]
     static mut ARENA: [u32; WORDS];
@@ -40,19 +30,12 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
             .last()
             .map_or(0, |(old, off)| off + old.words().len());
         let words = code.words();
-        #[cfg(feature = "m68k-jit-sram")]
         let start = start.next_multiple_of(64 / size_of::<u32>());
         if words.is_empty() || start.checked_add(words.len())? > WORDS {
             return None;
         }
         programs.try_reserve(1).ok()?;
         // SAFETY: the lock serializes publication into fresh cache lines.
-        #[cfg(not(feature = "m68k-jit-sram"))]
-        unsafe {
-            ptr.add(start)
-                .copy_from_nonoverlapping(words.as_ptr(), words.len())
-        };
-        #[cfg(feature = "m68k-jit-sram")]
         if !unsafe { femto_publish_code(ptr.add(start), words.as_ptr(), size_of_val(words)) } {
             log::error!("68k JIT SRAM publication failed");
             return None;
@@ -72,13 +55,8 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
         run(d.as_mut_ptr(), ram.as_mut_ptr(), n)
     };
     if fresh {
-        let region = if cfg!(feature = "m68k-jit-sram") {
-            "SRAM"
-        } else {
-            "SPM"
-        };
         log::info!(
-            "68k JIT: {} bytes at {region} offset {}",
+            "68k JIT: {} bytes at SRAM offset {}",
             size_of_val(code.words()),
             index * size_of::<u32>()
         );
@@ -88,7 +66,6 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
 
 /// Large linked regions live with the machine in external RAM. The internal
 /// arena remains available for traces and is never evicted by a region.
-#[cfg(feature = "m68k-jit-sram")]
 pub mod region {
     use super::{femto_publish_code, femto_regions, pool::Lease};
     use femtochess_retro::rv32::{Call, Entry, Image, Native};

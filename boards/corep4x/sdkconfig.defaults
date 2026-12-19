@@ -18,6 +18,8 @@ CONFIG_PARTITION_TABLE_OFFSET=0x9000
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # PSRAM: Maia's weights (20 MB) and the screen's buffers live there.
+# The vintage JIT uses dedicated PMP regions on both cores.
+CONFIG_ESP_SYSTEM_MEMPROT=y
 CONFIG_SPIRAM=y
 # Link-time compressed resources are restored here before the application starts.
 CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y

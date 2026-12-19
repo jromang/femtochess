@@ -106,7 +106,7 @@ cargo test --release -p femtochess-app osa_menu_levels
 cargo test --release -p femtochess-retro --lib --test leonardo --test machines osa
 cargo test --release -p femtochess-retro --all-features --lib --test machines sparclite
 for set in osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
 done
 ```
@@ -145,7 +145,7 @@ checks for 24 HMCS40 and 13 HMCS400 level options, special moves and takeback.
 cargo test --release -p femtochess-app hmcs_menu_levels
 cargo test --release -p femtochess-retro --test machines
 for set in cpchess2 pchess electrio mk12 pmicrodx sjunior sroyal granada supra; do
-    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
 done
 ```

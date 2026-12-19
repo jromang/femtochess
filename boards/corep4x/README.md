@@ -52,6 +52,11 @@ Then, from this folder:
 cargo build --release
 ```
 
+The standard CoreP4X firmware includes the JIT for 68k, H8, H8S, AVR8 and
+SPARClite. Releases and esp-emu use the same [protected memory layout](../../tools/vintage/rv32/sram.md).
+If you previously set `ESP_IDF_SDKCONFIG_DEFAULTS` to include
+`sdkconfig.jit-sram`, unset it before building.
+
 The first build clones ESP-IDF and installs its tools into `.embuild/`: allow 20 to 30 minutes
 and a few gigabytes. The version is `ESP_IDF_VERSION` in `.cargo/config.toml`: **v6.1.1** (#193),
 the bug-fix release of v6.1, which is the version of M5Stack's factory firmware. A change of
@@ -85,15 +90,14 @@ and instructions still use ordinary linker relocations.
 On boot [assets.rs](src/assets.rs) inflates directly into the reserved
 6,325,504 bytes of PSRAM, reverses the filter and checks a CRC32 over
 the 6,325,480 data bytes before any consumer runs. The tables stay in
-non-executable memory after the optional JIT arena. IDF excludes both
+non-executable memory after the JIT arena. IDF excludes both
 from the heap. The build-local PMP configuration counts the heap from
 the end of this reservation. The linker fails if a new dependency changes
 a checked layout. Review the script when changing Slint, Rust or ESP-IDF.
 
 Run `python3 -B -m unittest test_pack` here for the codec fixtures. From
 the repository root, `python3 tools/esp-emu/run.py --scenario tutor --no-radio`
-exercises Maia and Gaia together. Add `--vintage-jit` for the smaller hash
-table, and `--assets-zstd` to change codec. After the CRC passes, the
+exercises Maia and Gaia together. Add `--assets-zstd` to change codec. After the CRC passes, the
 application logs the compressed and restored sizes, elapsed time and heap
 watermarks.
 
@@ -143,7 +147,7 @@ directory when changing SDK settings or the component.
 * Light sleep temporarily uses strategy 0. Wake-up restores the monitors
   before restoring the saved strategy.
 
-After building the monitored image, run `python3 tests/cache/run.py target/jit32`
+After building the monitored image, run `python3 tests/cache/run.py target`
 with `qemu-system-riscv32` installed. It exercises the assembly handler with
 256 combinations of simulated status bits and checks register preservation,
 stall acknowledgement and stack guard forwarding. QEMU does not model the
@@ -298,9 +302,8 @@ See the [emulator results](../../tools/vintage/rv32/README.md) for timings
 and the hardware validation still required.
 
 **Current release budget.** The [restored resources](#compressed-resources)
-occupy 6.03 MiB of PSRAM. Gaia uses a 6 MiB transposition table in the
-standard release and 4 MiB when the JIT reserves another 2 MiB. The
-simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
+occupy 6.03 MiB of PSRAM. Gaia uses a 4 MiB transposition table on the board. The JIT
+reserves another 2 MiB. The desktop simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
 8.25 MiB contiguous while the largest available block was 6.75 MiB.
 The smaller tables leave space for both engines and the same allocation
 size is reused across games.

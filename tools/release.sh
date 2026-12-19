@@ -130,7 +130,7 @@ else
     say "no release published yet"
 fi
 
-# 1. The firmware, the plain build: no feature, no emulator's version.
+# 1. Build the standard firmware with the vintage JIT and no emulator version override.
 if ! $no_build; then
     say "building the firmware (cargo build --release, $jobs jobs)"
     # ESP-IDF's configure step runs again, so that the image's description names this commit.

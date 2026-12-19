@@ -72,7 +72,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         self.guard(0, W, 0);
         self.li(T, 0x8000);
         self.sub(A, A, T);
-        self.li(T, 0x7f80 - self.bank);
+        self.li(T, self.window.min(0x7f80 - self.bank));
         self.guard(7, A, T);
         self.add(W, W, A);
         self.ram(W, 0, store, word);
@@ -349,6 +349,43 @@ impl<const ADV: bool> Builder<'_, ADV> {
                 self.i(0x02000033, d, X, Y);
                 ticks = 14;
             }
+            Divide => {
+                // DIVXU.B leaves the dividend intact on a zero divisor.
+                self.byte(X, h);
+                self.i(0x1013, N, X, 0x604);
+                self.mov(Z, X);
+                self.skip(0, X, 0, 5);
+                self.i(0x02005033, Y, d, X);
+                self.i(0x02007033, R, d, X);
+                self.zx(Y, Y, false);
+                self.i(0x1013, R, R, 8);
+                self.i(0x6033, d, R, Y);
+                ticks = 14;
+            }
+            Decimal => {
+                self.byte(X, l);
+                self.mov(Y, H);
+                self.mov(U, C);
+                if op == 0x0f {
+                    self.i(0x7013, T, X, 15);
+                    self.i(0x3013, T, T, 10);
+                    self.i(0x4013, T, T, 1);
+                    self.i(0x6033, Y, Y, T);
+                    self.i(0x3013, T, X, 0x9a);
+                    self.i(0x4013, T, T, 1);
+                    self.i(0x6033, U, U, T);
+                }
+                self.i(0x1013, U, U, 4);
+                self.add(Y, Y, U);
+                self.i(0x20002033, Y, Y, Y);
+                self.i(0x1013, Y, Y, 1);
+                if op == 0x1f {
+                    self.sub(Y, 0, Y);
+                    self.zx(Y, Y, false);
+                }
+                self.math(false, false, false);
+                self.put(l);
+            }
             Jump | Return => return self.control(op, n),
             TestBit | Bit => {
                 self.byte(R, l);
@@ -370,12 +407,19 @@ impl<const ADV: bool> Builder<'_, ADV> {
                     if write {
                         self.absolute(a, true, false)?;
                     }
-                } else if !write {
+                } else {
+                    // A read-modify-write must resolve to writable RAM before
+                    // touching even the flags. access leaves its pointer in W.
                     self.mov(A, s);
+                    if write {
+                        self.li(T, self.rom.len() as u32 * 2);
+                        self.guard(6, A, T);
+                    }
                     self.access(false, false);
                     self.bit_op(ext >> 8, (ext >> 4) & 15);
-                } else {
-                    return None;
+                    if write {
+                        self.ram(W, 0, true, false);
+                    }
                 }
                 ticks = if write { 8 } else { 6 };
             }

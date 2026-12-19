@@ -14,7 +14,7 @@ pub use check::check_opcodes;
 pub(super) struct Cache(RomCache);
 
 impl Cache {
-    pub(super) fn get(&self, cpu: &Cpu) -> Option<Arc<Linked>> {
+    pub(super) fn get(&self, cpu: &Cpu, window: impl FnOnce() -> usize) -> Option<Arc<Linked>> {
         self.0
             .get(|| {
                 let size = cpu.rom.len() * 2;
@@ -28,12 +28,13 @@ impl Cache {
                 {
                     return None;
                 }
+                let window_bytes = window();
                 Some(Image(
-                    emit::compile(&cpu.rom, bank)?,
+                    emit::compile(&cpu.rom, bank, window_bytes)?,
                     Bounds {
                         text: size as u32,
                         bank,
-                        window_bytes: 32768,
+                        window_bytes,
                         rom_bytes: size,
                         cpu: "H8",
                     },
@@ -45,7 +46,7 @@ impl Cache {
 
 // The ABI shares PC and clock slots with the 68k engine. N and Z
 // may refer to different results after a bit test, V/C/H are booleans.
-pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8; 32768]>) {
+pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8]>) {
     let window = window.filter(|w| w.as_ptr().addr() & 1 == 0);
     let mut frame = [0u32; 23];
     let left = cpu.next - cpu.elapsed;
@@ -73,9 +74,9 @@ pub(super) fn enter(cpu: &mut Cpu, native: &Linked, window: Option<&mut [u8; 327
         &mut cpu.ram,
         bytemuck::cast_slice(&cpu.rom),
         #[cfg(feature = "h8-jit-check")]
-        window.as_deref_mut().map(|w| &mut w[..]),
+        window.as_deref_mut(),
         #[cfg(not(feature = "h8-jit-check"))]
-        window.map(|w| &mut w[..]),
+        window,
     );
     for (r, value) in cpu.r.iter_mut().zip(frame) {
         *r = value as u16;

@@ -3,7 +3,8 @@
 use super::{Bus68k, Cpu, eligible};
 use crate::rv32::{Bounds, INSTALL, Image, Linked};
 use std::sync::Arc;
-mod compact;
+pub(crate) mod classic;
+use crate::rv32::compact;
 mod emit;
 
 pub(super) const TEXT: usize = 0x4000;
@@ -20,6 +21,17 @@ pub(super) struct Region {
     pub(super) cycles_only: bool,
 }
 
+fn pack(frame: &mut [u32; 23], pc: u32, left: u32, ccr: u16) {
+    let sr = u32::from(ccr);
+    // Pack N into CV on entry. NZ starts with just the zero test.
+    frame[16..22].copy_from_slice(&[pc, left, 0, sr >> 4, (sr & 3) | ((sr & 8) << 28), (!sr) & 4]);
+}
+fn flags(frame: &[u32; 23]) -> u16 {
+    ((frame[19] << 4)
+        | (frame[20] & 3)
+        | (((frame[21] ^ frame[20]) >> 28) & 8)
+        | if frame[21] == 0 { 4 } else { 0 }) as u16
+}
 impl Region {
     pub(super) fn window(cpu: &Cpu, bus: &Bus68k<'_>) -> Option<std::ops::Range<usize>> {
         if bus.ram_wait != 0 || INSTALL.get().is_none() {
@@ -58,7 +70,7 @@ impl Region {
             None
         };
         let window_bytes = hash.map_or(0, |(_, len)| len);
-        let words = emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes)?;
+        let words = emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None)?;
         let native = Image(
             words,
             Bounds {
@@ -252,16 +264,7 @@ impl Region {
         let mut frame = [0u32; 23];
         frame[..8].copy_from_slice(&cpu.d);
         frame[8..16].copy_from_slice(&cpu.a);
-        let sr = u32::from(cpu.ccr());
-        // Pack N into CV on entry. NZ starts with just the zero test.
-        frame[16..22].copy_from_slice(&[
-            pc,
-            left,
-            0,
-            sr >> 4,
-            (sr & 3) | ((sr & 8) << 28),
-            (!sr) & 4,
-        ]);
+        pack(&mut frame, pc, left, u16::from(cpu.ccr()));
         #[cfg(feature = "m68k-jit-check")]
         let saved = (cpu.clone(), bus.ram.to_vec());
         // SAFETY: linear, aligned bank, matching immutable text, even
@@ -284,12 +287,7 @@ impl Region {
         cpu.d.copy_from_slice(&frame[..8]);
         cpu.a.copy_from_slice(&frame[8..16]);
         cpu.pc = self.base.wrapping_add(frame[16]);
-        cpu.set_ccr(
-            ((frame[19] << 4)
-                | (frame[20] & 3)
-                | (((frame[21] ^ frame[20]) >> 28) & 8)
-                | if frame[21] == 0 { 4 } else { 0 }) as u16,
-        );
+        cpu.set_ccr(flags(&frame));
         #[cfg(feature = "m68k-jit-check")]
         {
             let reference = super::check::replay_with_bank(
@@ -597,6 +595,6 @@ mod tests {
     #[test]
     fn oversized_unrolled_image_falls_back() {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
-        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0).is_none());
+        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0, None).is_none());
     }
 }

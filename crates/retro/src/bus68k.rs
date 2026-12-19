@@ -42,6 +42,58 @@ pub(crate) fn run_slice(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) 
     run_inner(cpu, bus, cycles, false).0
 }
 
+/// Borrow a processor for a run including every link rendezvous. The CPU
+/// cannot be observed by a snapshot until Drop has restored its registers.
+pub(crate) struct Slices<'a> {
+    cpu: &'a mut Processor,
+    #[cfg(feature = "m68k-jit")]
+    native: Option<crate::jit68k::Classic>,
+    #[cfg(feature = "m68k-jit")]
+    frame: crate::jit68k::Frame,
+}
+
+impl<'a> Slices<'a> {
+    pub(crate) fn new(cpu: &'a mut Processor, _bus: &Bus68k<'_>) -> Self {
+        Self {
+            cpu,
+            #[cfg(feature = "m68k-jit")]
+            native: if _bus.classic {
+                _bus.pins.classic.clone()
+            } else {
+                None
+            },
+            #[cfg(feature = "m68k-jit")]
+            frame: Default::default(),
+        }
+    }
+    #[inline]
+    pub(crate) fn run(&mut self, bus: &mut Bus68k<'_>, slice: u32) -> u32 {
+        #[cfg(feature = "m68k-jit")]
+        if let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) {
+            return jit.run(cpu, bus, slice, &mut self.frame).0;
+        }
+        run_slice(self.cpu, bus, slice)
+    }
+    pub(crate) fn halted(&self) -> bool {
+        halted(self.cpu)
+    }
+    pub(crate) fn reset(&mut self, bus: &mut Bus68k<'_>) {
+        self.flush();
+        self.cpu.reset(bus);
+    }
+    fn flush(&mut self) {
+        #[cfg(feature = "m68k-jit")]
+        if let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) {
+            jit.flush(cpu, &mut self.frame);
+        }
+    }
+}
+impl Drop for Slices<'_> {
+    fn drop(&mut self) {
+        self.flush()
+    }
+}
+
 /// Select the CPU once per slice. The family engine can keep its hot
 /// registers across instructions and only save its host registers once.
 #[inline(never)]
@@ -88,6 +140,16 @@ pub(crate) fn interpret(
     let mut steps = 0;
     match cpu {
         Processor::M68000(c) => {
+            #[cfg(feature = "m68k-jit")]
+            if bus.classic
+                && let Some(jit) = bus.pins.classic.take()
+            {
+                let mut frame = Default::default();
+                let result = jit.run(c, bus, cycles, &mut frame);
+                jit.flush(c, &mut frame);
+                bus.pins.classic = Some(jit);
+                return result;
+            }
             while used < cycles {
                 bus.pins.elapsed = used;
                 c.set_ipl(bus.pins.ipl);

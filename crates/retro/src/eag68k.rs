@@ -560,6 +560,14 @@ impl Memory {
         if let Some(ram) = &mut self.ram {
             bus = bus.ram(m.ram_base, &mut ram[..m.ram_len as usize], 0);
         }
+        #[cfg(feature = "m68k-jit")]
+        if m.fast_base == NONE || m.fast_base == 0x12_0000 {
+            crate::jit68k::Classic::attach(
+                &mut bus,
+                &self.rom,
+                if m.rom_end == 0x1_0000 { 0 } else { 0x3000 },
+            );
+        }
         bus = bus.ram(m.hash_base, &mut hash[..m.hash_len as usize], 0);
         if let Some(nvram) = &mut self.nvram {
             let bank = (m.nvram_mask + 1) as usize;
@@ -863,6 +871,7 @@ impl Machine {
         // A V5 slice lasts just 64 clocks. Keep both memory maps borrowed
         // through all the rendezvous in this run.
         let mut bus = self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
+        let mut cpu = bus68k::Slices::new(&mut self.cpu, &bus);
         let mut other = self.sub.as_deref_mut().map(Sub::runner);
         let mut epoch = 0;
         while self.cycles < end {
@@ -894,7 +903,7 @@ impl Machine {
             let exchange = worker.map(|w| (w, w.start(&mut epoch, slice)));
             io.base = now;
             bus.pins.ipl = io.ipl();
-            let used = bus68k::run_slice(&mut self.cpu, &mut bus, slice);
+            let used = cpu.run(&mut bus, slice);
             let port = &mut bus.device::<Io>().port;
             self.cycles += u64::from(used);
             if let Some((w, epoch)) = exchange {
@@ -917,7 +926,7 @@ impl Machine {
                 };
                 *sub.port() = *port;
             }
-            if bus68k::halted(&self.cpu) {
+            if cpu.halted() {
                 return Err(Halt::Crashed);
             }
             if stop() {
@@ -1010,14 +1019,22 @@ impl Sub {
 
     /// Its bus: the ROM at 0, the RAM at `$44000`, the latches.
     fn bus<'a>(
-        rom: &'a [u8; 0x1_0000],
+        rom: &'a Arc<[u8; 0x1_0000]>,
         ram: &'a mut [u8; 0x4000],
         pins: &'a mut Pins,
         port: &'a mut Port,
     ) -> Bus68k<'a> {
-        Bus68k::new(0xff_ffff, pins, port)
-            .rom(0, &rom[..], 0)
-            .ram(0x4_4000, &mut ram[..], 0)
+        let bus =
+            Bus68k::new(0xff_ffff, pins, port)
+                .rom(0, &rom[..], 0)
+                .ram(0x4_4000, &mut ram[..], 0);
+        #[cfg(feature = "m68k-jit")]
+        let bus = {
+            let mut bus = bus;
+            crate::jit68k::Classic::attach(&mut bus, rom, 0);
+            bus
+        };
+        bus
     }
 
     fn reset(&mut self) {
@@ -1026,9 +1043,10 @@ impl Sub {
     }
 
     fn runner(&mut self) -> SubRun<'_> {
+        let bus = Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port);
         SubRun {
-            bus: Sub::bus(&self.rom, &mut self.ram, &mut self.pins, &mut self.port),
-            cpu: &mut self.cpu,
+            cpu: bus68k::Slices::new(&mut self.cpu, &bus),
+            bus,
             cycles: &mut self.cycles,
             next_tick: &mut self.next_tick,
             reset_until: &mut self.reset_until,
@@ -1038,7 +1056,7 @@ impl Sub {
 
 struct SubRun<'a> {
     bus: Bus68k<'a>,
-    cpu: &'a mut Processor,
+    cpu: bus68k::Slices<'a>,
     cycles: &'a mut u64,
     next_tick: &'a mut u64,
     reset_until: &'a mut u64,
@@ -1067,22 +1085,29 @@ impl SubRun<'_> {
                 }
             }
             let slice = (cycles.min(*self.next_tick) - *self.cycles).max(1) as u32;
-            *self.cycles += u64::from(bus68k::run_slice(self.cpu, &mut self.bus, slice));
+            *self.cycles += u64::from(self.cpu.run(&mut self.bus, slice));
         }
     }
 }
 
 /// The V5's second CPU's I/O: its side of the latches.
+impl Port {
+    fn status(&self) -> u8 {
+        let waits = self.view.to_main.1 || self.wrote.is_some();
+        u8::from(!waits) << 1 | u8::from(self.view.to_sub.1)
+    }
+}
 impl Io68k for Port {
+    #[cfg(feature = "m68k-jit")]
+    fn link_status(&self) -> Option<u8> {
+        Some(self.status())
+    }
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         let mut value = 0;
         for k in 0..size.bytes() {
             let byte = match a + k {
                 // Bit 1: its own latch read; bit 0: the main CPU's written.
-                0x14_0000 => {
-                    let waits = self.view.to_main.1 || self.wrote.is_some();
-                    u8::from(!waits) << 1 | u8::from(self.view.to_sub.1)
-                }
+                0x14_0000 => self.status(),
                 0x14_0001 => Port::read(self, |l| &mut l.to_sub),
                 _ => 0,
             };

@@ -367,6 +367,12 @@ impl Memory16 {
                 .ram(0x30_0000, &mut hash[..], 0);
         }
         let bus = bus.ram(0x4_4000, &mut self.ram[..0x4000], 0);
+        #[cfg(feature = "m68k-jit")]
+        let bus = {
+            let mut bus = bus;
+            crate::jit68k::Classic::attach(&mut bus, &self.rom, 0);
+            bus
+        };
         match &mut self.ram2 {
             Some(ram2) => bus.ram(0x10_0000, &mut ram2[..], 0),
             None => bus,

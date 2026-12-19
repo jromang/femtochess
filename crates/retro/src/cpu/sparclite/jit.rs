@@ -68,6 +68,7 @@ impl<P: Port> Core<P> {
         (f[5], f[6]) = self.port.pins();
         f[8] = c.psr & 7;
         f[9] = c.wim;
+        f[13] = c.y;
         f[16] = c.pc - BASE;
         f[17] = *budget as u32;
         #[cfg(feature = "sparc-jit-check")]
@@ -82,6 +83,7 @@ impl<P: Port> Core<P> {
             bytemuck::cast_slice(&self.rom),
             Some(bytemuck::cast_slice_mut(&mut c.regs)),
         );
+        c.y = f[13];
         c.psr = (c.psr & !7) | f[8];
         if f[5] & 0x80000000 != 0 {
             self.port.finish(f[5], f[4], f[7]);
@@ -159,6 +161,7 @@ struct Builder {
     rotate: usize,
     pc: u32,
     in_call: bool,
+    guards: Vec<(usize, u32, bool)>,
 }
 impl Emitter for Builder {
     fn emit(&mut self, w: u32) {
@@ -170,10 +173,12 @@ fn compile(text: &[u32]) -> Option<Image> {
     let mut b = Builder::default();
     b.entry();
     for (i, &w) in text.iter().enumerate() {
+        b.flush(false)?;
         b.pc = i as u32 * 4;
         let start = b.code.len();
         b.code[i + 2] = start as u32 * 4;
         let links = b.links.len();
+        let guards = b.guards.len();
         if b.poll(&text[i..]) {
             continue;
         }
@@ -181,17 +186,20 @@ fn compile(text: &[u32]) -> Option<Image> {
         if !b.translate(w, text.get(i + 1).copied()) {
             b.code.truncate(start);
             b.links.truncate(links);
+            b.guards.truncate(guards);
             b.bail();
         }
     }
     b.pc = TEXT;
     b.bail();
+    b.flush(true)?;
     if b.code.len() >= 0x40000 {
         return None;
     }
     for (at, target) in b.links {
         b.code[at] = jal(b.code[target + 2] as i32 - at as i32 * 4);
     }
+    crate::rv32::compact::linked(&mut b.code, WORDS)?;
     Some(Image(
         b.code,
         Bounds {
@@ -223,14 +231,42 @@ impl Builder {
         self.goto(self.exit)
     }
     fn guard(&mut self, cc: u32, a: u32, b: u32) {
-        let at = self.code.len();
-        self.emit(0);
-        // A failed delay slot must undo the tentative CALL link.
-        if self.in_call {
-            self.i(0x2003, resident(15), FRAME, 44);
+        // A successful guard falls through. Out-of-line exits at the
+        // same PC share their recovery code, including CALL rollback.
+        self.guards.push((self.code.len(), self.pc, self.in_call));
+        self.emit(0x63 | (cc ^ 1) << 12 | a << 15 | b << 20);
+    }
+    fn flush(&mut self, force: bool) -> Option<()> {
+        let Some(&(first, _, _)) = self.guards.first() else {
+            return Some(());
+        };
+        if !force && self.code.len() - first + self.guards.len() * 4 < 800 {
+            return Some(());
         }
-        self.bail();
-        self.patch(at, cc, a, b);
+        let skip = self.code.len();
+        self.emit(0);
+        let mut last = None;
+        let mut to = 0;
+        for i in 0..self.guards.len() {
+            let (at, pc, call) = self.guards[i];
+            if last != Some((pc, call)) {
+                last = Some((pc, call));
+                to = self.code.len();
+                if call {
+                    self.i(0x2003, resident(15), FRAME, 44);
+                }
+                self.li(PC, pc);
+                self.goto(self.exit);
+            }
+            let delta = ((to - at) * 4) as u32;
+            if delta >= 4096 {
+                return None;
+            }
+            self.code[at] = crate::rv32::compact::branch(self.code[at], delta);
+        }
+        self.code[skip] = jal(((self.code.len() - skip) * 4) as i32);
+        self.guards.clear();
+        Some(())
     }
     fn patch(&mut self, at: usize, cc: u32, a: u32, b: u32) {
         let off = (self.code.len() - at) as u32 * 4;
@@ -303,6 +339,7 @@ impl Builder {
         // Shared SAVE/RESTORE routine. X is the old CWP, Y the new
         // CWP. R retains the arithmetic result across the rotation.
         self.rotate = self.code.len();
+        self.store(T, FRAME, 40, 2);
         self.store(Y, FRAME, 32, 2);
         for (window, save) in [(X, true), (Y, false)] {
             for (base, len) in [(8, 16), (24, 8)] {
@@ -553,12 +590,52 @@ impl Builder {
                 self.i(0x7013, T, T, 1);
                 self.guard(0, T, 0);
                 self.store(OV, FRAME, 4, 2);
-                // x1 is the return address. Use the frame to preserve
-                // the return PC while the shared routine uses x1.
-                self.emit(0x17 | T << 7);
-                self.imm(T, T, 16);
-                self.store(T, FRAME, 40, 2);
-                self.goto(self.rotate);
+                // JAL writes the actual return PC after RV32C relaxation.
+                self.emit(jal((self.rotate as i32 - self.code.len() as i32) * 4) | T << 7);
+                self.write(d, R);
+                return Some(1);
+            }
+            2 if matches!(op, 10 | 11 | 26 | 27 | 40 | 44 | 48) => {
+                let a = self.read(w >> 14 & 31, X);
+                let b = self.operand(w);
+                match op {
+                    40 => self.i(0x2003, R, FRAME, 52), // RDY
+                    48 => {
+                        self.i(0x4033, R, a, b);
+                        self.store(R, FRAME, 52, 2);
+                        return Some(1);
+                    }
+                    44 => {
+                        // SCAN returns 63 if no bit differs.
+                        self.i(0x40005013, R, b, 1);
+                        self.i(0x4033, R, R, a);
+                        self.i(0x1013, R, R, 0x600);
+                        self.i(0x3013, T, R, 32);
+                        self.skip(1, T, 0, 1);
+                        self.li(R, 63);
+                    }
+                    _ => {
+                        // MUL[SU] writes the high half to Y. Account for
+                        // the multiplier width before overwriting either input.
+                        self.i(0x5013, T, b, 8);
+                        self.i(0x3033, T, 0, T);
+                        self.sub(LEFT, LEFT, T);
+                        self.i(0x5013, T, b, 16);
+                        self.i(0x3033, T, 0, T);
+                        self.sub(LEFT, LEFT, T);
+                        self.sub(LEFT, LEFT, T);
+                        self.i(if op & 1 != 0 { 0x02001033 } else { 0x02003033 }, T, a, b);
+                        self.store(T, FRAME, 52, 2);
+                        self.i(0x02000033, R, a, b);
+                        if op & 16 != 0 {
+                            self.mov(NZ, R);
+                            self.mov(OV, 0);
+                            self.mov(CY, 0);
+                        }
+                        self.write(d, R);
+                        return Some(2);
+                    }
+                }
                 self.write(d, R);
                 return Some(1);
             }
@@ -873,4 +950,55 @@ mod tests {
         assert_eq!(image.1.text, TEXT);
         assert_eq!(image.1.bank, SIZE);
     }
+}
+
+/// Check aliased and spilled operands and all three multiplier timings.
+/// A one-cycle budget requires exactly one native instruction per entry.
+#[cfg(feature = "sparc-jit-check")]
+pub fn check_arithmetic() -> usize {
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Pins;
+    impl Port for Pins {
+        fn input(&self) -> u32 {
+            0
+        }
+        fn output(&mut self, _: u32) {}
+        fn pins(&self) -> (u32, u32) {
+            (0, 0)
+        }
+        fn finish(&mut self, _: u32, _: u32, _: u32) {
+            unreachable!()
+        }
+    }
+    let mut core = Core::new(&vec![0; ROM], Pins);
+    let mut words = Vec::new();
+    for op in [10, 11, 26, 27, 40, 44, 48] {
+        for d in [0, 3, 7, 8, 21, 22] {
+            for (a, b) in [(7, 8), (21, 22), (8, 8), (0, 21), (21, 0x3fff)] {
+                words.push(0x80000000 | d << 25 | op << 19 | a << 14 | b);
+            }
+        }
+    }
+    let offset = 0x28000 / 4;
+    std::sync::Arc::make_mut(&mut core.rom)[offset..offset + words.len()].copy_from_slice(&words);
+    core.ram[START..START + words.len()].copy_from_slice(&words);
+    let mut checked = 0;
+    for (i, word) in words.iter().enumerate() {
+        for value in [0u32, 1, 255, 256, 65535, 65536, 0x80000000, u32::MAX] {
+            let c = &mut core.cpu;
+            c.pc = BASE + i as u32 * 4;
+            c.npc = c.pc + 4;
+            c.psr = 0x02b000c0;
+            c.y = !value;
+            c.regs[7] = 0x80000001;
+            c.regs[8] = value;
+            c.regs[21] = value.rotate_left(13);
+            c.regs[22] = value;
+            let mut left = 1;
+            core.native(&mut left).expect("SPARC arithmetic block");
+            assert!(left <= 0, "unsupported {word:08x}");
+            checked += 1;
+        }
+    }
+    checked
 }

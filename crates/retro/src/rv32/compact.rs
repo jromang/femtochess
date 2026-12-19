@@ -20,6 +20,9 @@ fn short(w: u32) -> Option<u16> {
                 return None;
             }
         }
+        0x7013 if rd == rs && (8..16).contains(&rd) && (-32..32).contains(&imm) => {
+            0x8801 | (rd - 8) << 7 | (imm as u32 & 31) << 2 | (imm as u32 & 32) << 7
+        }
         0x1013 if rd == rs && rd != 0 && (1..32).contains(&imm) => ci(0x0002, rt),
         0x5013 if rd == rs && (8..16).contains(&rd) && rt != 0 && matches!(w >> 25, 0 | 32) => {
             0x8001 | (w >> 30 & 1) << 10 | (rd - 8) << 7 | rt << 2
@@ -34,6 +37,19 @@ fn short(w: u32) -> Option<u16> {
             };
             0x9002 | rd << 7 | other << 2 // add
         }
+        0x4033 | 0x6033 | 0x7033
+            if rd == rs && (8..16).contains(&rd) && (8..16).contains(&rt) && w >> 25 == 0 =>
+        {
+            let fun = match w >> 12 & 7 {
+                4 => 1,
+                6 => 2,
+                _ => 3,
+            };
+            0x8c01 | (rd - 8) << 7 | fun << 5 | (rt - 8) << 2
+        }
+        0x33 if rd == rs && (8..16).contains(&rd) && (8..16).contains(&rt) && w >> 25 == 32 => {
+            0x8c01 | (rd - 8) << 7 | (rt - 8) << 2
+        }
         0x2003 if rs == 2 && rd != 0 && (0..256).contains(&imm) && imm & 3 == 0 => {
             let n = imm as u32;
             0x4002 | rd << 7 | (n & 32) << 7 | (n & 28) << 2 | (n & 192) >> 4
@@ -47,8 +63,54 @@ fn short(w: u32) -> Option<u16> {
     Some(bits as u16)
 }
 
-pub(super) fn branch(w: u32, d: u32) -> u32 {
+pub(crate) fn branch(w: u32, d: u32) -> u32 {
     w & 0x01ff_f07f | (d & 0x1000) << 19 | (d & 0x800) >> 4 | (d & 0x7e0) << 20 | (d & 30) << 7
+}
+
+fn jump_offset(w: u32) -> u32 {
+    ((w as i32 >> 31) << 20) as u32 | (w & 0xff000) | (w >> 9 & 0x800) | (w >> 20 & 0x7fe)
+}
+fn branch_offset(w: u32) -> u32 {
+    ((w as i32 >> 31) << 12) as u32 | (w & 128) << 4 | (w >> 20 & 0x7e0) | (w >> 7 & 30)
+}
+// Choose widths using the original distances. Re-encode the immediate
+// after relocation without shortening any additional transfers.
+fn transfer(w: u32) -> Option<u16> {
+    let rs = w >> 15 & 31;
+    if w & 0xfff == 0x6f {
+        let d = jump_offset(w);
+        if !(-2048..2048).contains(&(d as i32)) {
+            return None;
+        }
+        return Some(
+            (0xa001
+                | (d & 0x800) << 1
+                | (d & 16) << 7
+                | (d & 0x300) << 1
+                | (d & 0x400) >> 2
+                | (d & 64) << 1
+                | (d & 128) >> 1
+                | (d & 14) << 2
+                | (d & 32) >> 3) as u16,
+        );
+    }
+    if w & 0x01f0607f == 0x63 && (8..16).contains(&rs) {
+        let d = branch_offset(w);
+        if !(-256..256).contains(&(d as i32)) {
+            return None;
+        }
+        return Some(
+            (0xc001
+                | (w & 0x1000) << 1
+                | (d & 256) << 4
+                | (d & 24) << 7
+                | (rs - 8) << 7
+                | (d & 192) >> 1
+                | (d & 6) << 2
+                | (d & 32) >> 3) as u16,
+        );
+    }
+    None
 }
 
 fn relocate(w: u32, at: usize, offsets: &[u32]) -> Option<u32> {
@@ -61,26 +123,35 @@ fn relocate(w: u32, at: usize, offsets: &[u32]) -> Option<u32> {
     };
     match w & 127 {
         0x63 => {
-            let old = ((w as i32 >> 31) << 12) as u32
-                | (w & 128) << 4
-                | (w >> 20 & 0x7e0)
-                | (w >> 7 & 30);
+            let old = branch_offset(w);
             let d = displacement(old as i32)?;
             Some(branch(w, d))
         }
         0x6f => {
-            let old = ((w as i32 >> 31) << 20) as u32
-                | (w & 0xff000)
-                | (w >> 9 & 0x800)
-                | (w >> 20 & 0x7fe);
+            let old = jump_offset(w);
             Some(jal(displacement(old as i32)? as i32) | (w & 0xf80))
         }
         _ => Some(w),
     }
 }
 
-pub(super) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
-    let (header, body) = code.split_at_mut(1 + table);
+// The 68k starts with JAL and offsets relative to the table. The
+// other emitters start with AUIPC + JAL and use image-relative offsets.
+#[cfg(any(test, feature = "m68k-jit"))]
+pub(crate) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
+    pack(code, table, 1, table as u32 * 4)
+}
+#[cfg(any(feature = "h8-jit", feature = "sparc-jit"))]
+pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
+    // A long AUIPC/JALR pair needs two coordinated relocations.
+    // Keep the original layout if the emitter needed such a pair.
+    if cfg!(target_feature = "c") && !code[2 + table..].iter().any(|w| w & 127 == 0x17) {
+        pack(code, table, 2, (table as u32 + 2) * 4)?;
+    }
+    Some(())
+}
+fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
+    let (header, body) = code.split_at_mut(prefix + table);
     let mut offsets = Vec::new();
     if offsets.try_reserve_exact(body.len() + 1).is_err() {
         return Some(()); // The original linked code is still usable.
@@ -90,15 +161,14 @@ pub(super) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
         offsets.push(bytes);
         bytes += if w == 0x13 {
             0
-        } else if short(w).is_some() {
+        } else if short(w).is_some() || transfer(w).is_some() {
             2
         } else {
             4
         };
     }
     offsets.push(bytes); // Final jump around the last group of cold exits.
-    let base = table as u32 * 4;
-    for slot in &mut header[1..] {
+    for slot in &mut header[prefix..] {
         let old = slot.checked_sub(base)?;
         *slot = base + offsets.get(old as usize / 4)?;
     }
@@ -111,7 +181,12 @@ pub(super) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
         let (bits, halves) = if let Some(bits) = short(w) {
             (u32::from(bits), 1)
         } else {
-            (relocate(w, i, &offsets)?, 2)
+            let fixed = relocate(w, i, &offsets)?;
+            if offsets[i + 1] - offsets[i] == 2 {
+                (u32::from(transfer(fixed)?), 1)
+            } else {
+                (fixed, 2)
+            }
         };
         if dst & 1 == 0 {
             body[dst / 2] = bits;
@@ -123,7 +198,7 @@ pub(super) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
         }
         dst += halves;
     }
-    code.truncate(1 + table + dst.div_ceil(2));
+    code.truncate(prefix + table + dst.div_ceil(2));
     Some(())
 }
 
@@ -137,11 +212,8 @@ mod tests {
         // originally skipped a NOP left after shortening another jump.
         let mut code = vec![jal(12), 8, 24, 0x317, 0xfff00513, 0x463, 0x13, jal(-12)];
         relax(&mut code, 2).expect("valid linked image");
-        let back = jal(-6);
-        assert_eq!(
-            code,
-            [jal(12), 8, 18, 0x317, 0x0263_557d, back << 16, back >> 16]
-        );
+        let back = u32::from(transfer(jal(-6)).unwrap());
+        assert_eq!(code, [jal(12), 8, 18, 0x317, 0x0263_557d, back << 16]);
     }
 
     #[test]

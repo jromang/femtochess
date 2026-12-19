@@ -6985,6 +6985,42 @@
       "crc32": "ee9a4fee",
       "sha1": "b86e5efa5b7b9ddbe9fe1dabfe8cbc2bc40809b8",
       "sha256": "27f5935d8e41c6b84d4735b33468ca40515be0160a18a361b17639d3d04c6a91"
+    },
+    {
+      "set": "sjunior",
+      "name": "Sphinx Junior 1988",
+      "file": "1988_newcrest_614140ha27",
+      "size": 8192,
+      "crc32": "9eb77d94",
+      "sha1": "84306ee39986847f9ae82a1117dc6fb8bd309bab",
+      "sha256": "fb8ffedaa73a23a6680e074798d60a489fdb66ec65e47667b71d18c9d10c310f"
+    },
+    {
+      "set": "sroyal",
+      "name": "Sphinx Royal 1988",
+      "file": "1988_105_newcrest_hd614042sj02",
+      "size": 8192,
+      "crc32": "47334ac9",
+      "sha1": "b4dc930e34926f1b33f6d247af45627c891202ff",
+      "sha256": "3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"
+    },
+    {
+      "set": "granada",
+      "name": "Sphinx Granada 1988",
+      "file": "1988_105_newcrest_hd614042sj02",
+      "size": 8192,
+      "crc32": "47334ac9",
+      "sha1": "b4dc930e34926f1b33f6d247af45627c891202ff",
+      "sha256": "3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"
+    },
+    {
+      "set": "supra",
+      "name": "Sphinx Supra 1988",
+      "file": "1988_105_newcrest_hd614042sj02",
+      "size": 8192,
+      "crc32": "47334ac9",
+      "sha1": "b4dc930e34926f1b33f6d247af45627c891202ff",
+      "sha256": "3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"
     }
   ]
 }

@@ -1077,6 +1077,10 @@ vintage-about-electrio = SciSys Electronic Trio, uit uw ROM
 vintage-about-mk12 = SciSys Kasparov Mk 12, uit uw ROM
 vintage-about-pmicrodx = Chess King Pocket Micro De-Luxe, uit uw ROM
 vintage-about-sdiamond = Novag Star Diamond, uit uw ROM
+vintage-about-sjunior = CXG Sphinx Junior, uit uw ROM
+vintage-about-sroyal = CXG Sphinx Royal, uit uw ROM
+vintage-about-granada = CXG Sphinx Granada, uit uw ROM
+vintage-about-supra = CXG Sphinx Supra, uit uw ROM
 vintage-about-turochamp = De papieren machine van Turing en Champernowne: voor beginners
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

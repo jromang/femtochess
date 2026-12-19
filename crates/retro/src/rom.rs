@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 776] = [
+pub static KNOWN: [KnownRom; 780] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6249,6 +6249,38 @@ pub static KNOWN: [KnownRom; 776] = [
         size: 524288,
         crc32: 0xee9a_4fee,
         sha256: hex32("27f5935d8e41c6b84d4735b33468ca40515be0160a18a361b17639d3d04c6a91"),
+    },
+    KnownRom {
+        set: "sjunior",
+        name: "Sphinx Junior 1988",
+        file: "1988_newcrest_614140ha27",
+        size: 8192,
+        crc32: 0x9eb7_7d94,
+        sha256: hex32("fb8ffedaa73a23a6680e074798d60a489fdb66ec65e47667b71d18c9d10c310f"),
+    },
+    KnownRom {
+        set: "sroyal",
+        name: "Sphinx Royal 1988",
+        file: "1988_105_newcrest_hd614042sj02",
+        size: 8192,
+        crc32: 0x4733_4ac9,
+        sha256: hex32("3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"),
+    },
+    KnownRom {
+        set: "granada",
+        name: "Sphinx Granada 1988",
+        file: "1988_105_newcrest_hd614042sj02",
+        size: 8192,
+        crc32: 0x4733_4ac9,
+        sha256: hex32("3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"),
+    },
+    KnownRom {
+        set: "supra",
+        name: "Sphinx Supra 1988",
+        file: "1988_105_newcrest_hd614042sj02",
+        size: 8192,
+        crc32: 0x4733_4ac9,
+        sha256: hex32("3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"),
     },
 ];
 

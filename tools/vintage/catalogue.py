@@ -85,7 +85,7 @@ FAMILY.update(dict(scpchessa='scpchess', excaltm='excal', kblitza='kblitz', kbli
                    kblitzxa='kblitz', cougar='centurion', gk2000a='gk2000', tatraina='tatrain',
                    schachak='chessac', ivanto='ivant', kchala='kchal', regency='kchal'))
 for brand, keys in {
-    'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa cpchess2 pchess ch3008 slegend',
+    'BREA': 'chess chess2', 'CXG': 'scpchess scpchessa cpchess2 pchess ch3008 slegend sjunior sroyal granada supra',
     'Chess King': 'master pmicrodx', 'Mephisto': 'excal excaltm mm6 schachak',
     'Saitek & SciSys': 'electrio mk12 kblitz kblitza kblitzx kblitzxa prisma gk2000a gk2100 gk2000 centurion cougar tatraina tatrain chessac',
     'Novag': 'sapphire sapphire2 diamond diamond2 sdiamond zircon2 emerclp obsidian',
@@ -96,7 +96,7 @@ AUTHOR.update(dict.fromkeys('gk2000a gk2100 gk2000 centurion cougar tatraina tat
 AUTHOR.update(dict.fromkeys('slegend kchala kchal regency'.split(), 'G. Horváth'))
 AUTHOR.update(dict.fromkeys('electrio mk12 kblitz kblitza kblitzx kblitzxa prisma'.split(), 'Heuristic Software'))
 AUTHOR.update(dict.fromkeys(['cpchess2', 'pmicrodx'], 'Intelligent Software'))
-AUTHOR['pchess'] = 'Intelligent Chess Software'
+AUTHOR.update(dict.fromkeys('pchess sjunior sroyal granada supra'.split(), 'Intelligent Chess Software'))
 AUTHOR.update(dict.fromkeys('ivanto ivant igor'.split(), 'R. Nelson'))
 AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 sdiamond emerclp'.split(), 'D. Kittinger'))
 def family(s):

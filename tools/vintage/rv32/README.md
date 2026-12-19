@@ -3,6 +3,40 @@
 See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
 JIT measurements, differential replay and firmware game with takeback.
 
+## HMCS400
+
+All four Sphinx models use the interpreter. The [RV32 counts](hmcs400.csv)
+cover boot, move entry and search after 1.Na3 and 1.g4. The table gives
+the largest count over all six phases in millions of host instructions
+per guest second. The last column gives the slowest of the three
+[firmware searches](hmcs400-esp-emu.csv) after 1.Na3, 2.d4 and the
+replacement 2.Nf3 following takeback.
+
+| Model | Set | Peak RV32 M/s | Minimum search speed in esp-emu |
+| --- | --- | ---: | ---: |
+| Sphinx Junior | sjunior | 109.7 | 4.16× |
+| Sphinx Royal | sroyal | 52.4 | 7.82× |
+| Sphinx Granada | granada | 52.4 | 7.78× |
+| Sphinx Supra | supra | 52.4 | 7.78× |
+
+The firmware ran in fast mode on esp-emu 1.6.0 with radio off. Timings
+exclude boot and move entry. The [game test](../README.md#testing-the-hitachi-4-bit-machines)
+also checks the three replies and the saved PGN. Physical board timing
+remains unverified.
+
+To repeat the RV32 run with the same build features as the other cores,
+set `FEMTOCHESS_ROMS` to the local ROM directory and run from the repository root.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+BENCH_FEATURES=avr bash "$tools/build.sh" "$work/release"
+for move in b1a3 g2g4; do
+    python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" \
+        sjunior sroyal granada supra --first-move "$move"
+done
+```
+
 ## Protected JIT and HMCS45–47
 
 The 68k, H8 and AVR8 backends now share one checked entry point and

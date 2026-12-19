@@ -39,7 +39,7 @@
  *   at most 32 pieces, and on the way from one board to the next (a move, a castling's two rows
  *   added before its two removed, a refresh from the Finny table, which removes then adds the
  *   pieces that differ kind by kind) at most 64 rows: |sum| ≤ |bias| + 64 · 128 = |bias| + 8 192,
- *   within the int16 range for biases within ±24 575 (gaiachess's n800 network: −39 to 231).
+ *   within the int16 range for biases within ±24 575 (gaiachess's n3200 network: −74 to 281).
  *   Beyond, where the reference's wrapped sums are meaningless, these saturate.
  * - (Each instruction has a sat bit: with it at 0, GAS's `trunc` operand, a lane keeps its low 16
  *   bits and wraps like the reference (TRM 4.4.4). esp-emu 1.6.0 does not run those forms, so

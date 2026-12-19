@@ -37,10 +37,10 @@
       "default": true,
       "files": [
         {
-          "path": "engines/gaia/gaianet-p4b-n800.bin",
-          "url": "https://huggingface.co/jromanghf/femtochess-gaia/resolve/8c537b72fa549aa5a1fc10f4b45a6887a2ad865a/gaianet-p4b-n800.bin",
+          "path": "engines/gaia/gaianet-p4b-n3200.bin",
+          "url": "https://huggingface.co/jromanghf/femtochess-gaia/resolve/b48ef6e4989744b38c99c125b32df68808a65412/gaianet-p4b-n3200.bin",
           "size": 3249264,
-          "sha256": "787315aa6820996db6ecf5c646f83390e300b7adb4a9efeceb3e54b8c97843d9"
+          "sha256": "5c13640f769767f837f4dd9f7fb8f968a0b62693a6021d6abbc5f5dfbc1996a7"
         }
       ]
     },

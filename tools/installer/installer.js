@@ -5,6 +5,8 @@
 // (femtochess/pack.json), which FemtoChess's updates read. The functions below the UI part are
 // plain and tested with Node (test.mjs).
 
+import { downloadMagnet, sharedMagnet } from "./webtorrent.js";
+
 /** SHA-256 of bytes, in hex. */
 export async function sha256Hex(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -485,7 +487,12 @@ export async function start() {
   const toCard = document.getElementById("to-card");
   const toZip = document.getElementById("to-zip");
   const log = document.getElementById("sd-log");
+  const romFetch = document.getElementById("rom-fetch");
+  const romLink = document.getElementById("rom-link");
   const busy = (on) => {
+    romFetch.disabled = romLink.disabled = on;
+    document.getElementById("rom-file").disabled = on;
+    document.getElementById("rom-folder").disabled = on;
     toCard.disabled = on;
     toZip.disabled = on;
   };
@@ -602,26 +609,68 @@ export async function start() {
       if (files.length) lookFor(files);
     });
   }
-  document.getElementById("rom-fetch").addEventListener("click", async () => {
-    const link = document.getElementById("rom-link").value.trim();
+  const warning = document.getElementById("rom-warning");
+  const transfer = document.getElementById("rom-transfer");
+  const progress = document.getElementById("rom-progress");
+  const cancel = document.getElementById("rom-cancel");
+  const isMagnet = () => /^magnet:/i.test(romLink.value.trim());
+  const updateWarning = () => {
+    warning.hidden = !isMagnet();
+    romFetch.textContent = isMagnet() ? "Download via P2P" : "Download and look";
+  };
+  const shared = sharedMagnet(location.hash);
+  if (shared) {
+    romLink.value = shared;
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  updateWarning();
+  romLink.addEventListener("input", updateWarning);
+  romFetch.addEventListener("click", async () => {
+    const link = romLink.value.trim();
     if (!link) return;
-    romLog.textContent = "Downloading…";
+    const controller = new AbortController();
+    const { signal } = controller;
+    cancel.onclick = () => controller.abort();
+    busy(true);
     romLog.className = "";
-    let response;
     try {
-      response = await fetch(link);
-    } catch {
-      romLog.textContent =
-        "Could not download it: the site may not let a web page download its files. Download it yourself, then choose the file.";
-      romLog.className = "error";
-      return;
+      let blob;
+      if (isMagnet()) {
+        transfer.hidden = false;
+        progress.removeAttribute("value");
+        romLog.textContent = "Looking for WebRTC peers…";
+        blob = await downloadMagnet(link, {
+          signal,
+          onProgress(got, total, speed, peers) {
+            progress.max = total;
+            progress.value = got;
+            romLog.textContent = [
+              Math.floor(100 * got / total) + "%",
+              megabytes(got) + " / " + megabytes(total),
+              megabytes(speed) + "/s",
+              peers + (peers === 1 ? " peer" : " peers"),
+            ].join(" · ");
+          },
+        });
+        transfer.hidden = true;
+      } else {
+        if (!/^https?:\/\//i.test(link)) throw new Error("Enter an HTTP, HTTPS or magnet link.");
+        romLog.textContent = "Downloading…";
+        const response = await fetch(link).catch(() => {
+          throw new Error("Could not download it. The site may block web downloads. Choose a local file instead.");
+        });
+        if (!response.ok) throw new Error("The link answered " + response.status + ".");
+        blob = await response.blob();
+      }
+      await lookFor([blob]);
+    } catch (error) {
+      romLog.textContent = signal.aborted ? "Download cancelled." : error.message;
+      romLog.className = signal.aborted ? "" : "error";
+    } finally {
+      transfer.hidden = true;
+      cancel.onclick = null;
+      busy(false);
     }
-    if (!response.ok) {
-      romLog.textContent = `The link answered ${response.status}.`;
-      romLog.className = "error";
-      return;
-    }
-    await lookFor([await response.blob()]);
   });
 
   // The firmware: offered once it is built (tools/installer/build-firmware.sh).

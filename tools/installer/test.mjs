@@ -2,6 +2,7 @@
 // With network access (`FEMTOCHESS_ONLINE=1`), also downloads the pack's small files and checks
 // them against sd-pack.json.
 
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -28,6 +29,7 @@ import {
   sha256Hex,
   zip,
 } from "./installer.js";
+import { browserMagnet, downloadMagnet, sharedMagnet } from "./webtorrent.js";
 import { deflateRawSync } from "node:zlib";
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -171,6 +173,87 @@ test("finds known ROMs in zips within zips, by their SHA-256", async () => {
   // Same size and CRC but another SHA-256 in the table: refused.
   const liar = [{ ...known[0], sha256: "0".repeat(64) }];
   assert.equal((await scanRoms(new Blob([outer]), liar)).length, 0);
+});
+
+const hash = "ab".repeat(20);
+const tracker = encodeURIComponent("wss://tracker.example.org/announce");
+const magnet = `magnet:?xt=urn:btih:${hash}&tr=${tracker}`;
+
+test("shared magnets keep only the v1 hash and WebSocket trackers", () => {
+  const link = magnet + "&tr=udp://example.org&xs=https://example.org&ws=https://example.org";
+  assert.equal(sharedMagnet("#magnet=" + encodeURIComponent(link)), link);
+  assert.equal(sharedMagnet("#magnet=https://example.org"), "");
+  assert.equal(browserMagnet(link), magnet);
+  assert.equal(browserMagnet(magnet.replace(hash, "A".repeat(32))), magnet.replace(hash, "A".repeat(32)));
+  assert.throws(() => browserMagnet(magnet.replace(hash, "short")), /v1/);
+  assert.throws(() => browserMagnet(magnet.replace(tracker, "udp://tracker.example.org")), /wss/);
+});
+
+function mockTorrent(archive, overrides = {}) {
+  const state = { selected: false, destroyed: false };
+  const file = {
+    name: "test.zip",
+    select() {
+      state.selected = true;
+      torrent.emit("download", archive.size);
+      torrent.emit("done");
+    },
+    stream: () => archive.stream(),
+  };
+  const torrent = Object.assign(new EventEmitter(), {
+    files: [file], length: archive.size, downloaded: 0, downloadSpeed: 0, numPeers: 1,
+  }, overrides);
+  class Client extends EventEmitter {
+    static WEBRTC_SUPPORT = true;
+    add(link, options) {
+      assert.equal(link, magnet);
+      assert.ok(options.deselect && options.destroyStoreOnDestroy);
+      queueMicrotask(() => torrent.emit("metadata"));
+      return torrent;
+    }
+    destroy() {
+      state.destroyed = true;
+    }
+  }
+  return { state, load: async () => Client };
+}
+
+test("a magnet and a local ZIP produce the same verified card set", async () => {
+  const rom = bytes("Synthetic vintage program");
+  const known = [{ set: "fake", name: "Fake", file: "fake.bin", size: rom.length,
+    crc32: crc32(rom).toString(16).padStart(8, "0"), sha256: await sha256Hex(rom) }];
+  const archive = new Blob([zip([{ path: "rom.bin", bytes: rom }])]);
+  const { state, load } = mockTorrent(archive);
+  const remote = await downloadMagnet(magnet, { load });
+  assert.ok(state.selected && state.destroyed);
+  const sets = async (blob) => romSets(await scanFiles([blob], known), known);
+  const local = await sets(archive);
+  assert.equal(local.length, 1);
+  assert.deepEqual(await sets(remote), local);
+});
+
+test("unsuitable torrents are rejected before selecting pieces", async () => {
+  for (const overrides of [
+    { files: [{ name: "a.zip" }, { name: "b.zip" }] },
+    { files: [{ name: "a.bin" }] },
+    { length: 0 },
+    { length: 2 ** 31 + 1 },
+  ]) {
+    const { state, load } = mockTorrent(new Blob(["zip"]), overrides);
+    await assert.rejects(downloadMagnet(magnet, { load }), /ZIP/);
+    assert.ok(state.destroyed && !state.selected);
+  }
+});
+
+test("a stalled or cancelled download closes its client", async () => {
+  for (const cancel of [true, false]) {
+    const controller = new AbortController();
+    const file = { name: "test.zip", select() { if (cancel) controller.abort(); } };
+    const { state, load } = mockTorrent(new Blob(["zip"]), { files: [file] });
+    await assert.rejects(downloadMagnet(magnet, { load, idleMs: 10, signal: controller.signal }),
+      cancel ? { name: "AbortError" } : /No progress/);
+    assert.ok(state.destroyed);
+  }
 });
 
 test("the ROM table lists the machines, each set's files together", () => {

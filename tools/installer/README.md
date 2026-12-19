@@ -62,8 +62,34 @@ The vintage machines' ROMs are not in the pack: the page finds them in a file or
 user chooses (a folder's ROM-sized files and zips), or downloads a link they paste (when its site
 lets a web page download it). It reads each file in slices, through zips within zips, keeps only the programs of [`roms.json`](roms.json) (size,
 CRC-32, then SHA-256), and writes each as MAME's set `engines/retro/<set>.zip`, with the rest of
-the card or in its ZIP. Nothing leaves the computer. `crates/retro`'s `rom::KNOWN` is the same
+the card or in its ZIP. Local files are scanned on the computer and never shared. `crates/retro`'s `rom::KNOWN` is the same
 table (a test checks it), and `femtochess-roms` does the same from the command line.
+
+### Import a ZIP with WebTorrent
+
+Paste a magnet in the ROM link field and click **Download via P2P**. Only use trusted links
+for files you can redistribute. Peers and trackers can see your IP address, and other peers
+can receive pieces of the ZIP during the transfer. The browser loads
+[WebTorrent](https://webtorrent.io/) from jsDelivr only after the click. Cancel stops the
+transfer. The client also closes on success, error or 90 seconds without progress.
+
+To share an archive:
+
+1. Create a BitTorrent v1 torrent for one nonempty ZIP of at most 2 GiB. Put any nested sets
+   inside that ZIP. Include at least one secure WebSocket tracker (`wss://`).
+2. Keep the ZIP available from a WebRTC-capable peer using the same tracker. A working
+   desktop torrent download alone does not establish browser compatibility. Test with a
+   small synthetic ZIP from a separate network first.
+3. Copy the magnet including its `tr` parameters. Only the v1 info hash and secure WebSocket
+   trackers are used. You can also generate a link from the installer page in JavaScript:
+
+   ```js
+   const link = location.href.split("#")[0] + "#magnet=" + encodeURIComponent(magnet);
+   ```
+
+Opening that link fills the field and removes the fragment from the address bar. It does
+not start the transfer. If no peers connect, check the tracker and WebRTC support or use
+a separate client and choose the downloaded ZIP. The same ROM checks apply to all inputs.
 
 ## Change the pack
 

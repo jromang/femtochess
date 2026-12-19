@@ -99,9 +99,14 @@ fn main() {
         retro::eag68k::install_v5_worker(|job| std::thread::Builder::new().spawn(job));
     }
     #[cfg(feature = "jit")]
-    retro::jit68k::install_regions(jit::region);
+    if std::env::var_os("INTERPRET").is_none() {
+        retro::rv32::install_regions(jit::region);
+    }
     #[cfg(feature = "jit-check")]
-    let _report = jit::Report;
+    let _report = std::env::var_os("INTERPRET")
+        .is_none()
+        .then_some(())
+        .map(|_| jit::Report);
     #[cfg(feature = "jit-check")]
     if std::env::var_os("JIT_OPCODES").is_some() {
         let count = retro::jit68k::check_regions();
@@ -109,10 +114,34 @@ fn main() {
         assert!(count > 0);
         return;
     }
+    #[cfg(feature = "h8-check")]
+    if std::env::var_os("H8_OPCODES").is_some() {
+        let n = retro::cpu::h8::check_opcodes();
+        eprintln!("{n} native H8 opcode forms");
+        return;
+    }
     let set = &std::env::args().nth(1).unwrap();
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "h8")]
+    if let Ok(played) = std::env::var("FIRST_MOVE") {
+        use shakmaty::{Chess, Position, uci::UciMove};
+        if !retro::machines::plays(set) {
+            std::process::exit(77)
+        }
+        let mut engine = retro::machines::engine(set, &load()).unwrap();
+        let start = Chess::default();
+        let mut position = start.clone();
+        position.play_unchecked(played.parse::<UciMove>().unwrap().to_move(&start).unwrap());
+        let reply = engine
+            .go(&position, &[start, position.clone()], &Default::default())
+            .expect("reply")
+            .best;
+        assert!(position.is_legal(reply));
+        println!("move {}", UciMove::from_standard(reply));
+        return;
+    }
     #[cfg(feature = "na3")]
     if set == "feagv10"
         && let Ok(first) = std::env::var("V10_GAME")

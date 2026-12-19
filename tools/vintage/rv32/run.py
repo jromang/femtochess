@@ -14,7 +14,8 @@ def measure(build, rom, game=None):
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],
             stdin=data, capture_output=True, text=True, timeout=180,
-            env=dict(os.environ, V10_GAME=game) if game else None,
+            env=(dict(os.environ, FIRST_MOVE=game) if game in ("b1a3", "g2g4")
+                 else dict(os.environ, V10_GAME=game) if game else None),
         )
     if run.returncode == 77:
         return None
@@ -22,7 +23,8 @@ def measure(build, rom, game=None):
         raise RuntimeError(f"{rom}: {run.stderr}")
     counts = list(map(int, run.stderr.split()))
     markers = run.stdout.splitlines()
-    if len(counts) != 6 or len(markers) != 6:
+    with_reply = game in ("b1a3", "g2g4")
+    if len(counts) != 6 + with_reply or len(markers) != 6 + with_reply:
         raise ValueError(f"{rom}: unexpected number of timestamps")
     row = [rom.stem]
     for i, phase in enumerate(phases):
@@ -31,10 +33,16 @@ def measure(build, rom, game=None):
             raise ValueError(f"{rom}: unexpected markers")
         elapsed = float(end.split()[1])
         row.append(round((counts[2*i+1] - counts[2*i]) / elapsed))
+    if with_reply:
+        if not markers[-1].startswith("move "):
+            raise ValueError(f"{rom}: missing reply")
+        row.append(markers[-1].split()[1])
     return row
 
 
 def phase_names(game):
+    if game in ("b1a3", "g2g4"):
+        return ("boot", "input", "reply")
     if game:
         return ("b1a3" if game == "na3" else "e2e4", "d2d4", "g1f3")
     return ("boot", "poll", "play")
@@ -46,7 +54,10 @@ def main():
     parser.add_argument("roms", type=Path)
     parser.add_argument("sets", nargs="*")
     parser.add_argument("-j", type=int, default=4)
-    parser.add_argument("--v10-game", choices=("e4", "na3"),
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--first-move", choices=("b1a3", "g2g4"),
+                          help="time startup, move input and a complete reply (h8 build)")
+    scenario.add_argument("--v10-game", choices=("e4", "na3"),
                         help="time the three Fidelity V10 replies from the board scenario")
     args = parser.parse_args()
     files = [args.roms / f"{s}.zip" for s in args.sets] or sorted(args.roms.glob("*.zip"))
@@ -54,13 +65,16 @@ def main():
         if args.sets and args.sets != ["feagv10"]:
             parser.error("--v10-game requires feagv10")
         files = [args.roms / "feagv10.zip"]
+    if args.first_move and not args.sets:
+        parser.error("--first-move needs at least one set")
+    game = args.first_move or args.v10_game
     if not files:
         parser.error("no ROM sets found")
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["set", *phase_names(args.v10_game)])
+    out.writerow(["set", *phase_names(game)] + (["move"] if args.first_move else []))
     n = 0
     with ThreadPoolExecutor(args.j) as pool:
-        rows = pool.map(lambda path: measure(args.build, path, args.v10_game), files)
+        rows = pool.map(lambda path: measure(args.build, path, game), files)
         for rom, row in zip(files, rows):
             if row:
                 out.writerow(row)

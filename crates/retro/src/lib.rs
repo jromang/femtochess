@@ -220,6 +220,8 @@ pub mod rom;
 pub mod roma2;
 mod run68k;
 mod run80;
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit"))]
+pub mod rv32;
 pub mod savant;
 pub mod sc12;
 pub mod sc2;

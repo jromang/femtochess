@@ -1,58 +1,12 @@
 //! Linked native code for zero-wait primary RAM. Every branch lands on a compiler label or returns to the CPU.
 //! Data addresses are checked before any guest state is committed.
 use super::{Bus68k, Cpu, eligible};
-use std::sync::{Arc, OnceLock};
+use crate::rv32::{Bounds, INSTALL, Image, Native};
+use std::sync::Arc;
 mod emit;
 
 pub(super) const TEXT: usize = 0x4000;
 const BANK: usize = 2 * TEXT;
-
-/// Immutable executable mapping owned by the platform. Snapshots share it.
-pub trait Native: Send + Sync + std::fmt::Debug {
-    /// Execute against the checked register frame and primary bank.
-    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8]);
-}
-
-/// Only the region compiler can construct an executable image.
-#[derive(Debug)]
-pub struct Image(Vec<u32>, Bounds);
-
-/// Memory extents baked into this image. The call gate must check both
-/// before dispatching to a label and before using direct RAM accesses.
-#[derive(Clone, Copy, Debug)]
-pub struct Bounds {
-    text: u32,
-    bank: usize,
-    rom: bool,
-}
-
-impl Bounds {
-    pub fn check(self, pc: u32, ram: &[u8], rom: &[u8]) {
-        assert!(pc & 1 == 0 && pc < self.text);
-        assert_eq!(ram.len(), self.bank);
-        if self.rom {
-            assert!(rom.len() >= 0x20000 && rom.as_ptr().addr() & 3 == 0);
-        }
-        assert_eq!(ram.as_ptr().addr() & 3, 0);
-    }
-}
-
-impl Image {
-    pub fn bounds(&self) -> Bounds {
-        self.1
-    }
-    pub fn words(&self) -> &[u32] {
-        &self.0
-    }
-}
-
-type Install = fn(&Image) -> Option<Arc<dyn Native>>;
-static INSTALL: OnceLock<Install> = OnceLock::new();
-
-/// Register a platform capable of publishing a whole linked region.
-pub fn install_regions(install: Install) {
-    let _ = INSTALL.set(install);
-}
 
 #[derive(Debug)]
 pub(super) struct Region {
@@ -90,7 +44,8 @@ impl Region {
             Bounds {
                 text: text.len() as u32,
                 bank: bus.ram.len(),
-                rom,
+                rom_bytes: if rom { 0x20000 } else { 0 },
+                cpu: "68k",
             },
         ))?;
         Some(Arc::new(Self {
@@ -266,7 +221,7 @@ impl Region {
         let saved = (cpu.clone(), bus.ram.to_vec());
         // SAFETY: linear, aligned bank, matching immutable text, even
         // PC inside the table and interrupts checked on every entry.
-        self.native.enter(&mut frame, bus.ram, bus.rom);
+        self.native.enter(&mut frame, bus.ram, bus.rom, None);
         let n = frame[18];
         let cost = left.wrapping_sub(frame[17]);
         cpu.d.copy_from_slice(&frame[..8]);
@@ -368,7 +323,7 @@ mod tests {
     #[derive(Debug)]
     struct Decline;
     impl Native for Decline {
-        fn enter(&self, _: &mut [u32; 23], _: &mut [u8], _: &[u8]) {}
+        fn enter(&self, _: &mut [u32; 23], _: &mut [u8], _: &[u8], _: Option<&mut [u8; 32768]>) {}
     }
     impl Io68k for Decline {
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {

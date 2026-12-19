@@ -4,9 +4,9 @@
 
 pub(super) mod counted;
 mod region;
+pub use crate::rv32::{Bounds, Image, Native, install_regions};
 #[cfg(feature = "m68k-jit-check")]
 pub use region::check_regions;
-pub use region::{Bounds, Image, Native, install_regions};
 mod rv32;
 mod translate;
 

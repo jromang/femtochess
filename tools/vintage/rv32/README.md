@@ -408,3 +408,93 @@ for set in feagv5 feagv7 feagv11 lyon32t8; do
         --vintage68k "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
+
+## H8/300 linked ROM translator
+
+The [30-set campaign](h8.csv) runs the full first reply to 1.Na3 and 1.g4
+with each local ROM. Each pair uses the same RV32 executable, with native
+publication disabled for the interpreter run. The counters cover power-on
+(including translation), entering the move and waiting for the reply. Each
+column measures RV32 instructions per second of guest time. All 60 moves
+matched. At the assumed 320 M/s, **30 of 30** sets fit across both games
+and all three phases, up from 27. The median reduction in instructions per
+guest second during the reply was a factor of 5.46. The highest cost was
+201.8 M/s at MM VI power-on.
+
+| Reply to 1.Na3 | Interpreter M/s | H8 JIT M/s | Estimated speed at 320 M/s | esp-emu search speed |
+| --- | ---: | ---: | ---: | ---: |
+| Diamond II | 430.1 | 161.4 | 1.98× | 2.63× |
+| Sapphire II | 422.1 | 154.3 | 2.07× | 2.75× |
+| Cougar | 424.0 | 53.2 | 6.02× | 7.61× |
+| MM VI | 185.1 | 47.8 | 6.70× | 8.57× |
+| GK 2100 | 203.6 | 35.9 | 8.92× | 11.31× |
+
+[Five firmware games on esp-emu](h8-esp-emu.csv) used fast mode, radio
+off and the same three-reply scenario as the 68k tests. All 15 replies
+matched the host interpreter, including 2.Nf3 after taking back 2.d4.
+All five games were saved to the emulated SD card. The speed column uses
+the guest and simulated seconds between the start and end of search.
+A physical P4 still needs to be timed for cache and PSRAM effects.
+
+### How it runs
+
+The H8 and 68k compilers share the RV32 emitter, linked image format,
+checked entry interface and PSRAM publisher. Each guest owns its decode,
+register allocation, flags, clocks and interrupt rules. On first use the
+H8 compiler translates the immutable mask ROM. It gives each even address
+a label, including extension words, and links jumps inside that image.
+Snapshots share one image. The five firmware games used 964,828 to
+1,056,280 bytes each in PSRAM. The existing 32 KiB internal arena remains
+available for 68k traces.
+
+Each instruction checks the event deadline. The compiler handles ROM,
+internal RAM, selected plain serial registers, stopped counters and an
+optional 32 KiB window into the current external RAM bank. Changing banks
+requires a port write that returns to the interpreter. Active timers,
+side-effecting I/O, unmapped targets and unsupported operations also return
+to the interpreter. Without a publisher or if image publication fails,
+the machine continues in the interpreter.
+
+The development firmware uses the [experimental SRAM configuration](sram.md).
+It disables ESP-IDF memory protection for SRAM and PSRAM. The standard
+build leaves H8 translation off. The hardware build with both translators
+occupied 15,581,232 of 16,646,144 bytes in the application partition.
+
+### Reproduce the H8 runs
+
+Use the toolchain above and point FEMTOCHESS_ROMS to the directory of
+local ZIPs. Run from the repository root in Bash.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+mapfile -t sets < <(tail -n +2 "$tools/h8.csv" | cut -d, -f1 | sort -u)
+BENCH_FEATURES=h8 bash "$tools/build.sh" "$work/build"
+for move in b1a3 g2g4; do
+    INTERPRET=1 python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" \
+        "${sets[@]}" --first-move "$move" > "$work/interpret-$move.csv"
+    python3 "$tools/run.py" "$work/build" "$FEMTOCHESS_ROMS" \
+        "${sets[@]}" --first-move "$move" > "$work/native-$move.csv"
+    diff <(cut -d, -f1,5 "$work/interpret-$move.csv") <(cut -d, -f1,5 "$work/native-$move.csv")
+done
+```
+
+The checking build replays each native call with the interpreter and checks
+the internal and mapped external RAM. The 30 games starting with 1.Na3
+matched across 1,831,267,314 translated instructions. The synthetic sweep tries every
+16-bit first word in three CPU states. 54,987 words executed natively in
+at least one state. Additional cases cover timer modes, IRQ deferral,
+memory boundaries, invalid jumps and long links. Run without the timing
+plugin. Copying external RAM for every call makes the banked sets slower.
+
+```sh
+BENCH_FEATURES=h8-check bash "$tools/build.sh" "$work/check"
+H8_OPCODES=1 qemu-riscv32 "$work/check/bench"
+for set in "${sets[@]}"; do
+    FIRST_MOVE=b1a3 qemu-riscv32 "$work/check/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+for set in diamond2 sapphire2 cougar mm6 gk2100; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --h8-jit \
+        --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
+done
+```

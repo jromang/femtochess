@@ -14,9 +14,15 @@ cp "$here/bench.rs" src/main.rs
 cp "$here/jit.rs" src/jit.rs
 jit_features='jit = []
 jit-check = []'
-if [[ "${BENCH_FEATURES:-}" == *jit* ]]; then
+if [[ "${BENCH_FEATURES:-}" == *jit* || "${BENCH_FEATURES:-}" == *h8* ]]; then
     jit_features='jit = ["dep:libc", "femtochess-retro/m68k-jit"]
 jit-check = ["jit", "dep:shakmaty", "femtochess-retro/m68k-jit-check"]'
+fi
+h8_features='h8 = []
+h8-check = []'
+if [[ "${BENCH_FEATURES:-}" == *h8* ]]; then
+    h8_features='h8 = ["jit", "na3", "femtochess-retro/h8-jit", "femtochess-retro/rv32-bench"]
+h8-check = ["h8", "jit-check", "femtochess-retro/h8-jit-check"]'
 fi
 cat > Cargo.toml <<MANIFEST
 [package]
@@ -27,6 +33,7 @@ edition = "2024"
 [features]
 na3 = ["dep:shakmaty"]
 $jit_features
+$h8_features
 [dependencies]
 libc = { version = "0.2", optional = true }
 shakmaty = { version = "0.30", optional = true }

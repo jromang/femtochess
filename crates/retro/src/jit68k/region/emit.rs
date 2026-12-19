@@ -22,10 +22,7 @@ const A: u32 = 24;
 const SAVED: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const FIELDS: [u32; 7] = [P, LEFT, STEPS, X, CV, N, Z];
 
-fn jal(delta: i32) -> u32 {
-    let v = delta as u32;
-    0x6f | (v & 0x100000) << 11 | (v & 0x7fe) << 20 | (v & 0x800) << 9 | (v & 0xff000)
-}
+use crate::rv32::{Emitter, jal};
 
 struct Builder<'a> {
     text: &'a [u8],
@@ -45,48 +42,18 @@ struct Builder<'a> {
     dispatch: usize,
 }
 
-impl Builder<'_> {
+impl Emitter for Builder<'_> {
     fn emit(&mut self, w: u32) {
         self.code.push(w)
     }
-    fn i(&mut self, op: u32, d: u32, s: u32, k: u32) {
-        self.emit(op | d << 7 | s << 15 | k << 20)
-    }
-    fn add(&mut self, d: u32, s: u32, t: u32) {
-        self.i(0x33, d, s, t)
-    }
-    fn sub(&mut self, d: u32, s: u32, t: u32) {
-        self.i(0x40000033, d, s, t)
-    }
-    fn imm(&mut self, d: u32, s: u32, k: u32) {
-        self.i(0x13, d, s, k)
-    }
-    fn mov(&mut self, d: u32, s: u32) {
-        if d != s {
-            self.imm(d, s, 0)
-        }
-    }
-    fn li(&mut self, d: u32, k: u32) {
-        let hi = k.wrapping_add(2048) & !4095;
-        if hi != 0 {
-            self.emit(hi | d << 7 | 0x37)
-        }
-        if hi == 0 || k & 4095 != 0 {
-            self.imm(d, if hi == 0 { 0 } else { d }, k)
-        }
-    }
-    fn store(&mut self, s: u32, at: u32, off: u32, size: u32) {
-        self.emit(0x23 | size << 12 | s << 20 | at << 15 | (off & 31) << 7 | (off & 0xfe0) << 20)
-    }
+}
+impl Builder<'_> {
     fn jump(&mut self, to: usize) {
         self.emit(jal((to as i32 - self.code.len() as i32) * 4))
     }
     fn link(&mut self, pc: u32) {
         self.links.push((self.code.len(), pc));
         self.emit(0)
-    }
-    fn skip(&mut self, cc: u32, a: u32, b: u32, words: u32) {
-        self.emit(0x63 | cc << 12 | a << 15 | b << 20 | ((words + 1) * 4) << 7)
     }
     fn bail(&mut self, pc: u32) {
         self.li(P, pc);

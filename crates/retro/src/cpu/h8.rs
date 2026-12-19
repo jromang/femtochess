@@ -4,7 +4,11 @@
 use crate::follow::Halt;
 use std::sync::Arc;
 
+#[cfg(feature = "h8-jit")]
+mod jit;
 mod peripherals;
+#[cfg(feature = "h8-jit-check")]
+pub use jit::check_opcodes;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Part {
@@ -18,6 +22,12 @@ pub enum Part {
 
 /// Pins and external memory. Input pins float high. Port numbers start at one.
 pub trait Board {
+    /// Plain external RAM visible at 0x8000 until the next board access.
+    /// CPU internal RAM and peripherals still take priority.
+    #[cfg(feature = "h8-jit")]
+    fn ram_window(&mut self) -> Option<&mut [u8; 32768]> {
+        None
+    }
     fn read_port(&mut self, _now: u64, _port: u8) -> u8 {
         0xff
     }
@@ -80,6 +90,8 @@ pub struct Cpu {
     // Convert the mask ROM once so that each aligned instruction fetch
     // becomes a native halfword load. Byte data reads still use H8 byte order.
     rom: Arc<[u16]>,
+    #[cfg(feature = "h8-jit")]
+    native: jit::Cache,
     ram: Box<[u8]>,
     io: [u8; 128],
     newer: bool,
@@ -177,6 +189,8 @@ impl Cpu {
         Self {
             pc: u16::from_be_bytes([rom[0], rom[1]]),
             r: [0; 8],
+            #[cfg(feature = "h8-jit")]
+            native: Default::default(),
             ccr: I,
             rom: rom
                 .as_chunks::<2>()
@@ -204,6 +218,8 @@ impl Cpu {
         // Keep the host's 64-bit clock outside the RV32 instruction loop.
         // Timers use the low 32 bits and wrap safely between updates.
         let end = self.now() + cycles;
+        #[cfg(feature = "h8-jit")]
+        let native = self.native.get(self);
         while self.now() < end {
             if stop() {
                 return Err(Halt::Stopped);
@@ -241,6 +257,20 @@ impl Cpu {
                     // Publish it after each step for timestamped peripheral accesses.
                     let mut elapsed = self.elapsed;
                     while elapsed < self.next {
+                        #[cfg(feature = "h8-jit")]
+                        if let Some(code) = native.as_deref()
+                            && self.pc & 1 == 0
+                            && usize::from(self.pc >> 1) < self.rom.len()
+                            && self.io[0x44] & 1 != 0
+                        {
+                            jit::enter(self, code, b.ram_window());
+                            elapsed = self.elapsed;
+                            if elapsed >= self.next {
+                                break;
+                            }
+                            // Stopped before an unsupported instruction, I/O,
+                            // external memory, or an unlinked target.
+                        }
                         elapsed += self.step(b)?;
                         self.elapsed = elapsed;
                     }

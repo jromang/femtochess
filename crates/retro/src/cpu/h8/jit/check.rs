@@ -1,0 +1,174 @@
+//! Differential mode for RV32 builds. Replay every native call through
+//! Cpu::step without giving it any board access, including rejected entries.
+use super::super::{Board, Part};
+use super::{Cpu, enter};
+
+struct NoIo(Option<Vec<u8>>);
+impl Board for NoIo {
+    fn read_port(&mut self, _: u64, _: u8) -> u8 {
+        panic!("native port read")
+    }
+    fn write_port(&mut self, _: u64, _: u8, _: u8, _: u8) {
+        panic!("native port write")
+    }
+    fn read(&mut self, _: u64, a: u16) -> u8 {
+        self.0.as_ref().expect("unmapped external read")[usize::from(a) - 0x8000]
+    }
+    fn write(&mut self, _: u64, a: u16, v: u8) {
+        self.0.as_mut().expect("unmapped external write")[usize::from(a) - 0x8000] = v;
+    }
+}
+
+pub(super) fn compare(
+    mut cpu: Cpu,
+    native: &Cpu,
+    steps: u32,
+    shadow: Option<Vec<u8>>,
+    window: Option<&mut [u8; 32768]>,
+) {
+    let mut board = NoIo(shadow);
+    let start = cpu.pc;
+    for _ in 0..steps {
+        assert!(cpu.elapsed < cpu.next, "past event at {start:04x}");
+        let deadline = cpu.next;
+        let op = cpu.rom[usize::from(cpu.pc / 2)];
+        cpu.elapsed += cpu.step(&mut board).expect("translated instruction");
+        if cpu.defer {
+            // Validate the skipped scheduler transition independently.
+            assert!(matches!(op, 0x06fe | 0x0401 | 0x0480 | 0x067f));
+            assert!(cpu.elapsed < deadline);
+            assert!(op != 0x067f || cpu.pending == 0);
+            cpu.next = deadline;
+            cpu.defer = false;
+        }
+    }
+    assert!(
+        board.0.as_deref() == window.map(|w| w.as_slice()),
+        "external RAM at {start:04x}"
+    );
+    let op = cpu.rom[start as usize / 2];
+    assert_eq!(
+        (cpu.pc, cpu.r, cpu.ccr, cpu.elapsed, cpu.next),
+        (native.pc, native.r, native.ccr, native.elapsed, native.next),
+        "start {start:04x} opcode {op:04x}, {steps} steps"
+    );
+    assert!(
+        cpu.ram == native.ram && cpu.io == native.io,
+        "memory at {start:04x} opcode {op:04x}"
+    );
+    assert_eq!(
+        (cpu.sleep, cpu.pending, cpu.defer, cpu.last),
+        (native.sleep, native.pending, native.defer, native.last)
+    );
+}
+
+/// Sweep the first word with a one-clock budget. Every successfully
+/// translated instruction must cross the deadline exactly once.
+pub fn check_opcodes() -> usize {
+    let mut supported = 0;
+    for base in (0..65536).step_by(4096) {
+        let mut rom = Vec::new();
+        for i in 0..4096 {
+            rom.extend_from_slice(&((base + i) as u16).to_be_bytes());
+            rom.extend_from_slice(&[0xfd, 0x04]);
+        }
+        let mut cpu = Cpu::new(Part::H8325, &rom);
+        let code = cpu.native.get(&cpu).expect("synthetic image");
+        for i in 0..4096 {
+            let mut ran = false;
+            for (r, flags) in [
+                (
+                    [0x8000, 0x7fff, 0x80ff, 0xffff, 0x0101, 0x0080, 0, 0xfe82],
+                    0x00,
+                ),
+                (
+                    [
+                        0xfc10, 0xfc21, 0xfd70, 0xfe31, 0xff00, 0x00ff, 0xff7f, 0xfe80,
+                    ],
+                    0xff,
+                ),
+                (
+                    [0x80, 0x007f, 0xff80, 0xfffe, 0xff82, 0x8100, 1, 0x0100],
+                    0xaa,
+                ),
+            ] {
+                cpu.pc = i * 4;
+                cpu.elapsed = 0;
+                cpu.next = 1;
+                cpu.r = r;
+                cpu.ccr = flags;
+                enter(&mut cpu, code.as_ref(), None);
+                ran |= cpu.elapsed != 0;
+            }
+            supported += usize::from(ran);
+        }
+    }
+    check_boundaries();
+    // Force long forward and backward jumps across a large image. Probe
+    // both sides of the deadline.
+    let mut rom = 0x0801u16.to_be_bytes().repeat(16384);
+    rom[..4].copy_from_slice(&[0x5a, 0, 0x7f, 0xfc]);
+    rom[0x7ffc..].copy_from_slice(&[0x5a, 0, 0, 0]);
+    let mut cpu = Cpu::new(Part::H83214, &rom);
+    let code = cpu.native.get(&cpu).expect("long links");
+    for limit in 1..=31 {
+        cpu.pc = 0;
+        cpu.next = limit;
+        cpu.elapsed = 0;
+        enter(&mut cpu, code.as_ref(), None);
+        assert_eq!(cpu.elapsed, limit.div_ceil(6) * 6);
+    }
+    supported
+}
+
+// Exercise the guarded paths the single-clock sweep cannot reach.
+fn check_boundaries() {
+    // ANDC, NOP, MOV.B timer, MOV.W @R0,R1, MOV.W R1,@R0, JMP @R0.
+    let mut cpu = Cpu::new(
+        Part::H83214,
+        &[
+            0x06, 0x7f, 0, 0, 0x28, 0xd4, 0x69, 0x01, 0x69, 0x81, 0x59, 0x00,
+        ],
+    );
+    let code = cpu.native.get(&cpu).expect("guard image");
+    for (pending, clocks, spent) in [(0, 2, 0), (1 << 12, 3, 0), (0, 3, 4)] {
+        cpu.pc = 0;
+        cpu.ccr = super::I;
+        cpu.pending = pending;
+        cpu.elapsed = 0;
+        cpu.next = clocks;
+        enter(&mut cpu, code.as_ref(), None);
+        assert_eq!(cpu.elapsed, spent);
+    }
+    for mode in 0..8 {
+        cpu.pc = 4;
+        cpu.io[0x50] = mode;
+        cpu.elapsed = 0;
+        cpu.next = 1;
+        enter(&mut cpu, code.as_ref(), None);
+        assert_eq!(cpu.elapsed != 0, mode == 0);
+    }
+    let mut bank = vec![0x42; 32768];
+    let bank: &mut [u8; 32768] = bank.as_mut_slice().try_into().expect("external RAM");
+    for pc in [6, 8] {
+        for a in [
+            0x7fff, 0x8000, 0x8001, 0xfb7f, 0xfb80, 0xff7f, 0xff80, 0xffff,
+        ] {
+            cpu.pc = pc;
+            cpu.r[0] = a;
+            cpu.r[1] = 0x1234;
+            cpu.elapsed = 0;
+            cpu.next = 1;
+            enter(&mut cpu, code.as_ref(), Some(&mut *bank));
+            assert_eq!(cpu.elapsed != 0, (0x8000..0xff80).contains(&a));
+        }
+    }
+    for a in [1, 12, 0xfffe] {
+        cpu.pc = 10;
+        cpu.r[0] = a;
+        cpu.elapsed = 0;
+        cpu.next = 100;
+        enter(&mut cpu, code.as_ref(), None);
+        assert_eq!((cpu.pc, cpu.elapsed), (a, 4));
+    }
+}

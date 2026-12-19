@@ -37,7 +37,7 @@ pub(crate) struct Pins {
 }
 
 /// A machine's I/O: the accesses its memories do not answer (`a` within its address lines).
-pub(crate) trait Io68k {
+pub(crate) trait Io68k: std::any::Any {
     fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32;
     fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32);
     /// The interrupt-acknowledge cycle for `level`.
@@ -181,6 +181,15 @@ impl<'a> Bus68k<'a> {
         self
     }
 
+    /// Borrow the original device between slices without rebuilding the
+    /// whole map. The caller must request the type it gave to new().
+    #[inline]
+    pub(crate) fn device<I: Io68k>(&mut self) -> &mut I {
+        (self.io as &mut dyn std::any::Any)
+            .downcast_mut()
+            .expect("68k bus device type")
+    }
+
     /// A look at the machine's LEDs.
     pub(crate) fn sample(&mut self) {
         self.io.sample();
@@ -281,7 +290,9 @@ impl<'a> Bus68k<'a> {
         {
             let offset = a.wrapping_sub(self.ram_base);
             self.text_written |= if self.ram.len() == 0x40000 {
-                (0x4000..0xc000).contains(&offset)
+                offset < 0xc000 && offset + size.bytes() > 0x4000
+            } else if self.ram.len() == 0x100000 {
+                offset < 0xec000 && offset + size.bytes() > 0xe4000
             } else {
                 offset < 0x4000
             };
@@ -438,6 +449,29 @@ mod tests {
         }
         fn write(&mut self, _: &mut Pins, _: u32, _: Size, _: u32) {
             unreachable!()
+        }
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    #[test]
+    fn writes_overlapping_translated_pages_invalidate_the_bank() {
+        for (base, len, start) in [(0, 0x40000, 0x4000), (0x400000, 0x100000, 0xe4000)] {
+            let mut pins = Pins::default();
+            let mut ram = vec![0; len];
+            let mut io = Io;
+            let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(base, &mut ram, 0);
+            let first = base + start;
+            for (addr, expected) in [
+                (first - 4, false),
+                (first - 2, true),
+                (first, true),
+                (first + 0x7ffc, true),
+                (first + 0x8000, false),
+            ] {
+                bus.text_written = false;
+                assert!(bus.write_inline(addr, Size::Long, 0xdead_beef));
+                assert_eq!(bus.text_written, expected);
+            }
         }
     }
 

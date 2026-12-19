@@ -38,8 +38,11 @@ pub(super) struct Exchange {
     reply: Line,
 }
 impl Exchange {
-    pub(super) fn start(&self, slice: u32) -> u32 {
-        let epoch = (!self.reply.0.load(Acquire)) & EPOCH;
+    pub(super) fn start(&self, previous: &mut u32, slice: u32) -> u32 {
+        // finish already consumed the previous reply. The main thread
+        // can alternate locally without re-reading the other core's line.
+        *previous ^= EPOCH;
+        let epoch = *previous;
         self.request.0.store(epoch | slice, Release);
         epoch
     }
@@ -68,6 +71,7 @@ impl Exchange {
         }
     }
     fn serve(&self, sub: &mut Sub, mut now: u64) {
+        let mut sub = sub.runner();
         let mut epoch = EPOCH;
         #[cfg(target_os = "espidf")]
         let mut rest = std::time::Instant::now();
@@ -94,10 +98,11 @@ impl Exchange {
                 ..Port::default()
             };
             if msg & RESET != 0 {
-                sub.reset_until = end + 16_000_000 * 52 / 1000;
+                *sub.reset_until = end + 16_000_000 * 52 / 1000;
             }
-            let link = sub.port.view.merged(&main, &sub.port);
-            sub.port = Port {
+            let port = sub.port();
+            let link = port.view.merged(&main, port);
+            *port = Port {
                 view: link,
                 ..Port::default()
             };
@@ -110,7 +115,7 @@ impl Exchange {
             epoch ^= EPOCH;
             // Core 0 also hosts the UI, services and a watched idle task.
             #[cfg(target_os = "espidf")]
-            if now & 0x3ff < 128 && rest.elapsed().as_millis() >= 250 {
+            if now & 0x3fff < 128 && rest.elapsed().as_millis() >= 250 {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 rest = std::time::Instant::now();
             }

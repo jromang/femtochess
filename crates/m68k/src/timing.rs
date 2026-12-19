@@ -6,7 +6,7 @@ use crate::cpu::{Cpu, Model};
 
 /// The 68020's instruction cache, for timing only: 64 entries of one longword, indexed by A7-A2, tagged with A31-A8 and the
 /// supervisor bit. It holds no data (the words always come from the bus), so self-modifying code never sees stale words.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ICache {
     tags: [[u32; 32]; 2],
     valid: u64,

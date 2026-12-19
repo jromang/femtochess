@@ -3,10 +3,11 @@
 //! direct memory windows, wait states, interrupt level and slice deadline.
 
 pub(super) mod counted;
+mod idle;
 mod region;
+pub use crate::rv32::{Bounds, Image, Native, install_regions};
 #[cfg(feature = "m68k-jit-check")]
 pub use region::check_regions;
-pub use region::{Bounds, Image, Native, install_regions};
 mod rv32;
 mod translate;
 
@@ -157,7 +158,9 @@ impl Cache {
         let Processor::M68k(cpu) = processor else {
             unreachable!()
         };
-        let checked = std::mem::take(&mut bus.text_checked);
+        let checked = bus.text_checked && !bus.text_written;
+        bus.text_checked = checked;
+        bus.text_written = false;
         if (bus.ram_base as usize) < bus.rom.len()
             || bus.ram.is_empty()
             || cpu.timing
@@ -183,7 +186,10 @@ impl Cache {
                 self.region = None;
             }
             if self.region.is_none() && window.contains(&offset) {
-                self.region = region::Region::compile(bus, window);
+                let anchor = (cpu.model == m68k::Model::M68040
+                    && (0x4000..0x8000).contains(&cpu.a[5].wrapping_sub(bus.ram_base)))
+                .then_some(cpu.a[5]);
+                self.region = region::Region::compile(bus, window, anchor);
                 // Don't keep recompiling an oversized image or retrying a
                 // failed PSRAM allocation on every slice of this machine.
                 self.region_failed = self.region.is_none();
@@ -196,8 +202,8 @@ impl Cache {
                     self.trace.as_ref().map(|t| t.pc),
                     &mut self.rom_page,
                 );
+                bus.text_checked = !bus.text_written;
                 if used >= cycles {
-                    bus.text_checked = !bus.text_written;
                     return (used, steps);
                 }
             }
@@ -221,6 +227,8 @@ impl Cache {
                 if n > 0 {
                     check::compare(check::replay(*saved.0, saved.1, bus, n, cost), cpu, bus.ram);
                 }
+                // run_ram stores directly, outside the bus write barrier.
+                bus.text_checked &= n == 0;
                 if n < 8 {
                     misses += 1;
                 } else {
@@ -263,6 +271,7 @@ impl Cache {
                 }
 
                 if t.valid(cpu, &Map::new(bus)) && t.execute(cpu, bus, n, self.execute).is_some() {
+                    bus.text_checked = false;
                     used += n * t.clocks;
                     steps += n * t.steps;
                     break;

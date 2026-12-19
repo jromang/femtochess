@@ -132,8 +132,8 @@ def main():
     ap.add_argument("--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu")
     ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
     vintage = ap.add_mutually_exclusive_group()
-    vintage.add_argument("--vintage68k", type=pathlib.Path, metavar="SET.ZIP",
-                         help="play the supplied 68k ROM at full speed")
+    vintage.add_argument("--vintage68k", "--vintage", type=pathlib.Path, metavar="SET.ZIP",
+                         help="play the supplied vintage ROM at full speed")
     vintage.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
                          help="play the user's Genius 68030 ROM at full speed")
     ap.add_argument("--tutor", action="store_true",
@@ -179,7 +179,7 @@ def main():
         if args.vintage68k:
             name = args.vintage68k.stem
             if not name.isascii() or not name.isalnum():
-                ap.error("expected a 68k set name")
+                ap.error("expected a vintage set name")
             files[f"engines/retro/{name}.zip"] = args.vintage68k
             game = f'opponent = "vintage"\nvintage = "{name}"\nvintage_speed = "fast"\n'
         elif args.genius:

@@ -69,7 +69,7 @@ pub struct Regs040 {
     pub srp: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cpu {
     pub d: [u32; 8],
     /// A0-A6 and the active stack pointer in `a[7]`.
@@ -130,7 +130,7 @@ pub(crate) const SNAP_NONE: u8 = 0;
 pub(crate) const SNAP_FULL: u8 = 1;
 pub(crate) const SNAP_UNDO: u8 = 2;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Snapshot {
     d: [u32; 8],
     a: [u32; 8],

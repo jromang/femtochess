@@ -167,6 +167,16 @@ impl Io {
 }
 
 impl Board for Io {
+    #[cfg(feature = "h8-jit")]
+    fn ram_window(&mut self) -> Option<&mut [u8; 32768]> {
+        let (ram, bank) = self.bank();
+        if self.model.banked() && ram {
+            (&mut self.ram[bank..bank + 0x8000]).try_into().ok()
+        } else {
+            None
+        }
+    }
+
     fn read_port(&mut self, _now: u64, port: u8) -> u8 {
         let mux = self.mux();
         let pressed = self

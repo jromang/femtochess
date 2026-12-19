@@ -221,7 +221,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         )
     });
     #[cfg(feature = "m68k-jit-sram")]
-    femtochess_retro::jit68k::install_regions(jit68k::region::publish);
+    femtochess_retro::rv32::install_regions(jit68k::region::publish);
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");
     // Gaia's P4-B kernels on the PIE from now on too, at every boot, through gaiachess's hook

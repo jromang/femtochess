@@ -331,7 +331,11 @@ impl<M: Hands> Follower<M> {
             (Some(live), _) => live.machine,
             (None, Some((_, m))) => m.clone(),
             (None, None) => {
+                #[cfg(feature = "rv32-bench")]
+                println!("start boot");
                 let m = switched_on().ok()?;
+                #[cfg(feature = "rv32-bench")]
+                println!("end {}", m.seconds());
                 self.known.push((Chess::default(), m.clone()));
                 m
             }
@@ -343,7 +347,13 @@ impl<M: Hands> Follower<M> {
             if pair[0].turn() == ours {
                 return None;
             }
+            #[cfg(feature = "rv32-bench")]
+            let mark = machine.seconds();
+            #[cfg(feature = "rv32-bench")]
+            println!("start input");
             machine.play(pair[0], m, stop).ok()?;
+            #[cfg(feature = "rv32-bench")]
+            println!("end {}", machine.seconds() - mark);
             self.known.push((pair[1].clone(), machine.clone()));
         }
         if position.turn() == Color::White && *position == Chess::default() {
@@ -352,7 +362,11 @@ impl<M: Hands> Follower<M> {
         let entered = machine.seconds();
         #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
         let search_start = self.time.now();
+        #[cfg(feature = "rv32-bench")]
+        println!("start reply");
         let shown = machine.answer_within(position, longest, stop)?;
+        #[cfg(feature = "rv32-bench")]
+        println!("end {}", machine.seconds() - entered);
         #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
         if self.speed == Speed::Fast {
             let elapsed = self.time.now() - search_start;

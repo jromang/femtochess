@@ -105,11 +105,11 @@ pub mod region {
     use esp_idf_svc::sys::{
         MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM, heap_caps_aligned_alloc, heap_caps_free,
     };
-    use femtochess_retro::jit68k::{Image, Native};
+    use femtochess_retro::rv32::{Image, Native};
     use std::{ptr::NonNull, sync::Arc};
 
     #[derive(Debug)]
-    struct Mapping(NonNull<u32>, femtochess_retro::jit68k::Bounds);
+    struct Mapping(NonNull<u32>, femtochess_retro::rv32::Bounds);
 
     // SAFETY: the aligned allocation is never mutated after publication.
     // The last Arc releases it only after every native call returns.
@@ -137,20 +137,35 @@ pub mod region {
             }
             mapping
         };
-        log::info!("68k JIT: linked {} bytes in PSRAM", size_of_val(words));
+        log::info!(
+            "{} JIT: linked {} bytes in PSRAM",
+            image.cpu(),
+            size_of_val(words)
+        );
         Some(Arc::new(mapping))
     }
 
     impl Native for Mapping {
-        fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8]) {
+        fn enter(
+            &self,
+            frame: &mut [u32; 23],
+            ram: &mut [u8],
+            rom: &[u8],
+            window: Option<&mut [u8; 32768]>,
+        ) {
             self.1.check(frame[16], ram, rom);
             // SAFETY: the checked PC selects a compiler label. All guest
             // stores are confined to the borrowed bank's data areas.
             unsafe {
                 std::arch::asm!("fence.i", options(nostack));
-                let run: unsafe extern "C" fn(*mut u32, *mut u8, *const u8) =
+                let run: unsafe extern "C" fn(*mut u32, *mut u8, *const u8, *mut u8) =
                     std::mem::transmute(self.0.as_ptr());
-                run(frame.as_mut_ptr(), ram.as_mut_ptr(), rom.as_ptr());
+                run(
+                    frame.as_mut_ptr(),
+                    ram.as_mut_ptr(),
+                    rom.as_ptr(),
+                    window.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
+                );
             }
         }
     }

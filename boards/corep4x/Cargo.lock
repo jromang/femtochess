@@ -1553,6 +1553,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-nn",
  "femtochess-platform",
+ "femtochess-retro",
  "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",

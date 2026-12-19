@@ -33,7 +33,12 @@ pie-check = ["dep:femtochess-maia3", "dep:shakmaty"]
 # tools/esp-emu/ runs it.
 emu = ["femtochess-sdpack/software-sha512"]
 
+# Experimental native loops for the 68020, 68030 and 68040.
+genius-jit = ["m68k-jit"]
+m68k-jit = ["dep:femtochess-retro"]
+
 [dependencies]
+femtochess-retro = { path = "../../crates/retro", optional = true, features = ["m68k-jit"] }
 log = "0.4"
 esp-idf-svc = "0.54.2"
 # The seed of the engines' chance, from the chip's random number generator (MIT OR Apache-2.0).
@@ -87,6 +92,13 @@ opt-level = 3
 
 # Gaia's search is its strength: speed over size there too.
 [profile.release.package.gaiachess]
+opt-level = 3
+
+# The vintage CPU dispatch loops run millions of times per second.
+[profile.release.package.femtochess-retro]
+opt-level = 3
+
+[profile.release.package.femtochess-m68k]
 opt-level = 3
 
 [profile.dev]

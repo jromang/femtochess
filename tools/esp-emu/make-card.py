@@ -131,6 +131,8 @@ def main():
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
     ap.add_argument("--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu")
     ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
+    ap.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
+                    help="play the user's Genius 68030 ROM at full speed")
     ap.add_argument("--tutor", action="store_true",
                     help="the tutor at \"Mistakes and players\", 10 s a move")
     ap.add_argument("--no-int8", action="store_true", help="Maia's f32 file only")
@@ -170,7 +172,11 @@ def main():
             files[GAIA] = args.gaia
         else:
             print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
-        settings.write_text(SETTINGS + (TUTOR_SETTINGS if args.tutor else ""))
+        game = TUTOR_SETTINGS if args.tutor else ""
+        if args.genius:
+            files["engines/retro/gen32.zip"] = args.genius
+            game = 'opponent = "vintage"\nvintage = "gen32"\nvintage_speed = "fast"\n'
+        settings.write_text(SETTINGS + game)
         files["config/settings.toml"] = settings
 
     args.out.unlink(missing_ok=True)

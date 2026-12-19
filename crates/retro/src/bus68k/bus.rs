@@ -24,8 +24,10 @@
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 
 /// What a machine's run loop, its I/O and the bus share on every step.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Pins {
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) jit: Option<Box<crate::jit68k::Cache>>,
     /// The interrupt level the machine drives on the CPU's pins (0: none).
     pub(crate) ipl: u8,
     /// The cycles run in the slice so far, before the instruction about to run.
@@ -78,15 +80,15 @@ const MORE: usize = 3;
 /// The bus a 68k machine's CPU drives, for the time of a run: its memories and its I/O.
 pub(crate) struct Bus68k<'a> {
     /// The address lines.
-    mask: u32,
+    pub(crate) mask: u32,
     /// The ROM at 0, and the cycles each read of it waits.
-    rom: &'a [u8],
+    pub(crate) rom: &'a [u8],
     words: &'a [u16],
-    rom_wait: u32,
+    pub(crate) rom_wait: u32,
     /// The RAM at `ram_base`, and the cycles each access to it waits.
-    ram_base: u32,
-    ram: &'a mut [u8],
-    ram_wait: u32,
+    pub(crate) ram_base: u32,
+    pub(crate) ram: &'a mut [u8],
+    pub(crate) ram_wait: u32,
     more: [Region<'a>; MORE],
     /// The memories in `more`.
     count: usize,
@@ -172,6 +174,74 @@ impl<'a> Bus68k<'a> {
     /// A look at the machine's LEDs.
     pub(crate) fn sample(&mut self) {
         self.io.sample();
+    }
+
+    // Bound every direct window by the CPU and board address lines.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn linear(&self, cpu_mask: u32) -> bool {
+        let mask = self.mask & cpu_mask;
+        let fits = |addr: u32, len: u32| {
+            addr.checked_add(len.saturating_sub(1))
+                .is_some_and(|end| end <= mask)
+        };
+        mask & mask.wrapping_add(1) == 0
+            && self.ram_base & 3 == 0
+            && fits(self.ram_base, self.ram.len() as u32)
+            && self.more[..self.count].iter().all(|r| fits(r.base, r.len))
+    }
+
+    /// A contiguous, side-effect-free bus window. Refuse aliases, mirrors,
+    /// bank crossings and I/O. Used only for proven linear loop accesses.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn span(&self, addr: u32) -> Option<(&[u8], u32)> {
+        if (addr as usize) < self.rom.len() {
+            return Some((&self.rom[addr as usize..], self.rom_wait));
+        }
+        let off = addr.wrapping_sub(self.ram_base) as usize;
+        if off < self.ram.len() {
+            return Some((&self.ram[off..], self.ram_wait));
+        }
+        if addr & !self.mask != 0 {
+            return None;
+        }
+        for r in &self.more[..self.count] {
+            let off = addr.wrapping_sub(r.base);
+            if off < r.len {
+                if r.mask != u32::MAX {
+                    return None;
+                }
+                let bytes: &[u8] = match &r.bytes {
+                    Bytes::Ram(b) => b,
+                    Bytes::Rom(b) => b,
+                };
+                return Some((&bytes[off as usize..r.len as usize], 0));
+            }
+        }
+        None
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn writable(&mut self, addr: u32) -> Option<(&mut [u8], u32)> {
+        let off = addr.wrapping_sub(self.ram_base) as usize;
+        if off < self.ram.len() {
+            return Some((&mut self.ram[off..], self.ram_wait));
+        }
+        if addr & !self.mask != 0 || (addr as usize) < self.rom.len() {
+            return None;
+        }
+        for r in &mut self.more[..self.count] {
+            let off = addr.wrapping_sub(r.base);
+            if off < r.len {
+                if r.mask != u32::MAX {
+                    return None;
+                }
+                let Bytes::Ram(b) = &mut r.bytes else {
+                    return None;
+                };
+                return Some((&mut b[off as usize..r.len as usize], 0));
+            }
+        }
+        None
     }
 
     /// A read of the ROM or the RAM.
@@ -260,6 +330,16 @@ impl Bus for Bus68k<'_> {
                 self.pins.waits += self.rom_wait;
             }
             return Ok(u32::from(u16::from_be(word)));
+        }
+        // The faster machines copy their text to RAM. Check this bank
+        // directly, without a second ROM lookup or a general data cycle.
+        let off = address.wrapping_sub(self.ram_base) as usize;
+        if off & 1 == 0
+            && let Ok(words) = bytemuck::try_cast_slice::<u8, u16>(self.ram)
+            && let Some(&word) = words.get(off >> 1)
+        {
+            self.pins.waits += self.ram_wait;
+            return Ok(u16::from_be(word) as u32);
         }
         self.read(address, Size::Word, fc)
     }

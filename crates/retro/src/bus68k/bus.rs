@@ -27,6 +27,8 @@ use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pins {
     #[cfg(feature = "m68k-jit")]
+    pub(crate) classic: Option<crate::jit68k::Classic>,
+    #[cfg(feature = "m68k-jit")]
     pub(crate) jit: Option<Box<crate::jit68k::Cache>>,
     /// The interrupt level the machine drives on the CPU's pins (0: none).
     pub(crate) ipl: u8,
@@ -40,6 +42,12 @@ pub(crate) struct Pins {
 pub(crate) trait Io68k: std::any::Any {
     fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32;
     fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32);
+    /// Optional side-effect-free V5 status at $140000. Stable until the
+    /// next interpreted bus operation or the end of the current slice.
+    #[cfg(feature = "m68k-jit")]
+    fn link_status(&self) -> Option<u8> {
+        None
+    }
     /// The interrupt-acknowledge cycle for `level`.
     fn iack(&mut self, pins: &mut Pins, level: u8) -> IackResponse {
         let _ = (pins, level);
@@ -80,6 +88,8 @@ const MORE: usize = 3;
 /// The bus a 68k machine's CPU drives, for the time of a run: its memories and its I/O.
 pub(crate) struct Bus68k<'a> {
     #[cfg(feature = "m68k-jit")]
+    pub(crate) classic: bool,
+    #[cfg(feature = "m68k-jit")]
     pub(crate) text_written: bool,
     /// Reuse a validation across slices only while this bus exclusively
     /// borrows the same RAM and the last slice checked all its writes.
@@ -107,6 +117,8 @@ impl<'a> Bus68k<'a> {
     #[inline(always)]
     pub(crate) fn new(mask: u32, pins: &'a mut Pins, io: &'a mut dyn Io68k) -> Self {
         Bus68k {
+            #[cfg(feature = "m68k-jit")]
+            classic: false,
             #[cfg(feature = "m68k-jit")]
             text_written: false,
             #[cfg(feature = "m68k-jit")]
@@ -181,6 +193,10 @@ impl<'a> Bus68k<'a> {
         self
     }
 
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn link_status(&self) -> Option<u8> {
+        self.io.link_status()
+    }
     /// Borrow the original device between slices without rebuilding the
     /// whole map. The caller must request the type it gave to new().
     #[inline]

@@ -242,6 +242,12 @@ struct BruteForce {
     ram: Box<[u8]>,
 }
 impl h8::Board for BruteForce {
+    #[cfg(feature = "h8-jit")]
+    fn mapped_ram(&mut self) -> Option<&mut [u8]> {
+        // P6 changes the bank. Every port write returns to the interpreter
+        // before any further use of this borrow.
+        Some(&mut self.ram[self.bank..self.bank + 0x4000])
+    }
     fn read_port(&mut self, _: u64, port: u8) -> u8 {
         match port {
             4 => self.lines.host_data & 15,

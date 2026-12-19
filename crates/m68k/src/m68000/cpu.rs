@@ -195,6 +195,11 @@ impl<T: Timing> Cpu<T> {
         self.prefetch = q;
     }
 
+    /// Native execution sampled level zero at an instruction boundary.
+    pub fn clear_nmi_latch(&mut self) {
+        self.nmi_seen = false;
+    }
+
     pub fn run_state(&self) -> RunState {
         self.run
     }

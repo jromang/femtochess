@@ -26,6 +26,10 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [multi-CPU JIT follow-up](linked-cpus.md) tracks the ten sets
+previously below real time and two controls, including individual results
+for both openings and the second MC68000 run.
+
 See the [68k JIT follow-up](jit68k.md) for updated measurements on 19
 of these sets and a 12-move Portorose game. The full baseline below
 remains available for comparisons.

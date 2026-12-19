@@ -35,6 +35,7 @@ const MAX_WORDS: usize = 768 * 1024;
 struct Builder<'a, const ADV: bool> {
     rom: &'a [u16],
     bank: u32,
+    window: u32,
     code: Vec<u32>,
     // Unresolved direct jumps and local branches to cold exits.
     links: Vec<(usize, usize)>,
@@ -412,11 +413,15 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
 }
 
-pub(super) fn compile(rom: &[u16], bank: usize) -> Option<Vec<u32>> {
-    if rom.is_empty() || !matches!(bank, 512 | 1024 | 2048) || rom.len() * 2 > 0xff80 - bank {
+pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<Vec<u32>> {
+    if !matches!(window, 16384 | 32768)
+        || rom.is_empty()
+        || !matches!(bank, 512 | 1024 | 2048)
+        || rom.len() * 2 > 0xff80 - bank
+    {
         return None;
     }
-    build::<false>(rom, bank)
+    build::<false>(rom, bank, window)
 }
 
 // Keep linked code and its offset table within the 2 MiB publication pool.
@@ -427,16 +432,17 @@ pub(super) fn compile_advanced(rom: &[u16]) -> Option<Vec<u32>> {
     if rom.len() != 262144 {
         return None;
     }
-    build::<true>(&rom[..TEXT / 2], 8192)
+    build::<true>(&rom[..TEXT / 2], 8192, 0)
 }
 
-fn build<const ADV: bool>(rom: &[u16], bank: usize) -> Option<Vec<u32>> {
+fn build<const ADV: bool>(rom: &[u16], bank: usize, window: usize) -> Option<Vec<u32>> {
     let mut code = Vec::new();
     code.try_reserve_exact(MAX_WORDS.min(rom.len() * 24 + 2048))
         .ok()?;
     let mut b = Builder::<ADV> {
         rom,
         bank: bank as u32,
+        window: window as u32,
         code,
         links: Vec::new(),
         guards: Vec::new(),
@@ -467,6 +473,7 @@ fn build<const ADV: bool>(rom: &[u16], bank: usize) -> Option<Vec<u32>> {
         let target = b.code[2 + i] as usize / 4;
         b.code[site..site + 2].copy_from_slice(&jump(site, target));
     }
+    crate::rv32::compact::linked(&mut b.code, rom.len())?;
     Some(b.code)
 }
 
@@ -497,9 +504,9 @@ mod tests {
 
     #[test]
     fn rejects_invalid_and_overlapping_memory_maps() {
-        assert!(compile(&[], 512).is_none());
-        assert!(compile(&[0], 768).is_none());
-        assert!(compile(&vec![0; 0x8000], 2048).is_none());
+        assert!(compile(&[], 512, 32768).is_none());
+        assert!(compile(&[0], 768, 32768).is_none());
+        assert!(compile(&vec![0; 0x8000], 2048, 32768).is_none());
     }
 
     #[test]
@@ -511,7 +518,7 @@ mod tests {
         rom[TEXT / 2 - 1] = 0x7a00;
         let code = compile_advanced(&rom).expect("48 KiB of text");
         for &offset in &code[2..2 + TEXT / 2] {
-            assert_eq!(offset & 3, 0);
+            assert_eq!(offset & 1, 0);
             assert!((2 + TEXT / 2..code.len()).contains(&(offset as usize / 4)));
         }
         // Filling the region with expensive indexed accesses cannot
@@ -533,9 +540,9 @@ mod tests {
     fn every_word_has_a_label_even_inside_an_immediate() {
         let rom = [0x7900, 0x1234, 0x5a00, 2, 0x7901];
         for bank in [512, 1024, 2048] {
-            let code = compile(&rom, bank).expect("short image");
+            let code = compile(&rom, bank, 32768).expect("short image");
             for &offset in &code[2..2 + rom.len()] {
-                assert_eq!(offset & 3, 0);
+                assert_eq!(offset & 1, 0);
                 assert!((2 + rom.len()..code.len()).contains(&(offset as usize / 4)));
             }
         }

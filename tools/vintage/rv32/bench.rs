@@ -136,8 +136,19 @@ fn main() {
         .is_none()
         .then_some(())
         .map(|_| jit::Report);
+    #[cfg(feature = "sparc-check")]
+    if std::env::var_os("SPARC_OPCODES").is_some() {
+        eprintln!(
+            "{} SPARClite arithmetic cases",
+            retro::cpu::check_sparc_arithmetic()
+        );
+        return;
+    }
     #[cfg(feature = "jit-check")]
     if std::env::var_os("JIT_OPCODES").is_some() {
+        let classic = retro::jit68k::check_classic();
+        eprintln!("{classic} native MC68000 opcode forms");
+        assert!(classic > 0);
         let count = retro::jit68k::check_regions();
         eprintln!("{count} native opcode forms");
         assert!(count > 0);

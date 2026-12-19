@@ -17,5 +17,7 @@ pub mod i86;
 pub mod m65;
 pub mod mcs48;
 pub(crate) mod sparclite;
+#[cfg(feature = "sparc-jit-check")]
+pub use sparclite::check_arithmetic as check_sparc_arithmetic;
 pub mod t11;
 pub mod z80;

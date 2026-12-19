@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 #[cfg(feature = "sparc-jit")]
 mod jit;
 use crate::follow::Halt;
+#[cfg(feature = "sparc-jit-check")]
+pub use jit::check_arithmetic;
 
 pub(crate) trait Port: Clone + Eq + std::fmt::Debug {
     fn input(&self) -> u32;

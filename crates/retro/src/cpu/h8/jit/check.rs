@@ -24,7 +24,7 @@ pub(super) fn compare(
     native: &Cpu,
     steps: u32,
     shadow: Option<Vec<u8>>,
-    window: Option<&mut [u8; 32768]>,
+    window: Option<&mut [u8]>,
 ) {
     let mut board = NoIo(shadow);
     let start = cpu.pc;
@@ -43,7 +43,7 @@ pub(super) fn compare(
         }
     }
     assert!(
-        board.0.as_deref() == window.map(|w| w.as_slice()),
+        board.0.as_deref() == window.as_deref(),
         "external RAM at {start:04x}"
     );
     let op = cpu.rom[start as usize / 2];
@@ -73,7 +73,7 @@ pub fn check_opcodes() -> usize {
             rom.extend_from_slice(&[0xfd, 0x04]);
         }
         let mut cpu = Cpu::new(Part::H8325, &rom);
-        let code = cpu.native.get(&cpu).expect("synthetic image");
+        let code = cpu.native.get(&cpu, || 32768).expect("synthetic image");
         for i in 0..4096 {
             let mut ran = false;
             for (r, flags) in [
@@ -110,7 +110,7 @@ pub fn check_opcodes() -> usize {
     rom[..4].copy_from_slice(&[0x5a, 0, 0x7f, 0xfc]);
     rom[0x7ffc..].copy_from_slice(&[0x5a, 0, 0, 0]);
     let mut cpu = Cpu::new(Part::H83214, &rom);
-    let code = cpu.native.get(&cpu).expect("long links");
+    let code = cpu.native.get(&cpu, || 32768).expect("long links");
     for limit in 1..=31 {
         cpu.pc = 0;
         cpu.next = limit;
@@ -130,7 +130,7 @@ fn check_boundaries() {
             0x06, 0x7f, 0, 0, 0x28, 0xd4, 0x69, 0x01, 0x69, 0x81, 0x59, 0x00,
         ],
     );
-    let code = cpu.native.get(&cpu).expect("guard image");
+    let code = cpu.native.get(&cpu, || 32768).expect("guard image");
     for (pending, clocks, spent) in [(0, 2, 0), (1 << 12, 3, 0), (0, 3, 4)] {
         cpu.pc = 0;
         cpu.ccr = super::I;
@@ -161,6 +161,23 @@ fn check_boundaries() {
             cpu.next = 1;
             enter(&mut cpu, code.as_ref(), Some(&mut *bank));
             assert_eq!(cpu.elapsed != 0, (0x8000..0xff80).contains(&a));
+        }
+    }
+    // A bank ending at $bfff must never alias the next bank.
+    let mut short = Cpu::new(Part::H8325, &[0x69, 0x01, 0x69, 0x81, 0x7d, 0, 0x70, 0]);
+    let code16 = short
+        .native
+        .get(&short, || 16384)
+        .expect("16 KiB H8 bank compiled");
+    let mut page = vec![0; 16384];
+    for pc in [0, 2, 4] {
+        for addr in [0x7fff, 0x8000, 0xbffe, 0xbfff, 0xc000] {
+            short.pc = pc;
+            short.r[0] = addr;
+            short.elapsed = 0;
+            short.next = 1;
+            enter(&mut short, &code16, Some(&mut page));
+            assert_eq!(short.elapsed != 0, (0x8000..0xc000).contains(&addr));
         }
     }
     for a in [1, 12, 0xfffe] {

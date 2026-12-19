@@ -29,6 +29,11 @@ pub trait Board {
     fn ram_window(&mut self) -> Option<&mut [u8; 32768]> {
         None
     }
+    /// Shorter contiguous banks can expose only the bytes actually mapped.
+    #[cfg(feature = "h8-jit")]
+    fn mapped_ram(&mut self) -> Option<&mut [u8]> {
+        self.ram_window().map(|b| &mut b[..])
+    }
     fn read_port(&mut self, _now: u64, _port: u8) -> u8 {
         0xff
     }
@@ -222,7 +227,9 @@ impl Cpu {
         // Timers use the low 32 bits and wrap safely between updates.
         let end = self.now() + cycles;
         #[cfg(feature = "h8-jit")]
-        let native = self.native.get(self);
+        let native = self
+            .native
+            .get(self, || b.mapped_ram().map_or(32768, |w| w.len()));
         while self.now() < end {
             if stop() {
                 return Err(Halt::Stopped);
@@ -266,7 +273,7 @@ impl Cpu {
                             && usize::from(self.pc >> 1) < self.rom.len()
                             && self.io[0x44] & 1 != 0
                         {
-                            jit::enter(self, code, b.ram_window());
+                            jit::enter(self, code, b.mapped_ram());
                             elapsed = self.elapsed;
                             if elapsed >= self.next {
                                 break;

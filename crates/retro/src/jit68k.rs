@@ -8,6 +8,9 @@ mod region;
 pub use crate::rv32::{Bounds, Image, Native, install_regions};
 #[cfg(feature = "m68k-jit-check")]
 pub use region::check_regions;
+#[cfg(feature = "m68k-jit-check")]
+pub use region::classic::check_classic;
+pub(crate) use region::classic::{Classic, Frame};
 mod rv32;
 mod translate;
 

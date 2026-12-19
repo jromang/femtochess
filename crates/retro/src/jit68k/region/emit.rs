@@ -49,6 +49,7 @@ struct Guard {
 }
 
 struct Builder<'a> {
+    classic: Option<super::classic::Map>,
     text: &'a [u8],
     base: u32,
     ram_base: u32,
@@ -362,7 +363,7 @@ impl Builder<'_> {
             self.store(12, SP, 60, 2);
         }
         self.li(BASE, self.base);
-        self.li(LIMIT, 0x8000);
+        self.li(LIMIT, self.classic.map_or(0x8000, |m| m.ram) as u32);
         for i in 0..16 {
             self.i(0x2003, D + i, 10, 4 * i)
         }
@@ -496,19 +497,26 @@ impl Builder<'_> {
         self.i(0x6033, d, d, s);
     }
 
-    fn index(&mut self, ext: u32) -> Option<()> {
+    // Fold the scale into Zba SH1ADD/SH2ADD/SH3ADD. A long index
+    // can be read directly out of the resident guest register.
+    fn indexed(&mut self, ext: u32, base: u32) -> Option<()> {
         if ext & 0x100 != 0 {
             return None;
         }
-        let ix = D + (ext >> 12);
+        let mut ix = D + (ext >> 12);
         if ext & 0x800 == 0 {
-            self.sx(T, ix, 1)
-        } else {
-            self.mov(T, ix)
+            self.sx(T, ix, 1);
+            ix = T;
         }
-        let shift = (ext >> 9) & 3;
-        if shift != 0 {
-            self.i(0x1013, T, T, shift)
+        let shift = if self.classic.is_some() {
+            0
+        } else {
+            (ext >> 9) & 3
+        };
+        if shift == 0 {
+            self.add(EA, ix, base)
+        } else {
+            self.i(0x20000033 | shift << 13, EA, ix, base)
         }
         Some(())
     }
@@ -517,6 +525,9 @@ impl Builder<'_> {
     // after the last check, including the A7 byte increment exception.
     fn addr(&mut self, ea: u32, size: u32) -> Option<()> {
         let reg = A + (ea & 7);
+        if self.classic.is_some() && matches!(ea, 48..=55 | 59) {
+            self.cost += 2;
+        }
         match ea & 63 {
             16..=31 => self.mov(EA, reg),
             32..=39 => self.imm(EA, reg, 0u32.wrapping_sub(delta(reg, size))),
@@ -533,19 +544,18 @@ impl Builder<'_> {
             48..=55 | 59 => {
                 let pc = self.base + self.next;
                 let ext = self.fetch()?;
-                self.index(ext)?;
                 if ea == 53
                     && let Some(anchor) = self.anchor
                 {
                     self.li(EA, anchor.wrapping_add_signed(ext as i8 as i32));
-                    self.add(EA, EA, T);
+                    self.indexed(ext, EA)?;
                     return Some(());
                 }
                 if ea & 63 == 59 {
                     self.li(EA, pc);
-                    self.add(EA, EA, T)
+                    self.indexed(ext, EA)?
                 } else {
-                    self.add(EA, reg, T)
+                    self.indexed(ext, reg)?
                 }
                 if ext & 255 != 0 {
                     self.imm(EA, EA, ext as i8 as i32 as u32)
@@ -644,19 +654,20 @@ impl Builder<'_> {
             let ext = u16::from_be_bytes(*self.text.get(at..)?.first_chunk()?);
             if write || !self.rom || ext & 0x800 == 0 && (0x70000..0xfffb0000).contains(&anchor) {
                 let ext = self.fetch()?;
-                self.index(ext)?;
                 self.li(
                     EA,
                     anchor
                         .wrapping_sub(self.ram_base)
                         .wrapping_add_signed(ext as i8 as i32),
                 );
-                self.add(EA, EA, T);
+                self.indexed(ext, EA)?;
                 self.checked_offset(size, write, false, false);
                 return Some(());
             }
         }
-        let rom = !write && self.rom && (self.text.len() == 4096 || matches!(ea, 48..=55));
+        let rom = !write
+            && self.rom
+            && (self.classic.is_some() || self.text.len() == 4096 || matches!(ea, 48..=55));
         if self.anchor.is_some() && (16..32).contains(&ea) && (ea != 16 || size == 2) {
             self.sub(EA, A + (ea & 7), BASE);
             self.checked_offset(size, write, false, false);
@@ -664,7 +675,12 @@ impl Builder<'_> {
         }
         self.addr(ea, size)?;
         if rom {
-            self.i(0x5013, T, EA, 17);
+            self.i(
+                0x5013,
+                T,
+                EA,
+                self.classic.map_or(17, |m| m.rom.trailing_zeros()),
+            );
             self.skip(1, T, 0, if size == 0 { 3 } else { 5 });
             if size != 0 {
                 self.i(0x7013, T, EA, (1 << size) - 1);
@@ -710,7 +726,7 @@ impl Builder<'_> {
         self.code[link] = jal((self.code.len() - link) as i32 * 4);
     }
     fn pointer(&mut self, size: u32, write: bool) {
-        let large = self.text.len() == 0x8000;
+        let large = self.classic.is_none() && self.text.len() == 0x8000;
         let relocated = large && self.ram_base != 0;
         if relocated || (self.ram_base != self.base && !large) {
             self.li(T, self.ram_base);
@@ -740,10 +756,15 @@ impl Builder<'_> {
                 } else if large {
                     0x40000 - 4
                 } else {
-                    0x8000 - 4
+                    self.classic.map_or(0x8000, |m| m.ram) as u32 - 4
                 },
             );
             self.require(7, T, EA);
+            self.add(EA, EA, RAM);
+            return;
+        }
+        if self.classic.is_some() {
+            self.require(6, EA, LIMIT);
             self.add(EA, EA, RAM);
             return;
         }
@@ -785,7 +806,11 @@ impl Builder<'_> {
         if size == 1 {
             self.i(0x5013, V, V, 16)
         }
-        self.cost += 4;
+        self.cost += if self.classic.is_some() && size == 2 {
+            8
+        } else {
+            4
+        };
     }
     fn write(&mut self, size: u32) {
         self.write_from(size, V)
@@ -799,9 +824,16 @@ impl Builder<'_> {
             src = T;
         }
         self.store(src, self.memory, self.displacement, size);
-        self.cost += 4;
+        self.cost += if self.classic.is_some() && size == 2 {
+            8
+        } else {
+            4
+        };
     }
     fn read(&mut self, ea: u32, size: u32) -> Option<()> {
+        if self.classic.is_some() && (32..40).contains(&ea) {
+            self.cost += 2;
+        }
         match ea & 63 {
             0..=7 => self.mov(V, D + (ea & 7)),
             13 if size != 0 && self.anchor.is_some() => self.li(V, self.anchor?),
@@ -869,13 +901,16 @@ impl Builder<'_> {
         self.pointer(2, true);
         self.li(T, address.swap_bytes());
         self.store(T, self.memory, self.displacement, 2);
-        self.cost += 4;
+        self.cost += if self.classic.is_some() { 8 } else { 4 };
         self.advance(39, 2);
         Some(())
     }
     fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
         if target & 1 != 0 || target >= self.text.len() as u32 {
             return None;
+        }
+        if self.classic.is_some() {
+            self.cost = 10
         }
         if cc == 1 {
             self.push_address(self.base + self.next)?;
@@ -920,6 +955,18 @@ impl Builder<'_> {
             _ => return None,
         };
         self.conditional(cond.0 ^ (cc & 1), cond.1, cond.2, target);
+        if self.classic.is_some() {
+            // The untaken path takes 8 clocks with a byte displacement, 12 with a word.
+            self.imm(
+                LEFT,
+                LEFT,
+                if self.next - self.pc == 2 {
+                    2
+                } else {
+                    (-2i32) as u32
+                },
+            );
+        }
         Some(())
     }
     // Unrolled MOVE.L (As)+,(Ad)+. One bounds check per range.
@@ -954,6 +1001,111 @@ impl Builder<'_> {
         self.next = self.pc + n * 2;
     }
 
+    // Save and restore a set of registers with a single range check.
+    // Exclude A7 in stack masks because the two engine generations
+    // differ when predecrement aliases the base register.
+    fn movem(&mut self, op: u32) -> Option<()> {
+        let pop = op & 0x400 != 0;
+        let displaced = op & 56 == 40;
+        let mask = self.fetch()?;
+        let n = mask.count_ones();
+        if n == 0
+            || !displaced && mask & (if pop { 0x8000 } else { 1 }) != 0
+            || self.classic.is_none() && self.text.len() != 0x4000
+        {
+            return None;
+        }
+        let span = n * 4;
+        let sp = A + 7;
+        let (lo, len) = if let Some(map) = self.classic {
+            (0, map.ram as u32)
+        } else {
+            (0x4000, 0x4000)
+        };
+        if displaced {
+            let disp = self.fetch()? as i16 as i32;
+            self.li(T, self.ram_base.wrapping_add_signed(-disp));
+            self.sub(EA, A + (op & 7), T);
+        } else {
+            self.li(T, self.ram_base + lo + if pop { 0 } else { span });
+            self.sub(EA, sp, T);
+        }
+        self.i(0x7013, T, EA, if displaced { 1 } else { 3 });
+        self.require(0, T, 0);
+        // The extra 68000 read after a restore must also stay in RAM.
+        self.li(
+            T,
+            len - span - if pop && self.classic.is_some() { 2 } else { 0 },
+        );
+        self.require(7, T, EA);
+        self.add(EA, EA, RAM);
+        if lo != 0 {
+            self.li(T, lo);
+            self.add(EA, EA, T);
+        }
+        let mut off = if self.anchor.is_some() {
+            (-2048i32) as u32
+        } else {
+            0
+        };
+        for r in 0..16 {
+            if mask & (1 << if pop || displaced { r } else { 15 - r }) == 0 {
+                continue;
+            }
+            if pop {
+                if displaced {
+                    self.i(0x5003, T, EA, off);
+                    self.i(0x5003, V, EA, off + 2);
+                    self.i(0x1013, V, V, 16);
+                    self.i(0x6033, T, T, V);
+                } else {
+                    self.i(0x2003, T, EA, off);
+                }
+                self.i(0x5013, D + r, T, 0x698);
+            } else {
+                self.i(0x5013, T, D + r, 0x698);
+                if displaced {
+                    self.store(T, EA, off, 1);
+                    self.i(0x5013, T, T, 16);
+                    self.store(T, EA, off + 2, 1);
+                } else {
+                    self.store(T, EA, off, 2);
+                }
+            }
+            off = off.wrapping_add(4);
+        }
+        if !displaced {
+            self.imm(sp, sp, if pop { span } else { span.wrapping_neg() });
+        }
+        self.cost += if self.classic.is_some() {
+            8 * n + 4 * u32::from(pop)
+        } else {
+            4 * n
+        };
+        Some(())
+    }
+    // ADDX/SUBX on byte and word registers. The signed result fits RV32.
+    // Sticky Z may only be cleared. OR its previous nonzero test into
+    // the low bit of NZ, leaving the new sign intact.
+    fn extended(&mut self, dst: u32, src: u32, size: u32, sub: bool) {
+        let op = if sub { 0x40000033 } else { 0x33 };
+        self.sx(T, dst, size);
+        self.sx(P, src, size);
+        self.i(op, V, T, P);
+        self.i(op, V, V, X);
+        self.zx(T, dst, size);
+        self.zx(P, src, size);
+        self.i(op, T, T, P);
+        self.i(op, T, T, X);
+        self.i(0x5013, X, T, 0x480 | (8 << size));
+        self.sx(T, V, size);
+        self.i(0x4033, CV, T, V);
+        self.i(0x3033, CV, 0, CV);
+        self.i(0x20002033, CV, CV, X);
+        self.i(0x3033, NZ, 0, NZ);
+        self.i(0x6033, NZ, NZ, T);
+        self.merge(dst, V, size);
+    }
     fn instruction(&mut self) -> Option<()> {
         let start = self.code.len();
         let links = self.links.len();
@@ -1022,9 +1174,52 @@ impl Builder<'_> {
         let an = dn + 8;
         let size = (op >> 6) & 3;
         let group = op >> 12;
+        if self.classic.is_some() {
+            self.cost += super::classic::internal(op)?;
+            if (32..40).contains(&ea)
+                && (matches!(group, 0 | 5)
+                    || op >> 8 == 0x42
+                    || matches!(group, 8 | 9 | 11 | 12 | 13) && size != 3 && op & 256 != 0)
+            {
+                self.cost += 2;
+            }
+        }
         let count = ((op >> 9).wrapping_sub(1) & 7) + 1;
         match op {
             0x4e71 => {}
+            0x48e7 | 0x4cdf => self.movem(op)?,
+            0x48e8..=0x48ef | 0x4ce8..=0x4cef if self.classic.is_some() => self.movem(op)?,
+            _ if matches!(op & 0xf138, 0xd100 | 0x9100) && size < 2 => {
+                self.extended(dn, r, size, group == 9)
+            }
+            0x48c0..=0x48c7 => {
+                self.sx(r, r, 1);
+                self.nz(r, 2);
+            }
+            _ if op & 0xf1f8 == 0xc188 => {
+                self.mov(V, r + 8);
+                self.mov(r + 8, dn);
+                self.mov(dn, V);
+            }
+            // The status byte of a latch is immutable during native
+            // execution. Its data byte still needs a side-effecting read.
+            0x0839
+                if self.classic.is_some()
+                    && self
+                        .text
+                        .get(self.next as usize + 2..)?
+                        .starts_with(&0x140000u32.to_be_bytes()) =>
+            {
+                let bit = self.fetch()? & 7;
+                self.constant(2)?;
+                self.i(0x2003, T, SP, 52);
+                self.i(0x2003, V, T, 88);
+                self.require(5, V, 0);
+                self.i(0x7013, T, NZ, !3);
+                self.i(0x4033, CV, CV, T);
+                self.i(0x5013, NZ, V, 0x480 | bit);
+                self.cost += 4;
+            }
             0x5ac0..=0x5ac7 => {
                 self.i(0x4033, V, NZ, CV);
                 self.i(0x5013, V, V, 31);
@@ -1108,7 +1303,7 @@ impl Builder<'_> {
                 if target >= self.text.len() as u32 || target & 1 != 0 {
                     return None;
                 }
-                if target == self.pc && op & 0x0f00 == 0x100 {
+                if self.classic.is_none() && target == self.pc && op & 0x0f00 == 0x100 {
                     // DBRA to itself. Include the step crossing the deadline.
                     self.imm(T, LEFT, u32::MAX);
                     self.i(0x5013, T, T, 3);
@@ -1146,6 +1341,9 @@ impl Builder<'_> {
                 self.link(target);
                 self.li(T, 65535);
                 self.i(0x6033, r, r, T);
+                if self.classic.is_some() {
+                    self.imm(LEFT, LEFT, (-4i32) as u32);
+                }
                 return Some(());
             }
             _ if op & 0xf100 == 0x7000 => {
@@ -1170,7 +1368,7 @@ impl Builder<'_> {
             0x1000..=0x3fff => {
                 let size = [0, 0, 2, 1][group as usize];
                 let dest = ((op >> 3) & 56) | ((op >> 9) & 7);
-                let source = if ea < 8 && self.anchor.is_some() {
+                let source = if ea < 8 {
                     D + ea
                 } else {
                     self.read(ea, size)?;
@@ -1436,7 +1634,9 @@ impl Builder<'_> {
             ) && size < 3 =>
             {
                 let v = self.constant(size)?;
-                if size == 0 && matches!(op >> 8, 0 | 2 | 10) {
+                if v == 0 && op >> 8 == 12 {
+                    self.nz(r, size);
+                } else if size == 0 && matches!(op >> 8, 0 | 2 | 10) {
                     let (kind, imm) = match op >> 8 {
                         0 => (0x6013, v),
                         2 => (0x7013, v | !255),
@@ -1552,6 +1752,7 @@ pub(super) fn compile(
     rom: bool,
     anchor: Option<u32>,
     hash_bytes: usize,
+    classic: Option<super::classic::Map>,
 ) -> Option<Vec<u32>> {
     let mut code = Vec::new();
     code.try_reserve_exact(if text.len() == 4096 {
@@ -1563,6 +1764,7 @@ pub(super) fn compile(
     })
     .ok()?;
     let mut b = Builder {
+        classic,
         text,
         base,
         ram_base,
@@ -1630,13 +1832,36 @@ pub(super) fn compile(
 
     // Data intermixed with instructions can cause the linear pass to
     // miss a target. Every even address still gets its own entry.
-    for i in 0..text.len() / 2 {
-        if b.code[1 + i] == 0 {
-            let next = b.translate(i as u32 * 2, &[])?;
-            if next < text.len() as u32 {
-                b.link(next)
-            } else {
-                b.bail(next)
+    if classic.is_some() {
+        // Compile missed branch destinations. Indirect jumps to extension
+        // words leave via dispatch with their original P still live.
+        let mut i = 0;
+        while i < b.links.len() {
+            let mut pc = b.links[i].1;
+            i += 1;
+            while pc < text.len() as u32 && b.code[1 + pc as usize / 2] == 0 {
+                pc = b.translate(pc, &[])?;
+            }
+            if pc < text.len() as u32 && pc != b.links[i - 1].1 {
+                b.link(pc)
+            } else if pc >= text.len() as u32 {
+                b.bail(pc)
+            }
+        }
+        for slot in &mut b.code[1..=text.len() / 2] {
+            if *slot == 0 {
+                *slot = ((b.exit - 1) * 4) as u32
+            }
+        }
+    } else {
+        for i in 0..text.len() / 2 {
+            if b.code[1 + i] == 0 {
+                let next = b.translate(i as u32 * 2, &[])?;
+                if next < text.len() as u32 {
+                    b.link(next)
+                } else {
+                    b.bail(next)
+                }
             }
         }
     }

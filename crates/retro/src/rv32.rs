@@ -5,6 +5,9 @@
 //! publishes them. Linked validates every call before platform dispatch.
 use std::sync::{Arc, OnceLock};
 
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "sparc-jit"))]
+pub(crate) mod compact;
+
 /// Immutable executable mapping owned by the platform. Snapshots share it.
 pub trait Native: Send + Sync + std::fmt::Debug {
     fn enter(&self, call: Call<'_>);

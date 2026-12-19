@@ -1,0 +1,419 @@
+//! MC68000 ROM execution. The original bus takes two transfers per long,
+//! has a two-word prefetch queue and charges internal clocks separately.
+use super::{Bounds, Image, Linked, emit};
+use crate::bus68k::Bus68k;
+use m68k::m68000::{Cpu, RunState};
+use std::sync::Arc;
+
+const TEXT: usize = 0x8000;
+
+#[derive(Clone, Copy)]
+pub(super) struct Map {
+    pub(super) ram: usize,
+    pub(super) rom: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Classic {
+    rom: Arc<[u8]>,
+    base: u32,
+    ram_base: u32,
+    rom_len: usize,
+    code: Option<Arc<Linked>>,
+}
+
+impl Classic {
+    pub(crate) fn attach<const N: usize>(bus: &mut Bus68k<'_>, rom: &Arc<[u8; N]>, base: u32) {
+        if super::INSTALL.get().is_none()
+            || bus.rom_wait != 0
+            || bus.ram_wait != 0
+            || bus.mask != 0xffffff
+            || !matches!(bus.ram.len(), 0x4000 | 0x8000)
+            || bus.ram_base < bus.rom.len() as u32
+            || bus.ram_base + bus.ram.len() as u32 > 0x1000000
+            || !matches!(bus.rom.len(), 0x10000 | 0x20000)
+            || bus.rom.as_ptr() != rom.as_ptr()
+            || base as usize + TEXT + 4 > bus.rom.len()
+        {
+            return;
+        }
+        let cache = &mut bus.pins.classic;
+        if !cache.as_ref().is_some_and(|c| {
+            c.rom.as_ptr() == bus.rom.as_ptr()
+                && c.base == base
+                && c.ram_base == bus.ram_base
+                && c.rom_len == bus.rom.len()
+        }) {
+            let code = emit::compile(
+                &bus.rom[base as usize..base as usize + TEXT],
+                base,
+                bus.ram_base,
+                true,
+                None,
+                0,
+                Some(Map {
+                    ram: bus.ram.len(),
+                    rom: bus.rom.len(),
+                }),
+            )
+            .and_then(|words| {
+                Image(
+                    words,
+                    Bounds {
+                        text: TEXT as u32,
+                        bank: bus.ram.len(),
+                        rom_bytes: bus.rom.len(),
+                        window_bytes: 0,
+                        cpu: "68000",
+                    },
+                )
+                .publish()
+            });
+            *cache = Some(Self {
+                rom: rom.clone(),
+                base,
+                ram_base: bus.ram_base,
+                rom_len: bus.rom.len(),
+                code: code.map(Arc::new),
+            });
+        }
+        bus.classic = true;
+    }
+
+    // Keep registers in the native frame across adjacent V5 rendezvous.
+    // Interrupts, I/O, resets and leaving the run materialize the CPU.
+    pub(crate) fn run(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        cycles: u32,
+        frame: &mut Frame,
+    ) -> (u32, u32) {
+        let mut clocks = 0;
+        let mut steps = 0;
+        while clocks < cycles {
+            cpu.set_ipl(bus.pins.ipl);
+            let pc = if frame.live {
+                frame.regs[16]
+            } else {
+                cpu.pc.wrapping_sub(self.base)
+            };
+            if pc < TEXT as u32
+                && pc & 1 == 0
+                && bus.pins.ipl == 0
+                && (frame.live
+                    || (!matches!(cpu.prefetch()[0],0x4e40..=0x4e4f|0x4e60..=0x4e6f|0x4e73)
+                        && cycles - clocks > 8
+                        && cpu.sr() & 0x8000 == 0
+                        && cpu.run_state() == RunState::Running
+                        && cpu.prefetch() == queue(bus.rom, cpu.pc)))
+                && let Some(code) = &self.code
+            {
+                let left = (cycles - clocks).min(0x40000000);
+                let (cost, n) = self.enter(code, cpu, bus, pc, left, frame);
+                clocks += cost;
+                steps += n;
+                if clocks >= cycles {
+                    break;
+                }
+            }
+            self.flush(cpu, frame);
+            bus.pins.elapsed = clocks;
+            clocks += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+            steps += 1;
+        }
+        (clocks, steps)
+    }
+    fn enter(
+        &self,
+        code: &Linked,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        pc: u32,
+        left: u32,
+        state: &mut Frame,
+    ) -> (u32, u32) {
+        #[cfg(feature = "m68k-jit-check")]
+        let saved = {
+            let mut reference = cpu.clone();
+            if state.live {
+                self.restore(&mut reference, &state.regs);
+            }
+            (reference, bus.ram.to_vec())
+        };
+        let frame = &mut state.regs;
+        if state.live {
+            frame[17] = left;
+            frame[18] = 0;
+        } else {
+            frame[..8].copy_from_slice(&cpu.d);
+            frame[8..15].copy_from_slice(&cpu.a);
+            frame[15] = cpu.a7();
+            super::pack(frame, pc, left, cpu.sr() & 31);
+        }
+        frame[22] = bus.link_status().map_or(u32::MAX, u32::from);
+        code.enter(frame, bus.ram, bus.rom, None);
+        let cost = left.wrapping_sub(frame[17]);
+        state.live |= cost != 0;
+        #[cfg(feature = "m68k-jit-check")]
+        {
+            let mut actual = cpu.clone();
+            if state.live {
+                self.restore(&mut actual, frame)
+            }
+            check(saved, bus, &actual, cost, frame[18], left);
+        }
+        (cost, frame[18])
+    }
+    pub(crate) fn flush(&self, cpu: &mut Cpu, state: &mut Frame) {
+        if state.live {
+            self.restore(cpu, &state.regs);
+            state.live = false;
+        }
+    }
+    fn restore(&self, cpu: &mut Cpu, frame: &[u32; 23]) {
+        cpu.d.copy_from_slice(&frame[..8]);
+        cpu.a.copy_from_slice(&frame[8..15]);
+        if cpu.sr() & 0x2000 != 0 {
+            cpu.ssp = frame[15]
+        } else {
+            cpu.usp = frame[15]
+        }
+        cpu.set_sr((cpu.sr() & !31) | super::flags(frame));
+        cpu.pc = self.base + frame[16];
+        cpu.set_prefetch(queue(&self.rom, cpu.pc));
+        cpu.clear_nmi_latch();
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Frame {
+    regs: [u32; 23],
+    live: bool,
+}
+
+fn queue(rom: &[u8], pc: u32) -> [u16; 2] {
+    let b = &rom[pc as usize..];
+    [
+        u16::from_be_bytes([b[0], b[1]]),
+        u16::from_be_bytes([b[2], b[3]]),
+    ]
+}
+
+#[cfg(feature = "m68k-jit-check")]
+fn check(
+    (mut c, mut ram): (Cpu, Vec<u8>),
+    bus: &Bus68k<'_>,
+    cpu: &Cpu,
+    cost: u32,
+    n: u32,
+    left: u32,
+) {
+    use crate::bus68k::{Io68k, Pins};
+    struct NoIo(Option<u8>);
+    impl Io68k for NoIo {
+        fn read(&mut self, _: &mut Pins, a: u32, size: m68k::Size) -> u32 {
+            assert_eq!((a, size), (0x140000, m68k::Size::Byte));
+            self.0.expect("link status port present").into()
+        }
+        fn write(&mut self, _: &mut Pins, a: u32, _: m68k::Size, _: u32) {
+            panic!("write {a:x}")
+        }
+    }
+    let mut pins = Pins::default();
+    let mut io = NoIo(bus.link_status());
+    let mut b = Bus68k::new(bus.mask, &mut pins, &mut io)
+        .rom(0, bus.rom, 0)
+        .ram(bus.ram_base, &mut ram, 0);
+    let pc = c.pc;
+    let mut used = 0;
+    for _ in 0..n {
+        assert!(used < left, "deadline {pc:x}");
+        used += c.step(&mut b)
+    }
+    assert_eq!(
+        used,
+        cost,
+        "at {pc:x} {:04x} to {:x} n={n}",
+        queue(bus.rom, pc)[0],
+        cpu.pc
+    );
+    assert_eq!(
+        (
+            c.pc,
+            c.d,
+            c.a,
+            c.ssp,
+            c.usp,
+            c.sr(),
+            c.prefetch(),
+            c.run_state()
+        ),
+        (
+            cpu.pc,
+            cpu.d,
+            cpu.a,
+            cpu.ssp,
+            cpu.usp,
+            cpu.sr(),
+            cpu.prefetch(),
+            cpu.run_state()
+        ),
+        "at {pc:x} {:04x} n={n}",
+        queue(bus.rom, pc)[0]
+    );
+    assert!(ram == bus.ram, "RAM at {pc:x}");
+}
+
+// Additional internal clocks on top of word fetches and data transfers.
+// Reject forms with different semantics or data-dependent timing unless
+// the emitter accounts for those paths separately.
+pub(super) fn internal(op: u32) -> Option<u32> {
+    let ea = op & 63;
+    let size = op >> 6 & 3;
+    let reg = ea < 16 || ea == 60;
+    let g = op >> 12;
+    Some(match op {
+        0x4e75 | 0x4e90..=0x4e97 | 0x4ed0..=0x4ed7 => 4,
+        0x4efb => 4,
+        0x4ac0..=0x4aff | 0x5ac0..=0x5ac7 | 0x57c8..=0x57cf => return None,
+        0x50c0..=0x50ff => {
+            if ea < 8 {
+                2
+            } else {
+                4
+            }
+        }
+        0x51c8..=0x51cf => 2,
+        0x4a00..=0x4abf if (8..16).contains(&ea) || ea >= 58 => return None,
+        0x4200..=0x42bf if ea >= 16 => {
+            if size == 2 {
+                8
+            } else {
+                4
+            }
+        }
+        0x4200..=0x42bf if size == 2 => 2,
+        _ if op & 0xf1c0 == 0x41c0 && matches!(ea, 48..=55 | 59) => 2,
+        _ if matches!(op & 0xf1f8, 0xc140 | 0xc148 | 0xc188) => 2,
+        _ if g == 0 && (op & 256 != 0 || op >> 8 == 8) && ea < 8 => {
+            if size != 0 {
+                return None;
+            }
+            2
+        }
+        _ if g == 0 && size == 2 && ea < 8 => {
+            if op >> 8 == 12 {
+                2
+            } else {
+                4
+            }
+        }
+        _ if g == 5 && ea < 16 && (ea >= 8 || size == 2) => 4,
+        _ if g == 11 && (size == 3 || size == 2 && op & 256 == 0) => 2,
+        _ if matches!(g, 9 | 13) && size == 3 => {
+            if reg || op & 256 == 0 {
+                4
+            } else {
+                2
+            }
+        }
+        _ if matches!(g, 8 | 9 | 11 | 12 | 13) && size == 2 && (op & 256 == 0 || ea < 8) => {
+            if reg {
+                4
+            } else {
+                2
+            }
+        }
+        _ if g == 14 && op & 32 == 0 => {
+            2 + 2 * u32::from(size == 2) + 2 * (((op >> 9).wrapping_sub(1) & 7) + 1)
+        }
+        _ => 0,
+    })
+}
+
+#[cfg(feature = "m68k-jit-check")]
+pub fn check_classic() -> usize {
+    use crate::bus68k::{Io68k, Pins};
+    struct NoIo;
+    impl Io68k for NoIo {
+        fn read(&mut self, _: &mut Pins, _: u32, _: m68k::Size) -> u32 {
+            unreachable!()
+        }
+        fn write(&mut self, _: &mut Pins, _: u32, _: m68k::Size, _: u32) {
+            unreachable!()
+        }
+    }
+    let mut ram = vec![0x83; 0x4000];
+    let mut supported = 0;
+    for root in (0..65536).step_by(1024) {
+        let mut rom = vec![0xff; 0x10000];
+        for i in 0..1024 {
+            rom[i * 12..i * 12 + 2].copy_from_slice(&((root + i) as u16).to_be_bytes());
+            rom[i * 12 + 2..i * 12 + 6].copy_from_slice(&[0, 4, 0, 8]);
+        }
+        // All 16 registers including the addressing register and A7.
+        // Exercise a negative displacement and word-aligned longwords.
+        if root == 0x4800 {
+            rom[0x4000..0x4006].copy_from_slice(&[0x48, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
+            rom[0x4010..0x4016].copy_from_slice(&[0x4c, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
+        }
+        let rom: Arc<[u8; 65536]> = Arc::<[u8]>::from(rom).try_into().expect("64 KiB test ROM");
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+            .rom(0, &rom[..], 0)
+            .ram(0x44000, &mut ram, 0);
+        Classic::attach(&mut bus, &rom, 0);
+        let jit = bus.pins.classic.take().expect("test ROM attached");
+        if root == 0x4800 {
+            for pc in [0x4000, 0x4010] {
+                for addr in [
+                    0x43ffe, 0x44000, 0x44001, 0x44002, 0x47fbe, 0x47fc0, 0x47fc2,
+                ] {
+                    let mut c = Cpu::new();
+                    c.pc = pc;
+                    c.set_prefetch(queue(&rom[..], pc));
+                    c.set_sr(0x201f);
+                    c.a[0] = addr + 2;
+                    c.ssp = 0x46ffe;
+                    c.d = std::array::from_fn(|r| 0x12345670 + r as u32);
+                    let (_, n) = jit.enter(
+                        jit.code.as_ref().expect("MOVEM test block"),
+                        &mut c,
+                        &mut bus,
+                        pc,
+                        1,
+                        &mut Frame::default(),
+                    );
+                    // A restore also reads the word following the mask's data.
+                    let end = if pc == 0x4000 { 0x47fc0 } else { 0x47fbe };
+                    assert_eq!(n == 1, (0x44000..=end).contains(&addr) && addr & 1 == 0);
+                }
+            }
+        }
+        for i in 0..1024 {
+            let pc = i * 12;
+            let mut c = Cpu::new();
+            c.pc = pc;
+            c.set_prefetch(queue(&rom[..], pc));
+            c.set_sr(0x2000 | i as u16 & 31);
+            c.d = [
+                4, 0xffffffff, 0x7fff, 0x8000, 0x7fffffff, 0x80000000, 0x7f, 0x80,
+            ];
+            c.a = std::array::from_fn(|r| 0x45000 + 64 * r as u32);
+            c.ssp = 0x46000;
+            let (_, n) = jit.enter(
+                jit.code.as_ref().expect("test ROM compiled"),
+                &mut c,
+                &mut bus,
+                pc,
+                1,
+                &mut Frame::default(),
+            );
+            assert!(n <= 1);
+            supported += n as usize;
+        }
+    }
+    supported
+}

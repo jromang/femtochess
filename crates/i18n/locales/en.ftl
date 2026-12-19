@@ -1213,6 +1213,7 @@ vintage-about-osa_maestroa = Saitek Maestro A (Galileo, OSA), from your ROM
 vintage-about-osa_maestro = Saitek Maestro D (Galileo, OSA), from your ROM
 vintage-about-osa_analyst = Saitek Analyst D (Galileo, OSA), from your ROM
 vintage-about-osa_bforce = Saitek Brute Force (Galileo, OSA), from your ROM
+vintage-about-osa_sparc = Saitek Kasparov SPARC (Galileo, OSA), from your ROM
 vintage-about-turochamp = Turing and Champernowne's paper machine: for beginners
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

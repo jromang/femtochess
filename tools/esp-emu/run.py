@@ -646,6 +646,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
     }
     h8s_replies = {"sdiamond": ["d7d5", "e7e6", "g8f6"]}
     osa_replies = {
+        "osa_sparc": ["e7e5", "f8a3", "e5e4"],
         "osa_maestroa": ["e7e5", "f8a3", "f8a3"],
         "osa_maestro": ["e7e5", "e5d4", "f8a3"],
         "osa_analyst": ["e7e5", "e5d4", "f8a3"],
@@ -687,6 +688,8 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         checks.append((f"{name or 'Genius'} replies",
                        " ".join(replies) if replies == expected else None))
     linked = name in m68k_replies and name != "feagv5"
+    if jit == "vintage-jit" and name == "osa_sparc":
+        checks.append(("SPARClite linked code", found(r"SPARClite JIT: linked [^\n]*")))
     if jit == "vintage-jit" and name in avr_replies:
         checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
     if jit in ("h8-jit", "vintage-jit") and name in h8s_replies:

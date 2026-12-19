@@ -14,21 +14,27 @@ cp "$here/bench.rs" src/main.rs
 cp "$here/jit.rs" src/jit.rs
 jit_features='jit = []
 jit-check = []'
-if [[ "${BENCH_FEATURES:-}" == *jit* || "${BENCH_FEATURES:-}" == *h8* || "${BENCH_FEATURES:-}" == *avr* ]]; then
+if [[ "${BENCH_FEATURES:-}" == *jit* || "${BENCH_FEATURES:-}" == *h8* || "${BENCH_FEATURES:-}" == *avr* || "${BENCH_FEATURES:-}" == *sparc* ]]; then
     jit_features='jit = ["dep:libc", "femtochess-retro/m68k-jit"]
 jit-check = ["jit", "dep:shakmaty", "femtochess-retro/m68k-jit-check"]'
 fi
 h8_features='h8 = []
 h8-check = []'
-if [[ "${BENCH_FEATURES:-}" == *h8* || "${BENCH_FEATURES:-}" == *avr* ]]; then
+if [[ "${BENCH_FEATURES:-}" == *h8* || "${BENCH_FEATURES:-}" == *avr* || "${BENCH_FEATURES:-}" == *sparc* ]]; then
     h8_features='h8 = ["jit", "na3", "femtochess-retro/h8-jit", "femtochess-retro/rv32-bench"]
 h8-check = ["h8", "jit-check", "femtochess-retro/h8-jit-check"]'
 fi
 avr_features='avr = []
 avr-check = []'
-if [[ "${BENCH_FEATURES:-}" == *avr* ]]; then
+if [[ "${BENCH_FEATURES:-}" == *avr* || "${BENCH_FEATURES:-}" == *sparc* ]]; then
     avr_features='avr = ["h8", "femtochess-retro/avr-jit"]
 avr-check = ["avr", "jit-check", "femtochess-retro/avr-jit-check"]'
+fi
+sparc_features='sparc = []
+sparc-check = []'
+if [[ "${BENCH_FEATURES:-}" == *sparc* ]]; then
+    sparc_features='sparc = ["avr", "femtochess-retro/sparc-jit"]
+sparc-check = ["sparc", "jit-check", "femtochess-retro/sparc-jit-check"]'
 fi
 cat > Cargo.toml <<MANIFEST
 [package]
@@ -41,6 +47,7 @@ na3 = ["dep:shakmaty"]
 $jit_features
 $h8_features
 $avr_features
+$sparc_features
 [dependencies]
 libc = { version = "0.2", optional = true }
 shakmaty = { version = "0.30", optional = true }

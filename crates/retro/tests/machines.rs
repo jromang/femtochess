@@ -86,18 +86,16 @@ fn program_modules_and_clones_use_their_boards_roms() {
         );
     }
     let galileo = rom::set_files("galileo").next().expect("Galileo ROM");
-    for (set, chips) in [
-        ("osa_maestroa", 1),
-        ("osa_maestro", 2),
-        ("osa_analyst", 2),
-        ("osa_bforce", 1),
+    for (set, chips, size) in [
+        ("osa_maestroa", 1, 32768),
+        ("osa_maestro", 2, 32768),
+        ("osa_analyst", 2, 32768),
+        ("osa_bforce", 1, 32768),
+        ("osa_sparc", 4, 65536),
     ] {
         let mut files = rom::set_files(set);
         assert_eq!(files.next().expect("host ROM").sha256, galileo.sha256);
-        assert_eq!(
-            files.map(|f| f.size).collect::<Vec<_>>(),
-            vec![32768; chips]
-        );
+        assert_eq!(files.map(|f| f.size).collect::<Vec<_>>(), vec![size; chips]);
     }
     for (set, size) in [("strong", 2048), ("csss", 4096), ("hmss", 4096)] {
         let files: Vec<_> = rom::set_files(set).collect();
@@ -145,7 +143,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         match set {
             "compan3" => "2",
             "sdiamond" => "b2",
-            "osa_maestroa" | "osa_maestro" | "osa_analyst" | "osa_bforce" => "e1",
+            "osa_maestroa" | "osa_maestro" | "osa_analyst" | "osa_bforce" | "osa_sparc" => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
             "ch3008" => "a2",
@@ -208,6 +206,35 @@ fn osa_follows_castling_en_passant_and_each_promotion_piece() {
             &moves,
             &[
                 "e7e5", "d7d5", "g8f6", "c8g4", "g4d1", "b8c6", first, second,
+            ],
+        );
+    }
+}
+
+#[test]
+fn sparclite_castling_en_passant_and_promotion_choices() {
+    line(
+        "osa_sparc",
+        "e2e4 g1f3 f1c4 e1g1 a2a3",
+        &["c7c5", "d7d6", "g8f6", "f6e4", "d6d5"],
+    );
+    line(
+        "osa_sparc",
+        "e2e4 e4e5 f2f4 e5d6 b1c3",
+        &["c7c5", "b8c6", "d7d5", "d8d6", "d6f4"],
+    );
+    for piece in ['q', 'r', 'b', 'n'] {
+        let moves = format!("e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8{piece} b2b3");
+        let (first, second) = if piece == 'n' {
+            ("d1c2", "d8a8")
+        } else {
+            ("d8a8", "d1c2")
+        };
+        line(
+            "osa_sparc",
+            &moves,
+            &[
+                "e7e5", "d7d5", "b8c6", "g8h6", "c8g4", "g4d1", first, second,
             ],
         );
     }

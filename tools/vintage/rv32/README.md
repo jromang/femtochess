@@ -5,6 +5,9 @@ JIT measurements, differential replay and firmware game with takeback.
 
 ## Saitek OSA
 
+See [Kasparov SPARC](../sparclite.md) for the MB86930 interpreter, RV32
+translator, differential tests and firmware measurements on Galileo.
+
 The [RV32 counts](osa.csv) include Galileo and the attached module. Each
 number is a count of host instructions per guest second in the named phase.
 The table gives the peak search cost across 1.Na3 and 1.g4 in millions.

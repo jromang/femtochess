@@ -615,6 +615,7 @@ pub fn vintage_name(set: &str) -> &'static str {
         "osa_maestro" => "Maestro D 1989",
         "osa_analyst" => "Analyst D 1989",
         "osa_bforce" => "Brute Force 1992",
+        "osa_sparc" => "Kasparov SPARC 1993",
         _ => "Turochamp 1948",
     }
 }

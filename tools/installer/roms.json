@@ -7111,6 +7111,51 @@
       "crc32": "f22e46d2",
       "sha1": "7baa809ffc09117a27bdeede655f92bc3a6d1626",
       "sha256": "ef918945511a4b4970147f7374af44e32e89950fe434caab0caf55e6aa986902"
+    },
+    {
+      "set": "osa_sparc",
+      "name": "Kasparov SPARC 1993",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_sparc",
+      "name": "Kasparov SPARC 1993",
+      "file": "sm16b_518.u5",
+      "size": 65536,
+      "crc32": "cee97a8f",
+      "sha1": "541d9d3ee469bacb5a4c537f443836a684e5d168",
+      "sha256": "dce45e5f225af944225d704dd3f63d051f4d0f9137ff2f14b044a62836bacdb8"
+    },
+    {
+      "set": "osa_sparc",
+      "name": "Kasparov SPARC 1993",
+      "file": "sm16b_518.u4",
+      "size": 65536,
+      "crc32": "7ac37299",
+      "sha1": "36f95520fbc9dfed2078d848bf6c3cc7c5823895",
+      "sha256": "b692eea413097ac4f54b5780353eb4e48c54e661ac03f4727d4acf259bf3b5be"
+    },
+    {
+      "set": "osa_sparc",
+      "name": "Kasparov SPARC 1993",
+      "file": "sm16b_518.u3",
+      "size": 65536,
+      "crc32": "29426d9e",
+      "sha1": "ad14f6f2f3e6460d834382faeab78dca9ceb2a63",
+      "sha256": "6fc2137e0d3d472d630c4c4a196be1e8bf5a2f42d8db8685168211ccb1c1a177"
+    },
+    {
+      "set": "osa_sparc",
+      "name": "Kasparov SPARC 1993",
+      "file": "sm16b_518.u2",
+      "size": 65536,
+      "crc32": "b2274cf5",
+      "sha1": "d04f41fa1f61439a4655003398f3ae27c2d06f82",
+      "sha256": "487acf70cda2c5f6a0e9676f7221f3576f62a3030a3a145d132d20ddbb0477e2"
     }
   ]
 }

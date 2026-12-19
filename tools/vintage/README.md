@@ -77,12 +77,13 @@ The installer puts the 32 KiB host ROM first in each complete set.
 | Maestro D | `osa_maestro` | D1 | R65C02 at 8 MHz | 9 |
 | Analyst D | `osa_analyst` | D2 | R65C02 at 8 MHz | 9 |
 | Brute Force | `osa_bforce` | SM18 B16 | H8/325 at 10 MHz (20 MHz crystal) | 1 |
+| [Kasparov SPARC](sparclite.md) | `osa_sparc` | 518 | Fujitsu MB86930 at 20 MHz | 9 |
 
-The Maestro and Analyst use the PicoChess level charts. Brute Force offers
+Maestro, Analyst and SPARC use the PicoChess level charts. Brute Force offers
 only E1, about five seconds per move in the timed test. The adapter checks
 the level LEDs and the module's transfer requests during startup. This
 detects a host that starts playing on its own. Optional book and endgame
-cartridges and the SPARC module are unsupported. The Analyst's LCD
+cartridges are unsupported. The Analyst's LCD
 controller is emulated internally. Moves come from the host board.
 
 `leonardo::Machine::with_module` also accepts separate host and module
@@ -90,19 +91,21 @@ ROMs. The HD6303Y shares port 6 between the board sensors and module data.
 Port 5 controls the strobe gate, acknowledgement latch and interrupt line.
 Each access synchronizes both processors. The scheduler preserves short
 strobe pulses and fractional cycles across slices. A takeback restores both
-processors, their memories and the bus. The original serial OSA link
+processors, the game state and the bus. SPARC can keep more recent entries
+in its transposition table. The original serial OSA link
 remains available separately.
 
 With `FEMTOCHESS_ROMS` pointing to the installed sets, the following tests
 exercise the menu levels, the three hosts, snapshot replay, castling on all
-four modules, en passant on Maestro and Analyst, and all four promotion
-choices on Brute Force. The [firmware measurements](rv32/README.md#saitek-osa)
+five modules, en passant on Maestro, Analyst and SPARC, and all four promotion
+choices on Brute Force and SPARC. The [firmware measurements](rv32/README.md#saitek-osa)
 include a takeback and a replacement move.
 
 ```sh
 cargo test --release -p femtochess-app osa_menu_levels
 cargo test --release -p femtochess-retro --lib --test leonardo --test machines osa
-for set in osa_maestroa osa_maestro osa_analyst osa_bforce; do
+cargo test --release -p femtochess-retro --all-features --lib --test machines sparclite
+for set in osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc; do
     python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
 done

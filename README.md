@@ -301,14 +301,16 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Companion III and Team-Mate respectively. One CXG Sphinx Royal chip supplies the Royal,
   Supra and Granada sets. The Sphinx Junior needs its own ROM. For the [Saitek OSA
   modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A,
-  Maestro D, Analyst D or Brute Force. No ROM is in this repository.
+  Maestro D, Analyst D, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
+  No ROM is in this repository.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
   snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro/src/cpu/`,
   follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
   Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
-  DEC T-11, Atmel AVR; the 68000 family runs on `rc-m68k` (GPL-3.0-or-later). They are written for the
+  DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
+  (GPL-3.0-or-later). They are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction); `femtochess_retro::machines` builds any machine from its set.
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured

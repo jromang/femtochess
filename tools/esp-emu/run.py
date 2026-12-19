@@ -159,7 +159,8 @@ def nice_cargo(args, cwd, env=None):
 def build(args, out):
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
-    features = ",".join(["emu"] + (["pie-check"] if args.pie_check else [])
+    features = ",".join(["emu"] + (["m68k-jit"] if args.m68k_jit else [])
+                        + (["pie-check"] if args.pie_check else [])
                         + (["test-sound"] if args.test_sound else []))
     if not args.no_build:
         say(f"building the firmware with {features}")
@@ -579,7 +580,7 @@ def frame_after(out, ms, name):
     return None
 
 
-def summary(out, game, radio, ble, test_sound, scenario, int8):
+def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit):
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
     steps = {}
@@ -602,7 +603,8 @@ def summary(out, game, radio, ble, test_sound, scenario, int8):
     checks = [
         ("application started", found(r"the application started in [^\n]*")),
         ("PIE kernels installed", found(r"Maia's int8 kernels on the PIE installed[^\n]*")),
-        ("Maia in int8", found(r"Maia's network in int8[^\n]*")),
+        (("Genius 68030", found(r"vintage programs: [^\n]*gen32")) if genius else
+         ("Maia in int8", found(r"Maia's network in int8[^\n]*"))),
         ("the e-board on UART1", found(r"board: connected, [^\n]*")),
         # A tap's interrupt may come after the tick that read the panel first: the line that
         # it works, if it ever does.
@@ -616,7 +618,13 @@ def summary(out, game, radio, ble, test_sound, scenario, int8):
          if not found(r"PIE check: Gaia to depth \d+ on [^\n]*DIFFERENT") else None),
         ("PIE check: Gaia passed", found(r"PIE check: passed: Gaia[^\n]*")),
     ]
-    if not int8:
+    if genius:
+        replies = re.findall(r"game: the engine plays \S+ \((\w+)\)", log)
+        checks.append(("Genius replies", " ".join(replies)
+                       if replies == ["e7e5", "e5d4", "b8c6"] else None))
+    if jit:
+        checks.append(("68k JIT", found(r"68k JIT: [^\n]*")))
+    if not int8 and not genius:
         checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
     if scenario == "game":
         checks += [
@@ -1616,6 +1624,9 @@ def main():
     ap.add_argument("--esp-emu", default=os.environ.get("ESP_EMU") or shutil.which("esp-emu"))
     ap.add_argument("--emu-tools", help="the esp-emulator repository's tools/ (default: cloned)")
     ap.add_argument("--no-radio", action="store_true", help="the P4 alone, without the C6 module")
+    ap.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
+                    help="run the game with the user's Genius 68030 ROM")
+    ap.add_argument("--m68k-jit", action="store_true", help="enable native 68k loops")
     ap.add_argument("--pie-check", action="store_true", help="with the pie-check feature")
     ap.add_argument("--test-sound", action="store_true",
                     help="with the test-sound feature (an A, 440 Hz, at the boot), its pitch measured")
@@ -1624,6 +1635,8 @@ def main():
     ap.add_argument("--wifi-auth", default="wpa2-wpa3",
                     help="the emulator's access point: wpa2-wpa3 (default), wpa2-psk, wpa3-sae")
     args = ap.parse_args()
+    if args.genius and (args.scenario != "game" or not args.genius.is_file()):
+        ap.error("--genius needs --scenario game and a local gen32.zip")
     if args.seconds is None:
         args.seconds = {"tutor": 3600, "game": 900, "update": 10800, "release": 5400}[args.scenario]
     if not args.esp_emu:
@@ -1642,6 +1655,7 @@ def main():
     image, elf = build(args, out)
     tools = emu_tools(args)
     card = [sys.executable, str(HERE / "make-card.py"), str(out / "card.img")]
+    card += ["--genius", str(args.genius)] if args.genius else []
     card += ["--tutor"] if args.scenario == "tutor" else []
     card += ["--no-int8"] if args.no_int8 else []
     subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
@@ -1737,7 +1751,8 @@ def main():
         emulators = [p for p in procs if p.name in ("p4", "c6")]
         for proc in emulators + [p for p in reversed(procs) if p not in emulators]:
             proc.stop(wait=60 if proc.name == "frames" else 15, interrupt=proc in emulators or proc.name == "ble")
-    summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8)
+    summary(out, game, radio, ble_result, args.test_sound, args.scenario, not args.no_int8,
+            args.genius, args.m68k_jit)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,9 @@ use std::io::Read;
 
 fn measure(mut machine: impl Hands) {
     let stop = &|| false;
+    let na3 = std::env::var("NA3_MS")
+        .map(|ms| f64::from(ms.parse::<u32>().unwrap()) / 1000.0)
+        .unwrap_or(2.0);
     for phase in ["boot", "poll", "play"] {
         if phase == "play" {
             #[cfg(not(feature = "na3"))]
@@ -26,7 +29,7 @@ fn measure(mut machine: impl Hands) {
         let start = machine.seconds();
         println!("start {phase}");
         let duration = if cfg!(feature = "na3") && phase == "play" {
-            2.0
+            na3
         } else {
             0.125
         };
@@ -39,11 +42,22 @@ fn measure(mut machine: impl Hands) {
     }
 }
 
+#[cfg(feature = "jit")]
+mod jit;
+
 fn main() {
+    #[cfg(feature = "jit")]
+    retro::jit68k::install(jit::execute);
+    #[cfg(feature = "jit-check")]
+    let _report = jit::Report;
     let set = &std::env::args().nth(1).unwrap();
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "jit-check")]
+    if set == "gen32" && std::env::var_os("JIT_GAME").is_some() {
+        return jit::game(&load());
+    }
     macro_rules! models {
         ($($module:ident $($transform:ident)?),* $(,)?) => {
             $({

@@ -17,7 +17,7 @@
 //! ([`tasks`]): the card read, the engine of the preferences built, the game in progress from the
 //! NVS, the network's services. Its loop then gives the touches to the window (read on a thread of
 //! their own, `touch.rs`), feeds the session, draws the screen when it changed, sets the clock from
-//! the network's time, carries Improv's requests and logs the memory and the stacks every
+//! the network's time, carries Improv's requests and logs memory use every
 //! [`REPORT_EVERY`]. Maia's int8 kernels and Gaia's P4-B kernels on the PIE (`pie.rs`) are installed
 //! at the start of the application's thread, at every boot: Maia runs in int8 on the board (#155),
 //! beside Gaia, whose network's accumulators and head run on the PIE (#83). Built with the
@@ -46,6 +46,8 @@ mod assets;
 mod audio;
 mod ble;
 mod board;
+#[cfg(feature = "board-bench")]
+mod board_bench;
 mod chips;
 mod clock;
 mod display;
@@ -91,8 +93,7 @@ use log::{error, info, warn};
 
 /// Where the SD card is mounted.
 const SD: &str = "/sdcard";
-/// How often the memory and the stacks are logged: more often under esp-emu, whose runs are
-/// short in emulated time.
+/// Log more often under esp-emu, whose runs are short in emulated time.
 const REPORT_EVERY: Duration = Duration::from_secs(if cfg!(feature = "emu") { 20 } else { 60 });
 
 type Error = Box<dyn std::error::Error>;
@@ -347,7 +348,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         Some((None, bluetooth)) => (None, None, Some(bluetooth)),
         None => (None, None, None),
     };
-    tasks::report("network");
+    tasks::report_live("network");
     // Built for esp-emu: the releases' dataset served by the test server.
     #[cfg(feature = "emu")]
     let network = network.map(emu::mirror_releases);
@@ -364,7 +365,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             // Bluetooth boards for the e-board's reader, looked for while no board is connected.
             let _ = bluetooth_boards.set(ready.boards);
         }
-        tasks::report("bluetooth");
+        tasks::report_live("bluetooth");
         Box::new(ready.uart) as Box<dyn BleUart>
     });
     let capabilities = capabilities(
@@ -383,6 +384,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     {
         warn!("emu: no thread for the network's check: {e}");
     }
+    #[cfg(feature = "board-bench")]
+    board_bench::run(&mut display, &window)?;
     let config = Config {
         seed: getrandom::u64()?,
         link_status: LinkStatus::WaitingOnDevice {
@@ -414,13 +417,28 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             .then(|| Arc::new(sdcard::free_space) as femtochess_app::FreeSpace),
         update: Some(Box::new(board_update)),
     };
-    let app = Rc::new(RefCell::new(App::new(config, parts)?));
+    // Drawing after each individual ROM would slow down the scan. Show every stage,
+    // the first and last counts, and at most two intermediate updates a second.
+    let mut last_draw = Instant::now();
+    let app = App::new_with_progress(config, parts, |stage, lang| {
+        if let femtochess_ui::BootStage::Roms { checked, total } = stage
+            && checked > 0
+            && checked < total
+            && last_draw.elapsed() < Duration::from_millis(500)
+        {
+            return;
+        }
+        window.show_boot(stage, lang);
+        display.refresh(window.window());
+        last_draw = Instant::now();
+    })?;
+    let app = Rc::new(RefCell::new(app));
     let timings = app.borrow().timings();
     info!(
         "the application started in {:?}, its engine built in {:?}",
         timings.start, timings.engine
     );
-    tasks::report("started");
+    tasks::report_live("started");
     let screen = femtochess_app::screen(&app, window);
     // The touch panel read on a thread of its own from now on: its touches wait for the loop.
     let touches = touch.and_then(|touch| {
@@ -460,11 +478,11 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         {
             first = false;
             info!("the first screen drawn in {took:?}");
-            tasks::report("first screen");
+            tasks::report_live("first screen");
         }
         if reported.elapsed() >= REPORT_EVERY {
             reported = Instant::now();
-            tasks::report("running");
+            tasks::report_live("running");
         }
         std::thread::sleep(femtochess_app::TICK.saturating_sub(tick.elapsed()));
     }

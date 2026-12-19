@@ -6,6 +6,7 @@
 // Secondary bank used by 68040 chess engines.
 pub(super) const HASH_BASE: u32 = 0x28_0000;
 pub(super) const HASH_BYTES: usize = 0x10_0000;
+pub(super) const TM_HASH_BASE: u32 = 0x8000_0000;
 // All JAL displacements must fit signed 21 bits, including backward exits.
 const MAX_WORDS: usize = 255 * 1024;
 const P: u32 = 1;
@@ -53,13 +54,14 @@ struct Builder<'a> {
     ram_base: u32,
     rom: bool,
     anchor: Option<u32>,
+    hash_bytes: usize,
     frame_checked: bool,
     memory: u32,
     prepay: bool,
     displacement: u32,
     aligned: bool,
     code: Vec<u32>,
-    links: Vec<(usize, u32)>,
+    links: Vec<(usize, u32, bool)>,
     guards: Vec<Guard>,
     flags: Option<(usize, Flags)>,
     overwrites: bool,
@@ -83,7 +85,12 @@ impl Builder<'_> {
         self.emit(jal((to as i32 - self.code.len() as i32) * 4))
     }
     fn link(&mut self, pc: u32) {
-        self.links.push((self.code.len(), pc));
+        self.links.push((self.code.len(), pc, false));
+        self.emit(0)
+    }
+    fn conditional(&mut self, skip: u32, a: u32, b: u32, pc: u32) {
+        self.skip(skip, a, b, 1);
+        self.links.push((self.code.len(), pc, true));
         self.emit(0)
     }
     fn bail(&mut self, pc: u32) {
@@ -314,11 +321,11 @@ impl Builder<'_> {
             dst += 1;
         }
         let removed = self.code.len() - dst;
-        for (site, _) in self
+        for (site, ..) in self
             .links
             .iter_mut()
             .rev()
-            .take_while(|(site, _)| *site >= first)
+            .take_while(|(site, ..)| *site >= first)
         {
             *site -= removed;
         }
@@ -331,7 +338,7 @@ impl Builder<'_> {
         self.emit(jal(((table + 1) * 4) as i32));
         self.code.resize(table + 1, 0);
         self.emit((0u32.wrapping_sub(self.text.len() as u32 * 2)) | EA << 7 | 0x17);
-        let stack = if self.anchor.is_some() { 80u32 } else { 64 };
+        let stack = if self.hash_bytes != 0 { 80u32 } else { 64 };
         self.imm(SP, SP, stack.wrapping_neg());
         if self.anchor.is_some() {
             self.li(V, 2048);
@@ -339,6 +346,8 @@ impl Builder<'_> {
             self.add(13, 13, V);
             self.store(13, SP, 64, 2);
             self.store(0, SP, 68, 2);
+        } else if self.hash_bytes != 0 {
+            self.store(13, SP, 64, 2);
         }
         for (i, r) in SAVED.into_iter().enumerate() {
             self.store(r, SP, 4 * i as u32, 2)
@@ -673,19 +682,20 @@ impl Builder<'_> {
         Some(())
     }
     fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
-        if self.anchor.is_none() || !matches!(ea, 16 | 40) || size > 1 {
-            self.pointer(size, write);
-            return;
-        }
-        // Fast path for byte and word table access through A0. The secondary
-        // bank is selected only when the bus provides the entire mapping.
-        self.li(T, HASH_BASE);
+        // The 040 probes the table via A0, the tournament engines via A2.
+        // Select it only when the bus supplies the entire linear mapping.
+        let base = match self.anchor {
+            Some(_) if matches!(ea, 16 | 40) && size <= 1 => HASH_BASE,
+            None if self.hash_bytes != 0 && matches!(ea, 18 | 26 | 34 | 42 | 50) => TM_HASH_BASE,
+            _ => return self.pointer(size, write),
+        };
+        self.li(T, base);
         self.sub(T, EA, T);
-        self.i(0x5013, P, T, HASH_BYTES.trailing_zeros());
+        self.i(0x5013, P, T, self.hash_bytes.trailing_zeros());
         let branch = self.code.len();
         self.skip(1, P, 0, 0);
-        if size == 1 {
-            self.i(0x7013, P, T, 1);
+        if size != 0 {
+            self.i(0x7013, P, T, (1 << size) - 1);
             self.require(0, P, 0);
         }
         self.i(0x2003, EA, SP, 64);
@@ -854,17 +864,21 @@ impl Builder<'_> {
             self.steps(self.prior + 1);
         }
     }
+    fn push_address(&mut self, address: u32) -> Option<()> {
+        self.addr(39, 2)?;
+        self.pointer(2, true);
+        self.li(T, address.swap_bytes());
+        self.store(T, self.memory, self.displacement, 2);
+        self.cost += 4;
+        self.advance(39, 2);
+        Some(())
+    }
     fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
         if target & 1 != 0 || target >= self.text.len() as u32 {
             return None;
         }
         if cc == 1 {
-            self.addr(39, 2)?;
-            self.pointer(2, true);
-            self.li(T, (self.base + self.next).swap_bytes());
-            self.store(T, self.memory, self.displacement, 2);
-            self.cost += 4;
-            self.advance(39, 2);
+            self.push_address(self.base + self.next)?;
         }
         self.charge();
         let cond = match cc {
@@ -905,8 +919,7 @@ impl Builder<'_> {
             }
             _ => return None,
         };
-        self.skip(cond.0 ^ (cc & 1), cond.1, cond.2, 1);
-        self.link(target);
+        self.conditional(cond.0 ^ (cc & 1), cond.1, cond.2, target);
         Some(())
     }
     // Unrolled MOVE.L (As)+,(Ad)+. One bounds check per range.
@@ -1035,7 +1048,19 @@ impl Builder<'_> {
                 self.sx(V, V, s);
                 self.math(an, V, 2, true, true)?;
             }
-            0x4e75 | 0x4ed0..=0x4ed7 | 0x4efb => {
+            0x4ac0..=0x4ac7 => {
+                self.nz(r, 0);
+                self.i(0x6013, r, r, 0x80);
+            }
+            0x4ad0..=0x4ad7 => {
+                // TAS on private RAM tests the old byte and preserves X.
+                self.operand(ea, 0, true)?;
+                self.load(0);
+                self.nz(V, 0);
+                self.i(0x6013, V, V, 0x80);
+                self.write(0);
+            }
+            0x4e75 | 0x4e90..=0x4e97 | 0x4ed0..=0x4ed7 | 0x4efb => {
                 if op == 0x4e75 {
                     if self.anchor.is_some() {
                         self.addr(31, 2)?;
@@ -1060,6 +1085,10 @@ impl Builder<'_> {
                 self.require(0, T, 0);
                 if op == 0x4e75 {
                     self.advance(31, 2)
+                } else if op & 0xfff8 == 0x4e90 {
+                    // JSR (An) uses the old An even for JSR (A7).
+                    // Validate target and stack before committing either.
+                    self.push_address(self.base + self.next)?;
                 }
                 self.charge();
                 self.jump(self.dispatch);
@@ -1099,8 +1128,7 @@ impl Builder<'_> {
                     self.merge(r, V, 1);
                     self.sx(V, r, 1);
                     self.imm(V, V, 1);
-                    self.skip(0, V, 0, 1);
-                    self.link(target);
+                    self.conditional(0, V, 0, target);
                     return Some(());
                 }
                 self.charge();
@@ -1109,8 +1137,7 @@ impl Builder<'_> {
                     if self.next >= self.text.len() as u32 {
                         return None;
                     }
-                    self.skip(1, NZ, 0, 1);
-                    self.link(self.next);
+                    self.conditional(1, NZ, 0, self.next);
                 }
                 self.zx(P, r, 1);
                 // Only the terminal decrement can borrow from bit 16.
@@ -1202,6 +1229,11 @@ impl Builder<'_> {
                 }
                 self.nz(0, 2);
             }
+            0x487a => {
+                let pc = self.base + self.next;
+                let displacement = self.fetch()? as i16 as i32;
+                self.push_address(pc.wrapping_add_signed(displacement))?;
+            }
             0x4840..=0x4847 => {
                 self.i(0x5013, r, r, 0x610);
                 self.nz(r, 2)
@@ -1219,6 +1251,11 @@ impl Builder<'_> {
                     self.nz(V, size)
                 }
                 self.merge(r, V, size);
+            }
+            _ if op & 0xf1f8 == 0xc140 => {
+                self.mov(V, r);
+                self.mov(r, dn);
+                self.mov(dn, V);
             }
             _ if op & 0xf1f8 == 0xc148 => {
                 self.mov(V, r + 8);
@@ -1265,6 +1302,23 @@ impl Builder<'_> {
                     }
                 }
                 self.advance(ea, 0);
+            }
+            // EOR.L Dn,d16(An) on word-aligned tournament data. The
+            // long read guard checks both halfwords. Keep both stores
+            // above the translated region even at a page boundary.
+            _ if op & 0xf1f8 == 0xb1a8 && self.text.len() == 0x8000 && self.ram_base == 0 => {
+                self.addr(ea, 2)?;
+                self.li(T, self.base + self.text.len() as u32);
+                self.require(7, EA, T);
+                self.pointer(2, false);
+                self.load(2);
+                self.i(0x4033, V, V, dn);
+                self.nz(V, 2);
+                self.i(0x5013, T, V, 0x698);
+                self.store(T, EA, 0, 1);
+                self.i(0x5013, T, T, 16);
+                self.store(T, EA, 2, 1);
+                self.cost += 4;
             }
             // Read/modify/write with a single effective-address calculation.
             _ if (16..=57).contains(&ea)
@@ -1436,6 +1490,12 @@ impl Builder<'_> {
                 self.math(r, r, 1, false, false)?;
                 self.merge(r, V, 1)
             }
+            _ if op & 0xf1f8 == 0xe198 => {
+                // ROL.L #n,Dn. The last bit rotated out is now bit zero.
+                self.i(0x5013, r, r, 0x620 - count);
+                self.mov(NZ, r);
+                self.i(0x7013, CV, r, 1);
+            }
             _ if op & 0xf1f8 == 0xe158 => {
                 self.zx(V, r, 1);
                 self.i(0x1013, T, V, count);
@@ -1491,6 +1551,7 @@ pub(super) fn compile(
     ram_base: u32,
     rom: bool,
     anchor: Option<u32>,
+    hash_bytes: usize,
 ) -> Option<Vec<u32>> {
     let mut code = Vec::new();
     code.try_reserve_exact(if text.len() == 4096 {
@@ -1507,6 +1568,7 @@ pub(super) fn compile(
         ram_base,
         rom,
         anchor,
+        hash_bytes,
         frame_checked: false,
         memory: EA,
         prepay: false,
@@ -1532,6 +1594,11 @@ pub(super) fn compile(
         targets.resize(text.len() / 2, false);
         for (i, pair) in text.as_chunks::<2>().0.iter().enumerate() {
             let op = u16::from_be_bytes(*pair);
+            if op & 0xfff8 == 0x4e90
+                && let Some(slot) = targets.get_mut(i + 1)
+            {
+                *slot = true;
+            }
             if op >> 12 != 6 && op & 0xfff8 != 0x51c8 {
                 continue;
             }
@@ -1560,6 +1627,7 @@ pub(super) fn compile(
         pc = b.translate(pc, &targets)?;
     }
     b.bail(text.len() as u32);
+
     // Data intermixed with instructions can cause the linear pass to
     // miss a target. Every even address still gets its own entry.
     for i in 0..text.len() / 2 {
@@ -1576,9 +1644,21 @@ pub(super) fn compile(
     if b.code.len() > MAX_WORDS {
         return None;
     }
-    for (site, pc) in b.links {
+    for (site, pc, conditional) in b.links {
         let to = b.code[1 + pc as usize / 2] as i32 + 4;
-        b.code[site] = jal(to - site as i32 * 4);
+        let delta = to - site as i32 * 4;
+        if conditional && (-4096..4096).contains(&(delta + 4)) {
+            // Invert the skip and branch straight to the nearby target.
+            // Relaxation can then erase the unused jump slot.
+            b.code[site - 1] =
+                super::compact::branch(b.code[site - 1] ^ 0x1000, (delta + 4) as u32);
+            b.code[site] = 0x13;
+        } else {
+            b.code[site] = jal(delta);
+        }
+    }
+    if cfg!(target_feature = "c") {
+        super::compact::relax(&mut b.code, text.len() / 2)?;
     }
     Some(b.code)
 }

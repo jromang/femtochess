@@ -212,6 +212,22 @@ impl Threads for AppThreads {
     }
 }
 
+/// On the dual-core P4, uxTaskGetSystemState scans the stacks with the
+/// kernel critical section held. The LCD needs an interrupt to restart
+/// DMA every 16 ms. Keep that scan and the heap walk out of the UI loop and startup screen.
+pub fn report_live(when: &str) {
+    if cfg!(any(feature = "emu", feature = "stack-report")) {
+        report(when);
+    } else {
+        let (internal, psram) = heap();
+        info!(
+            "{when}: internal RAM {} KB free, PSRAM {} KB free",
+            internal / 1024,
+            psram / 1024
+        );
+    }
+}
+
 /// Logs the free heap (internal RAM and PSRAM: now, at its lowest since the boot, its largest
 /// block) and the stacks' high-water marks: the calling task's and the threads' started here.
 pub fn report(when: &str) {

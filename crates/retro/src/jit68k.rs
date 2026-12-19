@@ -176,10 +176,13 @@ impl Cache {
         if !self.region_failed
             && cycles >= 32
             && let Some(window) = region::Region::window(cpu, bus)
-            // The first 5 KiB of the larger window contain polling
-            // routines with frequent calls outside the region. Let
-            // trace discovery handle those short loops on entry.
-            && (window.start == 0 || offset >= window.start + 0x1400)
+            // Let trace discovery handle polling routines on entry.
+            // The first page is polling code. Search routines can also
+            // occupy the next KiB, so re-enter an existing region there
+            // when no polling trace is active.
+            && (window.start == 0
+                || offset >= window.start + 0x1400
+                || offset >= window.start + 0x1000 && self.region.is_some() && self.trace.is_none())
             && (window.contains(&offset)
                 || bus.ram_base != 0 && self.region.is_some() && self.trace.is_none())
         {
@@ -212,7 +215,14 @@ impl Cache {
                 }
             }
         }
-        if (self.ram_hot || self.cooldown > 0) && bus.ram_wait == 0 && self.trace.is_none() {
+        // A short fallback through the normal bus keeps the text write
+        // barrier. Direct RAM execution would force a full comparison
+        // of the compiled region on the next slice.
+        if (self.ram_hot || self.cooldown > 0)
+            && bus.ram_wait == 0
+            && self.trace.is_none()
+            && !(bus.text_checked && cycles - used < 256)
+        {
             let mut misses = 0;
             let mut covered = 0;
             while used < cycles && misses < 4 {
@@ -611,6 +621,9 @@ mod tests {
                     let (cost, steps) =
                         counted::run(&mut c, &mut bus, BASE + branch, budget).expect("bulk loop");
                     assert!(cost <= budget);
+                    if words[0] == 0x321f {
+                        assert!(bus.text_written, "scatter must invalidate cached text");
+                    }
                     let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(BASE, &mut copy, 2);
                     let mut clocks = 0;
                     for _ in 0..steps {

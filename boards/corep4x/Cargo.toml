@@ -17,6 +17,10 @@ path = "src/main.rs"
 harness = false
 
 [features]
+# Diagnostic only. FreeRTOS scans all stacks in a critical section.
+stack-report = []
+# Development build. Run the full on-device campaign before starting the game.
+board-bench = ["vintage-jit", "femtochess-retro/board-bench", "dep:femtochess-engines", "dep:shakmaty"]
 # Compare Zstandard with the default DEFLATE payload on the same board.
 assets-zstd = ["dep:ruzstd"]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
@@ -44,6 +48,7 @@ vintage-jit = ["h8-jit", "femtochess-retro/sparc-jit", "femtochess-retro/avr-jit
 h8-jit = ["m68k-jit-sram", "femtochess-retro/h8-jit"]
 
 [dependencies]
+femtochess-engines = { path = "../../crates/engines", optional = true }
 miniz_oxide = "0.9"
 crc32fast = "1"
 ruzstd = { version = "0.9", optional = true }

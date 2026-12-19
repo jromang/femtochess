@@ -335,7 +335,7 @@ pub enum LinkStatus {
 
 /// The language of the screens that `prefs` choose (English for a code the device does not
 /// know).
-pub(crate) fn language_of(prefs: &Preferences) -> Language {
+pub fn language_of(prefs: &Preferences) -> Language {
     Language::from_code(&prefs.language).unwrap_or_default()
 }
 

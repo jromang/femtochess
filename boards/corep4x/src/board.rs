@@ -124,7 +124,7 @@ fn set_output(expander: &Expander, pin: u8, high: bool) -> Result<(), ChipError>
     expander.write(pin, high)
 }
 
-/// A 5 V output off, 200 ms, on (`app_main()`'s USB-A and USB-C outputs).
+/// A power rail off for 200 ms, then on (as for USB-A and USB-C in `app_main()`).
 fn cycle(expander: &Expander, pin: u8) -> Result<(), ChipError> {
     set_output(expander, pin, false)?;
     std::thread::sleep(Duration::from_millis(200));
@@ -203,7 +203,10 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
                 failures.push((name, e));
             }
         }
-        if let Err(e) = set_output(expander, pin::L3B_POWER, true) {
+        // A USB reset can leave the SD card powered in the middle of an SPI
+        // transaction. Reset its supply before any consumers of this shared
+        // rail start, especially the C6 radio started by rails_up().
+        if let Err(e) = cycle(expander, pin::L3B_POWER) {
             failures.push(("L3B rail", e));
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -214,7 +217,7 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
             step(
                 3,
                 "expander's first settings",
-                "resets released, L3B rail on, card detect pulled up",
+                "resets released, L3B rail cycled, card detect pulled up",
             );
         } else {
             failed(3, "expander's first settings", report(&failures));

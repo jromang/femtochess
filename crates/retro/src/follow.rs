@@ -342,7 +342,11 @@ impl<M: Hands> Follower<M> {
             (None, None) => {
                 #[cfg(feature = "rv32-bench")]
                 println!("start boot");
+                #[cfg(feature = "board-bench")]
+                let started = Instant::now();
                 let m = switched_on().ok()?;
+                #[cfg(feature = "board-bench")]
+                report_time("boot", started, m.seconds());
                 #[cfg(feature = "rv32-bench")]
                 println!("end {}", m.seconds());
                 self.remember(Chess::default(), m.clone());
@@ -356,11 +360,15 @@ impl<M: Hands> Follower<M> {
             if pair[0].turn() == ours {
                 return None;
             }
-            #[cfg(feature = "rv32-bench")]
+            #[cfg(any(feature = "rv32-bench", feature = "board-bench"))]
             let mark = machine.seconds();
             #[cfg(feature = "rv32-bench")]
             println!("start input");
+            #[cfg(feature = "board-bench")]
+            let started = Instant::now();
             machine.play(pair[0], m, stop).ok()?;
+            #[cfg(feature = "board-bench")]
+            report_time("input", started, machine.seconds() - mark);
             #[cfg(feature = "rv32-bench")]
             println!("end {}", machine.seconds() - mark);
             self.remember(pair[1].clone(), machine.clone());
@@ -369,14 +377,26 @@ impl<M: Hands> Follower<M> {
             machine.go(stop).ok()?;
         }
         let entered = machine.seconds();
-        #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
+        #[cfg(all(
+            feature = "m68k-jit",
+            target_os = "espidf",
+            not(feature = "board-bench")
+        ))]
         let search_start = self.time.now();
         #[cfg(feature = "rv32-bench")]
         println!("start reply");
+        #[cfg(feature = "board-bench")]
+        let started = Instant::now();
         let shown = machine.answer_within(position, longest, stop)?;
+        #[cfg(feature = "board-bench")]
+        report_time("search", started, machine.seconds() - entered);
         #[cfg(feature = "rv32-bench")]
         println!("end {}", machine.seconds() - entered);
-        #[cfg(all(feature = "m68k-jit", target_os = "espidf"))]
+        #[cfg(all(
+            feature = "m68k-jit",
+            target_os = "espidf",
+            not(feature = "board-bench")
+        ))]
         if self.speed == Speed::Fast {
             let elapsed = self.time.now() - search_start;
             let guest = machine.seconds() - entered;
@@ -1104,4 +1124,11 @@ pub(crate) mod tests {
         assert!(!follower.is_live());
         assert_eq!(follower.idle(), None);
     }
+}
+
+/// Both clocks in microseconds, sampled before any serial output.
+#[cfg(feature = "board-bench")]
+pub(crate) fn report_time(phase: &str, started: Instant, guest: f64) {
+    let wall = started.elapsed().as_micros();
+    println!("BOARDTEST PHASE {phase} {:.0} {wall}", guest * 1e6);
 }

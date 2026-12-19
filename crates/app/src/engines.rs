@@ -491,12 +491,15 @@ fn with_module(machine: Mephisto, model: Machine, sd: &Path) -> Mephisto {
 
 /// The historical programs this card offers: Turochamp, MicroChess, and the machines whose
 /// ROMs are there.
-pub(crate) fn vintages(sd: &Path) -> Vec<String> {
+pub(crate) fn vintages(sd: &Path, mut progress: impl FnMut(usize, usize)) -> Vec<String> {
     let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
-    for &set in rom_programs() {
+    let programs = rom_programs();
+    progress(0, programs.len());
+    for (index, &set) in programs.iter().enumerate() {
         if machine_rom(sd, set).is_some() {
             names.push(set.to_string());
         }
+        progress(index + 1, programs.len());
     }
     names
 }

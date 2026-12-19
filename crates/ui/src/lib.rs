@@ -39,12 +39,14 @@ mod generated {
     slint::include_modules!();
 }
 
+mod boot;
 pub mod platform;
 mod render;
 pub mod sample;
 mod screen;
 pub mod touch;
 
+pub use boot::BootStage;
 pub use generated::*;
 pub use screen::Screen;
 /// Slint, as this crate uses it (the boards' and the simulator's version).

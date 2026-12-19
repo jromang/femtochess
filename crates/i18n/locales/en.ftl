@@ -12,6 +12,13 @@
 ### Names of programs, engines, openings and players are never translated (they are variables, or
 ### stay in the code), nor is the chess notation (moves, "O-O", "1-0", "DTZ").
 
+## Startup
+
+boot-tables = Reading endgame tables
+boot-engine = Starting the engine
+boot-openings = Loading openings
+boot-roms = Checking ROMs
+
 ## Words used on many screens
 
 you = You

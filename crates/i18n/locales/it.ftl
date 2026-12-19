@@ -17,6 +17,13 @@
 ### Lichess: Amichevole / Classificata, Bullet, Blitz, Rapid, Classica, IA di Lichess, Sfida.
 ### Weekdays are capitalised (they always begin a date); months are lowercase, as Italian writes.
 
+## Startup
+
+boot-tables = Lettura tabelle dei finali
+boot-engine = Avvio del motore
+boot-openings = Caricamento aperture
+boot-roms = Verifica ROM
+
 ## Words used on many screens
 
 you = Lei

@@ -12,6 +12,13 @@
 ### "depuis votre ROM", a ROM "set" a "jeu de ROM", a "dump" stays "dump"; the machines are
 ### masculine ("le Novag Super Expert"), as "un ordinateur d'échecs".
 
+## Startup
+
+boot-tables = Lecture des tables de finales
+boot-engine = Démarrage du moteur
+boot-openings = Chargement des ouvertures
+boot-roms = Vérification des ROM
+
 ## Words used on many screens
 
 you = Vous

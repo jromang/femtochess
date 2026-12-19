@@ -67,7 +67,7 @@ use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
     LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
 };
-use femtochess_ui::{DeviceWindow, Screen};
+use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
     self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
     UpdateState, WifiState,
@@ -371,6 +371,15 @@ impl App {
     /// ROMs), builds the engine of the preferences, starts the services the board has, and
     /// offers the game a power cut interrupted.
     pub fn new(config: Config, parts: Parts) -> Result<App, Error> {
+        Self::new_with_progress(config, parts, |_, _| {})
+    }
+
+    /// As in [`App::new`], reporting startup on the caller's thread, before the event loop runs.
+    pub fn new_with_progress(
+        config: Config,
+        parts: Parts,
+        mut progress: impl FnMut(BootStage, ui_model::Language),
+    ) -> Result<App, Error> {
         let begun = Instant::now();
         let Config {
             scripted,
@@ -491,6 +500,8 @@ impl App {
         if !card {
             info!("no SD card: nothing is saved");
         }
+        let lang = language.unwrap_or_else(|| ui_model::language_of(&prefs));
+        progress(BootStage::Tables, lang);
         let tables = femtochess_tablebase::Tablebases::open(&sd.join(femtochess_tablebase::DIR));
         match &tables {
             Some(t) => info!(
@@ -545,6 +556,7 @@ impl App {
                 "none (no Gaia network on the card)"
             }
         );
+        progress(BootStage::Engine, lang);
         let building = Instant::now();
         let plan = engines.build(
             if kind == Opponent::Strong && !strong {
@@ -572,6 +584,7 @@ impl App {
             },
             ..Settings::default()
         });
+        progress(BootStage::Openings, lang);
         let openings = match files.read(openings::PATH) {
             Ok(bytes) => {
                 let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));
@@ -638,7 +651,9 @@ impl App {
         if let Some(language) = language {
             ui.set_language(language);
         }
-        let offered = engines::vintages(&sd);
+        let offered = engines::vintages(&sd, |checked, total| {
+            progress(BootStage::Roms { checked, total }, lang);
+        });
         info!("vintage programs: {}", offered.join(", "));
         ui.set_vintages(offered);
         // The firmware's version, and whether this is its first start (a new one, not yet

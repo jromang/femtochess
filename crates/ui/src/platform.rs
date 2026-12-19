@@ -250,7 +250,7 @@ mod tests {
     use slint::ComponentHandle;
 
     use super::*;
-    use crate::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+    use crate::{BootStage, DeviceWindow, HEIGHT, Screen, WIDTH, sample};
 
     /// The checks, on one platform (once a process).
     #[test]
@@ -351,7 +351,30 @@ mod tests {
             ui.apply(&mut session, ui_model::Command::SetUpPieces, Duration::ZERO);
             screen.show(ui_model::view(&session, &ui, "Maia", Duration::ZERO));
         };
+        let boot = |stage| -> Change {
+            Box::new(move |screen| {
+                screen
+                    .window()
+                    .show_boot(stage, femtochess_ui_model::Language::Fr)
+            })
+        };
         vec![
+            boot(BootStage::Hardware),
+            boot(BootStage::Tables),
+            boot(BootStage::Engine),
+            boot(BootStage::Openings),
+            boot(BootStage::Roms {
+                checked: 0,
+                total: 413,
+            }),
+            boot(BootStage::Roms {
+                checked: 209,
+                total: 413,
+            }),
+            boot(BootStage::Roms {
+                checked: 413,
+                total: 413,
+            }),
             Box::new(|screen| screen.show(sample::start_of_game())),
             Box::new(after_e4),
             Box::new(home),
@@ -396,9 +419,12 @@ mod tests {
             vec![Rgb565Pixel::default(); pixels],
         ];
         let mut hidden = 1;
-        pc.show(sample::start_of_game());
+        pc.window()
+            .show_boot(BootStage::Hardware, Default::default());
         render(pc.window().window(), &mut frame);
-        board.show(sample::start_of_game());
+        board
+            .window()
+            .show_boot(BootStage::Hardware, Default::default());
         assert!(render(window, &mut buffers[hidden]).is_some());
         assert_eq!(checksum(&buffers[hidden]), checksum(&frame));
         assert!(set_frames(
@@ -422,7 +448,7 @@ mod tests {
             }
             shown = Some(wanted);
         }
-        // Upside down: the start screen is the PC's turned, its last pixel drawn first (but for a
+        // Upside down: the game screen is the PC's turned, its last pixel drawn first (but for a
         // few glyphs' pixels).
         pc.show(sample::start_of_game());
         render(pc.window().window(), &mut frame);

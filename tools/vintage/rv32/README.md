@@ -1,5 +1,10 @@
 # Vintage machines on RV32
 
+For the [physical CoreP4X measurements](corep4x/README.md), see the runs on
+all 415 programs and GaiaChess P4-B n3200. The campaigns below describe
+earlier runs in QEMU and esp-emu. Use the physical timings for hardware
+speed comparisons.
+
 See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
 JIT measurements, differential replay and firmware game with takeback.
 

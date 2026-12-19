@@ -14,6 +14,13 @@
 ### PicoChess's mode names stay as PicoChess's Dutch users know them (Kibitz, Ponder, Remote,
 ### Brain, Training).
 
+## Startup
+
+boot-tables = Eindspeldatabases lezen
+boot-engine = Engine starten
+boot-openings = Openingen laden
+boot-roms = ROM’s controleren
+
 ## Words used on many screens
 
 # The player's name on the game screen, opposite the opponent's: a lone formal "U" reads oddly

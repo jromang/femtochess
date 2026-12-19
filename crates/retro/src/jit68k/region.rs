@@ -3,6 +3,7 @@
 use super::{Bus68k, Cpu, eligible};
 use crate::rv32::{Bounds, INSTALL, Image, Linked};
 use std::sync::Arc;
+mod compact;
 mod emit;
 
 pub(super) const TEXT: usize = 0x4000;
@@ -15,6 +16,7 @@ pub(super) struct Region {
     native: Linked,
     ram_base: u32,
     rom: bool,
+    hash: Option<(u32, usize)>,
     pub(super) cycles_only: bool,
 }
 
@@ -46,18 +48,24 @@ impl Region {
 
     fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>, anchor: Option<u32>) -> Option<Arc<Self>> {
         let rom = Self::direct_rom(bus);
-        let words = emit::compile(text, base, bus.ram_base, rom, anchor)?;
+        let hash = if anchor.is_some() {
+            Some((emit::HASH_BASE, emit::HASH_BYTES))
+        } else if bus.ram_base == 0 && text.len() == BANK {
+            bus.span(emit::TM_HASH_BASE)
+                .filter(|(bank, _)| matches!(bank.len(), 0x20_0000 | 0x80_0000))
+                .map(|(bank, _)| (emit::TM_HASH_BASE, bank.len()))
+        } else {
+            None
+        };
+        let window_bytes = hash.map_or(0, |(_, len)| len);
+        let words = emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes)?;
         let native = Image(
             words,
             Bounds {
                 text: text.len() as u32,
                 bank: bus.ram.len(),
                 rom_bytes: if rom { 0x20000 } else { 0 },
-                window_bytes: if anchor.is_some() {
-                    emit::HASH_BYTES
-                } else {
-                    0
-                },
+                window_bytes,
                 cpu: "68k",
             },
         )
@@ -66,6 +74,7 @@ impl Region {
             base,
             text: text.into(),
             native,
+            hash,
             cycles_only: anchor.is_some(),
             ram_base: bus.ram_base,
             rom,
@@ -258,13 +267,17 @@ impl Region {
         // SAFETY: linear, aligned bank, matching immutable text, even
         // PC inside the table and interrupts checked on every entry.
         let rom = bus.rom;
-        let (ram, hash) = if self.cycles_only {
-            bus.banks(emit::HASH_BASE, emit::HASH_BYTES)
+        let (ram, hash) = if let Some((base, len)) = self.hash {
+            let (ram, bank) = bus.banks(base, len);
+            (ram, bank.filter(|b| b.as_ptr().addr() & 3 == 0))
         } else {
             (&mut *bus.ram, None)
         };
         #[cfg(feature = "m68k-jit-check")]
-        let mut shadow = hash.as_deref().map(<[u8]>::to_vec);
+        let mut shadow = self
+            .hash
+            .zip(hash.as_deref())
+            .map(|((base, _), ram)| (base, ram.to_vec()));
         self.native.enter(&mut frame, ram, rom, hash);
         let n = frame[18];
         let cost = left.wrapping_sub(frame[17]);
@@ -285,10 +298,12 @@ impl Region {
                 bus,
                 n,
                 cost,
-                shadow.as_deref_mut().map(|b| (emit::HASH_BASE, b)),
+                shadow
+                    .as_mut()
+                    .map(|(base, data)| (*base, data.as_mut_slice())),
             );
-            if let Some(shadow) = shadow {
-                let (_, actual) = bus.banks(emit::HASH_BASE, emit::HASH_BYTES);
+            if let Some((base, shadow)) = shadow {
+                let (_, actual) = bus.banks(base, shadow.len());
                 assert!(
                     unchanged(&shadow, actual.expect("mapped hash bank")),
                     "hash mismatch at {pc:x}"
@@ -438,6 +453,64 @@ pub fn check_regions() -> usize {
         assert_eq!(cpu.pc, BASE + if flags & 8 == 0 { 8 } else { 10 });
         assert_eq!(u16::from(cpu.ccr()), (flags & !4) | ((!flags & 1) << 2));
     }
+    // Tournament map. JSR (A5) / trap / TAS (A4) / RTS. Test the
+    // return link, both guards on JSR and the text write barrier.
+    let mut ram = vec![0xff; 0x40000];
+    ram[0x4000..0x4010].copy_from_slice(&[
+        0x4e, 0x95, 0xff, 0xff, 0x4a, 0xd4, 0x4e, 0x75,
+        // MOVE.L D0,(A2) / MOVE.L (A2,D4.L),D6 / unsupported
+        0x24, 0x80, 0x2c, 0x32, 0x48, 0x00, 0xff, 0xff,
+    ]);
+    // EOR.L D5,2(A4) / unsupported. Exercise the split store at both
+    // ends of the writable region and reject crossings into code or I/O.
+    ram[0x4010..0x4014].copy_from_slice(&[0xbb, 0xac, 0, 2]);
+    let mut extra = vec![0u32; 0x20_0000 / 4];
+    let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
+        .ram(0, &mut ram, 0)
+        .ram(emit::TM_HASH_BASE, bytemuck::cast_slice_mut(&mut extra), 0);
+    let region = Region::compile(&bus, 0x4000..0xc000, None).expect("tournament mapping");
+    for (addr, n) in [
+        (0xbffe, 0),
+        (0xc000, 1),
+        (0xc002, 1),
+        (0x3fffc, 1),
+        (0x3fffe, 0),
+    ] {
+        let mut cpu = Cpu::new(Model::M68030);
+        cpu.pc = 0x4010;
+        cpu.a[4] = addr - 2;
+        cpu.d[5] = 0x1234_abcd;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 16, 100).1, n);
+    }
+    for (target, sp, data, n) in [
+        (0x4004, 0x28000, 0x20000, 3),
+        (0x4005, 0x28000, 0x20000, 0),
+        (0xc000, 0x28000, 0x20000, 0),
+        (0x4004, 0x5000, 0x20000, 0),
+        (0x4004, 0x28000, 0x4000, 1),
+    ] {
+        let mut cpu = Cpu::new(Model::M68030);
+        cpu.pc = 0x4000;
+        cpu.a[4] = data;
+        cpu.a[5] = target;
+        cpu.a[7] = sp;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, n);
+    }
+    for (addr, index, n) in [
+        (0x20000, 0, 2),
+        (0x8000_0000, 0, 2),
+        (0x801f_fffc, 0, 2),
+        (0x801f_fffc, 4, 1),
+        (0x801f_fffe, 0, 0),
+        (0x8020_0000, 0, 0),
+    ] {
+        let mut cpu = Cpu::new(Model::M68030);
+        cpu.pc = 0x4008;
+        cpu.a[2] = addr;
+        cpu.d[0] = 0x1234_abcd;
+        cpu.d[4] = index;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 8, 100).1, n);
+    }
     supported
 }
 
@@ -504,6 +577,7 @@ mod tests {
             ram_base: base,
             rom: false,
             cycles_only: false,
+            hash: None,
         };
         bus.ram[TEXT] = 1;
         assert!(region.valid(&bus));
@@ -523,6 +597,6 @@ mod tests {
     #[test]
     fn oversized_unrolled_image_falls_back() {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
-        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None).is_none());
+        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0).is_none());
     }
 }

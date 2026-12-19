@@ -108,6 +108,17 @@ espflash flash --monitor --partition-table partitions.csv --partition-table-offs
 
 or `cargo run --release`. For everyone else, `tools/installer/` flashes it from a web page.
 
+### Intermittent reset before the application starts
+
+On the CoreP4X (P4 rev 3.2, ESP-IDF 6.1.1), four USB reset logs from different
+builds showed a core 0 `Store access fault` at `MEPC 0x4fc1a572`, followed by
+an automatic restart. In the display test build the return address resolves to
+`prvInitialiseNewTask` while FreeRTOS fills the main task's stack, before
+`app_main` and LCD setup. Save the first boot log and the matching ELF when
+investigating this. A successful second boot alone hides the original failure.
+[ESP-IDF issue 19369](https://github.com/espressif/esp-idf/issues/19369)
+reports the same signature. The cause on this board remains unconfirmed.
+
 ## Pins and settings
 
 From M5Stack's factory firmware (`m5stack/M5CoreP4X-UserDemo`, ESP-IDF v6.1) and the CoreP4X's
@@ -167,14 +178,21 @@ Files are read and written under `/sdcard` with `std::fs`, as the simulator does
 At boot it starts Improv Serial on the USB console, logs the free heap (internal RAM and PSRAM:
 free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the checklist
 below; from step 3 on, the C6 module on a thread of its own), times the network's blocked matrix
-product (#52), checks the drawing (`src/display.rs`: the screen of a game about to start, drawn the
+product (#52), checks the drawing (`src/display.rs`: the FemtoChess startup screen, drawn the
 right way up into the LCD's hidden frame buffer, its time and its checksum, which `cargo run
 --release -p femtochess-ui --example start_screen` prints on the PC: they should match), shows that
 screen and turns the backlight on, starts the USB host and the sound's codec, waits for the C6
 module (step 18) and its Bluetooth LE (step 19), then starts the application and logs how long it
-took (the card read, the first engine built), the time the first screen took to draw, the heap and
-the stacks' high-water marks (ours by name, then every task's); the heap and the stacks again every
-minute.
+took (the card read, the first engine built) and the time the first screen took to draw.
+The early reports include the heap and each task's stack high-water mark. Once the startup
+screen is visible, the standard build logs only free internal RAM and PSRAM at each stage
+and once a minute during play.
+
+The optional `stack-report` feature restores detailed diagnostics while the display is active. Under esp-emu
+the full report runs every 20 seconds. On the dual-core board, FreeRTOS scans all stacks
+in a critical section. A full report with Gaia loaded took about 80 ms, including logging,
+and coincided with a white flash. The LCD needs its DMA interrupt roughly every 16 ms.
+Use the detailed report for development only.
 
 ### Threads
 
@@ -284,7 +302,7 @@ huge pages, as the board's plain heap allocations are):
 
 **Before compression, under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
 firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and
-Bluetooth LE up, the PSRAM free (`tasks::report`, every minute; every 20 s under esp-emu):
+Bluetooth LE up, the PSRAM free (`tasks::report` every 20 s under esp-emu):
 
 | When | PSRAM free | Its largest block |
 |---|---|---|
@@ -1008,7 +1026,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 |---|---|---|
 | 1 | `i2c_tools`: the bus at 400 kHz, internal pull-ups, scanned, the chips found registered | the same |
 | 2 | `pyb.begin(bus, 0xFF, 400 kHz, polling)`: the expander found among 0x4F, 0x6F, 0x70–0x76, 0x50 | the same call, without interrupt handling (it polls for the card detect's interrupt: card hot-plug is not handled yet) |
-| 3 | touch and LCD resets: open-drain outputs, released; L3B rail on, 50 ms; card detect pulled up (and its interrupt) | the same, no interrupt |
+| 3 | touch and LCD resets: open-drain outputs, released; L3B rail on, 50 ms; card detect pulled up (and its interrupt) | L3B off for 200 ms before turning it on to reset the SD card on a warm boot, no interrupt |
 | 4 | `pm1.begin(bus, 0x6E, 100 kHz)`, watchdog off, LED off | the same |
 | 5 | the bus scanned again | the same |
 | 6 | single click no longer restarts (it puts the board to sleep instead, in a task), GPIO interrupts masked but the IMU's, system interrupts masked, flags cleared, GPIO 2 interrupt output, GPIO 0 input, the wake-up source read and cleared; a task polls the button | the same registers; no task: a single click of the power button does nothing (double click still switches off) |
@@ -1383,11 +1401,11 @@ and `components/femtochess_net/shim.c`.
   for a moment; ESP-Hosted's tasks were there before (its constructor). Some 60 KB of internal
   RAM without a game online, 125 KB with one. In PSRAM: mbedTLS (40 to 50 KB a session, two or
   three at once in an online game), lwIP's buffers (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`),
-  ESP-Hosted's (`CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM`), the HTTP client's (4 and 2 KB). The
-  board tells: the `network:` heap and stacks after step 18 against the `bring-up` ones (other
-  steps run meanwhile, so roughly), every task's high-water mark every minute (the services'
-  16 KB can be cut to what they use, `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`), and the first
-  HTTPS request's line.
+  ESP-Hosted's (`CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM`), the HTTP client's (4 and 2 KB).
+  To estimate the network's memory use, enable `stack-report` and compare the `network:`
+  and `bring-up` reports. Other tasks run during step 18, so the difference is approximate.
+  Check the first HTTPS request's log entry and each service's stack high-water mark before
+  reducing the 16 KB default (`CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT`).
 
 ### Bluetooth LE
 
@@ -1504,8 +1522,10 @@ each pin set and read back).
 9. **LCD and touch panel**: the reset pulses done; the screen stays dark until step 15.
 10. **I2C bus, rails up**: `0x18` (ES8311), `0x40` (ES7210), `0x58` (touch), `0x6A` (IMU) should be
     there now.
-11. **SD card**: "none in the slot", or its name, size, clock and free space. `FAILED` with a
-    card in: `ESP_ERR_TIMEOUT` or `0x107` (no answer: its power, the L3B rail of step 3, or its
+11. **SD card**: "none in the slot", or its name, size, clock and free space. If the card
+    times out, returns an invalid response or reports a CRC error during initialization, the
+    firmware retries after 200 ms and then 500 ms. Other errors return immediately.
+    `FAILED` with a card in: `ESP_ERR_TIMEOUT` or `0x107` (no answer: its power, the L3B rail of step 3, or its
     pins). For `ESP_FAIL` with FatFs error 13 (`FR_NO_FILESYSTEM`), inspect the partition
     table and check the FAT32 or exFAT volume on a PC before changing it.
     Then the application's log says what it found on the card (preferences, openings,
@@ -1530,8 +1550,10 @@ each pin set and read back).
     the first touch, "its interrupt works (GPIO 1)", or "a finger found without the interrupt":
     GPIO 1 is not seen (its pull-up, the pin), and the panel is read at every tick, which works.
 15. **Backlight**: "the first frame drawn and shown in … (N frames sent since the LCD's start);
-    backlight on": the screen lights with a game about to start, the right way up, then the
-    application's first screen replaces it. Before it, the check: "the start screen … drawn in …,
+    backlight on": the screen lights with the FemtoChess knight, the right way up. The
+    stages follow in the language of the preferences (tables, engine, openings, ROMs). The
+    counter tracks ROM sets checked, including missing sets. The first live view replaces it.
+    Before it, the check: "the start screen … drawn in …,
     checksum …", to compare with the PC's (`cargo run --release -p femtochess-ui --example
     start_screen`): a different checksum is the drawing (Slint's build, the fonts), not the LCD.
     What else to suspect:
@@ -1814,9 +1836,10 @@ each pin set and read back).
       second fails (`the connection did not come up`, status 0x…), the module's controller limits
       its roles: one at a time is then the rule.
 
-Then the engines (#157), with the memory and the stacks of the `running:` reports (every minute:
-the PSRAM free, its lowest since the boot; `stack of gaia`, of `engine`; the tasks' list, with
-`gaia-helper`):
+For the engine tests (#157), enable `stack-report`. Each minute the detailed `running:`
+report includes the current and minimum free PSRAM since boot, the stack usage of `gaia`
+and `engine`, and the task list including any `gaia-helper` threads.
+
 - **At the start**, Maia (the human-like opponent, by default, in int8): `the application started
   in …, its engine built in …` is Maia's reading from the card (its 5.4 MB file, 3 to 5 s
   estimated, above): the card's speed, for #48.
@@ -1906,7 +1929,7 @@ int8 file in `tools/installer/sd-pack.json`, on by default. What only the board 
 `pie-check` run above (the kernels bit for bit on the real chip, and their cycles, #52); Maia's
 time a move in int8 (estimated 0.35 s a pass, with the PSRAM's reads); the card's speed (Maia's
 5.4 MB file, Gaia's network); the PSRAM's lowest free with the real Wi-Fi and Bluetooth LE
-(`running:` reports; under esp-emu, "The engines: memory, stacks and load times"); and the
+(`running:` reports with `stack-report`, or under esp-emu, "The engines: memory, stacks and load times"); and the
 tutor's judge's time to depth 10 and 14 (estimated 3 to 12 s and 30 to 90 s).
 
 Then **Gaia's network on the PIE** (#83, "Gaia's P4-B kernels", above). Its kernels are installed
@@ -2088,7 +2111,7 @@ loop read the touch panel between its ticks, and a tap of 150 ms within a long t
 read; the panel is now read on a thread of its own ("The screen").
 
 **The screen.** The frame buffers are captured as the firmware fills them, turned by 180° for the
-panel mounted upside down. The start screen (`sample::start_of_game`, the first frame shown) is the
+panel mounted upside down. The original start screen (`sample::start_of_game`) is the
 PC's drawing pixel for pixel, both turned (`cargo run --release -p femtochess-ui --example
 start_screen FILE.ppm --turned`) and upright then turned (`compare.py FRAME.png FILE.ppm --turn`):
 0 pixels differ either way.

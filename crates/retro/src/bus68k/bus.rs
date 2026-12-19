@@ -209,6 +209,28 @@ impl<'a> Bus68k<'a> {
             && self.more[..self.count].iter().all(|r| fits(r.base, r.len))
     }
 
+    /// Borrow a second, independent linear bank alongside the primary.
+    /// Only the first extra mapping can be used without checking aliases.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn banks(&mut self, base: u32, len: usize) -> (&mut [u8], Option<&mut [u8]>) {
+        let r = &mut self.more[0];
+        let extra = if self.count > 0
+            && r.base == base
+            && r.len as usize == len
+            && r.mask == u32::MAX
+            && base as usize >= self.rom.len()
+            && (u64::from(base) + len as u64 <= u64::from(self.ram_base)
+                || u64::from(self.ram_base) + self.ram.len() as u64 <= u64::from(base))
+            && let Bytes::Ram(b) = &mut r.bytes
+            && b.as_ptr().addr() & 1 == 0
+        {
+            Some(&mut b[..len])
+        } else {
+            None
+        };
+        (self.ram, extra)
+    }
+
     /// A contiguous, side-effect-free bus window. Refuse aliases, mirrors,
     /// bank crossings and I/O. Used only for proven linear loop accesses.
     #[cfg(feature = "m68k-jit")]

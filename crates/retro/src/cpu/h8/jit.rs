@@ -34,6 +34,7 @@ impl Cache {
                     Bounds {
                         text: size as u32,
                         bank,
+                        window_bytes: 32768,
                         rom_bytes: size,
                         cpu: "H8",
                     },
@@ -80,9 +81,9 @@ pub(super) fn enter(cpu: &mut Cpu, native: &dyn Native, window: Option<&mut [u8;
         &mut cpu.ram,
         bytemuck::cast_slice(&cpu.rom),
         #[cfg(feature = "h8-jit-check")]
-        window.as_deref_mut(),
+        window.as_deref_mut().map(|w| &mut w[..]),
         #[cfg(not(feature = "h8-jit-check"))]
-        window,
+        window.map(|w| &mut w[..]),
     );
     for (r, value) in cpu.r.iter_mut().zip(frame) {
         *r = value as u16;

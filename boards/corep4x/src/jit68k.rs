@@ -151,9 +151,9 @@ pub mod region {
             frame: &mut [u32; 23],
             ram: &mut [u8],
             rom: &[u8],
-            window: Option<&mut [u8; 32768]>,
+            window: Option<&mut [u8]>,
         ) {
-            self.1.check(frame[16], ram, rom);
+            self.1.check(frame[16], ram, rom, window.as_deref());
             // SAFETY: the checked PC selects a compiler label. All guest
             // stores are confined to the borrowed bank's data areas.
             unsafe {

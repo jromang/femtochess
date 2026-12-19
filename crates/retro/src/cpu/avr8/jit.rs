@@ -31,6 +31,7 @@ impl Cache {
                     Bounds {
                         text: FLASH_WORDS as u32 * 2,
                         bank: DATA_SIZE,
+                        window_bytes: 0,
                         rom_bytes: FLASH_WORDS * 2,
                         cpu: "AVR8",
                     },

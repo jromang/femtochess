@@ -645,6 +645,11 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "fdes2325": ["e7e6", "f8b4", "f8a3"],
     }
     h8s_replies = {"sdiamond": ["d7d5", "e7e6", "g8f6"]}
+    osa_replies = {
+        "osa_maestroa": ["e7e5", "f8a3", "f8a3"],
+        "osa_maestro": ["e7e5", "e5d4", "f8a3"],
+        "osa_analyst": ["e7e5", "e5d4", "f8a3"],
+    }
     hmcs_replies = {
         "cpchess2": ["d7d5", "c8f5", "c8f5"],
         "pchess": ["e7e5", "b8c6", "e5e4"],
@@ -661,6 +666,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         "cc2schach": ["b8c6", "e7e5", "d7d5"],
     }
     h8_replies = {
+        "osa_bforce": ["d7d5", "e7e6", "e7e6"],
         "diamond2": ["d7d5", "e7e6", "e7e6"],
         "sapphire2": ["e7e5", "f8b4", "f8a3"],
         "cougar": ["e7e6", "g8f6", "d7d5"],
@@ -672,7 +678,8 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, jit, vint
         expected = ["e7e5", "e5d4", "b8c6"]
     elif name and game.first == "b1a3":
         expected = (m68k_replies.get(name) or h8_replies.get(name)
-                    or avr_replies.get(name) or hmcs_replies.get(name) or h8s_replies.get(name))
+                    or avr_replies.get(name) or hmcs_replies.get(name) or h8s_replies.get(name)
+                    or osa_replies.get(name))
     elif name == "feagv10":
         expected = ["e7e6", "d7d5", "d7d5"]
     if expected:

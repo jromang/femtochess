@@ -7021,6 +7021,96 @@
       "crc32": "47334ac9",
       "sha1": "b4dc930e34926f1b33f6d247af45627c891202ff",
       "sha256": "3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"
+    },
+    {
+      "set": "osa_maestroa",
+      "name": "Maestro A 1986",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestroa",
+      "name": "Maestro A 1986",
+      "file": "m6a_a29b.u6",
+      "size": 32768,
+      "crc32": "6ee0197a",
+      "sha1": "61f201ca64576aca582bc9f2a427638bd79e1fee",
+      "sha256": "6d5aa514c1c22157323e64ab4043898d8aa3a6bd253da46eca2e5377a3cc1b05"
+    },
+    {
+      "set": "osa_maestro",
+      "name": "Maestro D 1989",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestro",
+      "name": "Maestro D 1989",
+      "file": "ma3_714a_u2.u2",
+      "size": 32768,
+      "crc32": "435e1e30",
+      "sha1": "0d82df7c40443cb341dacebdf65f33c3e03bce70",
+      "sha256": "8c0969ba36ede16ea330a6fcab923bc4982d668132798b4fef63b425c79de23c"
+    },
+    {
+      "set": "osa_maestro",
+      "name": "Maestro D 1989",
+      "file": "b6m_b15_u3.u3",
+      "size": 32768,
+      "crc32": "6155de90",
+      "sha1": "bb5cdf061dde2d1dc7925d455891c3ade1d274e3",
+      "sha256": "e881123cd6c44a33410100fda5ab71c39a773b5c6ade5ff7a7808d5a17e30a9e"
+    },
+    {
+      "set": "osa_analyst",
+      "name": "Analyst D 1989",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_analyst",
+      "name": "Analyst D 1989",
+      "file": "ma3_714a_u2.u2",
+      "size": 32768,
+      "crc32": "435e1e30",
+      "sha1": "0d82df7c40443cb341dacebdf65f33c3e03bce70",
+      "sha256": "8c0969ba36ede16ea330a6fcab923bc4982d668132798b4fef63b425c79de23c"
+    },
+    {
+      "set": "osa_analyst",
+      "name": "Analyst D 1989",
+      "file": "b6m_629_u3.u3",
+      "size": 32768,
+      "crc32": "15e7b1f1",
+      "sha1": "d2a757114f13c6141d74a15671aa06b675304b4a",
+      "sha256": "b37c4be653aded6f4868d4c1256999506b06d7ef7e29a8ff53993e75cde63d65"
+    },
+    {
+      "set": "osa_bforce",
+      "name": "Brute Force 1992",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_bforce",
+      "name": "Brute Force 1992",
+      "file": "h8_325_hd6473258p10_sm18_b16_u_2.u2",
+      "size": 32768,
+      "crc32": "f22e46d2",
+      "sha1": "7baa809ffc09117a27bdeede655f92bc3a6d1626",
+      "sha256": "ef918945511a4b4970147f7374af44e32e89950fe434caab0caf55e6aa986902"
     }
   ]
 }

@@ -1103,6 +1103,10 @@ vintage-about-sjunior = CXG Sphinx Junior, dalla Sua ROM
 vintage-about-sroyal = CXG Sphinx Royal, dalla Sua ROM
 vintage-about-granada = CXG Sphinx Granada, dalla Sua ROM
 vintage-about-supra = CXG Sphinx Supra, dalla Sua ROM
+vintage-about-osa_maestroa = Saitek Maestro A (Galileo, OSA), dalla Sua ROM
+vintage-about-osa_maestro = Saitek Maestro D (Galileo, OSA), dalla Sua ROM
+vintage-about-osa_analyst = Saitek Analyst D (Galileo, OSA), dalla Sua ROM
+vintage-about-osa_bforce = Saitek Brute Force (Galileo, OSA), dalla Sua ROM
 vintage-about-turochamp = La macchina di carta di Turing e Champernowne: per principianti
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

@@ -299,7 +299,9 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Hyper Modern Super Strong cartridge. The SC6 and Challenger Advanced Chess cartridges each
   work on their own. Importing the Turbo 16K and Conquistador ROMs also installs the 8 MHz
   Companion III and Team-Mate respectively. One CXG Sphinx Royal chip supplies the Royal,
-  Supra and Granada sets. The Sphinx Junior needs its own ROM. No ROM is in this repository.
+  Supra and Granada sets. The Sphinx Junior needs its own ROM. For the [Saitek OSA
+  modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A,
+  Maestro D, Analyst D or Brute Force. No ROM is in this repository.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a

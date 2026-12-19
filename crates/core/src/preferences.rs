@@ -315,7 +315,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 410] = [
+pub const VINTAGE: [&str; 414] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -576,6 +576,10 @@ pub const VINTAGE: [&str; 410] = [
     "coronaa",
     "coronab",
     "galileo",
+    "osa_maestroa",
+    "osa_maestro",
+    "osa_analyst",
+    "osa_bforce",
     "conquist",
     "simultanoa",
     "simultano",
@@ -2395,6 +2399,18 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("c4", Move(30)),
         level("d8", Move(60)),
     ];
+    const LV_OSA_MAESTROA: [VintageLevel; 9] = [
+        level("e1", Move(5)),
+        level("e2", Move(15)),
+        level("e3", Move(30)),
+        level("e4", Move(60)),
+        level("e5", Move(120)),
+        level("f3", Moves(40, 120)),
+        level("g1", Game(5)),
+        level("g4", Game(15)),
+        level("g5", Game(30)),
+    ];
+    const LV_OSA_BFORCE: [VintageLevel; 1] = [level("e1", Move(5))];
     match program {
         "microchess" => &MICROCHESS,
         "sargon25" => &SARGON25,
@@ -2587,6 +2603,8 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "sdiamond" => &LV_SDIAMOND,
         "sjunior" => &LV_SJUNIOR,
         "sroyal" | "granada" | "supra" => &LV_SROYAL,
+        "osa_maestroa" | "osa_maestro" | "osa_analyst" => &LV_OSA_MAESTROA,
+        "osa_bforce" => &LV_OSA_BFORCE,
         _ => &[],
     }
 }

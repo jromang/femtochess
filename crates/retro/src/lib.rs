@@ -212,6 +212,7 @@ pub mod novag;
 pub mod novag6301;
 pub mod novagh8;
 mod opponent;
+mod osa;
 mod pcf2112;
 mod pia;
 pub mod polgar;

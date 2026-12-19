@@ -85,6 +85,20 @@ fn program_modules_and_clones_use_their_boards_roms() {
             8_000_000
         );
     }
+    let galileo = rom::set_files("galileo").next().expect("Galileo ROM");
+    for (set, chips) in [
+        ("osa_maestroa", 1),
+        ("osa_maestro", 2),
+        ("osa_analyst", 2),
+        ("osa_bforce", 1),
+    ] {
+        let mut files = rom::set_files(set);
+        assert_eq!(files.next().expect("host ROM").sha256, galileo.sha256);
+        assert_eq!(
+            files.map(|f| f.size).collect::<Vec<_>>(),
+            vec![32768; chips]
+        );
+    }
     for (set, size) in [("strong", 2048), ("csss", 4096), ("hmss", 4096)] {
         let files: Vec<_> = rom::set_files(set).collect();
         assert_eq!(files.len(), 2);
@@ -131,6 +145,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         match set {
             "compan3" => "2",
             "sdiamond" => "b2",
+            "osa_maestroa" | "osa_maestro" | "osa_analyst" | "osa_bforce" => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
             "ch3008" => "a2",
@@ -168,6 +183,33 @@ fn line(set: &str, white: &str, black: &[&str]) {
         }
         position.play_unchecked(reply);
         history.push(position.clone());
+    }
+}
+
+#[test]
+fn osa_follows_castling_en_passant_and_each_promotion_piece() {
+    for set in ["osa_maestroa", "osa_maestro", "osa_analyst", "osa_bforce"] {
+        line(set, "e2e4 g1f3 f1c4 e1g1 a2a3", &[]);
+    }
+    let ep = "d2d4 d4d5 d5e6 a2a3";
+    line("osa_maestroa", ep, &["g8f6", "e7e5", "d7e6", "d8d1"]);
+    for set in ["osa_analyst", "osa_maestro"] {
+        line(set, ep, &["g8f6", "e7e5", "f7e6", "d7d5"]);
+    }
+    for piece in ['q', 'r', 'b', 'n'] {
+        let moves = format!("e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8{piece} b2b3");
+        let (first, second) = if piece == 'n' {
+            ("d1c2", "d8a8")
+        } else {
+            ("d8a8", "d1c2")
+        };
+        line(
+            "osa_bforce",
+            &moves,
+            &[
+                "e7e5", "d7d5", "g8f6", "c8g4", "g4d1", "b8c6", first, second,
+            ],
+        );
     }
 }
 

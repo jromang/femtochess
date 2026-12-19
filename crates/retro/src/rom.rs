@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 780] = [
+pub static KNOWN: [KnownRom; 790] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6281,6 +6281,86 @@ pub static KNOWN: [KnownRom; 780] = [
         size: 8192,
         crc32: 0x4733_4ac9,
         sha256: hex32("3422ef9b0f910d71904c1dea617c1df8636c7354f015fd9ba60d1496bb2d1132"),
+    },
+    KnownRom {
+        set: "osa_maestroa",
+        name: "Maestro A 1986",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_maestroa",
+        name: "Maestro A 1986",
+        file: "m6a_a29b.u6",
+        size: 32768,
+        crc32: 0x6ee0_197a,
+        sha256: hex32("6d5aa514c1c22157323e64ab4043898d8aa3a6bd253da46eca2e5377a3cc1b05"),
+    },
+    KnownRom {
+        set: "osa_maestro",
+        name: "Maestro D 1989",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_maestro",
+        name: "Maestro D 1989",
+        file: "ma3_714a_u2.u2",
+        size: 32768,
+        crc32: 0x435e_1e30,
+        sha256: hex32("8c0969ba36ede16ea330a6fcab923bc4982d668132798b4fef63b425c79de23c"),
+    },
+    KnownRom {
+        set: "osa_maestro",
+        name: "Maestro D 1989",
+        file: "b6m_b15_u3.u3",
+        size: 32768,
+        crc32: 0x6155_de90,
+        sha256: hex32("e881123cd6c44a33410100fda5ab71c39a773b5c6ade5ff7a7808d5a17e30a9e"),
+    },
+    KnownRom {
+        set: "osa_analyst",
+        name: "Analyst D 1989",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_analyst",
+        name: "Analyst D 1989",
+        file: "ma3_714a_u2.u2",
+        size: 32768,
+        crc32: 0x435e_1e30,
+        sha256: hex32("8c0969ba36ede16ea330a6fcab923bc4982d668132798b4fef63b425c79de23c"),
+    },
+    KnownRom {
+        set: "osa_analyst",
+        name: "Analyst D 1989",
+        file: "b6m_629_u3.u3",
+        size: 32768,
+        crc32: 0x15e7_b1f1,
+        sha256: hex32("b37c4be653aded6f4868d4c1256999506b06d7ef7e29a8ff53993e75cde63d65"),
+    },
+    KnownRom {
+        set: "osa_bforce",
+        name: "Brute Force 1992",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_bforce",
+        name: "Brute Force 1992",
+        file: "h8_325_hd6473258p10_sm18_b16_u_2.u2",
+        size: 32768,
+        crc32: 0xf22e_46d2,
+        sha256: hex32("ef918945511a4b4970147f7374af44e32e89950fe434caab0caf55e6aa986902"),
     },
 ];
 

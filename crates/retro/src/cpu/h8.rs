@@ -65,6 +65,14 @@ impl<B: Board> Core<B> {
         self.cpu
             .run(&mut self.board, (seconds * self.clock as f64) as u64, stop)
     }
+    /// Short slices scheduled by a host CPU which polls the stop flag.
+    pub(crate) fn run_until(&mut self, end: u64) -> Result<(), Halt> {
+        let now = self.cycles();
+        if end <= now {
+            return Ok(());
+        }
+        self.cpu.run(&mut self.board, end - now, &|| false)
+    }
     /// Drive an external IRQ input (active low on the pins).
     pub fn irq(&mut self, line: u8, active: bool) {
         self.cpu.irq(line, active)

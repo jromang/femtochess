@@ -3,6 +3,65 @@
 See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
 JIT measurements, differential replay and firmware game with takeback.
 
+## Saitek OSA
+
+The [RV32 counts](osa.csv) include Galileo and the attached module. Each
+number is a count of host instructions per guest second in the named phase.
+The table gives the peak search cost across 1.Na3 and 1.g4 in millions.
+The [firmware runs](osa-esp-emu.csv) use esp-emu 1.6.0 in fast mode with
+radio off. Each speed below is the slowest search after 1.Na3, 2.d4 and
+2.Nf3 replacing 2.d4 after takeback. Times exclude boot and move entry.
+
+| Module | Initial RV32 M/s | Optimized RV32 M/s | Initial speed | Optimized speed |
+| --- | ---: | ---: | ---: | ---: |
+| Maestro A | 442.4 | 214.6 | 0.96× | 1.89× |
+| Maestro D | 525.6 | 243.7 | 0.81× | 1.67× |
+| Analyst D | 525.6 | 243.9 | 0.81× | 1.67× |
+| Brute Force | 402.1 | 226.7 | 0.99× | 1.82× |
+
+Both versions use the HD6303Y and R65C02 interpreters and enable the
+existing H8 JIT for Brute Force. The optimized scheduler uses slices of
+192 host E cycles while quiet and four cycles for 100 µs around a
+handshake. Data and control accesses always synchronize the module first.
+The R65C02 also has direct RAM and ROM paths and accounts for elapsed
+cycles once per slice. The initial scheduler used fixed 16-cycle slices.
+The replies matched across both versions. Physical board timing remains
+unverified.
+
+The `interpreter` rows use the optimized bus with H8 translation disabled.
+Brute Force needed 391.4 and 429.3 million RV32 instructions per guest
+second after 1.Na3 and 1.g4 respectively. With translation, the counts
+fell to 218.7 and 226.7 million. Differential replay checked 101,366,896
+and 91,766,046 translated H8 instructions against the interpreter without
+a mismatch. The 16 KiB bank window and OSA ports go through the board
+callbacks. The firmware test also checks that the H8 code was linked.
+With the same optimized bus, the slowest firmware search ran at 1.09×
+with the interpreter and 1.82× with the JIT. Both runs played the same
+three replies and saved the game after takeback.
+
+See the [OSA setup and firmware tests](../README.md#saitek-osa). To
+repeat the optimized instruction counts, run from the repository root.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+BENCH_FEATURES=avr bash "$tools/build.sh" "$work/release"
+for move in b1a3 g2g4; do
+    python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" \
+        osa_maestroa osa_maestro osa_analyst osa_bforce --first-move "$move"
+    INTERPRET=1 python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" \
+        osa_bforce --first-move "$move"
+done
+BENCH_FEATURES=h8-check bash "$tools/build.sh" "$work/check"
+for move in b1a3 g2g4; do
+    FIRST_MOVE="$move" qemu-riscv32 "$work/check/bench" osa_bforce \
+        < "$FEMTOCHESS_ROMS/osa_bforce.zip"
+done
+# Keep the firmware search timer and SRAM layout with H8 translation off.
+python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --m68k-jit-sram \
+    --vintage "$FEMTOCHESS_ROMS/osa_bforce.zip" --out "$work/interpreter"
+```
+
 ## HMCS400
 
 All four Sphinx models use the interpreter. The [RV32 counts](hmcs400.csv)

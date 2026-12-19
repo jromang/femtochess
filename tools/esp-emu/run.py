@@ -1394,9 +1394,9 @@ RELEASE_BUILDS = BOARD / "target/esp-emu/release"
 # The card's files the release brings again, from Hugging Face over HTTPS: Gaia's network through
 # Hugging Face's CDN (a 302 to a signed URL), the French voice's index through its own cache (a 307
 # to a path), the voice's pack through the CDN (a file the card's record lacks).
-RELEASE_ITEMS = {"gaia": ["engines/gaia/gaianet-p4b-n800.bin"],
+RELEASE_ITEMS = {"gaia": ["engines/gaia/gaianet-p4b-n3200.bin"],
                  "voice-fr": ["voices/fr-christina.json"]}
-GAIA_SHA256 = "787315aa6820996db6ecf5c646f83390e300b7adb4a9efeceb3e54b8c97843d9"
+GAIA_SHA256 = "5c13640f769767f837f4dd9f7fb8f968a0b62693a6021d6abbc5f5dfbc1996a7"
 
 
 def build_release_board(args, out):

@@ -205,9 +205,10 @@ sized for the ESP32-P4, its protocol lines handed to FemtoChess) and with the bo
 GaiaNet P4-B (its `nnue-p4` option: 16 mirrored king buckets of 768 inputs, a first layer 256 wide
 in 8-bit weights, 3.2 MB; its plain-Rust kernels, the P4's, on the PC too). Its openings vary with
 the Polyglot book chosen for the engines. It needs its network on the card, in the simulator as on
-the board: `engines/gaia/gaianet-p4b-n800.bin` (3.2 MB, the first network trained for the board; a
-better one will replace it); without it, or with a file that is not a P4-B network, the button
-stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD instructions: #83.
+the board: `engines/gaia/gaianet-p4b-n3200.bin` (3.2 MB, trained for 3,200 superbatches; it
+replaced n800, the first network trained for the board); without it, or with a file that is not a
+P4-B network, the button stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD
+instructions: #83.
 
 Its transposition table is 8 MB, the board's, in the simulator too. With it Gaia takes about
 16 MiB (the table, 4.5 MiB of histories and search data, its 3.1 MiB network, its stack on the

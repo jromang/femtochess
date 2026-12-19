@@ -11,7 +11,7 @@ What goes on it (some 73 MB of the image's 128 MiB):
   (`tools/installer/sd-pack.json`, from Hugging Face's `jromanghf/femtochess-maia3`), checked by
   their SHA-256; `--no-int8` leaves the int8 file out, for the board to quantize the f32 one while
   it reads it;
-- engines/gaia/gaianet-p4b-n800.bin, Gaia's network, when there is one (`--gaia`, else the
+- engines/gaia/gaianet-p4b-n3200.bin, Gaia's network, when there is one (`--gaia`, else the
   simulator's card): it is not published;
 - voices/en-al.opus and .json (the English voice the preferences' "en-m" stands for),
   books/engine/h-varied.bin (the default book) and books.ini, books/openings.tsv,
@@ -56,7 +56,7 @@ FROM_PACK = [
     "books/engine/books.ini",
     "books/tree/lichess.otree",
 ]
-GAIA = "engines/gaia/gaianet-p4b-n800.bin"
+GAIA = "engines/gaia/gaianet-p4b-n3200.bin"
 OPENINGS = "books/openings.tsv"
 
 SETTINGS = """\

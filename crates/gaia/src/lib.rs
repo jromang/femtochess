@@ -40,7 +40,7 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, EnPassantMode, Position};
 
 /// Where the network is on the card: GaiaNet P4-B, the network sized for the board (3.2 MB).
-pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n800.bin";
+pub const NETWORK: &str = "engines/gaia/gaianet-p4b-n3200.bin";
 /// The transposition table, in MB: the board's (decided on 2026-12-16), on the PC too, where the
 /// simulator has the board's Gaia.
 pub const HASH_MB: usize = 8;

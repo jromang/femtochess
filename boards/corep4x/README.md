@@ -421,7 +421,7 @@ why it equals the reference), reached from `src/pie.rs`:
 `esp.vadd.s32` saturate (GAS sets their sat bit), where gaiachess's reference wraps; the two agree
 on every sum within range, and P4-B's always are: an accumulator holds the feature transformer's
 bias and at most 32 rows of ±128, 64 on the way between two boards (a refresh from the Finny
-table), so within the int16 range for biases within ±24,575 (n800's: −39 to 231); a head's sums
+table), so within the int16 range for biases within ±24,575 (n3200's: −74 to 281); a head's sums
 are at most 256 products of 127 by ±128 besides its bias. Each instruction's sat bit at 0 (GAS's
 `trunc` operand) would wrap like the reference, but esp-emu 1.6.0 does not run those forms (an
 `Illegal instruction`; it runs every saturating one): the kernels keep GAS's default, which ESP-DL
@@ -1819,7 +1819,7 @@ tutor's judge's time to depth 10 and 14 (estimated 3 to 12 s and 30 to 90 s).
 Then **Gaia's network on the PIE** (#83, "Gaia's P4-B kernels", above). Its kernels are installed
 at every boot after Maia's, without a check: `Gaia's P4-B kernels on the PIE installed (#83)`
 before the bring-up. The `pie-check` build checks them too, with Gaia's network on the card for
-its second half (`engines/gaia/gaianet-p4b-n800.bin`); under esp-emu it holds the boot up some
+its second half (`engines/gaia/gaianet-p4b-n3200.bin`); under esp-emu it holds the boot up some
 1 s more before step 1 and some 10 s more after step 14 (most of it the searches with Rust's
 kernels). In the log:
 
@@ -1847,7 +1847,7 @@ kernels). In the log:
   Under esp-emu: 66,900 and 5,801 cycles an evaluation, 32,911 and 6,825 a node; on the board,
   with the caches and the PSRAM, the real ones (the network's weights are in PSRAM: a head's 12 KB
   read an evaluation, a row's 256 bytes an update; #81). Without the network: `no …
-  gaianet-p4b-n800.bin on the card: no evaluations nor searches of Gaia`.
+  gaianet-p4b-n3200.bin on the card: no evaluations nor searches of Gaia`.
 - **Last**: `PIE check: passed: Gaia's P4-B runs the board's kernels (installed)`, or `PIE check:
   FAILED (the difference above): Gaia's P4-B runs the board's kernels all the same (installed);
   report it in #83`.

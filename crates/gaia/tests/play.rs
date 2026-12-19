@@ -1,5 +1,5 @@
 //! Gaia playing, with its network: `$FEMTOCHESS_GAIA_NET`, else the simulator's card
-//! (`~/.local/share/femtochess/sd/engines/gaia/gaianet-p4b-n800.bin`). Without it the test says
+//! (`~/.local/share/femtochess/sd/engines/gaia/gaianet-p4b-n3200.bin`). Without it the test says
 //! so and passes. One test: Gaia's network and stop flag are process-wide.
 
 use std::path::PathBuf;

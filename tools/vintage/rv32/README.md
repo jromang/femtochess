@@ -616,3 +616,98 @@ for set in atm18mcc cc2schach berlinpl fdes2325 berl32t8p lond32t8 feagv10 feagv
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
 done
 ```
+
+## Elite Avant Garde V11 on the CoreP4X
+
+The [RV32 campaign](v11.csv) uses the same 398 sets and two openings as
+the previous run at `86ed1ef`. All 796 replies matched. The V11 still
+uses the 68040 model for the 72 MHz 68060. Its clock and search settings
+are unchanged.
+
+| V11 phase | Previous M/s | New M/s |
+| --- | ---: | ---: |
+| Boot | 50.3 | 64.1 |
+| Input after 1.Na3 | 343.6 | 215.1 |
+| Reply to 1.Na3 | 493.7 | 351.7 |
+| Input after 1.g4 | 148.5 | 124.4 |
+| Reply to 1.g4 | 32.9 | 34.3 |
+
+The translator spends more time at startup compiling frequently visited
+ROM pages. The longest V11 search on this bench now fits a 360 M/s budget.
+At that rate 397 sets fit all six windows. At the conservative 320 M/s
+budget 396 fit, with V11 and the dual-CPU V5 above the limit.
+
+### Changes to the 68k translator
+
+* The cycle-only 68040 path reserves the clocks of a straight-line block
+  before entering it. A failed check refunds the unexecuted suffix. An
+  instruction-counting caller retains exact step accounting.
+* A guarded A5 frees a register for a data page. A6 has a checked frame
+  pointer that is recomputed whenever the guest changes A6. Direct byte
+  and word accesses can also use the 1 MiB transposition table. Missing,
+  mirrored or misaligned mappings go through the normal bus.
+* One result register supplies the zero and sign tests. Bit operations
+  preserve the previous sign separately. When a later instruction
+  overwrites flags, a side exit can reconstruct them from the earlier
+  result. The freed register holds the RAM bound.
+* The board keeps the 32 KiB SRAM reservation. The linked V11 engine
+  and four ROM pages occupy 1,020,260 bytes of PSRAM in the game scenario.
+  The experimental `vintage-jit` release image occupies 15,674,400 of
+  16,646,144 bytes. It still uses the [development memory protection
+  settings](sram.md).
+
+### Firmware game
+
+[Full firmware timings](v11-esp-emu.csv) use esp-emu 1.6.0 with radio
+disabled. The player starts with 1.Na3, plays 2.d4, takes it back and
+plays 2.Nf3. The timings cover the search. Cache and PSRAM latency on
+physical hardware remain unmeasured.
+
+| V11 position | Reply | Guest seconds | Simulated seconds | Previous speed | New speed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1.Na3 | e6 | 7.200 | 6.294 | 0.82× | 1.14× |
+| 2.d4 | Nf6 | 8.200 | 7.174 | 0.81× | 1.14× |
+| 2.Nf3 | Nf6 | 7.200 | 6.275 | 0.82× | 1.15× |
+
+V10's slowest search improved from 1.97× to 2.69×. The shared call
+interface now checks the secondary bank length and alignment. The
+ATmega88 and H8 controls slowed slightly, with minimum speeds of 3.14×
+and 2.58× respectively. The Diamond II reference is from the
+[H8 campaign](h8-esp-emu.csv). Other firmware references come from the
+[AVR and 68k campaign](avr-68k-esp-emu.csv).
+
+### Reproduction
+
+The 7.5-second run after 1.Na3 matched the interpreter across 345,450,001
+translated instructions in 245,641 region calls. The opcode sweep ran
+33,277 distinct first words natively. Additional cases exercise all
+32 input flag combinations across consecutive bit tests, rejected bank
+accesses, frame changes and cycle refunds.
+
+The call interface changed, so build the reference with its own copy
+of the harness. Run from the repository root with `FEMTOCHESS_ROMS` set.
+
+```sh
+tools=tools/vintage/rv32
+work=$(mktemp -d)
+mkdir "$work/base"
+mapfile -t sets < <(tail -n +2 "$tools/v11.csv" | cut -d, -f1 | sort -u)
+git archive 86ed1ef Cargo.toml crates/retro crates/engines crates/m68k tools/vintage/rv32 |
+    tar -C "$work/base" -xf -
+BENCH_FEATURES=avr bash "$work/base/$tools/build.sh" "$work/before" "$work/base"
+BENCH_FEATURES=avr bash "$tools/build.sh" "$work/after"
+for variant in before after; do
+    for move in b1a3 g2g4; do
+        python3 "$tools/run.py" "$work/$variant" "$FEMTOCHESS_ROMS" "${sets[@]}" \
+            --first-move "$move" > "$work/$variant/$move.csv"
+    done
+done
+python3 "$tools/compare.py" "$work/before" "$work/after" > "$work/v11.csv"
+BENCH_FEATURES=na3,jit-check bash "$tools/build.sh" "$work/check"
+JIT_OPCODES=1 qemu-riscv32 "$work/check/bench"
+NA3_MS=7500 qemu-riscv32 "$work/check/bench" feagv11 < "$FEMTOCHESS_ROMS/feagv11.zip"
+for set in feagv11 feagv10 berl32t8p berlinpl fdes2325 atm18mcc diamond2; do
+    python3 tools/esp-emu/run.py --scenario game --no-radio --na3 --vintage-jit \
+        --vintage "$FEMTOCHESS_ROMS/$set.zip" --seconds 600 --out "$work/$set"
+done
+```

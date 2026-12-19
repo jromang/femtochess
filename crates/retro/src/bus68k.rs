@@ -39,13 +39,23 @@ pub(crate) fn rom<const N: usize>(bytes: &[u8], pad: u8) -> Arc<[u8; N]> {
 /// looked at before each instruction; the clocks it ran.
 #[inline]
 pub(crate) fn run_slice(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> u32 {
-    run_cycles(cpu, bus, cycles).0
+    run_inner(cpu, bus, cycles, false).0
 }
 
 /// Select the CPU once per slice. The family engine can keep its hot
 /// registers across instructions and only save its host registers once.
 #[inline(never)]
 pub(crate) fn run_cycles(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32) -> (u32, u32) {
+    run_inner(cpu, bus, cycles, true)
+}
+
+#[inline(never)]
+fn run_inner(
+    cpu: &mut Processor,
+    bus: &mut Bus68k<'_>,
+    cycles: u32,
+    _count_steps: bool,
+) -> (u32, u32) {
     #[cfg(feature = "m68k-jit")]
     if let Processor::M68k(c) = cpu
         && c.model.at_least_020()
@@ -53,7 +63,7 @@ pub(crate) fn run_cycles(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32)
         && cycles > 0
         && let Some(mut jit) = bus.pins.jit.take().or_else(crate::jit68k::Cache::new)
     {
-        let result = jit.run(cpu, bus, cycles);
+        let result = jit.run(cpu, bus, cycles, _count_steps);
         bus.pins.jit = Some(jit);
         return result;
     }

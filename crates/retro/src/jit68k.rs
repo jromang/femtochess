@@ -154,6 +154,7 @@ impl Cache {
         processor: &mut Processor,
         bus: &mut Bus68k<'_>,
         cycles: u32,
+        count_steps: bool,
     ) -> (u32, u32) {
         let Processor::M68k(cpu) = processor else {
             unreachable!()
@@ -186,7 +187,8 @@ impl Cache {
                 self.region = None;
             }
             if self.region.is_none() && window.contains(&offset) {
-                let anchor = (cpu.model == m68k::Model::M68040
+                let anchor = (!count_steps
+                    && cpu.model == m68k::Model::M68040
                     && (0x4000..0x8000).contains(&cpu.a[5].wrapping_sub(bus.ram_base)))
                 .then_some(cpu.a[5]);
                 self.region = region::Region::compile(bus, window, anchor);
@@ -194,7 +196,9 @@ impl Cache {
                 // failed PSRAM allocation on every slice of this machine.
                 self.region_failed = self.region.is_none();
             }
-            if let Some(region) = &self.region {
+            if let Some(region) = &self.region
+                && (!count_steps || !region.cycles_only)
+            {
                 (used, steps) = region.run(
                     cpu,
                     bus,
@@ -361,17 +365,31 @@ mod check {
     }
 
     pub(super) fn replay(
+        reference: Cpu,
+        copy: Vec<u8>,
+        source: &Bus68k<'_>,
+        steps: u32,
+        cost: u32,
+    ) -> (Cpu, Vec<u8>) {
+        replay_with_bank(reference, copy, source, steps, cost, None)
+    }
+
+    pub(super) fn replay_with_bank(
         mut reference: Cpu,
         mut copy: Vec<u8>,
         source: &Bus68k<'_>,
         steps: u32,
         cost: u32,
+        secondary: Option<(u32, &mut [u8])>,
     ) -> (Cpu, Vec<u8>) {
         let mut pins = Pins::default();
         let mut io = NoIo;
         let mut bus = Bus68k::new(source.mask, &mut pins, &mut io)
             .rom(0, source.rom, source.rom_wait)
             .ram(source.ram_base, &mut copy, source.ram_wait);
+        if let Some((base, data)) = secondary {
+            bus = bus.ram(base, data, 0);
+        }
         let mut clocks = 0;
         for _ in 0..steps {
             clocks += reference.step(&mut bus) + std::mem::take(&mut bus.pins.waits);
@@ -657,7 +675,7 @@ mod tests {
             rom_page: Vec::new(),
             execute: |_, _, _, _| unreachable!(),
         };
-        assert_eq!(cache.run(&mut processor, &mut bus, 72), (72, 12));
+        assert_eq!(cache.run(&mut processor, &mut bus, 72, true), (72, 12));
         let trace = cache.trace.expect("polling trace");
         assert_eq!((trace.pc, trace.steps, trace.clocks), (4, 4, 24));
     }
@@ -685,15 +703,15 @@ mod tests {
                 Some(0)
             },
         };
-        assert_eq!(cache.run(&mut processor, &mut bus, 81), (84, 21));
+        assert_eq!(cache.run(&mut processor, &mut bus, 81, true), (84, 21));
         assert!(cache.trace.is_some());
         assert_eq!(processor.pc(), BASE + 2);
         assert_eq!(processor.sr() & 31, 24);
         bus.pins.ipl = 3;
-        assert_eq!(cache.run(&mut processor, &mut bus, 80), (80, 20));
+        assert_eq!(cache.run(&mut processor, &mut bus, 80, true), (80, 20));
         bus.pins.ipl = 0;
         bus.ram[1] = 0;
-        assert_eq!(cache.run(&mut processor, &mut bus, 16), (16, 4));
+        assert_eq!(cache.run(&mut processor, &mut bus, 16, true), (16, 4));
         assert_eq!(processor.registers().0[0], 0);
     }
 }

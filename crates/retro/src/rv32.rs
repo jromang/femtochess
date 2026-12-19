@@ -1,20 +1,14 @@
 //! Linked code backend shared by the AVR8, H8 and 68k translators. The first
 //! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
-//! borrowed 32 KiB bank. Only the compilers create images. The platform
+//! borrowed secondary bank. Only the compilers create images. The platform
 //! publishes them and validates each call.
 use std::sync::{Arc, OnceLock};
 
 /// Immutable executable mapping owned by the platform. Snapshots share it.
 pub trait Native: Send + Sync + std::fmt::Debug {
     /// Execute against the checked register frame and primary bank.
-    fn enter(
-        &self,
-        frame: &mut [u32; 23],
-        ram: &mut [u8],
-        rom: &[u8],
-        window: Option<&mut [u8; 32768]>,
-    );
+    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8], window: Option<&mut [u8]>);
 }
 
 /// Only the region compiler can construct an executable image.
@@ -27,12 +21,18 @@ pub struct Image(pub(crate) Vec<u32>, pub(crate) Bounds);
 pub struct Bounds {
     pub(crate) text: u32,
     pub(crate) bank: usize,
+    pub(crate) window_bytes: usize,
     pub(crate) rom_bytes: usize,
     pub(crate) cpu: &'static str,
 }
 
 impl Bounds {
-    pub fn check(self, pc: u32, ram: &[u8], rom: &[u8]) {
+    pub fn check(self, pc: u32, ram: &[u8], rom: &[u8], window: Option<&[u8]>) {
+        if let Some(window) = window {
+            assert_ne!(self.window_bytes, 0);
+            assert_eq!(window.len(), self.window_bytes);
+            assert_eq!(window.as_ptr().addr() & 1, 0);
+        }
         assert!(pc & 1 == 0 && pc < self.text);
         assert_eq!(ram.len(), self.bank);
         if self.rom_bytes != 0 {

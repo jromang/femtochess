@@ -1,7 +1,11 @@
 //! RV32IM + Zba/Zbb/Zbs. Keep all sixteen 68k registers live across
-//! branches. N is the sign of a value, Z its equality to zero. A bit
-//! operation can replace Z alone. X and CV are normalized to 0/1 and 0..3.
+//! branches. Z tests NZ for zero. N is the sign of NZ xor CV. Arithmetic
+//! sets NZ once and places carry and overflow in the low two bits of CV.
+//! Bit operations can preserve N independently using bit 31 of CV.
 
+// Secondary bank used by 68040 chess engines.
+pub(super) const HASH_BASE: u32 = 0x28_0000;
+pub(super) const HASH_BYTES: usize = 0x10_0000;
 // All JAL displacements must fit signed 21 bits, including backward exits.
 const MAX_WORDS: usize = 255 * 1024;
 const P: u32 = 1;
@@ -11,18 +15,37 @@ const EA: u32 = 6;
 const V: u32 = 7;
 const T: u32 = 8;
 const STEPS: u32 = 9;
-const N: u32 = 10;
+// Cycle-only callers free x9 for the checked host pointer to the A6 frame.
+const FRAME: u32 = STEPS;
+// After the entry check A5 is constant. Use its host register for
+// the most frequently addressed data page until the next side exit.
+const PAGE: u32 = A + 5;
+const PAGE_OFFSET: u32 = 0x5000;
+const NZ: u32 = 10;
 const RAM: u32 = 11;
 const LEFT: u32 = 12;
 const X: u32 = 13;
 const CV: u32 = 14;
-const Z: u32 = 15;
+const LIMIT: u32 = 15;
 const D: u32 = 16;
 const A: u32 = 24;
 const SAVED: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
-const FIELDS: [u32; 7] = [P, LEFT, STEPS, X, CV, N, Z];
+const FIELDS: [u32; 6] = [P, LEFT, STEPS, X, CV, NZ];
 
 use crate::rv32::{Emitter, jal};
+
+// Side exits can reconstruct MOVE flags from the destination register.
+// When the result was stored to memory only NZ must stay live.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Flags(u32, u32);
+#[derive(Clone, Copy)]
+struct Guard {
+    site: usize,
+    pc: u32,
+    pending: u32,
+    prior: u32,
+    flags: Option<Flags>,
+}
 
 struct Builder<'a> {
     text: &'a [u8],
@@ -31,11 +54,15 @@ struct Builder<'a> {
     rom: bool,
     anchor: Option<u32>,
     frame_checked: bool,
+    memory: u32,
+    prepay: bool,
     displacement: u32,
     aligned: bool,
     code: Vec<u32>,
     links: Vec<(usize, u32)>,
-    guards: Vec<(usize, u32, u32, u32)>,
+    guards: Vec<Guard>,
+    flags: Option<(usize, Flags)>,
+    overwrites: bool,
     pending: u32,
     prior: u32,
     straight: bool,
@@ -66,18 +93,23 @@ impl Builder<'_> {
     // Keep the common case straight-line. Failed checks on the same
     // instruction share a cold exit, before any guest state has changed.
     fn require(&mut self, cc: u32, a: u32, b: u32) {
-        self.guards
-            .push((self.code.len(), self.pc, self.pending, self.prior));
+        self.guards.push(Guard {
+            site: self.code.len(),
+            pc: self.pc,
+            pending: self.pending,
+            prior: self.prior,
+            flags: None,
+        });
         self.emit(0x63 | (cc ^ 1) << 12 | a << 15 | b << 20);
     }
 
     // Branches reach 4 KiB. Flush a group while there is still room
     // for the exits themselves. Never publish an out-of-range fixup.
     fn exits(&mut self, force: bool) -> Option<()> {
-        let Some(&(first, ..)) = self.guards.first() else {
+        let Some(&Guard { site: first, .. }) = self.guards.first() else {
             return Some(());
         };
-        if !force && self.code.len() - first + self.guards.len() * 5 < 630 {
+        if !force && self.code.len() - first + self.guards.len() * 10 < 630 {
             return Some(());
         }
         let skip = self.code.len();
@@ -85,13 +117,27 @@ impl Builder<'_> {
         let mut last = None;
         let mut dest = 0;
         for i in 0..self.guards.len() {
-            let (site, pc, pending, prior) = self.guards[i];
-            if last != Some((pc, pending, prior)) {
-                last = Some((pc, pending, prior));
+            let Guard {
+                site,
+                pc,
+                pending,
+                prior,
+                flags,
+            } = self.guards[i];
+            if last != Some((pc, pending, prior, flags)) {
+                last = Some((pc, pending, prior, flags));
                 dest = self.code.len();
-                if prior != 0 {
+                if pending != 0 {
                     self.imm(LEFT, LEFT, 0u32.wrapping_sub(pending));
-                    self.imm(STEPS, STEPS, prior);
+                }
+                if prior != 0 {
+                    self.steps(prior);
+                }
+                if let Some(Flags(r, size)) = flags {
+                    if r != NZ {
+                        self.sx(NZ, r, size);
+                    }
+                    self.mov(CV, 0);
                 }
                 self.bail(pc);
             }
@@ -119,10 +165,17 @@ impl Builder<'_> {
         self.next = pc;
         self.cost = 0;
         self.frame_checked = false;
+        self.flags = None;
         self.pending = 0;
         self.prior = 0;
         self.straight = false;
-        if targets.is_empty() {
+        let op = u16::from_be_bytes([self.text[pc as usize], self.text[pc as usize + 1]]);
+        self.prepay = self.anchor.is_some() && op & 0xfff8 != 0x51c8 && op & 0xf1f8 != 0x20d8;
+        if self.prepay {
+            self.emit(0);
+            self.require(5, LEFT, 0);
+            self.steps(0);
+        } else if targets.is_empty() || self.anchor.is_some() {
             self.require(4, 0, LEFT);
         } else {
             self.li(T, 0);
@@ -138,14 +191,23 @@ impl Builder<'_> {
         // Leave direct targets as entry points. Other intermediate PCs
         // receive standalone labels in the second pass. A side exit pays
         // only for the instructions preceding the failed check.
-        while self.straight && self.prior < 6 && targets.get(self.next as usize / 2) == Some(&false)
+        let limit = if self.prepay {
+            14
+        } else if self.anchor.is_none() {
+            6
+        } else {
+            0
+        };
+        while self.straight
+            && self.prior < limit
+            && targets.get(self.next as usize / 2) == Some(&false)
         {
             let at = self.next as usize;
             let op = u16::from_be_bytes([self.text[at], self.text[at + 1]]);
             if op & 0xfff8 == 0x51c8 || op & 0xf1f8 == 0x20d8 {
                 break;
             }
-            let last = self.code.len() - 2;
+            let last = self.code.len() - if self.prepay { 0 } else { 2 };
             let guards = self.guards.len();
             self.code.truncate(last);
             self.pc = self.next;
@@ -163,6 +225,20 @@ impl Builder<'_> {
             }
             // The final instruction may be the one crossing the deadline.
             self.code[start] = 0x13 | T << 7 | self.pending << 20;
+        }
+        if self.prepay {
+            // Reserve the entire block. Cold exits refund any instructions
+            // that failed a guard, including the initial deadline test.
+            self.code[start] = 0x13 | LEFT << 7 | LEFT << 15 | self.cost.wrapping_neg() << 20;
+            for g in &mut self.guards[guards..] {
+                g.pending = g.pending.wrapping_sub(self.cost);
+            }
+            if cfg!(feature = "m68k-jit-check") {
+                self.code[start + 3] |= (self.prior + 1) << 20;
+                for g in &mut self.guards[guards + 1..] {
+                    g.prior = g.prior.wrapping_sub(self.prior + 1);
+                }
+            }
         }
         if self.prior != 0 {
             self.prune(start + 2, guards + 1);
@@ -224,15 +300,15 @@ impl Builder<'_> {
         let mut dst = first;
         let mut sites = self.guards[guards..]
             .iter_mut()
-            .filter(|g| g.0 >= first)
+            .filter(|g| g.site >= first)
             .peekable();
         for src in first..self.code.len() {
             let w = self.code[src];
             if src < end && w == u32::MAX {
                 continue;
             }
-            if sites.peek().is_some_and(|g| g.0 == src) {
-                sites.next().expect("pending guard").0 = dst;
+            if sites.peek().is_some_and(|g| g.site == src) {
+                sites.next().expect("pending guard").site = dst;
             }
             self.code[dst] = w;
             dst += 1;
@@ -255,7 +331,15 @@ impl Builder<'_> {
         self.emit(jal(((table + 1) * 4) as i32));
         self.code.resize(table + 1, 0);
         self.emit((0u32.wrapping_sub(self.text.len() as u32 * 2)) | EA << 7 | 0x17);
-        self.imm(SP, SP, (-64i32) as u32);
+        let stack = if self.anchor.is_some() { 80u32 } else { 64 };
+        self.imm(SP, SP, stack.wrapping_neg());
+        if self.anchor.is_some() {
+            self.li(V, 2048);
+            self.skip(0, 13, 0, 1);
+            self.add(13, 13, V);
+            self.store(13, SP, 64, 2);
+            self.store(0, SP, 68, 2);
+        }
         for (i, r) in SAVED.into_iter().enumerate() {
             self.store(r, SP, 4 * i as u32, 2)
         }
@@ -269,6 +353,7 @@ impl Builder<'_> {
             self.store(12, SP, 60, 2);
         }
         self.li(BASE, self.base);
+        self.li(LIMIT, 0x8000);
         for i in 0..16 {
             self.i(0x2003, D + i, 10, 4 * i)
         }
@@ -278,14 +363,21 @@ impl Builder<'_> {
         }
         // A5 is often a stable pointer into the data segment. Check the
         // assumption once on entry, before jumping to any guest label.
+        let mut mismatch = None;
         if let Some(anchor) = self.anchor {
             // Bias RAM by half an immediate range. A whole 4 KiB
             // page now fits in the signed load/store displacement.
             self.li(T, 2048);
             self.add(RAM, RAM, T);
+            self.frame();
+            self.i(0x2003, T, SP, 52);
+            self.i(0x2003, P, T, 64);
             self.li(T, anchor);
             self.skip(0, T, A + 5, 1);
+            mismatch = Some(self.code.len());
             self.emit(0);
+            self.li(T, PAGE_OFFSET);
+            self.add(PAGE, RAM, T);
         }
         self.dispatch = self.code.len();
         self.i(0x2003, EA, SP, 56);
@@ -294,12 +386,17 @@ impl Builder<'_> {
         self.add(T, EA, T);
         self.i(0x67, 0, T, 0);
         self.exit = self.code.len();
+        if let Some(site) = mismatch {
+            self.code[site] = jal((self.exit - site) as i32 * 4);
+        }
         if self.anchor.is_some() {
-            self.code[self.dispatch - 1] = jal((self.exit - self.dispatch + 1) as i32 * 4);
+            self.i(0x2003, STEPS, SP, 68);
         }
         self.i(0x2003, T, SP, 52);
         for i in 0..16 {
-            self.store(D + i, T, 4 * i, 2)
+            if D + i != PAGE || self.anchor.is_none() {
+                self.store(D + i, T, 4 * i, 2)
+            }
         }
         for (i, r) in FIELDS.into_iter().enumerate() {
             self.store(r, T, 64 + 4 * i as u32, 2)
@@ -307,10 +404,21 @@ impl Builder<'_> {
         for (i, r) in SAVED.into_iter().enumerate() {
             self.i(0x2003, r, SP, 4 * i as u32)
         }
-        self.imm(SP, SP, 64);
+        self.imm(SP, SP, stack);
         self.emit(0x8067);
     }
 
+    // A6 may address any aligned frame in the first 8 KiB of data.
+    // Recompute the pointer at entry and on every definition of A6.
+    fn frame(&mut self) {
+        self.sub(FRAME, A + 6, BASE);
+        self.li(T, !0x1ffc);
+        self.i(0x7033, T, T, FRAME);
+        self.li(P, 0x4000);
+        self.add(FRAME, FRAME, RAM);
+        self.skip(0, T, P, 1);
+        self.mov(FRAME, 0);
+    }
     fn fetch(&mut self) -> Option<u32> {
         let at = self.next as usize;
         let w = self.text.get(at..at + 2)?;
@@ -349,9 +457,13 @@ impl Builder<'_> {
         }
     }
     fn nz(&mut self, s: u32, size: u32) {
-        self.sx(N, s, size);
-        self.mov(Z, N);
+        self.sx(NZ, s, size);
         self.mov(CV, 0);
+        self.overwrites = true;
+        self.flags = Some((
+            self.code.len(),
+            Flags(if (D..A).contains(&s) || s == 0 { s } else { NZ }, size),
+        ));
     }
     fn merge(&mut self, d: u32, s: u32, size: u32) {
         if size == 2 {
@@ -375,6 +487,23 @@ impl Builder<'_> {
         self.i(0x6033, d, d, s);
     }
 
+    fn index(&mut self, ext: u32) -> Option<()> {
+        if ext & 0x100 != 0 {
+            return None;
+        }
+        let ix = D + (ext >> 12);
+        if ext & 0x800 == 0 {
+            self.sx(T, ix, 1)
+        } else {
+            self.mov(T, ix)
+        }
+        let shift = (ext >> 9) & 3;
+        if shift != 0 {
+            self.i(0x1013, T, T, shift)
+        }
+        Some(())
+    }
+
     // EA is a guest address. Delay postincrement and predecrement until
     // after the last check, including the A7 byte increment exception.
     fn addr(&mut self, ea: u32, size: u32) -> Option<()> {
@@ -384,23 +513,24 @@ impl Builder<'_> {
             32..=39 => self.imm(EA, reg, 0u32.wrapping_sub(delta(reg, size))),
             40..=47 => {
                 let off = self.fetch()? as i16 as i32 as u32;
-                self.offset(EA, reg, off)
+                if reg == PAGE
+                    && let Some(anchor) = self.anchor
+                {
+                    self.li(EA, anchor.wrapping_add(off))
+                } else {
+                    self.offset(EA, reg, off)
+                }
             }
             48..=55 | 59 => {
                 let pc = self.base + self.next;
                 let ext = self.fetch()?;
-                if ext & 0x100 != 0 {
-                    return None;
-                }
-                let ix = D + (ext >> 12);
-                if ext & 0x800 == 0 {
-                    self.sx(T, ix, 1)
-                } else {
-                    self.mov(T, ix)
-                }
-                let shift = (ext >> 9) & 3;
-                if shift != 0 {
-                    self.i(0x1013, T, T, shift)
+                self.index(ext)?;
+                if ea == 53
+                    && let Some(anchor) = self.anchor
+                {
+                    self.li(EA, anchor.wrapping_add_signed(ext as i8 as i32));
+                    self.add(EA, EA, T);
+                    return Some(());
                 }
                 if ea & 63 == 59 {
                     self.li(EA, pc);
@@ -458,18 +588,16 @@ impl Builder<'_> {
                 if !(0x4000..0x8000).contains(&off) || off & ((1 << size) - 1) != 0 {
                     return false;
                 }
-                self.li(EA, off & !4095);
+                if off & !4095 != PAGE_OFFSET {
+                    self.li(EA, off & !4095);
+                }
                 off
             }
             46 if (0..4096).contains(&disp) && disp & ((1 << size) - 1) == 0 => {
                 // A frame anywhere in the first 8 KiB of data can
                 // address a further 4 KiB without touching guest code.
-                self.sub(EA, A + 6, BASE);
                 if !self.frame_checked {
-                    self.li(T, !0x1ffc);
-                    self.i(0x7033, T, T, EA);
-                    self.li(P, 0x4000);
-                    self.require(0, T, P);
+                    self.require(1, FRAME, 0);
                     self.frame_checked = true;
                 }
                 disp as u32
@@ -478,25 +606,100 @@ impl Builder<'_> {
         };
         self.next += 2;
         self.cost += 4;
-        self.add(EA, EA, RAM);
+        self.memory = if ea == 46 {
+            FRAME
+        } else if off & !4095 == PAGE_OFFSET {
+            PAGE
+        } else {
+            self.add(EA, EA, RAM);
+            EA
+        };
         self.displacement = (off & 4095).wrapping_sub(2048);
         self.aligned = true;
         true
     }
     fn operand(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
         if !self.fixed(ea, size) {
-            self.addr(ea, size)?;
-            self.pointer(size, write);
+            self.address_for_memory(ea, size, write)?;
         }
         Some(())
     }
-    fn pointer(&mut self, size: u32, write: bool) {
-        self.displacement = if self.anchor.is_some() {
-            (-2048i32) as u32
+    fn address_for_memory(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
+        // d8(A5,Xn) has a constant base. Fold the bank subtraction
+        // into that constant. A word index (even scaled by 8) cannot
+        // reach the low ROM or wrap across zero in this address range.
+        if ea == 53
+            && let Some(anchor) = self.anchor
+        {
+            let at = self.next as usize;
+            let ext = u16::from_be_bytes(*self.text.get(at..)?.first_chunk()?);
+            if write || !self.rom || ext & 0x800 == 0 && (0x70000..0xfffb0000).contains(&anchor) {
+                let ext = self.fetch()?;
+                self.index(ext)?;
+                self.li(
+                    EA,
+                    anchor
+                        .wrapping_sub(self.ram_base)
+                        .wrapping_add_signed(ext as i8 as i32),
+                );
+                self.add(EA, EA, T);
+                self.checked_offset(size, write, false, false);
+                return Some(());
+            }
+        }
+        let rom = !write && self.rom && (self.text.len() == 4096 || matches!(ea, 48..=55));
+        if self.anchor.is_some() && (16..32).contains(&ea) && (ea != 16 || size == 2) {
+            self.sub(EA, A + (ea & 7), BASE);
+            self.checked_offset(size, write, false, false);
+            return Some(());
+        }
+        self.addr(ea, size)?;
+        if rom {
+            self.i(0x5013, T, EA, 17);
+            self.skip(1, T, 0, if size == 0 { 3 } else { 5 });
+            if size != 0 {
+                self.i(0x7013, T, EA, (1 << size) - 1);
+                self.require(0, T, 0);
+            }
+            self.i(0x2003, T, SP, 60);
+            self.add(EA, EA, T);
+            let link = self.code.len();
+            self.emit(0);
+            self.pointer(size, false);
+            self.code[link] = jal((self.code.len() - link) as i32 * 4);
         } else {
-            0
-        };
-        self.aligned = false;
+            self.data_pointer(ea, size, write);
+        }
+        Some(())
+    }
+    fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
+        if self.anchor.is_none() || !matches!(ea, 16 | 40) || size > 1 {
+            self.pointer(size, write);
+            return;
+        }
+        // Fast path for byte and word table access through A0. The secondary
+        // bank is selected only when the bus provides the entire mapping.
+        self.li(T, HASH_BASE);
+        self.sub(T, EA, T);
+        self.i(0x5013, P, T, HASH_BYTES.trailing_zeros());
+        let branch = self.code.len();
+        self.skip(1, P, 0, 0);
+        if size == 1 {
+            self.i(0x7013, P, T, 1);
+            self.require(0, P, 0);
+        }
+        self.i(0x2003, EA, SP, 64);
+        self.require(1, EA, 0);
+        self.add(EA, EA, T);
+        let link = self.code.len();
+        self.emit(0);
+        let delta = (self.code.len() - branch) as u32 * 4;
+        self.code[branch] =
+            (self.code[branch] & !0xf80) | (delta & 0x7e0) << 20 | (delta & 30) << 7;
+        self.pointer(size, write);
+        self.code[link] = jal((self.code.len() - link) as i32 * 4);
+    }
+    fn pointer(&mut self, size: u32, write: bool) {
         let large = self.text.len() == 0x8000;
         let relocated = large && self.ram_base != 0;
         if relocated || (self.ram_base != self.base && !large) {
@@ -505,6 +708,16 @@ impl Builder<'_> {
         } else if !large {
             self.sub(EA, EA, BASE);
         }
+        self.checked_offset(size, write, large, relocated);
+    }
+    fn checked_offset(&mut self, size: u32, write: bool, large: bool, relocated: bool) {
+        self.displacement = if self.anchor.is_some() {
+            (-2048i32) as u32
+        } else {
+            0
+        };
+        self.aligned = false;
+        self.memory = EA;
         if size != 0 {
             self.i(0x7013, T, EA, if write { (1 << size) - 1 } else { 1 });
             self.require(0, T, 0)
@@ -537,7 +750,9 @@ impl Builder<'_> {
             self.i(0x5013, T, EA, 14);
             self.imm(T, T, u32::MAX);
         } else {
-            self.i(0x5013, T, EA, 15)
+            self.require(6, EA, LIMIT);
+            self.add(EA, EA, RAM);
+            return;
         }
         self.require(0, T, 0);
         self.add(EA, EA, RAM);
@@ -545,14 +760,14 @@ impl Builder<'_> {
     fn load(&mut self, size: u32) {
         let off = self.displacement;
         if size == 2 && self.aligned {
-            self.i(0x2003, V, EA, off);
+            self.i(0x2003, V, self.memory, off);
         } else if size == 2 {
-            self.i(0x5003, V, EA, off);
-            self.i(0x5003, T, EA, off.wrapping_add(2));
+            self.i(0x5003, V, self.memory, off);
+            self.i(0x5003, T, self.memory, off.wrapping_add(2));
             self.i(0x1013, T, T, 16);
             self.i(0x6033, V, V, T);
         } else {
-            self.i([0x4003, 0x5003][size as usize], V, EA, off);
+            self.i([0x4003, 0x5003][size as usize], V, self.memory, off);
         }
         if size != 0 {
             self.i(0x5013, V, V, 0x698)
@@ -563,20 +778,23 @@ impl Builder<'_> {
         self.cost += 4;
     }
     fn write(&mut self, size: u32) {
-        let mut src = V;
+        self.write_from(size, V)
+    }
+    fn write_from(&mut self, size: u32, mut src: u32) {
         if size != 0 {
-            self.i(0x5013, T, V, 0x698);
+            self.i(0x5013, T, src, 0x698);
             if size == 1 {
                 self.i(0x5013, T, T, 16)
             }
             src = T;
         }
-        self.store(src, EA, self.displacement, size);
+        self.store(src, self.memory, self.displacement, size);
         self.cost += 4;
     }
     fn read(&mut self, ea: u32, size: u32) -> Option<()> {
         match ea & 63 {
             0..=7 => self.mov(V, D + (ea & 7)),
+            13 if size != 0 && self.anchor.is_some() => self.li(V, self.anchor?),
             8..=15 if size != 0 => self.mov(V, A + (ea & 7)),
             60 => {
                 let v = self.constant(size)?;
@@ -584,25 +802,7 @@ impl Builder<'_> {
             }
             45 | 46 if self.fixed(ea, size) => self.load(size),
             _ => {
-                self.addr(ea, size)?;
-                if self.rom && (self.text.len() == 4096 || matches!(ea, 48..=55)) {
-                    // A table lookup can select ROM or RAM. Only a read
-                    // can take this path, and the ROM has no wait states.
-                    self.i(0x5013, T, EA, 17);
-                    self.skip(1, T, 0, if size == 0 { 3 } else { 5 });
-                    if size != 0 {
-                        self.i(0x7013, T, EA, (1 << size) - 1);
-                        self.require(0, T, 0);
-                    }
-                    self.i(0x2003, T, SP, 60);
-                    self.add(EA, EA, T);
-                    let link = self.code.len();
-                    self.emit(0);
-                    self.pointer(size, false);
-                    self.code[link] = jal((self.code.len() - link) as i32 * 4);
-                } else {
-                    self.pointer(size, false);
-                }
+                self.address_for_memory(ea, size, false)?;
                 self.load(size)
             }
         }
@@ -611,6 +811,7 @@ impl Builder<'_> {
     // Sign extension preserves the unsigned ordering of the low field.
     // V is set exactly when truncation changes the signed mathematical sum.
     fn math(&mut self, dst: u32, src: u32, size: u32, sub: bool, cmp: bool) -> Option<()> {
+        self.overwrites = true;
         self.sx(T, dst, size);
         self.sx(P, src, size);
         if sub {
@@ -619,29 +820,39 @@ impl Builder<'_> {
         } else {
             self.add(V, T, P)
         }
-        self.sx(N, V, size);
+        self.sx(NZ, V, size);
         if !sub {
-            self.i(0x3033, CV, N, T)
+            self.i(0x3033, CV, NZ, T)
         }
         if !cmp {
             self.mov(X, CV)
         }
-        self.mov(Z, N);
         if size == 2 {
-            self.i(0x4033, T, T, N);
-            self.i(if sub { 0x40004033 } else { 0x4033 }, P, P, N);
+            self.i(0x4033, T, T, NZ);
+            self.i(if sub { 0x40004033 } else { 0x4033 }, P, P, NZ);
             self.i(0x7033, T, T, P);
             self.i(0x5013, T, T, 31);
         } else {
-            self.i(0x4033, T, V, N);
+            self.i(0x4033, T, V, NZ);
             self.i(0x3033, T, 0, T);
         }
         self.i(0x20002033, CV, T, CV);
         Some(())
     }
+    fn steps(&mut self, n: u32) {
+        if self.anchor.is_none() {
+            self.imm(STEPS, STEPS, n);
+        } else if cfg!(feature = "m68k-jit-check") {
+            self.i(0x2003, T, SP, 68);
+            self.imm(T, T, n);
+            self.store(T, SP, 68, 2);
+        }
+    }
     fn charge(&mut self) {
-        self.imm(LEFT, LEFT, 0u32.wrapping_sub(self.cost));
-        self.imm(STEPS, STEPS, self.prior + 1);
+        if !self.prepay {
+            self.imm(LEFT, LEFT, 0u32.wrapping_sub(self.cost));
+            self.steps(self.prior + 1);
+        }
     }
     fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
         if target & 1 != 0 || target >= self.text.len() as u32 {
@@ -650,8 +861,9 @@ impl Builder<'_> {
         if cc == 1 {
             self.addr(39, 2)?;
             self.pointer(2, true);
-            self.li(V, self.base + self.next);
-            self.write(2);
+            self.li(T, (self.base + self.next).swap_bytes());
+            self.store(T, self.memory, self.displacement, 2);
+            self.cost += 4;
             self.advance(39, 2);
         }
         self.charge();
@@ -662,7 +874,7 @@ impl Builder<'_> {
             }
             2 | 3 => {
                 self.i(0x7013, T, CV, 1);
-                self.i(0x3013, V, Z, 1);
+                self.i(0x3013, V, NZ, 1);
                 self.i(0x6033, T, T, V);
                 (1, T, 0)
             }
@@ -670,18 +882,22 @@ impl Builder<'_> {
                 self.i(0x7013, T, CV, 1);
                 (1, T, 0)
             }
-            6 | 7 => (0, Z, 0),
+            6 | 7 => (0, NZ, 0),
             8 | 9 => {
                 self.i(0x7013, T, CV, 2);
                 (1, T, 0)
             }
-            10 | 11 => (4, N, 0),
+            10 | 11 => {
+                self.i(0x4033, T, NZ, CV);
+                (4, T, 0)
+            }
             12..=15 => {
                 // Signed comparison: N xor V, optionally combined with Z.
                 self.i(0x1013, T, CV, 30);
-                self.i(0x4033, T, T, N);
+                self.i(0x4033, T, T, NZ);
+                self.i(0x4033, T, T, CV);
                 if cc >= 14 {
-                    self.i(0x3013, V, Z, 1);
+                    self.i(0x3013, V, NZ, 1);
                     self.sub(V, 0, V);
                     self.i(0x6033, T, T, V);
                 }
@@ -718,10 +934,9 @@ impl Builder<'_> {
         }
         self.imm(src, src, span);
         self.imm(dst, dst, span);
-        self.i(0x5013, N, T, 0x698);
-        self.mov(Z, N);
+        self.i(0x5013, NZ, T, 0x698);
         self.mov(CV, 0);
-        self.imm(STEPS, STEPS, n);
+        self.steps(n);
         self.imm(LEFT, LEFT, 0u32.wrapping_sub(n * 12));
         self.next = self.pc + n * 2;
     }
@@ -729,22 +944,60 @@ impl Builder<'_> {
     fn instruction(&mut self) -> Option<()> {
         let start = self.code.len();
         let links = self.links.len();
+        let guards = self.guards.len();
+        let flags = self.flags.take();
+        self.overwrites = false;
         let result = self.lower();
         // Keep the entry invariant through direct and indirect branches.
         // An instruction defining A5 must execute in the interpreter.
         if self.anchor.is_some() {
+            let mut changed = false;
             for w in &self.code[start..] {
-                if matches!(w & 127, 0x03 | 0x13 | 0x33 | 0x37) {
+                // Only a memory base may use the host pointer. Reject
+                // unhandled guest reads (including indexed addressing).
+                let op = w & 127;
+                if matches!(op, 0x13 | 0x33 | 0x63) && (w >> 15) & 31 == PAGE
+                    || matches!(op, 0x23 | 0x33 | 0x63) && (w >> 20) & 31 == PAGE
+                {
+                    self.links.truncate(links);
+                    return None;
+                }
+                if matches!(op, 0x03 | 0x13 | 0x33 | 0x37) {
                     let rd = (w >> 7) & 31;
                     if rd == A + 5 {
                         self.links.truncate(links);
                         return None;
                     }
                     if rd == A + 6 {
-                        self.frame_checked = false;
+                        changed = true;
                     }
                 }
             }
+            if changed {
+                self.frame_checked = false;
+                self.frame();
+            }
+        }
+        if self.prepay
+            && self.straight
+            && result.is_some()
+            && self.overwrites
+            && let Some((at, f)) = flags
+            && at == start
+        {
+            // No consumer before the replacement. Materialize the old
+            // flags only on the guards that precede the new result.
+            let remove = if f.0 == NZ { 1 } else { 2 };
+            self.code.copy_within(start.., start - remove);
+            self.code.truncate(self.code.len() - remove);
+            for g in &mut self.guards[guards..] {
+                g.site -= remove;
+                g.flags = Some(f);
+            }
+            if let Some((end, _)) = &mut self.flags {
+                *end -= remove;
+            }
+            debug_assert_eq!(links, self.links.len());
         }
         result
     }
@@ -760,7 +1013,8 @@ impl Builder<'_> {
         match op {
             0x4e71 => {}
             0x5ac0..=0x5ac7 => {
-                self.i(0x5013, V, N, 31);
+                self.i(0x4033, V, NZ, CV);
+                self.i(0x5013, V, V, 31);
                 self.imm(V, V, u32::MAX);
                 self.merge(r, V, 0);
             }
@@ -783,7 +1037,16 @@ impl Builder<'_> {
             }
             0x4e75 | 0x4ed0..=0x4ed7 | 0x4efb => {
                 if op == 0x4e75 {
-                    self.read(31, 2)?
+                    if self.anchor.is_some() {
+                        self.addr(31, 2)?;
+                        // The normal stack is long-aligned in data RAM.
+                        // Use the stricter store guard for a single LW.
+                        self.pointer(2, true);
+                        self.aligned = true;
+                        self.load(2);
+                    } else {
+                        self.read(31, 2)?
+                    }
                 } else if op == 0x4efb {
                     self.addr(59, 2)?;
                     self.mov(V, EA)
@@ -791,9 +1054,9 @@ impl Builder<'_> {
                     self.mov(V, r + 8)
                 }
                 self.sub(P, V, BASE);
-                self.i(0x5013, T, P, self.text.len().trailing_zeros());
-                self.i(0x7013, V, P, 1);
-                self.i(0x6033, T, T, V);
+                // Rotate bit zero into the high bits checked for range.
+                self.i(0x5013, T, P, 0x601);
+                self.i(0x5013, T, T, self.text.len().trailing_zeros() - 1);
                 self.require(0, T, 0);
                 if op == 0x4e75 {
                     self.advance(31, 2)
@@ -823,7 +1086,13 @@ impl Builder<'_> {
                     self.zx(P, r, 1);
                     self.i(0x0a005033, T, T, P); // minu
                     self.imm(T, T, 1);
-                    self.add(STEPS, STEPS, T);
+                    if self.anchor.is_none() {
+                        self.add(STEPS, STEPS, T);
+                    } else if cfg!(feature = "m68k-jit-check") {
+                        self.i(0x2003, V, SP, 68);
+                        self.add(V, V, T);
+                        self.store(V, SP, 68, 2);
+                    }
                     self.sub(V, r, T);
                     self.i(0x1013, T, T, 3);
                     self.sub(LEFT, LEFT, T);
@@ -840,14 +1109,16 @@ impl Builder<'_> {
                     if self.next >= self.text.len() as u32 {
                         return None;
                     }
-                    self.skip(1, Z, 0, 1);
+                    self.skip(1, NZ, 0, 1);
                     self.link(self.next);
                 }
                 self.zx(P, r, 1);
-                self.imm(V, r, u32::MAX);
-                self.merge(r, V, 1);
-                self.skip(0, P, 0, 1);
+                // Only the terminal decrement can borrow from bit 16.
+                self.skip(0, P, 0, 2);
+                self.imm(r, r, u32::MAX);
                 self.link(target);
+                self.li(T, 65535);
+                self.i(0x6033, r, r, T);
                 return Some(());
             }
             _ if op & 0xf100 == 0x7000 => {
@@ -872,30 +1143,35 @@ impl Builder<'_> {
             0x1000..=0x3fff => {
                 let size = [0, 0, 2, 1][group as usize];
                 let dest = ((op >> 3) & 56) | ((op >> 9) & 7);
-                self.read(ea, size)?;
+                let source = if ea < 8 && self.anchor.is_some() {
+                    D + ea
+                } else {
+                    self.read(ea, size)?;
+                    V
+                };
                 match dest {
                     0..=7 => {
                         self.advance(ea, size);
                         if ea >= 16 {
                             self.merge_clean(dn, V, size);
                         } else {
-                            self.merge(dn, V, size);
+                            self.merge(dn, source, size);
                         }
-                        self.nz(V, size)
+                        self.nz(dn, size)
                     }
                     8..=15 if size != 0 => {
                         self.advance(ea, size);
-                        self.sx(an, V, size)
+                        self.sx(an, source, size)
                     }
                     16..=57 => {
                         if (24..40).contains(&ea) && (ea & 7 == dest & 7 || dest >= 48) {
                             return None;
                         }
                         self.operand(dest, size, true)?;
-                        self.write(size);
+                        self.write_from(size, source);
                         self.advance(ea, size);
                         self.advance(dest, size);
-                        self.nz(V, size);
+                        self.nz(source, size);
                     }
                     _ => return None,
                 }
@@ -905,9 +1181,13 @@ impl Builder<'_> {
                 self.mov(an, EA);
             }
             _ if op & 0xff00 == 0x4a00 && size != 3 => {
-                self.read(ea, size)?;
-                self.advance(ea, size);
-                self.nz(V, size);
+                if ea < 8 {
+                    self.nz(D + ea, size);
+                } else {
+                    self.read(ea, size)?;
+                    self.advance(ea, size);
+                    self.nz(V, size);
+                }
             }
             _ if op & 0xff00 == 0x4200 && size != 3 => {
                 if ea < 8 {
@@ -959,14 +1239,23 @@ impl Builder<'_> {
                     self.operand(ea, 0, size != 0)?;
                     self.load(0)
                 }
+                // Bit operations update Z alone. Retain the old sign
+                // in CV and extract a non-negative result for the Z test.
+                self.i(0x7013, T, NZ, !3);
+                self.i(0x4033, CV, CV, T);
                 let mask = if ea < 8 { 31 } else { 7 };
                 if let Some(bit) = imm {
-                    self.li(T, 1 << (bit & mask))
+                    self.i(0x48005013, NZ, V, bit & mask); // bexti
+                    if size != 0 {
+                        self.li(T, 1 << (bit & mask));
+                    }
                 } else {
                     self.i(0x7013, T, dn, mask);
-                    self.i(0x28001033, T, 0, T); // bset
+                    self.i(0x48005033, NZ, V, T); // bext
+                    if size != 0 {
+                        self.i(0x28001033, T, 0, T);
+                    } // bset
                 }
-                self.i(0x7033, Z, V, T);
                 if size != 0 {
                     self.i([0, 0x4033, 0x40007033, 0x6033][size as usize], V, V, T);
                     if ea < 8 {
@@ -1068,13 +1357,17 @@ impl Builder<'_> {
                     self.advance(ea, size);
                     V
                 };
-                if matches!(group, 8 | 12) {
+                if group == 8 && ea >= 16 {
+                    // The loaded source is zero-extended.
+                    self.i(0x6033, dn, dn, src);
+                    self.nz(dn, size);
+                } else if matches!(group, 8 | 12) {
                     self.i(if group == 8 { 0x6033 } else { 0x7033 }, V, dn, src);
                     self.nz(V, size)
                 } else {
                     self.math(dn, src, size, group != 13, group == 11)?
                 }
-                if group != 11 {
+                if group != 11 && !(group == 8 && ea >= 16) {
                     self.merge(dn, V, size)
                 }
             }
@@ -1089,25 +1382,35 @@ impl Builder<'_> {
             ) && size < 3 =>
             {
                 let v = self.constant(size)?;
-                self.li(V, v);
-                match op >> 8 {
-                    4 | 6 | 12 => self.math(r, V, size, op >> 8 != 6, op >> 8 == 12)?,
-                    kind => {
-                        self.i(
-                            match kind {
-                                0 => 0x6033,
-                                2 => 0x7033,
-                                _ => 0x4033,
-                            },
-                            V,
-                            V,
-                            r,
-                        );
-                        self.nz(V, size);
+                if size == 0 && matches!(op >> 8, 0 | 2 | 10) {
+                    let (kind, imm) = match op >> 8 {
+                        0 => (0x6013, v),
+                        2 => (0x7013, v | !255),
+                        _ => (0x4013, v),
+                    };
+                    self.i(kind, r, r, imm);
+                    self.nz(r, size);
+                } else {
+                    self.li(V, v);
+                    match op >> 8 {
+                        4 | 6 | 12 => self.math(r, V, size, op >> 8 != 6, op >> 8 == 12)?,
+                        kind => {
+                            self.i(
+                                match kind {
+                                    0 => 0x6033,
+                                    2 => 0x7033,
+                                    _ => 0x4033,
+                                },
+                                V,
+                                V,
+                                r,
+                            );
+                            self.nz(V, size);
+                        }
                     }
-                }
-                if op >> 8 != 12 {
-                    self.merge(r, V, size);
+                    if op >> 8 != 12 {
+                        self.merge(r, V, size);
+                    }
                 }
             }
             _ if op & 0xf1f8 == 0xe040 => {
@@ -1115,8 +1418,7 @@ impl Builder<'_> {
                 self.i(0x5013, X, V, count - 1);
                 self.i(0x7013, X, X, 1);
                 self.i(0x40005013, V, V, count);
-                self.mov(N, V);
-                self.mov(Z, V);
+                self.mov(NZ, V);
                 self.mov(CV, X);
                 self.merge(r, V, 1)
             }
@@ -1126,8 +1428,7 @@ impl Builder<'_> {
                 self.i(0x7013, X, V, 1);
                 self.i(0x5013, V, V, 1);
                 self.i(0x6033, V, V, T);
-                self.sx(N, V, 0);
-                self.mov(Z, N);
+                self.sx(NZ, V, 0);
                 self.mov(CV, X);
                 self.merge(r, V, 0)
             }
@@ -1141,8 +1442,7 @@ impl Builder<'_> {
                 self.i(0x5013, V, V, 16 - count);
                 self.i(0x6033, V, V, T);
                 self.merge(r, V, 1);
-                self.sx(N, V, 1);
-                self.mov(Z, N);
+                self.sx(NZ, V, 1);
                 self.i(0x7013, CV, r, 1);
             }
             _ if op & 0xf1f8 == 0xe058 => {
@@ -1151,8 +1451,7 @@ impl Builder<'_> {
                 self.i(0x1013, V, V, 16 - count);
                 self.i(0x6033, V, V, T);
                 self.merge(r, V, 1);
-                self.sx(N, V, 1);
-                self.mov(Z, N);
+                self.sx(NZ, V, 1);
                 self.i(0x5013, CV, r, 15);
                 self.i(0x7013, CV, CV, 1);
             }
@@ -1166,8 +1465,7 @@ impl Builder<'_> {
                     self.i(0x1013, V, V, count);
                 }
                 self.i(0x7013, X, X, 1);
-                self.sx(N, V, size);
-                self.mov(Z, N);
+                self.sx(NZ, V, size);
                 self.mov(CV, X);
                 self.merge(r, V, size)
             }
@@ -1210,11 +1508,15 @@ pub(super) fn compile(
         rom,
         anchor,
         frame_checked: false,
+        memory: EA,
+        prepay: false,
         displacement: 0,
         aligned: false,
         code,
         links: Vec::new(),
         guards: Vec::new(),
+        flags: None,
+        overwrites: false,
         pending: 0,
         prior: 0,
         straight: false,

@@ -167,14 +167,8 @@ impl Drop for Region {
 }
 
 impl femtochess_retro::rv32::Native for Region {
-    fn enter(
-        &self,
-        frame: &mut [u32; 23],
-        ram: &mut [u8],
-        rom: &[u8],
-        window: Option<&mut [u8; 32768]>,
-    ) {
-        self.bounds.check(frame[16], ram, rom);
+    fn enter(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8], window: Option<&mut [u8]>) {
+        self.bounds.check(frame[16], ram, rom, window.as_deref());
         unsafe {
             let f: unsafe extern "C" fn(*mut u32, *mut u8, *const u8, *mut u8) =
                 std::mem::transmute(self.addr);

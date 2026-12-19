@@ -15,6 +15,7 @@ pub(super) struct Region {
     native: Arc<dyn Native>,
     ram_base: u32,
     rom: bool,
+    pub(super) cycles_only: bool,
 }
 
 impl Region {
@@ -52,6 +53,11 @@ impl Region {
                 text: text.len() as u32,
                 bank: bus.ram.len(),
                 rom_bytes: if rom { 0x20000 } else { 0 },
+                window_bytes: if anchor.is_some() {
+                    emit::HASH_BYTES
+                } else {
+                    0
+                },
                 cpu: "68k",
             },
         ))?;
@@ -59,6 +65,7 @@ impl Region {
             base,
             text: text.into(),
             native,
+            cycles_only: anchor.is_some(),
             ram_base: bus.ram_base,
             rom,
         }))
@@ -102,7 +109,7 @@ impl Region {
             bus.pins.elapsed = clocks;
             cpu.ipl = bus.pins.ipl;
             let mut active = self;
-            if cpu.model == m68k::Model::M68020
+            if (cpu.model == m68k::Model::M68020 || self.cycles_only)
                 && bus.ram.len() == BANK
                 && (cpu.pc as usize) < bus.rom.len()
                 && Self::direct_rom(bus)
@@ -112,7 +119,10 @@ impl Region {
                 let page = cpu.pc & !4095;
                 let start = page as usize;
                 if let Some(text) = bus.rom.get(start..start + 4096) {
-                    if misses == 1023
+                    // Long ROM scans on the 040 return to RAM before
+                    // reaching the 020's fallback threshold.
+                    let threshold = if self.cycles_only { 128 } else { 1023 };
+                    if misses == threshold
                         && page != 0
                         && trace.is_none()
                         && rom.len() < 4
@@ -163,7 +173,12 @@ impl Region {
                 }
                 // Yield repeated short exits to trace discovery, which
                 // also handles calls to polling routines outside this bank.
-                if n < 16 && recent.contains(&cpu.pc) {
+                if (if active.cycles_only {
+                    cost < 128
+                } else {
+                    n < 16
+                }) && recent.contains(&cpu.pc)
+                {
                     repeat += 1;
                     if repeat >= 8 {
                         break;
@@ -173,7 +188,7 @@ impl Region {
                 }
                 recent[index] = cpu.pc;
                 index = (index + 1) & 3;
-                if n > 0 {
+                if cost > 0 {
                     misses = 0
                 }
             }
@@ -228,12 +243,28 @@ impl Region {
         frame[..8].copy_from_slice(&cpu.d);
         frame[8..16].copy_from_slice(&cpu.a);
         let sr = u32::from(cpu.ccr());
-        frame[16..].copy_from_slice(&[pc, left, 0, sr >> 4, sr & 3, sr << 28, (!sr) & 4]);
+        // Pack N into CV on entry. NZ starts with just the zero test.
+        frame[16..22].copy_from_slice(&[
+            pc,
+            left,
+            0,
+            sr >> 4,
+            (sr & 3) | ((sr & 8) << 28),
+            (!sr) & 4,
+        ]);
         #[cfg(feature = "m68k-jit-check")]
         let saved = (cpu.clone(), bus.ram.to_vec());
         // SAFETY: linear, aligned bank, matching immutable text, even
         // PC inside the table and interrupts checked on every entry.
-        self.native.enter(&mut frame, bus.ram, bus.rom, None);
+        let rom = bus.rom;
+        let (ram, hash) = if self.cycles_only {
+            bus.banks(emit::HASH_BASE, emit::HASH_BYTES)
+        } else {
+            (&mut *bus.ram, None)
+        };
+        #[cfg(feature = "m68k-jit-check")]
+        let mut shadow = hash.as_deref().map(<[u8]>::to_vec);
+        self.native.enter(&mut frame, ram, rom, hash);
         let n = frame[18];
         let cost = left.wrapping_sub(frame[17]);
         cpu.d.copy_from_slice(&frame[..8]);
@@ -241,16 +272,29 @@ impl Region {
         cpu.pc = self.base.wrapping_add(frame[16]);
         cpu.set_ccr(
             ((frame[19] << 4)
-                | frame[20]
-                | ((frame[21] >> 28) & 8)
-                | if frame[22] == 0 { 4 } else { 0 }) as u16,
+                | (frame[20] & 3)
+                | (((frame[21] ^ frame[20]) >> 28) & 8)
+                | if frame[21] == 0 { 4 } else { 0 }) as u16,
         );
         #[cfg(feature = "m68k-jit-check")]
-        super::check::compare(
-            super::check::replay(saved.0, saved.1, bus, n, cost),
-            cpu,
-            bus.ram,
-        );
+        {
+            let reference = super::check::replay_with_bank(
+                saved.0,
+                saved.1,
+                bus,
+                n,
+                cost,
+                shadow.as_deref_mut().map(|b| (emit::HASH_BASE, b)),
+            );
+            if let Some(shadow) = shadow {
+                let (_, actual) = bus.banks(emit::HASH_BASE, emit::HASH_BYTES);
+                assert!(
+                    unchanged(&shadow, actual.expect("mapped hash bank")),
+                    "hash mismatch at {pc:x}"
+                );
+            }
+            super::check::compare(reference, cpu, bus.ram);
+        }
         (cost, n)
     }
 }
@@ -342,6 +386,57 @@ pub fn check_regions() -> usize {
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
         assert_eq!(cpu.a[5], a5);
     }
+    // MOVEQ #-1,D0 / MOVE.W D0,(A0) / MOVE.W (A0),D1.
+    // The failed store must recover MOVEQ flags and refund its clocks.
+    // The final aligned word fits, the next address is outside the bank.
+    bus.ram[..8].copy_from_slice(&[0x70, 0xff, 0x30, 0x80, 0x32, 0x10, 0xff, 0xff]);
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("secondary bank");
+    let mut cpu = Cpu::new(Model::M68040);
+    cpu.pc = BASE;
+    cpu.a[5] = anchor;
+    cpu.a[0] = emit::HASH_BASE;
+    assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100), (4, 1));
+    assert_eq!(cpu.ccr() & 15, 8);
+    let mut extra = vec![0u32; emit::HASH_BYTES / 4];
+    let mut bus = bus.ram(emit::HASH_BASE, bytemuck::cast_slice_mut(&mut extra), 0);
+    for (offset, budget, expected) in [
+        (0, 19, (0, 0)),
+        (0, 20, (20, 3)),
+        (emit::HASH_BYTES - 2, 100, (20, 3)),
+        (1, 100, (4, 1)),
+        (emit::HASH_BYTES, 100, (4, 1)),
+    ] {
+        cpu.pc = BASE;
+        cpu.a[0] = emit::HASH_BASE + offset as u32;
+        cpu.set_ccr(0x17);
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, budget), expected);
+        assert_eq!(cpu.ccr(), if expected.1 == 0 { 0x17 } else { 0x18 });
+    }
+    // MOVEA.L D0,A6 / MOVE.B 4(A6),D1 must revalidate the new frame.
+    bus.ram[..8].copy_from_slice(&[0x2c, 0x40, 0x12, 0x2e, 0, 4, 0xff, 0xff]);
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("frame reload");
+    for (old, new, n) in [(0x4100, 0x100, 1), (0x100, 0x4100, 2)] {
+        cpu.pc = BASE;
+        cpu.a[6] = BASE + old;
+        cpu.d[0] = BASE + new;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, n);
+    }
+    // BTST #31,D0 / BTST D2,D1 / BMI.S +2. The two tests replace
+    // Z independently of N. Keep carry and overflow through both.
+    bus.ram[..12].copy_from_slice(&[
+        0x08, 0x00, 0, 31, 0x05, 0x01, 0x6b, 0x02, 0xff, 0xff, 0xff, 0xff,
+    ]);
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("bit test flags");
+    for flags in 0..32 {
+        cpu.pc = BASE;
+        cpu.d[0] = 0x8000_0000;
+        cpu.d[1] = u32::from(flags & 1);
+        cpu.d[2] = 0;
+        cpu.set_ccr(flags);
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, 3);
+        assert_eq!(cpu.pc, BASE + if flags & 8 == 0 { 8 } else { 10 });
+        assert_eq!(u16::from(cpu.ccr()), (flags & !4) | ((!flags & 1) << 2));
+    }
     supported
 }
 
@@ -354,7 +449,7 @@ mod tests {
     #[derive(Debug)]
     struct Decline;
     impl Native for Decline {
-        fn enter(&self, _: &mut [u32; 23], _: &mut [u8], _: &[u8], _: Option<&mut [u8; 32768]>) {}
+        fn enter(&self, _: &mut [u32; 23], _: &mut [u8], _: &[u8], _: Option<&mut [u8]>) {}
     }
     impl Io68k for Decline {
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
@@ -379,6 +474,7 @@ mod tests {
             native: Arc::new(Decline),
             ram_base: base,
             rom: false,
+            cycles_only: false,
         };
         bus.ram[TEXT] = 1;
         assert!(region.valid(&bus));

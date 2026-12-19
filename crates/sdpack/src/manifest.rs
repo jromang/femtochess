@@ -364,7 +364,7 @@ mod tests {
         assert!(!pack.item("voice-nl").expect("Dutch voices").default);
         let gaia = pack.item("gaia").expect("Gaia's network");
         assert!(gaia.default);
-        assert_eq!(gaia.files[0].path, "engines/gaia/gaianet-p4b-n800.bin");
+        assert_eq!(gaia.files[0].path, "engines/gaia/gaianet-p4b-n3200.bin");
     }
 
     #[test]

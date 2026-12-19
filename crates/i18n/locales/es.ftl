@@ -15,6 +15,13 @@
 ### "volcado"; machines are masculine ("el Mephisto", "el Novag Super Expert").
 ### Cities: the Spanish names Fundéu recommends where Spanish has one (Múnich, Kiev, Tiflis).
 
+## Startup
+
+boot-tables = Leyendo tablas de finales
+boot-engine = Iniciando el motor
+boot-openings = Cargando aperturas
+boot-roms = Comprobando ROM
+
 ## Words used on many screens
 
 you = Usted

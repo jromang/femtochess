@@ -1,0 +1,153 @@
+"""Decode the CoreP4X board-bench serial trace. Keep private board logs out of the CSV."""
+import argparse
+import csv
+from pathlib import Path
+import re
+import sys
+
+HERE = Path(__file__).resolve().parent
+PHASES = ("boot", "input", "search")
+
+
+def references():
+    """The last RV32 run for each set, for checking replies independently of speed."""
+    replies = {}
+    for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
+                        ("osa", "optimized"), ("sparclite", "final-jit")):
+        with (HERE / f"{stem}.csv").open() as source:
+            for row in csv.DictReader(source):
+                if row.get("build", "") == build:
+                    replies[row["set"], row["played"]] = row["reply"]
+    return replies
+
+
+def read_trace(path, games, gaia, lines):
+    active = None
+    phases = {}
+    for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+        if "BOARDTEST " not in line:
+            continue
+        fields = line.split("BOARDTEST ", 1)[1].split()
+        match fields:
+            case ["GAIA", depth, index, reply, nodes, wall]:
+                gaia[int(depth), int(index)] = reply, int(nodes), int(wall)
+            case ["BEGIN", name, move]:
+                active = name, move
+                phases = {}
+            case ["LINE", name, turn, move]:
+                active = name, int(turn), move
+                phases = {}
+            case ["PHASE", phase, guest, wall] if active and phase in PHASES:
+                if phase in phases:
+                    raise ValueError(f"{path}:{n}: duplicate phase for {active}")
+                phases[phase] = int(guest), int(wall)
+            case ["END", name, move, reply, wall] if active == (name, move):
+                expected = {"turochamp": (), "microchess": ("search",)}.get(name, PHASES)
+                if tuple(phases) == expected:
+                    games[active] = reply, phases, int(wall)
+                else:
+                    print(f"{path}:{n}: incomplete timing for {active}", file=sys.stderr)
+                active = None
+            case ["REPLY", reply] if active and len(active) == 3:
+                name, turn, move = active
+                if tuple(phases) != (PHASES if turn == 1 else PHASES[1:]):
+                    raise ValueError(f"{path}:{n}: incomplete timing for {active}")
+                lines[name, turn] = move, reply, phases
+                active = None
+            case ["ERROR", *_]:
+                print(f"{path}:{n}: {' '.join(fields)}", file=sys.stderr)
+                active = None
+
+
+def write_csv(path, header, rows):
+    with path.open("w", newline="") as out:
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
+
+
+def write_positions(source, path):
+    """Use the benchmark positions of the GaiaChess revision pinned by this board."""
+    text = source.read_text().split("const POSITIONS:")[1].split("];")[0]
+    fens = re.findall(r'^    "([^"]+)",', text, re.M)
+    if len(fens) != 27 or any(len(fen.split()) != 6 for fen in fens):
+        raise ValueError(f"{source}: expected 27 benchmark FENs")
+    path.write_text("\n".join(fens) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("logs", nargs="*", type=Path)
+    parser.add_argument("--positions", type=Path, help="extract positions from GaiaChess src/bench.rs")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS")
+    parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.positions:
+        write_positions(args.positions, args.out / "positions.txt")
+        if not args.logs:
+            return
+    if not args.logs:
+        parser.error("provide logs or --positions")
+    games, gaia, lines = {}, {}, {}
+    for path in args.logs:
+        read_trace(path, games, gaia, lines)
+
+    if args.line:
+        name, *moves = args.line.split()
+        if not moves or {(name, i): move for i, move in enumerate(moves, 1)} != {
+            key: row[0] for key, row in lines.items()
+        }:
+            parser.error("incomplete or unexpected game")
+    if lines:
+        rows = []
+        for key, (move, reply, phases) in sorted(lines.items()):
+            guest, wall = phases["search"]
+            rows.append([*key, move, reply, guest, wall, f"{guest / wall:.6f}"])
+        write_csv(args.out / "line.csv",
+                  ["set", "turn", "played", "reply", "search_guest_us", "search_wall_us", "search_x"], rows)
+
+    write_csv(args.out / "gaia.csv", ["depth", "position", "reply", "nodes", "wall_us"],
+              [(*key, *row) for key, row in sorted(gaia.items())])
+    for depth in sorted({depth for depth, _ in gaia}):
+        rows = [v for k, v in gaia.items() if k[0] == depth]
+        nodes = sum(n for _, n, _ in rows)
+        wall = sum(us for _, _, us in rows) / 1e6
+        print(f"Gaia depth {depth}: {len(rows)} positions, {nodes} nodes / {wall:.3f}s = {nodes / wall:.1f} nps")
+
+    refs = references()
+    prefs = (HERE.parents[2] / "crates/core/src/preferences.rs").read_text()
+    names = re.findall(r'"(\w+)"', prefs.split("pub const VINTAGE:")[1].split("];")[0])
+    if args.sets is not None:
+        selected = args.sets.split()
+        if not selected or set(selected) - set(names):
+            parser.error("expected a space-separated list of registered vintage sets")
+        names = selected
+    expected = {(name, move) for name in names for move in ("b1a3", "g2g4")}
+    rows = []
+    differences = []
+    for key, (reply, phases, total) in sorted(games.items()):
+        row = [*key, reply, total]
+        if refs.get(key, reply) != reply:
+            differences.append((key, refs[key], reply))
+        for phase in PHASES:
+            guest, wall = phases.get(phase, (None, None))
+            row.extend((guest, wall, f"{guest / wall:.6f}" if wall else None))
+        rows.append(row)
+    header = ["set", "played", "reply", "go_us"]
+    header += [f"{phase}_{unit}" for phase in PHASES for unit in ("guest_us", "wall_us", "x")]
+    write_csv(args.out / "vintage.csv", header, rows)
+    missing = expected - games.keys()
+    print(f"{len(games)}/{len(expected)} vintage replies, {len(refs.keys() & games.keys())} comparable, {len(differences)} differences")
+    for item in differences:
+        print("reply mismatch:", *item)
+    if missing:
+        print("Missing sets:", " ".join(name for name in names if any((name, m) in missing for m in ("b1a3", "g2g4"))))
+    expected_gaia = set() if args.sets else {(9, i) for i in range(27)} | {(12, 0)}
+    if missing or differences or games.keys() - expected or set(gaia) != expected_gaia:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

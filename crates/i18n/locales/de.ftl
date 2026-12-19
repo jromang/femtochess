@@ -12,6 +12,13 @@
 ### computers, "Vintage-Computer"); Lichess: Gewertet / Ungewertet, Bullet, Blitz, Rapid,
 ### Klassisch, Lichess-KI. A ROM set is a "ROM-Satz", a dump a "Dump".
 
+## Startup
+
+boot-tables = Endspieldatenbanken lesen
+boot-engine = Engine starten
+boot-openings = Eröffnungen laden
+boot-roms = ROMs prüfen
+
 ## Words used on many screens
 
 you = Sie

@@ -93,6 +93,27 @@ fn filesystem(card: &sdmmc_card_t) -> &'static str {
 /// Mounts the card at [`MOUNT`]: the SPI bus, the SD SPI host (`SDSPI_HOST_DEFAULT()` and
 /// `SDSPI_DEVICE_CONFIG_DEFAULT()` with the board's pins and host: 20 MHz), the FAT file system.
 pub fn mount() -> Result<Card, EspError> {
+    // After a warm reset the detect switch can be closed while the card still
+    // rejects SEND_IF_COND. Give the card time to settle without cycling L3B,
+    // which also powers other peripherals. Never retry a filesystem error.
+    for delay_ms in [200, 500] {
+        match mount_once() {
+            Err(e)
+                if matches!(
+                    e.code(),
+                    sys::ESP_ERR_INVALID_RESPONSE | sys::ESP_ERR_TIMEOUT | sys::ESP_ERR_INVALID_CRC
+                ) =>
+            {
+                log::warn!("SD card: {e}, retrying in {delay_ms} ms");
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            }
+            result => return result,
+        }
+    }
+    mount_once()
+}
+
+fn mount_once() -> Result<Card, EspError> {
     let host = spi_host_device_t_SPI3_HOST;
     let mut bus = spi_bus_config_t {
         max_transfer_sz: MAX_TRANSFER,

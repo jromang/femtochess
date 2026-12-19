@@ -32,7 +32,7 @@ use femtochess_ui::platform::{
     self, RenderingRotation, RepaintBufferType, Rgb565Pixel, SoftwarePlatform,
 };
 use femtochess_ui::slint::{ComponentHandle, PlatformError};
-use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+use femtochess_ui::{BootStage, DeviceWindow, HEIGHT, Screen, WIDTH};
 use femtochess_ui_model::installing_view;
 use log::{info, warn};
 
@@ -67,8 +67,8 @@ pub struct Display {
 }
 
 impl Display {
-    /// Makes Slint draw, opens the device's window and checks the drawing: draws the screen of a
-    /// game about to start (the pieces on their squares) the right way up, and logs the time it
+    /// Makes Slint draw, opens the device's window and checks the drawing: draws the FemtoChess
+    /// startup screen the right way up, and logs the time it
     /// took, a checksum of the frame (`cargo run --release -p femtochess-ui --example
     /// start_screen` prints the PC's: they should match) and the memory taken. With the LCD, the
     /// check is drawn into the frame buffer not shown; then the window is drawn there again for
@@ -82,8 +82,7 @@ impl Display {
         let window = DeviceWindow::new()?;
         platform::set_size(window.window(), WIDTH, HEIGHT);
         window.show()?;
-        let check = Screen::new(window.clone_strong(), |_| {});
-        check.show(sample::start_of_game());
+        window.show_boot(BootStage::Hardware, Default::default());
 
         let start = Instant::now();
         let (output, drawn, checksum) = match lcd {

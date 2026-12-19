@@ -120,12 +120,63 @@ export component DeviceWindow inherits Window {
     background: Theme.ground;
     default-font-family: Theme.sans;
 
-    // 0 the set-up screen (waiting for the start position), 1 game, 2 engine move to play,
+    // -1 startup, 0 the set-up screen (waiting for the start position), 1 game, 2 engine move to play,
     // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
     // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
     // tutor's verdict, 27 Settings › Updates.
     in property <int> screen;
+    in property <string> boot-label;
+    in property <int> boot-stage;
+    in property <float> boot-progress;
+
+    if root.screen == -1: Rectangle {
+        // The first frame precedes the preferences. Only the mark and wordmark need to
+        // be visible until the language and the current operation are known.
+        Rectangle {
+            x: 184px; y: 92px; width: 112px; height: 112px;
+            border-radius: 24px;
+            background: Theme.amber;
+            Text {
+                y: 14px; width: parent.width; height: parent.height;
+                text: "♞";
+                font-family: Theme.pieces;
+                font-size: 88px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.ground;
+            }
+        }
+        Text {
+            y: 224px; width: parent.width; height: 64px;
+            text: "FemtoChess";
+            font-size: 46px; font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text;
+        }
+        for i in 4: Rectangle {
+            x: 76px + i * 84px; y: 344px; width: 76px; height: 6px;
+            border-radius: 3px;
+            background: Theme.surface-pressed;
+            Rectangle {
+                height: parent.height;
+                x: 0px;
+                width: parent.width * (i < root.boot-stage ? 1 : i == root.boot-stage ? root.boot-progress : 0);
+                border-radius: 3px;
+                background: Theme.amber;
+            }
+        }
+        Text {
+            y: 368px; width: parent.width; height: 36px;
+            text: root.boot-label;
+            font-size: 21px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.muted;
+        }
+    }
+
     in property <string> link-status;
 
     in property <string> setup-title;

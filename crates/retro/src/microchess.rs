@@ -659,8 +659,12 @@ impl Engine for MicroChess {
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let begun = self.time.now();
         let cycles = self.kim.cycles();
+        #[cfg(feature = "board-bench")]
+        let started = std::time::Instant::now();
         let best = self.find(position, history, &limits.stop)?;
         let thought = self.kim.cycles().saturating_sub(cycles) as f64 / CLOCK as f64;
+        #[cfg(feature = "board-bench")]
+        crate::follow::report_time("search", started, thought);
         if self.speed != Speed::Fast
             && !self
                 .time

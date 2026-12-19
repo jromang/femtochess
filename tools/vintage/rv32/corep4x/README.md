@@ -1,0 +1,95 @@
+# Physical CoreP4X measurements
+
+The 2026-12-19 run used an M5Stack CoreP4X, ESP32-P4 revision 3.2 at
+400 MHz, 32 MiB PSRAM, ESP-IDF 6.1.1 and a 128 GB exFAT card. The
+instrumented release build uses the same engine tasks, priorities, PIE
+kernels, memory protection and JIT configuration as `vintage-jit`.
+The display, radio and USB drivers were running. No other engine was
+searching. The build was based on 727e37c with the startup screen and
+instrumentation added locally. The diagnostic application was 10,932,864
+bytes (SHA-256 `4e38211fcbfa11861b3c9fea0b3f75a5b3fdc62a15cf8eb7183dda433770c6fc`).
+
+## GaiaChess
+
+[Per-position results](gaia.csv) use GaiaChess 4.5.1 at 555306b, one
+search thread on core 1, 4 MiB hash, GaiaNet P4-B n3200, full strength
+and the board's PIE kernels. The network loaded once in 2.527 s. Timing
+covers `Gaia::nodes_to_depth`, including clearing the hash and histories
+before each position. It excludes loading and serial output. The benchmark
+uses the 27 FENs in GaiaChess's `src/bench.rs`, indexed from zero.
+The best move and node count matched a separate PC run in all 28 cases.
+
+| Position | Depth | Nodes | Wall time | Nodes/s |
+|---|---:|---:|---:|---:|
+| All 27, total nodes divided by total wall time | 9 | 440,788 | 35.866775 s | 12,290 |
+| Initial position, separate search | 12 | 36,529 | 2.648416 s | 13,793 |
+
+## Vintage
+
+See the [68k JIT follow-up](jit68k.md) for updated measurements on 19
+of these sets and a 12-move Portorose game. The full baseline below
+remains available for comparisons.
+
+**398 of 413 ROM sets** kept pace in all six timed phases. For the two
+reply phases, 377 reached at least 1.20× on both, 21 reached 1× with
+less than 20% headroom and 15 missed 1× on one or both moves. All 826
+ROM replies matched the previous RV32 tests. The built-in programs also
+returned four legal moves. MicroChess reached 14.06× and 14.08×.
+Turochamp took 16.88 ms and 12.29 ms. See [the full table](https://github.com/jromang/femtochess/issues/107#issuecomment-7871396561)
+and [the support inventory](https://github.com/jromang/femtochess/issues/209).
+
+| Five slowest sets by minimum search speed | 1.Na3 | 1.g4 |
+|---|---:|---:|
+| Portorose 68030 (`port32t`) | 0.348× | 3.03× |
+| Elite Avant Garde V5 (`feagv5`) | 0.424× | 1.025× |
+| Kasparov SPARC (`osa_sparc`) | 0.484× | 0.920× |
+| Elite Avant Garde V11 (`feagv11`) | 0.591× | 6.83× |
+| TM Berlin prototype (`berl32t8p`) | 0.814× | 1.93× |
+
+[Per-move results](vintage.csv) use the default levels in the machine
+registry and Fast mode. Each reply starts with a fresh engine. The
+archives come from the SD card, with no optional HG modules. The timers
+cover the emulated machine's power-up, input of the opening move, then
+the wait for the machine's answer. Times are in microseconds. The
+`*_x` columns divide the guest time by the wall time for that phase.
+`go_us` includes the whole engine call, including snapshots and printing
+the individual measurements. Reading and unpacking the ZIP precede it.
+
+The original program may use a book move. Two openings give comparable
+samples across machines, with no guarantee of sustained speed at other
+levels or on longer searches. Guest time follows each emulator's timing
+model. MicroChess uses KIM-1 cycles at 1 MHz for the whole reply.
+Turochamp has no hardware clock. Only its elapsed time is meaningful.
+
+## Reproduction
+
+Use a card provisioned with the networks and your ROM sets. From the
+repository root, set `GAIA` to the checkout pinned in the board's
+Cargo.lock. The FEN list stays in the build directory.
+
+```sh
+export OUT="$PWD/target/corep4x-bench"
+python3 tools/vintage/rv32/board.py --positions "$GAIA/src/bench.rs" --out "$OUT"
+(
+    cd boards/corep4x
+    export FEMTOCHESS_GAIA_FENS="$OUT/positions.txt"
+    export ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.jit-sram'
+    cargo build --release --locked --target-dir target/jit32 --features board-bench
+)
+```
+
+Follow the [board instructions](../../../../boards/corep4x/README.md)
+to install the diagnostic build and capture its USB console. It runs
+the checks at every boot before the game. A complete run ends with
+`BOARDTEST FINISHED`. Reinstall the regular `vintage-jit` image afterwards.
+For a partial repeat, set `FEMTOCHESS_BENCH_SETS` before building to a
+space-separated list of set IDs. This skips Gaia and filters the registry.
+
+```sh
+python3 tools/vintage/rv32/board.py --out "$OUT" "$OUT/campaign.log"
+```
+
+The parser accepts additional logs for retries. The last complete timing
+for each opening wins. It compares the ROM replies with the previous
+RV32 runs, checks coverage and returns a nonzero exit status for a
+missing result or a different move. Keep raw USB logs private.

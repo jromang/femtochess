@@ -1,4 +1,4 @@
-//! Draws the boards' boot screen (`sample::start_of_game`) as the CoreP4X does, and prints the
+//! Draws the boards' boot screen (`BootStage::Hardware`) as the CoreP4X does, and prints the
 //! time a frame takes on this PC, the frame's checksum (the board logs its own) and the memory
 //! the screen takes. With `--turned`, drawn turned by 180° as the CoreP4X sends it to its panel
 //! (the frame `tools/esp-emu/` captures from the emulated panel, for `compare.py`).
@@ -11,7 +11,7 @@ use femtochess_ui::platform::{
     self, RenderingRotation, RepaintBufferType, Rgb565Pixel, SoftwarePlatform,
 };
 use femtochess_ui::slint::ComponentHandle;
-use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+use femtochess_ui::{BootStage, DeviceWindow, HEIGHT, WIDTH};
 
 /// Anonymous resident memory (the heap and the stacks), from /proc/self/status, in KB.
 fn anonymous_kb() -> u64 {
@@ -40,17 +40,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             RenderingRotation::Rotate180,
         );
     }
-    let screen = Screen::new(window, |_| {});
-    screen.show(sample::start_of_game());
+    window.show_boot(BootStage::Hardware, Default::default());
     let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
 
     let start = Instant::now();
-    platform::render(screen.window().window(), &mut frame).ok_or("not drawn")?;
+    platform::render(window.window(), &mut frame).ok_or("not drawn")?;
     let first = start.elapsed();
     let runs = 50;
     let start = Instant::now();
     for _ in 0..runs {
-        platform::render(screen.window().window(), &mut frame);
+        platform::render(window.window(), &mut frame);
     }
     let each = start.elapsed() / runs;
     println!(

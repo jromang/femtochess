@@ -183,6 +183,19 @@ fn empty_card(name: &str) -> PathBuf {
     card
 }
 
+/// Progress counts checked sets, even if the card is missing all of them.
+#[test]
+fn rom_scan_completes_on_an_empty_card() {
+    let mut next = 0;
+    let names = engines::vintages(&empty_card("rom-scan"), |checked, total| {
+        assert_eq!(total, rom_programs().len());
+        assert_eq!(checked, next);
+        next += 1;
+    });
+    assert_eq!(next, rom_programs().len() + 1);
+    assert_eq!(names, ["turochamp", "microchess"]);
+}
+
 /// The application on `card`, with `store` as its NVS and the e-board's events from `board`.
 fn app(card: &Path, store: SharedStore, board: Option<Receiver<BoardEvent>>) -> App {
     let capabilities = capabilities(board.is_some());

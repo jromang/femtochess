@@ -170,8 +170,14 @@ lines to replay later. In **Observe** mode the tutor can coach both players.
 
 ## Connect to Lichess, a phone or a PC
 
-**Lichess over Wi-Fi.** Scan the QR code in **Settings › Wi-Fi** with your phone to
-join your network, then authorise FemtoChess on Lichess. Put the phone away. You can
+**Ethernet and Wi-Fi.** Plug a network cable into the CoreP4X or scan the QR code in
+**Settings › Wi-Fi** with your phone to join a wireless network. The board prefers
+Ethernet once it has an address and keeps Wi-Fi connected as a backup. You can see
+the wired address in **Settings › Wi-Fi**. [Ethernet tests](boards/corep4x/README.md#ethernet-223)
+have run in Espressif’s emulator. Physical port checks are tracked in [#223](https://github.com/jromang/femtochess/issues/223).
+
+**Lichess.** Connect your phone to the same local network to authorise FemtoChess
+on Lichess. Put the phone away. You can
 seek a casual or rated game, accept a challenge or play the Lichess AI. The screen
 shows both clocks and your opponent's moves. Engine hints and coaching are disabled
 during online games.
@@ -203,7 +209,7 @@ battery base, before shipping and taxes. The chessboard, cables and microSD card
 
 | Part | Price | What it provides |
 | --- | ---: | --- |
-| [M5Stack CoreP4X Dev Kit · C157](https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4) | $59 | ESP32-P4, 2.64-inch 480 × 480 touchscreen, 1 W speaker, two microphones, USB host and microSD slot |
+| [M5Stack CoreP4X Dev Kit · C157](https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4) | $59 | ESP32-P4, 2.64-inch 480 × 480 touchscreen, 1 W speaker, two microphones, USB host, 10/100 Ethernet and microSD slot |
 | [Stamp-AddOn C6 for P4 · A172](https://shop.m5stack.com/products/stamp-addon-c6-for-p4-module) | $7 | 2.4 GHz Wi-Fi 6 and Bluetooth LE. The P4 has no built-in radio. |
 | [M5Stack Base Dual 16340 · A179](https://shop.m5stack.com/products/base-dual-16340-1400-mah) **(optional)** | $9.95 | Includes two rechargeable 700 mAh cells (1,400 mAh total). [FemtoChess support is planned](https://github.com/jromang/femtochess/issues/227). |
 
@@ -259,7 +265,7 @@ cargo run -p femtochess-bridge
    you want. If you have vintage ROMs you’re authorised to use, you can import them here.
 4. Insert the card, plug the chessboard into the **USB-A host** port and power up.
    For later releases, **Settings › Updates** checks for signed firmware and card
-   updates over Wi-Fi. You choose whether to install them.
+   updates over Ethernet or Wi-Fi. You choose whether to install them.
 
 ## Roadmap
 
@@ -283,7 +289,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
   could play from anywhere while you move the pieces on your board.
 - **Hardware and setup.** Make the [web installer](https://github.com/jromang/femtochess/issues/200) available without a local
   build, add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and support
-  [Saitek OSA boards](https://github.com/jromang/femtochess/issues/126), [wired Ethernet](https://github.com/jromang/femtochess/issues/223) and the [M5Stack battery base](https://github.com/jromang/femtochess/issues/227).
+  [Saitek OSA boards](https://github.com/jromang/femtochess/issues/126) and the [M5Stack battery base](https://github.com/jromang/femtochess/issues/227).
 
 ### Experiments
 
@@ -353,9 +359,9 @@ readable by the user (Chessnut's EasyLinkSDK gives a udev rule in `fix_permissio
 The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
 events and the screen's touches given to the game's session, the engines and their books, the
 endgame tables, the voices and sounds, the preferences, the games saved and the game in progress
-kept, Lichess, Wi-Fi and the computers of the network. It knows the hardware only through the
+kept, Lichess, Ethernet, Wi-Fi and the computers of the network. It knows the hardware only through the
 traits of `crates/platform`, and does without what a board declares it lacks (no e-board link:
-the board is lost; no Wi-Fi: no Lichess); the screens grey what needs it, saying why, and the
+the board is lost; no network: no Lichess); the screens grey what needs it, saying why, and the
 preferences that need it (the computer of the network, the strong opponent it plays) are kept as
 they are, for another device or for when it comes back (Wi-Fi up late starts its services). The
 simulator is one more board: its own parts are the PC's (folders for the SD card, the NVS and the
@@ -559,7 +565,7 @@ against the others the share comes from the tree only: Settings › Tutor says w
 
 ### Updates
 
-With Wi-Fi up and out of a game, FemtoChess looks for a new release once a day; Settings › Updates
+When online and out of a game, FemtoChess looks for a new release once a day; Settings › Updates
 looks at once, and shows the firmware's version. A release is a signed manifest (`crates/sdpack`),
 compared with the card's record (`femtochess/pack.json`, which the web installer writes). Nothing
 is downloaded or installed without the player's yes (`crates/update`): the firmware's image goes
@@ -692,7 +698,7 @@ AGPL's terms as a whole, which section 13 of both licences allows.
 | The touch panel component those drivers use (fetched at build time) | Espressif: esp-bsp's `esp_lcd_touch` | Apache-2.0 |
 | The CoreP4X's USB host library and its class and chip drivers (fetched at build time) | Espressif: esp-usb's `usb`, `usb_host_cdc_acm`, `usb_host_cp210x_vcp`, `usb_host_ch34x_vcp`, `usb_host_ftdi_vcp`, `usb_host_hid` | Apache-2.0 |
 | The CoreP4X's audio codec driver (the ES8311's, and its I2C and I2S interfaces; fetched at build time) | Espressif: esp-adf's `esp_codec_dev` | Apache-2.0 |
-| The CoreP4X's link to its C6 module, the Wi-Fi API over it, and mDNS (fetched at build time) | Espressif: `esp_hosted` (esp-hosted-mcu), `esp_wifi_remote` with `wifi_remote_over_eppp`, `eppp_link` and `esp_serial_slave_link`, `mdns` | Apache-2.0 |
+| The CoreP4X Ethernet PHY driver, the link to the C6 module, its Wi-Fi API and mDNS (fetched at build time) | Espressif: `ip101`, `esp_hosted` (esp-hosted-mcu), `esp_wifi_remote` with `wifi_remote_over_eppp`, `eppp_link` and `esp_serial_slave_link`, `mdns` | Apache-2.0 |
 | The CoreP4X's Bluetooth LE host (built with ESP-IDF: its `bt` component, host only, over `esp_hosted`'s HCI transport) | Apache Mynewt NimBLE, as Espressif maintains it in ESP-IDF | Apache-2.0 (with parts under the 3-clause BSD licence, its `NOTICE`) |
 | The Chessnut boards' Bluetooth name and characteristics (`crates/eboard-proto`'s `chessnut`), and how a board is found, connected and subscribed to (`boards/corep4x/components/femtochess_ble/shim.c`) | PicoChess (`eboard/chessnut/protocol.py`, `eboard/ble_transport.py`); Chessnut's description of its boards' Bluetooth interface (Chessnut_eBoards) | GPL-3.0; the maker's documentation |
 | The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) | PicoChess; Chessnut's EasyLinkSDK; cer2nut | GPL-3.0; MIT; GPL-3.0 |

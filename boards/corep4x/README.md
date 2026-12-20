@@ -189,6 +189,7 @@ documentation:
 | What | Pins |
 |---|---|
 | C6 module (ESP-Hosted, SDIO slot 1, 4 bits) | CLK 43, CMD 44, D0–D3 45–48, reset 42 |
+| Ethernet (P4 EMAC, IP101GRI at address 1) | Reset 52, MDC 31, MDIO 36, RMII clock 32, TX_EN 33, TXD0 41, TXD1 35, CRS_DV 28, RXD0 29, RXD1 30 |
 | microSD (SPI mode, so as not to share SDMMC with ESP-Hosted) | CS 50, MOSI LP7, MISO LP8, SCK LP10; power (the L3B rail) and card detect on the M5IOE1 expander |
 | Internal I2C, port 0 (touch 0x58, ES8311 0x18, ES7210 0x40, RTC 0x32, IMU 0x6A, M5PM1 0x6E, M5IOE1 0x6F or found by the driver) | SDA LP11, SCL LP9 |
 | I2S (ES8311, ES7210) | MCLK LP2, BCLK LP6, LRCK LP4, DAC data LP3, ADC data LP5 |
@@ -197,9 +198,9 @@ documentation:
 
 The partition table (`partitions.csv`) has one application slot of 15.9 MB (decided on
 2026-12-15, #148): the screen's pre-rendered glyphs and the vintage machines do not fit two slots
-of 6 MB. Updating from the SD card or over Wi-Fi without a second slot is for #58 to design (a
-small recovery application, or the application run from PSRAM while it rewrites the flash);
-until then the firmware is flashed over USB. Its partitions have explicit offsets: without them
+of 6 MB. After the initial USB installation, the board can download signed updates
+over Ethernet or Wi-Fi to the SD card. The installer saves the previous image
+before rewriting the application slot (#58). Its partitions have explicit offsets: without them
 espflash starts the first one at the table's own address (0x9000), over the table.
 
 ## What it does today
@@ -231,7 +232,7 @@ preferences that need it for the next start:
 | Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
 | The touch panel, when its set-up fails (step 14) | #46 | no touch reaches the screen; `Screen::touch` is false |
-| The clock, until it is set (by the network's time once Wi-Fi joins a network, step 18; or by the clock chip kept since) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
+| The clock, until it is set (by the network's time once Ethernet or Wi-Fi has an address, step 18; or by the clock chip kept since) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
 | The SD card, when none is in the slot or it fails to mount | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved (`Capabilities::card`) |
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
@@ -690,7 +691,7 @@ does not check is removed, so that it is not tried again.
 **Where a board looks.** The releases are on Hugging Face, in the public dataset
 `jromanghf/femtochess-releases`, each published with the developer's yes. The update service
 (`crates/update`) reads `latest.json` and `latest.json.sig` from its `resolve/main` folder
-(`femtochess_update::BASE`), at most once a day with Wi-Fi up and never during a game, or on Check
+(`femtochess_update::BASE`), at most once a day when online and never during a game, or on Check
 now; checks the signature with the release key compiled in (`crates/sdpack/keys/release.pub`);
 and compares the manifest with the card's record. The manifest names each file by its URL: the
 firmware's in the same dataset, the card's files in their own repositories, each with its size
@@ -1399,9 +1400,10 @@ and `components/femtochess_net/shim.c`.
 
 - **The link** (ESP-Hosted over SDIO slot 1, 4 bits, 40 MHz; CLK 43, CMD 44, D0–D3 45–48, the
   module's reset on 42; the factory firmware's queues of 8): ESP-Hosted's constructor sets up its
-  side before `main` (the SDMMC host and its tasks). From step 3 on, the `radio` thread resets
+  side before `main` (the SDMMC host and its tasks). At step 3, `net::start` creates the shared event loop and
+  initialises the network stack. The `radio` thread resets
   the module as the factory firmware does (`esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high,
-  1.2 s to start), creates ESP-IDF's default event loop, and asks ESP-Hosted for the link
+  1.2 s to start) and asks ESP-Hosted for the link
   (`esp_hosted_connect_to_slave()`: the module's SDIO card initialised, reset once more if it does
   not answer, `CONFIG_ESP_HOSTED_SLAVE_RESET_ONLY_IF_NECESSARY`, then its first event awaited, 20 s
   at most); the link is up when the module answers the request for its version. ESP-Hosted's
@@ -1462,13 +1464,13 @@ and `components/femtochess_net/shim.c`.
 - **The local network** (`platform::LocalNetwork`, `src/localnet.rs`): TCP connections with
   std's `TcpStream` over lwIP, as on the PC; the computers' services found with Espressif's mDNS
   (a PTR query of `_femtochess-uci._tcp`, its answers' instance names, addresses, ports and TXT
-  records; the address asked for when an answer did not carry it). The board announces nothing
-  of its own (the application does not ask it to). The listening sockets (the set-up page on port
+  records; the address asked for when an answer did not carry it). The board announces its hostname
+  `femtochess.local`. The computers advertise the UCI service. The listening sockets (the set-up page on port
   80 and the captive DNS on 53, `femtochess_wifi`; the Lichess sign-in's return page on 8645) are
   std's, opened by the application: lwIP has 16 sockets (`CONFIG_LWIP_MAX_SOCKETS`, 10 by
   default).
 - **The network's time**: lwIP's SNTP (`0.pool.ntp.org`, through `esp-idf-svc`), started at step
-  18, asked again as soon as the station gets an address; each synchronisation (then every hour)
+  18, asked again when either interface gets an address; each synchronisation (then every hour)
   sets the system's time, and the application's loop sets the clock chip from it
   (`clock::BoardClock::set_from_network`, which also clears its lost-time flag): `clock: set from
   the network's time, …`. The games are dated from then on, and after a power cut by the clock chip.

@@ -495,6 +495,30 @@ pub fn check_regions() -> usize {
             }
         }
     }
+    // MOVE.W, ADD.W, SUB.W from both ends of the A5 data page.
+    // Check carry, borrow, high-half preservation and independent entries.
+    bus.ram[..14].copy_from_slice(&[
+        0x34, 0x2d, 0xff, 0, 0xd4, 0x6d, 0, 2, 0x94, 0x6d, 0x0e, 0xfe, 0xff, 0xff,
+    ]);
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("word sum");
+    for (a, b, c) in [(0xffffu16, 1u16, 1u16), (0x7fff, 1, 0x8001), (0, 0, 0)] {
+        for (off, value) in [(0x5000, a), (0x5102, b), (0x5ffe, c)] {
+            bus.ram[off..off + 2].copy_from_slice(&value.to_be_bytes());
+        }
+        for (pc, left, steps) in [(0, 35, 0), (0, 36, 3), (4, 24, 2), (8, 12, 1)] {
+            let mut cpu = Cpu::new(Model::M68040);
+            cpu.pc = BASE + pc;
+            cpu.a[5] = anchor;
+            cpu.d[2] = 0xdead_beef;
+            cpu.set_ccr(0x1f);
+            assert_eq!(
+                region.enter(&mut cpu, &mut bus, pc, left),
+                (12 * steps, steps)
+            );
+            assert_eq!(cpu.d[2] >> 16, 0xdead);
+        }
+    }
+    bus.ram[..14].fill(0xff);
     // MOVEQ #1,D2 / two MOVE.L (A0)+,(A1)+ / DBRA D2,back.
     // Two laps cost 68 clocks. The last DBRA must start before the
     // deadline. Include forward overlap, a text write and both bank ends.

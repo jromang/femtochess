@@ -451,56 +451,64 @@ impl Map {
     }
 }
 
-/// The two latches between the V5's CPUs: each one's data and whether it waits to be read.
+/// The same two nine-bit latches in local memory and in the worker reply.
+/// Each carries a byte followed by a full bit. A read clears only that bit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Link {
-    /// Main to sub.
-    to_sub: (u8, bool),
-    /// Sub to main.
-    to_main: (u8, bool),
+struct Link(u32);
+
+impl Link {
+    const TO_SUB: u32 = 0;
+    const TO_MAIN: u32 = 9;
+    const FULL: u32 = 1 << 8;
+    const LATCH: u32 = 2 * Self::FULL - 1;
+    const MASK: u32 = Self::LATCH | (Self::LATCH << Self::TO_MAIN);
+
+    fn full(self, shift: u32) -> bool {
+        self.0 & (Self::FULL << shift) != 0
+    }
+
+    /// The reader saw the old value. A simultaneous write wins and
+    /// leaves the new byte waiting for the next slice.
+    fn merged(self, main: &Port, sub: &Port) -> Self {
+        if main.actions | sub.actions == 0 {
+            return self;
+        }
+        let mut bits = self.0;
+        for (shift, sender, receiver) in [(Self::TO_SUB, main, sub), (Self::TO_MAIN, sub, main)] {
+            if sender.actions & Port::WRITE != 0 {
+                let latch = (sender.actions >> 16) & Self::LATCH;
+                bits = (bits & !(Self::LATCH << shift)) | (latch << shift);
+            } else if receiver.actions & Port::READ != 0 {
+                bits &= !(Self::FULL << shift);
+            }
+        }
+        Self(bits)
+    }
 }
 
-/// One CPU's side of the link through a slice: the link as it was at the slice's start (its
-/// reads clear the other's latch in this view), and what the CPU did to it.
+/// Keep pending accesses in the same bits as the worker request. Only
+/// the last byte written in the slice is visible to the other CPU.
 #[derive(Clone, Copy, Debug, Default)]
 struct Port {
     view: Link,
-    /// Its own latch written: the last value.
-    wrote: Option<u8>,
-    /// The other's latch read.
-    read: bool,
-    /// The main CPU's: the sub CPU reset.
-    reset: bool,
+    actions: u32,
 }
 
 impl Port {
-    /// The side's latch written.
+    const WRITE: u32 = Link::FULL << 16;
+    const READ: u32 = 1 << 25;
+    const RESET: u32 = 1 << 26;
+    const ACTIONS: u32 = (Link::LATCH << 16) | Self::READ | Self::RESET;
+
     fn write(&mut self, value: u8) {
-        self.wrote = Some(value);
+        self.actions =
+            (self.actions & (Self::READ | Self::RESET)) | Self::WRITE | (u32::from(value) << 16);
     }
 
-    /// The other side's latch read: its data, no longer waiting.
-    fn read(&mut self, latch: fn(&mut Link) -> &mut (u8, bool)) -> u8 {
-        self.read = true;
-        let l = latch(&mut self.view);
-        l.1 = false;
-        l.0
-    }
-}
-
-impl Link {
-    /// The link at the end of a slice, from what each side did in it: a latch written waits
-    /// to be read (a read in the same slice saw the old value), one read and not written is
-    /// read.
-    fn merged(self, main: &Port, sub: &Port) -> Link {
-        let latch = |old: (u8, bool), wrote: Option<u8>, read: bool| match wrote {
-            Some(value) => (value, true),
-            None => (old.0, old.1 && !read),
-        };
-        Link {
-            to_sub: latch(self.to_sub, main.wrote, sub.read),
-            to_main: latch(self.to_main, sub.wrote, main.read),
-        }
+    fn read(&mut self, shift: u32) -> u8 {
+        self.actions |= Self::READ;
+        self.view.0 &= !(Link::FULL << shift);
+        (self.view.0 >> shift) as u8
     }
 }
 
@@ -615,7 +623,7 @@ impl Io {
 
     /// The interrupt level on the CPU's pins: IPL1 from the timer, IPL0 from the V5's latch.
     fn ipl(&self) -> u8 {
-        u8::from(self.irq) << 1 | u8::from(self.port.view.to_main.1)
+        u8::from(self.irq) << 1 | u8::from(self.port.view.full(Link::TO_MAIN))
     }
 
     /// The 74145's output: a line of the board (0 to 7), the keys (8), the beeper (9).
@@ -698,7 +706,7 @@ impl Io {
         let port = &mut self.port;
         match a {
             _ if !m.v5 => 0,
-            0x50_0000 => port.read(|l| &mut l.to_main),
+            0x50_0000 => port.read(Link::TO_MAIN),
             // Bit 1: its own latch read; bit 0: the sub CPU's written.
             0x50_0002 => port.main_status(),
             _ => 0,
@@ -728,7 +736,7 @@ impl Io {
         } else if a == 0x50_0000 && self.map.v5 {
             self.port.write(value);
         } else if a == 0x50_0002 && self.map.v5 {
-            self.port.reset = true;
+            self.port.actions |= Port::RESET;
         }
     }
 }
@@ -740,8 +748,12 @@ impl Io68k for Io {
     }
 
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> Option<(u32, u8)> {
-        self.map.v5.then(|| (0x50_0002, self.port.main_status()))
+    fn link_status(&self) -> bus68k::LinkStatus {
+        if self.map.v5 {
+            bus68k::LinkStatus::new(0x50_0002, self.port.main_status())
+        } else {
+            bus68k::LinkStatus::ABSENT
+        }
     }
 
     fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32 {
@@ -945,16 +957,17 @@ impl Machine {
                 } else if let Some(sub) = &mut other {
                     // The second CPU's slice, on its own; then the two meet.
                     sub.run_to(self.cycles);
-                    if port.reset {
+                    if port.actions & Port::RESET != 0 {
                         // A 555 holds its reset 52 ms.
                         *sub.reset_until = self.cycles + clock * 52 / 1000;
                     }
-                    self.link = self.link.merged(port, sub.port());
+                    let other_port = sub.port();
+                    self.link = self.link.merged(port, other_port);
                     *port = Port {
                         view: self.link,
                         ..Port::default()
                     };
-                    *sub.port() = *port;
+                    *other_port = *port;
                 }
                 if halted {
                     return Err(Halt::Crashed);
@@ -1130,18 +1143,18 @@ impl SubRun<'_> {
 /// The V5's second CPU's I/O: its side of the latches.
 impl Port {
     fn main_status(&self) -> u8 {
-        let waits = self.view.to_sub.1 || self.wrote.is_some();
-        u8::from(!waits) << 1 | u8::from(self.view.to_main.1)
+        let waits = self.view.full(Link::TO_SUB) || self.actions & Self::WRITE != 0;
+        u8::from(!waits) << 1 | u8::from(self.view.full(Link::TO_MAIN))
     }
     fn status(&self) -> u8 {
-        let waits = self.view.to_main.1 || self.wrote.is_some();
-        u8::from(!waits) << 1 | u8::from(self.view.to_sub.1)
+        let waits = self.view.full(Link::TO_MAIN) || self.actions & Self::WRITE != 0;
+        u8::from(!waits) << 1 | u8::from(self.view.full(Link::TO_SUB))
     }
 }
 impl Io68k for Port {
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> Option<(u32, u8)> {
-        Some((0x14_0000, self.status()))
+    fn link_status(&self) -> bus68k::LinkStatus {
+        bus68k::LinkStatus::new(0x14_0000, self.status())
     }
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         let mut value = 0;
@@ -1149,7 +1162,7 @@ impl Io68k for Port {
             let byte = match a + k {
                 // Bit 1: its own latch read; bit 0: the main CPU's written.
                 0x14_0000 => self.status(),
-                0x14_0001 => Port::read(self, |l| &mut l.to_sub),
+                0x14_0001 => Port::read(self, Link::TO_SUB),
                 _ => 0,
             };
             value = value << 8 | u32::from(byte);

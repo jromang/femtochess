@@ -1,6 +1,67 @@
 # Fidelity V5 and V11 on RV32, 2026-12-20
 
-## Paired searches
+## Second pass on dispatch and word arithmetic
+
+The [second campaign](fidelity-dispatch.csv) uses the merged first pass
+(`60dc744`) as its baseline. For the first 44 pairs the baseline counts
+match the previous candidate. The last column compares the new totals
+directly with the original `f6e7fab` totals. All values measure RV32
+instructions, with V5 running both guest CPUs serially. All 62 searches
+on 13 sets used fewer instructions. Replies and all 186 guest phase
+durations matched. For some short control searches the difference was
+below 0.01%, too small to infer a hardware speedup.
+
+| Set | Searches | Before | After | Change | Cumulative change |
+|---|---:|---:|---:|---:|---:|
+| V5 | 20 | 18,710,676,097 | 17,581,565,073 | −6.035% | −12.710% |
+| V11 | 20 | 11,011,047,324 | 10,883,863,366 | −1.155% | −4.122% |
+| V4 | 2 | 1,039,224,321 | 1,032,446,563 | −0.652% | −1.321% |
+| V10 | 2 | 951,486,090 | 942,290,603 | −0.966% | −3.601% |
+
+* The V5 stores each latch as a byte and a full bit in the worker's
+  reply format. Pending actions already occupy their request bits.
+  The status address and byte fit in a single RV32 register. The compiler
+  can inline the common 68000 slice without inlining interpreter recovery.
+  The 64-clock boundary, interrupt sampling and task priorities are
+  unchanged. Separate two-thread QEMU runs on all 20 openings matched
+  the serial replies and guest durations.
+* The 68k emitter uses XOR and ZEXT.H to replace the low word of a data
+  register. For a MOVE.W followed by additions or subtractions from the
+  checked A5 page, it keeps the intermediate sum in a temporary. Only
+  the final arithmetic has to set flags and merge the low word. Deadline
+  checks cover the entire group and interior instructions remain callable.
+* The latch tests cover all 256 byte values, simultaneous reads and
+  writes, repeated writes and reset. The differential tests include
+  both ends of the A5 page, carry, borrow, independent entry and
+  budgets of 35 and 36 clocks for a three-instruction sum.
+
+Replay checked 552,309,307 translated instructions on the four Fidelity
+sets and another 4,628,193 on the reporting thread of the parallel V5
+test. The expanded campaign reproduced the exact CSV with the optional
+two-thread check enabled. The production image grew by 1,568 bytes to
+11,017,888 bytes (66.19% of the application partition).
+
+Both firmware games passed under esp-emu 1.6 with radio off, including
+takeback and PGN verification. These are simulated search times. The
+physical CoreP4X was disconnected for both passes.
+
+| Set | 1.Na3 | 2.d4 | 2.Nf3 after takeback |
+|---|---:|---:|---:|
+| V5 | 4.049 s (1.90×) | 3.942 s (1.89×) | 2.785 s (1.96×) |
+| V11 | 5.418 s (1.33×) | 6.145 s (1.33×) | 5.352 s (1.35×) |
+
+To repeat the second campaign, use the build commands below with
+`BEFORE` pointing to `60dc744` and run the expanded set of controls.
+
+```sh
+python3 "$bench/openings.py" target/fidelity-before target/fidelity-after "$ROM" \
+    feagv5 feagv11 --check-v5 --control feagv4 --control feagv10 --control feagv4a \
+    --control feagv4b --control feagv7 --control fex68km4 --control port32t \
+    --control berl32t8p --control lyon32t8 --control lond32t8 --control van32t8 \
+    > target/fidelity-dispatch.csv
+```
+
+## First pass on paired searches
 
 The [raw results](fidelity-openings.csv) compare `f6e7fab` with this change
 under qemu-riscv32 11.1.3. Each build started a fresh machine for every
@@ -23,7 +84,7 @@ spin waits. It also uses the Linux code publisher. It cannot measure
 the changes to the P4 mailbox or instruction cache synchronization.
 The last two runs of `openings.py` produced byte-identical CSV files.
 
-## Changes
+## First pass changes
 
 * The V5 still synchronizes the two 68000s every 64 guest clocks.
   The scheduler reuses the next timer and keyboard deadlines across
@@ -45,7 +106,7 @@ The last two runs of `openings.py` produced byte-identical CSV files.
   at publication. The V5 retains one guest CPU per core. The UI, services
   and watchdog still get time on core 0.
 
-## Validation and limits
+## First pass validation and limits
 
 The checked RV32 build replayed 552,309,327 translated 68k instructions
 for 1.Na3 and 1.g4 on the four Fidelity sets. The opcode sweep covered

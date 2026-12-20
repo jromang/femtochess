@@ -45,8 +45,8 @@ pub(crate) trait Io68k: std::any::Any {
     /// Bus address and side-effect-free V5 status. Stable until the
     /// next interpreted bus operation or the end of the current slice.
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> Option<(u32, u8)> {
-        None
+    fn link_status(&self) -> super::LinkStatus {
+        super::LinkStatus::ABSENT
     }
     /// A dedicated 16-byte output range. Byte writes here cannot insert
     /// waits, change interrupt levels or remap memory.
@@ -200,7 +200,7 @@ impl<'a> Bus68k<'a> {
     }
 
     #[cfg(feature = "m68k-jit")]
-    pub(crate) fn link_status(&self) -> Option<(u32, u8)> {
+    pub(crate) fn link_status(&self) -> super::LinkStatus {
         self.io.link_status()
     }
     /// Deliver every byte of a decoded shift loop at the same clock as

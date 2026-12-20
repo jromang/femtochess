@@ -26,12 +26,9 @@ pub fn install_v5_worker(spawn: Spawn) {
 const EPOCH: u32 = 1 << 31;
 const FINAL: u32 = 1 << 30;
 const STOP: u32 = u32::MAX;
-const READ: u32 = 1 << 25;
 // The main CPU guarantees another full slice before its next event.
 // The worker can start it as soon as the current reply is visible.
 const NEXT: u32 = 1 << 27;
-const RESET: u32 = 1 << 26;
-const WRITE: u32 = 1 << 24;
 
 #[derive(Default)]
 #[repr(align(64))]
@@ -163,12 +160,7 @@ impl Cursor {
     ) -> Link {
         self.deferred += used;
         if !self.started {
-            if self.deferred < self.quiet
-                && !drain
-                && !port.read
-                && port.wrote.is_none()
-                && !port.reset
-            {
+            if self.deferred < self.quiet && !drain && port.actions == 0 {
                 return port.view;
             }
             self.epoch ^= EPOCH;
@@ -183,26 +175,13 @@ impl Cursor {
 impl Exchange {
     fn finish(&self, epoch: u32, used: u32, port: &Port, next: bool) -> (Link, u32) {
         assert!(used <= 0xffff);
-        let write = port.wrote.map_or(0, |v| WRITE | (u32::from(v) << 16));
-        self.request.0.store(
-            epoch
-                | FINAL
-                | if next { NEXT } else { 0 }
-                | used
-                | write
-                | if port.read { READ } else { 0 }
-                | if port.reset { RESET } else { 0 },
-            Release,
-        );
+        let flags = if next { NEXT } else { 0 };
+        self.request
+            .0
+            .store(epoch | FINAL | flags | used | port.actions, Release);
         let r = self.reply.wait(epoch);
         assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
-        (
-            Link {
-                to_sub: (r as u8, r & 256 != 0),
-                to_main: ((r >> 9) as u8, r & (1 << 17) != 0),
-            },
-            ((r >> 18) & 0x1fff) * 4,
-        )
+        (Link(r & Link::MASK), ((r >> 18) & 0x1fff) * 4)
     }
     fn serve(&self, sub: &mut Sub, mut now: u64) {
         let mut sub = sub.runner();
@@ -223,7 +202,7 @@ impl Exchange {
             if available >= 2 * LAP
                 && *sub.reset_until <= *sub.cycles
                 && sub.bus.pins.ipl == 0
-                && !sub.port().view.to_sub.1
+                && !sub.port().view.full(Link::TO_SUB)
                 && sub.wait.is_some_and(|w| w.active(&sub))
             {
                 *sub.cycles += (available / LAP - 1) * LAP;
@@ -236,11 +215,10 @@ impl Exchange {
                 continue;
             }
             let main = Port {
-                wrote: (msg & WRITE != 0).then_some((msg >> 16) as u8),
-                read: msg & READ != 0,
+                actions: msg & Port::ACTIONS,
                 ..Port::default()
             };
-            if msg & RESET != 0 {
+            if msg & Port::RESET != 0 {
                 *sub.reset_until = end + 16_000_000 * 52 / 1000;
             }
             let port = sub.port();
@@ -249,12 +227,11 @@ impl Exchange {
                 view: link,
                 ..Port::default()
             };
-            let pack = |(v, full): (u8, bool)| u32::from(v) | (u32::from(full) << 8);
             // The spare 13 bits encode a conservative horizon in units of
             // four clocks. STOP can never be produced by this 16K timer.
             let quiet = if *sub.reset_until > end {
                 (*sub.reset_until - end).min(0x4000)
-            } else if !link.to_sub.1
+            } else if !link.full(Link::TO_SUB)
                 && sub.bus.pins.ipl == 0
                 && sub.wait.is_some_and(|w| w.active(&sub))
             {
@@ -262,10 +239,9 @@ impl Exchange {
             } else {
                 0
             };
-            self.reply.0.store(
-                epoch | pack(link.to_sub) | (pack(link.to_main) << 9) | ((quiet as u32 / 4) << 18),
-                Release,
-            );
+            self.reply
+                .0
+                .store(epoch | link.0 | ((quiet as u32 / 4) << 18), Release);
             now = end;
             epoch ^= EPOCH;
             // Keep writes private until the next final request. A quiet
@@ -342,8 +318,49 @@ mod tests {
     use shakmaty::{Chess, uci::UciMove};
 
     #[test]
+    fn simultaneous_reads_observe_the_old_bytes_and_keep_the_last_writes() {
+        for value in 0..=255u8 {
+            let mut main = Port::default();
+            let mut sub = Port::default();
+            main.write(value);
+            sub.write(!value);
+            let link = Link::default().merged(&main, &sub);
+            assert_eq!(link.0 & !Link::MASK, 0);
+            let mut main = Port {
+                view: link,
+                actions: 0,
+            };
+            let mut sub = main;
+            assert_eq!((main.main_status(), sub.status()), (1, 1));
+            main.actions |= Port::RESET;
+            main.write(value);
+            main.write(!value);
+            assert_eq!(sub.read(Link::TO_SUB), value);
+            sub.write(value);
+            assert_eq!(main.read(Link::TO_MAIN), !value);
+            assert_eq!(main.actions & Port::RESET, Port::RESET);
+            assert_eq!(main.actions & !Port::ACTIONS, 0);
+            let next = sub.view.merged(&main, &sub);
+            assert_eq!(link.merged(&main, &sub), next);
+            let mut main = Port {
+                view: next,
+                actions: 0,
+            };
+            let mut sub = main;
+            assert_eq!((main.main_status(), sub.status()), (1, 1));
+            assert_eq!(main.read(Link::TO_MAIN), value);
+            assert_eq!(sub.read(Link::TO_SUB), !value);
+            let empty = Port {
+                view: next.merged(&main, &sub),
+                actions: 0,
+            };
+            assert_eq!((empty.main_status(), empty.status()), (2, 2));
+        }
+    }
+
+    #[test]
     fn quiet_slices_drain_on_port_activity_or_an_early_stop() {
-        for action in [READ, WRITE | (0x53 << 16), RESET, 0] {
+        for action in [Port::READ, Port::WRITE | (0x53 << 16), Port::RESET, 0] {
             let exchange = Exchange::default();
             let mut cursor = Cursor {
                 quiet: 1024,
@@ -354,9 +371,7 @@ mod tests {
             assert_eq!(exchange.request.0.load(Acquire), 0);
 
             let port = Port {
-                read: action == READ,
-                wrote: (action & WRITE != 0).then_some(0x53),
-                reset: action == RESET,
+                actions: action,
                 ..Port::default()
             };
             cursor.start(&exchange, 64);

@@ -5,7 +5,8 @@
 // (femtochess/pack.json), which FemtoChess's updates read. The functions below the UI part are
 // plain and tested with Node (test.mjs).
 
-import { downloadMagnet, sharedMagnet } from "./webtorrent.js";
+import { sourceKind, downloadSource } from "./sources.js";
+import { sharedMagnet } from "./webtorrent.js";
 
 /** SHA-256 of bytes, in hex. */
 export async function sha256Hex(bytes) {
@@ -613,10 +614,13 @@ export async function start() {
   const transfer = document.getElementById("rom-transfer");
   const progress = document.getElementById("rom-progress");
   const cancel = document.getElementById("rom-cancel");
-  const isMagnet = () => /^magnet:/i.test(romLink.value.trim());
+  const ipfsWarning = document.getElementById("ipfs-warning");
   const updateWarning = () => {
-    warning.hidden = !isMagnet();
-    romFetch.textContent = isMagnet() ? "Download via P2P" : "Download and look";
+    const kind = sourceKind(romLink.value.trim());
+    warning.hidden = kind !== "magnet";
+    ipfsWarning.hidden = kind !== "ipfs";
+    romFetch.textContent = kind === "magnet" ? "Download via P2P"
+      : kind === "ipfs" ? "Download via IPFS" : "Download and look";
   };
   const shared = sharedMagnet(location.hash);
   if (shared) {
@@ -634,34 +638,25 @@ export async function start() {
     busy(true);
     romLog.className = "";
     try {
-      let blob;
-      if (isMagnet()) {
-        transfer.hidden = false;
-        progress.removeAttribute("value");
-        romLog.textContent = "Looking for WebRTC peers…";
-        blob = await downloadMagnet(link, {
-          signal,
-          onProgress(got, total, speed, peers) {
+      transfer.hidden = false;
+      progress.removeAttribute("value");
+      romLog.textContent = sourceKind(link) === "magnet" ? "Looking for WebRTC peers…" : "Downloading…";
+      const blob = await downloadSource(link, {
+        signal,
+        onProgress(got, total, speed, peers) {
+          const parts = [megabytes(got), megabytes(speed) + "/s"];
+          if (total) {
             progress.max = total;
             progress.value = got;
-            romLog.textContent = [
-              Math.floor(100 * got / total) + "%",
-              megabytes(got) + " / " + megabytes(total),
-              megabytes(speed) + "/s",
-              peers + (peers === 1 ? " peer" : " peers"),
-            ].join(" · ");
-          },
-        });
-        transfer.hidden = true;
-      } else {
-        if (!/^https?:\/\//i.test(link)) throw new Error("Enter an HTTP, HTTPS or magnet link.");
-        romLog.textContent = "Downloading…";
-        const response = await fetch(link).catch(() => {
-          throw new Error("Could not download it. The site may block web downloads. Choose a local file instead.");
-        });
-        if (!response.ok) throw new Error("The link answered " + response.status + ".");
-        blob = await response.blob();
-      }
+            parts[0] += " / " + megabytes(total);
+            parts.unshift(Math.floor(100 * got / total) + "%");
+          }
+          if (peers !== undefined) parts.push(peers + (peers === 1 ? " peer" : " peers"));
+          romLog.textContent = parts.join(" · ");
+        },
+      });
+      signal.throwIfAborted();
+      transfer.hidden = true;
       await lookFor([blob]);
     } catch (error) {
       romLog.textContent = signal.aborted ? "Download cancelled." : error.message;

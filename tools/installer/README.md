@@ -66,6 +66,25 @@ CRC-32, then SHA-256), and writes each as MAME's set `engines/retro/<set>.zip`, 
 the card or in its ZIP. Local files are scanned on the computer and never shared. `crates/retro`'s `rom::KNOWN` is the same
 table (a test checks it), and `femtochess-roms` does the same from the command line.
 
+### Download a file over HTTPS or IPFS
+
+Paste a direct HTTPS URL into the same field as a magnet. The host must allow browser
+downloads from the installer's origin (CORS). For IPFS, paste a bare file CID (`Qm…`
+or `bafy…`, for example), `ipfs://CID/archive.zip` or `/ipfs/CID/archive.zip`.
+Include the file path when the CID refers to a directory. A regular HTTPS gateway URL
+uses the ordinary HTTPS downloader. Use the CID form for IPFS block verification.
+
+On an IPFS download, the page loads [Helia Verified Fetch](https://github.com/ipfs/helia-verified-fetch)
+from jsDelivr. It can contact both Pinata and Filebase over HTTPS. Both gateways can
+see the reader's IP address and requested block identifiers. The browser verifies the
+blocks against the supplied CID and does not discover peers, seed or pin files.
+The publisher must keep the content available. A CID alone cannot establish authorship.
+If the gateways are unavailable or rate-limited, choose a local copy.
+
+All remote downloads have a 2 GiB limit and support cancellation. Progress shows the
+bytes received and speed, plus a percentage when the size is known. Every source goes
+through the same ROM checks before any files can be included on the card.
+
 ### Import a ZIP with WebTorrent
 
 Paste a magnet in the ROM link field and click **Download via P2P**. Only use trusted links

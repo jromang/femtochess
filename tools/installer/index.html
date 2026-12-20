@@ -149,14 +149,16 @@
       <label class="file"><input id="rom-folder" type="file" webkitdirectory>Choose a folder…</label>
     </div>
     <div class="actions">
-      <input id="rom-link" type="url" placeholder="https://… or magnet:?…" aria-label="ROM file URL or magnet link">
+      <input id="rom-link" type="text" spellcheck="false" autocapitalize="off" placeholder="https://…, magnet:?…, ipfs://… or CID" aria-label="ROM link or IPFS CID">
       <button id="rom-fetch" class="secondary">Download and look</button>
     </div>
     <p id="rom-warning" class="muted" hidden>Downloading a magnet shares your IP address with
       peers and trackers and can upload parts of the ZIP to other peers. Only share files you
       have permission to distribute. Sharing stops when the download ends or you cancel.</p>
+    <p id="ipfs-warning" class="muted" hidden>Helia verifies the file over HTTPS. Public IPFS
+      gateways can see your IP address and requested content. Your browser does not seed it.</p>
     <div id="rom-transfer" hidden>
-      <progress id="rom-progress" aria-label="ZIP download progress"></progress>
+      <progress id="rom-progress" aria-label="Download progress"></progress>
       <button id="rom-cancel" class="secondary">Cancel</button>
     </div>
     <ul id="roms-found"></ul>

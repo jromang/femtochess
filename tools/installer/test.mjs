@@ -29,6 +29,7 @@ import {
   sha256Hex,
   zip,
 } from "./installer.js";
+import { downloadSource, sourceKind } from "./sources.js";
 import { browserMagnet, downloadMagnet, sharedMagnet } from "./webtorrent.js";
 import { deflateRawSync } from "node:zlib";
 
@@ -218,18 +219,78 @@ function mockTorrent(archive, overrides = {}) {
   return { state, load: async () => Client };
 }
 
-test("a magnet and a local ZIP produce the same verified card set", async () => {
+const cid = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
+
+test("local ZIP, HTTPS, magnet and Helia imports produce the same verified card set", async () => {
   const rom = bytes("Synthetic vintage program");
   const known = [{ set: "fake", name: "Fake", file: "fake.bin", size: rom.length,
     crc32: crc32(rom).toString(16).padStart(8, "0"), sha256: await sha256Hex(rom) }];
   const archive = new Blob([zip([{ path: "rom.bin", bytes: rom }])]);
   const { state, load } = mockTorrent(archive);
-  const remote = await downloadMagnet(magnet, { load });
+  const remote = await downloadSource(magnet, { load });
   assert.ok(state.selected && state.destroyed);
   const sets = async (blob) => romSets(await scanFiles([blob], known), known);
   const local = await sets(archive);
   assert.equal(local.length, 1);
   assert.deepEqual(await sets(remote), local);
+  let progress;
+  const http = await downloadSource("https://example.org/test.zip", {
+    fetch: async () => new Response(archive),
+    onProgress: (got, total) => { progress = [got, total]; },
+  });
+  assert.deepEqual(progress, [archive.size, 0]);
+  assert.deepEqual(await sets(http), local);
+
+  let stopped = false;
+  const verified = async (url) => {
+    assert.equal(url, "ipfs://" + cid + "/test.zip");
+    return new Response(archive, { headers: { "content-length": String(archive.size) } });
+  };
+  verified.stop = () => { stopped = true; };
+  const ipfs = await downloadSource("/ipfs/" + cid + "/test.zip", {
+    load: async () => ({
+      createVerifiedFetch(config) {
+        assert.ok(config.gateways.length > 1 && config.gateways.every(g => g.startsWith("https://")));
+        assert.deepEqual(config.routers, []);
+        assert.deepEqual(config.libp2pConfig.transports, []);
+        return verified;
+      },
+    }),
+    onProgress: (got, total) => { progress = [got, total]; },
+  });
+  assert.ok(stopped);
+  assert.deepEqual(progress, [archive.size, archive.size]);
+  assert.deepEqual(await sets(ipfs), local);
+});
+
+test("only immutable IPFS references reach Helia and failed downloads close it", async () => {
+  assert.equal(sourceKind(cid), "ipfs");
+  assert.equal(sourceKind("bafkreihpqkzyapnhdsimbvp22sctr2l7ror7g2v3yz7gn63xcyqtyqhcbe"), "ipfs");
+  for (const link of ["ipfs://example.org", "ipfs://" + cid + "?format=raw", "file:///test.zip"]) {
+    await assert.rejects(downloadSource(link), /Enter/);
+  }
+  let stopped = false;
+  const verified = async () => { throw new Error("Bad block"); };
+  verified.stop = () => { stopped = true; };
+  await assert.rejects(downloadSource(cid, {
+    load: async () => ({ createVerifiedFetch: () => verified }),
+  }), /verify/);
+  assert.ok(stopped);
+});
+
+test("remote streams reject oversized and cancelled transfers", async () => {
+  const url = "https://example.org/test.zip";
+  await assert.rejects(downloadSource(url, {
+    fetch: async () => new Response("x", { headers: { "content-length": String(2 ** 31 + 1) } }),
+  }), /2 GiB/);
+  const controller = new AbortController();
+  await assert.rejects(downloadSource(url, {
+    signal: controller.signal,
+    fetch: async () => new Response(new ReadableStream({
+      start(stream) { stream.enqueue(bytes("partial")); },
+    })),
+    onProgress: () => controller.abort(),
+  }), { name: "AbortError" });
 });
 
 test("unsuitable torrents are rejected before selecting pieces", async () => {
@@ -511,4 +572,14 @@ test("a fill that stops leaves the card's record as it was", async () => {
   const plan = fillPlan(pack, await readCardRecord(card.root), ["voice-nl"]);
   await assert.rejects(fillCard(card.root, plan, { get: failing }), /offline/);
   assert.equal(text(card, CARD_RECORD), before);
+});
+
+test("a stalled IPFS download times out and releases the client", async () => {
+  let stopped = false;
+  const verified = async () => new Response(new ReadableStream());
+  verified.stop = () => { stopped = true; };
+  await assert.rejects(downloadSource(cid, {
+    load: async () => ({ createVerifiedFetch: () => verified }), idleMs: 20,
+  }), /No download progress/);
+  assert.ok(stopped);
 });

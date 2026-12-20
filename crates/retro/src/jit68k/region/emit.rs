@@ -48,7 +48,17 @@ struct Recovery {
     flags: Option<Flags>,
 }
 
+// An immediately following Bcc can test the original operands. NZ and
+// CV still describe the full guest state on either edge and on side exits.
+#[derive(Clone, Copy)]
+enum Predicate {
+    Compare,
+    Immediate(i32),
+    Logical,
+}
+
 struct Builder<'a> {
+    predicate: Option<(u32, Predicate)>,
     classic: Option<super::classic::Map>,
     classic_a5: Option<u32>,
     text: &'a [u8],
@@ -158,6 +168,7 @@ impl Builder<'_> {
         self.cost = 0;
         self.frame_checked = false;
         self.flags = None;
+        self.predicate = None;
         self.pending = 0;
         self.prior = 0;
         self.straight = false;
@@ -416,6 +427,7 @@ impl Builder<'_> {
     // A6 may address any aligned frame in the first 8 KiB of data.
     // Recompute the pointer at entry and on every definition of A6.
     fn frame(&mut self) {
+        self.predicate = None; // Clobbers both comparison operands.
         self.sub(FRAME, A + 6, BASE);
         self.li(T, !0x1ffc);
         self.i(0x7033, T, T, FRAME);
@@ -462,6 +474,7 @@ impl Builder<'_> {
         }
     }
     fn nz(&mut self, s: u32, size: u32) {
+        self.predicate = Some((self.next, Predicate::Logical));
         self.sx(NZ, s, size);
         self.mov(CV, 0);
         self.overwrites = true;
@@ -903,16 +916,23 @@ impl Builder<'_> {
         if !sub {
             self.i(0x3033, carry, NZ, T)
         }
-        if size == 2 {
-            self.i(0x4033, T, T, NZ);
-            self.i(if sub { 0x40004033 } else { 0x4033 }, P, P, NZ);
-            self.i(0x7033, T, T, P);
-            self.i(0x5013, T, T, 31);
+        // A compare has no destination, leaving V and EA free for overflow.
+        let (overflow, tmp) = if cmp {
+            self.predicate = Some((self.next, Predicate::Compare));
+            (V, EA)
         } else {
-            self.i(0x4033, T, V, NZ);
-            self.i(0x3033, T, 0, T);
+            (T, P)
+        };
+        if size == 2 {
+            self.i(0x4033, overflow, T, NZ);
+            self.i(if sub { 0x40004033 } else { 0x4033 }, tmp, P, NZ);
+            self.i(0x7033, overflow, overflow, tmp);
+            self.i(0x5013, overflow, overflow, 31);
+        } else {
+            self.i(0x4033, overflow, V, NZ);
+            self.i(0x3033, overflow, 0, overflow);
         }
-        self.i(0x20002033, CV, T, carry);
+        self.i(0x20002033, CV, overflow, carry);
     }
     fn math_imm(&mut self, dst: u32, value: u32, size: u32, sub: bool, cmp: bool) {
         let k = match size {
@@ -940,12 +960,18 @@ impl Builder<'_> {
         }
         // Adding a positive constant overflows iff the signed result
         // decreased. A negative constant reverses the comparison.
-        if delta < 0 {
-            self.i(0x2033, T, T, NZ); // slt
+        let overflow = if cmp {
+            self.predicate = Some((self.next, Predicate::Immediate(k)));
+            V
         } else {
-            self.i(0x2033, T, NZ, T);
+            T
+        };
+        if delta < 0 {
+            self.i(0x2033, overflow, T, NZ); // slt
+        } else {
+            self.i(0x2033, overflow, NZ, T);
         }
-        self.i(0x20002033, CV, T, carry);
+        self.i(0x20002033, CV, overflow, carry);
     }
     fn steps(&mut self, n: u32) {
         if self.anchor.is_none() {
@@ -971,6 +997,41 @@ impl Builder<'_> {
         self.advance(39, 2);
         Some(())
     }
+    // Return the inverted condition for the even member of each Bcc pair.
+    fn direct_condition(&mut self, cc: u32) -> Option<(u32, u32, u32)> {
+        let (next, predicate) = self.predicate?;
+        if next != self.pc {
+            return None;
+        }
+        if matches!(predicate, Predicate::Logical) {
+            // Logical operations clear both carry and overflow.
+            return match cc {
+                2 | 3 => Some((0, NZ, 0)),
+                10..=13 => Some((4, NZ, 0)),
+                14 | 15 => Some((5, 0, NZ)),
+                _ => None,
+            };
+        }
+        if matches!(cc, 10 | 11) {
+            return Some((4, NZ, 0));
+        }
+        let rhs = match predicate {
+            Predicate::Compare => P,
+            Predicate::Immediate(0) => 0,
+            Predicate::Immediate(k) if matches!(cc, 2 | 3 | 12..=15) => {
+                self.li(P, k as u32);
+                P
+            }
+            _ => return None,
+        };
+        match cc {
+            2 | 3 => Some((7, rhs, T)),   // unsigned <=
+            4 | 5 => Some((6, T, rhs)),   // unsigned <
+            12 | 13 => Some((4, T, rhs)), // signed <
+            14 | 15 => Some((5, rhs, T)), // signed <=
+            _ => None,
+        }
+    }
     fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
         if target & 1 != 0 || target >= self.text.len() as u32 {
             return None;
@@ -983,6 +1044,7 @@ impl Builder<'_> {
         }
         self.charge();
         let cond = match cc {
+            _ if let Some(cond) = self.direct_condition(cc) => cond,
             0 | 1 => {
                 self.link(target);
                 return Some(());
@@ -1760,6 +1822,10 @@ impl Builder<'_> {
                     self.add(an, an, V)
                 }
             }
+            _ if group == 11 && ea == 60 && size != 3 && op & 256 == 0 => {
+                let value = self.constant(size)?;
+                self.math_imm(dn, value, size, true, true);
+            }
             _ if matches!(group, 8 | 9 | 11 | 12 | 13) && size != 3 && op & 256 == 0 => {
                 if (8..16).contains(&ea) && (size == 0 || !matches!(group, 9 | 11 | 13)) {
                     return None;
@@ -1966,6 +2032,7 @@ pub(super) fn compile(
         frame_checked: false,
         memory: EA,
         prepay: false,
+        predicate: None,
         displacement: 0,
         aligned: false,
         code,

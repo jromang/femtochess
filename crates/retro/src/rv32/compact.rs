@@ -175,11 +175,13 @@ pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
 }
 pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
     let (header, body) = code.split_at_mut(prefix + table);
-    super::optimize::linked(body, &header[prefix..], base)?;
     let mut offsets = Vec::new();
     if offsets.try_reserve_exact(body.len() + 1).is_err() {
         return Some(()); // The original linked code is still usable.
     }
+    offsets.resize(body.len() + 1, 0);
+    super::optimize::linked(body, &header[prefix..], base, &mut offsets)?;
+    offsets.clear();
     let mut bytes = 0;
     for &w in &*body {
         offsets.push(bytes);

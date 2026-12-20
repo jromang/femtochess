@@ -104,8 +104,70 @@ impl Classic {
         cycles: u32,
         frame: &mut Frame,
     ) -> (u32, u32) {
-        let mut clocks = 0;
-        let mut steps = 0;
+        // A live frame has already passed the prefetch and trace checks.
+        // Keep the common case of one complete native slice out of the
+        // interpreter loop, including its initial register saves.
+        if cycles != 0
+            && frame.live
+            && bus.pins.ipl == 0
+            && let Some(code) = &self.code
+            && frame.regs[16] < u32::from(self.text_len)
+            && frame.regs[16] & 1 == 0
+        {
+            cpu.set_ipl(0);
+            let (mut clocks, mut steps) = self.enter(
+                code,
+                cpu,
+                bus,
+                frame.regs[16],
+                cycles.min(0x40000000),
+                frame,
+            );
+            if clocks < cycles {
+                let (cost, n) = self.fallback(cpu, bus, frame, clocks, cycles);
+                clocks += cost;
+                steps += n;
+            }
+            if clocks >= cycles {
+                return (clocks, steps);
+            }
+            return self.resume(cpu, bus, frame, cycles, clocks, steps);
+        }
+        self.resume(cpu, bus, frame, cycles, 0, 0)
+    }
+
+    #[inline(never)]
+    fn fallback(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        frame: &mut Frame,
+        clocks: u32,
+        cycles: u32,
+    ) -> (u32, u32) {
+        if let Some(run) = self.scan(bus, frame, clocks, cycles) {
+            return (run.cost, run.steps);
+        }
+        (self.step(cpu, bus, frame, clocks), 1)
+    }
+
+    #[inline(always)]
+    fn step(&self, cpu: &mut Cpu, bus: &mut Bus68k<'_>, frame: &mut Frame, clocks: u32) -> u32 {
+        self.flush(cpu, frame);
+        bus.pins.elapsed = clocks;
+        cpu.step(bus) + std::mem::take(&mut bus.pins.waits)
+    }
+
+    #[inline(never)]
+    fn resume(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        frame: &mut Frame,
+        cycles: u32,
+        mut clocks: u32,
+        mut steps: u32,
+    ) -> (u32, u32) {
         while clocks < cycles {
             cpu.set_ipl(bus.pins.ipl);
             let pc = if frame.live {
@@ -132,16 +194,12 @@ impl Classic {
                     break;
                 }
                 if let Some(run) = self.scan(bus, frame, clocks, cycles) {
-                    #[cfg(feature = "rv32-bench")]
-                    code.redirected();
                     clocks += run.cost;
                     steps += run.steps;
                     continue;
                 }
             }
-            self.flush(cpu, frame);
-            bus.pins.elapsed = clocks;
-            clocks += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+            clocks += self.step(cpu, bus, frame, clocks);
             steps += 1;
         }
         (clocks, steps)
@@ -172,9 +230,12 @@ impl Classic {
         )?;
         super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
         frame.live = true;
+        #[cfg(feature = "rv32-bench")]
+        self.code.as_ref().expect("native return").redirected();
         Some(run)
     }
 
+    #[cfg_attr(not(feature = "m68k-jit-check"), inline(always))]
     fn enter(
         &self,
         code: &Linked,

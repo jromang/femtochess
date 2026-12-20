@@ -198,6 +198,12 @@ fn main() {
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "v5-state")]
+    if set == "feagv5" {
+        retro::eag68k::Machine::check_v5_pair(&load());
+        eprintln!("V5 serial and parallel state matched through cancellation and resume");
+        return;
+    }
     #[cfg(feature = "h8-check")]
     if set == "sdiamond" && std::env::var_os("H8S_GAME").is_some() {
         return check_game(set, &load(), Some(["d7d5", "e7e6", "g8f6"]));

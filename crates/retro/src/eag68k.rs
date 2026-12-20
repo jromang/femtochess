@@ -745,8 +745,8 @@ impl Io {
 
 impl Io68k for Io {
     #[cfg(feature = "m68k-jit")]
-    fn display_base(&self) -> Option<u32> {
-        (self.map.v5 || self.kind == Kind::Eag040).then_some(self.map.io_base)
+    fn display_ports(&self) -> Option<(u32, u32)> {
+        (self.map.v5 || self.kind == Kind::Eag040).then_some((self.map.io_base, self.map.mux_base))
     }
 
     #[cfg(feature = "m68k-jit")]
@@ -932,12 +932,27 @@ impl Machine {
             loop {
                 let now = self.cycles;
                 let slice = (deadline - now).min(limit).max(1) as u32;
-                if let Some(w) = worker {
-                    cursor.start(w, slice);
-                }
                 io.base = now;
                 bus.pins.ipl = io.ipl();
-                let used = cpu.run(&mut bus, slice);
+                let used = if let Some(w) = worker {
+                    cursor.start(w, slice);
+                    #[cfg(feature = "m68k-jit")]
+                    let chain = if self.link_slice == LINK_SLICE && bus.pins.ipl == 0 {
+                        cursor.run_primary(w, &mut cpu, &mut bus, self.link, deadline - now)
+                    } else {
+                        None
+                    };
+                    #[cfg(not(feature = "m68k-jit"))]
+                    let chain: Option<(u32, u32)> = None;
+                    if let Some((through, last)) = chain {
+                        self.cycles += u64::from(through);
+                        last
+                    } else {
+                        cpu.run(&mut bus, slice)
+                    }
+                } else {
+                    cpu.run(&mut bus, slice)
+                };
                 io = bus.device::<Io>();
                 let port = &mut io.port;
                 self.cycles += u64::from(used);

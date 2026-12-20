@@ -89,7 +89,7 @@ impl<'a> Slices<'a> {
         }
         run_slice(self.cpu, bus, slice)
     }
-    /// Try a chain of clean V5 secondary slices. Any unspent clocks
+    /// Try a chain of clean V5 slices. Any unspent clocks
     /// return to the ordinary run loop, including on an interpreter exit.
     #[cfg(feature = "m68k-jit")]
     #[inline]
@@ -98,11 +98,20 @@ impl<'a> Slices<'a> {
         bus: &mut Bus68k<'_>,
         left: u32,
         flow: &crate::eag68k::Handoff<'_>,
-    ) -> u32 {
+    ) -> Option<u32> {
         if let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) {
             return jit.run_private(cpu, bus, left, &mut self.frame, flow);
         }
-        0
+        None
+    }
+
+    /// Complete a partial native slice from the exact guard that failed.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn finish_private(&mut self, bus: &mut Bus68k<'_>, clocks: u32, slice: u32) -> u32 {
+        let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) else {
+            unreachable!("only a linked 68000 can start a private slice");
+        };
+        jit.after_native(cpu, bus, &mut self.frame, clocks, slice).0
     }
 
     /// Only expose a running, non-tracing CPU executing the current ROM.
@@ -290,6 +299,7 @@ impl<const N: usize> Shared<N> {
 /// The time each LED of a multiplexed matrix was on: up to 16 rows (one or more selected at a
 /// time) of 8 LEDs, and the segments each row showed last (for 7-segment digits).
 #[derive(Clone, Debug)]
+#[cfg_attr(any(test, feature = "rv32-bench"), derive(PartialEq, Eq))]
 pub(crate) struct Matrix {
     /// Cycles each LED was on since the last look: row × 8 + column.
     on: [u64; 128],

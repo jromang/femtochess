@@ -40,6 +40,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -143,11 +144,18 @@ def main():
                     help="the update's small card: PACK.json's files and its record")
     args = ap.parse_args()
 
+    # Share downloaded assets, but keep generated files private until mcopy
+    # finishes. Concurrent games may select different ROMs in settings.toml.
+    with tempfile.TemporaryDirectory(prefix="femtochess-card-") as work:
+        make_card(args, pathlib.Path(work))
+
+
+def make_card(args, work):
     pack = json.loads((ROOT / "tools/installer/sd-pack.json").read_text())
     by_path = {f["path"]: f for item in pack["items"] for f in item["files"] if "sha256" in f}
     files = {}
-    settings = args.cache / "settings.toml"
-    settings.parent.mkdir(parents=True, exist_ok=True)
+    args.cache.mkdir(parents=True, exist_ok=True)
+    settings = work / "settings.toml"
     if args.update:
         for path in ["books/engine/h-varied.bin", "books/engine/books.ini"]:
             files[path] = fetch(by_path[path], args.cache)
@@ -161,7 +169,7 @@ def main():
                 files[f["path"]] = source
         # The card's record, as the web installer writes it: the pack, its items installed.
         update["installed"] = [item["id"] for item in update["items"]]
-        record = args.cache / "pack-record.json"
+        record = work / "pack-record.json"
         record.write_text(json.dumps(update, indent=2) + "\n")
         files["femtochess/pack.json"] = record
         # No clock at rest: a tap on it would only wake the screen.

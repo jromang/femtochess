@@ -208,6 +208,7 @@ impl Cache {
                 (used, steps) = region.run(
                     cpu,
                     bus,
+                    0,
                     cycles,
                     self.trace.as_ref().map(|t| t.pc),
                     &mut self.rom_page,
@@ -337,6 +338,24 @@ impl Cache {
         }
         if self.trace.is_none() && !interrupted && cycles >= 1024 && steps == scanned {
             self.cooldown = 7;
+        }
+        // A ROM excursion can exhaust the region miss limit. If the
+        // bounded probe brought us back to unchanged RAM, resume once
+        // with the original device clock and deadline.
+        if cycles.saturating_sub(used) >= 1024
+            && bus.text_checked
+            && !bus.text_written
+            && self.trace.is_none()
+            && !count_steps
+            && let Some(region) = &self.region
+            && region.cycles_only
+            && cpu.pc.wrapping_sub(bus.ram_base) < region::TEXT as u32
+            && eligible(cpu, bus)
+        {
+            let (end, more) = region.run(cpu, bus, used, cycles, None, &mut self.rom_page);
+            used = end;
+            steps += more;
+            bus.text_checked = !bus.text_written;
         }
         if used < cycles {
             let (end, more) = bus68k::interpret(processor, bus, cycles, used, self.counted);

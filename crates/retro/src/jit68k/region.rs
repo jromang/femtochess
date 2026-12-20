@@ -119,11 +119,11 @@ impl Region {
         &self,
         cpu: &mut Cpu,
         bus: &mut Bus68k<'_>,
+        mut clocks: u32,
         budget: u32,
         trace: Option<u32>,
         rom: &mut Vec<Arc<Self>>,
     ) -> (u32, u32) {
-        let mut clocks = 0;
         let mut steps = 0;
         let mut misses = 0;
         let mut recent = [u32::MAX; 4];
@@ -185,15 +185,7 @@ impl Region {
                 // the instructions and range before the first write.
                 let at = cpu.pc.wrapping_sub(self.base) as usize;
                 if let Some(code) = self.text.get(at..)
-                    && let Some(run) = display::shift(
-                        code,
-                        &mut cpu.d,
-                        &mut cpu.a,
-                        bus,
-                        clocks,
-                        budget,
-                        display::Timing::Flat,
-                    )
+                    && let Some(run) = display::flat(code, cpu, bus, clocks, budget)
                 {
                     #[cfg(feature = "rv32-bench")]
                     active.native.redirected();
@@ -395,6 +387,27 @@ pub fn check_regions() -> usize {
             let (_, n) = region.enter(&mut cpu, &mut bus, pc, 1);
             assert!(n <= 1);
             supported += n as usize;
+        }
+    }
+    // Dynamic bit number aliases its destination. Include modulo-32
+    // wraparound, bit 31 and the signed overflow case for NEG.L.
+    ram.fill(0xff);
+    let ops = [0x0100u16, 0x0140, 0x0180, 0x01c0, 0x08c0, 0x4480, 0x4680];
+    for (entry, op) in ram.as_chunks_mut::<8>().0.iter_mut().zip(ops) {
+        entry[..2].copy_from_slice(&op.to_be_bytes());
+        if op == 0x08c0 {
+            entry[2..4].copy_from_slice(&63u16.to_be_bytes());
+        }
+    }
+    let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(BASE, &mut ram, 0);
+    let region = Region::compile(&bus, 0..TEXT, None).expect("bit and unary operations");
+    for pc in (0..ops.len() as u32 * 8).step_by(8) {
+        for input in [0, 1, 31, 32, 0x80000000, 0x8000001f, 0xffffffff] {
+            let mut cpu = Cpu::new(Model::M68040);
+            cpu.pc = BASE + pc;
+            cpu.d[0] = input;
+            cpu.set_ccr(0x1f);
+            assert_eq!(region.enter(&mut cpu, &mut bus, pc, 1).1, 1);
         }
     }
     // A real ROM mapping also enables straight-line grouping. Exercise
@@ -800,9 +813,10 @@ mod tests {
         cpu.a[0] = base + 2;
         cpu.d[0] = 0x70;
         assert_eq!(
-            region.run(&mut cpu, &mut bus, 16, None, &mut Vec::new()).1,
-            1
+            region.run(&mut cpu, &mut bus, 7, 23, None, &mut Vec::new()),
+            (15, 1)
         );
+        assert_eq!(bus.pins.elapsed, 7);
         assert_eq!(cpu.pc, base + 2);
         assert_eq!(bus.ram[2], 0x70);
         assert!(!region.valid(&bus));

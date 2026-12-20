@@ -115,23 +115,18 @@ impl Classic {
             && let Some(code) = &self.code
         {
             cpu.set_ipl(bus.pins.ipl);
-            let (mut clocks, mut steps) =
-                self.enter(code, cpu, bus, cycles.min(0x40000000), frame, None);
-            if clocks < cycles {
-                let (cost, n) = self.fallback(cpu, bus, frame, clocks, cycles);
-                clocks += cost;
-                steps += n;
-            }
+            let (clocks, steps) = self.enter(code, cpu, bus, cycles.min(0x40000000), frame, None);
             if clocks >= cycles {
                 return (clocks, steps);
             }
-            return self.resume(cpu, bus, frame, cycles, clocks, steps);
+            let (total, extra) = self.after_native(cpu, bus, frame, clocks, cycles);
+            return (total, steps + extra);
         }
         self.resume(cpu, bus, frame, cycles, 0, 0)
     }
 
     #[inline(never)]
-    fn fallback(
+    pub(crate) fn after_native(
         &self,
         cpu: &mut Cpu,
         bus: &mut Bus68k<'_>,
@@ -139,10 +134,12 @@ impl Classic {
         clocks: u32,
         cycles: u32,
     ) -> (u32, u32) {
-        if let Some(run) = self.scan(bus, frame, clocks, cycles) {
-            return (run.cost, run.steps);
-        }
-        (self.step(cpu, bus, frame, clocks), 1)
+        let (cost, steps) = if let Some(run) = self.scan(bus, frame, clocks, cycles) {
+            (run.cost, run.steps)
+        } else {
+            (self.step(cpu, bus, frame, clocks), 1)
+        };
+        self.resume(cpu, bus, frame, cycles, clocks + cost, steps)
     }
 
     #[inline(always)]
@@ -237,15 +234,15 @@ impl Classic {
         left: u32,
         frame: &mut Frame,
         flow: &crate::eag68k::Handoff<'_>,
-    ) -> u32 {
+    ) -> Option<u32> {
         if frame.live
             && bus.pins.ipl == 0
             && let Some(code) = &self.code
         {
             cpu.set_ipl(0);
-            return self.enter(code, cpu, bus, left, frame, Some(flow)).0;
+            return Some(self.enter(code, cpu, bus, left, frame, Some(flow)).0);
         }
-        0
+        None
     }
 
     #[cfg_attr(not(feature = "m68k-jit-check"), inline(always))]
@@ -497,6 +494,35 @@ pub fn check_classic() -> usize {
     }
     let mut ram = vec![0x83; 0x4000];
     let mut supported = 0;
+    {
+        let mut rom = vec![0xff; 0x20000];
+        for pair in rom[0x4100..0x4130].as_chunks_mut::<2>().0 {
+            pair.copy_from_slice(&[0x4e, 0x71]);
+        }
+        rom[0x411e..0x4122].copy_from_slice(&[0x30, 0x3c, 0x12, 0x34]);
+        let rom: Arc<[u8; 131072]> = Arc::<[u8]>::from(rom).try_into().expect("128 KiB test ROM");
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+            .rom(0, &rom[..], 0)
+            .ram(0x104000, &mut ram, 0);
+        Classic::attach(&mut bus, &rom, 0);
+        let jit = bus.pins.classic.take().expect("primary test ROM");
+        crate::eag68k::Handoff::check_primary(|flow, pc| {
+            let mut c = Cpu::new();
+            c.pc = pc;
+            c.set_prefetch(queue(&rom[..], c.pc));
+            jit.enter(
+                jit.code.as_ref().expect("primary test block"),
+                &mut c,
+                &mut bus,
+                crate::eag68k::LINK_SLICE,
+                &mut Frame::default(),
+                Some(flow),
+            )
+            .0
+        });
+    }
     for root in (0..65536).step_by(1024) {
         let mut rom = vec![0xff; 0x10000];
         for i in 0..1024 {
@@ -510,7 +536,7 @@ pub fn check_classic() -> usize {
             rom[0x4010..0x4016].copy_from_slice(&[0x4c, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
             // 24 NOPs take 96 clocks. The unsupported word after them
             // ends a resumed slice before it could wait for another peer.
-            for pair in rom[0x4100..0x4130].chunks_exact_mut(2) {
+            for pair in rom[0x4100..0x4130].as_chunks_mut::<2>().0 {
                 pair.copy_from_slice(&[0x4e, 0x71]);
             }
         }

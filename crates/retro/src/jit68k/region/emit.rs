@@ -3,6 +3,8 @@
 //! sets NZ once and places carry and overflow in the low two bits of CV.
 //! Bit operations can preserve N independently using bit 31 of CV.
 
+mod handoff;
+
 // Secondary bank used by 68040 chess engines.
 pub(super) const HASH_BASE: u32 = 0x28_0000;
 pub(super) const HASH_BYTES: usize = 0x10_0000;
@@ -347,12 +349,8 @@ impl Builder<'_> {
         self.emit(jal(((table + 1) * 4) as i32));
         self.code.resize(table + 1, 0);
         self.emit((0u32.wrapping_sub(self.text.len() as u32 * 2)) | EA << 7 | 0x17);
-        let worker = self
-            .classic
-            .is_some_and(|m| m.rom == 0x10000 && m.ram == 0x4000)
-            && self.ram_base == 0x44000
-            && self.base == 0;
-        let stack = if self.hash_bytes != 0 || worker {
+        let role = self.v5_role();
+        let stack = if self.hash_bytes != 0 || role.is_some() {
             80u32
         } else {
             64
@@ -364,7 +362,7 @@ impl Builder<'_> {
             self.add(13, 13, V);
             self.store(13, SP, 64, 2);
             self.store(0, SP, 68, 2);
-        } else if self.hash_bytes != 0 || worker {
+        } else if self.hash_bytes != 0 || role.is_some() {
             self.store(13, SP, 64, 2);
         }
         for (i, r) in SAVED.into_iter().enumerate() {
@@ -426,8 +424,8 @@ impl Builder<'_> {
         self.add(T, EA, T);
         self.i(0x67, 0, T, 0);
         self.exit = self.code.len();
-        if worker {
-            self.handoff();
+        if let Some(role) = role {
+            self.handoff(role);
         }
         if let Some(site) = mismatch {
             self.code[site] = jal((self.exit - site) as i32 * 4);
@@ -452,96 +450,6 @@ impl Builder<'_> {
         }
         self.imm(SP, SP, stack);
         self.emit(0x8067);
-    }
-
-    // A complete slice can resume at the next ROM label without spilling
-    // the guest registers. Only the V5 secondary receives a non-null
-    // handoff. No native instruction can change a latch or acknowledge an
-    // interrupt. Such operations exit with a positive clock balance.
-    fn handoff(&mut self) {
-        use crate::eag68k::{Handoff, LINK_SLICE};
-        use std::mem::offset_of;
-        const REQUEST: u32 = offset_of!(Handoff, request) as u32;
-        const REPLY: u32 = offset_of!(Handoff, reply) as u32;
-        const RESPONSE: u32 = offset_of!(Handoff, response) as u32;
-        const LIMIT: u32 = offset_of!(Handoff, limit) as u32;
-        const THROUGH: u32 = offset_of!(Handoff, through) as u32;
-        const TARGET: u32 = offset_of!(Handoff, target) as u32;
-        let branch = |this: &mut Self, cc: u32, a: u32, b: u32| {
-            let at = this.code.len();
-            this.emit(0x63 | cc << 12 | a << 15 | b << 20);
-            at
-        };
-        let resolve = |this: &mut Self, at: usize| {
-            this.code[at] =
-                super::compact::branch(this.code[at], (this.code.len() - at) as u32 * 4);
-        };
-        self.i(0x2003, EA, SP, 64);
-        let ordinary = branch(self, 0, EA, 0);
-        let guard = branch(self, 4, 0, LEFT);
-        // Falling off the ROM or misaligned PCs must never index the table.
-        self.aligned_page(T, P, self.text.len().trailing_zeros(), 1);
-        let outside = branch(self, 1, T, 0);
-        let waiting = Handoff::poll_range(self.text).map(|(start, bytes)| {
-            self.offset(T, P, start.wrapping_neg());
-            self.i(0x3013, T, T, bytes);
-            branch(self, 1, T, 0)
-        });
-        self.store(P, SP, 68, 2);
-        self.i(0x2003, V, EA, RESPONSE);
-        let poll = self.code.len();
-        self.i(0x2003, P, EA, REQUEST);
-        self.i(0x2003, T, P, 0);
-        self.imm(P, T, 1);
-        let stopped = branch(self, 0, P, 0); // STOP matches either epoch.
-        self.i(0x4033, T, T, V);
-        self.emit(super::compact::branch(
-            0x4063 | T << 15,
-            ((poll as i32 - self.code.len() as i32) * 4) as u32,
-        ));
-        // Compare epoch and flags, excluding both latch bytes and the
-        // duration. STOP, reset, reads, writes and no NEXT all go to Rust.
-        self.i(0x5013, P, T, 24);
-        self.i(0x4013, P, P, Handoff::PRIVATE);
-        let changed = branch(self, 1, P, 0);
-        self.emit(0x0230000f); // fence r,rw (acquire)
-        self.i(0x4033, T, T, V);
-        self.zx(T, T, 1);
-        self.i(0x2003, P, EA, THROUGH);
-        self.add(T, T, P);
-        self.i(0x2003, P, EA, LIMIT);
-        let timer = branch(self, 6, P, T);
-
-        // First finish any extra cycles the main CPU actually used. Do
-        // not reply until the instruction crossing that deadline ran.
-        self.i(0x2003, P, EA, TARGET);
-        self.sub(LEFT, LEFT, P);
-        self.add(LEFT, LEFT, T);
-        self.store(T, EA, TARGET, 2);
-        let extra = branch(self, 4, 0, LEFT);
-        self.store(T, EA, THROUGH, 2);
-        self.imm(T, T, LINK_SLICE);
-        self.store(T, EA, TARGET, 2);
-        self.imm(LEFT, LEFT, LINK_SLICE);
-        self.li(T, Handoff::FLIP);
-        self.i(0x4033, T, T, V);
-        self.store(T, EA, RESPONSE, 2);
-        self.i(0x2003, P, EA, REPLY);
-        self.emit(0x0310000f); // fence rw,w (release)
-        self.store(V, P, 0, 2);
-        resolve(self, extra);
-        self.i(0x2003, P, SP, 68);
-        self.jump(self.dispatch);
-        resolve(self, timer);
-        resolve(self, changed);
-        resolve(self, stopped);
-        self.i(0x2003, P, SP, 68);
-        if let Some(at) = waiting {
-            resolve(self, at);
-        }
-        for at in [ordinary, guard, outside] {
-            resolve(self, at);
-        }
     }
 
     // A6 may address any aligned frame in the first 8 KiB of data.
@@ -1927,7 +1835,9 @@ impl Builder<'_> {
                 self.merge(r, V, 1);
                 self.nz(V, 1)
             }
-            _ if matches!(op & 0xff38, 0x4400 | 0x4600) && size < 2 => {
+            _ if matches!(op & 0xff38, 0x4400 | 0x4600)
+                && (size < 2 || size == 2 && self.classic.is_none()) =>
+            {
                 if op & 0x200 == 0 {
                     self.math(0, r, size, true, false)
                 } else {
@@ -1954,12 +1864,13 @@ impl Builder<'_> {
                 } else {
                     None
                 };
-                if ea < 8 {
-                    self.mov(V, r)
+                let value = if ea < 8 {
+                    r
                 } else {
                     self.operand(ea, 0, size != 0)?;
-                    self.load(0)
-                }
+                    self.load(0);
+                    V
+                };
                 // Bit operations update Z alone. Retain the old sign
                 // in CV and extract a non-negative result for the Z test.
                 self.i(0x7013, T, NZ, !3);
@@ -1975,24 +1886,22 @@ impl Builder<'_> {
                         self.sub(LEFT, LEFT, T);
                     }
                 }
-                let mask = if ea < 8 { 31 } else { 7 };
-                if let Some(bit) = imm {
-                    self.i(0x48005013, NZ, V, bit & mask); // bexti
-                    if size != 0 {
-                        self.li(T, 1 << (bit & mask));
-                    }
+                // Zbs uses the low five index bits, as the 68k does for
+                // register operands. Byte operands wrap at eight instead.
+                // Extract before modifying even when Dn is both operands.
+                let (form, bit) = if let Some(bit) = imm {
+                    (0x13, bit & if ea < 8 { 31 } else { 7 })
+                } else if ea < 8 {
+                    (0x33, dn)
                 } else {
-                    self.i(0x7013, T, dn, mask);
-                    self.i(0x48005033, NZ, V, T); // bext
-                    if size != 0 {
-                        self.i(0x28001033, T, 0, T);
-                    } // bset
-                }
+                    self.i(0x7013, T, dn, 7);
+                    (0x33, T)
+                };
+                self.i(0x48005000 | form, NZ, value, bit);
                 if size != 0 {
-                    self.i([0, 0x4033, 0x40007033, 0x6033][size as usize], V, V, T);
-                    if ea < 8 {
-                        self.mov(r, V)
-                    } else {
+                    let update = [0, 0x68001000, 0x48001000, 0x28001000][size as usize];
+                    self.i(update | form, value, value, bit);
+                    if ea >= 8 {
                         self.write(0)
                     }
                 }

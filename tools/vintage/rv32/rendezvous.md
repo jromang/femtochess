@@ -1,6 +1,7 @@
 # Fidelity V5 dual-core execution, 2026-12-20
 
 The baseline is `c0bb226`, the [second Fidelity pass](fidelity.md).
+The [next campaign](primary.md) extends this work to the primary CPU.
 The V5 still synchronizes the two 68000s every 64 guest clocks during
 active computation. The secondary CPU can now answer from generated RV32
 code and keep the guest registers live for the next slice.
@@ -23,7 +24,7 @@ prototype spent 173,359 native replies on 1.g4.
 
 These are median counts for the search phase of three runs of each build.
 Both returned 1...d5 for both moves, with identical guest times. The probe
-counts entry jumps and reply fences in the generated V5 code. Spin waits
+counts entry jumps and replies in the generated V5 code. Spin waits
 depend on host scheduling, so they are excluded.
 
 | Move | Primary entries in either build | Secondary before | Secondary after | Replies from generated code after |
@@ -88,7 +89,7 @@ Follow the [build instructions](fidelity.md#reproduction) with `BEFORE`
 pointing to `c0bb226`. Use the expanded control list from the second pass
 with `--check-v5`. The two-thread probe uses the QEMU 11.1.3 plugin API.
 Its instruction signatures depend on the V5 dispatch table sizes, the
-reply fence and the bench's phase markers. Check them if any of these
+mailbox stores and the bench's phase markers. Check them if any of these
 change.
 
 ```sh

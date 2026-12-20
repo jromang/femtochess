@@ -391,6 +391,8 @@ pub struct Ui {
     /// when.
     notice: Option<(String, Duration)>,
     /// Where the board stands with Wi-Fi.
+    ethernet: Option<std::net::Ipv4Addr>,
+    has_radio: bool,
     wifi: WifiState,
     available: Vec<Opponent>,
     rng: u64,
@@ -501,6 +503,8 @@ impl Ui {
             vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
             vintage_picker: None,
             notice: None,
+            ethernet: None,
+            has_radio: true,
             wifi: WifiState::default(),
             available,
             rng: seed | 1,
@@ -582,6 +586,15 @@ impl Ui {
     /// News from the Wi-Fi.
     pub fn on_wifi(&mut self, state: WifiState) {
         self.wifi = state;
+    }
+
+    pub fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
+        self.ethernet = ip;
+        self.has_radio = has_radio;
+    }
+
+    pub fn online(&self) -> bool {
+        self.ethernet.is_some() || matches!(self.wifi, WifiState::Connected { .. })
     }
 
     pub fn wifi(&self) -> &WifiState {
@@ -2091,7 +2104,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
                 return View::SetTime(set);
             }
         }
-        Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(lang, &ui.wifi)),
+        Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(lang, ui)),
         Some(SettingsScreen::Computers) => return View::Settings(ui.computers_view()),
         Some(SettingsScreen::Books(page)) => {
             return View::Books(books::books_view(lang, &ui.books, &ui.prefs, page));

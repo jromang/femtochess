@@ -97,6 +97,20 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.5.2
+  espressif/ip101:
+    component_hash: ca74de570dda7c2e79ce501b935638b2957fd9ac42424ed30d854f1962970471
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=6.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32
+    - esp32p4
+    - esp32s31
+    version: 1.1.0
   espressif/mdns:
     component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
     dependencies:
@@ -233,6 +247,7 @@ direct_dependencies:
 - espressif/esp_lcd_touch
 - espressif/esp_wifi_remote
 - espressif/i2c_bus
+- espressif/ip101
 - espressif/mdns
 - espressif/usb
 - espressif/usb_host_cdc_acm
@@ -241,6 +256,6 @@ direct_dependencies:
 - espressif/usb_host_ftdi_vcp
 - espressif/usb_host_hid
 - idf
-manifest_hash: 81143e89f9ba5fbd856125d309ba68282dedb2ea48253e2ca67c408a649820a5
+manifest_hash: 4cf867269ea5bb3e8dd6d421d8bea8174fe53086298dc50a3a7fa8e6b604d7ec
 target: esp32p4
 version: 3.0.0

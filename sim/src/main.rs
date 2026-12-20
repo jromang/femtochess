@@ -578,13 +578,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // The computers of the network, for their engines: never in the scripted runs.
         network: Some(match &stand_ins {
             Some((lichess, network, _, _)) => Network {
-                wifi: Box::new(wifi::SimWifi),
+                wifi: Some(Box::new(wifi::SimWifi)),
                 wifi_port: WIFI_PORT,
                 http: Arc::new(lichess.clone()),
                 local: Arc::new(network.clone()),
             },
             None => Network {
-                wifi: Box::new(wifi::SimWifi),
+                wifi: Some(Box::new(wifi::SimWifi)),
                 wifi_port: WIFI_PORT,
                 // The updates' run never leaves this PC.
                 http: if update_demo.is_some() {

@@ -219,7 +219,7 @@ preferences that need it for the next start:
 | E-boards over Bluetooth but Chessnut's (Square Off, the Pegasus as a board, ChessLink's Bluetooth module) | #138 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read, and Chessnut boards over Bluetooth LE (their protocols from PicoChess, not yet tried on real boards) |
 | The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false); Sound and voice greyed: "The sound chip did not start" |
 | The microphones (ES7210) | #104 | no voice commands |
-| The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no network: no Lichess, no Wi-Fi set-up, no computer of the network (`Capabilities::wifi` false); their settings greyed: "The radio module did not start", no Lichess on New game |
+| The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no Wi-Fi setup. Ethernet can still bring Lichess, updates and remote engines online (#223) |
 | Bluetooth LE, when the module's controller does not start or NimBLE does not sync with it (bring-up step 19) | #51 | no Pegasus emulation, no Bluetooth boards (`Capabilities::ble` false) |
 | Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
@@ -1098,9 +1098,45 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 
 The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
 after its DAC is set up and leaves it on); the sound's thread switches it (below), and it is
-switched off before the board switches off or restarts. Ethernet, the IMU and the sleep paths are
+switched off before the board switches off or restarts. The IMU and the sleep paths are
 not used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep
 if the board is still powered a second later (as it may be on USB power).
+
+### Ethernet (#223)
+
+After step 18 a separate task starts the P4 EMAC in RMII mode and the IP101GRI
+(address 1, Espressif's `ip101` 1.1.0). The boot never waits for a cable or DHCP.
+The task also runs if the C6 fails. Bluetooth and Wi-Fi setup stay on the C6.
+
+The Ethernet DHCP client uses `ETH_DEF` with route priority 150, above the station's
+100. ESP-IDF switches the default route and DNS together. The station stays joined
+for fallback. Established streams reconnect through their usual retry paths.
+Settings → Wi-Fi shows the wired address separately from the remembered SSID.
+The phone's setup network retains its own address. mDNS announces `femtochess.local`
+and browses all three interfaces.
+
+From the repository root with `ESP_EMU` set (see “In Espressif's emulator” below):
+
+```sh
+python3 tools/esp-emu/run.py --scenario ethernet --no-radio
+python3 tools/esp-emu/run.py --scenario ethernet
+```
+
+These scenarios need no SD card, e-board, BLE client or screen capture. Both check
+the first frame, DHCP (10.0.3.2), HTTPS 200, SNTP and an mDNS query. The second
+also joins the virtual C6 station (10.0.2.2). Its `emu-ethernet` build alone stops
+and restarts the EMAC, checking the default interface address used for sign-in at each transition.
+Do not reuse a plain `emu` build for that run.
+
+The `emu-ethernet` application measured 10,835,184 bytes (65.09% of its partition). ESP-IDF allocates 20 RX and
+10 TX buffers of 512 bytes each in internal DMA RAM (15,360 bytes, excluding
+descriptors and alignment). In esp-emu 1.6.0 the free internal DMA heap went from
+219,623 to 197,531 bytes with both chips running, and from 232,867 to 185,511
+bytes with the P4 alone. These differences include concurrent startup allocations.
+The dual run selected 10.0.3.2 → 10.0.2.2 → 10.0.3.2. ESP-IDF logged multicast
+filter removal errors during the simulated stop. The mDNS query found no bridge,
+so discovery after restart remains unverified. The physical RJ45 link, 10 Mbit/s negotiation and
+a long-running DHCP renewal remain unverified.
 
 ### The clock
 

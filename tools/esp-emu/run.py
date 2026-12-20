@@ -4,7 +4,7 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
-                       [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
+                       [--scenario tutor|game|ethernet|update|release] [--release DIR] [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
                        [--assets-zstd]
 
@@ -172,6 +172,7 @@ def build(args, out):
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
     features = ",".join(["emu"]
+                        + (["emu-ethernet"] if args.scenario == "ethernet" and not args.no_radio else [])
                         + (["assets-zstd"] if args.assets_zstd else [])
                         + (["pie-check"] if args.pie_check else [])
                         + (["test-sound"] if args.test_sound else []))
@@ -180,8 +181,9 @@ def build(args, out):
         nice_cargo(["build", "--release", "--features", features], BOARD)
         say("building the parts")
         nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
-        say("building the e-board")
-        nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-eboard"], ROOT)
+        if args.scenario != "ethernet":
+            say("building the e-board")
+            nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-eboard"], ROOT)
         if not args.no_radio:
             subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
     image, elf = out / "p4.bin", out / "p4.elf"
@@ -389,7 +391,7 @@ class TutorGame:
                 self.to("network")
             else:
                 self.set_up()
-        elif ("emu: mDNS" in text or "emu: no Wi-Fi address" in text) and self.step == "network":
+        elif ("emu: mDNS" in text or "emu: no network address" in text) and self.step == "network":
             self.set_up()
         if m := re.search(r"tutor: the judge's lines before (\d+\.+), depth (\d+)", text):
             if int(m.group(2)) >= 10 and self.judged_at < self.position_at:
@@ -750,6 +752,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68
             ("game: over", found(r"game: over[^\n]*")),
         ]
     checks += heap_marks(log)
+    checks.append(("Ethernet DHCP", found(r"ethernet: address 10\.0\.3\.2\b")))
     if radio:
         checks += [
             ("Wi-Fi joined", found(r"wifi: joined[^\n]*|joined \"[^\n]*")),
@@ -1680,13 +1683,66 @@ def release_main(args, out):
     release_summary(out, run, folder, manifest, verified)
 
 
+def ethernet(args, out, image, elf):
+    """Boot without a card. Distinct subnets catch station joins completed by wired DHCP."""
+    configure_board(out)
+    emu = [args.esp_emu, "--config", "settings.json", "--log-color", "never",
+           "--timeout", f"{args.seconds}s"]
+    lines = queue.Queue()
+    procs = []
+    hosted = []
+    pending = {"ethernet: address 10.0.3.2", "emu: Ethernet's address 10.0.3.2",
+               "emu: HTTPS GET https://example.com/: 200", "clock: set from the network",
+               "emu: mDNS:", "the first screen drawn"}
+    try:
+        if not args.no_radio:
+            c6 = BOARD / "target/esp-emu/c6"
+            procs.append(Process("c6", [*emu, "--chip", "esp32c6",
+                "--firmware", str(c6 / "merged_flash.bin"), "--elf", str(c6 / "network_adapter.elf"),
+                "--hosted", "bridge:slave:hosted.sock", "--net", "user,net=10.0.2.0/24",
+                "--wifi-ssid", SSID, "--wifi-password", PASSWORD, "--wifi-auth", args.wifi_auth,
+                "--log-file", "c6-emu.log"], out, cwd=out))
+            for _ in range(100):
+                if (out / "hosted.sock").exists():
+                    break
+                time.sleep(0.1)
+            hosted = ["--hosted", "bridge:host:hosted.sock", "--hosted-reset-gpio", "42"]
+            pending.update(["wifi: address 10.0.2.2", "emu: Ethernet failover passed"])
+        p4 = Process("p4", [*emu, "--chip", "esp32p4", "--psram-size", "32M",
+            "--firmware", str(image), "--elf", str(elf), "--console", "usb-jtag",
+            "--cosim-board", "board.json", "--net", "user,net=10.0.3.0/24",
+            "--log-file", "p4-emu.log", *hosted], out, cwd=out, stdin=True, lines=lines)
+        procs.append(p4)
+        while pending:
+            _, line = lines.get()
+            if line is None or "panic'ed" in line or "emu: no network address" in line:
+                break
+            if "emu: failover failed" in line or "emu: route source" in line:
+                say(line)
+                if "failed" in line:
+                    break
+            if hosted and "the application started" in line:
+                p4.send(improv_join(SSID, PASSWORD))
+            if "wifi: address 10.0.3.2" in line:
+                sys.exit("Ethernet lease reported as a station address")
+            for check in pending.copy():
+                if check in line:
+                    say(line)
+                    pending.remove(check)
+    finally:
+        for proc in reversed(procs):
+            proc.stop()
+    if pending:
+        sys.exit("Missing in p4.log: " + ", ".join(sorted(pending)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "target/esp-emu/run")
     ap.add_argument("--seconds", type=int,
                     help="the emulators' wall-clock limit (default 3600 for the tutor, 900 for the game)")
-    ap.add_argument("--scenario", choices=("tutor", "game", "update", "release"), default="tutor",
-                    help="the tutor's run (Maia and Gaia together), a plain game, the board's "
+    ap.add_argument("--scenario", choices=("tutor", "game", "ethernet", "update", "release"), default="tutor",
+                    help="the tutor's run (Maia and Gaia together), a plain game, Ethernet, the board's "
                          "updates, rescue and power cut, or a real release installed (the module's "
                          "notes)")
     ap.add_argument("--release", help="the release's folder, as tools/release.sh leaves it "
@@ -1722,7 +1778,7 @@ def main():
     if args.genius and (args.scenario != "game" or not args.genius.is_file()):
         ap.error("--genius needs --scenario game and a local gen32.zip")
     if args.seconds is None:
-        args.seconds = {"tutor": 3600, "game": 900, "update": 10800, "release": 5400}[args.scenario]
+        args.seconds = {"tutor": 3600, "game": 900, "ethernet": 240, "update": 10800, "release": 5400}[args.scenario]
     if not args.esp_emu:
         sys.exit("no esp-emu: --esp-emu PATH, $ESP_EMU, or tools/esp-emu/install-esp-emu.sh")
     out = args.out.resolve()
@@ -1737,6 +1793,9 @@ def main():
         return
     radio = not args.no_radio
     image, elf = build(args, out)
+    if args.scenario == "ethernet":
+        ethernet(args, out, image, elf)
+        return
     tools = emu_tools(args)
     card = [sys.executable, str(HERE / "make-card.py"), str(out / "card.img")]
     card += ["--vintage68k", str(args.vintage68k)] if args.vintage68k else []
@@ -1777,6 +1836,7 @@ def main():
                 time.sleep(0.1)
         radio_args = ["--hosted", "bridge:host:hosted.sock", "--hosted-reset-gpio", "42"] if radio else []
         p4 = Process("p4", [*emu, "--chip", "esp32p4", "--psram-size", "32M", "--firmware", str(image),
+                            "--net", "user,net=10.0.3.0/24",
                             "--elf", str(elf), "--console", "usb-jtag", "--sd", "card.img,cs=50",
                             "--cosim-board", "board.json", "--cosim-tcp", f"127.0.0.1:{ports['frames']}",
                             "--control-tcp", f"127.0.0.1:{ports['control']}",
@@ -1810,7 +1870,7 @@ def main():
                 break
             if text is not None and name == "p4":
                 game.line(text)
-                if "emu: mDNS" in text or "emu: no Wi-Fi address" in text:
+                if "emu: mDNS" in text or "emu: no network address" in text:
                     network_done = True
             game.tick()
             if text is not None and name == "ble" and "pegasus-central: board dump" in text:

@@ -263,7 +263,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
             .unless(no_books),
             SettingsRow::new(
                 text::wifi(lang),
-                crate::wifi::summary(lang, &ui.wifi),
+                crate::wifi::summary(lang, ui),
                 Command::OpenWifi,
             )
             .unless(no_network.clone()),

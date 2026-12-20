@@ -28,8 +28,8 @@
 //! does without: no microphones (#104). What it has but did not start is declared failed, and the
 //! screens grey what needs it with the reason (the radio module or the sound chip that did not
 //! start…); the preferences that need it are kept for the next start. Without the C6 module (its
-//! link or its Wi-Fi did not come up) there is no network: no Lichess, no Wi-Fi set-up, no
-//! computers of the network; without its Bluetooth (its firmware without it, or NimBLE not in sync
+//! link or Wi-Fi failed), Ethernet still serves the network. Without Bluetooth (its
+//! firmware without it, or NimBLE not in sync
 //! with it) no Pegasus emulation and no Bluetooth boards. Without the USB host (its start failed)
 //! there is no e-board link, neither on the USB port nor over Bluetooth: the board is lost from the
 //! start. Without the LCD (its set-up failed) the screen is drawn into memory, and without the
@@ -142,8 +142,8 @@ fn main() {
 
 /// What the board offers today: the screen and its touch panel when they started, the e-board's
 /// link when the USB host started (a board missing is then lost, as one unplugged), the
-/// loudspeaker when the codec answered and its I2S started, the card when it is mounted, Wi-Fi
-/// (and with it HTTPS and the local network) when the C6 module's link and its Wi-Fi came up,
+/// loudspeaker when the codec answered and its I2S started, the card when it is mounted, networking
+/// through the C6 station or the P4 Ethernet port,
 /// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left,
 /// Maia and Gaia together; no driver yet for the microphones. Of these, the e-board's link, Wi-Fi,
 /// Bluetooth and the loudspeaker are on the board (the C6 module with it): missing, they failed at
@@ -346,8 +346,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     let speaker = speaker.and_then(test_sound);
     // 18. The C6 module and Wi-Fi, waited for.
     let (network, mut clock, bluetooth) = match radio.map(net::Pending::finish) {
-        Some((Some((network, clock)), bluetooth)) => (Some(network), Some(clock), Some(bluetooth)),
-        Some((None, bluetooth)) => (None, None, Some(bluetooth)),
+        Some(((network, clock), bluetooth)) => (Some(network), Some(clock), Some(bluetooth)),
         None => (None, None, None),
     };
     tasks::report_live("network");

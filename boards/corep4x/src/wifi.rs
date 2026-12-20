@@ -21,6 +21,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::eventloop::{EspSubscription, EspSystemEventLoop, System};
+use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::ipv4;
 use esp_idf_svc::netif::{EspNetif, IpEvent, NetifConfiguration};
 use esp_idf_svc::sys::{self, EspError, esp, wifi_config_t};
@@ -103,6 +104,7 @@ impl Radio {
                 return Err(e);
             }
         };
+        let station = sta.handle() as usize;
         let wifi = EspWifi::wrap_all(driver, sta, ap)?;
         let (tx, events) = mpsc::channel();
         let subscribed = sysloop
@@ -112,7 +114,14 @@ impl Radio {
             })
             .and_then(|wifi_events| {
                 sysloop
-                    .subscribe::<IpEvent, _>(move |event| on_ip_event(&event, &tx))
+                    .subscribe::<IpEvent, _>(move |event| {
+                        // Ethernet DHCP must never complete a station join.
+                        if event.is_for_handle(station as *mut _)
+                            || matches!(event, IpEvent::ApStaIpAssigned(_))
+                        {
+                            on_ip_event(&event, &tx);
+                        }
+                    })
                     .map(|ip_events| [wifi_events, ip_events])
             });
         let subscriptions = match subscribed {

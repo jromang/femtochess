@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use femtochess_i18n::Language;
-use femtochess_platform::{Http, Secrets};
+use femtochess_platform::{Http, LocalNetwork, Secrets};
 
 use crate::board::{self, AiChallenge, Challenge, GameInfo, GameMessage, Seek};
 use crate::signin::{self, SignIn};
@@ -141,9 +141,20 @@ impl Service {
     /// Starts the thread; it first checks a saved sign-in. `port`: where the sign-in page
     /// listens.
     pub fn start(http: Arc<dyn Http>, secrets: Box<dyn Secrets>, port: u16) -> Service {
+        Self::start_with_network(http, secrets, port, None)
+    }
+
+    /// Query the current default route at sign-in time, including after failover.
+    pub fn start_with_network(
+        http: Arc<dyn Http>,
+        secrets: Box<dyn Secrets>,
+        port: u16,
+        local: Option<Arc<dyn LocalNetwork>>,
+    ) -> Service {
         let (inbox, input) = mpsc::channel();
         let (out, events) = mpsc::channel();
         let worker = Worker {
+            local,
             http,
             secrets,
             port,
@@ -225,6 +236,7 @@ fn ends(message: &GameMessage) -> bool {
 const CANCELLED_SEEK: Duration = Duration::from_secs(20);
 
 struct Worker {
+    local: Option<Arc<dyn LocalNetwork>>,
     http: Arc<dyn Http>,
     secrets: Box<dyn Secrets>,
     port: u16,
@@ -467,7 +479,12 @@ impl Worker {
         if self.sign_in.is_some() || self.check_saved() {
             return;
         }
-        let Some(ip) = signin::local_ip() else {
+        let Some(ip) = self
+            .local
+            .as_ref()
+            .and_then(|n| n.local_ip())
+            .or_else(signin::local_ip)
+        else {
             self.say(Event::Account(Account::Failed(Failure::NoNetwork)));
             return;
         };

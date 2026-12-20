@@ -5,7 +5,11 @@
 idf_component_register(
     SRCS
         "shim.c"
+        "ethernet.c"
     PRIV_REQUIRES
+        esp_eth
+        esp_event
+        esp_netif
         esp_driver_gpio
         freertos
         espressif__esp_hosted

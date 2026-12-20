@@ -26,6 +26,9 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [deadline and display measurements](deadlines.md) cover SPARC, V5,
+V10 and V11 on the physical board.
+
 The [JIT exit and chaining measurements](chains.md) compare nine
 machines and identify expensive returns to the interpreter.
 

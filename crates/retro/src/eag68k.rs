@@ -735,6 +735,11 @@ impl Io {
 
 impl Io68k for Io {
     #[cfg(feature = "m68k-jit")]
+    fn display_base(&self) -> Option<u32> {
+        (self.map.v5 || self.kind == Kind::Eag040).then_some(self.map.io_base)
+    }
+
+    #[cfg(feature = "m68k-jit")]
     fn link_status(&self) -> Option<(u32, u8)> {
         self.map.v5.then(|| (0x50_0002, self.port.main_status()))
     }
@@ -903,6 +908,7 @@ impl Machine {
             if io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }
+            let event = deadline;
             if other.is_some() || worker.is_some() {
                 deadline = deadline.min(now + u64::from(self.link_slice));
             }
@@ -918,7 +924,14 @@ impl Machine {
             let halted = cpu.halted();
             let stopped = !halted && stop();
             if let Some(w) = worker {
-                self.link = cursor.finish(w, used, port, self.cycles >= end || halted || stopped);
+                // An instruction may overshoot its slice. Only promise a
+                // full next slice after measuring the actual end and
+                // checking all input, IRQ and cancellation boundaries.
+                let drain = self.cycles >= end || halted || stopped;
+                let next = !drain
+                    && self.link_slice == LINK_SLICE
+                    && event.saturating_sub(self.cycles) >= u64::from(LINK_SLICE);
+                self.link = cursor.finish(w, used, port, drain, next);
                 *port = Port {
                     view: self.link,
                     ..Port::default()

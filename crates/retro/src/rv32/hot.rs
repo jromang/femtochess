@@ -23,6 +23,7 @@ mod build {
         pub table: std::ops::Range<usize>,
         pub table_base: u32,
         pub stride: u32,
+        /// Register to set on direct handoff, or x0 for an implicit PC.
         pub pc: u32,
         pub scratch: u32,
         pub dispatch: usize,
@@ -164,7 +165,9 @@ mod build {
                 let from = index(at);
                 if let Some((_, pc)) = cold.next_if(|&(a, _)| a == at) {
                     body.push(jal(((order.len() + stubs.0.len() - from) * 4) as i32));
-                    stubs.li(self.pc, pc);
+                    if self.pc != 0 {
+                        stubs.li(self.pc, pc);
+                    }
                     // An edge with a known destination can skip the table
                     // lookup. Both generations have the same register ABI.
                     // This scratch is already clobbered by indirect dispatch.

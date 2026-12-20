@@ -137,6 +137,21 @@ fn check_game(set: &str, rom: &[u8], replies: Option<[&str; 3]>) {
 }
 
 fn main() {
+    #[cfg(feature = "h8")]
+    if let Ok(mode) = std::env::var("V11_TRACES") {
+        use retro::jit68k::TraceMode;
+        match mode.as_str() {
+            "baseline" => TraceMode::Baseline,
+            "layout" => TraceMode::Layout,
+            "inline" => TraceMode::Inline,
+            "grouped" => TraceMode::Grouped,
+            "inplace" => TraceMode::InPlace,
+            "linear" => TraceMode::Linear,
+            "strict" => TraceMode::Strict,
+            _ => panic!("unknown V11_TRACES setting {mode}"),
+        }
+        .select();
+    }
     #[cfg(feature = "jit")]
     retro::jit68k::install(jit::execute);
     #[cfg(feature = "jit")]

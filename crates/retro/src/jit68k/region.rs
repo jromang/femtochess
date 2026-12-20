@@ -788,6 +788,64 @@ pub fn check_regions() -> usize {
         assert_eq!(cpu.pc, BASE + if flags & 8 == 0 { 8 } else { 10 });
         assert_eq!(u16::from(cpu.ccr()), (flags & !4) | ((!flags & 1) << 2));
     }
+    // At a profiled entry, exercise both directions of prediction,
+    // a rejected memory read and every partial budget. The interpreter
+    // replay also checks deferred flags on each side exit.
+    {
+        let base = 0x101_8000;
+        let anchor = base + 0x4ce0;
+        let start = 0x18cc;
+        let mut ram = vec![0xff; BANK];
+        ram[start..start + 14].copy_from_slice(&[
+            0x4a, 0, 0x66, 12, // TST.B D0 / BNE.S out
+            0x4a, 1, 0x67, 4, // TST.B D1 / BEQ.S load
+            0x74, 7, 0xff, 0xff, // MOVEQ #7,D2 / unsupported
+            0x14, 0x11, // load: MOVE.B (A1),D2
+        ]);
+        let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
+            .rom(0, bytemuck::cast_slice(&rom), 0)
+            .ram(base, &mut ram, 0);
+        let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("trace mapping");
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        let in_place = {
+            use super::TraceMode;
+            matches!(
+                TraceMode::current(),
+                TraceMode::Strict | TraceMode::Linear | TraceMode::InPlace
+            )
+        };
+        #[cfg(not(any(feature = "board-bench", feature = "rv32-bench")))]
+        let in_place = false;
+        for (d0, d1, addr, cost, n) in [
+            (0, 0, base + 0x4000, 24, 5),
+            (0, 0, base + 0x8000, 16, 4),
+            (1, 0, 0, 8, 2),
+            (0, 1, 0, 20, 5),
+        ] {
+            for left in 0..=32 {
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = base + start as u32;
+                cpu.a[1] = addr;
+                cpu.a[5] = anchor;
+                cpu.d[0] = d0;
+                cpu.d[1] = d1;
+                cpu.set_ccr(0x1f);
+                let got = region.enter(&mut cpu, &mut bus, start as u32, left);
+                let expected = if left >= cost {
+                    (cost, n)
+                } else if in_place && (12..16).contains(&left) {
+                    // The second TST is now an interior PC. The fallback
+                    // reaches its standalone entry, so four more clocks
+                    // execute TST alone and leave BEQ pending.
+                    assert_eq!(cpu.pc, base + start as u32 + 6);
+                    (12, 3)
+                } else {
+                    (left / 8 * 8, left / 8 * 2)
+                };
+                assert_eq!(got, expected, "trace {d0} {d1} {addr:x} {left}");
+            }
+        }
+    }
     // Tournament map. JSR (A5) / trap / TAS (A4) / RTS. Test the
     // return link, both guards on JSR and the text write barrier.
     let mut ram = vec![0xff; 0x40000];

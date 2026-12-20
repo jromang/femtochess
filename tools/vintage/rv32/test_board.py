@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import board
+import trace_trials
 import trials
 
 
@@ -34,6 +35,23 @@ class BoardTest(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(len(self.refs), 846)
         self.assertEqual(len({name for name, _ in self.refs}), 423)
+
+    def test_trace_modes_keep_repeated_openings_separate(self):
+        log = self.root / "modes.log"
+        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
+                                    **{p + "_s": "0.000020" for p in board.PHASES}}
+                for move in ("b1a3", "g2g4")}
+        modes = ["Baseline", "Linear"]
+        text = "".join(f"BOARDTEST TRACE {mode}\n{self.trace}" for mode in modes)
+        text += "BOARDTEST FINISHED 1\n"
+        log.write_text(text)
+        rows = list(trace_trials.decode(log, 2, refs, modes))
+        self.assertEqual([r[:2] for r in rows], [["baseline", 2]] * 2 + [["linear", 2]] * 2)
+        for bad in (text.replace("Linear", "Baseline"), text.replace("search 20", "search 12"),
+                    text.replace("END risc2500 b1a3 ", "END risc2500 b1a3 x")):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                list(trace_trials.decode(log, 2, refs, modes))
 
     def test_filtered(self):
         self.decode(self.trace)

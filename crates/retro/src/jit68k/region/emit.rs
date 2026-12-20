@@ -38,10 +38,13 @@ const FIELDS: [u32; 6] = [P, LEFT, STEPS, X, CV, NZ];
 use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Emitter, jal};
 
-// Side exits can reconstruct MOVE flags from the destination register.
-// When the result was stored to memory only NZ must stay live.
+// Side exits reconstruct logical flags from the destination or NZ.
+// Narrow arithmetic also retains the untruncated sum or difference in V.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Flags(u32, u32);
+enum Flags {
+    Logical(u32, u32),
+    Narrow,
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Recovery {
     pc: u32,
@@ -60,6 +63,7 @@ enum Predicate {
     Compare,
     Immediate(i32),
     Logical,
+    MoveQuick(u32, i32),
 }
 
 struct Builder<'a> {
@@ -93,6 +97,7 @@ struct Builder<'a> {
 }
 impl SideExits for Builder<'_> {
     type Recovery = Recovery;
+    // ROM retry (6), clocks (1), checked steps (3), flags (3), bail (3).
     const MAX_EXIT_WORDS: usize = 16;
     const FLUSH_AT: usize = 630;
     fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
@@ -123,11 +128,15 @@ impl SideExits for Builder<'_> {
         if prior != 0 {
             self.steps(prior);
         }
-        if let Some(Flags(r, size)) = flags {
-            if r != NZ {
-                self.sx(NZ, r, size);
+        match flags {
+            Some(Flags::Logical(r, size)) => {
+                if r != NZ {
+                    self.sx(NZ, r, size);
+                }
+                self.mov(CV, 0);
             }
-            self.mov(CV, 0);
+            Some(Flags::Narrow) => self.narrow_flags(),
+            None => {}
         }
         self.bail(pc);
     }
@@ -527,7 +536,7 @@ impl Builder<'_> {
         self.overwrites = true;
         self.flags = Some((
             self.code.len(),
-            Flags(
+            Flags::Logical(
                 if (D..A).contains(&result) || result == 0 {
                     result
                 } else {
@@ -989,6 +998,13 @@ impl Builder<'_> {
         if !sub {
             self.i(0x3033, carry, NZ, T)
         }
+        if !cmp && size < 2 {
+            self.narrow_flags();
+            if self.prepay && (D..A).contains(&dst) {
+                self.flags = Some((self.code.len(), Flags::Narrow));
+            }
+            return;
+        }
         // A compare has no destination, leaving V and EA free for overflow.
         let (overflow, tmp) = if cmp {
             self.predicate = Some((self.next, Predicate::Compare));
@@ -1006,6 +1022,13 @@ impl Builder<'_> {
             self.i(0x3033, overflow, 0, overflow);
         }
         self.i(0x20002033, CV, overflow, carry);
+    }
+    fn narrow_flags(&mut self) {
+        // A byte or word overflows exactly when sign extension changes
+        // the full precision result. Carry is already available in X.
+        self.i(0x4033, T, V, NZ);
+        self.i(0x3033, T, 0, T);
+        self.i(0x20002033, CV, T, X);
     }
     fn math_imm(&mut self, dst: u32, value: u32, size: u32, sub: bool, cmp: bool) {
         let k = match size {
@@ -1085,7 +1108,7 @@ impl Builder<'_> {
         if next != self.pc {
             return None;
         }
-        if matches!(predicate, Predicate::Logical) {
+        if matches!(predicate, Predicate::Logical | Predicate::MoveQuick(..)) {
             // Logical operations clear both carry and overflow.
             return match cc {
                 2 | 3 => Some((0, NZ, 0)),
@@ -1395,7 +1418,10 @@ impl Builder<'_> {
             self.li(T, self.ram_base + lo + if pop { 0 } else { span });
             self.sub(EA, sp, T);
         }
-        self.i(0x7013, T, EA, if displaced { 1 } else { 3 });
+        // A 68000 interrupt stacks six bytes before saving registers.
+        // Its stack may be word-aligned even when the data are longs.
+        let halves = displaced || self.classic.is_some();
+        self.i(0x7013, T, EA, if halves { 1 } else { 3 });
         self.require(0, T, 0);
         // The extra 68000 read after a restore must also stay in RAM.
         self.li(
@@ -1418,7 +1444,7 @@ impl Builder<'_> {
                 continue;
             }
             if pop {
-                if displaced {
+                if halves {
                     self.i(0x5003, T, EA, off);
                     self.i(0x5003, V, EA, off + 2);
                     self.i(0x1013, V, V, 16);
@@ -1429,7 +1455,7 @@ impl Builder<'_> {
                 self.i(0x5013, D + r, T, 0x698);
             } else {
                 self.i(0x5013, T, D + r, 0x698);
-                if displaced {
+                if halves {
                     self.store(T, EA, off, 1);
                     self.i(0x5013, T, T, 16);
                     self.store(T, EA, off + 2, 1);
@@ -1513,12 +1539,34 @@ impl Builder<'_> {
             && result.is_some()
             && self.overwrites
             && let Some((at, f)) = flags
-            && at == start
         {
-            // No consumer before the replacement. Materialize the old
-            // flags only on the guards that precede the new result.
-            let remove = if f.0 == NZ { 1 } else { 2 };
-            self.code.copy_within(start.., start - remove);
+            let remove = match f {
+                Flags::Logical(r, _) if at == start => {
+                    if r == NZ {
+                        1
+                    } else {
+                        2
+                    }
+                }
+                Flags::Narrow => {
+                    // The register merge uses T but keeps V, NZ and X.
+                    // An intervening load (e.g. memory-to-memory MOVE)
+                    // can reuse V before a second guard. Keep CV then.
+                    let Some(last) = self.guards[guards..].last() else {
+                        return result;
+                    };
+                    if self.code[at..last.site].iter().any(|w| {
+                        matches!(w & 127, 0x03 | 0x13 | 0x33 | 0x37)
+                            && matches!(w >> 7 & 31, V | NZ | X)
+                    }) {
+                        return result;
+                    }
+                    3
+                }
+                _ => return result,
+            };
+            // Materialize the old flags only on failed guards.
+            self.code.copy_within(at.., at - remove);
             self.code.truncate(self.code.len() - remove);
             for g in &mut self.guards[guards..] {
                 g.site -= remove;
@@ -1552,6 +1600,14 @@ impl Builder<'_> {
         let count = ((op >> 9).wrapping_sub(1) & 7) + 1;
         match op {
             0x4e71 => {}
+            0x44fc if self.classic.is_some() => {
+                // MOVE #imm,CCR updates all five flags without touching
+                // the interrupt mask. Match the packed frame on entry.
+                let ccr = self.fetch()? & 31;
+                self.li(X, ccr >> 4);
+                self.li(CV, (ccr & 3) | ((ccr & 8) << 28));
+                self.li(NZ, !ccr & 4);
+            }
             0x48e7 | 0x4cdf => self.movem(op)?,
             0x48e8..=0x48ef | 0x4ce8..=0x4cef if self.classic.is_some() => self.movem(op)?,
             _ if matches!(op & 0xf138, 0xd100 | 0x9100) && size < 2 => {
@@ -1746,8 +1802,10 @@ impl Builder<'_> {
                 return Some(());
             }
             _ if op & 0xf100 == 0x7000 => {
-                self.li(dn, op as i8 as i32 as u32);
+                let value = op as i8 as i32;
+                self.li(dn, value as u32);
                 self.nz(dn, 2);
+                self.predicate = Some((self.next, Predicate::MoveQuick(dn, value)));
             }
             _ if self.text.len() == 0x4000
                 && op & 0xf1f8 == 0x20d8
@@ -2072,6 +2130,28 @@ impl Builder<'_> {
                     self.advance(ea, size);
                     V
                 };
+                if group == 12
+                    && self.prepay
+                    && let Some((pc, Predicate::MoveQuick(reg, mask))) = self.predicate
+                    && pc == self.pc
+                    && reg == dn
+                {
+                    // MOVEQ left a sign-extended byte in the destination.
+                    // Preserve that value through all source guards. A
+                    // nonnegative mask clears both the sign and upper bits.
+                    if mask >= 0 || size == 2 {
+                        self.i(0x7013, dn, src, mask as u32);
+                        self.nz(dn, 2);
+                    } else {
+                        // AND.B/W leaves the high ones from MOVEQ intact.
+                        self.i(0x7013, V, src, mask as u32);
+                        self.li(T, if size == 0 { !255 } else { !65535 });
+                        self.i(0x6033, dn, V, T);
+                        self.nz_from(V, size, dn);
+                    }
+                    self.straight = true;
+                    return Some(());
+                }
                 if group == 8 && ea >= 16 {
                     // The loaded source is zero-extended.
                     self.i(0x6033, dn, dn, src);

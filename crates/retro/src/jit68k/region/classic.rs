@@ -217,6 +217,7 @@ impl Classic {
         let run = if seq.first().is_some_and(|hi| hi & 0xf1 == 0xc1) {
             mask_entry(seq, &mut frame.regs, bus, cycles.checked_sub(clocks)?)?
         } else {
+            let extend = frame.regs[19] as u16;
             let (d, a) = frame.regs.split_at_mut(8);
             display::shift(
                 seq,
@@ -225,7 +226,7 @@ impl Classic {
                 bus,
                 clocks,
                 cycles,
-                display::Timing::Classic,
+                display::Timing::Classic { extend },
             )?
         };
         super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
@@ -433,6 +434,7 @@ pub(super) fn internal(op: u32) -> Option<u32> {
     let reg = ea < 16 || ea == 60;
     let g = op >> 12;
     Some(match op {
+        0x44fc => 8, // MOVE #imm,CCR idles and refills the prefetch queue.
         0x4e75 | 0x4e90..=0x4e97 | 0x4ed0..=0x4ed7 => 4,
         0x4efb => 4,
         0x4ac0..=0x4aff | 0x5ac0..=0x5ac7 | 0x57c8..=0x57cf => return None,
@@ -547,6 +549,13 @@ pub fn check_classic() -> usize {
         if root == 0x4800 {
             rom[0x4000..0x4006].copy_from_slice(&[0x48, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
             rom[0x4010..0x4016].copy_from_slice(&[0x4c, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
+            // A word-aligned stack with all registers except A7.
+            rom[0x4020..0x4024].copy_from_slice(&[0x48, 0xe7, 0xff, 0xfe]);
+            rom[0x4030..0x4034].copy_from_slice(&[0x4c, 0xdf, 0x7f, 0xff]);
+            for ccr in 0..32 {
+                let at = 0x4200 + 4 * ccr;
+                rom[at..at + 4].copy_from_slice(&[0x44, 0xfc, 0xff, 0xe0 | ccr as u8]);
+            }
             // 24 NOPs take 96 clocks. The unsupported word after them
             // ends a resumed slice before it could wait for another peer.
             for pair in rom[0x4100..0x4130].as_chunks_mut::<2>().0 {
@@ -576,16 +585,34 @@ pub fn check_classic() -> usize {
                 )
                 .0
             });
-            for pc in [0x4000, 0x4010] {
-                for addr in [
-                    0x43ffe, 0x44000, 0x44001, 0x44002, 0x47fbe, 0x47fc0, 0x47fc2,
-                ] {
+            for pc in (0x4200..0x4280).step_by(4) {
+                let mut c = Cpu::new();
+                c.pc = pc;
+                c.set_prefetch(queue(&rom[..], pc));
+                c.set_sr(0x271f);
+                let run = jit.enter(
+                    jit.code.as_ref().expect("MOVE to CCR test block"),
+                    &mut c,
+                    &mut bus,
+                    1,
+                    &mut Frame::default(),
+                    None,
+                );
+                assert_eq!(run, (16, 1));
+            }
+            for (pc, end) in [
+                (0x4000, 0x47fc0),
+                (0x4010, 0x47fbe),
+                (0x4020, 0x47fc4),
+                (0x4030, 0x47fc2),
+            ] {
+                for addr in [0x43ffe, 0x44000, 0x44001, 0x44002, end, end + 2] {
                     let mut c = Cpu::new();
                     c.pc = pc;
                     c.set_prefetch(queue(&rom[..], pc));
                     c.set_sr(0x201f);
                     c.a[0] = addr + 2;
-                    c.ssp = 0x46ffe;
+                    c.ssp = if pc == 0x4020 { addr + 60 } else { addr };
                     c.d = std::array::from_fn(|r| 0x12345670 + r as u32);
                     let (_, n) = jit.enter(
                         jit.code.as_ref().expect("MOVEM test block"),
@@ -596,7 +623,6 @@ pub fn check_classic() -> usize {
                         None,
                     );
                     // A restore also reads the word following the mask's data.
-                    let end = if pc == 0x4000 { 0x47fc0 } else { 0x47fbe };
                     assert_eq!(n == 1, (0x44000..=end).contains(&addr) && addr & 1 == 0);
                 }
             }

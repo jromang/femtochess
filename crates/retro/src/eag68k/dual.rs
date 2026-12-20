@@ -54,6 +54,86 @@ pub(super) struct Exchange {
     reply: Line,
 }
 
+/// The native secondary CPU can acknowledge complete private slices
+/// while the primary keeps issuing its usual requests. These fields are
+/// borrowed only for the duration of a call. Only the worker touches the
+/// cells. The two shared words retain the normal acquire/release protocol.
+#[cfg(feature = "m68k-jit")]
+#[repr(C)]
+#[derive(Debug)]
+pub(crate) struct Handoff<'a> {
+    pub(crate) request: &'a AtomicU32,
+    pub(crate) reply: &'a AtomicU32,
+    pub(crate) limit: u32,
+    pub(crate) response: std::cell::Cell<u32>,
+    pub(crate) through: std::cell::Cell<u32>,
+    pub(crate) target: std::cell::Cell<u32>,
+}
+
+#[cfg(feature = "m68k-jit")]
+impl Handoff<'_> {
+    // All action flags are in the high byte. The low bytes include
+    // duration or latch data, which differ even for a private slice.
+    pub(crate) const PRIVATE: u32 = (FINAL | NEXT) >> 24;
+    pub(crate) const FLIP: u32 = EPOCH;
+    /// Re-enter the scheduler at a possible polling loop. Only the
+    /// scheduler can prove the RAM bytes still allow a long quiet period.
+    pub(crate) fn poll_range(rom: &[u8]) -> Option<(u32, u32)> {
+        let w = Wait::decode(rom)?;
+        let first = w.pc.min(w.tail);
+        Some((first, (w.pc + 6).max(w.tail) - first + 1))
+    }
+
+    pub(crate) fn extension(&self) -> u32 {
+        self.target.get() - super::LINK_SLICE
+    }
+
+    /// Run a finite ROM fragment with no live peer. Only a complete
+    /// private request may be acknowledged before returning.
+    #[cfg(feature = "m68k-jit-check")]
+    pub(crate) fn check(mut run: impl FnMut(&Handoff<'_>) -> u32) {
+        let next = FINAL | NEXT;
+        for epoch in [0, EPOCH] {
+            for (flags, used, limit, extension, ack) in [
+                (next, 64, 64, 64, true),
+                (next, 70, 70, 70, true),
+                (next, 70, 69, 0, false),
+                // The native fragment ends after 96 clocks. A longer
+                // request must remain pending for interpreter recovery.
+                (next, 98, 98, 34, false),
+                (next | Port::WRITE | (255 << 16), 64, 96, 0, false),
+                (next | Port::RESET, 64, 96, 0, false),
+                (next | Port::READ, 64, 96, 0, false),
+                (FINAL, 64, 96, 0, false),
+                (STOP, 64, 96, 0, false),
+            ] {
+                let request = AtomicU32::new(epoch | flags | used);
+                let reply = AtomicU32::new(epoch ^ EPOCH);
+                let response = epoch | Link::MASK;
+                let flow = Handoff {
+                    request: &request,
+                    reply: &reply,
+                    limit,
+                    response: response.into(),
+                    through: 0.into(),
+                    target: super::LINK_SLICE.into(),
+                };
+                assert_eq!(run(&flow), if extension > 0 { 96 } else { 64 });
+                assert_eq!(
+                    reply.load(Acquire),
+                    if ack { response } else { epoch ^ EPOCH }
+                );
+                assert_eq!(flow.through.get(), if ack { used } else { 0 });
+                assert_eq!(flow.extension(), extension);
+                assert_eq!(
+                    flow.response.get(),
+                    if ack { response ^ EPOCH } else { response }
+                );
+            }
+        }
+    }
+}
+
 /// A self-contained TST.B/BMI, BTST/BEQ, TST.B/BMI loop. Decode the
 /// branch destinations from the ROM, with no machine-specific PCs. Both
 /// tested bytes must be private RAM and the latch must be empty.
@@ -183,11 +263,46 @@ impl Exchange {
         assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
         (Link(r & Link::MASK), ((r >> 18) & 0x1fff) * 4)
     }
+    #[cfg(feature = "m68k-jit")]
+    #[inline]
+    fn run_promised(
+        &self,
+        sub: &mut super::SubRun<'_>,
+        now: &mut u64,
+        epoch: &mut u32,
+        link: Link,
+    ) {
+        const SLICE: u64 = super::LINK_SLICE as u64;
+        let until = sub.next_tick.saturating_sub(*now);
+        if *sub.cycles < *now + SLICE
+            && until >= 2 * SLICE
+            && *sub.reset_until <= *sub.cycles
+            && sub.bus.pins.ipl == 0
+        {
+            // Reserve room for the NEXT promise itself. Bound each native
+            // stay so the worker continues to service its watchdog.
+            let flow = Handoff {
+                request: &self.request.0,
+                reply: &self.reply.0,
+                limit: (until - SLICE).min(4096) as u32,
+                response: (*epoch | link.0).into(),
+                through: 0.into(),
+                target: super::LINK_SLICE.into(),
+            };
+            let left = (*now + SLICE - *sub.cycles) as u32;
+            *sub.cycles += u64::from(sub.cpu.run_private(&mut sub.bus, left, &flow));
+            *now += u64::from(flow.through.get());
+            *epoch = flow.response.get() & EPOCH;
+        }
+    }
+
     fn serve(&self, sub: &mut Sub, mut now: u64) {
         let mut sub = sub.runner();
         let mut epoch = EPOCH;
         #[cfg(target_os = "espidf")]
         let mut rest = std::time::Instant::now();
+        #[cfg(target_os = "espidf")]
+        let mut check_at = now + 0x4000;
         loop {
             let msg = self.request.wait(epoch);
             if msg == STOP {
@@ -244,19 +359,25 @@ impl Exchange {
                 .store(epoch | link.0 | ((quiet as u32 / 4) << 18), Release);
             now = end;
             epoch ^= EPOCH;
+            // Core 0 also hosts the UI, services and a watched idle task.
+            // A chain can cross a sampling boundary between scheduler visits.
+            #[cfg(target_os = "espidf")]
+            if now >= check_at {
+                check_at = now + 0x4000;
+                if rest.elapsed().as_millis() >= 250 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    rest = std::time::Instant::now();
+                }
+            }
             // Keep writes private until the next final request. A quiet
             // worker stays parked so the main CPU can coalesce requests.
             // If the final count is already in the mailbox, consume it
             // directly. Running the promised prefix first would require
             // another native call just for the overshooting instruction.
             if msg & NEXT != 0 && quiet < 4 && self.request.0.load(Relaxed) & EPOCH != epoch {
+                #[cfg(feature = "m68k-jit")]
+                self.run_promised(&mut sub, &mut now, &mut epoch, link);
                 sub.run_to(now + u64::from(super::LINK_SLICE));
-            }
-            // Core 0 also hosts the UI, services and a watched idle task.
-            #[cfg(target_os = "espidf")]
-            if now & 0x3fff < 128 && rest.elapsed().as_millis() >= 250 {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                rest = std::time::Instant::now();
             }
         }
     }

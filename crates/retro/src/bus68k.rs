@@ -89,6 +89,22 @@ impl<'a> Slices<'a> {
         }
         run_slice(self.cpu, bus, slice)
     }
+    /// Try a chain of clean V5 secondary slices. Any unspent clocks
+    /// return to the ordinary run loop, including on an interpreter exit.
+    #[cfg(feature = "m68k-jit")]
+    #[inline]
+    pub(crate) fn run_private(
+        &mut self,
+        bus: &mut Bus68k<'_>,
+        left: u32,
+        flow: &crate::eag68k::Handoff<'_>,
+    ) -> u32 {
+        if let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) {
+            return jit.run_private(cpu, bus, left, &mut self.frame, flow);
+        }
+        0
+    }
+
     /// Only expose a running, non-tracing CPU executing the current ROM.
     pub(crate) fn rom_pc_a5(&self, rom: &[u8]) -> Option<(u32, u32)> {
         #[cfg(feature = "m68k-jit")]

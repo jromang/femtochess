@@ -107,23 +107,16 @@ impl Classic {
     ) -> (u32, u32) {
         // A live frame has already passed the prefetch and trace checks.
         // Keep the common case of one complete native slice out of the
-        // interpreter loop, including its initial register saves.
+        // interpreter loop, including its initial register saves. Linked
+        // checks the PC and bank bounds immediately before dispatch.
         if cycles != 0
             && frame.live
             && masked(cpu, bus.pins.ipl)
             && let Some(code) = &self.code
-            && frame.regs[16] < u32::from(self.text_len)
-            && frame.regs[16] & 1 == 0
         {
             cpu.set_ipl(bus.pins.ipl);
-            let (mut clocks, mut steps) = self.enter(
-                code,
-                cpu,
-                bus,
-                frame.regs[16],
-                cycles.min(0x40000000),
-                frame,
-            );
+            let (mut clocks, mut steps) =
+                self.enter(code, cpu, bus, cycles.min(0x40000000), frame, None);
             if clocks < cycles {
                 let (cost, n) = self.fallback(cpu, bus, frame, clocks, cycles);
                 clocks += cost;
@@ -188,7 +181,7 @@ impl Classic {
                 && let Some(code) = &self.code
             {
                 let left = (cycles - clocks).min(0x40000000);
-                let (cost, n) = self.enter(code, cpu, bus, pc, left, frame);
+                let (cost, n) = self.enter(code, cpu, bus, left, frame, None);
                 clocks += cost;
                 steps += n;
                 if clocks >= cycles {
@@ -236,15 +229,34 @@ impl Classic {
         Some(run)
     }
 
+    #[inline]
+    pub(crate) fn run_private(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        left: u32,
+        frame: &mut Frame,
+        flow: &crate::eag68k::Handoff<'_>,
+    ) -> u32 {
+        if frame.live
+            && bus.pins.ipl == 0
+            && let Some(code) = &self.code
+        {
+            cpu.set_ipl(0);
+            return self.enter(code, cpu, bus, left, frame, Some(flow)).0;
+        }
+        0
+    }
+
     #[cfg_attr(not(feature = "m68k-jit-check"), inline(always))]
     fn enter(
         &self,
         code: &Linked,
         cpu: &mut Cpu,
         bus: &mut Bus68k<'_>,
-        pc: u32,
         left: u32,
         state: &mut Frame,
+        flow: Option<&crate::eag68k::Handoff<'_>>,
     ) -> (u32, u32) {
         #[cfg(feature = "m68k-jit-check")]
         let saved = {
@@ -262,12 +274,18 @@ impl Classic {
             frame[..8].copy_from_slice(&cpu.d);
             frame[8..15].copy_from_slice(&cpu.a);
             frame[15] = cpu.a7();
-            super::pack(frame, pc, left, cpu.sr() & 31);
+            super::pack(frame, cpu.pc.wrapping_sub(self.base), left, cpu.sr() & 31);
         }
         // The two V5 CPUs observe different ports. Only the matching
         // address may use the snapshot, which expires on every return.
         frame[22] = bus.link_status().0;
-        code.enter(frame, bus.ram, bus.rom, None);
+        let left = if let Some(flow) = flow {
+            code.enter_v5(frame, bus.ram, bus.rom, flow);
+            left + flow.extension()
+        } else {
+            code.enter(frame, bus.ram, bus.rom, None);
+            left
+        };
         let cost = left.wrapping_sub(frame[17]);
         state.live |= cost != 0;
         #[cfg(feature = "m68k-jit-check")]
@@ -490,6 +508,11 @@ pub fn check_classic() -> usize {
         if root == 0x4800 {
             rom[0x4000..0x4006].copy_from_slice(&[0x48, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
             rom[0x4010..0x4016].copy_from_slice(&[0x4c, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
+            // 24 NOPs take 96 clocks. The unsupported word after them
+            // ends a resumed slice before it could wait for another peer.
+            for pair in rom[0x4100..0x4130].chunks_exact_mut(2) {
+                pair.copy_from_slice(&[0x4e, 0x71]);
+            }
         }
         let rom: Arc<[u8; 65536]> = Arc::<[u8]>::from(rom).try_into().expect("64 KiB test ROM");
         let mut pins = Pins::default();
@@ -500,6 +523,20 @@ pub fn check_classic() -> usize {
         Classic::attach(&mut bus, &rom, 0);
         let jit = bus.pins.classic.take().expect("test ROM attached");
         if root == 0x4800 {
+            crate::eag68k::Handoff::check(|flow| {
+                let mut c = Cpu::new();
+                c.pc = 0x4100;
+                c.set_prefetch(queue(&rom[..], c.pc));
+                jit.enter(
+                    jit.code.as_ref().expect("worker test block"),
+                    &mut c,
+                    &mut bus,
+                    crate::eag68k::LINK_SLICE,
+                    &mut Frame::default(),
+                    Some(flow),
+                )
+                .0
+            });
             for pc in [0x4000, 0x4010] {
                 for addr in [
                     0x43ffe, 0x44000, 0x44001, 0x44002, 0x47fbe, 0x47fc0, 0x47fc2,
@@ -515,9 +552,9 @@ pub fn check_classic() -> usize {
                         jit.code.as_ref().expect("MOVEM test block"),
                         &mut c,
                         &mut bus,
-                        pc,
                         1,
                         &mut Frame::default(),
+                        None,
                     );
                     // A restore also reads the word following the mask's data.
                     let end = if pc == 0x4000 { 0x47fc0 } else { 0x47fbe };
@@ -540,9 +577,9 @@ pub fn check_classic() -> usize {
                 jit.code.as_ref().expect("test ROM compiled"),
                 &mut c,
                 &mut bus,
-                pc,
                 1,
                 &mut Frame::default(),
+                None,
             );
             assert!(n <= 1);
             supported += n as usize;

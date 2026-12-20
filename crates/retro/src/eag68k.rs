@@ -26,6 +26,8 @@
 //! repository.
 
 mod dual;
+#[cfg(feature = "m68k-jit")]
+pub(crate) use dual::Handoff;
 pub use dual::install_v5_worker;
 use std::sync::Arc;
 use std::time::Duration;

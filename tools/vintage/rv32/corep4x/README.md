@@ -150,3 +150,35 @@ The parser accepts additional logs for retries. The last complete timing
 for each opening wins. It compares the ROM replies with the previous
 RV32 runs, checks coverage and returns a nonzero exit status for a
 missing result or a different move. Keep raw USB logs private.
+
+## Repeated trials and V5 diagnostics (#229)
+
+Use a fresh output directory per build. Capture one complete serial log per
+trial, with the same set filter, default levels and Fast mode. Keep logs and
+ROMs private. From the repository root, run
+
+```sh
+python3 -m unittest discover -s tools/vintage/rv32
+python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
+  --sets "feagv5 feagv11 osa_sparc osa_bforce feagv10" \
+  target/corep4x-bench/trial-{1,2,3}.log
+```
+
+The decoder checks the two fresh openings against 846 references for 423
+ROM sets. The two built-ins have no RV32 reference. Each trial has its own
+CSV files. The summary gives the minimum, median and maximum guest/wall
+ratio by opening and phase. Decode replays separately with board.py --replay.
+
+The cycles column now uses a stable high-low-high read on RV32. Old logs
+still contain only the low 32 bits. Cache misses include other tasks on each
+core. For a separate V5 run, build with --features bench-waits instead of
+--features board-bench. Compare wall time against the baseline to measure
+instrumentation overhead. The additional waits.csv reports cycles per role
+and phase for linked native work, polling inside generated handoffs, Rust
+polling and interpreter steps in the linked 68000 engine. Native work excludes
+the measured native polls. These categories do not cover scheduler work,
+scan shortcuts or time before the JIT is installed. Each short interval must
+fit in 32 bits (10.74 seconds at 400 MHz). Totals are accumulated in 64 bits.
+Use physical board measurements for speed claims.
+
+See the [physical measurements for issue #229](p4-229.md) for all three builds and the separate replay run.

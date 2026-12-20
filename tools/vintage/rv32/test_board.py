@@ -1,0 +1,76 @@
+import contextlib
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import board
+import trials
+
+
+class BoardTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.refs = board.references()
+        self.trace = ""
+        for move in ("b1a3", "g2g4"):
+            reply = self.refs["risc2500", move]
+            self.trace += f"BOARDTEST BEGIN risc2500 {move}\n"
+            for phase in board.PHASES:
+                self.trace += f"P4COUNTERS {phase} 5000000000 1 2 3 4\n"
+                self.trace += f"BOARDTEST PHASE {phase} 20 10\n"
+            self.trace += f"BOARDTEST END risc2500 {move} {reply} 30\n"
+
+    def decode(self, trace):
+        log = self.root / "trial.log"
+        log.write_text(trace)
+        args = ["board.py", "--out", str(self.root), "--sets", "risc2500", str(log)]
+        with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
+            board.main()
+
+    def test_inventory(self):
+        self.assertEqual(len(self.refs), 846)
+        self.assertEqual(len({name for name, _ in self.refs}), 423)
+
+    def test_filtered(self):
+        self.decode(self.trace)
+        self.assertIn("5000000000", (self.root / "counters.csv").read_text())
+
+    def test_linked(self):
+        self.decode(self.trace.replace("P4COUNTERS search", "P4LINKED search 27 21 5\nP4COUNTERS search"))
+        self.assertIn("cold,search,27,21,5", (self.root / "linked.csv").read_text())
+
+    def test_waits(self):
+        self.decode(self.trace.replace("P4COUNTERS search", "P4WAIT search primary 17 2 3 4\nP4COUNTERS search"))
+        self.assertIn("cold,search,primary,17,2,3,4", (self.root / "waits.csv").read_text())
+
+    def test_trials(self):
+        logs = []
+        for wall in (20, 10, 5):
+            log = self.root / f"{wall}.log"
+            log.write_text(self.trace.replace("search 20 10", f"search 20 {wall}") + "BOARDTEST FINISHED\n")
+            logs.append(str(log))
+        with patch("sys.argv", ["trials.py", "--out", str(self.root), "--sets", "risc2500", *logs]):
+            trials.main()
+        self.assertIn("search,3,1.0,2.0,4.0", (self.root / "summary.csv").read_text())
+
+    def test_wrong_reply(self):
+        with self.assertRaises(SystemExit) as error:
+            self.decode(self.trace.replace("e7e5", "a7a5", 1))
+        self.assertEqual(error.exception.code, 1)
+
+    def test_missing_reference(self):
+        del self.refs["risc2500", "b1a3"]
+        with patch.object(board, "references", return_value=self.refs), self.assertRaises(SystemExit):
+            self.decode(self.trace)
+
+    def test_incomplete(self):
+        with self.assertRaisesRegex(ValueError, "incomplete timing"):
+            self.decode(self.trace.replace("PHASE boot", "PHASE skipped", 1))
+
+    def test_duplicate(self):
+        with self.assertRaisesRegex(ValueError, "duplicate trial"):
+            self.decode(self.trace * 2)

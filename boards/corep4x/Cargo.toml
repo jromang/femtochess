@@ -21,6 +21,7 @@ harness = false
 stack-report = []
 # Development build. Run the full on-device campaign before starting the game.
 board-bench = ["femtochess-retro/board-bench", "dep:femtochess-engines", "dep:shakmaty"]
+bench-waits = ["board-bench", "femtochess-retro/bench-waits"]
 # Compare Zstandard with the default DEFLATE payload on the same board.
 assets-zstd = ["dep:ruzstd"]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by

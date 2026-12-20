@@ -38,10 +38,14 @@ impl Line {
     // Pair the release with one acquire fence after seeing the new word.
     #[inline]
     fn wait(&self, epoch: u32) -> u32 {
+        #[cfg(feature = "bench-waits")]
+        let start = crate::follow::stamp();
         loop {
             let msg = self.0.load(Relaxed);
             if msg == STOP || msg & EPOCH == epoch {
                 fence(Acquire);
+                #[cfg(feature = "bench-waits")]
+                crate::follow::record_cycles(2, start, 0);
                 return msg;
             }
             std::hint::spin_loop();
@@ -69,6 +73,8 @@ pub(crate) struct Handoff<'a> {
     pub(crate) response: std::cell::Cell<u32>,
     pub(crate) through: std::cell::Cell<u32>,
     pub(crate) target: std::cell::Cell<u32>,
+    #[cfg(feature = "bench-waits")]
+    pub(crate) timing: [std::cell::Cell<u32>; 3],
 }
 
 #[cfg(feature = "m68k-jit")]
@@ -116,6 +122,8 @@ impl Handoff<'_> {
                     response: prior.into(),
                     through: 0.into(),
                     target: super::LINK_SLICE.into(),
+                    #[cfg(feature = "bench-waits")]
+                    timing: Default::default(),
                 };
                 assert_eq!(run(&flow, pc), cost);
                 assert_eq!(flow.extension(), through);
@@ -163,6 +171,8 @@ impl Handoff<'_> {
                     response: response.into(),
                     through: 0.into(),
                     target: super::LINK_SLICE.into(),
+                    #[cfg(feature = "bench-waits")]
+                    timing: Default::default(),
                 };
                 assert_eq!(run(&flow), if extension > 0 { 96 } else { 64 });
                 assert_eq!(
@@ -294,6 +304,8 @@ impl Cursor {
             response: previous.into(),
             through: 0.into(),
             target: LINK_SLICE.into(),
+            #[cfg(feature = "bench-waits")]
+            timing: Default::default(),
         };
         let used = cpu.run_private(bus, LINK_SLICE, &flow)?;
         let through = flow.through.get();
@@ -409,6 +421,8 @@ impl Exchange {
                 response: (*epoch | link.0).into(),
                 through: 0.into(),
                 target: super::LINK_SLICE.into(),
+                #[cfg(feature = "bench-waits")]
+                timing: Default::default(),
             };
             let left = (*now + SLICE - *sub.cycles) as u32;
             *sub.cycles += u64::from(sub.cpu.run_private(&mut sub.bus, left, &flow).unwrap_or(0));
@@ -445,9 +459,13 @@ impl Exchange {
             }
             sub.run_to(end);
             if msg & FINAL == 0 {
+                #[cfg(feature = "bench-waits")]
+                let start = crate::follow::stamp();
                 while self.request.0.load(Relaxed) == msg {
                     std::hint::spin_loop();
                 }
+                #[cfg(feature = "bench-waits")]
+                crate::follow::record_cycles(2, start, 0);
                 continue;
             }
             let main = Port {
@@ -526,7 +544,11 @@ impl Machine {
         let searching = crate::rv32::searching();
         let task = spawn(Box::new(move || {
             let _wake = Wake(&worker.reply);
-            let serve = || worker.serve(&mut other.lock().expect("V5 sub CPU lock"), start);
+            let serve = || {
+                worker.serve(&mut other.lock().expect("V5 sub CPU lock"), start);
+                #[cfg(feature = "bench-waits")]
+                crate::follow::collect_cycles(1);
+            };
             #[cfg(feature = "m68k-jit")]
             if searching {
                 return crate::rv32::with_search(serve);
@@ -535,9 +557,13 @@ impl Machine {
         }));
         let result = if let Ok(task) = task {
             let wake = Wake(&exchange.request);
+            #[cfg(feature = "bench-waits")]
+            crate::follow::reset_cycles();
             let result = self.run_slices(seconds, stop, Some(&exchange));
             drop(wake);
             task.join().expect("V5 worker");
+            #[cfg(feature = "bench-waits")]
+            crate::follow::collect_cycles(0);
             Some(result)
         } else {
             None

@@ -146,7 +146,12 @@ impl Classic {
     fn step(&self, cpu: &mut Cpu, bus: &mut Bus68k<'_>, frame: &mut Frame, clocks: u32) -> u32 {
         self.flush(cpu, frame);
         bus.pins.elapsed = clocks;
-        cpu.step(bus) + std::mem::take(&mut bus.pins.waits)
+        #[cfg(feature = "bench-waits")]
+        let start = crate::follow::stamp();
+        let cost = cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+        #[cfg(feature = "bench-waits")]
+        crate::follow::record_cycles(3, start, 0);
+        cost
     }
 
     #[inline(never)]
@@ -196,7 +201,7 @@ impl Classic {
         (clocks, steps)
     }
 
-    // A failed store can start a display scan. Keep the register frame
+    // A failed memory access can start a scan. Keep the register frame
     // live, but leave the ROM slicing and scan setup off the fast path.
     #[inline(never)]
     fn scan(
@@ -209,16 +214,20 @@ impl Classic {
         let pc = frame.regs[16];
         let base = self.base as usize;
         let seq = self.rom[base..base + usize::from(self.text_len)].get(pc as usize..)?;
-        let (d, a) = frame.regs.split_at_mut(8);
-        let run = display::shift(
-            seq,
-            d,
-            &mut a[..7],
-            bus,
-            clocks,
-            cycles,
-            display::Timing::Classic,
-        )?;
+        let run = if seq.first().is_some_and(|hi| hi & 0xf1 == 0xc1) {
+            mask_entry(seq, &mut frame.regs, bus, cycles.checked_sub(clocks)?)?
+        } else {
+            let (d, a) = frame.regs.split_at_mut(8);
+            display::shift(
+                seq,
+                d,
+                &mut a[..7],
+                bus,
+                clocks,
+                cycles,
+                display::Timing::Classic,
+            )?
+        };
         super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
         frame.live = true;
         #[cfg(feature = "rv32-bench")]
@@ -276,6 +285,8 @@ impl Classic {
         // The two V5 CPUs observe different ports. Only the matching
         // address may use the snapshot, which expires on every return.
         frame[22] = bus.link_status().0;
+        #[cfg(feature = "bench-waits")]
+        let start = crate::follow::stamp();
         let left = if let Some(flow) = flow {
             code.enter_v5(frame, bus.ram, bus.rom, flow);
             left + flow.extension()
@@ -283,6 +294,8 @@ impl Classic {
             code.enter(frame, bus.ram, bus.rom, None);
             left
         };
+        #[cfg(feature = "bench-waits")]
+        crate::follow::record_cycles(0, start, flow.map_or(0, |f| f.timing[0].get()));
         let cost = left.wrapping_sub(frame[17]);
         state.live |= cost != 0;
         #[cfg(feature = "m68k-jit-check")]
@@ -612,4 +625,169 @@ pub fn check_classic() -> usize {
         }
     }
     supported
+}
+
+// A 68000 hash-table sweep can leave the linked primary RAM window on
+// every iteration. Keep the frame live for one iteration or the prefix
+// ending at this slice's deadline. No instruction starts at the deadline.
+fn mask_entry(
+    seq: &[u8],
+    regs: &mut [u32; 23],
+    bus: &mut Bus68k<'_>,
+    left: u32,
+) -> Option<display::Run> {
+    // AND.W Ds,(An) / ADDQ.W #stride,An / SUBQ.L #1,Dc / BPL.S -8.
+    let &[hi, lo, add, dst, 0x53, sub, 0x6a, 0xf8, ..] = seq else {
+        return None;
+    };
+    if hi & 0xf1 != 0xc1
+        || lo & 0xf8 != 0x50
+        || add & 0xf1 != 0x50
+        || dst != 0x48 | (lo & 7)
+        || sub & 0xf8 != 0x80
+        || left == 0
+    {
+        return None;
+    }
+    let source = usize::from(hi >> 1 & 7);
+    let addr = 8 + usize::from(lo & 7);
+    let counter = usize::from(sub & 7);
+    let to = regs[addr];
+    if to & 1 != 0 || to > bus.mask || (to.wrapping_sub(bus.ram_base) as usize) < bus.ram.len() {
+        return None;
+    }
+    let (data, 0) = bus.writable(to)? else {
+        return None;
+    };
+    let word = data.first_chunk_mut::<2>()?;
+    let result = u16::from_be_bytes(*word) & regs[source] as u16;
+    *word = result.to_be_bytes();
+    let mut run = display::Run {
+        cost: 12,
+        steps: 1,
+        advance: 2,
+        ccr: (super::flags(regs) & 16) | (result >> 15 << 3) | (u16::from(result == 0) << 2),
+    };
+    if left > 12 {
+        let stride = ((add >> 1).wrapping_sub(1) & 7) + 1;
+        regs[addr] = to.wrapping_add(u32::from(stride));
+        run.cost = 20;
+        run.steps = 2;
+        run.advance = 4;
+    }
+    if left > 20 {
+        let old = regs[counter];
+        let value = old.wrapping_sub(1);
+        regs[counter] = value;
+        run.ccr = match old {
+            0 => 0x19,
+            1 => 4,
+            0x8000_0000 => 2,
+            _ => (value >> 31) as u16 * 8,
+        };
+        run.cost = 28;
+        run.steps = 3;
+        run.advance = 6;
+        if left > 28 {
+            let taken = value as i32 >= 0;
+            run.cost += if taken { 10 } else { 8 };
+            run.steps = 4;
+            run.advance = if taken { 0 } else { 8 };
+        }
+    }
+    Some(run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus68k::{Io68k, Pins};
+
+    struct NoIo;
+    impl Io68k for NoIo {
+        fn read(&mut self, _: &mut Pins, _: u32, _: m68k::Size) -> u32 {
+            unreachable!()
+        }
+        fn write(&mut self, _: &mut Pins, _: u32, _: m68k::Size, _: u32) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn mask_sweep_requires_a_complete_loop_and_a_linear_word() {
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut ram = [0xaa; 16];
+        let mut extra = [0xab; 4];
+        let mut mirror = [0xcd; 4];
+        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+            .ram(0x1000, &mut ram, 0)
+            .ram(0x2000, &mut extra, 0)
+            .mirror(0x3000, 8, &mut mirror);
+        let mut code = [0xcd, 0x51, 0x50, 0x49, 0x53, 0x85, 0x6a, 0xf8];
+        for addr in [0x1000, 0x2001, 0x2004, 0x3000, 0x1002000] {
+            let mut regs = [0; 23];
+            regs[9] = addr;
+            let before = regs;
+            assert!(mask_entry(&code, &mut regs, &mut bus, 64).is_none());
+            assert_eq!(regs, before);
+        }
+        let mut regs = [0; 23];
+        regs[9] = 0x2000;
+        assert!(mask_entry(&code, &mut regs, &mut bus, 0).is_none());
+        code[7] = 0xfa;
+        assert!(mask_entry(&code, &mut regs, &mut bus, 64).is_none());
+        assert_eq!(extra, [0xab; 4]);
+        assert_eq!(ram, [0xaa; 16]);
+        assert_eq!(mirror, [0xcd; 4]);
+    }
+
+    #[test]
+    fn mask_sweep_matches_each_68000_boundary() {
+        let seq = [
+            0xcd, 0x51, 0x50, 0x49, 0x53, 0x85, 0x6a, 0xf8, 0x4e, 0x71, 0x4e, 0x71,
+        ];
+        for count in [0, 1, 2, 0x8000_0000, 0xffff_ffff] {
+            for mask in [0, 0x7f01, 0xffff] {
+                for left in [1, 12, 13, 20, 21, 28, 29, 64] {
+                    let mut pins = Pins::default();
+                    let mut io = NoIo;
+                    let mut ram = [0; 16];
+                    let mut extra = [0xab; 4];
+                    let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+                        .rom(0, &seq, 0)
+                        .ram(0x1000, &mut ram, 0)
+                        .ram(0x2000, &mut extra, 0);
+                    let mut cpu = Cpu::new();
+                    cpu.set_sr(0x201f);
+                    cpu.set_prefetch(queue(&seq, 0));
+                    cpu.a[1] = 0x2002;
+                    cpu.d[5] = count;
+                    cpu.d[6] = mask;
+                    let mut regs = [0; 23];
+                    regs[9] = cpu.a[1];
+                    regs[..8].copy_from_slice(&cpu.d);
+                    super::super::pack(&mut regs, 0, left, 0x1f);
+                    let run = mask_entry(&seq, &mut regs, &mut bus, left)
+                        .expect("recognized mask loop in secondary RAM");
+                    let word = bus.writable(0x2002).expect("mapped secondary RAM").0;
+                    let got = [word[0], word[1]];
+                    word.fill(0xab);
+                    let mut clocks = 0;
+                    let mut steps = 0;
+                    while clocks < left && steps < 4 {
+                        clocks += cpu.step(&mut bus);
+                        steps += 1;
+                    }
+                    assert_eq!(
+                        (run.cost, run.steps, run.advance, run.ccr),
+                        (clocks, steps, cpu.pc, cpu.sr() & 31)
+                    );
+                    assert_eq!(regs[9], cpu.a[1]);
+                    assert_eq!(regs[..8], cpu.d);
+                    assert_eq!(got, extra[2..]);
+                }
+            }
+        }
+    }
 }

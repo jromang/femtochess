@@ -221,6 +221,8 @@ impl<P: Port> Core<P> {
                 }
             }
             budget -= self.step()? as i32;
+            #[cfg(feature = "bench-waits")]
+            crate::follow::linked_step();
         }
         self.cycles = end + (-budget) as u64;
         Ok(())

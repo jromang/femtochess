@@ -1,8 +1,8 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/femtochess-white.svg">
-    <img src="docs/logo/femtochess.svg" width="128" height="128" alt="FemtoChess: a chessboard on a chip">
-  </picture>
+  <a href="https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4">
+    <img src="docs/hardware/corep4x.jpg" width="360" alt="M5Stack CoreP4X with its square touchscreen, USB ports and Ethernet socket">
+  </a><br>
+  <em>CoreP4X with its factory demo on screen. Photo © M5Stack.</em>
 </p>
 
 # FemtoChess
@@ -198,13 +198,6 @@ If the PC goes offline, Gaia takes over when installed.
 
 ## What to buy
 
-<p align="center">
-  <a href="https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4">
-    <img src="docs/hardware/corep4x.jpg" width="360" alt="M5Stack CoreP4X with its square touchscreen, USB ports and Ethernet socket">
-  </a><br>
-  <em>CoreP4X with its factory demo on screen. Photo © M5Stack.</em>
-</p>
-
 The CoreP4X and C6 cost **US$66** together, or **US$75.95** with the optional
 battery base, before shipping and taxes. The chessboard, cables and microSD card are separate.
 
@@ -330,9 +323,6 @@ with the reason ("No Wi-Fi on this device", "The radio module did not start"), a
 
 ### Electronic boards
 
-<details>
-<summary>Show details</summary>
-
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black). Unplug pulls its cable out, as
 a board that drops: the game's clock waits until it is plugged back in, and the game goes on from
@@ -358,12 +348,7 @@ IDs is taken for an e-board at 9600 baud), and `--board KIND` names the board in
 alone opens the first one plugged in. A Chessnut is a HID device: on Linux its `/dev/hidrawN`,
 readable by the user (Chessnut's EasyLinkSDK gives a udev rule in `fix_permissions_linux`).
 
-</details>
-
 ### Application and display
-
-<details>
-<summary>Show details</summary>
 
 The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
 events and the screen's touches given to the game's session, the engines and their books, the
@@ -389,12 +374,7 @@ as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
 prints its time and checksum.
 
-</details>
-
 ### Games, clocks and preferences
-
-<details>
-<summary>Show details</summary>
 
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
@@ -441,12 +421,7 @@ an extra black queen on a3 … h3 picks one of the first eight books, on a4 … 
 eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
 
-</details>
-
 ### Using a UCI engine on another computer
-
-<details>
-<summary>Show details</summary>
 
 A computer of the local network can lend its engine, for deep analysis and a stronger opponent:
 `femtochess-bridge` serves a UCI engine installed there (Gaia, Stockfish…) and announces itself
@@ -469,12 +444,7 @@ paired boards and `--forget ID` unpairs one; its configuration is
 `~/.config/femtochess/bridge.toml`.
 `cargo run -p femtochess-remote --example ask -- HOST PORT BOARD_ID TOKEN` asks a bridge's engine.
 
-</details>
-
 ### Bluetooth and Wi-Fi
-
-<details>
-<summary>Show details</summary>
 
 `--ble` makes the simulator a Pegasus board over Bluetooth LE (Linux, BlueZ): a phone app
 (DGT Chess for Lichess, Chess.com on Android, White Pawn…) then plays with the e-board, and the
@@ -487,12 +457,7 @@ lists the networks the board sees and takes the password (`crates/wifi`). A PC o
 of its own, so the simulator pretends: its set-up page is at the PC's address on port 8646, for a
 phone on the same network, and any password of 8 characters or more joins.
 
-</details>
-
 ### Opening explorer
-
-<details>
-<summary>Show details</summary>
 
 The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
 lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
@@ -516,12 +481,7 @@ read once in bounded room (`--max-entries`); past it, the rarest moves are dropp
 says how short their counts may be. About 120,000 games a second; `--plies`, `--min-games`,
 `--speeds blitz,rapid,classical`, `--source`, `--out FILE` or `--sd DIR` change the rest.
 
-</details>
-
 ### Sounds and voices
-
-<details>
-<summary>Show details</summary>
 
 Sounds are synthesised in code (`crates/audio`).
 
@@ -538,12 +498,7 @@ or `fr-f` becomes the card's first voice of that language and gender), and
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.
 
-</details>
-
 ### Strong opponent
-
-<details>
-<summary>Show details</summary>
 
 The New game screen's *Strong* opponent is Gaia, Jean-François Romang and David Rabel's engine
 ([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0-or-later), at full strength, in the
@@ -575,12 +530,7 @@ vintage machines and the provisional engine are small and stay. On the PC Maia r
 and Gaia builds in 1 to 6 ms; on the board the card's SPI link makes it seconds
 (`boards/corep4x/README.md`, "The engines: memory, stacks and load times").
 
-</details>
-
 ### The tutor
-
-<details>
-<summary>Show details</summary>
 
 Settings › Tutor (off by default, as PicoChess's tutor) watches the player's moves and judges them
 as PicoChess's PicoTutor does: a move far worse than the best is a mistake (`?`, more than 1.5
@@ -607,12 +557,7 @@ where they would not fit, there is no verdict against Maia (but a computer of th
 against the others the share comes from the tree only: Settings › Tutor says what is missing.
 `--tutor-demo DIR` plays a game with a blunder taken back and a mistake kept, and writes its PGN.
 
-</details>
-
 ### Updates
-
-<details>
-<summary>Show details</summary>
 
 With Wi-Fi up and out of a game, FemtoChess looks for a new release once a day; Settings › Updates
 looks at once, and shows the firmware's version. A release is a signed manifest (`crates/sdpack`),
@@ -625,12 +570,7 @@ next start, and the firmware is installed as the board restarts. The simulator p
 `--update-base URL --update-test-key` takes releases from a test server, and `--update-demo DIR`
 runs a whole update against a server of its own, on a scratch card.
 
-</details>
-
 ### Vintage opponents
-
-<details>
-<summary>Show details</summary>
 
 The *Vintage* menu lists **425 opponents** including versions. Turochamp (1948) and
 MicroChess (1976) are built in. The other 423 use **your own ROMs**.
@@ -703,12 +643,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
 Names and brands (Mephisto, Fidelity, Novag, Saitek, SciSys, CXG and the others) belong to their
 owners; FemtoChess is not affiliated with them.
 
-</details>
-
 ### Maia-3 weights
-
-<details>
-<summary>Show details</summary>
 
 The human-like engine needs Maia-3 weights, converted to safetensors. The web installer
 (`tools/installer/`) puts them on the card (`engines/maia3/`) with the voices and the opening
@@ -730,8 +665,6 @@ weights file (5.4 MB) from the f32 one; `--engine maia3-5m-int8` plays it (that 
 one quantized at load). The f32 network stays the default. Its arithmetic, accuracy, memory and
 speed: [crates/maia3/README.md](crates/maia3/README.md).
 
-</details>
-
 ## License
 
 FemtoChess is free software under the GNU General Public License, version 3 or (at your option)
@@ -742,9 +675,7 @@ GNU Affero General Public License 3.0 or later ([its LICENSE](crates/maia3/LICEN
 programs that include it, the simulator and the firmware, are therefore distributed under the
 AGPL's terms as a whole, which section 13 of both licences allows.
 
-<details>
-<summary>Third-party credits and licences</summary>
-
+### Third-party credits and licences
 
 | What | From | Terms |
 |---|---|---|
@@ -766,6 +697,3 @@ AGPL's terms as a whole, which section 13 of both licences allows.
 | The Chessnut boards' Bluetooth name and characteristics (`crates/eboard-proto`'s `chessnut`), and how a board is found, connected and subscribed to (`boards/corep4x/components/femtochess_ble/shim.c`) | PicoChess (`eboard/chessnut/protocol.py`, `eboard/ble_transport.py`); Chessnut's description of its boards' Bluetooth interface (Chessnut_eBoards) | GPL-3.0; the maker's documentation |
 | The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) | PicoChess; Chessnut's EasyLinkSDK; cer2nut | GPL-3.0; MIT; GPL-3.0 |
 | The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/core`: `debounce`, `sentio`), and their tests' recordings | PicoChess (`eboard/`), itself partly from Dominik Schlösser's python-mchess; checked against Chessnut's EasyLinkSDK and the ChessLink protocol's description by Dave Woodfield (python-mchess's `magic-board.md`) | GPL-3.0; MIT; MIT |
-
-
-</details>

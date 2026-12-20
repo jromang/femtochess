@@ -7,20 +7,299 @@
 
 # FemtoChess
 
-A small standalone chess computer for USB electronic chessboards, running on an ESP32-P4 microcontroller.
+**A pocket-sized chess computer for your electronic chessboard.** Set up the pieces, play
+your first move and listen for the reply. FemtoChess runs on an ESP32-P4 microcontroller.
+You can play an entire game with the Wi-Fi off and your phone in another room.
 
-Plug it into the board and play against a human-like engine or a strong one, use the board with phone apps over
-Bluetooth LE, or play online over Wi-Fi without a phone.
+<p align="center">
+  <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Online and Settings">
+  <img src="docs/screenshots/reply.png" width="31%" alt="Maia replies to e4 with d5 and shows which pawn to move">
+  <img src="docs/screenshots/analysis.png" width="31%" alt="Gaia's candidate lines and opening statistics by player rating">
+</p>
 
-Status: early development, nothing usable yet.
+*Screenshots from the PC simulator, rendered at the CoreP4X's native 480 × 480 resolution.*
 
-## Install
+[Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
+[Shopping list](#what-to-buy) · [Installation](#install-on-the-corep4x) ·
+[Roadmap](#roadmap) · [Development](#development)
 
-`tools/installer/` is a web page (Chrome or Edge) that flashes the firmware to an M5Stack CoreP4X
-over USB and prepares its SD card: Maia-3's weights, the voices, the opening names, PicoChess's
-opening books. See its README.
+> **It works on real hardware!** I've already played chess on the CoreP4X.
+> There's still plenty to test, especially across different electronic boards and
+> phone apps. You can also try it on a PC before buying any hardware.
+
+## A little brother for PicoChess
+
+Hello everyone,
+
+When I started [PicoChess](https://github.com/JohanSjoblom/picochess) thirteen years ago,
+I had no idea how far it would go. I've been away for quite a while. Family and work have
+a way of taking over sometimes. Coming back, I've been amazed by what you've built and
+by the community of chess enthusiasts that has grown around it.
+
+I still have the electronic board DGT gave me to develop PicoChess. I'm using it again
+for FemtoChess. Thank you, DGT!
+
+I've always had a soft spot for the dedicated chess computers of the 1970s and 80s.
+You switched one on, sat down and played. That's what I wanted to build from the start.
+Today a small, affordable microcontroller can run a neural chess engine, drive a touchscreen
+and speak its moves. It starts straight from flash, with no operating system for the player
+to install or maintain.
+
+So here is PicoChess's little brother. After *pico* comes *femto*.
+
+## Choose your opponent
+
+<p align="center">
+  <img src="docs/screenshots/maia.png" width="31%" alt="Choosing Maia's rating, colour and time control">
+  <img src="docs/screenshots/gaia.png" width="31%" alt="Gaia selected as the full-strength opponent">
+  <img src="docs/screenshots/vintage.png" width="31%" alt="Vintage chess computers sorted by playing strength">
+</p>
+
+### Maia-3 · Human-like
+
+Want to practise against someone around your own strength? Choose **Human-like** and
+set Maia's rating anywhere from **600 to 2600 Elo**.
+
+[Maia-3](https://github.com/CSSLab/maia3) learned from games between human players.
+It considers both players' ratings and estimates how likely a person is to play each
+move. It then picks from those possibilities, right from the opening. Play the same
+line twice and you may get a different reply, including the occasional very human
+mistake.
+
+### Gaia · Strong
+
+Choose **Strong** to play [Gaia](https://github.com/jromang/gaiachess) at full strength.
+David Rabel and I wrote Gaia, and I've adapted it to run directly on the ESP32-P4.
+It searches ahead and evaluates positions with **GaiaNet P4-B**, a 3.2 MB neural
+network (NNUE) small enough to run alongside Maia-3.
+
+Gaia is also the engine behind the tutor, hints and position analysis. If you think
+a sacrifice works, set up the position and let Gaia defend it. Afterwards, open
+**Analyse** to see which replies it considered.
+
+### Vintage · Classic chess computers
+
+Remember waiting for a Mephisto to make its move? Choose **Vintage** to play the
+original programs on emulated hardware. Browse by manufacturer or playing strength,
+pick a version and select one of the machine's original levels. The menu shows how
+long a move typically took on the original computer.
+
+There are **425 opponents** to explore, counting different program versions.
+Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
+*MicroChess* (1976) come built in. With your own ROMs you can play **423 more**,
+including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
+and machines from SciSys and Saitek. Star your favourites to find them again.
+
+**To respect the copyrights of the original authors and publishers, FemtoChess
+does not distribute vintage ROMs.** Use the [installer](tools/installer/README.md#the-users-roms)
+to import your own copies of ROMs you have permission to use.
+
+#### Can a microcontroller keep up with a vintage chess computer?
+
+One of the hardest parts of FemtoChess has been getting the timing right. If a
+machine spends 30 seconds looking for a move, I want you to wait 30 seconds too.
+In that time the ESP32-P4 has to run the original program, keep its timers and
+interrupts in sync and reproduce the electronics that scan the board and drive
+the display. The Fidelity Elite Avant Garde V5 even has **two Motorola 68000s**
+that need to stay in step.
+
+For many machines, interpreting the original instructions one at a time is fast
+enough. For the more demanding ones, FemtoChess uses **just-in-time compilation
+(JIT)**. As the game runs, it translates blocks of the original program into
+native RISC-V code and caches them. When the chess program returns to the same
+search loop thousands of times, the P4 can jump straight from one translated
+block to the next.
+
+How close are we? In a [benchmark on a physical 400 MHz CoreP4X](tools/vintage/rv32/corep4x/README.md#vintage),
+**398 of the 413 ROM sets tested** kept pace through startup, move entry and
+the first reply to both 1.Na3 and 1.g4. All 826 replies matched the reference
+moves. That test covered two openings, and the position can make a big difference.
+
+Take the [Fidelity V5 in a later test](tools/vintage/rv32/corep4x/block-flow.md).
+It kept up after **1.g4**, but after **1.Na3** the P4 needed **15.8 seconds**
+to do 7.7 seconds of the original machine's thinking. That's the part of the
+challenge I'm still working on.
+
+## At the board
+
+Set up the starting position with White facing you to play White. Turn the position
+around to play Black. To start from a diagram in a book, put the pieces on the board,
+select the side to move and set castling rights on the touchscreen.
+
+- **Clocks** cover sudden death, Fischer increment, tournament stages and fixed time
+  per move. You can also limit an engine by search depth or node count. In Brain mode
+  the engine thinks on your time too.
+- **Board controls** let you change settings with extra queens, just as in PicoChess.
+  For example, add a black queen on a3 through h3 to choose among the first eight books.
+  On boards with LEDs, the lights guide replies, hints and corrections.
+- **Six languages** are available for both the interface and spoken moves. Choose
+  Dutch, English, French, German, Italian or Spanish. PicoChess contributors recorded
+  the voices. Listen to both
+  sides, just your opponent, or play in silence.
+- **Interrupted games** can resume after a power cut. If a board disconnects during
+  local play, the clock pauses. The screen shows which pieces need putting back.
+  Games are saved as PGN on the microSD card, with opening names and ECO codes.
+- **Between games** the display doubles as a clock. Choose the time zone, how soon
+  the clock appears and when the backlight turns off.
+
+## Study a position or your own game
+
+<p align="center">
+  <img src="docs/screenshots/position.png" width="31%" alt="Setting up a Ruy Lopez position with White to move">
+  <img src="docs/screenshots/blunder.png" width="31%" alt="The tutor flags Bb5 because the a6 pawn can take the bishop">
+  <img src="docs/screenshots/take-back.png" width="31%" alt="Takeback instructions showing the bishop's return from b5 to a4">
+</p>
+
+In this Ruy Lopez position, White has just retreated the bishop to a4. What if you
+put it back on b5? The **tutor** pauses the game and shows why that's a blunder.
+Black can simply play …axb5. Tap **Take back** and the board guides the bishop home,
+or **Keep it** and try to save the game.
+
+Turn on **Settings › Tutor** to see how an evaluation changes and how often players
+at your rating choose the same move. The saved PGN includes annotations and better
+lines to replay later. In **Observe** mode the tutor can coach both players.
+
+- **Analysis, Kibitz and Ponder** follow the position as you move the pieces. Explore
+  candidate moves and evaluations locally, or consult Lichess cloud analysis when online.
+- **Openings** include 40 PicoChess books and an offline explorer built from 13.5 million
+  Lichess games. Compare the engine's choice with what people in your rating range play.
+- **Endgames** use optional three-, four- and five-piece Syzygy tables in
+  `tablebases/syzygy/` on the card. Gaia can play the exact move in covered positions.
+- **Tactics** can be practised by setting up a position and playing it out against an
+  engine. A dedicated puzzle trainer is planned. The **Puzzles** tile is still disabled.
+
+## Connect to Lichess, a phone or a PC
+
+**Lichess over Wi-Fi.** Scan the QR code in **Settings › Wi-Fi** with your phone to
+join your network, then authorise FemtoChess on Lichess. Put the phone away. You can
+seek a casual or rated game, accept a challenge or play the Lichess AI. The screen
+shows both clocks and your opponent's moves. Engine hints and coaching are disabled
+during online games.
+
+**Bluetooth LE for phone apps.** FemtoChess can present your board to a compatible
+app as a DGT Pegasus. This lets you use a wired board with apps such as DGT Chess,
+White Pawn or Chess.com on Android. The app controls the game in this mode.
+
+**A chess engine on your PC.** You can use Stockfish or another UCI engine in
+Gaia's place for the **Strong** opponent, hints and analysis. Run
+[FemtoChess Bridge](#using-a-uci-engine-on-another-computer) on a PC on your local
+network, select it under **Settings › Computer engine** and compare the pairing codes.
+If the PC goes offline, Gaia takes over when installed.
+
+## Electronic chessboards
+
+| Board or interface | Connection | Notes |
+| --- | --- | --- |
+| DGT e-Board | USB | A Bluetooth e-Board can also be used via its USB cable. Classic Bluetooth is unsupported. |
+| Certabo | USB | Set up the starting position for the first calibration. Extra queens go on d3 and d6. |
+| Tabutronic Sentio and compatible occupancy boards | USB | FemtoChess infers moves from occupied squares and legal moves. Promotions default to queens. |
+| Millennium ChessLink | USB | Connect the ChessLink module by cable. |
+| Chessnut | USB or Bluetooth LE | For wireless play, leave the USB host port free and disconnect the board from its app. |
+
+## What to buy
+
+The CoreP4X and C6 cost **US$66** together, or **US$75.95** with the optional
+battery base, before shipping and taxes. The chessboard, cables and microSD card are separate.
+
+| Part | Price | What it provides |
+| --- | ---: | --- |
+| [M5Stack CoreP4X Dev Kit · C157](https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4) | $59 | ESP32-P4, 2.64-inch 480 × 480 touchscreen, 1 W speaker, two microphones, USB host and microSD slot |
+| [Stamp-AddOn C6 for P4 · A172](https://shop.m5stack.com/products/stamp-addon-c6-for-p4-module) | $7 | 2.4 GHz Wi-Fi 6 and Bluetooth LE. The P4 has no built-in radio. |
+| [M5Stack Base Dual 16340 · A179](https://shop.m5stack.com/products/base-dual-16340-1400-mah) **(optional)** | $9.95 | Includes two rechargeable 700 mAh cells (1,400 mAh total). [FemtoChess support is planned](https://github.com/jromang/femtochess/issues/227). |
+
+You'll also need a **FAT32 or exFAT microSD card** and a reader, a **USB-C data cable**
+for installation and power, and the USB cable for your chessboard. My DGT board uses
+a USB-A to Mini-USB cable. The [CoreP4X](https://docs.m5stack.com/en/core/CoreP4X) also has a
+3.7 V battery input (MX1.25-2P).
+The speaker handles move announcements. Voice commands through the microphones are planned.
+
+### Why this particular board?
+
+The ESP32-P4 has two main RISC-V cores, 16 MB of flash and 32 MB of PSRAM. That gives
+the chess engine room to think while the touchscreen responds to you. Its vector
+instructions accelerate the arithmetic in both Gaia's NNUE and the 8-bit version of
+Maia-3. Both networks fit in memory together, so Gaia can coach you while you play Maia.
+
+I'd like everyone building FemtoChess to be able to follow the same instructions and
+share fixes. I plan to support one hardware configuration for as long as M5Stack sells
+it, and to choose a successor when it goes out of production. I hope that's many years away.
+
+## Try it on a PC
+
+With Rust and Cargo installed, run this from the repository root for a first game
+with a built-in opponent. No hardware, network weights or ROMs are needed.
+
+```sh
+cargo run -p femtochess-sim -- --engine turochamp
+```
+
+One window shows the touchscreen, the other your board. Click a piece to lift it
+and a square to put it down. Try **1. e4**. When the computer replies, move its piece
+on the board too.
+
+To try Maia or Gaia, use the [installer](tools/installer/README.md) to prepare a
+folder as a virtual card. Include the optional **Maia-3 f32** weights for the simulator.
+Pass the folder with `--sd` or use the default `~/.local/share/femtochess/sd`.
+
+```sh
+cargo run -p femtochess-sim -- --sd /path/to/card --engine maia3-5m --elo 1500
+cargo run -p femtochess-sim -- --board eboard
+cargo run -p femtochess-bridge
+```
+
+## Install on the CoreP4X
+
+1. Follow the [firmware build prerequisites](boards/corep4x/README.md#building)
+   and the [web installer instructions](tools/installer/README.md#use-it).
+   A fresh checkout contains the installer source. Build the firmware locally to
+   enable flashing.
+2. Open the local installer in Chrome or Edge. Connect the CoreP4X's **USB-C debug**
+   port to your PC and flash the firmware.
+3. Prepare the microSD card in the PC's reader. Choose the engines, books and voices
+   you want. If you have vintage ROMs you’re authorised to use, you can import them here.
+4. Insert the card, plug the chessboard into the **USB-A host** port and power up.
+   For later releases, **Settings › Updates** checks for signed firmware and card
+   updates over Wi-Fi. You choose whether to install them.
+
+## Roadmap
+
+I'm currently working on [getting the most demanding vintage machines up to speed](https://github.com/jromang/femtochess/issues/130)
+and [measuring them on the CoreP4X](https://github.com/jromang/femtochess/issues/107). The other big job is testing the hardware
+in everyday play, from [touchscreen reliability](https://github.com/jromang/femtochess/issues/228) to [phone app compatibility](https://github.com/jromang/femtochess/issues/99).
+
+### What I'd like to add
+
+- **Training at the board.** Solve [Lichess puzzles](https://github.com/jromang/femtochess/issues/100) by theme and rating, even
+  offline, or [practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN. [Game replay](https://github.com/jromang/femtochess/issues/91)
+  would guide you through a saved game and let you take over at any move.
+- **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
+  names a piece and you decide where it goes. In a regular game, you could
+  [switch sides or ask the engine to move now](https://github.com/jromang/femtochess/issues/214) and [save custom time controls](https://github.com/jromang/femtochess/issues/219).
+- **More personal opponents.** [Estimate your rating from games against Maia](https://github.com/jromang/femtochess/issues/137).
+  For vintage machines, [adjust the emulation speed](https://github.com/jromang/femtochess/issues/221) and use the original
+  [display and keypad](https://github.com/jromang/femtochess/issues/216) on the touchscreen.
+- **Share a game.** [Download PGNs over your home network](https://github.com/jromang/femtochess/issues/92), [send a finished
+  game to Lichess](https://github.com/jromang/femtochess/issues/215) or [broadcast it live](https://github.com/jromang/femtochess/issues/218). A [browser opponent](https://github.com/jromang/femtochess/issues/106)
+  could play from anywhere while you move the pieces on your board.
+- **Hardware and setup.** Make the [web installer](https://github.com/jromang/femtochess/issues/200) available without a local
+  build, add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and support
+  [Saitek OSA boards](https://github.com/jromang/femtochess/issues/126), [wired Ethernet](https://github.com/jromang/femtochess/issues/223) and the [M5Stack battery base](https://github.com/jromang/femtochess/issues/227).
+
+### Experiments
+
+Could a [camera above an ordinary chessboard](https://github.com/jromang/femtochess/issues/161) follow the game well enough to
+play without an electronic board? Would [running Gaia on both cores](https://github.com/jromang/femtochess/issues/224) improve
+its search while keeping the touchscreen responsive? Both ideas need testing.
+
+These are directions for the project, with no fixed release dates. Follow the
+[open issues](https://github.com/jromang/femtochess/issues) for progress and discussion.
 
 ## Development
+
+The [CoreP4X notes](boards/corep4x/README.md) cover drivers, hardware checks and
+emulation results. The sections below cover the simulator and the shared chess code.
+
+Run the commands below from the repository root.
 
 Everything except the hardware drivers builds and runs on a PC.
 
@@ -41,6 +320,11 @@ cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloade
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
 `--failed …` one that has them but whose drivers did not start: the screens grey what needs them,
 with the reason ("No Wi-Fi on this device", "The radio module did not start"), as on a board.
+
+### Electronic boards
+
+<details>
+<summary>Show details</summary>
 
 In the emulated e-board's window, click a piece to lift it and a square to put it down; the
 start position starts a new game (turned round: you play Black). Unplug pulls its cable out, as
@@ -67,6 +351,13 @@ IDs is taken for an e-board at 9600 baud), and `--board KIND` names the board in
 alone opens the first one plugged in. A Chessnut is a HID device: on Linux its `/dev/hidrawN`,
 readable by the user (Chessnut's EasyLinkSDK gives a udev rule in `fix_permissions_linux`).
 
+</details>
+
+### Application and display
+
+<details>
+<summary>Show details</summary>
+
 The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
 events and the screen's touches given to the game's session, the engines and their books, the
 endgame tables, the voices and sounds, the preferences, the games saved and the game in progress
@@ -90,6 +381,13 @@ the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vinta
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
 prints its time and checksum.
+
+</details>
+
+### Games, clocks and preferences
+
+<details>
+<summary>Show details</summary>
 
 Every game is saved as PGN in `games/` of the folder that stands for the SD card
 (`~/.local/share/femtochess/sd`, or `--sd DIR`): when it ends, when a new game replaces it, and
@@ -136,6 +434,13 @@ an extra black queen on a3 … h3 picks one of the first eight books, on a4 … 
 eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
 
+</details>
+
+### Using a UCI engine on another computer
+
+<details>
+<summary>Show details</summary>
+
 A computer of the local network can lend its engine, for deep analysis and a stronger opponent:
 `femtochess-bridge` serves a UCI engine installed there (Gaia, Stockfish…) and announces itself
 over mDNS (`_femtochess-uci._tcp`). It has no chess of its own, only a small window (egui): what
@@ -157,6 +462,13 @@ paired boards and `--forget ID` unpairs one; its configuration is
 `~/.config/femtochess/bridge.toml`.
 `cargo run -p femtochess-remote --example ask -- HOST PORT BOARD_ID TOKEN` asks a bridge's engine.
 
+</details>
+
+### Bluetooth and Wi-Fi
+
+<details>
+<summary>Show details</summary>
+
 `--ble` makes the simulator a Pegasus board over Bluetooth LE (Linux, BlueZ): a phone app
 (DGT Chess for Lichess, Chess.com on Android, White Pawn…) then plays with the e-board, and the
 moves the app shows with the board's lights are drawn on the screen. `--ble-name NAME` changes the
@@ -167,6 +479,13 @@ own network and shows a QR code that the phone's camera joins; a page then opens
 lists the networks the board sees and takes the password (`crates/wifi`). A PC opens no network
 of its own, so the simulator pretends: its set-up page is at the PC's address on port 8646, for a
 phone on the same network, and any password of 8 characters or more joins.
+
+</details>
+
+### Opening explorer
+
+<details>
+<summary>Show details</summary>
 
 The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
 lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
@@ -190,6 +509,13 @@ read once in bounded room (`--max-entries`); past it, the rarest moves are dropp
 says how short their counts may be. About 120,000 games a second; `--plies`, `--min-games`,
 `--speeds blitz,rapid,classical`, `--source`, `--out FILE` or `--sd DIR` change the rest.
 
+</details>
+
+### Sounds and voices
+
+<details>
+<summary>Show details</summary>
+
 Sounds are synthesised in code (`crates/audio`).
 
 The moves are said aloud by the voices of [PicoChess](https://github.com/JohanSjoblom/picochess),
@@ -205,7 +531,12 @@ or `fr-f` becomes the card's first voice of that language and gender), and
 `--sounds off` silences them. `cargo run -p femtochess-sim --bin femtochess-sounds -- --play`
 plays each sound in turn.
 
+</details>
+
 ### Strong opponent
+
+<details>
+<summary>Show details</summary>
 
 The New game screen's *Strong* opponent is Gaia, Jean-François Romang and David Rabel's engine
 ([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0-or-later), at full strength, in the
@@ -216,8 +547,7 @@ in 8-bit weights, 3.2 MB; its plain-Rust kernels, the P4's, on the PC too). Its 
 the Polyglot book chosen for the engines. It needs its network on the card, in the simulator as on
 the board: `engines/gaia/gaianet-p4b-n3200.bin` (3.2 MB, trained for 3,200 superbatches; it
 replaced n800, the first network trained for the board); without it, or with a file that is not a
-P4-B network, the button stays greyed. `--engine gaia` starts with it. Kernels for the P4's SIMD
-instructions: #83.
+P4-B network, the button stays greyed. `--engine gaia` starts with it. The CoreP4X uses the P4's vector instructions for NNUE evaluation (#83).
 
 Gaia uses an 8 MiB transposition table in the simulator. The CoreP4X release reserves
 [PSRAM for compressed resources](boards/corep4x/README.md#compressed-resources) and uses
@@ -238,7 +568,12 @@ vintage machines and the provisional engine are small and stay. On the PC Maia r
 and Gaia builds in 1 to 6 ms; on the board the card's SPI link makes it seconds
 (`boards/corep4x/README.md`, "The engines: memory, stacks and load times").
 
+</details>
+
 ### The tutor
+
+<details>
+<summary>Show details</summary>
 
 Settings › Tutor (off by default, as PicoChess's tutor) watches the player's moves and judges them
 as PicoChess's PicoTutor does: a move far worse than the best is a mistake (`?`, more than 1.5
@@ -265,7 +600,12 @@ where they would not fit, there is no verdict against Maia (but a computer of th
 against the others the share comes from the tree only: Settings › Tutor says what is missing.
 `--tutor-demo DIR` plays a game with a blunder taken back and a mistake kept, and writes its PGN.
 
+</details>
+
 ### Updates
+
+<details>
+<summary>Show details</summary>
 
 With Wi-Fi up and out of a game, FemtoChess looks for a new release once a day; Settings › Updates
 looks at once, and shows the firmware's version. A release is a signed manifest (`crates/sdpack`),
@@ -274,16 +614,25 @@ is downloaded or installed without the player's yes (`crates/update`): the firmw
 to `update/femtochess.bin`; the card's new and changed files take their places once every one of
 them is checked; the items new in a release are offered, never imposed; the player's own files
 (games, settings, ROMs, endgame tables) are never touched. The card's files are used from the
-next start, and the firmware is installed as the board restarts (on the CoreP4X, the next step
-of #58). The simulator pretends the install: it logs it, and its next run has the new version.
+next start, and the firmware is installed as the board restarts. The simulator pretends the install: it logs it, and its next run has the new version.
 `--update-base URL --update-test-key` takes releases from a test server, and `--update-demo DIR`
 runs a whole update against a server of its own, on a scratch card.
 
+</details>
+
 ### Vintage opponents
 
-The New game screen's *Vintage* opponent is one of about 350 historical chess programs
-(`crates/retro`): Turochamp (1948) and MicroChess (1976) built in, and the dedicated chess
-computers of 1977–2009 from **your own ROMs**. A card opens the picker: *Recent* (the last
+<details>
+<summary>Show details</summary>
+
+The *Vintage* menu lists **425 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 423 use **your own ROMs**.
+
+The [installer catalogue](tools/installer/roms.json) recognises **709 distinct ROM images**
+across **425 MAME sets**. These include the 423 opponents and two opening modules
+(HG 440 and HG 550). Some sets use several images, and some share the same image.
+
+A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)
 and *Maker*; one row per program, its versions a level down. − and + choose the level, shown with
 its pace on the original machine ("Level 3 · 30 s a move"), and the clocks follow that pace, as
@@ -314,7 +663,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Supra and Granada sets. The Sphinx Junior needs its own ROM. For the [Saitek OSA
   modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A,
   Maestro D, Analyst D, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
-  No ROM is in this repository.
+  To respect copyright, the project provides only identification data for these ROMs.
+  Neither the repository nor the installer includes the ROM images.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
@@ -323,7 +673,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
   DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
   (GPL-3.0-or-later). Every CoreP4X firmware build includes the
-  [RV32 JIT](tools/vintage/rv32/sram.md) for 68020–68040, H8, H8S, AVR8 and SPARClite.
+  [RV32 JIT](tools/vintage/rv32/sram.md) for the 68000 family, H8, H8S, AVR8, SPARClite
+  and [ARM2/ARM60](tools/vintage/rv32/arm.md).
   The CPU cores are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction); `femtochess_retro::machines` builds any machine from its set.
@@ -345,7 +696,12 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
 Names and brands (Mephisto, Fidelity, Novag, Saitek, SciSys, CXG and the others) belong to their
 owners; FemtoChess is not affiliated with them.
 
+</details>
+
 ### Maia-3 weights
+
+<details>
+<summary>Show details</summary>
 
 The human-like engine needs Maia-3 weights, converted to safetensors. The web installer
 (`tools/installer/`) puts them on the card (`engines/maia3/`) with the voices and the opening
@@ -367,6 +723,8 @@ weights file (5.4 MB) from the f32 one; `--engine maia3-5m-int8` plays it (that 
 one quantized at load). The f32 network stays the default. Its arithmetic, accuracy, memory and
 speed: [crates/maia3/README.md](crates/maia3/README.md).
 
+</details>
+
 ## License
 
 FemtoChess is free software under the GNU General Public License, version 3 or (at your option)
@@ -377,7 +735,9 @@ GNU Affero General Public License 3.0 or later ([its LICENSE](crates/maia3/LICEN
 programs that include it, the simulator and the firmware, are therefore distributed under the
 AGPL's terms as a whole, which section 13 of both licences allows.
 
-What FemtoChess uses from others keeps its own terms:
+<details>
+<summary>Third-party credits and licences</summary>
+
 
 | What | From | Terms |
 |---|---|---|
@@ -400,3 +760,5 @@ What FemtoChess uses from others keeps its own terms:
 | The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) | PicoChess; Chessnut's EasyLinkSDK; cer2nut | GPL-3.0; MIT; GPL-3.0 |
 | The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/core`: `debounce`, `sentio`), and their tests' recordings | PicoChess (`eboard/`), itself partly from Dominik Schlösser's python-mchess; checked against Chessnut's EasyLinkSDK and the ChessLink protocol's description by Dave Woodfield (python-mchess's `magic-board.md`) | GPL-3.0; MIT; MIT |
 
+
+</details>

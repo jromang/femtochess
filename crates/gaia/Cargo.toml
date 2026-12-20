@@ -15,9 +15,8 @@ shakmaty.workspace = true
 # interface, tablebases or network access, built as for the board (`embedded`: its tables
 # sized for the ESP32-P4, its protocol lines handed to us), with the board's network, GaiaNet
 # P4-B (`nnue-p4`: about 3 MB, loaded from the card; its plain-Rust kernels, the P4's, on the PC
-# too, unless the build targets AVX2). From its private repository while it is ported, until a
-# public release carries the port (before FemtoChess goes public).
-gaiachess = { git = "ssh://git@github.com/jromang/gaiachess-private.git", rev = "555306b250d1974fda9f7b632bc4aaa11a86ecb0", default-features = false, features = ["nnue-p4", "embedded"] }
+# too, unless the build targets AVX2).
+gaiachess = { git = "https://github.com/jromang/gaiachess.git", tag = "v4.5.2", default-features = false, features = ["nnue-p4", "embedded"] }
 
 [lints]
 workspace = true

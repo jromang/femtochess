@@ -121,6 +121,17 @@ mod tests {
     /// none installed again afterwards. The only test here with a network: it is process-wide.
     #[test]
     fn a_board_s_kernels_run_the_evaluations_and_searches() {
+        // Untrained weights can drive Gaia 4.5.2 deep enough to exhaust the
+        // default debug test thread's stack even with a small node budget.
+        std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(check_kernels)
+            .expect("start the kernel check")
+            .join()
+            .expect("kernel check failed");
+    }
+
+    fn check_kernels() {
         let dir = std::env::temp_dir().join(format!("femtochess-kernels-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let path = dir.join("random-p4b.bin");
@@ -128,10 +139,19 @@ mod tests {
         let mut gaia = Gaia::new(&path).expect("the random network");
         assert!(installed().is_none());
         let rust = evaluations(&POSITIONS, 2);
+        // Random weights can send Gaia into very deep searches even at depth five.
+        // Give both implementations the same node budget on each position.
         let searches = |gaia: &mut Gaia| -> Vec<(String, u64)> {
             POSITIONS[..4]
                 .iter()
-                .map(|fen| gaia.nodes_to_depth(fen, 5).expect("a search"))
+                .map(|fen| {
+                    let limits = crate::SearchLimits {
+                        depth: Some(5),
+                        nodes: Some(4096),
+                        ..Default::default()
+                    };
+                    gaia.search_stats(fen, limits).expect("a search")
+                })
                 .collect()
         };
         let rust_searches = searches(&mut gaia);

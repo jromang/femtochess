@@ -139,12 +139,18 @@ impl Gaia {
     /// best move (UCI) and its nodes. The same position, depth and network give the same
     /// nodes, whatever the kernels (a board's check of its own, [`kernels`]).
     pub fn nodes_to_depth(&mut self, fen: &str, depth: u32) -> Option<(String, u64)> {
+        self.search_stats(
+            fen,
+            SearchLimits {
+                depth: Some(i32::try_from(depth).ok()?),
+                ..SearchLimits::default()
+            },
+        )
+    }
+
+    fn search_stats(&mut self, fen: &str, limits: SearchLimits) -> Option<(String, u64)> {
         let position = GaiaPosition::from_fen(fen).ok()?;
         self.pool.clear();
-        let limits = SearchLimits {
-            depth: Some(i32::try_from(depth).ok()?),
-            ..SearchLimits::default()
-        };
         let (best, _ponder) = self.pool.start_search(&position, limits);
         let nodes = self.pool.threads.first()?.nodes;
         Some((best.to_uci(), nodes))

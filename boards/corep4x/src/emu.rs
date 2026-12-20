@@ -350,6 +350,26 @@ fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
         Err(Error::other("route did not converge"))
     };
     wait(true)?;
+    // esp-emu has no WPA1 AP. Check the actual C6 station settings after the
+    // Improv join, including the trip through ESP-Hosted, without logging credentials.
+    let mut config = sys::wifi_config_t {
+        sta: Default::default(),
+    };
+    // SAFETY: the C6 is up and ESP-IDF fills the station member on success.
+    let station = unsafe {
+        esp!(sys::esp_wifi_get_config(
+            sys::wifi_interface_t_WIFI_IF_STA,
+            &mut config
+        ))
+        .map_err(Error::other)?;
+        config.sta
+    };
+    if station.threshold.authmode != sys::wifi_auth_mode_t_WIFI_AUTH_WPA_PSK
+        || station.sort_method != sys::wifi_sort_method_t_WIFI_CONNECT_AP_BY_SECURITY
+    {
+        return Err(Error::other("unexpected C6 station security settings"));
+    }
+    info!("emu: C6 accepts WPA-Personal and prefers stronger security");
     let driver = ETHERNET.load(std::sync::atomic::Ordering::Acquire);
     // SAFETY: the installed driver lives until reboot. Only this test cycles it.
     esp!(unsafe { sys::esp_eth_stop(driver) }).map_err(Error::other)?;

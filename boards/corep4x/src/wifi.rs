@@ -372,7 +372,9 @@ fn failure(reason: u16) -> WifiFailure {
         | sys::wifi_err_reason_t_WIFI_REASON_MIC_FAILURE => WifiFailure::WrongPassword,
         sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY
         | sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD => {
-            WifiFailure::Other("its security is not WPA2 or WPA3".into())
+            WifiFailure::Other(
+                "incompatible Wi-Fi security (use WPA, WPA2 or WPA3 Personal)".into(),
+            )
         }
         _ => WifiFailure::Other(format!("the network refused the board (reason {reason})")),
     }
@@ -429,15 +431,16 @@ impl Wifi for Radio {
         if !copy(&mut config.password, password) {
             return Err(WifiFailure::WrongPassword);
         }
-        // Every channel scanned, the strongest access point of that name taken; WPA2 at least
-        // when there is a password (WPA3 too), protected management frames when offered.
+        // Prefer stronger security over signal when several APs share the SSID.
+        // Set the floor explicitly: the C6 otherwise defaults to WPA2 for a passphrase.
         config.scan_method = sys::wifi_scan_method_t_WIFI_ALL_CHANNEL_SCAN;
-        config.sort_method = sys::wifi_sort_method_t_WIFI_CONNECT_AP_BY_SIGNAL;
         config.threshold.rssi = -127;
         config.threshold.authmode = if password.is_empty() {
+            config.sort_method = sys::wifi_sort_method_t_WIFI_CONNECT_AP_BY_SIGNAL;
             sys::wifi_auth_mode_t_WIFI_AUTH_OPEN
         } else {
-            sys::wifi_auth_mode_t_WIFI_AUTH_WPA2_PSK
+            config.sort_method = sys::wifi_sort_method_t_WIFI_CONNECT_AP_BY_SECURITY;
+            sys::wifi_auth_mode_t_WIFI_AUTH_WPA_PSK
         };
         config.pmf_cfg.capable = true;
         config.sae_pwe_h2e = sys::wifi_sae_pwe_method_t_WPA3_SAE_PWE_BOTH;

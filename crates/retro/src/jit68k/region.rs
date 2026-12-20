@@ -493,6 +493,54 @@ pub fn check_regions() -> usize {
             }
         }
     }
+    // CMP, CMPA, CMPI and TST followed by every conditional branch.
+    // Both paths stop at an unsupported instruction so replay compares
+    // the PC and every flag. Also enter Bcc without its producer.
+    let mut at = 0;
+    for op in [
+        0xb001u16, 0xb041, 0xb081, 0xb03c, 0xb0c1, 0x0c00, 0x0c40, 0x4a00, 0xb05e,
+    ] {
+        for cc in 2..16 {
+            let slot = &mut bus.ram[at..at + 12];
+            slot.fill(0xff);
+            slot[..2].copy_from_slice(&op.to_be_bytes());
+            let pos = if matches!(op, 0xb03c | 0x0c00 | 0x0c40) {
+                slot[2..4].copy_from_slice(&[0, 0x80]);
+                4
+            } else {
+                2
+            };
+            slot[pos..pos + 2].copy_from_slice(&[0x60 | cc, 2]);
+            at += 12;
+        }
+    }
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("compare and branch");
+    for start in (0..at).step_by(12) {
+        let bcc = if bus.ram[start + 2] == 0 { 4 } else { 2 };
+        for (lhs, rhs) in [
+            (0, 0),
+            (0x80, 0x7f),
+            (0x7fff, 0x8000),
+            (0x80000000, 1),
+            (0x7fffffff, u32::MAX),
+            (u32::MAX, 0),
+        ] {
+            for offset in [0, bcc] {
+                let pc = (start + offset) as u32;
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = BASE + pc;
+                cpu.a[5] = anchor;
+                cpu.a[6] = BASE + 0x4000;
+                cpu.a[0] = lhs;
+                cpu.d[0] = lhs;
+                cpu.d[1] = rhs;
+                cpu.set_ccr(0x1f);
+                let steps = region.enter(&mut cpu, &mut bus, pc, 100).1;
+                assert_eq!(steps, if offset == 0 { 2 } else { 1 }, "pc={pc:x}");
+            }
+        }
+    }
+    bus.ram[..at].fill(0xff);
     // ADD.W/SUB.W D0,D1 followed by DBRA D2. Replay both sides of
     // a lap boundary, preserving the high words and the final X flag.
     // The last two variants alias the counter or the source.

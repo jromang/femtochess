@@ -26,6 +26,9 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [block optimization measurements](block-flow.md) cover the V5
+scheduler, 68k comparisons and register use across linked RV32 branches.
+
 The [LLVM comparison](llvm-68k.md) follows the V5 and V11 hot paths
 from RV32 assembly to timings on the physical board.
 

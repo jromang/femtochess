@@ -67,28 +67,26 @@ pub(super) fn thread_edges(code: &mut [u32]) -> u32 {
 
 /// Mark every possible independent entry, including guest instructions
 /// reached by indirect dispatch and the return addresses of helper calls.
-pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
-    let mut entry = Vec::new();
-    if entry.try_reserve_exact(code.len() + 1).is_err() {
-        return Some(());
-    }
-    entry.resize(code.len() + 1, false);
+pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32, entry: &mut [u32]) -> Option<()> {
+    // Reuse the relocation buffer. Unvisited labels observe all registers.
+    // Once visited in reverse order a label holds its actual live-in mask.
+    entry[code.len()] = u32::MAX;
     thread_edges(code);
     for &offset in table {
-        *entry.get_mut((offset.checked_sub(base)? / 4) as usize)? = true;
+        *entry.get_mut((offset.checked_sub(base)? / 4) as usize)? = u32::MAX;
     }
     for (i, &w) in code.iter().enumerate() {
         let d = match w & 127 {
             0x63 => branch_offset(w),
             0x6f => {
                 if w & 0xf80 != 0 {
-                    entry[i + 1] = true;
+                    entry[i + 1] = u32::MAX;
                 }
                 jump_offset(w)
             }
             _ => continue,
         };
-        *entry.get_mut(target(i, d)?)? = true;
+        *entry.get_mut(target(i, d)?)? = u32::MAX;
     }
     // A skip over a nearby jump can branch directly with reversed sense.
     // A jump over a second jump may be the target of an annulled branch.
@@ -101,7 +99,7 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
         let prev = code[i - 1];
         if delta == 4 {
             code[i] = NOP;
-        } else if !entry[i]
+        } else if entry[i] == 0
             && prev & 127 == 0x63
             && branch_offset(prev) == 8
             && (-4096..4096).contains(&(delta + 4))
@@ -114,24 +112,37 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
     // dead, and the consumer must never be reached independently.
     let mut live = u32::MAX;
     for i in (0..code.len()).rev() {
+        let label = entry[i] != 0;
         let mut w = code[i];
         let op = w & 127;
         let rd = (w >> 7) & 31;
         if matches!(op, 0x13 | 0x33 | 0x37 | 0x03) {
             if live & (1 << rd) == 0 && rd != 0 && op != 0x03 {
                 code[i] = NOP;
-                if entry[i] {
-                    live = u32::MAX;
+                if label {
+                    entry[i] = live;
                 }
                 continue;
             }
             live &= !(1 << rd);
+        } else if op == 0x63 {
+            // Both successors, including any out-of-line guard recovery,
+            // can observe the incoming values. Keep both branch operands.
+            live |= entry[target(i, branch_offset(w))?] | 1 << (w >> 15 & 31) | 1 << (w >> 20 & 31);
+            entry[i] = live;
+            continue;
         } else if op != 0x23 {
-            live = u32::MAX;
+            // Calls and indirect jumps retain the full register contract.
+            live = if op == 0x6f && rd == 0 {
+                entry[target(i, jump_offset(w))?]
+            } else {
+                u32::MAX
+            };
+            entry[i] = live;
             continue;
         }
         let src = w >> 15 & 31;
-        if op != 0x37 && src != 0 && live & (1 << src) == 0 && i != 0 && !entry[i] {
+        if op != 0x37 && src != 0 && live & (1 << src) == 0 && i != 0 && entry[i] == 0 {
             let prev = code[i - 1];
             if prev >> 7 & 31 == src
                 && let Some(signed) = signed_result(prev, w)
@@ -164,9 +175,8 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
         if matches!(op, 0x33 | 0x23) {
             live |= 1 << (w >> 20 & 31);
         }
-        // All dispatch targets see their original input state.
-        if entry[i] {
-            live = u32::MAX;
+        if label {
+            entry[i] = live;
         }
     }
     Some(())
@@ -176,6 +186,40 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
 mod tests {
     use super::*;
     use crate::rv32::jal;
+
+    fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
+        super::linked(code, table, base, &mut vec![0; code.len() + 1])
+    }
+
+    #[test]
+    fn both_edges_must_replace_a_value_before_it_can_be_discarded() {
+        let set = 0x00100293; // li x5,1
+        let clear = 0x00000293;
+        let store = 0x00532023; // sw x5,0(x6)
+        let mut code = [set, branch(0x63, 12), clear, jal(8), clear, 0x8067];
+        for i in [2, 4] {
+            let mut observed = code;
+            observed[i] = store;
+            linked(&mut observed, &[0], 0).unwrap();
+            assert_eq!(observed[0], set);
+            assert_eq!(observed[i], store);
+        }
+        let mut tested = code;
+        tested[1] = branch(0x28063, 12); // beq x5,x0
+        linked(&mut tested, &[0], 0).unwrap();
+        assert_eq!(tested[0], set);
+        linked(&mut code, &[0], 0).unwrap();
+        assert_eq!(code[0], NOP);
+    }
+
+    #[test]
+    fn unresolved_edges_and_helpers_keep_the_full_register_state() {
+        for edge in [jal(-4), jal(8) | 1 << 7, 0x8067] {
+            let mut code = [0x00100293, edge, 0x00000293, 0x00000293];
+            linked(&mut code, &[0], 0).unwrap();
+            assert_eq!(code[0], 0x00100293);
+        }
+    }
 
     #[test]
     fn signed_loads_and_shifts_keep_the_original_width_and_base() {

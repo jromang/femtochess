@@ -207,9 +207,8 @@ port (Espressif's drivers), the sound (the ES8311 codec through Espressif's `esp
 amplifier), the C6 module and the network (Espressif's ESP-Hosted and `esp_wifi_remote`: Wi-Fi,
 HTTPS, the local network with mDNS, the network's time), Bluetooth LE through the same module
 (ESP-IDF's NimBLE over ESP-Hosted's HCI: the Pegasus emulation for phone apps, Chessnut boards),
-Improv Serial on the USB console. **None
-of it has run on a board yet** (the board has not arrived): it compiles, and follows M5Stack's
-factory firmware step by step. What the firmware has no driver for yet is declared absent in its
+Improv Serial on the USB console. The firmware has been used to play chess on a physical CoreP4X.
+Testing of individual drivers and board combinations is still in progress. What the firmware has no driver for yet is declared absent in its
 `Capabilities` (`src/main.rs`), what did not start is declared failed (`Capabilities::failed`),
 and the application does without; its screens grey what needs it, with the reason, and keep the
 preferences that need it for the next start:

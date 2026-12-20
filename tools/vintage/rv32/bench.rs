@@ -33,6 +33,13 @@ fn measure(mut machine: impl Hands) {
         } else {
             0.125
         };
+        #[cfg(feature = "jit")]
+        if phase == "play" {
+            retro::rv32::with_search(|| machine.run(duration, stop)).unwrap();
+        } else {
+            machine.run(duration, stop).unwrap();
+        }
+        #[cfg(not(feature = "jit"))]
         machine.run(duration, stop).unwrap();
         std::hint::black_box(&machine);
         println!("end {}", machine.seconds() - start);
@@ -74,6 +81,10 @@ fn v10_game(set: &[u8], na3: bool) {
         position.play_unchecked(m);
         let start = machine.seconds();
         println!("start {played}");
+        #[cfg(feature = "jit")]
+        let reply =
+            retro::rv32::with_search(|| machine.answer_within(&position, 10., stop)).unwrap();
+        #[cfg(not(feature = "jit"))]
         let reply = machine.answer_within(&position, 10., stop).unwrap();
         println!("end {}", machine.seconds() - start);
         assert_eq!(
@@ -195,12 +206,20 @@ fn main() {
         let start = Chess::default();
         let mut position = start.clone();
         position.play_unchecked(played.parse::<UciMove>().unwrap().to_move(&start).unwrap());
+        let history = [start, position.clone()];
         let reply = engine
-            .go(&position, &[start, position.clone()], &Default::default())
+            .go(&position, &history, &Default::default())
             .expect("reply")
             .best;
         assert!(position.is_legal(reply));
         println!("move {}", UciMove::from_standard(reply));
+        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+            let again = engine
+                .go(&position, &history, &Default::default())
+                .expect("replay");
+            assert_eq!(again.best, reply);
+            println!("replay {}", UciMove::from_standard(again.best));
+        }
         return;
     }
     #[cfg(feature = "na3")]

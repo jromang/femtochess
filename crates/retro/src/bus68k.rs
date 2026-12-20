@@ -239,6 +239,13 @@ impl<const N: usize> Shared<N> {
         Shared(Arc::new(Mutex::new(zeroed())))
     }
 
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    pub(crate) fn isolate(&mut self) {
+        let copy = Self::new();
+        copy.lock().copy_from_slice(self.lock().as_slice());
+        *self = copy;
+    }
+
     /// The memory, for the time of a run.
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, Box<[u8; N]>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())

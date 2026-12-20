@@ -50,6 +50,7 @@ struct Recovery {
 
 struct Builder<'a> {
     classic: Option<super::classic::Map>,
+    classic_a5: Option<u32>,
     text: &'a [u8],
     base: u32,
     ram_base: u32,
@@ -166,6 +167,9 @@ impl Builder<'_> {
             self.emit(0);
             self.require(5, LEFT, 0);
             self.steps(0);
+            if matches!(op & 0xf1f8, 0x9040 | 0xd040) {
+                self.accumulate(u32::from(op));
+            }
         } else if targets.is_empty() || self.anchor.is_some() {
             self.require(4, 0, LEFT);
         } else {
@@ -345,8 +349,16 @@ impl Builder<'_> {
             }
             self.store(12, SP, 60, 2);
         }
-        self.li(BASE, self.base);
-        self.li(LIMIT, self.classic.map_or(0x8000, |m| m.ram) as u32);
+        if let Some(expected) = self.classic_a5 {
+            // ROM starts at zero. Use the spare base register to address
+            // the middle of the data window with signed RV32 displacements.
+            self.li(BASE, 0x2000);
+            self.add(BASE, RAM, BASE);
+            self.li(LIMIT, expected);
+        } else {
+            self.li(BASE, self.base);
+            self.li(LIMIT, self.classic.map_or(0x8000, |m| m.ram) as u32);
+        }
         for i in 0..16 {
             self.i(0x2003, D + i, 10, 4 * i)
         }
@@ -573,9 +585,9 @@ impl Builder<'_> {
     // A displacement from a guarded data base can be resolved at
     // translation time. Only naturally aligned, in-bank operands qualify.
     fn fixed(&mut self, ea: u32, size: u32) -> bool {
-        let Some(anchor) = self.anchor else {
+        if self.anchor.is_none() && (self.classic_a5.is_none() || ea != 45) {
             return false;
-        };
+        }
         let Some(pair) = self
             .text
             .get(self.next as usize..)
@@ -584,6 +596,25 @@ impl Builder<'_> {
             return false;
         };
         let disp = i16::from_be_bytes(*pair) as i32;
+        if let Some(expected) = self.classic_a5 {
+            let off = expected
+                .wrapping_add_signed(disp)
+                .wrapping_sub(self.ram_base);
+            if !(0x1800..0x2800).contains(&off) || off & ((1 << size) - 1) != 0 {
+                return false;
+            }
+            // Test the live register even when a previous instruction set A5.
+            self.require(0, PAGE, LIMIT);
+            self.cost += 4;
+            self.next += 2;
+            self.memory = BASE;
+            self.displacement = off.wrapping_sub(0x2000);
+            self.aligned = true;
+            return true;
+        }
+        let Some(anchor) = self.anchor else {
+            return false;
+        };
         let off = match ea {
             45 => {
                 let off = anchor.wrapping_add_signed(disp).wrapping_sub(self.ram_base);
@@ -755,8 +786,13 @@ impl Builder<'_> {
             self.add(EA, EA, RAM);
             return;
         }
-        if self.classic.is_some() {
-            self.require(6, EA, LIMIT);
+        if let Some(map) = self.classic {
+            if self.classic_a5.is_some() {
+                self.i(0x5013, T, EA, map.ram.trailing_zeros());
+                self.require(0, T, 0);
+            } else {
+                self.require(6, EA, LIMIT);
+            }
             self.add(EA, EA, RAM);
             return;
         }
@@ -961,6 +997,43 @@ impl Builder<'_> {
         }
         Some(())
     }
+    // ADD.W/SUB.W Ds,Dd followed by DBRA Dc back to the arithmetic.
+    // The entry guard already reserved four clocks. Keep one ordinary
+    // arithmetic operation to establish all flags, including X, and leave
+    // the terminal DBRA to the normal path. Only distinct registers qualify.
+    fn accumulate(&mut self, op: u32) {
+        let Some(&[0x51, branch @ 0xc8..=0xcf, 0xff, 0xfc]) =
+            self.text.get(self.pc as usize + 2..self.pc as usize + 6)
+        else {
+            return;
+        };
+        let src = D + (op & 7);
+        let dst = D + (op >> 9 & 7);
+        let count = D + u32::from(branch & 7);
+        if src == dst || count == src || count == dst {
+            return;
+        }
+        self.li(V, 12);
+        self.i(0x02005033, P, LEFT, V);
+        self.zx(T, count, 1);
+        self.i(0x0a005033, P, P, T);
+        self.sub(count, count, P);
+        self.i(0x02000033, V, P, V);
+        self.sub(LEFT, LEFT, V);
+        if cfg!(feature = "m68k-jit-check") {
+            self.i(0x2003, T, SP, 68);
+            self.i(0x20002033, T, P, T);
+            self.store(T, SP, 68, 2);
+        }
+        self.i(0x02000033, V, P, src);
+        if op >> 12 == 9 {
+            self.sub(V, dst, V)
+        } else {
+            self.add(V, dst, V)
+        }
+        self.merge(dst, V, 1);
+    }
+
     // Unrolled MOVE.L (As)+,(Ad)+. One bounds check per range.
     // Keep loads and stores interleaved even if the ranges overlap.
     fn copies(&mut self, src: u32, dst: u32, n: u32) {
@@ -1197,16 +1270,22 @@ impl Builder<'_> {
             // execution. Its data byte still needs a side-effecting read.
             0x0839
                 if self.classic.is_some()
-                    && self
-                        .text
-                        .get(self.next as usize + 2..)?
-                        .starts_with(&0x140000u32.to_be_bytes()) =>
+                    && matches!(
+                        self.text
+                            .get(self.next as usize + 2..)?
+                            .first_chunk()
+                            .copied()
+                            .map(u32::from_be_bytes),
+                        Some(0x14_0000 | 0x50_0002)
+                    ) =>
             {
                 let bit = self.fetch()? & 7;
-                self.constant(2)?;
+                let port = self.constant(2)?;
                 self.i(0x2003, T, SP, 52);
                 self.i(0x2003, V, T, 88);
-                self.require(5, V, 0);
+                self.i(0x5013, T, V, 8);
+                self.li(EA, port);
+                self.require(0, T, EA);
                 self.i(0x7013, T, NZ, !3);
                 self.i(0x4033, CV, CV, T);
                 self.i(0x5013, NZ, V, 0x480 | bit);
@@ -1265,7 +1344,11 @@ impl Builder<'_> {
                 } else {
                     self.mov(V, r + 8)
                 }
-                self.sub(P, V, BASE);
+                if self.base == 0 {
+                    self.mov(P, V)
+                } else {
+                    self.sub(P, V, BASE)
+                }
                 // Rotate bit zero into the high bits checked for range.
                 self.i(0x5013, T, P, 0x601);
                 if self.text.len().is_power_of_two() {
@@ -1489,6 +1572,17 @@ impl Builder<'_> {
                 // in CV and extract a non-negative result for the Z test.
                 self.i(0x7013, T, NZ, !3);
                 self.i(0x4033, CV, CV, T);
+                if self.classic.is_some() && ea < 8 && size != 0 {
+                    if let Some(bit) = imm {
+                        self.cost += (bit & 16) >> 3;
+                    } else {
+                        // BCHG/BCLR/BSET use the original bit number even
+                        // when source and destination are the same register.
+                        self.i(0x7013, T, dn, 16);
+                        self.i(0x5013, T, T, 3);
+                        self.sub(LEFT, LEFT, T);
+                    }
+                }
                 let mask = if ea < 8 { 31 } else { 7 };
                 if let Some(bit) = imm {
                     self.i(0x48005013, NZ, V, bit & mask); // bexti
@@ -1779,7 +1873,7 @@ pub(super) fn compile(
     anchor: Option<u32>,
     hash_bytes: usize,
     classic: Option<super::classic::Map>,
-) -> Option<Vec<u32>> {
+) -> Option<crate::rv32::Compiled> {
     let mut code = Vec::new();
     code.try_reserve_exact(if text.len() == 4096 {
         48 * 1024
@@ -1789,8 +1883,23 @@ pub(super) fn compile(
         MAX_WORDS
     })
     .ok()?;
+    // A program may load a data segment base using LEA absolute.l,A5.
+    // Use this only as a prediction. Never trust an instruction pattern
+    // for a guest memory address without checking the register at runtime.
+    let classic_a5 = if classic.is_some() && base == 0 {
+        text.windows(6).step_by(2).find_map(|op| {
+            if op[..2] != [0x4b, 0xf9] {
+                return None;
+            }
+            let addr = u32::from_be_bytes(op[2..].try_into().ok()?);
+            (addr.wrapping_sub(ram_base) < 0x2000).then_some(addr)
+        })
+    } else {
+        None
+    };
     let mut b = Builder {
         classic,
+        classic_a5,
         text,
         base,
         ram_base,
@@ -1908,8 +2017,18 @@ pub(super) fn compile(
             b.code[site] = jal(delta);
         }
     }
+    let seed = crate::rv32::hot::Layout {
+        table: 1..1 + text.len() / 2,
+        table_base: 4,
+        stride: 2,
+        pc: P,
+        scratch: T,
+        dispatch: b.dispatch,
+        exit: b.exit,
+    }
+    .capture(&b.code);
     if cfg!(target_feature = "c") {
         super::compact::relax(&mut b.code, text.len() / 2)?;
     }
-    Some(b.code)
+    Some((b.code, seed))
 }

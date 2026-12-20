@@ -4,7 +4,7 @@
 
 Every CoreP4X firmware build includes the 68k, H8, H8S, AVR8 and
 SPARClite translators. The board reserves 32 KiB of internal SRAM for
-68k traces and 2 MiB of PSRAM for linked images. Gaia's transposition
+68k traces and selected blocks, and 2 MiB of PSRAM for linked images. Gaia's transposition
 table is 4 MiB so that Maia can run alongside it.
 
 On the P4 v3 the two reserved areas have an RX cached view and an RW
@@ -36,6 +36,14 @@ occupy whole lines and are never overwritten. Linked images lease contiguous
 Failure to allocate or publish leaves the interpreter available.
 The 68k separately checks translated text after guest writes. The H8 and
 AVR8 cache a translation of immutable ROM across snapshots.
+
+The [optimizing tier](corep4x/tier2.md) extends the earlier
+[V5 experiment](corep4x/sram.md) to all linked translators. Each
+promotion can lease up to 14 KiB in 64-byte units alongside permanent
+traces. The new table is published only after verifying the SRAM copy.
+If there is no contiguous space, the optimized code can follow the new
+table in PSRAM. If publication fails, callers retain the first mapping.
+Both generations live until their last shared owner goes away.
 
 See the [hardware runs](corep4x/README.md) for measured throughput and
 the [board startup tests](../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup)

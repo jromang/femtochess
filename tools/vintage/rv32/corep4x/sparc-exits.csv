@@ -1,0 +1,3 @@
+set,played,before_calls,before_native_instructions,before_deadlines,before_early,before_empty,before_outside,before_checked,calls,native_instructions,deadlines,early,empty,outside,step,checked
+osa_sparc,b1a3,906701,130673147,172155,734546,8646,473641,347534889,238751,136127447,168238,70513,13206,0,70513,354360964
+osa_sparc,g2g4,394765,69524613,86096,308669,17464,173442,286316526,145099,71529713,88489,56610,17654,0,56610,289741266

@@ -401,7 +401,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
 }
 
-pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<Vec<u32>> {
+pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<crate::rv32::Compiled> {
     if !matches!(window, 16384 | 32768)
         || rom.is_empty()
         || !matches!(bank, 512 | 1024 | 2048)
@@ -416,14 +416,18 @@ pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<Vec<u32
 // The program can still read the entire ROM and execute cold code outside
 // this region through the interpreter.
 pub(super) const TEXT: usize = 48 * 1024;
-pub(super) fn compile_advanced(rom: &[u16]) -> Option<Vec<u32>> {
+pub(super) fn compile_advanced(rom: &[u16]) -> Option<crate::rv32::Compiled> {
     if rom.len() != 262144 {
         return None;
     }
     build::<true>(&rom[..TEXT / 2], 8192, 0)
 }
 
-fn build<const ADV: bool>(rom: &[u16], bank: usize, window: usize) -> Option<Vec<u32>> {
+fn build<const ADV: bool>(
+    rom: &[u16],
+    bank: usize,
+    window: usize,
+) -> Option<crate::rv32::Compiled> {
     let mut code = Vec::new();
     code.try_reserve_exact(MAX_WORDS.min(rom.len() * 24 + 2048))
         .ok()?;
@@ -465,8 +469,18 @@ fn build<const ADV: bool>(rom: &[u16], bank: usize, window: usize) -> Option<Vec
         let target = b.code[2 + i] as usize / 4;
         b.code[site..site + 2].copy_from_slice(&jump(site, target));
     }
+    let seed = crate::rv32::hot::Layout {
+        table: 2..2 + rom.len(),
+        table_base: 0,
+        stride: 2,
+        pc: PC,
+        scratch: T,
+        dispatch: b.dispatch,
+        exit: b.exit,
+    }
+    .capture(&b.code);
     crate::rv32::compact::linked(&mut b.code, rom.len())?;
-    Some(b.code)
+    Some((b.code, seed))
 }
 
 // N is a sign-extended result, Z a zero-test operand, V/C/H are bits.
@@ -508,7 +522,7 @@ mod tests {
         // Last word lacks an extension in the translated region. It must
         // still have a callable label that exits to the interpreter.
         rom[TEXT / 2 - 1] = 0x7a00;
-        let code = compile_advanced(&rom).expect("48 KiB of text");
+        let (code, _) = compile_advanced(&rom).expect("48 KiB of text");
         for &offset in &code[2..2 + TEXT / 2] {
             assert_eq!(offset & 1, 0);
             assert!((2 + TEXT / 2..code.len()).contains(&(offset as usize / 4)));
@@ -532,7 +546,7 @@ mod tests {
     fn every_word_has_a_label_even_inside_an_immediate() {
         let rom = [0x7900, 0x1234, 0x5a00, 2, 0x7901];
         for bank in [512, 1024, 2048] {
-            let code = compile(&rom, bank, 32768).expect("short image");
+            let (code, _) = compile(&rom, bank, 32768).expect("short image");
             for &offset in &code[2..2 + rom.len()] {
                 assert_eq!(offset & 1, 0);
                 assert!((2 + rom.len()..code.len()).contains(&(offset as usize / 4)));

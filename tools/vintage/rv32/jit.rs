@@ -1,4 +1,5 @@
-//! Single-threaded Linux RV32 bench. Use one RX mapping per entry and the P4's 2 KiB code budget.
+//! Linux RV32 bench. Keep the historical 2 KiB per-thread trace limit.
+//! Linked regions own a separate RX mapping shared by all their snapshots.
 use femtochess_retro::jit68k::{Program, Ram};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -149,6 +150,10 @@ pub fn game(set: &[u8]) {
 
 #[derive(Debug)]
 struct Region {
+    #[cfg(all(feature = "jit-check", feature = "h8"))]
+    optimized: Vec<u32>,
+    #[cfg(all(feature = "jit-check", feature = "h8"))]
+    hits: std::sync::atomic::AtomicUsize,
     addr: *mut libc::c_void,
     size: usize,
 }
@@ -161,6 +166,13 @@ impl Drop for Region {
     fn drop(&mut self) {
         unsafe {
             libc::munmap(self.addr, self.size);
+            #[cfg(all(feature = "jit-check", feature = "h8"))]
+            if !self.optimized.is_empty() {
+                eprintln!(
+                    "{} direct tier 2 entries",
+                    self.hits.load(std::sync::atomic::Ordering::Relaxed)
+                );
+            }
         }
     }
 }
@@ -169,6 +181,10 @@ impl femtochess_retro::rv32::Native for Region {
     fn enter(&self, call: femtochess_retro::rv32::Call<'_>) {
         // SAFETY: this mapping owns the RX image for the whole call.
         let frame = call.dispatch(|frame, ram, rom, window| unsafe {
+            #[cfg(all(feature = "jit-check", feature = "h8"))]
+            if self.optimized.binary_search(&*frame.add(16)).is_ok() {
+                self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
             let run: femtochess_retro::rv32::Entry = std::mem::transmute(self.addr);
             run(frame, ram, rom, window);
         });
@@ -186,10 +202,19 @@ impl femtochess_retro::rv32::Native for Region {
 }
 
 pub fn region(
-    image: &femtochess_retro::rv32::Image,
+    image: &mut femtochess_retro::rv32::Image,
 ) -> Option<Arc<dyn femtochess_retro::rv32::Native>> {
-    let words = image.words();
-    let size = size_of_val(words);
+    if image.optimization().is_some() && std::env::var_os("DECLINE_TIER2").is_some() {
+        eprintln!("declined tier 2");
+        return None;
+    }
+    let extra = if std::env::var_os("SKIP_HOT").is_none() {
+        image.hot_words().map_or(0, size_of_val)
+    } else {
+        0
+    };
+    let main = image.publication_bytes(extra != 0).next_multiple_of(4096);
+    let size = main + extra;
     #[cfg(feature = "jit-check")]
     eprintln!("linked region {size} bytes");
     unsafe {
@@ -204,10 +229,30 @@ pub fn region(
         if addr == libc::MAP_FAILED {
             return None;
         }
-        let image = Region { addr, size };
+        let sram = if extra != 0 {
+            let hot = addr.cast::<u8>().add(main).cast::<u32>();
+            let src = image.hot_words().unwrap();
+            hot.copy_from_nonoverlapping(src.as_ptr(), src.len());
+            Some(hot.addr() as u32)
+        } else {
+            None
+        };
+        let region = Region {
+            addr,
+            size,
+            #[cfg(all(feature = "jit-check", feature = "h8"))]
+            optimized: image.optimized_pcs(),
+            #[cfg(all(feature = "jit-check", feature = "h8"))]
+            hits: Default::default(),
+        };
+        image.bind(addr.addr() as u32, sram)?;
+        if let Some(stats) = image.optimization() {
+            eprintln!("{} tier 2 SRAM {extra} bytes {stats:?}", image.cpu());
+        }
+        let words = image.words();
         addr.cast::<u32>()
             .copy_from_nonoverlapping(words.as_ptr(), words.len());
         (libc::mprotect(addr, size, libc::PROT_READ | libc::PROT_EXEC) == 0)
-            .then(|| Arc::new(image) as Arc<_>)
+            .then(|| Arc::new(region) as Arc<_>)
     }
 }

@@ -39,9 +39,9 @@ pub(super) fn compare(
         cpu.elapsed += cpu.step(&mut board).expect("translated instruction");
         if cpu.defer {
             // Validate the skipped scheduler transition independently.
-            assert!(matches!(op, 0x06fe | 0x0401 | 0x0480 | 0x067f));
+            assert!(matches!(op >> 8, 4 | 6));
             assert!(cpu.elapsed < deadline);
-            assert!(op != 0x067f || cpu.pending == 0);
+            assert!(op & 0xff80 != 0x0600 || cpu.pending == 0);
             cpu.next = deadline;
             cpu.defer = false;
         }
@@ -127,6 +127,37 @@ pub fn check_opcodes() -> usize {
 
 // Exercise the guarded paths the single-clock sweep cannot reach.
 fn check_boundaries() {
+    // All ORC/ANDC masks, both initial flag extremes and a following
+    // NOP. The defer guard must leave the entire CCR intact at two clocks.
+    let mut rom = Vec::new();
+    for op in [4, 6] {
+        for mask in 0..=255 {
+            rom.extend_from_slice(&[op, mask, 0, 0]);
+        }
+    }
+    let mut flags = Cpu::new(Part::H8325, &rom);
+    let code = flags.native.get(&flags, || 16384).expect("flag updates");
+    for i in 0..512 {
+        for initial in [0, 0xff] {
+            for clocks in [2, 3] {
+                flags.pc = i * 4;
+                flags.ccr = initial;
+                flags.elapsed = 0;
+                flags.next = clocks;
+                enter(&mut flags, &code, None);
+                let changed = if i < 256 { i } else { !i };
+                assert_eq!(
+                    flags.elapsed,
+                    if clocks > 2 && changed & 0x50 == 0 {
+                        4
+                    } else {
+                        0
+                    }
+                );
+            }
+        }
+    }
+
     // Cross byte carry, word carry and every instruction deadline.
     let mut counter = Cpu::new(Part::H8325, &[0x89, 1, 0x91, 0, 0x44, 0xfa]);
     let code = counter.native.get(&counter, || 16384).expect("carry loop");

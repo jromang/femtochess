@@ -8,7 +8,9 @@ use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Bounds, Emitter, Image, RomCache, jal};
 
 pub(super) const BASE: u32 = RAM + 0x10000;
-pub(super) const TEXT: u32 = 0xd000;
+// Include the complete final search routine, through RETL and its
+// delay slot. Validation and write invalidation use this same extent.
+pub(super) const TEXT: u32 = 0xd128;
 const START: usize = ((BASE - RAM) / 4) as usize;
 const WORDS: usize = (TEXT / 4) as usize;
 #[derive(Default, Clone)]
@@ -138,25 +140,50 @@ const OV: u32 = 12;
 const REGS: u32 = 13;
 const CY: u32 = 14;
 const GLOBAL: u32 = 15;
+const DATA: u32 = 18;
 const PC: u32 = 31;
 #[cfg(feature = "sparc-jit-check")]
 const COUNT: u32 = 30;
 const SAVE: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
-const MAP: [u32; 32] = [
-    0, 0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 0, 28, 29, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-];
-fn resident(r: u32) -> u32 {
-    let x = MAP[r as usize];
-    #[cfg(feature = "sparc-jit-check")]
-    if x == COUNT {
-        return 0;
+// Keep one assignment through every direct branch, indirect entry,
+// deoptimization and window rotation. %g3 and %g6 anchor data windows.
+// %o7 must always be available to roll back a faulting CALL delay slot.
+// Rank the other guests by the operand references in this program.
+fn allocation(text: &[u32]) -> [u32; 32] {
+    let mut uses = [0u32; 32];
+    for &w in text {
+        match w >> 30 {
+            0 if w >> 22 & 7 == 4 => uses[(w >> 25 & 31) as usize] += 1,
+            2 | 3 => {
+                uses[(w >> 25 & 31) as usize] += 1;
+                uses[(w >> 14 & 31) as usize] += 1;
+                if w & 8192 == 0 {
+                    uses[(w & 31) as usize] += 1;
+                }
+            }
+            _ => {}
+        }
     }
-    x
+    let mut map = [0; 32];
+    map[3] = 16;
+    map[15] = 17;
+    map[6] = 19;
+    let mut guests: [usize; 31] = std::array::from_fn(|i| i + 1);
+    guests.sort_unstable_by_key(|&g| (std::cmp::Reverse(uses[g]), g));
+    let end = if cfg!(feature = "sparc-jit-check") {
+        30
+    } else {
+        PC
+    };
+    for (host, g) in (20..end).zip(guests.into_iter().filter(|&g| !matches!(g, 3 | 6 | 15))) {
+        map[g] = host;
+    }
+    map
 }
 
 #[derive(Default)]
 struct Builder {
+    map: [u32; 32],
     code: Vec<u32>,
     links: Vec<(usize, usize)>,
     exit: usize,
@@ -176,7 +203,7 @@ impl SideExits for Builder {
     fn recover(&mut self, state: Self::Recovery) {
         let (pc, call) = state;
         if call {
-            self.i(0x2003, resident(15), FRAME, 44);
+            self.i(0x2003, self.resident(15), FRAME, 44);
         }
         self.li(PC, pc);
         self.goto(self.exit);
@@ -195,7 +222,10 @@ fn single_cycle(w: u32) -> bool {
 }
 
 fn compile(text: &[u32]) -> Option<Image> {
-    let mut b = Builder::default();
+    let mut b = Builder {
+        map: allocation(text),
+        ..Builder::default()
+    };
     b.entry();
     // A branch or a call may enter a straight line in its middle.
     // Keep its destinations hot and independently dispatchable.
@@ -235,16 +265,38 @@ fn compile(text: &[u32]) -> Option<Image> {
             .enumerate()
             .take_while(|&(k, &op)| (k == 0 || !targets[i + k]) && single_cycle(op))
             .count();
-        if n >= 3 {
-            b.li(T, n as u32 - 1);
+        // A conditional branch with an annulled one-cycle slot or NOP
+        // costs the same on both paths. Fold its deadline and debit
+        // into the producer.
+        let tail = if n != 0 && i + n + 2 < text.len() && !targets[i + n] {
+            let at = (i + n) as u32 * 4;
+            let op = text[i + n];
+            let dest = at.wrapping_add(((op << 10) as i32 >> 8) as u32);
+            (op >> 30 == 0
+                && op >> 22 & 7 == 2
+                && op >> 25 & 15 != 8
+                && (text[i + n + 1] == 0x01000000
+                    || op & (1 << 29) != 0 && single_cycle(text[i + n + 1]) && !targets[i + n + 1])
+                && dest < TEXT)
+                .then_some((op, dest, at + 8))
+        } else {
+            None
+        };
+        if n >= 3 || tail.is_some() {
+            let clocks = n as u32 + if tail.is_some() { 2 } else { 0 };
+            b.li(T, clocks - 1);
             b.guard(4, T, LEFT);
             for &op in &text[i..i + n] {
                 if b.simple(op) != Some(1) {
                     return None;
                 }
             }
-            b.charge(n as u32, n as u32);
-            next = i + n;
+            if let Some((op, dest, after)) = tail {
+                b.fixed_branch(op, dest, after, clocks, text[i + n + 1]);
+            } else {
+                b.charge(clocks, clocks);
+            }
+            next = i + clocks as usize;
             continue;
         }
         if b.poll(&text[i..]) {
@@ -271,10 +323,12 @@ fn compile(text: &[u32]) -> Option<Image> {
         b.pc = i as u32 * 4;
         b.code[i + 2] = b.code.len() as u32 * 4;
         b.guard(4, 0, LEFT);
-        if b.simple(text[i]) != Some(1) {
+        if !b.translate(text[i], text.get(i + 1).copied()) {
             return None;
         }
-        b.charge(1, 1);
+        if !single_cycle(text[i]) {
+            continue;
+        }
         if i + 1 == text.len() {
             b.pc = TEXT;
             b.bail();
@@ -289,6 +343,16 @@ fn compile(text: &[u32]) -> Option<Image> {
     for (at, target) in b.links {
         b.code[at] = jal(b.code[target + 2] as i32 - at as i32 * 4);
     }
+    let seed = crate::rv32::hot::Layout {
+        table: 2..2 + WORDS,
+        table_base: 0,
+        stride: 4,
+        pc: PC,
+        scratch: X,
+        dispatch: b.dispatch,
+        exit: b.exit,
+    }
+    .capture(&b.code);
     crate::rv32::compact::linked(&mut b.code, WORDS)?;
     Some(Image(
         b.code,
@@ -299,6 +363,7 @@ fn compile(text: &[u32]) -> Option<Image> {
             rom_bytes: ROM,
             cpu: "SPARClite",
         },
+        seed,
     ))
 }
 
@@ -309,6 +374,9 @@ fn small(w: u32) -> Option<u32> {
     (w & 8192 != 0 && (-2048..2048).contains(&k)).then_some(k as u32)
 }
 impl Builder {
+    fn resident(&self, guest: u32) -> u32 {
+        self.map[guest as usize]
+    }
     fn goto(&mut self, at: usize) {
         self.emit(jal((at as i32 - self.code.len() as i32) * 4))
     }
@@ -344,12 +412,13 @@ impl Builder {
         self.li(X, RAM);
         self.sub(MEM, MEM, X);
         for g in 1..32 {
-            let r = resident(g);
+            let r = self.resident(g);
             if r != 0 {
                 self.i(0x2003, r, REGS, 4 * g)
             }
         }
         self.global();
+        self.data();
         for (r, off) in [(NZ, 0), (OV, 4), (CY, 8), (PC, 64), (LEFT, 68)] {
             self.i(0x2003, r, FRAME, off)
         }
@@ -367,7 +436,7 @@ impl Builder {
         self.i(0x67, 0, X, 0);
         self.exit = self.code.len();
         for g in 1..32 {
-            let r = resident(g);
+            let r = self.resident(g);
             if r != 0 {
                 self.store(r, REGS, 4 * g, 2)
             }
@@ -412,7 +481,7 @@ impl Builder {
         self.emit(0x8067);
     }
     fn read(&mut self, g: u32, temp: u32) -> u32 {
-        let r = resident(g);
+        let r = self.resident(g);
         if g == 0 || r != 0 {
             return r;
         }
@@ -423,7 +492,7 @@ impl Builder {
         if g == 0 {
             return;
         }
-        let r = resident(g);
+        let r = self.resident(g);
         if r == 0 {
             self.store(value, REGS, 4 * g, 2)
         } else {
@@ -431,13 +500,40 @@ impl Builder {
         }
         if g == 3 {
             self.global();
+        } else if g == 6 {
+            self.data();
         }
+    }
+    // %g6 walks a stack of records addressed by negative simm13.
+    // Bias its host pointer so every displacement in [-4096, -1]
+    // fits in a single RV32 load/store. Revalidate on each change.
+    fn data(&mut self) {
+        let g = self.resident(6);
+        self.li(DATA, RAM + 4096);
+        self.sub(T, g, DATA);
+        self.li(DATA, SIZE as u32 - 4096);
+        self.i(0x3033, T, DATA, T);
+        self.i(0x7013, DATA, g, 3);
+        self.i(0x6033, T, T, DATA);
+        self.mov(DATA, 0);
+        let invalid = self.code.len();
+        self.emit(0);
+        // Reject any intersection of [g-4096, g) with the copied text.
+        self.li(T, BASE + 1);
+        self.sub(T, g, T);
+        self.li(DATA, TEXT + 4095);
+        self.i(0x3033, T, T, DATA);
+        self.mov(DATA, 0);
+        self.skip(1, T, 0, 2);
+        self.imm(DATA, g, (-2048i32) as u32);
+        self.add(DATA, MEM, DATA);
+        self.patch(invalid, 1, T, 0);
     }
     // %g3 is the program's most frequently used data base. Maintain
     // either a pointer covering the entire RV32 displacement range in
     // non-code RAM or zero. No assumptions about the register value.
     fn global(&mut self) {
-        let g = resident(3);
+        let g = self.resident(3);
         self.li(GLOBAL, RAM + 2048);
         self.sub(T, g, GLOBAL);
         self.li(GLOBAL, BASE - RAM - 4096);
@@ -468,7 +564,7 @@ impl Builder {
     // Standard memory operations only. The RAM is stored as native u32
     // words. The low address bits select big-endian byte and halfword lanes.
     fn load(&mut self, d: u32, kind: u32, addr: u32, offset: u32) {
-        let reg = resident(d);
+        let reg = self.resident(d);
         let dst = if reg == 0 { R } else { reg };
         self.i(3 | kind << 12, dst, addr, offset);
         self.write(d, dst);
@@ -534,23 +630,27 @@ impl Builder {
             _ => 1,
         };
         let cost = 2 + u32::from(store) + u32::from(pair);
-        if (w >> 14) & 31 == 3
-            && let Some(k) = small(w)
+        let window = match (w >> 14) & 31 {
+            3 => small(w).map(|k| (GLOBAL, k)),
+            6 if !pair && w & 0x3000 == 0x3000 => Some((DATA, (w & 4095).wrapping_sub(2048))),
+            _ => None,
+        };
+        if let Some((base, k)) = window
             && k & (if pair { 7 } else { 3 - lane }) == 0
         {
-            self.guard(1, GLOBAL, 0);
+            self.guard(1, base, 0);
             let off = k ^ lane;
             if store {
                 let value = self.read(d, Y);
-                self.store(value, GLOBAL, off, size);
+                self.store(value, base, off, size);
                 if pair {
                     let v = self.read(d + 1, Y);
-                    self.store(v, GLOBAL, off.wrapping_add(4), 2);
+                    self.store(v, base, off.wrapping_add(4), 2);
                 }
             } else {
-                self.load(d, kind, GLOBAL, off);
+                self.load(d, kind, base, off);
                 if pair {
-                    self.load(d + 1, 2, GLOBAL, off.wrapping_add(4));
+                    self.load(d + 1, 2, base, off.wrapping_add(4));
                 }
             }
             return Some(cost);
@@ -703,7 +803,24 @@ impl Builder {
             self.write(d, R);
             return Some(1);
         }
-        if op == 20 && w & 0x3fff == 8192 {
+        // SUBcc immediate. Only the sign bit of OV is live. For a
+        // positive subtrahend overflow means negative input and positive
+        // result, and vice versa for a negative subtrahend.
+        if op == 20
+            && let Some(k) = small(w)
+            && k != (-2048i32) as u32
+        {
+            self.imm(NZ, a, k.wrapping_neg());
+            self.i(0x3013, CY, a, k);
+            if k as i32 >= 0 {
+                self.i(0x40007033, OV, a, NZ);
+            } else {
+                self.i(0x40007033, OV, NZ, a);
+            }
+            self.write(d, NZ);
+            return Some(1);
+        }
+        if op == 18 && w & 0x3fff == 0 {
             self.mov(NZ, a);
             self.mov(CY, 0);
             self.mov(OV, 0);
@@ -713,7 +830,7 @@ impl Builder {
         if let Some(k) = small(w)
             && matches!(op,0..=3|17..=19)
         {
-            let mut r = resident(d);
+            let mut r = self.resident(d);
             if r == 0 {
                 r = if op & 16 != 0 { NZ } else { R };
             }
@@ -890,6 +1007,27 @@ impl Builder {
         true
     }
 
+    fn fixed_branch(&mut self, w: u32, dest: u32, after: u32, clocks: u32, slot: u32) {
+        let (cc, a, b) = self.untaken(w >> 25 & 15);
+        self.charge(clocks, clocks);
+        let untaken = self.code.len();
+        self.emit(0);
+        // Only a taken branch executes an annulled delay slot. Its
+        // operands may overwrite the flags consulted by the branch.
+        if slot != 0x01000000 {
+            debug_assert_ne!(w & (1 << 29), 0);
+            let cost = self.simple(slot);
+            debug_assert_eq!(cost, Some(1));
+        }
+        self.link(dest);
+        self.patch(untaken, cc, a, b);
+        #[cfg(feature = "sparc-jit-check")]
+        if w & (1 << 29) != 0 {
+            self.imm(COUNT, COUNT, u32::MAX);
+        }
+        self.link(after);
+    }
+
     fn translate(&mut self, w: u32, delay: Option<u32>) -> bool {
         let branch = w >> 30 == 0 && w >> 22 & 7 == 2;
         let call = w >> 30 == 1;
@@ -916,15 +1054,7 @@ impl Builder {
         if branch && delay == Some(0x01000000) && cond != 8 {
             self.li(T, 1);
             self.guard(4, T, LEFT);
-            let (cc, a, b) = self.untaken(cond);
-            self.charge(2, 2);
-            self.skip(cc, a, b, 1);
-            self.link(dest);
-            #[cfg(feature = "sparc-jit-check")]
-            if annul {
-                self.imm(COUNT, COUNT, u32::MAX);
-            }
-            self.link(self.pc + 8);
+            self.fixed_branch(w, dest, self.pc + 8, 2, 0x01000000);
             return true;
         }
         let (cc, a, b) = self.untaken(cond);
@@ -952,8 +1082,8 @@ impl Builder {
             self.li(T, cost);
             self.guard(4, T, LEFT);
             if call {
-                self.store(resident(15), FRAME, 44, 2);
-                self.li(resident(15), BASE + self.pc);
+                self.store(self.resident(15), FRAME, 44, 2);
+                self.li(self.resident(15), BASE + self.pc);
             }
             self.in_call = call;
             let extra = self.simple(slot);
@@ -982,6 +1112,22 @@ impl Builder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frequent_operands_stay_resident_without_displacing_the_abi() {
+        // add %i7, %i6, %i5
+        let map = allocation(&[0x80000000 | 29 << 25 | 31 << 14 | 30; 8]);
+        assert_eq!((map[0], map[3], map[15], map[6]), (0, 16, 17, 19));
+        assert!(map[29..].iter().all(|&r| r >= 20));
+        for (i, &r) in map.iter().enumerate() {
+            if r != 0 {
+                assert!(!map[..i].contains(&r));
+                assert!(r < PC && r != DATA);
+                #[cfg(feature = "sparc-jit-check")]
+                assert_ne!(r, COUNT);
+            }
+        }
+    }
 
     #[test]
     fn only_writes_inside_the_copied_program_require_reverification() {
@@ -1013,7 +1159,7 @@ mod tests {
 }
 
 /// Check aliased and spilled operands and all three multiplier timings.
-/// A one-cycle budget requires exactly one native instruction per entry.
+/// Check fused branches, annulled slots and record window boundaries.
 #[cfg(feature = "sparc-jit-check")]
 pub fn check_arithmetic() -> usize {
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1039,11 +1185,42 @@ pub fn check_arithmetic() -> usize {
             }
         }
     }
+    let singles = words.len();
+    for k in [-2048i32, -2047, -1, 0, 1, 2047, 2048] {
+        for cond in [1, 3, 5, 7, 9, 11, 13, 15] {
+            for (annul, slot) in [(0, 0x01000000), (1, 0x01000000), (1, 0x90a2_2001)] {
+                // SUBcc %o0, k, %o0. The branch skips a cold exit.
+                words.extend([
+                    0x90a2_2000 | (k as u32 & 0x1fff),
+                    annul << 29 | cond << 25 | 0x0080_0003,
+                    slot,
+                    0,
+                    0,
+                ]);
+            }
+        }
+    }
+    let records = words.len();
+    // Update %g6 inside the chain, then touch both ends of the window.
+    for op in [0, 1, 2, 4, 5, 6, 9, 10] {
+        let size = match op & 3 {
+            0 => 4,
+            1 => 1,
+            _ => 2,
+        };
+        for displacement in [-4096i32, -size] {
+            words.extend([
+                0x8c01_a004, // add %g6, 4, %g6
+                0xc000_2000 | 8 << 25 | op << 19 | 6 << 14 | (displacement as u32 & 8191),
+                0,
+            ]);
+        }
+    }
     let offset = 0x28000 / 4;
     std::sync::Arc::make_mut(&mut core.rom)[offset..offset + words.len()].copy_from_slice(&words);
     core.ram[START..START + words.len()].copy_from_slice(&words);
     let mut checked = 0;
-    for (i, word) in words.iter().enumerate() {
+    for (i, word) in words[..singles].iter().enumerate() {
         for value in [0u32, 1, 255, 256, 65535, 65536, 0x80000000, u32::MAX] {
             let c = &mut core.cpu;
             c.pc = BASE + i as u32 * 4;
@@ -1057,6 +1234,47 @@ pub fn check_arithmetic() -> usize {
             let mut left = 1;
             core.native(&mut left).expect("SPARC arithmetic block");
             assert!(left <= 0, "unsupported {word:08x}");
+            checked += 1;
+        }
+    }
+    for i in (singles..records).step_by(5) {
+        for value in [0, 1, 0x7fff_ffff, 0x8000_0000, u32::MAX] {
+            // A short budget must leave the entire group untouched.
+            // Direct entry at the branch must also work independently.
+            for (start, budget, expected) in [(i, 2, 2), (i, 3, 0), (i + 1, 2, 0)] {
+                let c = &mut core.cpu;
+                c.pc = BASE + start as u32 * 4;
+                c.npc = c.pc + 4;
+                c.psr = 0x02b000c0;
+                c.regs[8] = value;
+                let mut left = budget;
+                core.native(&mut left).expect("SPARC branch block");
+                assert_eq!(left, expected);
+                checked += 1;
+            }
+        }
+    }
+    for i in (records..words.len()).step_by(3) {
+        for (g, valid) in [
+            (RAM + 4092, false),
+            (RAM + 4096, true),
+            (RAM + 4097, false),
+            (BASE, true),
+            (BASE + 4, false),
+            (BASE + TEXT + 4092, false),
+            (BASE + TEXT + 4096, true),
+            (RAM + SIZE as u32, true),
+            (RAM + SIZE as u32 + 4, false),
+            (0, false),
+        ] {
+            let c = &mut core.cpu;
+            c.pc = BASE + i as u32 * 4;
+            c.npc = c.pc + 4;
+            c.regs[6] = g.wrapping_sub(4);
+            c.regs[8] = 0x1234_5678;
+            let mut left = 2;
+            core.native(&mut left).expect("data window");
+            assert_eq!(left <= 0, valid, "window ending at {g:x}");
             checked += 1;
         }
     }

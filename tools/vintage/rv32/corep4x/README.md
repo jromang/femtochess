@@ -26,6 +26,19 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [JIT exit and chaining measurements](chains.md) compare nine
+machines and identify expensive returns to the interpreter.
+
+The [search-only measurements and RV32 library checks](search.md)
+compare first replies and replays with the same guest memory, then
+check SLJIT and asmkit against the firmware's instruction encodings.
+
+The [optimizing JIT work log](tier2.md) covers automatic recompilation
+and the nine-set campaign on 68k, SPARC, H8, H8S and AVR hardware models.
+
+The [SRAM and code size measurements](sram.md) revisit both OSA modules,
+the V5 and the V11 and check three additional machines with the updated JIT.
+
 The [four-machine follow-up](hot-blocks.md) compares Brute Force,
 Kasparov SPARC, V5 and V11 across four builds on this board.
 

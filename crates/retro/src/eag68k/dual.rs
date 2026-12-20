@@ -179,6 +179,19 @@ impl Exchange {
                 continue;
             }
             let end = now + u64::from(msg & 0xffff);
+            // The six instructions in Wait take 12+8+20+10+12+10
+            // clocks. Only coalesced requests can contain multiple laps.
+            // Keep a full final lap for flags, prefetch and exact deadlines.
+            const LAP: u64 = 72;
+            let available = end.min(*sub.next_tick).saturating_sub(*sub.cycles);
+            if available >= 2 * LAP
+                && *sub.reset_until <= *sub.cycles
+                && sub.bus.pins.ipl == 0
+                && !sub.port().view.to_sub.1
+                && sub.wait.is_some_and(|w| w.active(&sub))
+            {
+                *sub.cycles += (available / LAP - 1) * LAP;
+            }
             sub.run_to(end);
             if msg & FINAL == 0 {
                 while self.request.0.load(Acquire) == msg {
@@ -247,9 +260,16 @@ impl Machine {
         let exchange = Arc::new(Exchange::default());
         let worker = exchange.clone();
         let other = sub.clone();
+        #[cfg(feature = "m68k-jit")]
+        let searching = crate::rv32::searching();
         let task = spawn(Box::new(move || {
             let _wake = Wake(&worker.reply);
-            worker.serve(&mut other.lock().expect("V5 sub CPU lock"), start);
+            let serve = || worker.serve(&mut other.lock().expect("V5 sub CPU lock"), start);
+            #[cfg(feature = "m68k-jit")]
+            if searching {
+                return crate::rv32::with_search(serve);
+            }
+            serve();
         }));
         let result = if let Ok(task) = task {
             let wake = Wake(&exchange.request);

@@ -3,7 +3,8 @@
 For the [physical CoreP4X measurements](corep4x/README.md), see the runs on
 all 415 programs and GaiaChess P4-B n3200. The campaigns below describe
 earlier runs in QEMU and esp-emu. Use the physical timings for hardware
-speed comparisons.
+speed comparisons. The [exit counters](corep4x/chains.md#reproducing-the-counters)
+identify where linked code returns to the interpreter.
 
 See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
 JIT measurements, differential replay and firmware game with takeback.
@@ -305,7 +306,8 @@ unrecognized instructions go through the ordinary CPU. All paths share the
 same interrupt deadlines and elapsed clocks for timed I/O.
 
 The [CoreP4X memory layout](sram.md) reserves 32 KiB of protected internal
-SRAM for traces and 2 MiB of PSRAM for linked images. Native trace entry points
+SRAM for traces and [dynamically selected blocks](corep4x/tier2.md), and 2 MiB of
+PSRAM for linked images. Native trace entry points
 are immutable until reboot. Equal programs share space across snapshots and
 machines. When the arena is full, new traces fall back to interpretation.
 The Linux bench uses one RX mapping per entry.

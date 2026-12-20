@@ -831,6 +831,11 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    fn isolate_search(&mut self) {
+        self.hash.isolate();
+    }
+
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.io.scorpio {
             pressure::play(self, position, m, stop)

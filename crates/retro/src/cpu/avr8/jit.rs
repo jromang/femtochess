@@ -25,8 +25,9 @@ impl Cache {
                 if self.flash.as_ptr().addr() & 3 != 0 {
                     return None;
                 }
+                let (words, seed) = emit::compile(decoded)?;
                 Some(Image(
-                    emit::compile(decoded)?,
+                    words,
                     Bounds {
                         text: FLASH_WORDS as u32 * 2,
                         bank: DATA_SIZE,
@@ -34,6 +35,7 @@ impl Cache {
                         rom_bytes: FLASH_WORDS * 2,
                         cpu: "AVR8",
                     },
+                    seed,
                 ))
             })
             .map(Arc::as_ref)

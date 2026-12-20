@@ -700,10 +700,7 @@ impl Io {
             _ if !m.v5 => 0,
             0x50_0000 => port.read(|l| &mut l.to_main),
             // Bit 1: its own latch read; bit 0: the sub CPU's written.
-            0x50_0002 => {
-                let waits = port.view.to_sub.1 || port.wrote.is_some();
-                u8::from(!waits) << 1 | u8::from(port.view.to_main.1)
-            }
+            0x50_0002 => port.main_status(),
             _ => 0,
         }
     }
@@ -737,6 +734,11 @@ impl Io {
 }
 
 impl Io68k for Io {
+    #[cfg(feature = "m68k-jit")]
+    fn link_status(&self) -> Option<(u32, u8)> {
+        self.map.v5.then(|| (0x50_0002, self.port.main_status()))
+    }
+
     fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32 {
         self.elapsed = pins.elapsed;
         let mut value = 0;
@@ -1104,6 +1106,10 @@ impl SubRun<'_> {
 
 /// The V5's second CPU's I/O: its side of the latches.
 impl Port {
+    fn main_status(&self) -> u8 {
+        let waits = self.view.to_sub.1 || self.wrote.is_some();
+        u8::from(!waits) << 1 | u8::from(self.view.to_main.1)
+    }
     fn status(&self) -> u8 {
         let waits = self.view.to_main.1 || self.wrote.is_some();
         u8::from(!waits) << 1 | u8::from(self.view.to_sub.1)
@@ -1111,8 +1117,8 @@ impl Port {
 }
 impl Io68k for Port {
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> Option<u8> {
-        Some(self.status())
+    fn link_status(&self) -> Option<(u32, u8)> {
+        Some((0x14_0000, self.status()))
     }
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         let mut value = 0;
@@ -1481,6 +1487,11 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    fn isolate_search(&mut self) {
+        self.hash.isolate();
+    }
+
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.io.kind == Kind::Excel {
             pressure::play(self, position, m, stop)

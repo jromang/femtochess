@@ -16,6 +16,72 @@ pub(super) struct Run {
     pub ccr: u16,
 }
 
+pub(super) fn flat(
+    code: &[u8],
+    cpu: &mut m68k::Cpu,
+    bus: &mut Bus68k<'_>,
+    elapsed: u32,
+    deadline: u32,
+) -> Option<Run> {
+    let left = deadline.checked_sub(elapsed)?;
+    match code {
+        // Eight CLR.W (An)+ followed by CLR.W (An). Preserve X.
+        [0x42, post @ 0x58..=0x5f, ..] if left > 64 => {
+            let addr = &mut cpu.a[(post & 7) as usize];
+            if code.get(16..18)? != [0x42, post - 8]
+                || !code[..16]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|&op| op == [0x42, *post])
+            {
+                return None;
+            }
+            bus.display_clear(*addr, elapsed)?;
+            *addr += 16;
+            Some(Run {
+                cost: 72,
+                steps: 9,
+                advance: 18,
+                ccr: cpu.sr() & 16 | 4,
+            })
+        }
+        // MOVE.B Ds,(An) then three LSR.B #1,Ds / MOVE.B Ds,d16(An).
+        [hi, lo, 0xe2, _, _, _, 0, 2, ..]
+            if hi & 0xf1 == 0x10 && lo & 0xf8 == 0x80 && left > 44 =>
+        {
+            let src = lo & 7;
+            let addr = cpu.a[(hi >> 1 & 7) as usize];
+            for (i, &pair) in code.get(2..20)?.as_chunks::<6>().0.iter().enumerate() {
+                if pair != [0xe2, 8 | src, hi + 1, 0x40 | src, 0, 2 * (i as u8 + 1)] {
+                    return None;
+                }
+            }
+            let reg = &mut cpu.d[src as usize];
+            let bits = *reg as u8;
+            bus.display_select(addr, bits, elapsed)?;
+            let result = bits >> 3;
+            *reg = *reg & !255 | u32::from(result);
+            // The final MOVE clears C but leaves X from the third shift.
+            Some(Run {
+                cost: 56,
+                steps: 7,
+                advance: 20,
+                ccr: u16::from(bits & 4) << 2 | u16::from(result == 0) << 2,
+            })
+        }
+        _ => shift(
+            code,
+            &mut cpu.d,
+            &mut cpu.a,
+            bus,
+            elapsed,
+            deadline,
+            Timing::Flat,
+        ),
+    }
+}
+
 pub(super) fn shift(
     code: &[u8],
     d: &mut [u32],
@@ -73,23 +139,84 @@ mod tests {
     use crate::bus68k::{Io68k, Pins};
     use m68k::{Cpu, Model, Size};
 
+    const MUX: u32 = 0x400000;
     const BASE: u32 = 0x300000;
     const CODE: [u8; 14] = [
         0x12, 0x82, 0xe2, 0x0a, 0x54, 0x49, 0x51, 0xcb, 0xff, 0xf8, 0x4e, 0x71, 0x4e, 0x71,
     ];
     #[derive(Default)]
-    struct Display(Vec<(u32, u32, u32)>);
+    struct Display(Vec<(u32, u32, Size, u32)>);
 
     impl Io68k for Display {
-        fn display_base(&self) -> Option<u32> {
-            Some(BASE)
+        fn display_ports(&self) -> Option<(u32, u32)> {
+            Some((BASE, MUX))
         }
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
             unreachable!()
         }
         fn write(&mut self, pins: &mut Pins, address: u32, size: Size, value: u32) {
-            assert_eq!(size, Size::Byte);
-            self.0.push((pins.elapsed, address, value & 255));
+            self.0
+                .push((pins.elapsed, address, size, value & size.mask()));
+        }
+    }
+
+    #[test]
+    fn unrolled_outputs_match_interpreter_at_deadlines() {
+        let clear = [
+            0x42, 0x59, 0x42, 0x59, 0x42, 0x59, 0x42, 0x59, 0x42, 0x59, 0x42, 0x59, 0x42, 0x59,
+            0x42, 0x59, 0x42, 0x51,
+        ];
+        let select = [
+            0x12, 0x82, 0xe2, 0x0a, 0x13, 0x42, 0, 2, 0xe2, 0x0a, 0x13, 0x42, 0, 4, 0xe2, 0x0a,
+            0x13, 0x42, 0, 6,
+        ];
+        for (code, addr, last) in [(&clear[..], BASE, 64), (&select[..], MUX + 1, 44)] {
+            for bits in 0..=255 {
+                for (offset, mutate, left) in [
+                    (0, false, last),
+                    (0, false, last + 1),
+                    (2, false, 100),
+                    (0, true, 100),
+                ] {
+                    let mut code = code.to_vec();
+                    if mutate {
+                        *code.last_mut().unwrap() ^= 1;
+                    }
+                    let mut pins = Pins::default();
+                    let mut io = Display::default();
+                    let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).rom(0, &code, 0);
+                    let mut cpu = Cpu::new(Model::M68040);
+                    cpu.a[1] = addr + offset;
+                    cpu.d[2] = 0x12345600 | bits;
+                    cpu.set_ccr(if bits & 1 == 0 { 31 } else { 0 });
+                    let mut reference = cpu.clone();
+                    let result = flat(&code, &mut cpu, &mut bus, 7, 7 + left);
+                    if offset != 0 || mutate || left <= last {
+                        assert!(result.is_none() && io.0.is_empty());
+                        assert_eq!((cpu.d, cpu.a), (reference.d, reference.a));
+                        continue;
+                    }
+                    let run = result.unwrap();
+                    let writes = std::mem::take(&mut bus.device::<Display>().0);
+                    let mut clocks = 0;
+                    for _ in 0..run.steps {
+                        assert!(clocks < left);
+                        bus.pins.elapsed = 7 + clocks;
+                        clocks += reference.step(&mut bus);
+                    }
+                    assert_eq!(writes, io.0);
+                    assert_eq!(
+                        (run.cost, run.advance, run.ccr, cpu.a, cpu.d),
+                        (
+                            clocks,
+                            reference.pc,
+                            reference.sr() & 31,
+                            reference.a,
+                            reference.d
+                        )
+                    );
+                }
+            }
         }
     }
 

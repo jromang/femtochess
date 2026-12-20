@@ -93,6 +93,33 @@ pub(crate) fn run(
         // can include another part of the compiled region.
         bus.text_written = true;
         ccr = c.sr() & 31;
+    } else if !db && body == 2 && op & 0xf1f8 == 0xc150 {
+        // AND.W Ds,(An) / ADDQ.W #stride,An / SUBQ / Bcc.
+        // The last SUBQ replaces all flags. The mask must be invariant.
+        let addr = (op & 7) as usize;
+        let src = (op >> 9 & 7) as usize;
+        let add = word(code, 2)?;
+        let to = c.a[addr];
+        if add & 0xf1ff != 0x5048 | addr as u16 || src == counter || to & 1 != 0 {
+            return None;
+        }
+        let stride = u32::from(((add >> 9).wrapping_sub(1) & 7) + 1);
+        if stride & 1 != 0 {
+            return None;
+        }
+        let (data, w) = bus.writable(to)?;
+        cost += 2 * (4 + w);
+        n = n.min(budget / cost).min(data.len() as u32 / stride);
+        let end = to.checked_add(stride * n)?;
+        if n == 0 || (to < exit && end > c.pc) {
+            return None;
+        }
+        let [hi, lo] = (c.d[src] as u16).to_be_bytes();
+        for entry in data[..(stride * n) as usize].chunks_exact_mut(stride as usize) {
+            entry[0] &= hi;
+            entry[1] &= lo;
+        }
+        c.a[addr] = end;
     } else if db && body >= 2 && body.is_multiple_of(2) && op & 0xf1f8 == 0x1080 {
         // Strided byte fill: MOVE.B Dn,(An) / ADDQ.W #stride,An, unrolled.
         let add = word(code, 2)?;
@@ -222,4 +249,84 @@ pub(crate) fn run(
         c.pc = exit;
     }
     Some((n * cost, n * (body + if db { 1 } else { 2 })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus68k::{Io68k, Pins};
+    use m68k::{Model, Size};
+
+    struct NoIo;
+    impl Io68k for NoIo {
+        fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
+            unreachable!()
+        }
+        fn write(&mut self, _: &mut Pins, _: u32, _: Size, _: u32) {
+            unreachable!()
+        }
+    }
+
+    const MASK: [u8; 8] = [0xcd, 0x51, 0x50, 0x49, 0x53, 0x85, 0x6a, 0xf8];
+
+    #[test]
+    fn strided_mask_matches_whole_interpreted_iterations() {
+        for mask in [0, 0x1234, 0xffff] {
+            for (budget, len, iterations) in [
+                (23, 24, 0),
+                (24, 24, 1),
+                (71, 24, 2),
+                (72, 24, 3),
+                (72, 16, 2),
+            ] {
+                let mut pins = Pins::default();
+                let mut ram = vec![0xdb; len];
+                let mut io = NoIo;
+                let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
+                    .rom(0, &MASK, 0)
+                    .ram(0x1000, &mut ram, 0);
+                let mut c = Cpu::new(Model::M68040);
+                c.d[5] = 2;
+                c.d[6] = 0xabcd0000 | mask;
+                c.a[1] = 0x1000;
+                let mut reference = c.clone();
+                let result = run(&mut c, &mut bus, 6, budget);
+                let actual = bus.ram.to_vec();
+                bus.ram.fill(0xdb);
+                let steps = iterations * 4;
+                let clocks = (0..steps).map(|_| reference.step(&mut bus)).sum::<u32>();
+                assert_eq!(result, (steps > 0).then_some((clocks, steps)));
+                assert_eq!(actual, bus.ram);
+                assert_eq!(
+                    (c.pc, c.d, c.a, c.sr()),
+                    (reference.pc, reference.d, reference.a, reference.sr())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn strided_mask_rejects_aliases_unaligned_access_and_devices() {
+        for (src, add, addr) in [
+            (0xcb, 0x50, 8),
+            (0xcd, 0x52, 8),
+            (0xcd, 0x50, 9),
+            (0xcd, 0x50, 0),
+            (0xcd, 0x50, 32),
+        ] {
+            let mut pins = Pins::default();
+            let mut io = NoIo;
+            let mut ram = [0xaa; 32];
+            ram[..8].copy_from_slice(&MASK);
+            ram[0] = src;
+            ram[2] = add;
+            let before = ram;
+            let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(0, &mut ram, 0);
+            let mut c = Cpu::new(Model::M68040);
+            c.a[1] = addr;
+            assert_eq!(run(&mut c, &mut bus, 6, 72), None);
+            assert_eq!(c.a[1], addr);
+            assert_eq!(ram, before);
+        }
+    }
 }

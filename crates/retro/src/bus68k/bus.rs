@@ -48,10 +48,10 @@ pub(crate) trait Io68k: std::any::Any {
     fn link_status(&self) -> super::LinkStatus {
         super::LinkStatus::ABSENT
     }
-    /// A dedicated 16-byte output range. Byte writes here cannot insert
+    /// Dedicated digit/LED and row selector ports. Writes here cannot insert
     /// waits, change interrupt levels or remap memory.
     #[cfg(feature = "m68k-jit")]
-    fn display_base(&self) -> Option<u32> {
+    fn display_ports(&self) -> Option<(u32, u32)> {
         None
     }
     /// The interrupt-acknowledge cycle for `level`.
@@ -214,7 +214,7 @@ impl<'a> Bus68k<'a> {
         start: u32,
         period: u32,
     ) -> Option<()> {
-        let base = self.io.display_base()?;
+        let (base, _) = self.io.display_ports()?;
         let offset = address.checked_sub(base)?;
         if count == 0 || count > 8 || offset >= 16 || offset + 2 * (count - 1) >= 16 {
             return None;
@@ -226,6 +226,37 @@ impl<'a> Bus68k<'a> {
         }
         Some(())
     }
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn display_clear(&mut self, address: u32, start: u32) -> Option<()> {
+        let (base, _) = self.io.display_ports()?;
+        if address != base {
+            return None;
+        }
+        for i in 0..9 {
+            self.pins.elapsed = start + i * 8;
+            self.io.write(self.pins, address + 2 * i, Size::Word, 0);
+        }
+        Some(())
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn display_select(&mut self, address: u32, bits: u8, start: u32) -> Option<()> {
+        let (_, mux) = self.io.display_ports()?;
+        if address != mux + 1 {
+            return None;
+        }
+        for (i, offset) in [0, 12, 28, 44].into_iter().enumerate() {
+            self.pins.elapsed = start + offset;
+            self.io.write(
+                self.pins,
+                address + 2 * i as u32,
+                Size::Byte,
+                u32::from(bits >> i),
+            );
+        }
+        Some(())
+    }
+
     /// Borrow the original device between slices without rebuilding the
     /// whole map. The caller must request the type it gave to new().
     #[inline]

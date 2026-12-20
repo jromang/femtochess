@@ -97,6 +97,7 @@ impl Classic {
 
     // Keep registers in the native frame across adjacent V5 rendezvous.
     // Interrupts, I/O, resets and leaving the run materialize the CPU.
+    #[cfg_attr(not(feature = "m68k-jit-check"), inline(always))]
     pub(crate) fn run(
         &self,
         cpu: &mut Cpu,
@@ -265,9 +266,7 @@ impl Classic {
         }
         // The two V5 CPUs observe different ports. Only the matching
         // address may use the snapshot, which expires on every return.
-        frame[22] = bus
-            .link_status()
-            .map_or(u32::MAX, |(addr, status)| (addr << 8) | u32::from(status));
+        frame[22] = bus.link_status().0;
         code.enter(frame, bus.ram, bus.rom, None);
         let cost = left.wrapping_sub(frame[17]);
         state.live |= cost != 0;
@@ -340,10 +339,11 @@ fn check(
     left: u32,
 ) {
     use crate::bus68k::{Io68k, Pins};
-    struct NoIo(Option<(u32, u8)>);
+    struct NoIo(u32);
     impl Io68k for NoIo {
         fn read(&mut self, _: &mut Pins, a: u32, size: m68k::Size) -> u32 {
-            let (port, status) = self.0.expect("link status port present");
+            assert_ne!(self.0, u32::MAX);
+            let (port, status) = (self.0 >> 8, self.0 as u8);
             assert_eq!((a, size), (port, m68k::Size::Byte));
             status.into()
         }
@@ -352,7 +352,7 @@ fn check(
         }
     }
     let mut pins = Pins::default();
-    let mut io = NoIo(bus.link_status());
+    let mut io = NoIo(bus.link_status().0);
     let mut b = Bus68k::new(bus.mask, &mut pins, &mut io)
         .rom(0, bus.rom, 0)
         .ram(bus.ram_base, &mut ram, 0);

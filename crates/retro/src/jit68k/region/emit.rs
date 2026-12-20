@@ -506,6 +506,14 @@ impl Builder<'_> {
             self.mov(d, s);
             return;
         }
+        if size == 1 {
+            // Toggle only the low bits that differ. ZEXT.H keeps the
+            // original high half intact without two shifts and an OR.
+            self.i(0x4033, T, d, s);
+            self.zx(T, T, 1);
+            self.i(0x4033, d, d, T);
+            return;
+        }
         self.zx(T, s, size);
         self.merge_clean(d, T, size)
     }
@@ -1139,6 +1147,55 @@ impl Builder<'_> {
         }
         Some(())
     }
+    // MOVE.W d16(A5),Dn followed by ADD.W/SUB.W from the checked
+    // data page to the same register. The block has prepaid its clocks.
+    // No intermediate result can escape through an I/O or alignment
+    // guard. Only the final arithmetic sets the visible flags, including X.
+    fn word_sum(&mut self, dn: u32) {
+        let anchor = self.anchor.expect("prepaid A5 block");
+        let page = self.ram_base.wrapping_add(PAGE_OFFSET);
+        let mut terms = self.text[self.next as usize..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take((14 - self.prior) as usize)
+            .map_while(|&[a, b, h, l]| {
+                let op = u16::from_be_bytes([a, b]);
+                let off = anchor
+                    .wrapping_add_signed(i16::from_be_bytes([h, l]) as i32)
+                    .wrapping_sub(page);
+                (matches!(op & 0xf1ff, 0xd06d | 0x906d)
+                    && D + u32::from(op >> 9 & 7) == dn
+                    && off < 4096
+                    && off & 1 == 0)
+                    .then_some((a >> 4 == 9, off.wrapping_sub(2048)))
+            })
+            .fuse()
+            .peekable();
+        if terms.peek().is_none() {
+            self.merge_clean(dn, V, 1);
+            self.nz(dn, 1);
+            return;
+        }
+        self.mov(EA, V);
+        while let Some((sub, disp)) = terms.next() {
+            self.memory = PAGE;
+            self.displacement = disp;
+            self.load(1);
+            self.next += 4;
+            self.cost += 8;
+            self.prior += 1;
+            if terms.peek().is_none() {
+                self.math(EA, V, 1, sub, false);
+                self.merge(dn, V, 1);
+            } else if sub {
+                self.sub(EA, EA, V);
+            } else {
+                self.add(EA, EA, V);
+            }
+        }
+    }
+
     // ADD.W/SUB.W Ds,Dd followed by DBRA Dc back to the arithmetic.
     // The entry guard already reserved four clocks. Keep one ordinary
     // arithmetic operation to establish all flags, including X, and leave
@@ -1692,6 +1749,7 @@ impl Builder<'_> {
                     V
                 };
                 match dest {
+                    0..=7 if self.prepay && size == 1 && ea == 45 => self.word_sum(dn),
                     0..=7 => {
                         self.advance(ea, size);
                         if ea >= 16 {

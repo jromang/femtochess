@@ -11,6 +11,21 @@ pub(crate) use bus::{Bus68k, Io68k, Pins};
 use m68k::Processor;
 use m68k::m68000::RunState;
 
+/// One RV32 register carries a 24-bit latch address and its status.
+/// Neither V5 status port can match the absent address 0xff_ffff.
+#[cfg(feature = "m68k-jit")]
+#[derive(Clone, Copy)]
+pub(crate) struct LinkStatus(pub(crate) u32);
+#[cfg(feature = "m68k-jit")]
+impl LinkStatus {
+    pub(crate) const ABSENT: Self = Self(u32::MAX);
+
+    pub(crate) fn new(address: u32, byte: u8) -> Self {
+        debug_assert!(address < 0xff_ffff);
+        Self(address << 8 | u32::from(byte))
+    }
+}
+
 /// A zeroed array of `N` bytes on the heap.
 pub(crate) fn zeroed<const N: usize>() -> Box<[u8; N]> {
     filled(0)

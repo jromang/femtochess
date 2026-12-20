@@ -13,7 +13,7 @@ MOVES += ["b1a3", "b1c3", "g1f3", "g1h3"]
 PHASES = ("boot", "input", "reply")
 
 
-def paired(before, after, rom, move, env, candidate=None):
+def paired(before, after, rom, move, env, candidate=None, *, check_v5=False):
     def measure(build, settings):
         run = measure_phases(build, rom, PHASES, settings)
         if run is None:
@@ -21,10 +21,20 @@ def paired(before, after, rom, move, env, candidate=None):
         return run
 
     a, reference = measure(before, env)
-    b, reply = measure(after, env if candidate is None else candidate)
-    if reference != reply or any(x[1] != y[1] for x, y in zip(a, b, strict=True)):
-        raise ValueError(f"{rom.stem} after {move}: guest time or reply changed")
-    return reply, a, b
+
+    def checked(settings, mode):
+        phases, reply = measure(after, settings)
+        if reference != reply or any(x[1] != y[1] for x, y in zip(a, phases, strict=True)):
+            raise ValueError(f"{rom.stem} after {move}: {mode} guest time or reply changed")
+        return phases
+
+    settings = env if candidate is None else candidate
+    b = checked(settings, "candidate")
+    if check_v5 and rom.stem == "feagv5":
+        # Spin waits depend on host scheduling. Only the serial run
+        # contributes counts to the CSV.
+        checked(dict(settings, V5_PARALLEL="1"), "two-thread")
+    return reference, a, b
 
 
 def main():
@@ -35,6 +45,8 @@ def main():
     parser.add_argument("sets", nargs="+")
     parser.add_argument("--control", action="append", default=[],
                         help="additional set to test on 1.Na3 and 1.g4 only")
+    parser.add_argument("--check-v5", action="store_true",
+                        help="also check V5 replies and guest times with two threads")
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args()
     if "V5_PARALLEL" in os.environ or "INTERPRET" in os.environ:
@@ -43,7 +55,8 @@ def main():
     def compare(pair):
         name, move = pair
         rom = args.roms / f"{name}.zip"
-        reply, a, b = paired(args.before, args.after, rom, move, dict(os.environ, FIRST_MOVE=move))
+        env = dict(os.environ, FIRST_MOVE=move)
+        reply, a, b = paired(args.before, args.after, rom, move, env, check_v5=args.check_v5)
         return [name, move, reply, *(seconds for _, seconds in a),
                 *(cost for cost, _ in a), *(cost for cost, _ in b)]
 

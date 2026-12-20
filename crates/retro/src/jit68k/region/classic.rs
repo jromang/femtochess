@@ -131,27 +131,9 @@ impl Classic {
                 if clocks >= cycles {
                     break;
                 }
-                // A failed store can start a display scan. Keep the
-                // register frame live through the next rendezvous.
-                let pc = frame.regs[16];
-                let (d, a) = frame.regs.split_at_mut(8);
-                let base = self.base as usize;
-                if let Some(seq) =
-                    self.rom[base..base + usize::from(self.text_len)].get(pc as usize..)
-                    && let Some(run) = display::shift(
-                        seq,
-                        d,
-                        &mut a[..7],
-                        bus,
-                        clocks,
-                        cycles,
-                        display::Timing::Classic,
-                    )
-                {
+                if let Some(run) = self.scan(bus, frame, clocks, cycles) {
                     #[cfg(feature = "rv32-bench")]
                     code.redirected();
-                    super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
-                    frame.live = true;
                     clocks += run.cost;
                     steps += run.steps;
                     continue;
@@ -164,6 +146,35 @@ impl Classic {
         }
         (clocks, steps)
     }
+
+    // A failed store can start a display scan. Keep the register frame
+    // live, but leave the ROM slicing and scan setup off the fast path.
+    #[inline(never)]
+    fn scan(
+        &self,
+        bus: &mut Bus68k<'_>,
+        frame: &mut Frame,
+        clocks: u32,
+        cycles: u32,
+    ) -> Option<display::Run> {
+        let pc = frame.regs[16];
+        let base = self.base as usize;
+        let seq = self.rom[base..base + usize::from(self.text_len)].get(pc as usize..)?;
+        let (d, a) = frame.regs.split_at_mut(8);
+        let run = display::shift(
+            seq,
+            d,
+            &mut a[..7],
+            bus,
+            clocks,
+            cycles,
+            display::Timing::Classic,
+        )?;
+        super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
+        frame.live = true;
+        Some(run)
+    }
+
     fn enter(
         &self,
         code: &Linked,

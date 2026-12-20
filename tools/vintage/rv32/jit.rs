@@ -246,6 +246,8 @@ pub fn region(
             hits: Default::default(),
         };
         image.bind(addr.addr() as u32, sram)?;
+        // Unchecked runs reserve stderr for the QEMU phase counters.
+        #[cfg(feature = "jit-check")]
         if let Some(stats) = image.optimization() {
             eprintln!("{} tier 2 SRAM {extra} bytes {stats:?}", image.cpu());
         }

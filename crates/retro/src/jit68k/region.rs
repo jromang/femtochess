@@ -431,6 +431,68 @@ pub fn check_regions() -> usize {
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
         assert_eq!(cpu.a[5], a5);
     }
+    // Test signed immediates on both sides of the RV32 encoding limit.
+    // Each entry ends at an unsupported instruction so the checker sees
+    // every flag, including the original X on a compare.
+    let mut at = 0;
+    for op in [0x0400u16, 0x0600, 0x0c00, 0x0440, 0x0640, 0x0c40] {
+        for value in [0x7fu16, 0x80, 0xff, 0x7ff, 0x800, 0xf800, 0xf801, 0xffff] {
+            bus.ram[at..at + 2].copy_from_slice(&op.to_be_bytes());
+            bus.ram[at + 2..at + 4].copy_from_slice(&value.to_be_bytes());
+            bus.ram[at + 4..at + 6].fill(0xff);
+            at += 6;
+        }
+    }
+    let long_start = at;
+    for op in [0x0480u16, 0x0680, 0x0c80] {
+        for value in [-2049i32, -2048, -2047, -1, 0, 1, 2047, 2048, i32::MIN] {
+            bus.ram[at..at + 2].copy_from_slice(&op.to_be_bytes());
+            bus.ram[at + 2..at + 6].copy_from_slice(&value.to_be_bytes());
+            bus.ram[at + 6..at + 8].fill(0xff);
+            at += 8;
+        }
+    }
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("signed literals");
+    for pc in (long_start as u32..at as u32).step_by(8) {
+        for input in [0, 1, 0xffffffff, 0x7fffffff, 0x80000000] {
+            let mut cpu = Cpu::new(Model::M68040);
+            cpu.pc = BASE + pc;
+            cpu.a[5] = anchor;
+            cpu.d[0] = input;
+            cpu.set_ccr(0x1f);
+            assert_eq!(region.enter(&mut cpu, &mut bus, pc, 100), (12, 1));
+        }
+    }
+    for pc in (0..long_start as u32).step_by(6) {
+        for input in [0, 1, 0x7f, 0x80, 0xff, 0x7fff, 0x8000, 0xffff] {
+            let mut cpu = Cpu::new(Model::M68040);
+            cpu.pc = BASE + pc;
+            cpu.a[5] = anchor;
+            cpu.d[0] = 0xabcd0000 | input;
+            cpu.set_ccr((input & 31) as u16);
+            assert_eq!(region.enter(&mut cpu, &mut bus, pc, 100), (8, 1));
+        }
+    }
+    bus.ram[..at].fill(0xff);
+    // MOVE.W / MOVE.L (A0)+,(A1)+. A rejected destination must leave
+    // both address registers and the original condition codes untouched.
+    for op in [0x32u8, 0x22] {
+        bus.ram[..2].copy_from_slice(&[op, 0xd8]);
+        let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("byte order");
+        for value in [0u32, 0x80000001, 0x7fffffff, 0x00008000] {
+            for dest in [4, 0x4400, 0x4404] {
+                bus.ram[0x4400..0x4404].copy_from_slice(&value.to_be_bytes());
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = BASE;
+                cpu.a[5] = anchor;
+                cpu.a[0] = BASE + 0x4400;
+                cpu.a[1] = BASE + dest;
+                cpu.set_ccr(0x1f);
+                let expected = if dest == 4 { (0, 0) } else { (12, 1) };
+                assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100), expected);
+            }
+        }
+    }
     // ADD.W/SUB.W D0,D1 followed by DBRA D2. Replay both sides of
     // a lap boundary, preserving the high words and the final X flag.
     // The last two variants alias the counter or the source.

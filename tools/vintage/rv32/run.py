@@ -10,12 +10,27 @@ from pathlib import Path
 
 def measure(build, rom, game=None):
     phases = phase_names(game)
+    env = None
+    if game:
+        key = "FIRST_MOVE" if phases[-1] == "reply" else "V10_GAME"
+        env = {**os.environ, key: game}
+    result = measure_phases(build, rom, phases, env)
+    if result is None:
+        return None
+    timings, reply = result
+    row = [rom.stem, *(round(count / elapsed) for count, elapsed in timings)]
+    if reply:
+        row.append(reply)
+    return row
+
+
+def measure_phases(build, rom, phases, env):
+    """Keep raw instruction counts for aggregate or paired measurements."""
     with rom.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],
             stdin=data, capture_output=True, text=True, timeout=180,
-            env=(dict(os.environ, FIRST_MOVE=game) if game in ("b1a3", "g2g4")
-                 else dict(os.environ, V10_GAME=game) if game else None),
+            env=env,
         )
     if run.returncode == 77:
         return None
@@ -23,21 +38,22 @@ def measure(build, rom, game=None):
         raise RuntimeError(f"{rom}: {run.stderr}")
     counts = list(map(int, run.stderr.split()))
     markers = run.stdout.splitlines()
-    with_reply = game in ("b1a3", "g2g4")
+    with_reply = phases[-1] == "reply"
     if len(counts) != 6 + with_reply or len(markers) != 6 + with_reply:
         raise ValueError(f"{rom}: unexpected number of timestamps")
-    row = [rom.stem]
+    timings = []
     for i, phase in enumerate(phases):
         start, end = markers[2*i:2*i+2]
         if start != f"start {phase}" or not end.startswith("end "):
             raise ValueError(f"{rom}: unexpected markers")
         elapsed = float(end.split()[1])
-        row.append(round((counts[2*i+1] - counts[2*i]) / elapsed))
+        timings.append((counts[2*i+1] - counts[2*i], elapsed))
+    reply = None
     if with_reply:
         if not markers[-1].startswith("move "):
             raise ValueError(f"{rom}: missing reply")
-        row.append(markers[-1].split()[1])
-    return row
+        reply = markers[-1].split()[1]
+    return timings, reply
 
 
 def phase_names(game):

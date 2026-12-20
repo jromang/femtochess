@@ -6,6 +6,9 @@ earlier runs in QEMU and esp-emu. Use the physical timings for hardware
 speed comparisons. The [exit counters](corep4x/chains.md#reproducing-the-counters)
 identify where linked code returns to the interpreter.
 
+The [V11 LLVM AOT experiment](aot.md) compares five offline builds
+with the current JIT under QEMU and includes a local reproduction script.
+
 See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
 JIT measurements, differential replay and firmware game with takeback.
 

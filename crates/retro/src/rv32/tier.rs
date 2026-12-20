@@ -67,11 +67,48 @@ pub(crate) enum Plan {
 pub(crate) struct Seed {
     layout: Layout,
     raw: Vec<u32>,
+    #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
+    guest: Option<(Box<[u8]>, u32, u32)>,
     // Absolute Tier 1 addresses, filled by the publisher after relaxation.
     cold: Vec<u32>,
     heat: Vec<u32>,
     calls: u32,
     clocks: u32,
+}
+
+#[cfg(all(feature = "rv32-bench", target_os = "linux"))]
+impl Image {
+    pub(crate) fn with_guest(mut self, text: &[u8], base: u32, anchor: Option<u32>) -> Self {
+        if let Some(anchor) = anchor
+            && let Some(Plan::Warm(seed)) = &mut self.2
+        {
+            seed.guest = Some((text.into(), base, anchor));
+        }
+        self
+    }
+
+    /// Exact 68k text, address and guarded A5 value for the Linux bench.
+    pub fn aot_guest(&self) -> Option<(&[u8], u32, u32)> {
+        let Some(Plan::Warm(seed)) = &self.2 else {
+            return None;
+        };
+        let (text, base, anchor) = seed.guest.as_ref()?;
+        Some((text, *base, *anchor))
+    }
+
+    /// Pre-relaxation words and control-flow boundaries for the offline
+    /// 68040 experiment. The board does not expose a native code loader.
+    pub fn aot_source(&self) -> Option<(&[u32], usize, usize)> {
+        let Some(Plan::Warm(seed)) = &self.2 else {
+            return None;
+        };
+        (self.1.cpu == "68k"
+            && self.1.text == 0x4000
+            && self.1.bank == 0x8000
+            && self.1.window_bytes == 0x100000
+            && self.1.rom_bytes == 0x20000)
+            .then_some((&seed.raw, seed.layout.dispatch, seed.layout.exit))
+    }
 }
 
 impl Layout {
@@ -94,6 +131,8 @@ impl Layout {
         heat.try_reserve_exact(bytes.div_ceil(64)).ok()?;
         heat.resize(bytes.div_ceil(64), 0);
         Some(Plan::Warm(Seed {
+            #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
+            guest: None,
             layout: self,
             raw,
             cold,

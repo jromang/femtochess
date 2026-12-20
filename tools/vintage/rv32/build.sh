@@ -3,6 +3,9 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(realpath "${2:-$here/../../..}")
+if [[ ",${BENCH_FEATURES:-}," =~ ,(aot|direct), && "${BENCH_FEATURES:-}" != *h8* ]]; then
+    BENCH_FEATURES="${BENCH_FEATURES},h8"
+fi
 if [[ -e "$1" && ! -e "$1/.vintage-rv32" && -n "$(ls -A "$1")" ]]; then
     echo "Choose an empty directory for the RV32 bench." >&2
     exit 1
@@ -44,6 +47,8 @@ edition = "2024"
 [workspace]
 [features]
 na3 = ["dep:shakmaty"]
+aot = ["h8"]
+direct = ["h8"]
 $jit_features
 $h8_features
 $avr_features
@@ -58,6 +63,17 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 MANIFEST
+cat > build.rs <<'RUST'
+fn main() {
+    if std::env::var_os("CARGO_FEATURE_AOT").is_some() {
+        println!("cargo:rerun-if-env-changed=AOT_OBJECT");
+        let path = std::env::var_os("AOT_OBJECT").expect("AOT_OBJECT");
+        let object = std::fs::canonicalize(path).expect("AOT object file");
+        println!("cargo:rerun-if-changed={}", object.display());
+        println!("cargo:rustc-link-arg={}", object.display());
+    }
+}
+RUST
 # Keep the size-only profile available to reproduce older firmware builds.
 if [[ "${BENCH_SIZE_ONLY:-0}" != 1 ]]; then
     cat >> Cargo.toml <<'PROFILE'

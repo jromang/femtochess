@@ -5,6 +5,10 @@
 
 mod handoff;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod locality;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod order;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod profile;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod trace;
@@ -247,7 +251,10 @@ impl Builder<'_> {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && !targets.is_empty() {
             let mode = TraceMode::current();
-            if mode != TraceMode::Baseline {
+            if matches!(mode, TraceMode::Chains | TraceMode::Combined) {
+                return self.ordered_pass(targets);
+            }
+            if !matches!(mode, TraceMode::Baseline | TraceMode::Dense) {
                 return self.profiled_pass(targets, mode);
             }
         }
@@ -498,7 +505,7 @@ impl Builder<'_> {
         }
         self.code.truncate(dst);
     }
-    fn entry(&mut self) {
+    fn entry(&mut self) -> std::ops::Range<usize> {
         // The first jump skips the table. Offsets are relative to the table
         // itself. Only checked even offsets can reach the indirect jump.
         let table = self.text.len() / 2;
@@ -533,6 +540,7 @@ impl Builder<'_> {
             }
             self.store(12, SP, 60, 2);
         }
+        let start = self.code.len();
         if let Some(expected) = self.classic_a5 {
             // ROM starts at zero. Use the spare base register to address
             // the middle of the data window with signed RV32 displacements.
@@ -601,11 +609,13 @@ impl Builder<'_> {
             }
             self.store(r, T, 64 + 4 * i as u32, 2)
         }
+        let end = self.code.len();
         for (i, r) in SAVED.into_iter().enumerate() {
             self.i(0x2003, r, SP, 4 * i as u32)
         }
         self.imm(SP, SP, stack);
         self.emit(0x8067);
+        start..end
     }
 
     // A6 may address any aligned frame in the first 8 KiB of data.
@@ -2500,7 +2510,8 @@ pub(super) fn compile(
         exit: 0,
         dispatch: 0,
     };
-    b.entry();
+    let _frame = b.entry();
+    let _body = b.code.len();
     let mut targets = Vec::new();
     if rom && text.len() == 0x4000 {
         targets.resize(text.len() / 2, false);
@@ -2587,6 +2598,15 @@ pub(super) fn compile(
         } else {
             b.code[site] = jal(delta);
         }
+    }
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    if base == 0x101_8000
+        && anchor == Some(0x101_cce0)
+        && !targets.is_empty()
+        && matches!(TraceMode::current(), TraceMode::Dense | TraceMode::Combined)
+    {
+        locality::dense(&mut b.code[_frame])?;
+        locality::dense(&mut b.code[_body..])?;
     }
     let seed = crate::rv32::hot::Layout {
         table: 1..1 + text.len() / 2,

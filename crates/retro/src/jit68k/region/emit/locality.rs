@@ -1,0 +1,133 @@
+//! Change placement without extending any guest instruction block.
+use super::{Builder, SideExits, order::ORDER};
+
+impl Builder<'_> {
+    pub(super) fn ordered_pass(&mut self, targets: &[bool]) -> Option<()> {
+        // Remember the end decoded from this image, never from the profile.
+        let mut ends = Vec::new();
+        ends.try_reserve_exact(targets.len()).ok()?;
+        ends.resize(targets.len(), 0u16);
+        for (i, &offset) in ORDER.iter().enumerate() {
+            let pc = u32::from(offset);
+            let start = self.code.len();
+            let next = self.translate(pc, targets)?;
+            ends[usize::from(offset) / 2] = next as u16;
+            let following = ORDER.get(i + 1).copied().map(u32::from);
+            if Some(next) == following {
+                continue;
+            }
+            // If the taken edge now falls through, reverse just the final
+            // Bcc. Its unresolved jump now goes to the old fallthrough.
+            if let Some((site, target, true)) = self.links.last_mut()
+                && *site > start
+                && *site + 1 == self.code.len()
+                && Some(*target) == following
+                && next < self.text.len() as u32
+            {
+                self.code[*site - 1] ^= 0x1000;
+                *target = next;
+            } else {
+                self.continue_at(next);
+            }
+        }
+        self.exits(true)?;
+        // Fill all the gaps using exactly the ordinary linear scan. Link
+        // into a placed run once, even if it contains many guest blocks.
+        let mut pc = 0;
+        let mut falls_through = false;
+        while pc < self.text.len() as u32 {
+            let end = ends[pc as usize / 2];
+            if end != 0 {
+                if falls_through {
+                    self.link(pc);
+                }
+                pc = u32::from(end);
+                falls_through = false;
+            } else {
+                pc = self.translate(pc, targets)?;
+                falls_through = true;
+            }
+        }
+        self.bail(self.text.len() as u32);
+        Some(())
+    }
+}
+
+// Use the RV32C bank for the address, base, value and D3. The mapping is
+// a bijection. The prologue has consumed the arguments and saved the ABI
+// registers before this range, and the epilogue restores them afterwards.
+// PC and T keep their roles for tier handoffs and indirect jumps.
+pub(super) fn dense(words: &mut [u32]) -> Option<()> {
+    for w in words {
+        let field = |shift: u32| {
+            let r = (*w >> shift) & 31;
+            let to = match r {
+                5 => 14,
+                14 => 5,
+                6 => 15,
+                15 => 6,
+                7 => 13,
+                13 => 7,
+                9 => 19,
+                19 => 9,
+                _ => r,
+            };
+            (r ^ to) << shift
+        };
+        *w ^= match *w & 127 {
+            0x33 => field(7) | field(15) | field(20),
+            0x03 | 0x13 | 0x67 => field(7) | field(15),
+            0x23 | 0x63 => field(15) | field(20),
+            0x37 | 0x6f => field(7),
+            _ => return None,
+        };
+    }
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rv32::{compact, jal};
+
+    #[test]
+    fn hints_are_unique_even_labels_in_the_ram_window() {
+        let mut seen = [false; 8192];
+        for &offset in ORDER {
+            assert_eq!(offset % 2, 0);
+            let slot = &mut seen[usize::from(offset) / 2];
+            assert!(!*slot);
+            *slot = true;
+        }
+    }
+
+    #[test]
+    fn renamed_registers_compress_without_changing_immediates() {
+        let sub = 0x40000033 | 6 << 7 | 6 << 15 | 5 << 20;
+        let combine = 0x6033 | 19 << 7 | 19 << 15 | 7 << 20;
+        let branch = compact::branch(0x7063 | 6 << 15 | 15 << 20, (-312i32) as u32);
+        let load = 0x4003 | 7 << 7 | 6 << 15 | 0x805 << 20;
+        let store = 0x2023 | 7 << 20 | 6 << 15 | 14 << 7;
+        let jump = jal(-812);
+        let original = [sub, combine, branch, load, store, jump];
+        let mut code = original;
+        dense(&mut code).unwrap();
+        let packed_words = |ops: &[u32]| {
+            let mut image = vec![jal(4), ops[0], ops[1], 0x8067];
+            compact::relax(&mut image, 0).unwrap();
+            image.len()
+        };
+        assert_eq!(packed_words(&original), 4);
+        assert_eq!(packed_words(&code), 3);
+        assert_eq!(
+            code[2],
+            compact::branch(0x7063 | 15 << 15 | 6 << 20, (-312i32) as u32)
+        );
+        assert_eq!(code[3], 0x4003 | 13 << 7 | 15 << 15 | 0x805 << 20);
+        assert_eq!(code[4], 0x2023 | 13 << 20 | 15 << 15 | 14 << 7);
+        assert_eq!(code[5], jump);
+        dense(&mut code).unwrap();
+        assert_eq!(original, code);
+        assert_eq!(dense(&mut [0xffff_ffff]), None);
+    }
+}

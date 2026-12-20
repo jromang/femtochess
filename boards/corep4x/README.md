@@ -60,9 +60,11 @@ If you previously set `ESP_IDF_SDKCONFIG_DEFAULTS` to include
 For the [Fidelity cache experiment](../../tools/vintage/rv32/corep4x/v11-cache.md),
 use `ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.l2-256'`
 with the linked benchmark instructions. This reserves another 128 KiB
-of internal RAM for L2 and moves the secondary V5 stack to PSRAM. The
-standard build keeps the 128 KiB L2. The larger cache has been tested
-with the diagnostic firmware only.
+of internal RAM for L2. The [instruction placement experiment](../../tools/vintage/rv32/corep4x/v11-icache.md)
+moves both the 64 KiB engine stack and the 16 KiB V5 worker stack to
+PSRAM with this setting to leave room for Ethernet DMA. The standard
+build keeps the 128 KiB L2 and both stacks in internal RAM. The larger
+cache has been tested with the diagnostic firmware only.
 
 The first build clones ESP-IDF and installs its tools into `.embuild/`: allow 20 to 30 minutes
 and a few gigabytes. The version is `ESP_IDF_VERSION` in `.cargo/config.toml`: **v6.1.1** (#193),

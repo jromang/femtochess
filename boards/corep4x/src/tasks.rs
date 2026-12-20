@@ -1,7 +1,6 @@
-//! The firmware's threads (FreeRTOS tasks under std's threads): the application's on the first
-//! core, the engines' and the voice's on the second, each with its stack in internal RAM but
-//! Gaia's and the voice's, in PSRAM; and what the board must tell of them, their stacks'
-//! high-water marks and the free heap.
+//! FreeRTOS runs the application on the first core and the engines and voice on the second.
+//! Gaia, voice and update threads use PSRAM stacks. The optional 256 KiB L2 also moves the
+//! engine's stack to PSRAM. The board reports stack high-water marks and the free heap.
 //!
 //! | Thread | Core | Priority | Stack |
 //! |---|---|---|---|
@@ -51,7 +50,9 @@ use log::info;
 pub const APP_STACK: usize = 96 * 1024;
 /// An engine's stack: Maia's weights read and its inference (its buffers are on the heap: 5 KB of
 /// stack on the PC with the firmware's optimisation), a vintage machine's emulation and its
-/// snapshots.
+/// snapshots. With a 256 KiB L2 the Ethernet DMA buffers leave too little
+/// contiguous internal RAM for this stack. Like Gaia, the engine can read
+/// the card and compute from PSRAM. Flash updates run on the app thread.
 pub const ENGINE_STACK: usize = 64 * 1024;
 /// Gaia's stack: Gaia's construction (its per-thread data built on the stack) and its searches
 /// (`femtochess_gaia::STACK`: 466 KB and up to 320 KB measured, 735 KB for the deepest search
@@ -207,6 +208,10 @@ impl Threads for AppThreads {
                 Some(GAIA_CHILDREN),
                 run,
             ),
+            #[cfg(esp_idf_cache_l2_cache_256kb)]
+            femtochess_platform::ENGINE_THREAD => {
+                spawn_in_psram(c"engine", Core::Core1, 1, ENGINE_STACK, run)
+            }
             _ => spawn(c"engine", Core::Core1, 1, ENGINE_STACK, run),
         }
     }

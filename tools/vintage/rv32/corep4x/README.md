@@ -172,6 +172,8 @@ ratio by opening and phase. Decode replays separately with board.py --replay.
 The [Fidelity cache comparison](v11-cache.md) uses the additional
 `P4CACHE` records to distinguish L1 miss counts from requests to L2
 and external memory. Its four-opening captures use `cache_trials.py`.
+The [V11 instruction placement experiment](v11-icache.md) compares block
+ordering and register assignment with the same cache settings in one image.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each

@@ -148,6 +148,9 @@ fn main() {
             "inplace" => TraceMode::InPlace,
             "linear" => TraceMode::Linear,
             "strict" => TraceMode::Strict,
+            "chains" => TraceMode::Chains,
+            "dense" => TraceMode::Dense,
+            "combined" => TraceMode::Combined,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

@@ -101,6 +101,11 @@ diagnostic firmware with the display and radio initialized.
 
 ## Reproduction
 
+The measurements above predate Ethernet support. They used an internal
+engine stack for both cache sizes. On newer builds with a 256 KiB L2,
+the [instruction placement experiment](v11-icache.md) moves that stack
+to PSRAM. Use the same firmware for both sides of a layout comparison.
+
 Run from the repository root with the usual CoreP4X toolchain and
 the local Gaia positions file prepared as in [the guide](README.md).
 Build one setting at a time, keeping each application image separately.

@@ -32,6 +32,9 @@ pub enum TraceMode {
     InPlace,
     Linear,
     Strict,
+    Chains,
+    Dense,
+    Combined,
 }
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]

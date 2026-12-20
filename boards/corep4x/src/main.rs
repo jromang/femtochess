@@ -233,7 +233,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     femtochess_retro::eag68k::install_v5_worker(|job| {
         // A 256 KiB L2 takes another 128 KiB from the internal heap.
         // The secondary CPU only emulates the guest and never writes
-        // flash. Keep the primary engine stack in internal RAM.
+        // flash. Both engine stacks use PSRAM with this cache setting.
         #[cfg(esp_idf_cache_l2_cache_256kb)]
         let spawn = tasks::spawn_in_psram;
         #[cfg(not(esp_idf_cache_l2_cache_256kb))]

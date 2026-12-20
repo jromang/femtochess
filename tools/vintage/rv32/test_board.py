@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import board
+import block_order
 import cache_trials
 import trace_trials
 import trials
@@ -65,9 +66,45 @@ class BoardTest(unittest.TestCase):
         log.write_text(text.replace("P4L2 131072", "P4L2 262144\nP4V5PSRAM true"))
         self.assertEqual(list(cache_trials.decode(log, Counter(), refs))[0][0], 256)
 
+    def test_locality_counters_are_separate_for_each_mode(self):
+        log = self.root / "locality.log"
+        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
+                                    **{p + "_s": "0.000020" for p in board.PHASES}}
+                for move in ("b1a3", "g2g4")}
+        text = "P4L2 262144\nP4V5PSRAM true\nP4ENGINEPSRAM true\n"
+        modes = ["Baseline", "Chains", "Dense", "Combined"]
+        for i, mode in enumerate(modes):
+            section = self.trace
+            for phase in board.PHASES:
+                marker = f"BOARDTEST PHASE {phase}"
+                section = section.replace(marker, f"P4CACHE {phase} 0 1 {i} 3 4 5 6 7 8 9\n{marker}")
+            text += f"BOARDTEST TRACE {mode}\n{section}"
+        text += "BOARDTEST FINISHED 1\n"
+        log.write_text(text)
+        rows = list(cache_trials.decode(log, Counter({256: 1}), refs, locality=True))
+        self.assertEqual(len(rows), 24)
+        for i, row in enumerate(rows):
+            sample = dict(zip(["mode", *cache_trials.HEADER], row, strict=True))
+            self.assertEqual(sample["mode"], modes[i // 6].lower())
+            self.assertEqual(sample["trial"], 2)
+            self.assertEqual(sample["l1_i1_reads"], i // 6)
+        for bad in (text.replace("Combined", "Chains"), text.replace("Dense", "Unknown"),
+                    text.replace("P4ENGINEPSRAM true", "P4ENGINEPSRAM false"),
+                    text.replace("P4CACHE search", "SKIP search", 1)):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                list(cache_trials.decode(log, Counter(), refs, locality=True))
+
     def test_inventory(self):
         self.assertEqual(len(self.refs), 846)
         self.assertEqual(len({name for name, _ in self.refs}), 423)
+
+    def test_hot_chains_preserve_direction_and_reject_cycles(self):
+        heat = {2: 3000, 4: 6000, 6: 7000, 8: 20000, 10: 999}
+        size = {pc: 1 for pc in heat}
+        edges = Counter({(2, 4): 3000, (6, 2): 4000, (4, 6): 2000, (4, 8): 999,
+                         (8, 10): 5000})
+        self.assertEqual(block_order.chains(heat, size, edges), [[8], [6, 2, 4]])
 
     def test_trace_modes_keep_repeated_openings_separate(self):
         log = self.root / "modes.log"

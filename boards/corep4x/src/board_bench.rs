@@ -167,6 +167,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     // SAFETY: returns the L2 size configured in the linked SDK.
     println!("P4L2 {}", unsafe { femto_bench_l2_bytes() });
     println!("P4V5PSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
+    println!("P4ENGINEPSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
     retro::follow::install_counters(|start| {
         let mut sample = [0; 15];
         // SAFETY: the C side writes exactly fifteen u64 counters synchronously.
@@ -198,6 +199,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                 let modes = match option_env!("FEMTOCHESS_BENCH_TRACES") {
                     Some("1") => Some([Baseline, Layout, Inline, Grouped]),
                     Some("2") => Some([Baseline, Strict, Linear, InPlace]),
+                    Some("3") => Some([Baseline, Chains, Dense, Combined]),
                     _ => None,
                 };
                 if let Some(modes) = modes

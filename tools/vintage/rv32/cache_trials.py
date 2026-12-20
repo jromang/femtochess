@@ -27,7 +27,7 @@ def references():
     return refs
 
 
-def decode(log, trials, refs):
+def decode(log, trials, refs, *, locality=False):
     text = log.read_text(errors="replace")
     sizes = re.findall(r"P4L2 (\d+)", text)
     if (len(sizes) != 1 or int(sizes[0]) not in (131072, 262144)
@@ -40,6 +40,21 @@ def decode(log, trials, refs):
     if (kib == 256 and stacks != ["true"]) or (kib == 128 and stacks not in ([], ["false"])):
         raise ValueError(f"{log}: unexpected V5 worker stack configuration")
     trials[kib] += 1
+    if locality:
+        parts = re.split(r"BOARDTEST TRACE (\w+)", text)
+        if (kib != 256 or re.findall(r"P4ENGINEPSRAM (\w+)", text) != ["true"]
+                or parts[1::2] != ["Baseline", "Chains", "Dense", "Combined"]):
+            raise ValueError(f"{log}: unexpected cache, engine stack or locality modes")
+        if "BOARDTEST BEGIN" in parts[0]:
+            raise ValueError(f"{log}: unexpected games before the first mode")
+        for mode, section in zip(parts[1::2], parts[2::2], strict=True):
+            for row in samples(log, section, refs, kib, trials[kib]):
+                yield [mode.lower(), *row]
+    else:
+        yield from samples(log, text, refs, kib, trials[kib])
+
+
+def samples(log, text, refs, kib, trial):
     games, counters, cache = {}, {}, {}
     board.read_trace(log, games, {}, {}, counters, text=text, cache=cache)
     if games.keys() != refs.keys():
@@ -57,21 +72,24 @@ def decode(log, trials, refs):
             values = [*misses, *cache[key, phase]]
             if cycles <= 0 or any(v < 0 or v >= 0xffffffff for v in values):
                 raise ValueError(f"{log}: invalid counters for {key} {phase}")
-            yield [kib, trials[kib], *key, reply, total, phase, guest, wall, cycles, *values]
+            yield [kib, trial, *key, reply, total, phase, guest, wall, cycles, *values]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--locality", action="store_true", help="FEMTOCHESS_BENCH_TRACES=3")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()
     if len({log.resolve() for log in args.logs}) != len(args.logs):
         parser.error("provide distinct trial logs")
     trials, refs = Counter(), references()
-    rows = [row for log in args.logs for row in decode(log, trials, refs)]
+    if args.locality:
+        refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
+    rows = [row for log in args.logs for row in decode(log, trials, refs, locality=args.locality)]
     if min(trials.values()) < 3:
         parser.error("provide at least three boots per L2 setting")
-    board.write_csv(args.out, HEADER, rows)
+    board.write_csv(args.out, ["mode", *HEADER] if args.locality else HEADER, rows)
 
 
 if __name__ == "__main__":

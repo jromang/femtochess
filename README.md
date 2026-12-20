@@ -198,6 +198,13 @@ If the PC goes offline, Gaia takes over when installed.
 
 ## What to buy
 
+<p align="center">
+  <a href="https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4">
+    <img src="docs/hardware/corep4x.jpg" width="360" alt="M5Stack CoreP4X with its square touchscreen, USB ports and Ethernet socket">
+  </a><br>
+  <em>CoreP4X with its factory demo on screen. Photo © M5Stack.</em>
+</p>
+
 The CoreP4X and C6 cost **US$66** together, or **US$75.95** with the optional
 battery base, before shipping and taxes. The chessboard, cables and microSD card are separate.
 

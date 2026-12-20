@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 415] = [
+pub const VINTAGE: [&str; 425] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -733,6 +733,16 @@ pub const VINTAGE: [&str; 415] = [
     "avrmaxg",
     "atm18mcc",
     "cc2schach",
+    "risc2500",
+    "risc2500a",
+    "montreux",
+    "tascr30",
+    "tascr30a",
+    "tascr30b",
+    "tascr30g",
+    "mrisc",
+    "mrisca",
+    "mrisc2",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -784,6 +794,9 @@ const fn level(option: &'static str, pace: Pace) -> VintageLevel {
 /// MicroChess's its manual's.
 pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     use Pace::{Game, Move, Moves};
+    // Factory settings. Use a nominal move clock for the game UI.
+    const ARM_DEFAULT: [VintageLevel; 1] = [level("default", Move(10))];
+    const SAITEK_DEFAULT: [VintageLevel; 1] = [level("default", Move(30))];
     const MICROCHESS: [VintageLevel; 3] = [
         level("super blitz", Move(3)),
         level("blitz", Move(10)),
@@ -2620,6 +2633,10 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "osa_maestroa" | "osa_maestro" | "osa_analyst" => &LV_OSA_MAESTROA,
         "osa_bforce" => &LV_OSA_BFORCE,
         "osa_sparc" => &LV_OSA_SPARC,
+        "risc2500" | "risc2500a" | "montreux" => &SAITEK_DEFAULT,
+        "tascr30" | "tascr30a" | "tascr30b" | "tascr30g" | "mrisc" | "mrisca" | "mrisc2" => {
+            &ARM_DEFAULT
+        }
         _ => &[],
     }
 }

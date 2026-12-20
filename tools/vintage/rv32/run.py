@@ -72,7 +72,7 @@ def main():
     parser.add_argument("-j", type=int, default=4)
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--first-move", choices=("b1a3", "g2g4"),
-                          help="time startup, move input and a complete reply (h8, avr or sparc build)")
+                          help="time startup, move input and a complete reply (h8, avr, sparc or arm build)")
     scenario.add_argument("--v10-game", choices=("e4", "na3"),
                         help="time the three Fidelity V10 replies from the board scenario")
     args = parser.parse_args()

@@ -164,7 +164,7 @@ pub(super) fn relocate_by(w: u32, displacement: impl Fn(i32) -> Option<u32>) -> 
 pub(crate) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
     pack(code, table, 1, table as u32 * 4)
 }
-#[cfg(any(feature = "h8-jit", feature = "sparc-jit"))]
+#[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
 pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
     // A long AUIPC/JALR pair needs two coordinated relocations.
     // Keep the original layout if the emitter needed such a pair.
@@ -183,15 +183,21 @@ pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) 
     super::optimize::linked(body, &header[prefix..], base, &mut offsets)?;
     offsets.clear();
     let mut bytes = 0;
-    for &w in &*body {
+    for word in &mut *body {
         offsets.push(bytes);
-        bytes += if w == 0x13 {
-            0
-        } else if short(w).is_some() || transfer(w).is_some() {
-            2
+        if *word == 0x13 {
+            continue;
+        }
+        // Keep the final encoding of position-independent instructions
+        // in place. The relocation pass only needs to decode transfers.
+        if let Some(bits) = short(*word) {
+            *word = u32::from(bits);
+            bytes += 2;
+        } else if transfer(*word).is_some() {
+            bytes += 2;
         } else {
-            4
-        };
+            bytes += 4;
+        }
     }
     offsets.push(bytes); // Final jump around the last group of cold exits.
     for slot in &mut header[prefix..] {
@@ -204,15 +210,17 @@ pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) 
         if w == 0x13 {
             continue;
         }
-        let (bits, halves) = if let Some(bits) = short(w) {
-            (u32::from(bits), 1)
-        } else {
-            let fixed = relocate(w, i, &offsets)?;
-            if offsets[i + 1] - offsets[i] == 2 {
-                (u32::from(transfer(fixed)?), 1)
+        let (bits, halves) = if offsets[i + 1] - offsets[i] == 2 {
+            // RV32C words have low bits 00, 01 or 10. Branches and
+            // jumps still have their original 32-bit encoding here.
+            let bits = if w & 3 == 3 {
+                u32::from(transfer(relocate(w, i, &offsets)?)?)
             } else {
-                (fixed, 2)
-            }
+                w
+            };
+            (bits, 1)
+        } else {
+            (relocate(w, i, &offsets)?, 2)
         };
         if dst & 1 == 0 {
             body[dst / 2] = bits;

@@ -616,6 +616,16 @@ pub fn vintage_name(set: &str) -> &'static str {
         "osa_analyst" => "Analyst D 1989",
         "osa_bforce" => "Brute Force 1992",
         "osa_sparc" => "Kasparov SPARC 1993",
+        "risc2500" => "RISC 2500 1.04 1992",
+        "risc2500a" => "RISC 2500 1.03 1992",
+        "montreux" => "Montreux 1994",
+        "tascr30" => "Tasc R30 King 2.50 1995",
+        "tascr30a" => "Tasc R30 King 2.20 1993",
+        "tascr30b" => "Tasc R30 King 2.23 1993",
+        "tascr30g" => "Tasc R30 Gideon 1993",
+        "mrisc" => "Mephisto RISC 1.2 1992",
+        "mrisca" => "Mephisto RISC 1.0 1992",
+        "mrisc2" => "Mephisto RISC II 1994",
         _ => "Turochamp 1948",
     }
 }

@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 mod bus;
 
-pub(crate) use bus::{Bus65, Chip, Cpu65, Io65, Map, Mem, Pins, run, run_flat};
+pub(crate) use bus::{Bus65, Chip, Cpu65, Io65, Map, Mem, Pins, run, run_banked, run_flat};
 
 /// A machine's memories and the state the bus shares: its ROMs (shared by its snapshots), its
 /// RAMs, its page table and its lines.

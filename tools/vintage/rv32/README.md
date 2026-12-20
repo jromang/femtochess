@@ -6,6 +6,9 @@ earlier runs in QEMU and esp-emu. Use the physical timings for hardware
 speed comparisons. The [exit counters](corep4x/chains.md#reproducing-the-counters)
 identify where linked code returns to the interpreter.
 
+The [ARM2 and ARM60 campaign](arm.md) covers ten additional programs,
+including the Mephisto RISC modules, with four replies per set under QEMU.
+
 The [V11 LLVM AOT experiment](aot.md) compares five offline builds
 with the current JIT under QEMU and includes a local reproduction script.
 

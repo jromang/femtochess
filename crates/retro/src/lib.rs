@@ -220,6 +220,7 @@ mod pressure;
 pub mod primo;
 pub mod prodigy;
 mod r65c02;
+pub mod risc;
 pub mod robotadv;
 pub mod rom;
 pub mod roma2;
@@ -229,6 +230,7 @@ mod run80;
     feature = "m68k-jit",
     feature = "h8-jit",
     feature = "avr-jit",
+    feature = "arm-jit",
     feature = "sparc-jit"
 ))]
 pub mod rv32;

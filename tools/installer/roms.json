@@ -7156,6 +7156,240 @@
       "crc32": "b2274cf5",
       "sha1": "d04f41fa1f61439a4655003398f3ae27c2d06f82",
       "sha256": "487acf70cda2c5f6a0e9676f7221f3576f62a3030a3a145d132d20ddbb0477e2"
+    },
+    {
+      "set": "risc2500",
+      "name": "RISC 2500 1.04 1992",
+      "file": "st17_a22_u_7.u7",
+      "size": 131072,
+      "crc32": "84a06178",
+      "sha1": "66f4d9f53de6da865a3ebb4af1d6a3e245c59a3c",
+      "sha256": "06993fd832b1f86a970218b2703572e1ed9909c3a67702cc65b507571837439c"
+    },
+    {
+      "set": "risc2500a",
+      "name": "RISC 2500 1.03 1992",
+      "file": "st17_a15.u7",
+      "size": 131072,
+      "crc32": "7a707e82",
+      "sha1": "87187fa58117a442f3abd30092cfcc2a4d7c7efc",
+      "sha256": "f453850fc7920f6edeeae79c60627746e0f19e4a15ff51c078e552543513db67"
+    },
+    {
+      "set": "montreux",
+      "name": "Montreux 1994",
+      "file": "rt17b_103_u_7.u7",
+      "size": 262144,
+      "crc32": "db374cf3",
+      "sha1": "44dd60d56779084326c3dfb41d2137ebf0b4e0ac",
+      "sha256": "e9a80cb1ce8242c484c15e001da62f6ba502e25ad989d03e0f035ab6b2da0d9c"
+    },
+    {
+      "set": "tascr30",
+      "name": "Tasc R30 King 2.50 1995",
+      "file": "r30_lo_1.01_king_2.5",
+      "size": 131072,
+      "crc32": "9711c158",
+      "sha1": "87c60d2097cb437482df11916543f6ef7f18b0d3",
+      "sha256": "68e6ee9e0c886bd6aeb4cfe550969b96b23bd4834302667cf09fa7508cb3c967"
+    },
+    {
+      "set": "tascr30",
+      "name": "Tasc R30 King 2.50 1995",
+      "file": "r30_hi_1.01_king_2.5",
+      "size": 131072,
+      "crc32": "df913abf",
+      "sha1": "1bc2ea4b6514bf9fec18f52c264f1440ba7c8c01",
+      "sha256": "e5614bb136e3374c6b120a2975504c9d6ed999d17c3f2d626b5efb4fa544c0df"
+    },
+    {
+      "set": "tascr30a",
+      "name": "Tasc R30 King 2.20 1993",
+      "file": "0.31_l",
+      "size": 131072,
+      "crc32": "d30f81fe",
+      "sha1": "81957c7266bedec66b2c14b97008c4261bd67828",
+      "sha256": "f62c380be24b615027a0bfc6a203a8e5b5a6469d5d8c3b3aea80bff0495700d4"
+    },
+    {
+      "set": "tascr30a",
+      "name": "Tasc R30 King 2.20 1993",
+      "file": "0.31_h",
+      "size": 131072,
+      "crc32": "aeac3b46",
+      "sha1": "a757e0086636dfd3bf78e61cee46c7d92b39d3b9",
+      "sha256": "aa312d36afeedb0dbc59f5eb1e5eb8e23e1de39e989d07368a5b57fb32852dfd"
+    },
+    {
+      "set": "tascr30b",
+      "name": "Tasc R30 King 2.23 1993",
+      "file": "r30_v2.23_lo",
+      "size": 131072,
+      "crc32": "37251b1a",
+      "sha1": "4be768e861002b20ba59a18329f488dba0a0c9bf",
+      "sha256": "65130f444453cb33bae4f95f56545e01abf7770c7254cee4ea7d7bd0e7dffac7"
+    },
+    {
+      "set": "tascr30b",
+      "name": "Tasc R30 King 2.23 1993",
+      "file": "r30_v2.23_hi",
+      "size": 131072,
+      "crc32": "e546be93",
+      "sha1": "943ae65cf97ec4389b9730c6006e805935333072",
+      "sha256": "4a6591d415d99b998b30cb68fa0f73b7d64b7ac416e10d5834bc63165983f6a1"
+    },
+    {
+      "set": "tascr30g",
+      "name": "Tasc R30 Gideon 1993",
+      "file": "r30_gideon_l",
+      "size": 131072,
+      "crc32": "7041d051",
+      "sha1": "266843f375a8621320fc2cd1300775fb7a505c6e",
+      "sha256": "cb37105cc4f27795cba62ca4d43e92ca76df7cb0aa5da8d7933322dd9eeb9637"
+    },
+    {
+      "set": "tascr30g",
+      "name": "Tasc R30 Gideon 1993",
+      "file": "r30_gideon_h",
+      "size": 131072,
+      "crc32": "7345ee08",
+      "sha1": "9cad608bd32d804468b23196151be0a5f8cee214",
+      "sha256": "743e4386d95a3c33f4bbecc55858551cd824f611c143ab6130f72753b398b1ed"
+    },
+    {
+      "set": "mrisc",
+      "name": "Mephisto RISC 1.2 1992",
+      "file": "meph-risci-v1-2",
+      "size": 131072,
+      "crc32": "19c6ab83",
+      "sha1": "0baab84e5aa6999c24250938d207145144945fd5",
+      "sha256": "4519a0e5fb72f34a4263e8d6d74080c18509f059e6d3de4df4a2346d8d7523b4"
+    },
+    {
+      "set": "mrisc",
+      "name": "Mephisto RISC 1.2 1992",
+      "file": "74s288.1",
+      "size": 32,
+      "crc32": "284114e2",
+      "sha1": "df4037536d505d7240bb1d70dc58f59a34ab77b4",
+      "sha256": "0bd2aabe803b61503cf8149bcf44d479b1535b88487047e01af12919bc97be6a"
+    },
+    {
+      "set": "mrisc",
+      "name": "Mephisto RISC 1.2 1992",
+      "file": "74s288.2",
+      "size": 32,
+      "crc32": "9f239c75",
+      "sha1": "aafaf30dac90f36b01f9ee89903649fc4ea0480d",
+      "sha256": "371069aa13f52140245c4a4c8641badc945fd1a49c09a659985e9716aa4b4ea8"
+    },
+    {
+      "set": "mrisc",
+      "name": "Mephisto RISC 1.2 1992",
+      "file": "74s288.3",
+      "size": 32,
+      "crc32": "0455360b",
+      "sha1": "f1486142330f2c39a4d6c479646030d31443d1c8",
+      "sha256": "69076726ebb0d84638465d35a8bafc8a625174e5797d99ee473e2ac8ef7eb884"
+    },
+    {
+      "set": "mrisc",
+      "name": "Mephisto RISC 1.2 1992",
+      "file": "74s288.4",
+      "size": 32,
+      "crc32": "c7c9aba8",
+      "sha1": "cbb5b12b5917e36679d45bcbc36ea9285223a75d",
+      "sha256": "74e9e998567acec81d3cc06925d1f7c2de8852f44dde61b99a24875fe4007791"
+    },
+    {
+      "set": "mrisca",
+      "name": "Mephisto RISC 1.0 1992",
+      "file": "risc_1mb_rebel",
+      "size": 131072,
+      "crc32": "f00b43ab",
+      "sha1": "8e9f3c99331b104af2008db1f0538ebaa97bc1e9",
+      "sha256": "1c6f7b6f701932371aa968d3b34246c1905045f81f6cbc8afd10ff6c58f3b014"
+    },
+    {
+      "set": "mrisca",
+      "name": "Mephisto RISC 1.0 1992",
+      "file": "74s288.1",
+      "size": 32,
+      "crc32": "284114e2",
+      "sha1": "df4037536d505d7240bb1d70dc58f59a34ab77b4",
+      "sha256": "0bd2aabe803b61503cf8149bcf44d479b1535b88487047e01af12919bc97be6a"
+    },
+    {
+      "set": "mrisca",
+      "name": "Mephisto RISC 1.0 1992",
+      "file": "74s288.2",
+      "size": 32,
+      "crc32": "9f239c75",
+      "sha1": "aafaf30dac90f36b01f9ee89903649fc4ea0480d",
+      "sha256": "371069aa13f52140245c4a4c8641badc945fd1a49c09a659985e9716aa4b4ea8"
+    },
+    {
+      "set": "mrisca",
+      "name": "Mephisto RISC 1.0 1992",
+      "file": "74s288.3",
+      "size": 32,
+      "crc32": "0455360b",
+      "sha1": "f1486142330f2c39a4d6c479646030d31443d1c8",
+      "sha256": "69076726ebb0d84638465d35a8bafc8a625174e5797d99ee473e2ac8ef7eb884"
+    },
+    {
+      "set": "mrisca",
+      "name": "Mephisto RISC 1.0 1992",
+      "file": "74s288.4",
+      "size": 32,
+      "crc32": "c7c9aba8",
+      "sha1": "cbb5b12b5917e36679d45bcbc36ea9285223a75d",
+      "sha256": "74e9e998567acec81d3cc06925d1f7c2de8852f44dde61b99a24875fe4007791"
+    },
+    {
+      "set": "mrisc2",
+      "name": "Mephisto RISC II 1994",
+      "file": "risc_2.31",
+      "size": 131072,
+      "crc32": "9ecf9cd3",
+      "sha1": "7bfc628183037a172242c9589f15aca218d8fb12",
+      "sha256": "896ff9588c25978c53b90207f2b95e14e835f1081d2bec1b3ec9954c68414b4f"
+    },
+    {
+      "set": "mrisc2",
+      "name": "Mephisto RISC II 1994",
+      "file": "74s288.1",
+      "size": 32,
+      "crc32": "284114e2",
+      "sha1": "df4037536d505d7240bb1d70dc58f59a34ab77b4",
+      "sha256": "0bd2aabe803b61503cf8149bcf44d479b1535b88487047e01af12919bc97be6a"
+    },
+    {
+      "set": "mrisc2",
+      "name": "Mephisto RISC II 1994",
+      "file": "74s288.2",
+      "size": 32,
+      "crc32": "9f239c75",
+      "sha1": "aafaf30dac90f36b01f9ee89903649fc4ea0480d",
+      "sha256": "371069aa13f52140245c4a4c8641badc945fd1a49c09a659985e9716aa4b4ea8"
+    },
+    {
+      "set": "mrisc2",
+      "name": "Mephisto RISC II 1994",
+      "file": "74s288.3",
+      "size": 32,
+      "crc32": "0455360b",
+      "sha1": "f1486142330f2c39a4d6c479646030d31443d1c8",
+      "sha256": "69076726ebb0d84638465d35a8bafc8a625174e5797d99ee473e2ac8ef7eb884"
+    },
+    {
+      "set": "mrisc2",
+      "name": "Mephisto RISC II 1994",
+      "file": "74s288.4",
+      "size": 32,
+      "crc32": "c7c9aba8",
+      "sha1": "cbb5b12b5917e36679d45bcbc36ea9285223a75d",
+      "sha256": "74e9e998567acec81d3cc06925d1f7c2de8852f44dde61b99a24875fe4007791"
     }
   ]
 }

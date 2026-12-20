@@ -38,7 +38,12 @@ impl Profile {
             return;
         }
         self.empty += u64::from(frame[17] == budget);
-        if let Some(slot) = self.exits.get_mut(frame[16] as usize / 2) {
+        let offset = if self.cpu == "ARM26" {
+            frame[16] & !0x0200_0000
+        } else {
+            frame[16]
+        };
+        if let Some(slot) = self.exits.get_mut(offset as usize / 2) {
             *slot += 1;
         } else {
             self.outside += 1;

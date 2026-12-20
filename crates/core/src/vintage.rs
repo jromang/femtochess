@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 415] = [
+pub static PROGRAMS: [VintageProgram; 425] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3342,6 +3342,86 @@ pub static PROGRAMS: [VintageProgram; 415] = [
         author: "H.G. Muller",
         year: 2009,
         elo: Some(1350),
+    },
+    VintageProgram {
+        set: "risc2500",
+        family: "risc2500",
+        maker: "Saitek & SciSys",
+        author: "J. de Koning",
+        year: 1992,
+        elo: None,
+    },
+    VintageProgram {
+        set: "risc2500a",
+        family: "risc2500",
+        maker: "Saitek & SciSys",
+        author: "J. de Koning",
+        year: 1992,
+        elo: None,
+    },
+    VintageProgram {
+        set: "montreux",
+        family: "montreux",
+        maker: "Mephisto",
+        author: "J. de Koning",
+        year: 1994,
+        elo: None,
+    },
+    VintageProgram {
+        set: "tascr30",
+        family: "tascr30",
+        maker: "Tasc",
+        author: "J. de Koning",
+        year: 1995,
+        elo: None,
+    },
+    VintageProgram {
+        set: "tascr30a",
+        family: "tascr30",
+        maker: "Tasc",
+        author: "J. de Koning",
+        year: 1993,
+        elo: None,
+    },
+    VintageProgram {
+        set: "tascr30b",
+        family: "tascr30",
+        maker: "Tasc",
+        author: "J. de Koning",
+        year: 1993,
+        elo: None,
+    },
+    VintageProgram {
+        set: "tascr30g",
+        family: "tascr30",
+        maker: "Tasc",
+        author: "E. Schröder",
+        year: 1993,
+        elo: None,
+    },
+    VintageProgram {
+        set: "mrisc",
+        family: "mrisc",
+        maker: "Mephisto",
+        author: "E. Schröder",
+        year: 1992,
+        elo: None,
+    },
+    VintageProgram {
+        set: "mrisca",
+        family: "mrisc",
+        maker: "Mephisto",
+        author: "E. Schröder",
+        year: 1992,
+        elo: None,
+    },
+    VintageProgram {
+        set: "mrisc2",
+        family: "mrisc2",
+        maker: "Mephisto",
+        author: "E. Schröder",
+        year: 1994,
+        elo: None,
     },
 ];
 

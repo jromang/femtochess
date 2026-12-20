@@ -1,6 +1,9 @@
 //! The CPU cores of the vintage machines, but the 68000 family (the `rc-m68k` crate's). Each
 //! follows MAME's core (BSD-3-Clause) and is tested on its own.
 
+pub(crate) mod arm;
+#[cfg(feature = "arm-jit-check")]
+pub use arm::check_blocks as check_arm_blocks;
 pub mod avr8;
 pub mod cosmac;
 pub mod f8;

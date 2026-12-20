@@ -291,7 +291,7 @@ pub(crate) trait Emitter {
     }
     /// Fold the misalignment bits into the page number. Comparing the
     /// result with a valid page checks alignment and bounds together.
-    #[cfg(any(feature = "m68k-jit", feature = "sparc-jit"))]
+    #[cfg(any(feature = "arm-jit", feature = "m68k-jit", feature = "sparc-jit"))]
     fn aligned_page(&mut self, out: u32, addr: u32, shift: u32, align: u32) {
         debug_assert!(align <= shift && shift < 32);
         let source = if align == 0 {

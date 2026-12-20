@@ -180,13 +180,47 @@ impl Builder<'_> {
             },
         );
     }
+    // Prefer placing cold exits after an unconditional transfer. Most
+    // 68040 guards just refund clocks and return a PC. Charging every
+    // guard for ROM retry, flags and replay would split hot code early.
+    fn flush_exits(&mut self) -> Option<()> {
+        if self.anchor.is_none() {
+            return self.exits(false);
+        }
+        let Some(first) = self.guards.first() else {
+            return Some(());
+        };
+        let span = self.code.len() - first.site;
+        if span >= Self::FLUSH_AT / 3
+            && (self.code.last().is_some_and(|w| w & 0xfff == 0x6f)
+                || self.links.last().is_some_and(|&(site, _, conditional)| {
+                    !conditional && site + 1 == self.code.len()
+                }))
+        {
+            return self.exits(true);
+        }
+        if span + self.guards.len() * Self::MAX_EXIT_WORDS >= Self::FLUSH_AT {
+            let mut words = span;
+            for guard in &self.guards {
+                let state = guard.recovery;
+                words += 4 // PC, jump and possible clock refund
+                    + 6 * usize::from(state.rom_probe.is_some())
+                    + 3 * usize::from(state.flags.is_some())
+                    + 3 * usize::from(cfg!(feature = "m68k-jit-check") && state.prior != 0);
+                if words >= Self::FLUSH_AT {
+                    return self.exits(true);
+                }
+            }
+        }
+        Some(())
+    }
     fn translate(&mut self, pc: u32, targets: &[bool]) -> Option<u32> {
         // Leave space for the pending exits and one unrolled instruction.
         // A bank full of repeated copies must not grow the buffer again.
         if self.code.len() + 1024 > MAX_WORDS {
             return None;
         }
-        self.exits(false)?;
+        self.flush_exits()?;
         let start = self.code.len();
         let guards = self.guards.len();
         self.code[1 + pc as usize / 2] = ((start - 1) * 4) as u32;

@@ -83,8 +83,10 @@ impl Region {
                 cpu: "68k",
             },
             seed,
-        )
-        .publish()?;
+        );
+        #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
+        let native = native.with_guest(text, base, anchor);
+        let native = native.publish()?;
         Some(Arc::new(Self {
             base,
             text: text.into(),

@@ -128,6 +128,20 @@ fn run_inner(
     cycles: u32,
     _count_steps: bool,
 ) -> (u32, u32) {
+    // The classic ROM backend uses the step register for latch status.
+    // Callers requesting an instruction count need the interpreter.
+    #[cfg(feature = "m68k-jit")]
+    if !_count_steps
+        && bus.classic
+        && let Processor::M68000(c) = cpu
+        && let Some(jit) = bus.pins.classic.take()
+    {
+        let mut frame = Default::default();
+        let result = jit.run(c, bus, cycles, &mut frame);
+        jit.flush(c, &mut frame);
+        bus.pins.classic = Some(jit);
+        return result;
+    }
     #[cfg(feature = "m68k-jit")]
     if let Processor::M68k(c) = cpu
         && c.model.at_least_020()
@@ -160,16 +174,6 @@ pub(crate) fn interpret(
     let mut steps = 0;
     match cpu {
         Processor::M68000(c) => {
-            #[cfg(feature = "m68k-jit")]
-            if bus.classic
-                && let Some(jit) = bus.pins.classic.take()
-            {
-                let mut frame = Default::default();
-                let result = jit.run(c, bus, cycles, &mut frame);
-                jit.flush(c, &mut frame);
-                bus.pins.classic = Some(jit);
-                return result;
-            }
             while used < cycles {
                 bus.pins.elapsed = used;
                 c.set_ipl(bus.pins.ipl);

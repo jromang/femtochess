@@ -109,12 +109,12 @@ impl Classic {
         // interpreter loop, including its initial register saves.
         if cycles != 0
             && frame.live
-            && bus.pins.ipl == 0
+            && masked(cpu, bus.pins.ipl)
             && let Some(code) = &self.code
             && frame.regs[16] < u32::from(self.text_len)
             && frame.regs[16] & 1 == 0
         {
-            cpu.set_ipl(0);
+            cpu.set_ipl(bus.pins.ipl);
             let (mut clocks, mut steps) = self.enter(
                 code,
                 cpu,
@@ -177,7 +177,7 @@ impl Classic {
             };
             if pc < u32::from(self.text_len)
                 && pc & 1 == 0
-                && bus.pins.ipl == 0
+                && masked(cpu, bus.pins.ipl)
                 && (frame.live
                     || (!matches!(cpu.prefetch()[0],0x4e40..=0x4e4f|0x4e60..=0x4e6f|0x4e73)
                         && cycles - clocks > 8
@@ -306,6 +306,14 @@ impl Classic {
         cpu.set_prefetch(queue(&self.rom, cpu.pc));
         cpu.clear_nmi_latch();
     }
+}
+
+// Native blocks cannot change the interrupt mask. A held request below
+// or at that mask can stay pending until the next interpreter boundary.
+// Always let the CPU handle the level-seven edge detector.
+#[inline]
+fn masked(cpu: &Cpu, level: u8) -> bool {
+    level < 7 && level <= ((cpu.sr() >> 8) & 7) as u8
 }
 
 #[derive(Default)]

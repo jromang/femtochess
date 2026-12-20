@@ -173,6 +173,9 @@ impl Builder<'_> {
         self.prior = 0;
         self.straight = false;
         let op = u16::from_be_bytes([self.text[pc as usize], self.text[pc as usize + 1]]);
+        if self.anchor.is_some() && op & 0xf100 == 0x7000 && self.copy_loop(op) {
+            return Some(self.next);
+        }
         self.prepay = self.anchor.is_some() && op & 0xfff8 != 0x51c8 && op & 0xf1f8 != 0x20d8;
         if self.prepay {
             self.emit(0);
@@ -210,7 +213,14 @@ impl Builder<'_> {
         {
             let at = self.next as usize;
             let op = u16::from_be_bytes([self.text[at], self.text[at + 1]]);
-            if op & 0xfff8 == 0x51c8 || op & 0xf1f8 == 0x20d8 {
+            if op & 0xfff8 == 0x51c8
+                || op & 0xf1f8 == 0x20d8
+                || self.anchor.is_some()
+                    && op & 0xf100 == 0x7000
+                    && self.text[at + 2..]
+                        .first_chunk::<2>()
+                        .is_some_and(|&w| u16::from_be_bytes(w) & 0xf1f8 == 0x20d8)
+            {
                 break;
             }
             let last = self.code.len() - if self.prepay { 0 } else { 2 };
@@ -375,7 +385,12 @@ impl Builder<'_> {
         }
         self.mov(T, 10);
         for (i, r) in FIELDS.into_iter().enumerate() {
-            self.i(0x2003, r, T, 64 + 4 * i as u32)
+            let slot = if r == STEPS && self.cache_status() {
+                22
+            } else {
+                16 + i
+            };
+            self.i(0x2003, r, T, 4 * slot as u32)
         }
         // A5 is often a stable pointer into the data segment. Check the
         // assumption once on entry, before jumping to any guest label.
@@ -415,6 +430,9 @@ impl Builder<'_> {
             }
         }
         for (i, r) in FIELDS.into_iter().enumerate() {
+            if r == STEPS && self.cache_status() {
+                continue;
+            }
             self.store(r, T, 64 + 4 * i as u32, 2)
         }
         for (i, r) in SAVED.into_iter().enumerate() {
@@ -701,7 +719,22 @@ impl Builder<'_> {
             return Some(());
         }
         self.addr(ea, size)?;
-        if rom {
+        if rom && self.anchor.is_some() && self.base >= 0x20000 && size == 0 {
+            // Indexed board probes normally hit RAM. Test that bank first,
+            // reconstructing the absolute address only on a miss.
+            self.sub(EA, EA, BASE);
+            self.skip(6, EA, LIMIT, 6);
+            self.add(EA, EA, BASE);
+            self.i(0x5013, T, EA, 17);
+            self.require(0, T, 0);
+            self.i(0x2003, T, SP, 60);
+            self.add(EA, EA, T);
+            self.emit(jal(8));
+            self.add(EA, EA, RAM);
+            self.displacement = (-2048i32) as u32;
+            self.memory = EA;
+            self.aligned = false;
+        } else if rom {
             self.i(
                 0x5013,
                 T,
@@ -973,7 +1006,16 @@ impl Builder<'_> {
         }
         self.i(0x20002033, CV, overflow, carry);
     }
+    // Classic ROMs run to a clock deadline. Use x9 for the read-only
+    // V5 latch snapshot until the next handoff. On other boards the
+    // sentinel never matches. Checked runs count steps for replay.
+    fn cache_status(&self) -> bool {
+        !cfg!(feature = "m68k-jit-check") && self.classic.is_some()
+    }
     fn steps(&mut self, n: u32) {
+        if self.cache_status() {
+            return;
+        }
         if self.anchor.is_none() {
             self.imm(STEPS, STEPS, n);
         } else if cfg!(feature = "m68k-jit-check") {
@@ -1134,11 +1176,70 @@ impl Builder<'_> {
         self.merge(dst, V, 1);
     }
 
-    // Unrolled MOVE.L (As)+,(Ad)+. One bounds check per range.
-    // Keep loads and stores interleaved even if the ranges overlap.
-    fn copies(&mut self, src: u32, dst: u32, n: u32) {
-        let span = n * 4;
-        self.li(T, 12 * (n - 1));
+    // MOVEQ #n,Dc / repeated MOVE.L (As)+,(Ad)+ / DBRA Dc,back.
+    // Only the entry through MOVEQ has a known trip count. The normal
+    // second pass still supplies independent labels inside the loop.
+    fn copy_loop(&mut self, op: u16) -> bool {
+        let count = u32::from(op & 255) + 1;
+        if !(2..=16).contains(&count) {
+            return false;
+        }
+        let body = &self.text[self.pc as usize + 2..];
+        let Some(&first) = body.first_chunk::<2>() else {
+            return false;
+        };
+        let mov = u16::from_be_bytes(first);
+        let src = A + u32::from(mov & 7);
+        let dst = A + u32::from(mov >> 9 & 7);
+        if mov & 0xf1f8 != 0x20d8
+            || src == dst
+            || [src, dst].iter().any(|&r| r == PAGE || r == A + 6)
+        {
+            return false;
+        }
+        let n = body
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .take(16)
+            .take_while(|&&w| w == first)
+            .count();
+        let Some(&[0x51, db, hi, lo]) = body[n * 2..].first_chunk::<4>() else {
+            return false;
+        };
+        let reg = u32::from(op >> 9 & 7);
+        let n = n as u32;
+        let clocks = 4 + count * (12 * n + 8);
+        if db != (0xc8 | reg as u8)
+            || i16::from_be_bytes([hi, lo]) != -2 * (n as i16 + 1)
+            || clocks > 2048
+        {
+            return false;
+        }
+        // Check the whole transfer before touching RAM. Keep the original
+        // load/store order, including for overlapping copies. The last DBRA
+        // may cross the deadline, but must start strictly before it.
+        self.copy_bounds(src, dst, 4 * n * count, clocks - 8);
+        self.li(D + reg, count);
+        let top = self.code.len();
+        self.copy_words(n);
+        self.imm(EA, EA, 4 * n);
+        self.imm(V, V, 4 * n);
+        self.imm(D + reg, D + reg, u32::MAX);
+        self.emit(super::compact::branch(
+            0x1063 | (D + reg) << 15,
+            ((top as i32 - self.code.len() as i32) * 4) as u32,
+        ));
+        self.li(D + reg, 65535);
+        self.copy_result(src, dst, 4 * n * count);
+        self.steps(1 + count * (n + 1));
+        self.imm(LEFT, LEFT, clocks.wrapping_neg());
+        self.next = self.pc + 6 + n * 2;
+        true
+    }
+
+    fn copy_bounds(&mut self, src: u32, dst: u32, span: u32, before_last: u32) {
+        self.li(T, before_last);
         self.require(4, T, LEFT);
         self.sub(EA, src, BASE);
         self.sub(V, dst, BASE);
@@ -1152,15 +1253,25 @@ impl Builder<'_> {
         self.require(1, T, 0);
         self.add(EA, EA, RAM);
         self.add(V, V, RAM);
+    }
+    // Interleaving preserves the guest's order even for overlapping ranges.
+    fn copy_words(&mut self, n: u32) {
         for at in 0..n {
             let off = (at * 4).wrapping_sub(if self.anchor.is_some() { 2048 } else { 0 });
             self.i(0x2003, T, EA, off);
             self.store(T, V, off, 2);
         }
+    }
+    fn copy_result(&mut self, src: u32, dst: u32, span: u32) {
         self.imm(src, src, span);
         self.imm(dst, dst, span);
         self.i(0x5013, NZ, T, 0x698);
         self.mov(CV, 0);
+    }
+    fn copies(&mut self, src: u32, dst: u32, n: u32) {
+        self.copy_bounds(src, dst, 4 * n, 12 * (n - 1));
+        self.copy_words(n);
+        self.copy_result(src, dst, 4 * n);
         self.steps(n);
         self.imm(LEFT, LEFT, 0u32.wrapping_sub(n * 12));
         self.next = self.pc + n * 2;
@@ -1381,14 +1492,19 @@ impl Builder<'_> {
             {
                 let bit = self.fetch()? & 7;
                 let port = self.constant(2)?;
-                self.i(0x2003, T, SP, 52);
-                self.i(0x2003, V, T, 88);
-                self.i(0x5013, T, V, 8);
+                let status = if self.cache_status() {
+                    STEPS
+                } else {
+                    self.i(0x2003, T, SP, 52);
+                    self.i(0x2003, V, T, 88);
+                    V
+                };
+                self.i(0x5013, T, status, 8);
                 self.li(EA, port);
                 self.require(0, T, EA);
                 self.i(0x7013, T, NZ, !3);
                 self.i(0x4033, CV, CV, T);
-                self.i(0x5013, NZ, V, 0x480 | bit);
+                self.i(0x5013, NZ, status, 0x480 | bit);
                 self.cost += 4;
             }
             0x5ac0..=0x5ac7 => {
@@ -1496,7 +1612,7 @@ impl Builder<'_> {
                     self.zx(P, r, 1);
                     self.i(0x0a005033, T, T, P); // minu
                     self.imm(T, T, 1);
-                    if self.anchor.is_none() {
+                    if self.anchor.is_none() && !self.cache_status() {
                         self.add(STEPS, STEPS, T);
                     } else if cfg!(feature = "m68k-jit-check") {
                         self.i(0x2003, V, SP, 68);
@@ -1811,6 +1927,22 @@ impl Builder<'_> {
                     return None;
                 }
             }
+            _ if matches!(group, 9 | 13) && size == 3 && ea == 60 => {
+                let value = if op & 256 == 0 {
+                    self.fetch()? as i16 as i32 as u32
+                } else {
+                    self.constant(2)?
+                };
+                self.offset(
+                    an,
+                    an,
+                    if group == 9 {
+                        value.wrapping_neg()
+                    } else {
+                        value
+                    },
+                );
+            }
             _ if matches!(group, 9 | 13) && size == 3 => {
                 let s = if op & 256 == 0 { 1 } else { 2 };
                 self.read(ea, s)?;
@@ -1847,7 +1979,10 @@ impl Builder<'_> {
                 } else {
                     self.math(dn, src, size, group != 13, group == 11)
                 }
-                if group != 11 && !(group == 8 && ea >= 16) {
+                if group == 12 && ea >= 16 {
+                    // A zero-extended memory source keeps AND's high bits clear.
+                    self.merge_clean(dn, V, size)
+                } else if group != 11 && !(group == 8 && ea >= 16) {
                     self.merge(dn, V, size)
                 }
             }

@@ -495,6 +495,35 @@ pub fn check_regions() -> usize {
             }
         }
     }
+    // MOVEQ #1,D2 / two MOVE.L (A0)+,(A1)+ / DBRA D2,back.
+    // Two laps cost 68 clocks. The last DBRA must start before the
+    // deadline. Include forward overlap, a text write and both bank ends.
+    bus.ram[..12].copy_from_slice(&[
+        0x74, 1, 0x22, 0xd8, 0x22, 0xd8, 0x51, 0xca, 0xff, 0xfa, 0xff, 0xff,
+    ]);
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("copy loop");
+    for (src, dst, left, expected) in [
+        (0x4400, 0x4404, 60, (0, 0)),
+        (0x4400, 0x4404, 61, (68, 7)),
+        (0x4404, 0x4400, 68, (68, 7)),
+        (0x4400, 0x7ff0, 100, (68, 7)),
+        (0x4400, 0x7ff4, 100, (0, 0)),
+        (0x7ff4, 0x4400, 100, (0, 0)),
+        (0x4402, 0x4400, 100, (0, 0)),
+        (0x4400, 0x3ffc, 100, (0, 0)),
+    ] {
+        for (i, b) in bus.ram[0x4400..0x4420].iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(73);
+        }
+        let mut cpu = Cpu::new(Model::M68040);
+        cpu.pc = BASE;
+        cpu.a[5] = anchor;
+        cpu.a[0] = BASE + src;
+        cpu.a[1] = BASE + dst;
+        cpu.d[2] = 0xdead_beef;
+        cpu.set_ccr(0x1f);
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, left), expected);
+    }
     // CMP, CMPA, CMPI and TST followed by every conditional branch.
     // Both paths stop at an unsupported instruction so replay compares
     // the PC and every flag. Also enter Bcc without its producer.

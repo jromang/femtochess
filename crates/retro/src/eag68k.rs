@@ -886,8 +886,13 @@ impl Machine {
         let mut cpu = bus68k::Slices::new(&mut self.cpu, &bus);
         let mut other = self.sub.as_deref_mut().map(Sub::runner);
         let mut cursor = dual::Cursor::default();
+        let limit = if other.is_some() || worker.is_some() {
+            u64::from(self.link_slice)
+        } else {
+            u64::MAX
+        };
+        let mut io = bus.device::<Io>();
         while self.cycles < end {
-            let io = bus.device::<Io>();
             let now = self.cycles;
             if now >= self.next_tick {
                 io.irq = true;
@@ -908,53 +913,58 @@ impl Machine {
             if io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }
-            let event = deadline;
-            if other.is_some() || worker.is_some() {
-                deadline = deadline.min(now + u64::from(self.link_slice));
-            }
-            let slice = (deadline - now).max(1) as u32;
-            if let Some(w) = worker {
-                cursor.start(w, slice);
-            }
-            io.base = now;
-            bus.pins.ipl = io.ipl();
-            let used = cpu.run(&mut bus, slice);
-            let port = &mut bus.device::<Io>().port;
-            self.cycles += u64::from(used);
-            let halted = cpu.halted();
-            let stopped = !halted && stop();
-            if let Some(w) = worker {
-                // An instruction may overshoot its slice. Only promise a
-                // full next slice after measuring the actual end and
-                // checking all input, IRQ and cancellation boundaries.
-                let drain = self.cycles >= end || halted || stopped;
-                let next = !drain
-                    && self.link_slice == LINK_SLICE
-                    && event.saturating_sub(self.cycles) >= u64::from(LINK_SLICE);
-                self.link = cursor.finish(w, used, port, drain, next);
-                *port = Port {
-                    view: self.link,
-                    ..Port::default()
-                };
-            } else if let Some(sub) = &mut other {
-                // The second CPU's slice, on its own; then the two meet.
-                sub.run_to(self.cycles);
-                if port.reset {
-                    // A 555 holds its reset 52 ms.
-                    *sub.reset_until = self.cycles + clock * 52 / 1000;
+            // Timer and keyboard deadlines stay fixed across latch changes.
+            // Recompute only IPL and the remaining clocks at each handoff.
+            loop {
+                let now = self.cycles;
+                let slice = (deadline - now).min(limit).max(1) as u32;
+                if let Some(w) = worker {
+                    cursor.start(w, slice);
                 }
-                self.link = self.link.merged(port, sub.port());
-                *port = Port {
-                    view: self.link,
-                    ..Port::default()
-                };
-                *sub.port() = *port;
-            }
-            if halted {
-                return Err(Halt::Crashed);
-            }
-            if stopped {
-                return Err(Halt::Stopped);
+                io.base = now;
+                bus.pins.ipl = io.ipl();
+                let used = cpu.run(&mut bus, slice);
+                io = bus.device::<Io>();
+                let port = &mut io.port;
+                self.cycles += u64::from(used);
+                let halted = cpu.halted();
+                let stopped = !halted && stop();
+                if let Some(w) = worker {
+                    // An instruction may overshoot its slice. Only promise a
+                    // full next slice after measuring the actual end and
+                    // checking all input, IRQ and cancellation boundaries.
+                    let drain = self.cycles >= end || halted || stopped;
+                    let next = !drain
+                        && self.link_slice == LINK_SLICE
+                        && deadline.saturating_sub(self.cycles) >= u64::from(LINK_SLICE);
+                    self.link = cursor.finish(w, used, port, drain, next);
+                    *port = Port {
+                        view: self.link,
+                        ..Port::default()
+                    };
+                } else if let Some(sub) = &mut other {
+                    // The second CPU's slice, on its own; then the two meet.
+                    sub.run_to(self.cycles);
+                    if port.reset {
+                        // A 555 holds its reset 52 ms.
+                        *sub.reset_until = self.cycles + clock * 52 / 1000;
+                    }
+                    self.link = self.link.merged(port, sub.port());
+                    *port = Port {
+                        view: self.link,
+                        ..Port::default()
+                    };
+                    *sub.port() = *port;
+                }
+                if halted {
+                    return Err(Halt::Crashed);
+                }
+                if stopped {
+                    return Err(Halt::Stopped);
+                }
+                if self.cycles >= deadline {
+                    break;
+                }
             }
         }
         Ok(())

@@ -169,6 +169,10 @@ ROM sets. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.
 
+The [Fidelity cache comparison](v11-cache.md) uses the additional
+`P4CACHE` records to distinguish L1 miss counts from requests to L2
+and external memory. Its four-opening captures use `cache_trials.py`.
+
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each
 core. For a separate V5 run, build with --features bench-waits instead of

@@ -1,0 +1,78 @@
+"""Verify Fidelity games and extract P4 cache traffic, without private boot logs."""
+import argparse
+from collections import Counter
+import csv
+from pathlib import Path
+import re
+
+import board
+
+
+HEADER = [
+    "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
+    "cycles", "l1_i0_miss", "l1_i1_miss", "l1_d0_miss", "l1_d1_miss",
+    "l1_i1_hit", "l1_i1_conflict", "l1_i1_reads", "l2_i1_hit", "l2_i1_miss", "l2_i1_reads",
+    "l1_d1_reads", "l1_d1_writes", "l2_d1_reads", "l2_d1_writes",
+]
+
+
+def references():
+    refs = {}
+    for stem in ("fidelity-slices", "fidelity-exits"):
+        with (board.HERE / f"{stem}.csv").open() as source:
+            for row in csv.DictReader(source):
+                if row["set"] in ("feagv5", "feagv10", "feagv11") and row["played"] in (
+                        "b1a3", "c2c3", "h2h3", "g2g4"):
+                    refs[row["set"], row["played"]] = row
+    return refs
+
+
+def decode(log, trials, refs):
+    text = log.read_text(errors="replace")
+    sizes = re.findall(r"P4L2 (\d+)", text)
+    if (len(sizes) != 1 or int(sizes[0]) not in (131072, 262144)
+            or text.count("BOARDTEST FINISHED") != 1 or "BOARDTEST ERROR" in text
+            or "Failed to create task" in text):
+        raise ValueError(f"{log}: expected one completed boot and one L2 setting")
+    kib = int(sizes[0]) // 1024
+    # The original 128 KiB captures predate the worker stack marker.
+    stacks = re.findall(r"P4V5PSRAM (\w+)", text)
+    if (kib == 256 and stacks != ["true"]) or (kib == 128 and stacks not in ([], ["false"])):
+        raise ValueError(f"{log}: unexpected V5 worker stack configuration")
+    trials[kib] += 1
+    games, counters, cache = {}, {}, {}
+    board.read_trace(log, games, {}, {}, counters, text=text, cache=cache)
+    if games.keys() != refs.keys():
+        raise ValueError(f"{log}: unexpected set of games")
+    for key, (reply, phases, total) in sorted(games.items()):
+        if reply != refs[key]["reply"]:
+            raise ValueError(f"{log}: unexpected reply for {key}")
+        for phase in board.PHASES:
+            guest, wall = phases[phase]
+            if abs(guest - float(refs[key][phase + "_s"]) * 1e6) >= 1 or wall <= 0:
+                raise ValueError(f"{log}: unexpected timing for {key} {phase}")
+            if (key, phase) not in cache:
+                raise ValueError(f"{log}: missing cache sample for {key} {phase}")
+            cycles, *misses = counters[key][phase]
+            values = [*misses, *cache[key, phase]]
+            if cycles <= 0 or any(v < 0 or v >= 0xffffffff for v in values):
+                raise ValueError(f"{log}: invalid counters for {key} {phase}")
+            yield [kib, trials[kib], *key, reply, total, phase, guest, wall, cycles, *values]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("logs", nargs="+", type=Path)
+    args = parser.parse_args()
+    if len({log.resolve() for log in args.logs}) != len(args.logs):
+        parser.error("provide distinct trial logs")
+    trials, refs = Counter(), references()
+    rows = [row for log in args.logs for row in decode(log, trials, refs)]
+    if min(trials.values()) < 3:
+        parser.error("provide at least three boots per L2 setting")
+    board.write_csv(args.out, HEADER, rows)
+
+
+if __name__ == "__main__":
+    main()

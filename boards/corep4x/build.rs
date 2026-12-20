@@ -53,6 +53,7 @@ fn main() {
         "firmware requires protected JIT arenas, rebuild the ESP-IDF configuration (tools/vintage/rv32/sram.md)"
     );
     println!("cargo:rustc-check-cfg=cfg(packed_assets)");
+    println!("cargo:rustc-check-cfg=cfg(esp_idf_cache_l2_cache_256kb)");
     println!("cargo:rerun-if-changed=pack.py");
     idf.output();
     let mut link = embuild::espidf::sysenv::link_args().expect("IDF link arguments");

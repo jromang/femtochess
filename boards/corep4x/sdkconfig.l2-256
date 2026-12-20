@@ -1,0 +1,4 @@
+# Optional CoreP4X cache experiment. Append to sdkconfig.defaults.
+# This leaves 128 KiB less internal RAM for task stacks and the heap.
+CONFIG_CACHE_L2_CACHE_256KB=y
+CONFIG_CACHE_L2_CACHE_LINE_64B=y

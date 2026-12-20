@@ -160,13 +160,17 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         unsafe { core::arch::asm!("rdcycle {}", out(reg) value, options(nostack)) };
         value
     });
+    unsafe extern "C" {
+        fn femto_bench_cache_sample(out: *mut u64, start: bool);
+        fn femto_bench_l2_bytes() -> u32;
+    }
+    // SAFETY: returns the L2 size configured in the linked SDK.
+    println!("P4L2 {}", unsafe { femto_bench_l2_bytes() });
+    println!("P4V5PSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
     retro::follow::install_counters(|start| {
-        unsafe extern "C" {
-            fn femto_bench_sample(out: *mut u64, start: bool);
-        }
-        let mut sample = [0; 5];
-        // SAFETY: the C side writes exactly five u64 counters synchronously.
-        unsafe { femto_bench_sample(sample.as_mut_ptr(), start) };
+        let mut sample = [0; 15];
+        // SAFETY: the C side writes exactly fifteen u64 counters synchronously.
+        unsafe { femto_bench_cache_sample(sample.as_mut_ptr(), start) };
         sample
     });
     let filter = option_env!("FEMTOCHESS_BENCH_SETS");
@@ -189,6 +193,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         Box::new(move || {
             for (index, set) in sets.into_iter().enumerate() {
                 let _ = tx.send((index, set));
+                crate::tasks::report("benchmark");
                 use retro::jit68k::TraceMode::*;
                 let modes = match option_env!("FEMTOCHESS_BENCH_TRACES") {
                     Some("1") => Some([Baseline, Layout, Inline, Grouped]),

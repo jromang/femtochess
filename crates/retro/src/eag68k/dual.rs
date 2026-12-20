@@ -6,7 +6,8 @@ use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{
         AtomicU32,
-        Ordering::{Acquire, Release},
+        Ordering::{Acquire, Relaxed, Release},
+        fence,
     },
 };
 use std::thread::JoinHandle;
@@ -35,6 +36,21 @@ const WRITE: u32 = 1 << 24;
 #[derive(Default)]
 #[repr(align(64))]
 struct Line(AtomicU32);
+impl Line {
+    // On RV32 an acquire load executes a fence even when a poll misses.
+    // Pair the release with one acquire fence after seeing the new word.
+    #[inline]
+    fn wait(&self, epoch: u32) -> u32 {
+        loop {
+            let msg = self.0.load(Relaxed);
+            if msg == STOP || msg & EPOCH == epoch {
+                fence(Acquire);
+                return msg;
+            }
+            std::hint::spin_loop();
+        }
+    }
+}
 #[derive(Default)]
 pub(super) struct Exchange {
     request: Line,
@@ -178,20 +194,15 @@ impl Exchange {
                 | if port.reset { RESET } else { 0 },
             Release,
         );
-        loop {
-            let r = self.reply.0.load(Acquire);
-            assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
-            if r & EPOCH == epoch {
-                return (
-                    Link {
-                        to_sub: (r as u8, r & 256 != 0),
-                        to_main: ((r >> 9) as u8, r & (1 << 17) != 0),
-                    },
-                    ((r >> 18) & 0x1fff) * 4,
-                );
-            }
-            std::hint::spin_loop();
-        }
+        let r = self.reply.wait(epoch);
+        assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
+        (
+            Link {
+                to_sub: (r as u8, r & 256 != 0),
+                to_main: ((r >> 9) as u8, r & (1 << 17) != 0),
+            },
+            ((r >> 18) & 0x1fff) * 4,
+        )
     }
     fn serve(&self, sub: &mut Sub, mut now: u64) {
         let mut sub = sub.runner();
@@ -199,13 +210,9 @@ impl Exchange {
         #[cfg(target_os = "espidf")]
         let mut rest = std::time::Instant::now();
         loop {
-            let msg = self.request.0.load(Acquire);
+            let msg = self.request.wait(epoch);
             if msg == STOP {
                 return;
-            }
-            if msg & EPOCH != epoch {
-                std::hint::spin_loop();
-                continue;
             }
             let end = now + u64::from(msg & 0xffff);
             // The six instructions in Wait take 12+8+20+10+12+10
@@ -223,7 +230,7 @@ impl Exchange {
             }
             sub.run_to(end);
             if msg & FINAL == 0 {
-                while self.request.0.load(Acquire) == msg {
+                while self.request.0.load(Relaxed) == msg {
                     std::hint::spin_loop();
                 }
                 continue;
@@ -263,7 +270,10 @@ impl Exchange {
             epoch ^= EPOCH;
             // Keep writes private until the next final request. A quiet
             // worker stays parked so the main CPU can coalesce requests.
-            if msg & NEXT != 0 && quiet < 4 {
+            // If the final count is already in the mailbox, consume it
+            // directly. Running the promised prefix first would require
+            // another native call just for the overshooting instruction.
+            if msg & NEXT != 0 && quiet < 4 && self.request.0.load(Relaxed) & EPOCH != epoch {
                 sub.run_to(now + u64::from(super::LINK_SLICE));
             }
             // Core 0 also hosts the UI, services and a watched idle task.

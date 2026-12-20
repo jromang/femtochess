@@ -2,8 +2,8 @@
 
 ## Protected code storage
 
-Every CoreP4X firmware build includes the 68k, H8, H8S, AVR8 and
-SPARClite translators. The board reserves 32 KiB of internal SRAM for
+Every CoreP4X firmware build includes the 68k, H8, H8S, AVR8, SPARClite
+and ARM translators. The board reserves 32 KiB of internal SRAM for
 68k traces and selected blocks, and 2 MiB of PSRAM for linked images. Gaia's transposition
 table is 4 MiB so that Maia can run alongside it.
 
@@ -30,8 +30,12 @@ of PSRAM. Restored assets follow the code in writable, non-executable memory.
 
 The publisher copies through the uncached view, fences stores, invalidates
 the cached data view, verifies the bytes and invalidates instruction
-cache lines. The executing core issues `fence.i` on every entry. Traces
-occupy whole lines and are never overwritten. Linked images lease contiguous
+cache lines. After a data fence the publisher uses blocking
+[ESP-IDF IPC](https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-reference/system/ipc.html)
+to execute [`fence.i`](https://docs.riscv.org/reference/isa/unpriv/zifencei.html)
+on each core. Both callbacks must succeed before any caller sees the
+mapping. Subsequent entries reuse the immutable code. Traces occupy
+whole lines and are never overwritten. Linked images lease contiguous
 4 KiB pages until the last snapshot or active call releases its reference.
 Failure to allocate or publish leaves the interpreter available.
 The 68k separately checks translated text after guest writes. The H8 and

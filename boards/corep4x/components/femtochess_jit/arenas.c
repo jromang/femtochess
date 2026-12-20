@@ -1,4 +1,5 @@
 #include "esp_cache.h"
+#include "esp_ipc.h"
 #include "hal/cache_ll.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,9 +14,18 @@ static bool contains(const uint8_t *base, size_t capacity, uintptr_t p, size_t s
     return span <= capacity && p - (uintptr_t)base <= capacity - span;
 }
 
+// FENCE.I is local to the executing hart. IDF pins each IPC task to its
+// requested core. Do this before sharing the immutable mapping so that
+// a task can enter either generation on either core without another fence.
+static void sync_fetch(void *unused)
+{
+    (void)unused;
+    __asm__ volatile ("fence.i" ::: "memory");
+}
+
 // The publisher owns all these cache lines exclusively. The instruction
 // view is read-only. Complete the uncached stores before invalidation.
-bool femto_publish_code(void *address, const void *source, size_t length)
+bool femto_publish_code_both_cores(void *address, const void *source, size_t length)
 {
     const uintptr_t p = (uintptr_t)address;
     if (!length || (p & 63) || (length & 3)) {
@@ -29,9 +39,14 @@ bool femto_publish_code(void *address, const void *source, size_t length)
     memcpy((void *)CACHE_LL_L2MEM_NON_CACHE_ADDR(p), source, length);
     __asm__ volatile ("fence rw,rw" ::: "memory");
     const int invalidate = ESP_CACHE_MSYNC_FLAG_DIR_M2C;
-    return esp_cache_msync(address, span, invalidate | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) == ESP_OK &&
-           memcmp(address, source, length) == 0 &&
-           esp_cache_msync(address, span, invalidate | ESP_CACHE_MSYNC_FLAG_TYPE_INST) == ESP_OK;
+    if (esp_cache_msync(address, span, invalidate | ESP_CACHE_MSYNC_FLAG_TYPE_DATA) != ESP_OK ||
+        memcmp(address, source, length) != 0 ||
+        esp_cache_msync(address, span, invalidate | ESP_CACHE_MSYNC_FLAG_TYPE_INST) != ESP_OK) {
+        return false;
+    }
+    __asm__ volatile ("fence rw,rw" ::: "memory");
+    return esp_ipc_call_blocking(0, sync_fetch, NULL) == ESP_OK &&
+           esp_ipc_call_blocking(1, sync_fetch, NULL) == ESP_OK;
 }
 
 // Called exclusively by the diagnostic firmware on the engine task.

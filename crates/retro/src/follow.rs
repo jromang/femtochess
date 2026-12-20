@@ -406,6 +406,7 @@ impl<M: Hands> Follower<M> {
             feature = "m68k-jit",
             feature = "h8-jit",
             feature = "avr-jit",
+            feature = "arm-jit",
             feature = "sparc-jit"
         ))]
         let shown = crate::rv32::with_search(|| machine.answer_within(position, longest, stop))?;
@@ -413,6 +414,7 @@ impl<M: Hands> Follower<M> {
             feature = "m68k-jit",
             feature = "h8-jit",
             feature = "avr-jit",
+            feature = "arm-jit",
             feature = "sparc-jit"
         )))]
         let shown = machine.answer_within(position, longest, stop)?;

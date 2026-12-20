@@ -104,12 +104,12 @@ fn v10_game(set: &[u8], na3: bool) {
 
 /// Run through the normal engine so that the takeback exercises cached
 /// CPU snapshots as well as native code and the interpreted peripheral bus.
-#[cfg(any(feature = "h8-check", feature = "sparc-check"))]
-fn check_game(set: &str, rom: &[u8], replies: [&str; 3]) {
+#[cfg(any(feature = "h8-check", feature = "sparc-check", feature = "arm"))]
+fn check_game(set: &str, rom: &[u8], replies: Option<[&str; 3]>) {
     use shakmaty::{Chess, Position, uci::UciMove};
     let mut engine = retro::machines::engine(set, rom).unwrap();
     let mut history = vec![Chess::default()];
-    for (played, expected) in ["b1a3", "d2d4", "g1f3"].into_iter().zip(replies) {
+    for (index, played) in ["b1a3", "d2d4", "g1f3"].into_iter().enumerate() {
         if played == "g1f3" {
             history.truncate(3);
         }
@@ -125,7 +125,12 @@ fn check_game(set: &str, rom: &[u8], replies: [&str; 3]) {
             .go(&position, &history, &Default::default())
             .unwrap()
             .best;
-        assert_eq!(UciMove::from_standard(reply).to_string(), expected);
+        assert!(position.is_legal(reply));
+        if let Some(expected) = replies {
+            assert_eq!(UciMove::from_standard(reply).to_string(), expected[index]);
+        } else {
+            println!("move {}", UciMove::from_standard(reply));
+        }
         position.play_unchecked(reply);
         history.push(position);
     }
@@ -147,6 +152,11 @@ fn main() {
         .is_none()
         .then_some(())
         .map(|_| jit::Report);
+    #[cfg(feature = "arm-check")]
+    if std::env::var_os("ARM_BLOCKS").is_some() {
+        eprintln!("{} ARM block cases", retro::cpu::check_arm_blocks());
+        return;
+    }
     #[cfg(feature = "sparc-check")]
     if std::env::var_os("SPARC_OPCODES").is_some() {
         eprintln!(
@@ -190,11 +200,15 @@ fn main() {
     let load = || retro::rom::load_set(&buf, set).unwrap();
     #[cfg(feature = "h8-check")]
     if set == "sdiamond" && std::env::var_os("H8S_GAME").is_some() {
-        return check_game(set, &load(), ["d7d5", "e7e6", "g8f6"]);
+        return check_game(set, &load(), Some(["d7d5", "e7e6", "g8f6"]));
     }
     #[cfg(feature = "sparc-check")]
     if set == "osa_sparc" && std::env::var_os("SPARC_GAME").is_some() {
-        return check_game(set, &load(), ["e7e5", "f8a3", "e5e4"]);
+        return check_game(set, &load(), Some(["e7e5", "f8a3", "e5e4"]));
+    }
+    #[cfg(feature = "arm")]
+    if std::env::var_os("ARM_GAME").is_some() {
+        return check_game(set, &load(), None);
     }
     #[cfg(feature = "h8")]
     if let Ok(played) = std::env::var("FIRST_MOVE") {
@@ -245,7 +259,7 @@ fn main() {
         }
     }
     models!(
-        diablo image, eag68k image, mephisto68k image, modular image, mondial68k image,
+        risc, diablo image, eag68k image, mephisto68k image, modular image, mondial68k image,
         roma2 image, sphinx40 image, desdis image, avrmax, boris, brikett, chessking,
         chesstrv, compuchess, cp2000, debut, delta1, exechess, im01, minichess, mm1,
         nmicro, tryom, tschess, arb, cexpert, challenger, chessmst, chesster, companion2,

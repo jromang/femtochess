@@ -105,6 +105,13 @@ AUTHOR['osa_bforce'] = 'F. Morsch'
 AUTHOR["osa_sparc"] = "D. & K. Spracklen"
 elo['osa_sparc'] = elo.get('sparc1')
 elo['osa_maestroa'] = elo.get('maestroa1')
+FAMILY.update(dict.fromkeys('tascr30a tascr30b tascr30g'.split(), 'tascr30'))
+FAMILY.update(risc2500a='risc2500', mrisca='mrisc')
+MAKER.update(dict.fromkeys('risc2500 risc2500a'.split(), 'Saitek & SciSys'))
+MAKER.update(dict.fromkeys('montreux mrisc mrisca mrisc2'.split(), 'Mephisto'))
+MAKER.update(dict.fromkeys('tascr30 tascr30a tascr30b tascr30g'.split(), 'Tasc'))
+AUTHOR.update(dict.fromkeys('risc2500 risc2500a montreux tascr30 tascr30a tascr30b'.split(), 'J. de Koning'))
+AUTHOR.update(dict.fromkeys('mrisc mrisca mrisc2 tascr30g'.split(), 'E. Schröder'))
 def family(s):
     if s in FAMILY: return FAMILY[s]
     p = sets.get(s, {}).get('parent') or '0'

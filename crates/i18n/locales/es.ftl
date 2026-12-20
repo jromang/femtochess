@@ -1183,6 +1183,16 @@ vintage-about-osa_maestro = Saitek Maestro D (Galileo, OSA), con su ROM
 vintage-about-osa_analyst = Saitek Analyst D (Galileo, OSA), con su ROM
 vintage-about-osa_bforce = Saitek Brute Force (Galileo, OSA), con su ROM
 vintage-about-osa_sparc = Saitek Kasparov SPARC (Galileo, OSA), con su ROM
+vintage-about-risc2500 = Saitek RISC 2500 1.04 (ARM2), con su ROM
+vintage-about-risc2500a = Saitek RISC 2500 1.03 (ARM2), con su ROM
+vintage-about-montreux = Mephisto Montreux (ARM2), con su ROM
+vintage-about-tascr30 = Tasc R30 King 2.50 (ARM60), con su ROM
+vintage-about-tascr30a = Tasc R30 King 2.20 (ARM60), con su ROM
+vintage-about-tascr30b = Tasc R30 King 2.23 (ARM60), con su ROM
+vintage-about-tascr30g = Tasc R30 Gideon (ARM60), con su ROM
+vintage-about-mrisc = Mephisto RISC 1.2 (ARM2), con su ROM
+vintage-about-mrisca = Mephisto RISC 1.0 (ARM2), con su ROM
+vintage-about-mrisc2 = Mephisto RISC II (ARM2), con su ROM
 vintage-about-turochamp = La máquina de papel de Turing y Champernowne: para principiantes
 
 ## The time zones' cities, by their IANA names (Europe/Paris: city-europe-paris).

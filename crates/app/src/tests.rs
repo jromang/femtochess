@@ -47,6 +47,22 @@ fn osa_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn arm_menu_levels_play_from_their_roms() {
+    check_menu_levels(&[
+        "risc2500",
+        "risc2500a",
+        "montreux",
+        "tascr30",
+        "tascr30a",
+        "tascr30b",
+        "tascr30g",
+        "mrisc",
+        "mrisca",
+        "mrisc2",
+    ]);
+}
+
+#[test]
 fn h8s_menu_levels_play_from_their_roms() {
     check_menu_levels(&["sdiamond"]);
 }

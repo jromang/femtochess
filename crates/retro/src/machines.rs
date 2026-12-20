@@ -8,7 +8,9 @@ const ONE_MACHINE: [&str; 5] = ["compan", "intchess", "prodigy", "cncchess2", "c
 /// A machine of the crate plays the program of MAME's set `set`.
 pub fn plays(set: &str) -> bool {
     use crate::*;
-    arb::Model::of_set(set).is_some()
+    polgar::risc::plays(set)
+        || risc::Model::of_set(set).is_some()
+        || arb::Model::of_set(set).is_some()
         || novag::Model::of_set(set).is_some()
         || fidelity::Model::of_set(set).is_some()
         || mephisto68k::Model::of_set(set).is_some()
@@ -108,6 +110,13 @@ pub fn plays(set: &str) -> bool {
 /// (`Engine::idle`).
 pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     use crate::*;
+    if polgar::risc::plays(set) {
+        return opponent::engine(set, polgar::risc::Machine::new(rom)?);
+    }
+    if let Some(model) = risc::Model::of_set(set) {
+        return (rom.len() == model.size())
+            .then(|| opponent::engine(set, risc::Machine::new(model, rom)))?;
+    }
     if let Some(model) = arb::Model::of_set(set) {
         return Some(Box::new(arb::Sargon::new(model, rom, 0)));
     }

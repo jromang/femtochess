@@ -1,0 +1,147 @@
+# ARM2 and ARM60 on RV32
+
+The [2026-12-20 QEMU run](arm.csv) exercises ten local ROM sets at
+their factory level. For each set, play 1.Na3, then 2.d4, take back
+the second move and its reply, and play 2.Nf3. Start a fresh game
+with 1.g4. All four replies go through the normal engine and board
+interface. The harness checks legality. The CSV separates emulated
+seconds and RV32 instructions per emulated second for each phase.
+Empty boot fields mean that the game continued from a saved position.
+Across all 40 replies, the moves and emulated phase durations match
+the [previous campaign](arm-before.csv) at the recorded precision.
+Running the optimized release campaign twice produced identical CSVs.
+All 40 replies and their emulated durations also matched the differential
+build with the interpreter enabled, including the ten takebacks.
+The standard CoreP4X application image grew by 35,248 bytes, from
+10,974,288 to 11,009,536 bytes (66.14% of its 16,646,144-byte partition).
+The P4 was disconnected during these tests.
+
+## Cost and speed target
+
+Boot, input and reply show the maximum cost of each phase in millions of
+RV32 instructions per emulated second. The reply includes waiting
+for the original display and acknowledging the move on the board.
+A book reply can be much cheaper than a full search.
+
+| Program | Boot | Input | Reply before | Reply now | Reduction |
+|---|---:|---:|---:|---:|---:|
+| RISC 2500 1.04 | 27.4 | 125.9 | 62.3 | 46.7 | 24.9% |
+| RISC 2500 1.03 | 27.4 | 126.2 | 62.3 | 47.3 | 24.1% |
+| Montreux | 29.9 | 118.2 | 78.6 | 57.5 | 26.8% |
+| R30 King 2.50 | 56.2 | 88.6 | 185.9 | 138.1 | 25.7% |
+| R30 King 2.20 | 58.2 | 152.9 | 175.0 | 126.9 | 27.5% |
+| R30 King 2.23 | 59.0 | 153.6 | 179.2 | 130.8 | 27.0% |
+| R30 Gideon | 60.1 | 153.8 | 154.0 | 109.8 | 28.7% |
+| Mephisto RISC 1.2 | 162.8 | 161.1 | 177.9 | 119.4 | 32.9% |
+| Mephisto RISC 1.0 | 162.0 | 161.0 | 178.2 | 118.2 | 33.7% |
+| Mephisto RISC II | 162.6 | 157.1 | 184.5 | 120.0 | 35.0% |
+
+The worst reply needs 138.1 million RV32 instructions per emulated
+second. At 400 MHz the break-even budget is 2.90 cycles per instruction
+for 1× and 2.41 for 1.2×. Boot and input peak at 162.8 and 161.1 M/s,
+so a 1.2× target would require about 2.05 and 2.07 cycles per instruction
+respectively. These budgets assume comparable code and counts on the P4.
+
+As a rough comparison, matching the [68k RV32 counts](corep4x/jit68k-rv32.csv)
+to the [board runs](corep4x/jit68k.csv) by set, opening and reply
+gives a median effective throughput of 199.6 M/s for the 19 replies
+to 1.Na3. Multiply each `reply_after` by its `search_x`. At that rate
+the slowest ARM reply would run at 1.45×. The middle half of the 68k
+rates spans 151.8 to 212.4 M/s, equivalent to 1.10× to 1.54× for that
+same reply. This illustrates the sensitivity to the instruction mix.
+Only a [physical CoreP4X](corep4x/README.md) run can establish speed
+including cache misses, PSRAM latency and other firmware tasks.
+
+## Optimization passes
+
+These development measurements use the reply to 1.Na3, in the same units.
+
+| Pass | RISC 2500 1.04 | R30 King 2.50 |
+|---|---:|---:|
+| Interpreter | 1,147.8 | 2,000.3 |
+| Initial linked JIT | 265.9 | 744.7 |
+| Multiply, accumulate and user-mode returns | 65.3 | 211.6 |
+| Exclude mixed pages and promote hot code | 63.7 | 183.9 |
+| Before block budgeting | 62.3 | 185.9 |
+| Current run | 46.7 | 138.1 |
+
+One clock check now covers up to eight RAM instructions. The compiler
+subtracts the fixed cost of the prefix and requires enough budget to
+start the final instruction. Early exits refund all unexecuted cycles.
+Direct targets start blocks. Indirect jumps can enter any suffix via
+a separate entry that charges only that suffix. Pages discovered in
+short serial slices retain per-instruction checks. An early version
+without these safeguards increased Mephisto RISC II boot cost from
+243 to 425 M/s.
+
+Profiling also identified register copies at every JIT transition and
+repeated updates of 128 page entries by the Mephisto panel. The CPU
+now shares its registers with the native frame. The panel uses the
+direct 65C02 bus with a banked ROM and rewrites the upper page offsets
+only when the bank changes. Large RAM images on the serial module
+accumulate more observations between rebuilds. The shared RV32C
+packing pass reuses the encodings of position-independent instructions
+when relocating branches.
+
+The ARM26 translator reuses the 68k RV32 emitter, linking, RV32C
+packing, profiling, SRAM promotion and protected PSRAM publisher.
+R0 through R14 stay in host registers across branches. The last
+flag-setting result supplies N and Z. Short immediates use the RV32
+I format. The JIT folds literals only in immutable ROM. Native stores
+check all affected code pages before writing. A write to translated
+text retires the RAM mapping and marks that page for interpretation.
+Takebacks share unchanged RAM pages and only resume a matching mapping.
+
+The supervisor polling optimization checks a full iteration against
+the register banks and all words written. External writes, a pending
+FIQ, a full journal or changed state prevent skipping. Repeats stop
+at the next slice boundary. The Mephisto host synchronizes the ARM2
+before every latch access and carries instruction overshoot forward.
+The 65SC02 and ARM2 run on one worker.
+
+## Reproduction
+
+Use the [RV32 toolchain](README.md) and a directory of local ZIPs.
+Neither ROMs nor memory dumps are included.
+
+```sh
+bench=tools/vintage/rv32
+BENCH_FEATURES=arm bash "$bench/build.sh" "$PWD/target/arm-speed"
+python3 "$bench/arm.py" target/arm-speed "$FEMTOCHESS_ROMS" --compare "$bench/arm-before.csv" > /tmp/arm.csv
+BENCH_FEATURES=arm-check bash "$bench/build.sh" "$PWD/target/arm-check"
+ARM_BLOCKS=1 qemu-riscv32 target/arm-check/bench
+for set in risc2500 risc2500a montreux tascr30 tascr30a tascr30b tascr30g mrisc mrisca mrisc2
+do
+    ARM_GAME=1 qemu-riscv32 target/arm-check/bench "$set" < "$FEMTOCHESS_ROMS/$set.zip" || exit 1
+    FIRST_MOVE=g2g4 qemu-riscv32 target/arm-check/bench "$set" < "$FEMTOCHESS_ROMS/$set.zip" || exit 1
+done
+cargo test --release -p femtochess-retro --test arm -- --include-ignored
+```
+
+The synthetic block test covers 1,920 combinations of entry point, clock
+budget, input and address, including writes to protected code.
+The check build replays native runs and skipped waits in the interpreter.
+It compares guest clocks and registers at exits, checks FIQ and the
+module latch each slice, and compares RAM on slices of at least 1,024
+clocks. Use the speed build for instruction counts. The host ROM test
+also plays as White and checks a different opening with a takeback.
+
+The shared packing change also passed the QEMU opcode tests for 68k,
+H8, H8S and AVR, and the 6,324 SPARClite arithmetic cases. A separate
+host test compares the banked G65SC02 bus to the original page table
+across bank changes, held interrupts and an operand crossing $7FFF.
+
+## Scope
+
+The core models the 26-bit instructions used by these ROMs. Cycle
+counts and ROM wait states are estimates. Only the factory level is available.
+Long-game memory use and special-move sequences still need testing.
+Saitek and Tasc move detection uses LEDs and assumes a queen when
+the machine promotes without indicating the piece on the board.
+
+Hardware references include MAME's [Saitek](https://github.com/mamedev/mame/blob/master/src/mame/saitek/risc2500.cpp),
+[Tasc](https://github.com/mamedev/mame/blob/master/src/mame/tasc/tasc.cpp),
+[SmartBoard](https://github.com/mamedev/mame/blob/master/src/devices/machine/smartboard.cpp),
+[Mephisto](https://github.com/mamedev/mame/blob/master/src/mame/hegenerglaser/risc.cpp)
+and [ChessMachine](https://github.com/mamedev/mame/blob/master/src/devices/machine/chessmachine.cpp)
+drivers, plus the [ARM instruction and timing reference](https://wss.co.uk/pinknoise/ARMinstrs/ARMinstrs.html).

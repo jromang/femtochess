@@ -52,8 +52,8 @@ Then, from this folder:
 cargo build --release
 ```
 
-The standard CoreP4X firmware includes the JIT for 68k, H8, H8S, AVR8 and
-SPARClite. Releases and esp-emu use the same [protected memory layout](../../tools/vintage/rv32/sram.md).
+The standard CoreP4X firmware includes the JIT for 68k, H8, H8S, AVR8,
+SPARClite and [ARM2/ARM60](../../tools/vintage/rv32/arm.md). Releases and esp-emu use the same [protected memory layout](../../tools/vintage/rv32/sram.md).
 If you previously set `ESP_IDF_SDKCONFIG_DEFAULTS` to include
 `sdkconfig.jit-sram`, unset it before building.
 
@@ -296,7 +296,7 @@ frees theirs at once.
 
 The standard firmware includes the [vintage translators](../../tools/vintage/rv32/sram.md).
 They share 32 KiB of internal SRAM for 68k traces and frequently executed
-[JIT blocks](../../tools/vintage/rv32/corep4x/tier2.md), plus 2 MiB of PSRAM for linked 68k, H8, H8S, AVR8 and SPARClite code.
+[JIT blocks](../../tools/vintage/rv32/corep4x/tier2.md), plus 2 MiB of PSRAM for linked 68k, H8, H8S, AVR8, SPARClite and ARM code.
 ESP-IDF memory protection remains enabled. See the [physical board results](../../tools/vintage/rv32/corep4x/README.md)
 for timings.
 

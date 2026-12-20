@@ -237,7 +237,30 @@ struct Io {
     sampled: u16,
 }
 
+pub(crate) mod risc;
+
 impl Io {
+    fn new(model: Model) -> Self {
+        Self {
+            board: model.board(),
+            lcd: Hd44780::default(),
+            lcd_data: 0,
+            lcd_control: 0,
+            latch: 0,
+            mux: if model.buttons() { 0 } else { 0xff },
+            leds: 0,
+            occupied: Bitboard::from_rank(Rank::First)
+                | Bitboard::from_rank(Rank::Second)
+                | Bitboard::from_rank(Rank::Seventh)
+                | Bitboard::from_rank(Rank::Eighth),
+            pressed: None,
+            keys: 0,
+            lit: 0,
+            samples: [0; 16],
+            sampled: 0,
+        }
+    }
+
     /// The magnet board's sensors for the selected ranks: a low bit per occupied square.
     #[inline]
     fn sensors(&self) -> u8 {
@@ -444,24 +467,7 @@ impl Machine {
         }
         // The NMI a pulse: the tick's.
         mem.pins.nmi_pulse = true;
-        let io = Io {
-            board: model.board(),
-            lcd: Hd44780::default(),
-            lcd_data: 0,
-            lcd_control: 0,
-            latch: 0,
-            mux: if model.buttons() { 0 } else { 0xff },
-            leds: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
-            keys: 0,
-            lit: 0,
-            samples: [0; 16],
-            sampled: 0,
-        };
+        let io = Io::new(model);
         Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),

@@ -140,6 +140,16 @@ impl Map {
         self.set(first, last, 0, offset);
     }
 
+    /// Switch the upper 32 KiB of a board without a clock divider.
+    /// The page table holds a displacement, identical across this bank.
+    pub(crate) fn upper_rom(&mut self, bank: u8) {
+        let delta = (u32::from(bank) << 15).wrapping_sub(0x8000);
+        let pages = &mut self.0[0x80..];
+        if pages[0] != delta {
+            pages.fill(delta);
+        }
+    }
+
     /// The pages read and written in the RAM.
     pub(crate) fn ram(&mut self, first: u16, last: u16, offset: impl Fn(u16) -> usize) {
         self.set(first, last, RAM, offset);
@@ -434,20 +444,30 @@ impl Cpu65 {
     }
 }
 
-// These boards use a fixed, flat map. RAM starts at zero and the rest of
-// the address space below ROM is I/O. Avoid a page lookup for each byte
-// on the 16 and 18 MHz variants. Keep the regular bus for I/O and writes
-// outside RAM so the device sees the same memory and pins.
-struct Flat<'a, 'b, const ROM: u16> {
+// RAM starts at zero and the rest of the address space below ROM
+// is I/O. Fixed images need no page lookup. The banked variant uses
+// the current ROM page offset, including after a latch write.
+struct Flat<'a, 'b, const ROM: u16, const SIZE: usize> {
     bus: &'a mut Bus65<'b>,
-    image: &'b [u8; 65536],
+    image: &'b [u8; SIZE],
 }
 
-impl<const ROM: u16> Bus for Flat<'_, '_, ROM> {
+impl<const ROM: u16, const SIZE: usize> Flat<'_, '_, ROM, SIZE> {
+    #[inline(always)]
+    fn index(&self, a: u16) -> usize {
+        if SIZE == 65536 {
+            a as usize
+        } else {
+            self.bus.page(a).1 & (SIZE - 1)
+        }
+    }
+}
+
+impl<const ROM: u16, const SIZE: usize> Bus for Flat<'_, '_, ROM, SIZE> {
     #[inline(always)]
     fn fetch(&mut self, a: u16) -> u8 {
         if a >= ROM {
-            self.image[a as usize]
+            self.image[self.index(a)]
         } else {
             self.read(a)
         }
@@ -458,8 +478,16 @@ impl<const ROM: u16> Bus for Flat<'_, '_, ROM> {
     }
     #[inline(always)]
     fn fetch_pair(&mut self, a: u16, next: u16) -> u16 {
-        if a >= ROM && next != 0 {
-            u16::from_le_bytes([self.image[a as usize], self.image[next as usize]])
+        if a >= ROM && next != 0 && (SIZE == 65536 || next & 255 != 0) {
+            let i = self.index(a);
+            u16::from_le_bytes([
+                self.image[i],
+                self.image[if SIZE == 65536 {
+                    next as usize
+                } else {
+                    (i + 1) & (SIZE - 1)
+                }],
+            ])
         } else {
             self.bus.fetch_pair(a, next)
         }
@@ -469,7 +497,7 @@ impl<const ROM: u16> Bus for Flat<'_, '_, ROM> {
         if let Some(&v) = self.bus.mem.ram.get(a as usize) {
             v
         } else if a >= ROM {
-            self.image[a as usize]
+            self.image[self.index(a)]
         } else {
             self.bus.io.read(&mut self.bus.mem, a)
         }
@@ -491,6 +519,20 @@ pub(crate) fn run_flat<M: Model, const ROM: u16, const TIMED: bool>(
     cpu: &mut Cpu<M>,
     bus: &mut Bus65<'_>,
 ) -> bool {
+    run_direct::<M, ROM, TIMED, 65536>(cpu, bus)
+}
+
+/// Banked 128 KiB ROM above $4000, held IRQ at the slice boundary.
+/// Latch accesses need the elapsed time but cannot move the deadline.
+pub(crate) fn run_banked(cpu: &mut Cpu<G65sc02>, bus: &mut Bus65<'_>) -> bool {
+    run_direct::<_, 0x4000, false, 131072>(cpu, bus)
+}
+
+#[inline(never)]
+fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
+    cpu: &mut Cpu<M>,
+    bus: &mut Bus65<'_>,
+) -> bool {
     let start = cpu.cycles();
     let pins = &mut *bus.mem.pins;
     if start >= pins.deadline {
@@ -509,19 +551,22 @@ pub(crate) fn run_flat<M: Model, const ROM: u16, const TIMED: bool>(
         return run(cpu, bus);
     };
     // Only the ARB V2 has a VIA which can change the interrupt line or
-    // reschedule the deadline mid-slice. The others have an NMI pulse
-    // between slices. The CPU latches its rising edge even after it falls.
+    // reschedule the deadline mid-slice. Other boards signal once per slice.
     if !TIMED {
-        debug_assert!(pins.nmi_pulse && !pins.hold_irq);
+        debug_assert!(if SIZE == 65536 {
+            pins.nmi_pulse && !pins.hold_irq
+        } else {
+            pins.hold_irq && !pins.nmi_pulse
+        });
         hand_over(cpu, pins, pins.lines);
     }
     let mut limit = pins.budget;
-    let mut flat = Flat::<ROM> { bus, image };
+    let mut flat = Flat::<ROM, SIZE> { bus, image };
     while elapsed < limit {
-        if TIMED {
+        if TIMED || SIZE != 65536 {
             let pins = &mut *flat.bus.mem.pins;
             pins.elapsed = elapsed;
-            if pins.lines != handed {
+            if TIMED && pins.lines != handed {
                 handed = hand_over(cpu, pins, pins.lines);
             }
         }
@@ -536,7 +581,7 @@ pub(crate) fn run_flat<M: Model, const ROM: u16, const TIMED: bool>(
     }
     cpu.idle(u64::from(elapsed));
     // A one-instruction slice ends before the pulse has been lowered.
-    if !TIMED && steps > 1 {
+    if !TIMED && SIZE == 65536 && steps > 1 {
         cpu.set_nmi(false);
     }
     flat.bus.mem.pins.instructions += u64::from(steps);
@@ -592,6 +637,65 @@ mod tests {
             assert_eq!(mem.pins.instructions, other.pins.instructions);
         }
         assert_eq!(io.0.len(), 10);
+    }
+
+    #[test]
+    fn banked_matches_paged_across_latch_writes_and_held_irqs() {
+        #[derive(Default)]
+        struct Latch(Vec<(u64, u8)>, bool);
+        impl Io65 for Latch {
+            fn read(&mut self, mem: &mut Mem<'_>, _: u16) -> u8 {
+                mem.pins.now() as u8
+            }
+            fn write(&mut self, mem: &mut Mem<'_>, _: u16, v: u8) {
+                self.0.push((mem.pins.now(), v));
+                if self.1 {
+                    mem.map.upper_rom(1 + 2 * (v & 1));
+                } else {
+                    let bank = usize::from(v & 1) * 0x10000;
+                    mem.map.rom(0x8000, 0xffff, |a| bank + a as usize);
+                }
+            }
+        }
+        let mut image = vec![0; 131072];
+        // CLI, INC $00, LDA $00, STA $3800, JMP $7FFE.
+        image[0x4000..0x400b]
+            .copy_from_slice(&[0x58, 0xe6, 0, 0xa5, 0, 0x8d, 0, 0x38, 0x4c, 0xfe, 0x7f]);
+        // LDA absolute with the high operand byte in the selected bank.
+        image[0x7ffe..0x8000].copy_from_slice(&[0xad, 0]);
+        image[0x4100] = 0x40; // RTI
+        for base in [0, 0x10000] {
+            image[base + 0x8000..base + 0x8006].copy_from_slice(&[
+                if base == 0 { 0x3c } else { 0 },
+                0x85,
+                1,
+                0x4c,
+                0,
+                0x40,
+            ]);
+            image[base + 0xfffc..base + 0x10000].copy_from_slice(&[0, 0x40, 0, 0x41]);
+        }
+        let mut mem = Memory::new(image.into(), 8192);
+        mem.map.ram(0, 0x1fff, usize::from);
+        mem.map.rom(0x4000, 0xffff, usize::from);
+        mem.pins.hold_irq = true;
+        let mut io = Latch(Vec::new(), true);
+        let mut cpu = Cpu::<G65sc02>::new();
+        cpu.reset(&mut mem.bus(&mut io));
+        let (mut reference, mut other, mut devices) = (cpu.clone(), mem.clone(), Latch::default());
+        for span in [7, 53, 128, 4096] {
+            for m in [&mut mem, &mut other] {
+                m.pins.set_irq(true);
+                m.pins.deadline = cpu.cycles() + span;
+            }
+            assert!(run_banked(&mut cpu, &mut mem.bus(&mut io)));
+            assert!(run(&mut reference, &mut other.bus(&mut devices)));
+            assert_eq!(cpu, reference);
+            assert_eq!(mem.ram, other.ram);
+            assert_eq!(io.0, devices.0);
+            assert_eq!(mem.pins.instructions, other.pins.instructions);
+        }
+        assert!(io.0.len() > 100);
     }
 
     #[test]

@@ -48,6 +48,12 @@ pub(crate) trait Io68k: std::any::Any {
     fn link_status(&self) -> Option<(u32, u8)> {
         None
     }
+    /// A dedicated 16-byte output range. Byte writes here cannot insert
+    /// waits, change interrupt levels or remap memory.
+    #[cfg(feature = "m68k-jit")]
+    fn display_base(&self) -> Option<u32> {
+        None
+    }
     /// The interrupt-acknowledge cycle for `level`.
     fn iack(&mut self, pins: &mut Pins, level: u8) -> IackResponse {
         let _ = (pins, level);
@@ -196,6 +202,29 @@ impl<'a> Bus68k<'a> {
     #[cfg(feature = "m68k-jit")]
     pub(crate) fn link_status(&self) -> Option<(u32, u8)> {
         self.io.link_status()
+    }
+    /// Deliver every byte of a decoded shift loop at the same clock as
+    /// the interpreter. Validate the entire run before its first write.
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn display_bits(
+        &mut self,
+        address: u32,
+        bits: u8,
+        count: u32,
+        start: u32,
+        period: u32,
+    ) -> Option<()> {
+        let base = self.io.display_base()?;
+        let offset = address.checked_sub(base)?;
+        if count == 0 || count > 8 || offset >= 16 || offset + 2 * (count - 1) >= 16 {
+            return None;
+        }
+        for i in 0..count {
+            self.pins.elapsed = start + i * period;
+            self.io
+                .write(self.pins, address + 2 * i, Size::Byte, u32::from(bits >> i));
+        }
+        Some(())
     }
     /// Borrow the original device between slices without rebuilding the
     /// whole map. The caller must request the type it gave to new().

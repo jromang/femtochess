@@ -181,6 +181,12 @@ fn allocation(text: &[u32]) -> [u32; 32] {
     map
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Recovery {
+    Exit { pc: u32, call: bool },
+    Short { pc: u32, clocks: u32 },
+}
+
 #[derive(Default)]
 struct Builder {
     map: [u32; 32],
@@ -191,17 +197,29 @@ struct Builder {
     rotate: usize,
     pc: u32,
     in_call: bool,
-    guards: Vec<Guard<(u32, bool)>>,
+    in_jump: bool,
+    guards: Vec<Guard<Recovery>>,
+    short: Vec<(usize, usize)>,
 }
 impl SideExits for Builder {
-    type Recovery = (u32, bool);
+    type Recovery = Recovery;
     const MAX_EXIT_WORDS: usize = 4;
     const FLUSH_AT: usize = 800;
     fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
         (&mut self.code, &mut self.guards)
     }
     fn recover(&mut self, state: Self::Recovery) {
-        let (pc, call) = state;
+        let (pc, call) = match state {
+            Recovery::Exit { pc, call } => (pc, call),
+            Recovery::Short { pc, clocks } => {
+                // Refund the speculative debit before entering the
+                // individually guarded copy in the cold section.
+                self.imm(LEFT, LEFT, clocks);
+                self.short.push(((pc / 4) as usize, self.code.len()));
+                self.emit(0);
+                return;
+            }
+        };
         if call {
             self.i(0x2003, self.resident(15), FRAME, 44);
         }
@@ -219,6 +237,12 @@ impl Emitter for Builder {
 fn single_cycle(w: u32) -> bool {
     w >> 30 == 0 && w >> 22 & 7 == 4
         || w >> 30 == 2 && matches!(w >> 19 & 63, 0..=8 | 12 | 16..=23 | 37..=39)
+}
+
+// A non-annulled slot runs on both paths. It can precede the host
+// branch only if it cannot exit or replace the condition codes.
+fn movable_slot(slot: u32) -> bool {
+    single_cycle(slot) && (slot >> 30 == 0 || slot & (16 << 19) == 0)
 }
 
 fn compile(text: &[u32]) -> Option<Image> {
@@ -257,17 +281,16 @@ fn compile(text: &[u32]) -> Option<Image> {
         let links = b.links.len();
         let guards = b.guards.len();
         // Pure integer instructions have a fixed cost and no side exit.
-        // Debit a whole run with one deadline check. The interpreter
-        // takes the first step if the remaining budget is too short.
+        // A single subtract and signed branch cover the whole group.
+        // On a short budget the cold copy runs up to the exact deadline.
         let n = text[i..]
             .iter()
             .take(8)
             .enumerate()
             .take_while(|&(k, &op)| (k == 0 || !targets[i + k]) && single_cycle(op))
             .count();
-        // A conditional branch with an annulled one-cycle slot or NOP
-        // costs the same on both paths. Fold its deadline and debit
-        // into the producer.
+        // A conditional branch with a one-cycle slot costs the same
+        // on both paths. Fold its deadline and debit into the producer.
         let tail = if n != 0 && i + n + 2 < text.len() && !targets[i + n] {
             let at = (i + n) as u32 * 4;
             let op = text[i + n];
@@ -276,7 +299,12 @@ fn compile(text: &[u32]) -> Option<Image> {
                 && op >> 22 & 7 == 2
                 && op >> 25 & 15 != 8
                 && (text[i + n + 1] == 0x01000000
-                    || op & (1 << 29) != 0 && single_cycle(text[i + n + 1]) && !targets[i + n + 1])
+                    || !targets[i + n + 1]
+                        && if op & (1 << 29) != 0 {
+                            single_cycle(text[i + n + 1])
+                        } else {
+                            movable_slot(text[i + n + 1])
+                        })
                 && dest < TEXT)
                 .then_some((op, dest, at + 8))
         } else {
@@ -284,17 +312,17 @@ fn compile(text: &[u32]) -> Option<Image> {
         };
         if n >= 3 || tail.is_some() {
             let clocks = n as u32 + if tail.is_some() { 2 } else { 0 };
-            b.li(T, clocks - 1);
-            b.guard(4, T, LEFT);
+            b.imm(LEFT, LEFT, clocks.wrapping_neg());
+            b.exit_if(4, LEFT, 0, Recovery::Short { pc: b.pc, clocks });
+            #[cfg(feature = "sparc-jit-check")]
+            b.imm(COUNT, COUNT, clocks);
             for &op in &text[i..i + n] {
                 if b.simple(op) != Some(1) {
                     return None;
                 }
             }
             if let Some((op, dest, after)) = tail {
-                b.fixed_branch(op, dest, after, clocks, text[i + n + 1]);
-            } else {
-                b.charge(clocks, clocks);
+                b.fixed_branch(op, dest, after, text[i + n + 1]);
             }
             next = i + clocks as usize;
             continue;
@@ -302,31 +330,53 @@ fn compile(text: &[u32]) -> Option<Image> {
         if b.poll(&text[i..]) {
             continue;
         }
-        b.guard(4, 0, LEFT);
-        b.counter(&text[i..]);
+        // CALL and JMPL check the slot deadline before their first
+        // architectural write. Their stronger check covers entry too.
+        if !(w >> 30 == 1 || w >> 30 == 2 && w >> 19 & 63 == 56 && w >> 25 & 31 == 0) {
+            b.guard(4, 0, LEFT);
+            b.counter(&text[i..]);
+        }
         if !b.translate(w, text.get(i + 1).copied()) {
             b.code.truncate(start);
             b.links.truncate(links);
             b.guards.truncate(guards);
             b.bail();
+        } else if i + 1 < text.len() && !targets[i + 1] {
+            // Calls, JMPL and annulled conditional transfers have no
+            // fallthrough into an independent copy of their delay slot.
+            // Keep that copy dispatchable outside the hot instruction stream.
+            let transfer = w >> 30 == 1
+                || w >> 30 == 2 && w >> 19 & 63 == 56
+                || w >> 30 == 0 && w >> 22 & 7 == 2 && w >> 25 & 15 != 8 && w & (1 << 29) != 0;
+            if transfer && (single_cycle(text[i + 1]) || text[i + 1] >> 30 == 3) {
+                next = i + 2;
+            }
         }
     }
     b.pc = TEXT;
     b.bail();
     // An indirect jump, a trap return or a one-instruction deadline
     // can still arrive at any word. Resume at the next hot label.
+    b.exits(true)?;
+    let mut short = std::mem::take(&mut b.short).into_iter().peekable();
     for i in 0..text.len() {
-        if b.code[i + 2] != 0 {
+        let start = short.next_if(|&(word, _)| word == i);
+        if start.is_none() && b.code[i + 2] != 0 {
             continue;
         }
         b.exits(false)?;
         b.pc = i as u32 * 4;
-        b.code[i + 2] = b.code.len() as u32 * 4;
+        if let Some((_, at)) = start {
+            // Keep the table pointing at the fast group for normal entry.
+            b.code[at] = jal((b.code.len() - at) as i32 * 4);
+        } else {
+            b.code[i + 2] = b.code.len() as u32 * 4;
+        }
         b.guard(4, 0, LEFT);
         if !b.translate(text[i], text.get(i + 1).copied()) {
             return None;
         }
-        if !single_cycle(text[i]) {
+        if !single_cycle(text[i]) && text[i] >> 30 != 3 {
             continue;
         }
         if i + 1 == text.len() {
@@ -337,7 +387,7 @@ fn compile(text: &[u32]) -> Option<Image> {
         }
     }
     b.exits(true)?;
-    if b.code.len() >= 0x40000 {
+    if short.next().is_some() || b.code.len() >= 0x40000 {
         return None;
     }
     for (at, target) in b.links {
@@ -347,7 +397,9 @@ fn compile(text: &[u32]) -> Option<Image> {
         table: 2..2 + WORDS,
         table_base: 0,
         stride: 4,
-        pc: PC,
+        // Direct targets inherit the page tag in x31. Only the
+        // indirect dispatcher consumes a guest PC.
+        pc: 0,
         scratch: X,
         dispatch: b.dispatch,
         exit: b.exit,
@@ -391,7 +443,15 @@ impl Builder {
     fn guard(&mut self, cc: u32, a: u32, b: u32) {
         // A successful guard falls through. Out-of-line exits at the
         // same PC share their recovery code, including CALL rollback.
-        self.exit_if(cc ^ 1, a, b, (self.pc, self.in_call));
+        self.exit_if(
+            cc ^ 1,
+            a,
+            b,
+            Recovery::Exit {
+                pc: self.pc,
+                call: self.in_call,
+            },
+        );
     }
     fn entry(&mut self) {
         self.emit(0x17 | X << 7);
@@ -427,11 +487,14 @@ impl Builder {
         self.dispatch = self.code.len();
         self.li(X, TEXT);
         self.i(0x7013, Y, PC, 3);
-        self.skip(1, Y, 0, 6);
-        self.skip(7, PC, X, 5);
+        self.skip(1, Y, 0, 7);
+        self.skip(7, PC, X, 6);
         self.i(0x2003, X, FRAME, 12);
         self.add(Y, X, PC);
         self.i(0x2003, Y, Y, 8);
+        // Keep the RAM page tag live across direct links. Loading it
+        // here also separates the table load from its first use.
+        self.li(PC, RAM >> 20);
         self.add(X, X, Y);
         self.i(0x67, 0, X, 0);
         self.exit = self.code.len();
@@ -470,8 +533,9 @@ impl Builder {
                         let value = self.read(g, OV);
                         self.store(value, T, 128 + i * 4, 2);
                     } else {
-                        self.i(0x2003, OV, T, 128 + i * 4);
-                        self.write(g, OV);
+                        let dst = self.destination(g, OV);
+                        self.i(0x2003, dst, T, 128 + i * 4);
+                        self.write(g, dst);
                     }
                 }
             }
@@ -479,6 +543,14 @@ impl Builder {
         self.i(0x2003, OV, FRAME, 4);
         self.i(0x2003, T, FRAME, 40);
         self.emit(0x8067);
+    }
+    // A resident destination can receive the RV32 result directly.
+    // Other writes use the caller's scratch register until writeback.
+    fn destination(&self, g: u32, scratch: u32) -> u32 {
+        match self.resident(g) {
+            0 => scratch,
+            r => r,
+        }
     }
     fn read(&mut self, g: u32, temp: u32) -> u32 {
         let r = self.resident(g);
@@ -564,8 +636,7 @@ impl Builder {
     // Standard memory operations only. The RAM is stored as native u32
     // words. The low address bits select big-endian byte and halfword lanes.
     fn load(&mut self, d: u32, kind: u32, addr: u32, offset: u32) {
-        let reg = self.resident(d);
-        let dst = if reg == 0 { R } else { reg };
+        let dst = self.destination(d, R);
         self.i(3 | kind << 12, dst, addr, offset);
         self.write(d, dst);
     }
@@ -668,7 +739,14 @@ impl Builder {
             X
         };
         self.aligned_page(Y, addr, 20, if pair { 3 } else { size });
-        self.imm(Y, Y, (RAM >> 20).wrapping_neg());
+        // An indirect jump needs x31 for its target until its delay
+        // slot has executed. Other memory guards use the resident tag.
+        let tag = if self.in_jump {
+            self.imm(Y, Y, (RAM >> 20).wrapping_neg());
+            0
+        } else {
+            PC
+        };
         let mut rom_path = None;
         if op == 3 {
             let ram_path = self.code.len();
@@ -680,15 +758,19 @@ impl Builder {
             self.imm(LEFT, LEFT, (-2i32) as u32);
             rom_path = Some(self.code.len());
             self.emit(0);
-            self.patch(ram_path, 0, Y, 0);
+            self.patch(ram_path, 0, Y, tag);
         } else {
-            self.guard(0, Y, 0);
+            self.guard(0, Y, tag);
         }
         if store {
-            self.li(Y, BASE);
-            self.sub(Y, addr, Y);
-            self.li(R, TEXT);
-            self.guard(7, Y, R);
+            // The copied program fits a single aligned 64 KiB page.
+            // Writes to its unused tail also go through the checked bus.
+            const {
+                assert!(BASE & 0xffff == 0 && TEXT <= 0x10000);
+            }
+            self.i(0x5013, Y, addr, 16);
+            self.imm(Y, Y, (BASE >> 16).wrapping_neg());
+            self.guard(1, Y, 0);
         }
         if lane != 0 {
             self.i(0x4013, X, addr, lane);
@@ -722,8 +804,9 @@ impl Builder {
         match w >> 30 {
             0 if w >> 22 & 7 == 4 => {
                 if d != 0 {
-                    self.li(R, w << 10);
-                    self.write(d, R);
+                    let dst = self.destination(d, R);
+                    self.li(dst, w << 10);
+                    self.write(d, dst);
                 }
                 return Some(1);
             }
@@ -799,8 +882,28 @@ impl Builder {
                 38 => 0x5013,
                 _ => 0x40005013,
             };
-            self.i(code, R, a, w & 31);
-            self.write(d, R);
+            let dst = self.destination(d, R);
+            self.i(code, dst, a, w & 31);
+            self.write(d, dst);
+            return Some(1);
+        }
+        if op == 4
+            && let Some(k) = small(w)
+            && k != (-2048i32) as u32
+        {
+            let dst = self.destination(d, R);
+            self.imm(dst, a, k.wrapping_neg());
+            self.write(d, dst);
+            return Some(1);
+        }
+        if matches!(op, 2 | 18) && a == 0 && w & 8192 == 0 {
+            let value = self.read(w & 31, Y);
+            if op == 18 {
+                self.mov(NZ, value);
+                self.mov(CY, 0);
+                self.mov(OV, 0);
+            }
+            self.write(d, value);
             return Some(1);
         }
         // SUBcc immediate. Only the sign bit of OV is live. For a
@@ -830,10 +933,7 @@ impl Builder {
         if let Some(k) = small(w)
             && matches!(op,0..=3|17..=19)
         {
-            let mut r = self.resident(d);
-            if r == 0 {
-                r = if op & 16 != 0 { NZ } else { R };
-            }
+            let r = self.destination(d, if op & 16 != 0 { NZ } else { R });
             let code = match op & 3 {
                 0 => 0x13,
                 1 => 0x7013,
@@ -850,37 +950,44 @@ impl Builder {
             return Some(1);
         }
         let b = self.operand(w);
+        // ADDcc/SUBcc still need both inputs for overflow and carry,
+        // even when one of them aliases the output. NZ is independent.
+        let dst = if matches!(op, 16 | 20) {
+            NZ
+        } else {
+            self.destination(d, if op & 16 != 0 { NZ } else { R })
+        };
         match op & 15 {
             0 | 8 => {
-                self.add(R, a, b);
+                self.add(dst, a, b);
                 if op == 8 {
-                    self.add(R, R, CY)
+                    self.add(dst, dst, CY)
                 }
             }
-            1 => self.i(0x7033, R, a, b),
-            2 => self.i(0x6033, R, a, b),
-            3 => self.i(0x4033, R, a, b),
+            1 => self.i(0x7033, dst, a, b),
+            2 => self.i(0x6033, dst, a, b),
+            3 => self.i(0x4033, dst, a, b),
             4 | 12 => {
-                self.sub(R, a, b);
+                self.sub(dst, a, b);
                 if op == 12 {
-                    self.sub(R, R, CY)
+                    self.sub(dst, dst, CY)
                 }
             }
-            5 if op == 37 => self.i(0x1033, R, a, b),
-            6 if op == 38 => self.i(0x5033, R, a, b),
-            7 if op == 39 => self.i(0x40005033, R, a, b),
-            5 => self.i(0x40007033, R, a, b),
-            6 => self.i(0x40006033, R, a, b),
-            _ => self.i(0x40004033, R, a, b),
+            5 if op == 37 => self.i(0x1033, dst, a, b),
+            6 if op == 38 => self.i(0x5033, dst, a, b),
+            7 if op == 39 => self.i(0x40005033, dst, a, b),
+            5 => self.i(0x40007033, dst, a, b),
+            6 => self.i(0x40006033, dst, a, b),
+            _ => self.i(0x40004033, dst, a, b),
         }
         if op & 16 != 0 {
-            self.mov(NZ, R);
+            self.mov(NZ, dst);
             if op == 16 || op == 20 {
                 self.i(0x4033, T, a, b);
-                self.i(0x4033, OV, a, R);
+                self.i(0x4033, OV, a, dst);
                 if op == 16 {
                     self.i(0x40007033, OV, OV, T);
-                    self.i(0x3033, CY, R, a);
+                    self.i(0x3033, CY, dst, a);
                 } else {
                     self.i(0x7033, OV, OV, T);
                     self.i(0x3033, CY, a, b);
@@ -890,7 +997,7 @@ impl Builder {
                 self.mov(OV, 0);
             }
         }
-        self.write(d, R);
+        self.write(d, dst);
         Some(1)
     }
 
@@ -1007,15 +1114,19 @@ impl Builder {
         true
     }
 
-    fn fixed_branch(&mut self, w: u32, dest: u32, after: u32, clocks: u32, slot: u32) {
+    fn fixed_branch(&mut self, w: u32, dest: u32, after: u32, slot: u32) {
+        let annul = w & (1 << 29) != 0;
+        if !annul && slot != 0x01000000 {
+            debug_assert!(movable_slot(slot));
+            let cost = self.simple(slot);
+            debug_assert_eq!(cost, Some(1));
+        }
         let (cc, a, b) = self.untaken(w >> 25 & 15);
-        self.charge(clocks, clocks);
         let untaken = self.code.len();
         self.emit(0);
         // Only a taken branch executes an annulled delay slot. Its
         // operands may overwrite the flags consulted by the branch.
-        if slot != 0x01000000 {
-            debug_assert_ne!(w & (1 << 29), 0);
+        if annul && slot != 0x01000000 {
             let cost = self.simple(slot);
             debug_assert_eq!(cost, Some(1));
         }
@@ -1054,7 +1165,8 @@ impl Builder {
         if branch && delay == Some(0x01000000) && cond != 8 {
             self.li(T, 1);
             self.guard(4, T, LEFT);
-            self.fixed_branch(w, dest, self.pc + 8, 2, 0x01000000);
+            self.charge(2, 2);
+            self.fixed_branch(w, dest, self.pc + 8, 0x01000000);
             return true;
         }
         let (cc, a, b) = self.untaken(cond);
@@ -1086,7 +1198,9 @@ impl Builder {
                 self.li(self.resident(15), BASE + self.pc);
             }
             self.in_call = call;
+            self.in_jump = jump;
             let extra = self.simple(slot);
+            self.in_jump = false;
             self.in_call = false;
             let Some(extra) = extra else { return false };
             self.charge(cost + extra, 2);
@@ -1188,7 +1302,12 @@ pub fn check_arithmetic() -> usize {
     let singles = words.len();
     for k in [-2048i32, -2047, -1, 0, 1, 2047, 2048] {
         for cond in [1, 3, 5, 7, 9, 11, 13, 15] {
-            for (annul, slot) in [(0, 0x01000000), (1, 0x01000000), (1, 0x90a2_2001)] {
+            for (annul, slot) in [
+                (0, 0x01000000),
+                (1, 0x01000000),
+                (1, 0x90a2_2001),
+                (0, 0x9002_2001),
+            ] {
                 // SUBcc %o0, k, %o0. The branch skips a cold exit.
                 words.extend([
                     0x90a2_2000 | (k as u32 & 0x1fff),
@@ -1216,6 +1335,10 @@ pub fn check_arithmetic() -> usize {
             ]);
         }
     }
+    let jump = words.len();
+    // The target stays live across the first LDUB. The second LDUB
+    // executes at the indirect destination with the RAM tag restored.
+    words.extend([0x81c2_0000, 0xd208_6000, 0, 0xd408_6001, 0]);
     let offset = 0x28000 / 4;
     std::sync::Arc::make_mut(&mut core.rom)[offset..offset + words.len()].copy_from_slice(&words);
     core.ram[START..START + words.len()].copy_from_slice(&words);
@@ -1239,9 +1362,10 @@ pub fn check_arithmetic() -> usize {
     }
     for i in (singles..records).step_by(5) {
         for value in [0, 1, 0x7fff_ffff, 0x8000_0000, u32::MAX] {
-            // A short budget must leave the entire group untouched.
-            // Direct entry at the branch must also work independently.
-            for (start, budget, expected) in [(i, 2, 2), (i, 3, 0), (i + 1, 2, 0)] {
+            // One clock retires the producer. With one more clock the
+            // interpreter may need to take over at the branch, since
+            // its delay slot would cross the deadline.
+            for (start, budget, expected) in [(i, 1, 0), (i, 2, 1), (i, 3, 0), (i + 1, 2, 0)] {
                 let c = &mut core.cpu;
                 c.pc = BASE + start as u32 * 4;
                 c.npc = c.pc + 4;
@@ -1249,12 +1373,21 @@ pub fn check_arithmetic() -> usize {
                 c.regs[8] = value;
                 let mut left = budget;
                 core.native(&mut left).expect("SPARC branch block");
-                assert_eq!(left, expected);
+                if budget == 2 && start == i && left == 0 {
+                    // Untaken, non-annulled Bicc can retire by itself.
+                    assert_eq!(core.cpu.pc, BASE + (i as u32 + 2) * 4);
+                } else if budget == 2 && start == i && left < 0 {
+                    // An untaken annulled branch consumes two clocks in
+                    // one step, without executing the delay instruction.
+                    assert_eq!(left, -1);
+                } else {
+                    assert_eq!(left, expected);
+                }
                 checked += 1;
             }
         }
     }
-    for i in (records..words.len()).step_by(3) {
+    for i in (records..jump).step_by(3) {
         for (g, valid) in [
             (RAM + 4092, false),
             (RAM + 4096, true),
@@ -1277,6 +1410,17 @@ pub fn check_arithmetic() -> usize {
             assert_eq!(left <= 0, valid, "window ending at {g:x}");
             checked += 1;
         }
+    }
+    for (addr, budget, expected) in [(RAM, 2, 2), (RAM, 3, -1), (RAM, 6, 0), (RAM - 1, 6, 6)] {
+        let c = &mut core.cpu;
+        c.pc = BASE + jump as u32 * 4;
+        c.npc = c.pc + 4;
+        c.regs[8] = c.pc + 12;
+        c.regs[1] = addr;
+        let mut left = budget;
+        core.native(&mut left).expect("indirect memory slot");
+        assert_eq!(left, expected);
+        checked += 1;
     }
     checked
 }

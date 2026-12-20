@@ -1,6 +1,6 @@
 //! MC68000 ROM execution. The original bus takes two transfers per long,
 //! has a two-word prefetch queue and charges internal clocks separately.
-use super::{Bounds, Image, Linked, emit};
+use super::{Bounds, Image, Linked, display, emit};
 use crate::bus68k::Bus68k;
 use m68k::m68000::{Cpu, RunState};
 use std::sync::Arc;
@@ -130,6 +130,31 @@ impl Classic {
                 steps += n;
                 if clocks >= cycles {
                     break;
+                }
+                // A failed store can start a display scan. Keep the
+                // register frame live through the next rendezvous.
+                let pc = frame.regs[16];
+                let (d, a) = frame.regs.split_at_mut(8);
+                let base = self.base as usize;
+                if let Some(seq) =
+                    self.rom[base..base + usize::from(self.text_len)].get(pc as usize..)
+                    && let Some(run) = display::shift(
+                        seq,
+                        d,
+                        &mut a[..7],
+                        bus,
+                        clocks,
+                        cycles,
+                        display::Timing::Classic,
+                    )
+                {
+                    #[cfg(feature = "rv32-bench")]
+                    code.redirected();
+                    super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
+                    frame.live = true;
+                    clocks += run.cost;
+                    steps += run.steps;
+                    continue;
                 }
             }
             self.flush(cpu, frame);

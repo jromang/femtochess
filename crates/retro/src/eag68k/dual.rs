@@ -26,6 +26,9 @@ const EPOCH: u32 = 1 << 31;
 const FINAL: u32 = 1 << 30;
 const STOP: u32 = u32::MAX;
 const READ: u32 = 1 << 25;
+// The main CPU guarantees another full slice before its next event.
+// The worker can start it as soon as the current reply is visible.
+const NEXT: u32 = 1 << 27;
 const RESET: u32 = 1 << 26;
 const WRITE: u32 = 1 << 24;
 
@@ -37,6 +40,7 @@ pub(super) struct Exchange {
     request: Line,
     reply: Line,
 }
+
 /// A self-contained TST.B/BMI, BTST/BEQ, TST.B/BMI loop. Decode the
 /// branch destinations from the ROM, with no machine-specific PCs. Both
 /// tested bytes must be private RAM and the latch must be empty.
@@ -105,19 +109,42 @@ pub(super) struct Cursor {
     quiet: u32,
     deferred: u32,
     started: bool,
+    promised: bool,
 }
+#[cfg(test)]
+thread_local! {
+    static STARTS: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 impl Cursor {
     pub(super) fn start(&mut self, w: &Exchange, slice: u32) {
         self.started = self.deferred + slice >= self.quiet;
         if self.started {
             self.epoch ^= EPOCH;
-            w.request
-                .0
-                .store(self.epoch | (self.deferred + slice), Release);
+            #[cfg(test)]
+            {
+                let (starts, saved) = STARTS.get();
+                STARTS.set((starts + 1, saved + u32::from(self.promised)));
+            }
+            if self.promised {
+                debug_assert_eq!(slice, super::LINK_SLICE);
+                debug_assert_eq!(self.deferred, 0);
+            } else {
+                w.request
+                    .0
+                    .store(self.epoch | (self.deferred + slice), Release);
+            }
         }
     }
 
-    pub(super) fn finish(&mut self, w: &Exchange, used: u32, port: &Port, drain: bool) -> Link {
+    pub(super) fn finish(
+        &mut self,
+        w: &Exchange,
+        used: u32,
+        port: &Port,
+        drain: bool,
+        next: bool,
+    ) -> Link {
         self.deferred += used;
         if !self.started {
             if self.deferred < self.quiet
@@ -130,19 +157,21 @@ impl Cursor {
             }
             self.epoch ^= EPOCH;
         }
-        let (link, quiet) = w.finish(self.epoch, std::mem::take(&mut self.deferred), port);
+        let (link, quiet) = w.finish(self.epoch, std::mem::take(&mut self.deferred), port, next);
+        self.promised = next && quiet == 0;
         self.quiet = quiet;
         link
     }
 }
 
 impl Exchange {
-    fn finish(&self, epoch: u32, used: u32, port: &Port) -> (Link, u32) {
+    fn finish(&self, epoch: u32, used: u32, port: &Port, next: bool) -> (Link, u32) {
         assert!(used <= 0xffff);
         let write = port.wrote.map_or(0, |v| WRITE | (u32::from(v) << 16));
         self.request.0.store(
             epoch
                 | FINAL
+                | if next { NEXT } else { 0 }
                 | used
                 | write
                 | if port.read { READ } else { 0 }
@@ -232,6 +261,11 @@ impl Exchange {
             );
             now = end;
             epoch ^= EPOCH;
+            // Keep writes private until the next final request. A quiet
+            // worker stays parked so the main CPU can coalesce requests.
+            if msg & NEXT != 0 && quiet < 4 {
+                sub.run_to(now + u64::from(super::LINK_SLICE));
+            }
             // Core 0 also hosts the UI, services and a watched idle task.
             #[cfg(target_os = "espidf")]
             if now & 0x3fff < 128 && rest.elapsed().as_millis() >= 250 {
@@ -306,7 +340,7 @@ mod tests {
                 ..Cursor::default()
             };
             cursor.start(&exchange, 64);
-            cursor.finish(&exchange, 66, &Port::default(), false);
+            cursor.finish(&exchange, 66, &Port::default(), false, true);
             assert_eq!(exchange.request.0.load(Acquire), 0);
 
             let port = Port {
@@ -317,13 +351,32 @@ mod tests {
             };
             cursor.start(&exchange, 64);
             exchange.reply.0.store(EPOCH, Release);
-            cursor.finish(&exchange, 70, &port, action == 0);
+            cursor.finish(&exchange, 70, &port, action == 0, false);
             assert_eq!(
                 exchange.request.0.load(Acquire),
                 EPOCH | FINAL | 136 | action
             );
             assert_eq!(cursor.deferred, 0);
         }
+    }
+
+    #[test]
+    fn promised_slice_needs_only_a_final_message() {
+        let w = Exchange::default();
+        let mut c = Cursor::default();
+        let port = Port::default();
+        c.start(&w, super::super::LINK_SLICE);
+        w.reply.0.store(EPOCH, Release);
+        c.finish(&w, 68, &port, false, true);
+        let first = EPOCH | FINAL | NEXT | 68;
+        assert_eq!(w.request.0.load(Acquire), first);
+        c.start(&w, super::super::LINK_SLICE);
+        assert_eq!(w.request.0.load(Acquire), first);
+        w.reply.0.store(0, Release);
+        c.finish(&w, 72, &port, false, false);
+        assert_eq!(w.request.0.load(Acquire), FINAL | 72);
+        c.start(&w, 10);
+        assert_eq!(w.request.0.load(Acquire), EPOCH | 10);
     }
 
     fn compare(a: &Machine, b: &Machine) {
@@ -375,6 +428,7 @@ mod tests {
             .expect("legal move");
         serial.play(&pos, m, stop).expect("serial move");
         install_v5_worker(|job| std::thread::Builder::new().spawn(job));
+        STARTS.set((0, 0));
         let mut parallel = make();
         let mut reference = make();
         for dt in boot {
@@ -391,6 +445,9 @@ mod tests {
             parallel.run(dt, stop).expect("parallel slice");
             compare(&serial, &parallel);
         }
+        let (starts, saved) = STARTS.get();
+        eprintln!("V5 preliminary requests avoided {saved}/{starts}");
+        assert!(saved > 0 && saved < starts);
         assert!(parallel.run(0.5, &|| true).is_err());
         assert!(parallel.sub.is_some());
     }

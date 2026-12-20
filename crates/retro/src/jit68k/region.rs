@@ -5,6 +5,7 @@ use crate::rv32::{Bounds, INSTALL, Image, Linked};
 use std::sync::Arc;
 pub(crate) mod classic;
 use crate::rv32::compact;
+mod display;
 mod emit;
 
 pub(super) const TEXT: usize = 0x4000;
@@ -177,10 +178,29 @@ impl Region {
                 if clocks >= budget {
                     break;
                 }
-                // A failed access can be the start of a counted loop
-                // targeting a second RAM bank. The bulk path checks all
-                // instructions and bounds before committing any write.
+                // A rejected store may start a display scan or a counted
+                // loop targeting a second RAM bank. Both paths validate
+                // the instructions and range before the first write.
                 let at = cpu.pc.wrapping_sub(self.base) as usize;
+                if let Some(code) = self.text.get(at..)
+                    && let Some(run) = display::shift(
+                        code,
+                        &mut cpu.d,
+                        &mut cpu.a,
+                        bus,
+                        clocks,
+                        budget,
+                        display::Timing::Flat,
+                    )
+                {
+                    #[cfg(feature = "rv32-bench")]
+                    active.native.redirected();
+                    cpu.pc += run.advance;
+                    cpu.set_ccr(run.ccr);
+                    clocks += run.cost;
+                    steps += run.steps;
+                    continue;
+                }
                 if self.text.len() > TEXT
                     && self
                         .text

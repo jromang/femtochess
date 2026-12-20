@@ -1126,6 +1126,9 @@ These scenarios need no SD card, e-board, BLE client or screen capture. Both che
 the first frame, DHCP (10.0.3.2), HTTPS 200, SNTP and an mDNS query. The second
 also joins the virtual C6 station (10.0.2.2). Its `emu-ethernet` build alone stops
 and restarts the EMAC, checking the default interface address used for sign-in at each transition.
+The dual run also reads back the C6 station's WPA-PSK minimum and security ordering.
+Use `--wifi-auth wpa2-psk` or `--wifi-auth wpa3-sae` to test each mode separately.
+Esp-emu 1.6.0 has no WPA1 access point, so this cannot test a WPA1 handshake.
 Do not reuse a plain `emu` build for that run.
 
 The `emu-ethernet` application measured 10,835,184 bytes (65.09% of its partition). ESP-IDF allocates 20 RX and
@@ -1416,12 +1419,15 @@ and `components/femtochess_net/shim.c`.
   module's firmware joined by itself at its start (some ESP-Hosted builds keep one) is left as the
   station starts. The station joins
   what the application's Wi-Fi service asks (the remembered networks at the boot, again when one
-  drops, the one a phone chose): every channel scanned, the strongest access point of the name,
-  WPA2 at least when there is a password (WPA3 too: SAE with both PWE methods), protected
-  management frames when offered, the hostname `femtochess` given to DHCP. Joining waits up to
+  drops, the one a phone chose). The station scans every channel. With a password it accepts
+  WPA-Personal (WPA-PSK), WPA2 and WPA3 (SAE with both PWE methods). It prefers stronger
+  security over signal strength for the same SSID. This also applies to saved networks.
+  Prefer WPA2-AES or WPA3 where available. Legacy WPA/TKIP is deprecated. Without a password,
+  the station still sorts by signal strength. It uses protected management frames when offered
+  and gives DHCP the hostname `femtochess`. Joining waits up to
   25 s for an address; the module's reason for giving up is told as the application's failures
-  (201 and 212: not found; 14, 15, 202, 204: wrong password; 210 and 211: "its security is not
-  WPA2 or WPA3"; others by number). The access point for the set-up (`FemtoChess-XXXX`, WPA2-AES,
+  (201 and 212: not found; 14, 15, 202, 204: wrong password; 210 and 211: incompatible
+  Wi-Fi security; others by number). The access point for the set-up (`FemtoChess-XXXX`, WPA2-AES,
   its 8-digit password on the screen, 4 phones at most) is 192.168.4.1/24, its DHCP server giving
   the board itself as the phones' DNS (the captive page answers every name); it runs alongside
   the station (APSTA), on the station's channel while it is joined (the radio has one channel:
@@ -1831,7 +1837,7 @@ each pin set and read back).
     - Joining fails with "wrong password" (reasons 14, 15, 202, 204) though it is right: a
       WPA3-only network (SAE), or protected management frames required; "not found" (201): the
       network on channel 12 or 13 (scanned passively until a network gives the country), hidden,
-      or out of range; "its security is not WPA2 or WPA3" (210, 211): an old WEP or WPA network.
+      or out of range; incompatible Wi-Fi security (210, 211): check for WEP or Enterprise authentication.
     - `address` never comes after `joined` ("no address"): the network's DHCP server.
     - The phone dropped from the board's network as the board joins: the network is on another
       channel and the radio has one: the access point follows the station (expected; the page

@@ -1,7 +1,7 @@
 //! Linked code backend shared by the AVR8, H8, SPARClite and 68k translators. The first
 //! argument is a 23-word register frame (PC at 16, remaining clocks at 17),
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
-//! borrowed secondary bank. Only the compilers create images. The platform
+//! borrowed secondary bank or V5 worker handoff. Only the compilers create images. The platform
 //! publishes them. Linked validates every call before platform dispatch.
 use std::sync::{Arc, OnceLock};
 
@@ -33,7 +33,14 @@ pub struct Call<'a> {
     frame: &'a mut [u32; 23],
     ram: &'a mut [u8],
     rom: &'a [u8],
-    window: Option<&'a mut [u8]>,
+    extra: Extra<'a>,
+}
+
+#[derive(Debug)]
+enum Extra<'a> {
+    Bank(Option<&'a mut [u8]>),
+    #[cfg(feature = "m68k-jit")]
+    V5(&'a crate::eag68k::Handoff<'a>),
 }
 
 impl<'a> Call<'a> {
@@ -47,7 +54,11 @@ impl<'a> Call<'a> {
             self.frame.as_mut_ptr(),
             self.ram.as_mut_ptr(),
             self.rom.as_ptr(),
-            self.window.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
+            match self.extra {
+                Extra::Bank(bank) => bank.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
+                #[cfg(feature = "m68k-jit")]
+                Extra::V5(flow) => std::ptr::from_ref(flow).cast_mut().cast(),
+            },
         );
         self.frame
     }
@@ -73,16 +84,47 @@ impl Linked {
         rom: &[u8],
         window: Option<&mut [u8]>,
     ) {
+        self.invoke(frame, ram, rom, Extra::Bank(window));
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    #[inline(always)]
+    pub(crate) fn enter_v5(
+        &self,
+        frame: &mut [u32; 23],
+        ram: &mut [u8],
+        rom: &[u8],
+        flow: &crate::eag68k::Handoff<'_>,
+    ) {
+        if self.bounds.cpu == "68000" && self.bounds.window_bytes == 0 {
+            self.invoke(frame, ram, rom, Extra::V5(flow));
+        }
+    }
+
+    #[inline(always)]
+    fn invoke(&self, frame: &mut [u32; 23], ram: &mut [u8], rom: &[u8], extra: Extra<'_>) {
+        let window = match &extra {
+            Extra::Bank(bank) => bank.as_deref(),
+            #[cfg(feature = "m68k-jit")]
+            Extra::V5(_) => None,
+        };
         // An unchanged budget and zero instructions resume interpretation.
-        if self.bounds.accepts(frame[16], ram, rom, window.as_deref()) {
+        if self.bounds.accepts(frame[16], ram, rom, window) {
             let start = (frame[16], frame[17]);
+            #[cfg(feature = "m68k-jit")]
+            let flow = match &extra {
+                Extra::V5(flow) => Some(*flow),
+                Extra::Bank(_) => None,
+            };
             let (selected, sample) = self.tier.select(start.0, &self.mapping);
             selected.enter(Call {
                 frame,
                 ram,
                 rom,
-                window,
+                extra,
             });
+            #[cfg(feature = "m68k-jit")]
+            let start = (start.0, start.1 + flow.map_or(0, |f| f.extension()));
             #[cfg(feature = "rv32-bench")]
             if let Some(profile) = &self.profile
                 && tier::searching()

@@ -8,6 +8,8 @@ identify where linked code returns to the interpreter.
 
 The [Fidelity V5 and V11 campaign](fidelity.md) compares RV32 search
 costs on all 20 opening moves and checks dual-core execution in esp-emu.
+The [V5 follow-up](rendezvous.md) measures how often the second 68000
+can keep its registers in the JIT across 64-clock exchanges.
 
 The [ARM2 and ARM60 campaign](arm.md) covers ten additional programs,
 including the Mephisto RISC modules, with four replies per set under QEMU.

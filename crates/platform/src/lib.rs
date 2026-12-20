@@ -527,6 +527,17 @@ impl Found {
 /// The local network: TCP connections, and the services computers announce over mDNS
 /// (`esp_mdns` on a board).
 pub trait LocalNetwork: Send + Sync {
+    /// Address a phone can use to reach the board on its preferred network.
+    /// Hosts without a specific implementation use the sign-in server's socket probe.
+    fn local_ip(&self) -> Option<std::net::IpAddr> {
+        None
+    }
+
+    /// Current wired address, absent without a live link and a DHCP lease.
+    fn ethernet_ip(&self) -> Option<std::net::Ipv4Addr> {
+        None
+    }
+
     fn connect(
         &self,
         host: &str,

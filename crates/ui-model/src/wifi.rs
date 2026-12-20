@@ -22,8 +22,14 @@ pub struct WifiView {
 }
 
 /// The settings list's line.
-pub(crate) fn summary(lang: Language, state: &State) -> String {
-    match state {
+pub(crate) fn summary(lang: Language, ui: &crate::Ui) -> String {
+    if let Some(ip) = ui.ethernet {
+        return format!("Ethernet · {ip}");
+    }
+    if !ui.has_radio {
+        return text::offline(lang);
+    }
+    match &ui.wifi {
         State::Starting => text::checking_wifi(lang),
         State::NotSetUp => text::not_set_up(lang),
         State::Offline {
@@ -63,7 +69,18 @@ fn view(
     }
 }
 
-pub(crate) fn wifi_view(lang: Language, state: &State) -> WifiView {
+pub(crate) fn wifi_view(lang: Language, ui: &crate::Ui) -> WifiView {
+    if !ui.has_radio {
+        return view(lang, "Ethernet", summary(lang, ui), Vec::new());
+    }
+    let mut page = station_view(lang, &ui.wifi);
+    if ui.ethernet.is_some() && !matches!(ui.wifi, State::SettingUp(_)) {
+        page.detail = summary(lang, ui);
+    }
+    page
+}
+
+fn station_view(lang: Language, state: &State) -> WifiView {
     let set_up = Action::new(text::set_up_a_network(lang), Command::WifiSetup);
     match state {
         State::Starting => view(

@@ -19,6 +19,7 @@ use femtochess_platform::{
 
 use super::engines::{engine_limits, machine_rom, rom_programs};
 use super::*;
+use femtochess_wifi::service::State as WifiState;
 
 /// Every program offered on a ROM is played by a machine of `femtochess_retro`.
 #[test]
@@ -686,7 +687,7 @@ impl LocalNetwork for Silent {
 /// The network's parts, on a radio that finds nothing.
 fn silent_network() -> Network {
     Network {
-        wifi: Box::new(Silent),
+        wifi: Some(Box::new(Silent)),
         wifi_port: 0,
         http: Arc::new(Silent),
         local: Arc::new(Silent),

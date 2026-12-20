@@ -3,10 +3,8 @@
 //! Espressif's mDNS (`espressif/mdns`, from Espressif's registry), as `sim/src/localnet.rs`
 //! finds them with `mdns-sd`.
 //!
-//! mDNS answers on the station's and the access point's interfaces (its predefined ones,
-//! `CONFIG_MDNS_PREDEF_NETIF_STA` and `_AP`). The board announces nothing of its own: the
-//! application does not ask it to (the computers' bridges announce themselves, the board looks
-//! for them).
+//! mDNS announces the host and browses on ESP-IDF's predefined interfaces
+//! (WIFI_STA_DEF, WIFI_AP_DEF and ETH_DEF). The UCI service belongs to the bridges.
 //!
 //! The listening sockets (the phone's set-up page and the captive DNS, `femtochess_wifi`; the
 //! Lichess sign-in's return page, `femtochess_lichess::signin`) are std's too, opened by the
@@ -25,10 +23,12 @@ const MAX_FOUND: usize = 16;
 /// How long a service's address may take when its answer did not carry it.
 const ADDRESS_WAIT: Duration = Duration::from_secs(1);
 
-/// Starts Espressif's mDNS (its task, its sockets on the Wi-Fi's interfaces as they come up).
+/// Starts Espressif's mDNS (its task, its sockets on the network interfaces as they come up).
 pub fn start_mdns() -> Result<(), EspError> {
     // SAFETY: called once, after ESP-IDF's network interfaces and default event loop exist.
-    esp!(unsafe { sys::mdns_init() })
+    esp!(unsafe { sys::mdns_init() })?;
+    // SAFETY: mDNS copies the NUL-terminated host name.
+    esp!(unsafe { sys::mdns_hostname_set(c"femtochess".as_ptr()) })
 }
 
 /// TCP and mDNS on the board's networks.
@@ -38,7 +38,32 @@ pub struct LocalNet {
     pub mdns: bool,
 }
 
+unsafe extern "C" {
+    fn fc_ethernet_ip() -> u32;
+}
+
 impl LocalNetwork for LocalNet {
+    fn local_ip(&self) -> Option<std::net::IpAddr> {
+        // lwIP can leave a connected UDP socket bound to 0.0.0.0.
+        // SAFETY: the installed interfaces live until reboot. Reject stale leases.
+        let mut info = sys::esp_netif_ip_info_t::default();
+        unsafe {
+            let netif = sys::esp_netif_get_default_netif();
+            if netif.is_null() || !sys::esp_netif_is_netif_up(netif) {
+                return None;
+            }
+            esp!(sys::esp_netif_get_ip_info(netif, &mut info)).ok()?;
+        }
+        let ip = Ipv4Addr::from(info.ip.addr.to_ne_bytes());
+        (!ip.is_unspecified()).then_some(ip.into())
+    }
+
+    fn ethernet_ip(&self) -> Option<Ipv4Addr> {
+        // SAFETY: returns a copy in network byte order, zero until DHCP succeeds.
+        let ip = unsafe { fc_ethernet_ip() };
+        (ip != 0).then(|| Ipv4Addr::from(ip.to_ne_bytes()))
+    }
+
     fn connect(&self, host: &str, port: u16, timeout: Duration) -> io::Result<Box<dyn Connection>> {
         let address = (host, port)
             .to_socket_addrs()?

@@ -13,7 +13,7 @@
 //! brought up on a thread of their own from step 3 on, as the factory firmware resets the module
 //! in a task of its own once the L3B rail is on.
 //!
-//! Left to other drivers: Ethernet, the IMU, the microphones' ADC (#104), the power button's
+//! Left to other drivers: the IMU, the microphones' ADC (#104), the power button's
 //! interrupt task.
 
 use std::time::Duration;

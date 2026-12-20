@@ -9,7 +9,7 @@
 //!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
 //!   reader with the same protocols (`femtochess_core::reader`): only the link differs. The USB
 //!   host is still brought up (step 16), to see that it starts.
-//! - **A request to a neutral site** and **an mDNS query** once Wi-Fi has an address
+//! - **A request to a neutral site** and **an mDNS query** once either uplink has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
 //! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
@@ -235,7 +235,7 @@ pub fn spawn_reader(
     )
 }
 
-/// Once Wi-Fi has an address: one HTTPS request to a neutral site with the board's client and
+/// Once either uplink has an address: one HTTPS request to a neutral site with the board's client and
 /// its certificates, and one mDNS query; each logged.
 pub fn spawn_network_check(
     http: Arc<dyn Http>,
@@ -248,17 +248,20 @@ pub fn spawn_network_check(
         16 * 1024,
         Box::new(move || {
             let start = Instant::now();
-            let address = loop {
+            let (link, address) = loop {
+                if let Some(ip) = local.ethernet_ip() {
+                    break ("Ethernet", ip);
+                }
                 if let Some(address) = station_address() {
-                    break address;
+                    break ("Wi-Fi", address);
                 }
                 if start.elapsed() > ADDRESS_WAIT {
-                    warn!("emu: no Wi-Fi address {ADDRESS_WAIT:?} after the start: no check");
+                    warn!("emu: no network address {ADDRESS_WAIT:?} after the start: no check");
                     return;
                 }
                 std::thread::sleep(Duration::from_secs(1));
             };
-            info!("emu: Wi-Fi's address {address}: the network's check");
+            info!("emu: {link}'s address {address}: the network's check");
             let asked = Instant::now();
             let request = HttpRequest {
                 method: Method::Get,
@@ -297,6 +300,10 @@ pub fn spawn_network_check(
                     .map(|f| format!(", \"{}\" at {}:{}", f.name, f.host, f.port))
                     .collect::<String>()
             );
+            #[cfg(feature = "emu-ethernet")]
+            if let Err(e) = check_failover(local.as_ref()) {
+                warn!("emu: failover failed: {e}");
+            }
         }),
     )
 }
@@ -314,4 +321,43 @@ fn station_address() -> Option<std::net::Ipv4Addr> {
     esp!(unsafe { sys::esp_netif_get_ip_info(netif, &mut info) }).ok()?;
     let address = std::net::Ipv4Addr::from(u32::from_be(info.ip.addr));
     (!address.is_unspecified()).then_some(address)
+}
+
+#[cfg(feature = "emu-ethernet")]
+pub static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Exercise the same source address selection as the phone's sign-in page.
+/// Check ESP-IDF’s default interface while the station remains joined.
+#[cfg(feature = "emu-ethernet")]
+fn check_failover(local: &dyn LocalNetwork) -> std::io::Result<()> {
+    use std::io::Error;
+
+    let wait = |wired: bool| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(30) {
+            let cable = local.ethernet_ip();
+            if let Some(sta) = station_address()
+                && cable.is_some() == wired
+                && let Some(source) = local.local_ip()
+                && source == cable.unwrap_or(sta)
+            {
+                info!("emu: route source {source}");
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        Err(Error::other("route did not converge"))
+    };
+    wait(true)?;
+    let driver = ETHERNET.load(std::sync::atomic::Ordering::Acquire);
+    // SAFETY: the installed driver lives until reboot. Only this test cycles it.
+    esp!(unsafe { sys::esp_eth_stop(driver) }).map_err(Error::other)?;
+    let fallback = wait(false);
+    // SAFETY: restart the same stopped driver even on a failed fallback check.
+    esp!(unsafe { sys::esp_eth_start(driver) }).map_err(Error::other)?;
+    fallback?;
+    wait(true)?;
+    info!("emu: Ethernet failover passed");
+    Ok(())
 }

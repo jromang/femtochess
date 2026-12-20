@@ -320,7 +320,7 @@ impl Ui {
                 (true, true) => Light::Off,
                 (true, false) => Light::On,
             },
-            wifi: if has(Part::Wifi) && matches!(self.wifi, WifiState::Connected { .. }) {
+            wifi: if has(Part::Wifi) && self.online() {
                 Light::On
             } else {
                 Light::Off

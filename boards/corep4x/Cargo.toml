@@ -39,6 +39,8 @@ pie-check = ["dep:femtochess-maia3", "dep:shakmaty"]
 # sha2's SHA-512, to time the SHA accelerator's against it (src/sha.rs, #203).
 # tools/esp-emu/ runs it.
 emu = ["femtochess-sdpack/software-sha512"]
+# Only the dedicated dual-interface scenario cycles the EMAC after Wi-Fi joins.
+emu-ethernet = ["emu"]
 
 [dependencies]
 femtochess-engines = { path = "../../crates/engines", optional = true }

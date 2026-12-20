@@ -9,9 +9,8 @@
 //! 17, [`Pending::finish`] waits for it (until [`LINK_WAIT`] after its start at most) and logs
 //! step 18.
 //!
-//! What fails is logged and the boot goes on without the network: the application gets none,
-//! and its [`Capabilities`] say so (no Lichess, no Wi-Fi set-up, no computer of the network). A
-//! module that answers after [`LINK_WAIT`] is left unused until the next start.
+//! Ethernet starts independently after step 18, even when the C6 failed. Its driver runs
+//! on a separate task, so the boot never waits for the PHY, a cable or DHCP.
 //!
 //! Then, on the same thread once the module's link is up (whether its Wi-Fi started or not),
 //! Bluetooth LE (`ble.rs`): the module's controller and NimBLE's host; [`Bluetooth::finish`] waits
@@ -21,8 +20,6 @@
 //! be ESP-Hosted's OTA over the same link (`esp_hosted_slave_ota_begin()`, `_write()` in parts
 //! read from the card, `_end()`, `_activate()`, then the module reset and the link brought up
 //! again), after checking the image's header and version against the module's.
-//!
-//! [`Capabilities`]: femtochess_platform::Capabilities
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -58,7 +55,6 @@ const WHAT: &str = "C6 module and Wi-Fi (ESP-Hosted, SDIO slot 1)";
 
 /// The module's link, up.
 struct Link {
-    sysloop: EspSystemEventLoop,
     reset_pin: i32,
     /// From the reset's start to the module's first answer.
     link: Duration,
@@ -69,20 +65,18 @@ struct Link {
 /// What the module's bring-up found.
 struct Up {
     radio: Radio,
-    sysloop: EspSystemEventLoop,
     reset_pin: i32,
     /// From the reset's start to the module's first answer.
     link: Duration,
     versions: Versions,
     mac: Option<[u8; 6]>,
     scan: Result<Vec<Seen>, String>,
-    mdns: Result<(), String>,
-    sntp: Result<(EspSntp<'static>, Receiver<u64>), String>,
     took: Duration,
 }
 
 /// The module's bring-up, under way on its thread.
 pub struct Pending {
+    sysloop: EspSystemEventLoop,
     outcome: Receiver<Result<Up, String>>,
     bluetooth: Receiver<Result<ble::Up, String>>,
     started: Instant,
@@ -98,6 +92,14 @@ pub struct Bluetooth {
 
 /// Starts the module's bring-up on its own thread; `None` without a thread (logged as step 18).
 pub fn start() -> Option<Pending> {
+    let sysloop = EspSystemEventLoop::take()
+        .and_then(|loop_| {
+            esp_idf_svc::netif::NetifStack::initialize()?;
+            Ok(loop_)
+        })
+        .map_err(|e| board::failed(STEP, WHAT, e))
+        .ok()?;
+    let events = sysloop.clone();
     let (tx, outcome) = mpsc::channel();
     let (bluetooth_tx, bluetooth) = mpsc::channel();
     let started = Instant::now();
@@ -108,7 +110,7 @@ pub fn start() -> Option<Pending> {
         RADIO_STACK,
         Box::new(move || {
             let (up, linked) = match link() {
-                Ok(link) => (wifi(link), true),
+                Ok(link) => (wifi(link, &events), true),
                 Err(e) => (Err(e), false),
             };
             if let Err(mpsc::SendError(late)) = tx.send(up) {
@@ -144,6 +146,7 @@ pub fn start() -> Option<Pending> {
     );
     match spawned {
         Ok(_) => Some(Pending {
+            sysloop,
             outcome,
             bluetooth,
             started,
@@ -155,13 +158,11 @@ pub fn start() -> Option<Pending> {
     }
 }
 
-/// The module's link, on the radio's thread: its reset, ESP-IDF's default event loop, the link,
+/// The module's link, on the radio's thread: its reset, the link,
 /// both sides' versions.
 fn link() -> Result<Link, String> {
     let started = Instant::now();
     let reset_pin = hosted::reset().map_err(|e| format!("the module's reset: {e}"))?;
-    let sysloop =
-        EspSystemEventLoop::take().map_err(|e| format!("ESP-IDF's default event loop: {e}"))?;
     let versions = hosted::connect().map_err(|e| {
         format!(
             "no answer from the module {:.1} s after its reset on GPIO {reset_pin} ({e})",
@@ -172,7 +173,6 @@ fn link() -> Result<Link, String> {
         warn!("radio: {versions}");
     }
     Ok(Link {
-        sysloop,
         reset_pin,
         link: started.elapsed(),
         versions,
@@ -180,17 +180,15 @@ fn link() -> Result<Link, String> {
     })
 }
 
-/// Wi-Fi, on the radio's thread once the link is up: the module's Wi-Fi started, its MAC, a scan,
-/// mDNS, SNTP.
-fn wifi(link: Link) -> Result<Up, String> {
+/// Start Wi-Fi on the radio thread and scan for access points.
+fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, String> {
     let Link {
-        sysloop,
         reset_pin,
         link,
         versions,
         started,
     } = link;
-    let mut radio = Radio::start(&sysloop).map_err(|e| {
+    let mut radio = Radio::start(sysloop).map_err(|e| {
         format!(
             "the link is up ({versions}), but the module's Wi-Fi did not start: {e} (no Wi-Fi \
              in the module's firmware, or a version mismatch)"
@@ -198,18 +196,13 @@ fn wifi(link: Link) -> Result<Up, String> {
     })?;
     let mac = radio.mac().ok();
     let scan = radio.scan_raw().map_err(|e| e.to_string());
-    let mdns = localnet::start_mdns().map_err(|e| e.to_string());
-    let sntp = sntp();
     Ok(Up {
         radio,
-        sysloop,
         reset_pin,
         link,
         versions,
         mac,
         scan,
-        mdns,
-        sntp,
         took: started.elapsed(),
     })
 }
@@ -227,12 +220,12 @@ fn sntp() -> Result<(EspSntp<'static>, Receiver<u64>), String> {
 
 impl Pending {
     /// Waits for the module's bring-up (until [`LINK_WAIT`] after its start), logs step 18, and
-    /// gives the application's network and the network's time, or nothing; and Bluetooth LE's
+    /// gives the application's network and the network's time; and Bluetooth LE's
     /// bring-up, to wait for next.
-    pub fn finish(self) -> (Option<(femtochess_app::Network, Clock)>, Bluetooth) {
+    pub fn finish(self) -> ((femtochess_app::Network, Clock), Bluetooth) {
         let left = LINK_WAIT.saturating_sub(self.started.elapsed());
-        let (network, skipped) = match self.outcome.recv_timeout(left) {
-            Ok(Ok(up)) => (Some(network(up)), None),
+        let (up, skipped) = match self.outcome.recv_timeout(left) {
+            Ok(Ok(up)) => (Some(up), None),
             Ok(Err(e)) => {
                 board::failed(STEP, WHAT, format!("{e}; no Wi-Fi"));
                 (None, None)
@@ -258,7 +251,7 @@ impl Pending {
             started: self.started,
             skipped,
         };
-        (network, bluetooth)
+        (network(up, self.sysloop), bluetooth)
     }
 }
 
@@ -286,22 +279,44 @@ impl Bluetooth {
     }
 }
 
-/// Step 18 logged, the application's network and the network's time.
-fn network(up: Up) -> (femtochess_app::Network, Clock) {
-    board::step(STEP, WHAT, describe(&up));
-    let Up {
-        radio,
-        sysloop,
-        mdns,
-        sntp,
-        ..
-    } = up;
+unsafe extern "C" {
+    fn fc_ethernet_start(driver: *mut esp_idf_svc::sys::esp_eth_handle_t) -> i32;
+}
+
+/// One default event loop for both uplinks, including when the C6 is absent.
+fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Network, Clock) {
+    let mdns = localnet::start_mdns();
+    let sntp = sntp();
+    if let Some(up) = &up {
+        board::step(STEP, WHAT, describe(up, mdns.is_ok(), sntp.is_ok()));
+    }
+    if let Err(e) = tasks::spawn(
+        c"ethernet",
+        Core::Core0,
+        5,
+        6144,
+        Box::new(|| {
+            let mut driver = std::ptr::null_mut();
+            // SAFETY: single start after network initialization, with a writable handle slot.
+            let result = unsafe { fc_ethernet_start(&mut driver) };
+            if let Some(e) = esp_idf_svc::sys::EspError::from(result) {
+                warn!("ethernet: unavailable ({e})");
+                return;
+            }
+            #[cfg(feature = "emu-ethernet")]
+            {
+                crate::emu::ETHERNET.store(driver, std::sync::atomic::Ordering::Release);
+            }
+        }),
+    ) {
+        warn!("ethernet: no task ({e})");
+    }
     let (sntp, times) = match sntp {
         Ok((sntp, times)) => (Some(sntp), Some(times)),
         Err(_) => (None, None),
     };
     let network = femtochess_app::Network {
-        wifi: Box::new(radio),
+        wifi: up.map(|up| Box::new(up.radio) as Box<dyn femtochess_platform::Wifi>),
         wifi_port: femtochess_wifi::service::PORT,
         http: Arc::new(Https),
         local: Arc::new(LocalNet { mdns: mdns.is_ok() }),
@@ -319,7 +334,7 @@ fn network(up: Up) -> (femtochess_app::Network, Clock) {
 
 /// Step 18's line: the module's reset and link, the versions, Wi-Fi, what the scan saw, mDNS and
 /// SNTP. The networks' names are left out of the log.
-fn describe(up: &Up) -> String {
+fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
     let mac = up
         .mac
         .map(|m| {
@@ -341,14 +356,8 @@ fn describe(up: &Up) -> String {
         },
         Err(e) => format!("a scan FAILED: {e}"),
     };
-    let mdns = match &up.mdns {
-        Ok(()) => "mDNS".to_string(),
-        Err(e) => format!("NO mDNS ({e})"),
-    };
-    let sntp = match &up.sntp {
-        Ok(_) => "SNTP".to_string(),
-        Err(e) => format!("NO SNTP ({e})"),
-    };
+    let mdns = if mdns { "mDNS" } else { "NO mDNS" };
+    let sntp = if sntp { "SNTP" } else { "NO SNTP" };
     format!(
         "reset on GPIO {}, the link up {:.1} s after; {}; Wi-Fi started, station MAC {mac}; \
          {scan}; {mdns}, {sntp}; {:.1} s in all",

@@ -70,7 +70,7 @@ use femtochess_platform::{
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
     self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
-    UpdateState, WifiState,
+    UpdateState,
 };
 use log::{info, warn};
 
@@ -202,9 +202,9 @@ impl std::fmt::Debug for Parts {
     }
 }
 
-/// The radio's side: Wi-Fi, HTTPS, the local network.
+/// HTTPS and local networking, with optional Wi-Fi configuration.
 pub struct Network {
-    pub wifi: Box<dyn Wifi>,
+    pub wifi: Option<Box<dyn Wifi>>,
     /// Where the Wi-Fi set-up page listens (`femtochess_wifi::PORT` on a board).
     pub wifi_port: u16,
     pub http: Arc<dyn Http>,
@@ -322,7 +322,9 @@ pub struct App {
     wifi: Option<femtochess_wifi::service::Service>,
     /// The computers of the network, off the screen's thread.
     computers: Option<femtochess_remote::service::Service>,
-    /// The network's parts, while the device has no Wi-Fi: its services start when it has.
+    /// Read the wired lease independently of station scans and phone setup.
+    local_network: Option<Arc<dyn LocalNetwork>>,
+    /// Network services deferred until the device enables networking.
     waiting_network: Option<Network>,
     /// What the device has, as the application uses it: as the host declares it, less the parts
     /// it did not give.
@@ -462,6 +464,7 @@ impl App {
             .filter(|_| capabilities.ble)
             .map(|uart| (uart, PegasusBoard::new(*b"10001", *b"1000000001")));
         // Without Wi-Fi, the network's parts wait for it.
+        let local_network = network.as_ref().map(|n| n.local.clone());
         let (network, waiting_network) = if capabilities.wifi {
             (network, None)
         } else {
@@ -695,7 +698,7 @@ impl App {
                 (
                     Some(services.lichess),
                     Some(services.computers),
-                    Some(services.wifi),
+                    services.wifi,
                     Some(services.updates),
                 )
             }
@@ -746,6 +749,7 @@ impl App {
             lichess,
             computers,
             wifi,
+            local_network,
             waiting_network,
             capabilities,
             power: None,
@@ -857,7 +861,7 @@ impl App {
             );
             self.lichess = Some(services.lichess);
             self.computers = Some(services.computers);
-            self.wifi = Some(services.wifi);
+            self.wifi = services.wifi;
             self.updates = Some(services.updates);
         }
         capabilities.wifi &= self.lichess.is_some();
@@ -1629,6 +1633,18 @@ impl App {
             self.run(effects);
         }
         self.serve_phone();
+        let wired = self.local_network.as_ref().and_then(|n| n.ethernet_ip());
+        // With no station driver there is no Wi-Fi setup to keep available
+        // offline. Expose network services only while Ethernet has a lease.
+        if self.wifi.is_none()
+            && self.lichess.is_some()
+            && self.capabilities.wifi != wired.is_some()
+        {
+            let mut capabilities = self.capabilities.clone();
+            capabilities.wifi = wired.is_some();
+            self.set_capabilities(capabilities);
+        }
+        self.ui.on_ethernet(wired, self.wifi.is_some());
         while let Some(state) = self.wifi.as_ref().and_then(|wifi| wifi.poll()) {
             self.ui.on_wifi(state);
         }
@@ -1685,10 +1701,10 @@ impl App {
         }
     }
 
-    /// Whether to look for a release now, unasked: once a day, with Wi-Fi up, nothing under way,
+    /// Whether to look for a release now, unasked: once a day, with either uplink up, nothing under way,
     /// out of a game (online or on the board).
     fn check_due(&self, now: Duration) -> bool {
-        let up = self.capabilities.wifi && matches!(self.ui.wifi(), WifiState::Connected { .. });
+        let up = self.capabilities.wifi && self.ui.online();
         if !self.update_config.automatic
             || self.updates.is_none()
             || !up
@@ -1971,7 +1987,7 @@ fn log_announcement(announcement: &Announcement) {
 struct Services {
     lichess: Service,
     computers: femtochess_remote::service::Service,
-    wifi: femtochess_wifi::service::Service,
+    wifi: Option<femtochess_wifi::service::Service>,
     updates: femtochess_update::Service,
 }
 
@@ -2009,18 +2025,25 @@ impl Services {
                 update.source.clone(),
                 running,
             ),
-            lichess: Service::start(network.http, secrets(), femtochess_lichess::signin::PORT),
+            lichess: Service::start_with_network(
+                network.http,
+                secrets(),
+                femtochess_lichess::signin::PORT,
+                Some(network.local.clone()),
+            ),
             computers: femtochess_remote::service::Service::start(network.local, secrets()),
             // The scripted runs remember no network, and take any free port.
-            wifi: femtochess_wifi::service::Service::start(
-                network.wifi,
-                if scripted {
-                    Box::new(MemorySecrets::default())
-                } else {
-                    secrets()
-                },
-                if scripted { 0 } else { network.wifi_port },
-            ),
+            wifi: network.wifi.map(|wifi| {
+                femtochess_wifi::service::Service::start(
+                    wifi,
+                    if scripted {
+                        Box::new(MemorySecrets::default())
+                    } else {
+                        secrets()
+                    },
+                    if scripted { 0 } else { network.wifi_port },
+                )
+            }),
         }
     }
 }

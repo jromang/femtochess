@@ -65,7 +65,8 @@ fn vintage(set: &str) {
             rom
         }
     };
-    for played in ["b1a3", "g2g4"] {
+    let openings = option_env!("FEMTOCHESS_BENCH_OPENINGS").unwrap_or("b1a3 g2g4");
+    for played in openings.split_whitespace() {
         let start = Chess::default();
         let mut pos = start.clone();
         let mv = played
@@ -188,7 +189,24 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         Box::new(move || {
             for (index, set) in sets.into_iter().enumerate() {
                 let _ = tx.send((index, set));
-                vintage(set);
+                use retro::jit68k::TraceMode::*;
+                let modes = match option_env!("FEMTOCHESS_BENCH_TRACES") {
+                    Some("1") => Some([Baseline, Layout, Inline, Grouped]),
+                    Some("2") => Some([Baseline, Strict, Linear, InPlace]),
+                    _ => None,
+                };
+                if let Some(modes) = modes
+                    && set == "feagv11"
+                {
+                    for mode in modes {
+                        println!("BOARDTEST TRACE {mode:?}");
+                        mode.select();
+                        vintage(set);
+                    }
+                    Baseline.select();
+                } else {
+                    vintage(set);
+                }
             }
         }),
     )?;

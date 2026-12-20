@@ -21,6 +21,36 @@ use std::sync::{Arc, OnceLock};
 /// Primary working memory. Its length and base depend on the board.
 pub type Ram = [u8];
 
+/// Publication policy for the Fidelity 68040 path experiment.
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TraceMode {
+    Baseline,
+    Layout,
+    Inline,
+    Grouped,
+    InPlace,
+    Linear,
+    Strict,
+}
+
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+thread_local! {
+    static TRACE_MODE: std::cell::Cell<TraceMode> = const { std::cell::Cell::new(TraceMode::Baseline) };
+}
+
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+impl TraceMode {
+    fn current() -> Self {
+        TRACE_MODE.get()
+    }
+
+    /// Only affects new regions built on the calling benchmark thread.
+    pub fn select(self) {
+        TRACE_MODE.set(self);
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Map<'a> {
     base: u32,

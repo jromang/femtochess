@@ -23,13 +23,15 @@ def references():
     return replies
 
 
-def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None):
+def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None, *, text=None):
     active = None
     mode = None
     compile_us = []
     phases = {}
     samples = {}
-    for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+    if text is None:
+        text = path.read_text(errors="replace")
+    for n, line in enumerate(text.splitlines(), 1):
         if replays is not None and "P4REPLAY " in line:
             match line.split("P4REPLAY ", 1)[1].split():
                 case ["BEGIN", name, move, kind] if not active and kind in ("first", "warm"):

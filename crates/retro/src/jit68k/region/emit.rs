@@ -4,6 +4,10 @@
 //! Bit operations can preserve N independently using bit 31 of CV.
 
 mod handoff;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod profile;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod trace;
 
 // Secondary bank used by 68040 chess engines.
 pub(super) const HASH_BASE: u32 = 0x28_0000;
@@ -35,6 +39,8 @@ const A: u32 = 24;
 const SAVED: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const FIELDS: [u32; 6] = [P, LEFT, STEPS, X, CV, NZ];
 
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+use crate::jit68k::TraceMode;
 use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Emitter, jal};
 
@@ -46,8 +52,18 @@ enum Flags {
     Narrow,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Resume {
+    Interpret(u32),
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    Linked(u32),
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    Original(usize),
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    Cold(u32),
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Recovery {
-    pc: u32,
+    resume: Resume,
     pending: u32,
     prior: u32,
     flags: Option<Flags>,
@@ -83,6 +99,8 @@ struct Builder<'a> {
     aligned: bool,
     code: Vec<u32>,
     links: Vec<(usize, u32, bool)>,
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    cold: Vec<(usize, u32)>,
     guards: Vec<Guard<Recovery>>,
     flags: Option<(usize, Flags)>,
     overwrites: bool,
@@ -105,7 +123,7 @@ impl SideExits for Builder<'_> {
     }
     fn recover(&mut self, state: Self::Recovery) {
         let Recovery {
-            pc,
+            resume,
             pending,
             prior,
             flags,
@@ -138,7 +156,18 @@ impl SideExits for Builder<'_> {
             Some(Flags::Narrow) => self.narrow_flags(),
             None => {}
         }
-        self.bail(pc);
+        match resume {
+            Resume::Interpret(pc) => self.bail(pc),
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            Resume::Linked(pc) => self.link(pc),
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            Resume::Original(at) => self.jump(at),
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            Resume::Cold(pc) => {
+                self.cold.push((self.code.len(), pc));
+                self.emit(0);
+            }
+        }
     }
 }
 
@@ -172,7 +201,7 @@ impl Builder<'_> {
             a,
             b,
             Recovery {
-                pc: self.pc,
+                resume: Resume::Interpret(self.pc),
                 pending: self.pending,
                 prior: self.prior,
                 flags: None,
@@ -214,7 +243,44 @@ impl Builder<'_> {
         }
         Some(())
     }
+    fn linear_pass(&mut self, targets: &[bool]) -> Option<()> {
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && !targets.is_empty() {
+            let mode = TraceMode::current();
+            if mode != TraceMode::Baseline {
+                return self.profiled_pass(targets, mode);
+            }
+        }
+        let mut pc = 0;
+        while pc < self.text.len() as u32 {
+            pc = self.translate(pc, targets)?;
+        }
+        self.bail(self.text.len() as u32);
+        Some(())
+    }
+
     fn translate(&mut self, pc: u32, targets: &[bool]) -> Option<u32> {
+        self.translate_path(
+            pc,
+            targets,
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            &[],
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            TraceMode::Baseline,
+        )
+    }
+
+    fn translate_path(
+        &mut self,
+        pc: u32,
+        targets: &[bool],
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))] mut path: &[u16],
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))] mode: TraceMode,
+    ) -> Option<u32> {
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        let tracing = !path.is_empty();
+        #[cfg(not(any(feature = "board-bench", feature = "rv32-bench")))]
+        let tracing = false;
         // Leave space for the pending exits and one unrolled instruction.
         // A bank full of repeated copies must not grow the buffer again.
         if self.code.len() + 1024 > MAX_WORDS {
@@ -223,7 +289,10 @@ impl Builder<'_> {
         self.flush_exits()?;
         let start = self.code.len();
         let guards = self.guards.len();
-        self.code[1 + pc as usize / 2] = ((start - 1) * 4) as u32;
+        let label = &mut self.code[1 + pc as usize / 2];
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        let original = *label;
+        *label = ((start - 1) * 4) as u32;
         self.pc = pc;
         self.next = pc;
         self.cost = 0;
@@ -242,7 +311,7 @@ impl Builder<'_> {
             self.emit(0);
             self.require(5, LEFT, 0);
             self.steps(0);
-            if matches!(op & 0xf1f8, 0x9040 | 0xd040) {
+            if !tracing && matches!(op & 0xf1f8, 0x9040 | 0xd040) {
                 self.accumulate(u32::from(op));
             }
         } else if targets.is_empty() || self.anchor.is_some() {
@@ -268,10 +337,29 @@ impl Builder<'_> {
         } else {
             0
         };
-        while self.straight
-            && self.prior < limit
-            && targets.get(self.next as usize / 2) == Some(&false)
-        {
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        let mut resume_scan = None;
+        while self.prior < limit {
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            let followed = if let Some((&dest, rest)) = path.split_first()
+                && self.follow(u32::from(dest), targets, mode, &mut resume_scan)
+            {
+                self.guards[guards].recovery.resume = if original == 0 {
+                    Resume::Cold(pc)
+                } else {
+                    Resume::Original(1 + original as usize / 4)
+                };
+                path = rest;
+                true
+            } else {
+                false
+            };
+            #[cfg(not(any(feature = "board-bench", feature = "rv32-bench")))]
+            let followed = false;
+            if !followed && (!self.straight || targets.get(self.next as usize / 2) != Some(&false))
+            {
+                break;
+            }
             let at = self.next as usize;
             let op = u16::from_be_bytes([self.text[at], self.text[at + 1]]);
             if op & 0xfff8 == 0x51c8
@@ -318,7 +406,16 @@ impl Builder<'_> {
             }
         }
         if self.prior != 0 {
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            if tracing {
+                self.defer_clear(start + 2, guards + 1);
+            }
             self.prune(start + 2, guards + 1);
+        }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if let Some(scan) = resume_scan {
+            self.continue_at(self.next);
+            return Some(scan);
         }
         Some(self.next)
     }
@@ -2389,6 +2486,8 @@ pub(super) fn compile(
         aligned: false,
         code,
         links: Vec::new(),
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        cold: Vec::new(),
         guards: Vec::new(),
         flags: None,
         overwrites: false,
@@ -2435,11 +2534,7 @@ pub(super) fn compile(
             }
         }
     }
-    let mut pc = 0;
-    while pc < text.len() as u32 {
-        pc = b.translate(pc, &targets)?;
-    }
-    b.bail(text.len() as u32);
+    b.linear_pass(&targets)?;
 
     // Data intermixed with instructions can cause the linear pass to
     // miss a target. Every even address still gets its own entry.

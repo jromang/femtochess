@@ -689,6 +689,34 @@ pub fn check_regions() -> usize {
         }
     }
     bus.ram[..at].fill(0xff);
+    // Cross multiple batches of cold exits. TST.B (A1) / BEQ.S back
+    // falls through on a nonzero byte. Every 32nd slot jumps over data.
+    // Replay a deadline at each slot, including both sides of each jump.
+    for (i, slot) in bus.ram[..1024]
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        *slot = if i % 32 == 31 {
+            [0x60, 2, 0xff, 0xff]
+        } else {
+            [0x4a, 0x11, 0x67, 0xfc]
+        };
+    }
+    bus.ram[TEXT] = 1;
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("linked guard batches");
+    for count in 0..=256 {
+        let mut cpu = Cpu::new(Model::M68040);
+        cpu.pc = BASE;
+        cpu.a[1] = BASE + TEXT as u32;
+        cpu.a[5] = anchor;
+        let clocks = 12 * count - 8 * (count / 32);
+        let steps = 2 * count - count / 32;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, clocks), (clocks, steps));
+        assert_eq!(cpu.pc, BASE + 4 * count);
+    }
+    bus.ram[..1024].fill(0xff);
     // ADD.W/SUB.W D0,D1 followed by DBRA D2. Replay both sides of
     // a lap boundary, preserving the high words and the final X flag.
     // The last two variants alias the counter or the source.

@@ -10,8 +10,9 @@ use std::sync::Arc;
 pub(super) fn get(cpu: &Cpu) -> Option<Arc<Linked>> {
     cpu.native
         .get(|| {
+            let (words, seed) = h8_jit::compile_advanced(&cpu.rom)?;
             Some(Image(
-                h8_jit::compile_advanced(&cpu.rom)?,
+                words,
                 Bounds {
                     text: h8_jit::TEXT as u32,
                     bank: 8192,
@@ -19,6 +20,7 @@ pub(super) fn get(cpu: &Cpu) -> Option<Arc<Linked>> {
                     rom_bytes: 0x80000,
                     cpu: "H8S",
                 },
+                seed,
             ))
         })
         .cloned()

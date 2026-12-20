@@ -252,21 +252,38 @@ impl<const ADV: bool> Builder<'_, ADV> {
         use Op::*;
         let mut ticks = 2;
         match DECODE[op as usize] {
-            Ccr if matches!(ins, 0x06fe | 0x0401 | 0x0480 | 0x067f) => {
+            Ccr if matches!(op, 4 | 6) => {
+                // ORC and ANDC can keep the live flags through the following
+                // block. Bits 4 and 6 are preserved by the native frame.
+                let set = op == 4;
+                let changed = if set { n } else { n ^ 255 };
+                if changed & 0x50 != 0 {
+                    return None;
+                }
                 // CCR defers IRQ recognition for one instruction. Only fold
                 // the defer when that instruction starts before the deadline
                 // and unmasking cannot expose an already pending interrupt.
                 self.li(T, 2);
                 self.guard(5, T, LEFT);
-                if ins == 0x067f {
+                if !set && changed & 128 != 0 {
                     self.i(0x4003, T, FRAME, 61);
                     self.guard(1, T, 0);
                 }
-                if matches!(ins, 0x0480 | 0x067f) {
-                    self.li(T, ins & 128);
+                if changed & 128 != 0 {
+                    self.li(T, n & 128);
                     self.store(T, FRAME, 60, 0);
-                } else {
-                    self.li(C, ins & 1);
+                }
+                // N is the sign bit of a result and Z is inverted.
+                for (bit, reg, value) in [
+                    (1, C, u32::from(set)),
+                    (2, V, u32::from(set)),
+                    (4, Z, u32::from(!set)),
+                    (8, N, if set { u32::MAX } else { 0 }),
+                    (32, H, u32::from(set)),
+                ] {
+                    if changed & bit != 0 {
+                        self.li(reg, value);
+                    }
                 }
             }
             Direct => {

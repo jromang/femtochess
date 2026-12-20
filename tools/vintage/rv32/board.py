@@ -21,11 +21,32 @@ def references():
     return replies
 
 
-def read_trace(path, games, gaia, lines, counters):
+def read_trace(path, games, gaia, lines, counters, replays=None):
     active = None
+    mode = None
+    compile_us = []
     phases = {}
     samples = {}
     for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+        if replays is not None and "P4REPLAY " in line:
+            match line.split("P4REPLAY ", 1)[1].split():
+                case ["BEGIN", name, move, kind] if not active and kind in ("first", "warm"):
+                    active, mode = (name, move), kind
+                    phases, samples, compile_us = {}, {}, []
+                case ["END", name, move, kind, reply] if (name, move) == active and kind == mode:
+                    if tuple(phases) != ("search",) or (active, mode) in replays:
+                        raise ValueError(f"{path}:{n}: missing search or duplicate replay for {active}")
+                    replays[active, mode] = reply, phases["search"], samples["search"], compile_us
+                    active = mode = None
+                case _:
+                    raise ValueError(f"{path}:{n}: unexpected replay boundary")
+            continue
+        if replays is not None and "P4PROMOTE " in line:
+            cpu, duration, ok = line.split("P4PROMOTE ", 1)[1].split()
+            if not active or mode != "cold" or tuple(phases) != PHASES[:2] or ok != "true":
+                raise ValueError(f"{path}:{n}: failed or unexpected promotion of {cpu} for {active}")
+            compile_us.append(int(duration))
+            continue
         if active and "P4COUNTERS " in line:
             phase, *values = line.split("P4COUNTERS ", 1)[1].split()
             if phase not in PHASES or phase in samples or len(values) != 5:
@@ -40,6 +61,7 @@ def read_trace(path, games, gaia, lines, counters):
                 gaia[int(depth), int(index)] = reply, int(nodes), int(wall)
             case ["BEGIN", name, move]:
                 active = name, move
+                mode, compile_us = "cold", []
                 phases = {}
                 samples = {}
             case ["LINE", name, turn, move]:
@@ -55,6 +77,8 @@ def read_trace(path, games, gaia, lines, counters):
                 if tuple(phases) == expected:
                     games[active] = reply, phases, int(wall)
                     counters[active] = samples
+                    if replays is not None:
+                        replays[active, mode] = reply, phases["search"], samples["search"], compile_us
                 else:
                     print(f"{path}:{n}: incomplete timing for {active}", file=sys.stderr)
                 active = None
@@ -77,6 +101,18 @@ def write_csv(path, header, rows):
         writer.writerows(rows)
 
 
+def replay_rows(games, replays):
+    modes = ("cold", "warm", "first")
+    if replays.keys() != {(key, mode) for key in games for mode in modes}:
+        raise ValueError("expected a fresh search and both replays per opening")
+    for (key, mode), (reply, (guest, wall), counters, durations) in sorted(replays.items()):
+        best, phases, _ = games[key]
+        if reply != best or guest != phases["search"][0]:
+            raise ValueError(f"replay changed move or guest time for {key} {mode}")
+        yield [*key, mode, reply, guest, wall, f"{guest / wall:.6f}", len(durations),
+               sum(durations), *counters]
+
+
 def write_positions(source, path):
     """Use the benchmark positions of the GaiaChess revision pinned by this board."""
     text = source.read_text().split("const POSITIONS:")[1].split("];")[0]
@@ -94,6 +130,7 @@ def main():
     parser.add_argument("--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS")
     parser.add_argument("--gaia", action="store_true", help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)")
     parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
+    parser.add_argument("--replay", action="store_true", help="verify FEMTOCHESS_BENCH_REPLAY=1 runs")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.positions:
@@ -103,8 +140,14 @@ def main():
     if not args.logs:
         parser.error("provide logs or --positions")
     games, gaia, lines, counters = {}, {}, {}, {}
+    replays = {} if args.replay else None
     for path in args.logs:
-        read_trace(path, games, gaia, lines, counters)
+        read_trace(path, games, gaia, lines, counters, replays)
+    if replays is not None:
+        rows = list(replay_rows(games, replays))
+        write_csv(args.out / "replay.csv",
+                  ["set", "played", "mode", "reply", "guest_us", "wall_us", "x", "promotions",
+                   "compile_us_sum", "cycles_mod32", "i0", "i1", "d0", "d1"], rows)
     if any(counters.values()):
         # Keep raw values. The cycle counter wraps every 10.74 s at 400 MHz.
         rows = [(key[0], key[1] if len(key) == 3 else None, key[-1], phase, *values)

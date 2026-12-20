@@ -75,4 +75,7 @@ LINKER
 chmod +x linker
 export RUSTFLAGS="-C target-feature=+zba,+zbb,+zbs,+crt-static -C linker=$PWD/linker -C link-self-contained=no"
 cargo +nightly-2026-10-19 build --release --features "${BENCH_FEATURES:-}" -Zbuild-std=std,panic_abort --target riscv32gc-unknown-linux-musl
-cp target/riscv32gc-unknown-linux-musl/release/vintage-rv32 bench
+# QEMU may still have the previous executable mapped for a long replay.
+# Truncating it in place can deliver SIGBUS to that process.
+cp target/riscv32gc-unknown-linux-musl/release/vintage-rv32 "bench.new.$$"
+mv -f "bench.new.$$" bench

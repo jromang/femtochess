@@ -4,25 +4,34 @@ use std::sync::Mutex;
 
 const PAGE: usize = 4096;
 pub(crate) const BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const SRAM: usize = 32 * 1024;
+const LINE: usize = 64;
+// Both arenas have 512 independently leasable units.
 type Pages = Mutex<[bool; BYTES / PAGE]>;
+static LINES: Pages = Mutex::new([false; SRAM / LINE]);
 static PAGES: Pages = Mutex::new([false; BYTES / PAGE]);
 
 #[derive(Debug)]
 pub(crate) struct Lease {
+    bytes_per_unit: usize,
     pages: &'static Pages,
     range: std::ops::Range<usize>,
 }
 
 impl Lease {
     pub(crate) fn acquire(bytes: usize) -> Option<Self> {
-        Self::reserve(&PAGES, bytes)
+        Self::reserve(&PAGES, PAGE, bytes)
     }
 
-    fn reserve(pages: &'static Pages, bytes: usize) -> Option<Self> {
-        if !(1..=BYTES).contains(&bytes) {
+    pub(crate) fn sram(bytes: usize) -> Option<Self> {
+        Self::reserve(&LINES, LINE, bytes)
+    }
+
+    fn reserve(pages: &'static Pages, bytes_per_unit: usize, bytes: usize) -> Option<Self> {
+        if bytes == 0 {
             return None;
         }
-        let count = bytes.div_ceil(PAGE);
+        let count = bytes.div_ceil(bytes_per_unit);
         let mut used = pages.lock().ok()?;
         let mut start = 0;
         for (i, &busy) in used.iter().enumerate() {
@@ -31,14 +40,18 @@ impl Lease {
             } else if i + 1 - start == count {
                 let range = start..i + 1;
                 used[range.clone()].fill(true);
-                return Some(Self { pages, range });
+                return Some(Self {
+                    pages,
+                    range,
+                    bytes_per_unit,
+                });
             }
         }
         None
     }
 
     pub(crate) fn offset(&self) -> usize {
-        self.range.start * PAGE
+        self.range.start * self.bytes_per_unit
     }
 }
 
@@ -69,9 +82,20 @@ mod tests {
     }
 
     #[test]
+    fn traces_and_hot_code_cannot_share_a_cache_line() {
+        let trace = Lease::sram(52).unwrap();
+        let hot = Lease::sram(SRAM - LINE).unwrap();
+        assert_eq!(trace.offset(), 0);
+        assert_eq!(hot.offset(), LINE);
+        assert!(Lease::sram(1).is_none());
+        drop(hot);
+        assert_eq!(Lease::sram(256).unwrap().offset(), LINE);
+    }
+
+    #[test]
     fn rejects_empty_overflow_and_fragmentation() {
         static TEST: Pages = Mutex::new([false; BYTES / PAGE]);
-        let reserve = |n| Lease::reserve(&TEST, n);
+        let reserve = |n| Lease::reserve(&TEST, PAGE, n);
         assert!(reserve(0).is_none());
         assert!(reserve(usize::MAX).is_none());
         let first = reserve(PAGE).unwrap();

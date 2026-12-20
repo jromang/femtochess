@@ -42,10 +42,10 @@ pub(crate) struct Pins {
 pub(crate) trait Io68k: std::any::Any {
     fn read(&mut self, pins: &mut Pins, a: u32, size: Size) -> u32;
     fn write(&mut self, pins: &mut Pins, a: u32, size: Size, value: u32);
-    /// Optional side-effect-free V5 status at $140000. Stable until the
+    /// Bus address and side-effect-free V5 status. Stable until the
     /// next interpreted bus operation or the end of the current slice.
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> Option<u8> {
+    fn link_status(&self) -> Option<(u32, u8)> {
         None
     }
     /// The interrupt-acknowledge cycle for `level`.
@@ -194,7 +194,7 @@ impl<'a> Bus68k<'a> {
     }
 
     #[cfg(feature = "m68k-jit")]
-    pub(crate) fn link_status(&self) -> Option<u8> {
+    pub(crate) fn link_status(&self) -> Option<(u32, u8)> {
         self.io.link_status()
     }
     /// Borrow the original device between slices without rebuilding the

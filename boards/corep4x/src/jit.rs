@@ -1,13 +1,13 @@
-//! Platform code publication for all vintage JITs. Small 68k traces live
-//! in internal SRAM. Linked images use reserved PSRAM pages.
+//! Platform code publication for all vintage JITs. Permanent traces share
+//! SRAM with the frequently dispatched sections of live linked images.
 mod pool;
 
 use femtochess_retro::jit68k::{Program, Ram};
 use std::sync::{Arc, Mutex};
 
-static PROGRAMS: Mutex<Vec<(Arc<Program>, usize)>> = Mutex::new(Vec::new());
+static PROGRAMS: Mutex<Vec<(Arc<Program>, pool::Lease)>> = Mutex::new(Vec::new());
 
-const WORDS: usize = 32 * 1024 / size_of::<u32>();
+const WORDS: usize = pool::SRAM / size_of::<u32>();
 unsafe extern "C" {
     #[link_name = "femto_traces"]
     static mut ARENA: [u32; WORDS];
@@ -24,23 +24,18 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
         .iter()
         .find(|(old, _)| Arc::ptr_eq(old, code) || old.words() == code.words())
     {
-        (*start, false)
+        (start.offset() / size_of::<u32>(), false)
     } else {
-        let start = programs
-            .last()
-            .map_or(0, |(old, off)| off + old.words().len());
         let words = code.words();
-        let start = start.next_multiple_of(64 / size_of::<u32>());
-        if words.is_empty() || start.checked_add(words.len())? > WORDS {
-            return None;
-        }
+        let lease = pool::Lease::sram(size_of_val(words))?;
+        let start = lease.offset() / size_of::<u32>();
         programs.try_reserve(1).ok()?;
         // SAFETY: the lock serializes publication into fresh cache lines.
         if !unsafe { femto_publish_code(ptr.add(start), words.as_ptr(), size_of_val(words)) } {
             log::error!("68k JIT SRAM publication failed");
             return None;
         }
-        programs.push((code.clone(), start));
+        programs.push((code.clone(), lease));
         (start, true)
     };
     // Published slots are permanent. Other cores may publish while we run.
@@ -64,35 +59,70 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
     Some(result)
 }
 
-/// Large linked regions live with the machine in external RAM. The internal
-/// arena remains available for traces and is never evicted by a region.
+/// Each mapping owns both sections until its last snapshot is gone.
 pub mod region {
-    use super::{femto_publish_code, femto_regions, pool::Lease};
+    use super::{ARENA, femto_publish_code, femto_regions, pool::Lease};
     use femtochess_retro::rv32::{Call, Entry, Image, Native};
     use std::sync::Arc;
 
     #[derive(Debug)]
-    struct Mapping(Lease);
+    struct Mapping {
+        main: Lease,
+        hot: Option<Lease>,
+    }
 
     impl Mapping {
         fn address(&self) -> *mut u32 {
             (&raw mut femto_regions)
                 .cast::<u8>()
-                .wrapping_add(self.0.offset())
+                .wrapping_add(self.main.offset())
                 .cast()
         }
     }
 
-    pub fn publish(image: &Image) -> Option<Arc<dyn Native>> {
+    pub fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
+        let mut hot = None;
+        let mut sram = None;
+        if let Some(words) = image.hot_words()
+            && let Some(lease) = Lease::sram(size_of_val(words))
+        {
+            let ptr = (&raw mut ARENA)
+                .cast::<u8>()
+                .wrapping_add(lease.offset())
+                .cast();
+            // SAFETY: this lease owns every destination line and is held
+            // until the last reference to the published mapping is gone.
+            if unsafe { femto_publish_code(ptr, words.as_ptr(), size_of_val(words)) } {
+                sram = Some(ptr.addr() as u32);
+                hot = Some(lease);
+            }
+        }
+        let bytes = image.publication_bytes(hot.is_some());
+        let mapping = Mapping {
+            main: Lease::acquire(bytes)?,
+            hot,
+        };
+        image.bind(mapping.address().addr() as u32, sram)?;
         let words = image.words();
-        let bytes = size_of_val(words);
-        let mapping = Mapping(Lease::acquire(bytes)?);
         // SAFETY: the lease owns whole cache lines through the last call.
         if !unsafe { femto_publish_code(mapping.address(), words.as_ptr(), bytes) } {
             log::error!("{} JIT: publication failed", image.cpu());
             return None;
         }
-        log::info!("{} JIT: linked {bytes} bytes in PSRAM", image.cpu());
+        if let Some(stats) = image.optimization() {
+            let placement = if mapping.hot.is_some() {
+                "SRAM"
+            } else {
+                "PSRAM"
+            };
+            let size = image.hot_words().map_or(0, size_of_val);
+            log::info!(
+                "{} tier 2 {size} bytes in {placement} {stats:?}",
+                image.cpu()
+            );
+        } else {
+            log::info!("{} JIT: linked {bytes} bytes in PSRAM", image.cpu());
+        }
         Some(Arc::new(mapping))
     }
 

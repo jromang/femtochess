@@ -1,0 +1,402 @@
+//! An image owns its counters and both generations. A snapshot can share
+//! translated code but never transfers its profile to different guest text.
+use super::{
+    Bounds, INSTALL, Image, Native,
+    hot::{Hot, Layout},
+};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicU32, Ordering},
+};
+
+// The engine and the V5 worker may run concurrently. The global count
+// only skips TLS on the reset/input path. A different engine's search
+// never gives a booting thread permission to contribute samples.
+static SEARCHERS: AtomicU32 = AtomicU32::new(0);
+thread_local! {
+    static SEARCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn searching() -> bool {
+    SEARCH.get()
+}
+
+/// Collect samples only while the guest is answering a move. An already
+/// published translation stays available across phases and takebacks.
+pub fn with_search<T>(run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SEARCH.set(false);
+            SEARCHERS.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    if SEARCH.replace(true) {
+        return run();
+    }
+    SEARCHERS.fetch_add(1, Ordering::Relaxed);
+    let _reset = Reset;
+    run()
+}
+
+// The single-engine board harness replays a saved position on both cores.
+#[cfg(feature = "board-bench")]
+static REPLAY: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(feature = "board-bench")]
+/// Freeze the current translations for the entire replay. Even a short
+/// first search can leave an image with an unfinished profile.
+pub fn replay<T>(first_only: bool, run: impl FnOnce() -> T) -> T {
+    struct Reset(u32);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            REPLAY.store(self.0, Ordering::Relaxed);
+        }
+    }
+    let _reset = Reset(REPLAY.swap(if first_only { 1 } else { 2 }, Ordering::Relaxed));
+    run()
+}
+
+#[derive(Debug)]
+pub(crate) enum Plan {
+    Warm(Seed),
+    Ready(Hot),
+}
+
+#[derive(Debug)]
+pub(crate) struct Seed {
+    layout: Layout,
+    raw: Vec<u32>,
+    // Absolute Tier 1 addresses, filled by the publisher after relaxation.
+    cold: Vec<u32>,
+    heat: Vec<u32>,
+    calls: u32,
+    clocks: u32,
+}
+
+impl Layout {
+    /// Keep a fallible, pre-relaxation copy only during warmup. Code with
+    /// live PC-relative long transfers is checked again during extraction.
+    pub(crate) fn capture(self, code: &[u32]) -> Option<Plan> {
+        if !cfg!(target_feature = "c") && !cfg!(test) {
+            return None;
+        }
+        let bytes = self.table.len().checked_mul(self.stride as usize)?;
+        if bytes > 65536 || self.table.len() >= 0x8000 || self.exit >= code.len() {
+            return None;
+        }
+        let mut raw = Vec::new();
+        raw.try_reserve_exact(code.len()).ok()?;
+        raw.extend_from_slice(code);
+        let mut cold = Vec::new();
+        cold.try_reserve_exact(self.table.len()).ok()?;
+        let mut heat = Vec::new();
+        heat.try_reserve_exact(bytes.div_ceil(64)).ok()?;
+        heat.resize(bytes.div_ceil(64), 0);
+        Some(Plan::Warm(Seed {
+            layout: self,
+            raw,
+            cold,
+            heat,
+            calls: 0,
+            clocks: 0,
+        }))
+    }
+}
+
+impl Seed {
+    pub(super) fn link(&mut self, image: u32, packed: &[u32]) {
+        let base = image.wrapping_add(self.layout.table_base);
+        self.cold.extend(
+            packed[self.layout.table.clone()]
+                .iter()
+                .map(|&off| base.wrapping_add(off)),
+        );
+    }
+
+    fn observe(&mut self, (pc, left): (u32, u32), frame: &[u32; 23]) -> bool {
+        self.calls += 1;
+        let spent = left.wrapping_sub(frame[17]);
+        // A failed guard resumes interpretation. Do not rank it as work.
+        if spent != 0 {
+            self.clocks = self.clocks.saturating_add(spent);
+            if let Some(slot) = self.heat.get_mut((pc / 64) as usize) {
+                *slot += spent.min(256);
+            }
+            // Sample the guest PC inside long direct chains when an
+            // interrupt or scheduler deadline ended this native call.
+            if frame[17] as i32 <= 0
+                && let Some(slot) = self.heat.get_mut((frame[16] / 64) as usize)
+            {
+                *slot += 128;
+            }
+        }
+        self.calls >= 4096 || self.clocks >= 125_000 && self.calls >= 128
+    }
+
+    fn promote(self, bounds: Bounds) -> Option<Promotion> {
+        let layout = &self.layout;
+        if self.cold.len() != layout.table.len() || self.clocks < 4096 {
+            return None;
+        }
+        let mut ranges = Vec::new();
+        ranges.try_reserve_exact(self.heat.len()).ok()?;
+        ranges.extend(
+            self.heat
+                .iter()
+                .enumerate()
+                .filter(|(_, count)| **count > 0)
+                .map(|(i, _)| (i * 64) as u16),
+        );
+        ranges.sort_unstable_by_key(|pc| std::cmp::Reverse(self.heat[usize::from(*pc) / 64]));
+        ranges.truncate(6);
+        let mut hot = loop {
+            if ranges.is_empty() {
+                return None;
+            }
+            if let Some(hot) = layout.build(&self.raw, &self.cold, &ranges, 14) {
+                break hot;
+            }
+            ranges.truncate(ranges.len() / 2);
+        };
+        hot.stats.samples = self.calls;
+        hot.stats.ranges = ranges.len() as u32;
+        // Recreate the original prologue and its AUIPC/table geometry.
+        // Every cold slot initially points to the still-owned Tier 1 body.
+        let end = layout.exit + self.raw[layout.exit..].iter().position(|&w| w == 0x8067)? + 1;
+        let mut entry = Vec::new();
+        entry.try_reserve_exact(end).ok()?;
+        entry.extend_from_slice(&self.raw[..end]);
+        entry[layout.table.clone()].copy_from_slice(&self.cold);
+        // The table is already absolute. Compress only the new entry
+        // sequence and its private exits, keeping the AUIPC base fixed.
+        super::compact::pack(&mut entry, 0, layout.table.end, 0)?;
+        let mut pages = [0u32; 32];
+        for (slot, _) in &hot.labels {
+            let page = (*slot - layout.table.start) * layout.stride as usize / 64;
+            pages[page / 32] |= 1 << (page % 32);
+        }
+        let mapping = INSTALL.get()?(&mut Image(entry, bounds, Some(Plan::Ready(hot))))?;
+        Some(Promotion { mapping, pages })
+    }
+}
+
+type Mapping = Arc<dyn Native>;
+#[derive(Debug)]
+struct Promotion {
+    mapping: Mapping,
+    // At most 64 KiB of guest text, one bit per profiled 64-byte range.
+    pages: [u32; 32],
+}
+
+#[derive(Debug)]
+pub(super) struct Tier {
+    // A published None permanently selects Tier 1. No lock on the hot path.
+    selected: OnceLock<Option<Promotion>>,
+    calls: AtomicU32,
+    warm: Mutex<Option<Seed>>,
+}
+
+impl Tier {
+    pub(super) fn new(plan: Option<Plan>) -> Self {
+        if let Some(Plan::Warm(seed)) = plan {
+            Self {
+                selected: OnceLock::new(),
+                calls: AtomicU32::new(0),
+                warm: Mutex::new(Some(seed)),
+            }
+        } else {
+            Self::disabled()
+        }
+    }
+    pub(super) fn disabled() -> Self {
+        Self {
+            selected: OnceLock::from(None),
+            calls: AtomicU32::new(0),
+            warm: Mutex::new(None),
+        }
+    }
+    // Keep cold entries on their original dispatch table. The promoted
+    // table still covers every PC for indirect jumps inside a hot call.
+    #[inline]
+    pub(super) fn select<'a>(&'a self, pc: u32, first: &'a Mapping) -> (&'a Mapping, bool) {
+        #[cfg(feature = "board-bench")]
+        let replay = REPLAY.load(Ordering::Relaxed);
+        #[cfg(not(feature = "board-bench"))]
+        let replay = 0;
+        if replay == 1 {
+            return (first, false);
+        }
+        match self.selected.get() {
+            None if replay != 0 => (first, false),
+            None => (first, SEARCHERS.load(Ordering::Relaxed) != 0),
+            Some(Some(p)) if p.pages[(pc >> 11) as usize] & (1 << ((pc >> 6) & 31)) != 0 => {
+                (&p.mapping, false)
+            }
+            _ => (first, false),
+        }
+    }
+
+    pub(super) fn sample(&self, bounds: Bounds, start: (u32, u32), frame: &[u32; 23]) {
+        // Avoid an RTOS mutex on every short native call. Vary the
+        // sampled slot in each group of eight so polling periods that
+        // divide eight do not hide the rest of the execution.
+        let n = self.calls.fetch_add(1, Ordering::Relaxed);
+        if n & 7 != (n >> 3).wrapping_mul(0x9e3779b9) >> 29 || !searching() {
+            return;
+        }
+        let seed = {
+            let Ok(mut state) = self.warm.try_lock() else {
+                return;
+            };
+            let Some(seed) = state.as_mut() else { return };
+            if !seed.observe(start, frame) {
+                return;
+            }
+            state.take().expect("warmup owner")
+        };
+        // One owner compiles outside the lock. Other callers can continue
+        // through Tier 1 even while the platform is publishing the copy.
+        #[cfg(feature = "board-bench")]
+        let start = std::time::Instant::now();
+        let promoted = seed.promote(bounds);
+        #[cfg(feature = "board-bench")]
+        println!(
+            "P4PROMOTE {} {} {}",
+            bounds.cpu,
+            start.elapsed().as_micros(),
+            promoted.is_some()
+        );
+        let _ = self.selected.set(promoted);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn seed() -> Seed {
+        let layout = Layout {
+            table: 1..65,
+            table_base: 4,
+            stride: 2,
+            pc: 1,
+            scratch: 8,
+            dispatch: 65,
+            exit: 66,
+        };
+        let Some(Plan::Warm(seed)) = layout.capture(&[0; 67]) else {
+            panic!("missing profile")
+        };
+        seed
+    }
+    #[test]
+    fn search_scopes_are_nested_and_thread_local() {
+        assert!(!searching());
+        with_search(|| {
+            with_search(|| assert!(searching()));
+            assert!(searching());
+            assert!(!std::thread::spawn(searching).join().unwrap());
+        });
+        assert!(!searching());
+        let _ = std::panic::catch_unwind(|| with_search(|| panic!("cancelled")));
+        assert!(!searching());
+    }
+
+    #[test]
+    fn a_search_on_another_thread_cannot_heat_this_threads_boot() {
+        let tier = Tier::new(Some(Plan::Warm(seed())));
+        let bounds = Bounds {
+            text: 128,
+            bank: 0,
+            rom_bytes: 0,
+            window_bytes: 0,
+            cpu: "test",
+        };
+        let mut frame = [0; 23];
+        frame[17] = 1; // Return before the deadline so only the entry PC is sampled.
+        let sample = || {
+            for _ in 0..64 {
+                tier.sample(bounds, (64, 11), &frame);
+            }
+        };
+        with_search(|| std::thread::scope(|s| s.spawn(sample).join().unwrap()));
+        assert_eq!(tier.warm.lock().unwrap().as_ref().unwrap().calls, 0);
+        with_search(sample);
+        let state = tier.warm.lock().unwrap();
+        let seed = state.as_ref().unwrap();
+        assert_eq!((seed.calls, seed.clocks), (8, 80));
+        assert_eq!(seed.heat, [0, 80]);
+    }
+
+    #[test]
+    fn only_executed_calls_heat_the_image() {
+        let mut p = seed();
+        let mut f = [0; 23];
+        f[17] = 21;
+        p.observe((10, 21), &f);
+        assert_eq!(p.heat, [0, 0]);
+        f[16] = 72;
+        f[17] = u32::MAX;
+        p.observe((10, 21), &f);
+        assert_eq!(p.heat, [22, 128]);
+        assert_eq!(p.clocks, 22);
+    }
+
+    #[test]
+    fn only_selected_ranges_switch_tables() {
+        #[derive(Debug)]
+        struct Stub;
+        impl Native for Stub {
+            fn enter(&self, _: super::super::Call<'_>) {
+                unreachable!()
+            }
+        }
+        let first: Mapping = Arc::new(Stub);
+        let mapping: Mapping = Arc::new(Stub);
+        let tier = Tier::new(Some(Plan::Warm(seed())));
+        let mut pages = [0; 32];
+        pages[0] = 1 << 31;
+        pages[31] = 1 << 31;
+        let (entry, warm) = with_search(|| tier.select(2046, &first));
+        assert!(warm && Arc::ptr_eq(entry, &first));
+        tier.selected
+            .set(Some(Promotion {
+                mapping: mapping.clone(),
+                pages,
+            }))
+            .unwrap();
+        for pc in [0, 1982, 1984, 2046, 2048, 65470, 65472, 65534] {
+            let (entry, warm) = tier.select(pc, &first);
+            assert!(!warm);
+            assert_eq!(
+                Arc::ptr_eq(entry, &mapping),
+                matches!(pc, 1984 | 2046 | 65472 | 65534)
+            );
+        }
+    }
+
+    #[test]
+    fn shared_snapshots_finish_unproductive_warmup_once() {
+        let tier = Tier::new(Some(Plan::Warm(seed())));
+        let bounds = Bounds {
+            text: 128,
+            bank: 0,
+            rom_bytes: 0,
+            window_bytes: 0,
+            cpu: "test",
+        };
+        std::thread::scope(|s| {
+            for _ in 0..2 {
+                s.spawn(|| {
+                    with_search(|| {
+                        while tier.selected.get().is_none() {
+                            tier.sample(bounds, (0, 0), &[0; 23]);
+                        }
+                    })
+                });
+            }
+        });
+        assert!(matches!(tier.selected.get(), Some(None)));
+        assert!(tier.warm.lock().unwrap().is_none());
+    }
+}

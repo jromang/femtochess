@@ -94,6 +94,10 @@ pub trait Hands: Clocked + Clone {
     /// The next run must be able to resume directly from this state.
     fn compact(&mut self) {}
 
+    /// Keep a benchmark replay from inheriting the last search's table.
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    fn isolate_search(&mut self) {}
+
     /// Plays `m`, the other side's move in `position`, on the machine's board.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
     /// Asks the machine to play White from the starting position.
@@ -269,6 +273,13 @@ impl<M> Follower<M> {
 
 impl<M: Hands> Follower<M> {
     fn remember(&mut self, position: Chess, mut machine: M) {
+        // A normal takeback may keep recent transposition entries. Timed
+        // replays need the exact original guest RAM, including that cache.
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+            self.known.push((position, machine));
+            return;
+        }
         machine.compact();
         self.known.push((position, machine));
     }
@@ -376,6 +387,10 @@ impl<M: Hands> Follower<M> {
         if position.turn() == Color::White && *position == Chess::default() {
             machine.go(stop).ok()?;
         }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+            machine.isolate_search();
+        }
         let entered = machine.seconds();
         #[cfg(all(
             feature = "m68k-jit",
@@ -387,6 +402,19 @@ impl<M: Hands> Follower<M> {
         println!("start reply");
         #[cfg(feature = "board-bench")]
         let started = start_time();
+        #[cfg(any(
+            feature = "m68k-jit",
+            feature = "h8-jit",
+            feature = "avr-jit",
+            feature = "sparc-jit"
+        ))]
+        let shown = crate::rv32::with_search(|| machine.answer_within(position, longest, stop))?;
+        #[cfg(not(any(
+            feature = "m68k-jit",
+            feature = "h8-jit",
+            feature = "avr-jit",
+            feature = "sparc-jit"
+        )))]
         let shown = machine.answer_within(position, longest, stop)?;
         #[cfg(feature = "board-bench")]
         report_time("search", started, machine.seconds() - entered);

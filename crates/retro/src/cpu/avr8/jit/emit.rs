@@ -407,7 +407,7 @@ impl Builder {
         Some(())
     }
 }
-pub(super) fn compile(flash: &[Decoded; FLASH_WORDS]) -> Option<Vec<u32>> {
+pub(super) fn compile(flash: &[Decoded; FLASH_WORDS]) -> Option<crate::rv32::Compiled> {
     let mut b = Builder {
         code: Vec::new(),
         links: Vec::new(),
@@ -436,5 +436,15 @@ pub(super) fn compile(flash: &[Decoded; FLASH_WORDS]) -> Option<Vec<u32>> {
     for (site, pc) in b.links {
         b.code[site] = jal(b.code[pc as usize + 2] as i32 - 4 * site as i32);
     }
-    Some(b.code)
+    let seed = crate::rv32::hot::Layout {
+        table: 2..2 + FLASH_WORDS,
+        table_base: 0,
+        stride: 2,
+        pc: PC,
+        scratch: T,
+        dispatch: b.dispatch,
+        exit: b.exit,
+    }
+    .capture(&b.code);
+    Some((b.code, seed))
 }

@@ -29,8 +29,9 @@ impl Cache {
                     return None;
                 }
                 let window_bytes = window();
+                let (words, seed) = emit::compile(&cpu.rom, bank, window_bytes)?;
                 Some(Image(
-                    emit::compile(&cpu.rom, bank, window_bytes)?,
+                    words,
                     Bounds {
                         text: size as u32,
                         bank,
@@ -38,6 +39,7 @@ impl Cache {
                         rom_bytes: size,
                         cpu: "H8",
                     },
+                    seed,
                 ))
             })
             .cloned()

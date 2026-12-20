@@ -87,6 +87,23 @@ fn vintage(set: &str) {
             Some(reply) if pos.is_legal(reply.best) => {
                 let best = UciMove::from_standard(reply.best);
                 println!("BOARDTEST END {set} {played} {best} {wall}");
+                if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+                    // Same engine, same pre-reply snapshot, shared translations.
+                    // Reverse the replay order for the second opening.
+                    for first in [played == "g2g4", played != "g2g4"] {
+                        let mode = if first { "first" } else { "warm" };
+                        println!("P4REPLAY BEGIN {set} {played} {mode}");
+                        let repeat = retro::rv32::replay(first, || {
+                            engine.go(&pos, &history, &Default::default())
+                        });
+                        let actual = repeat.map(|r| UciMove::from_standard(r.best));
+                        if actual.as_ref() != Some(&best) {
+                            println!("BOARDTEST ERROR replay {set} {played} {mode}");
+                            return;
+                        }
+                        println!("P4REPLAY END {set} {played} {mode} {best}");
+                    }
+                }
             }
             _ => println!("BOARDTEST ERROR reply {set} {played}"),
         }

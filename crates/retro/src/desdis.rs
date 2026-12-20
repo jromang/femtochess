@@ -836,6 +836,13 @@ impl Clocked for Machine {
 }
 
 impl Hands for Machine {
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    fn isolate_search(&mut self) {
+        if let Core::M68k { hash, .. } = &mut self.core {
+            hash.isolate();
+        }
+    }
+
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         pressure::play(self, position, m, stop)
     }

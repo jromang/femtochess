@@ -68,7 +68,7 @@ impl Classic {
                     rom: bus.rom.len(),
                 }),
             )
-            .and_then(|words| {
+            .and_then(|(words, seed)| {
                 Image(
                     words,
                     Bounds {
@@ -78,6 +78,7 @@ impl Classic {
                         window_bytes: 0,
                         cpu: "68000",
                     },
+                    seed,
                 )
                 .publish()
             });
@@ -165,7 +166,11 @@ impl Classic {
             frame[15] = cpu.a7();
             super::pack(frame, pc, left, cpu.sr() & 31);
         }
-        frame[22] = bus.link_status().map_or(u32::MAX, u32::from);
+        // The two V5 CPUs observe different ports. Only the matching
+        // address may use the snapshot, which expires on every return.
+        frame[22] = bus
+            .link_status()
+            .map_or(u32::MAX, |(addr, status)| (addr << 8) | u32::from(status));
         code.enter(frame, bus.ram, bus.rom, None);
         let cost = left.wrapping_sub(frame[17]);
         state.live |= cost != 0;
@@ -230,11 +235,12 @@ fn check(
     left: u32,
 ) {
     use crate::bus68k::{Io68k, Pins};
-    struct NoIo(Option<u8>);
+    struct NoIo(Option<(u32, u8)>);
     impl Io68k for NoIo {
         fn read(&mut self, _: &mut Pins, a: u32, size: m68k::Size) -> u32 {
-            assert_eq!((a, size), (0x140000, m68k::Size::Byte));
-            self.0.expect("link status port present").into()
+            let (port, status) = self.0.expect("link status port present");
+            assert_eq!((a, size), (port, m68k::Size::Byte));
+            status.into()
         }
         fn write(&mut self, _: &mut Pins, a: u32, _: m68k::Size, _: u32) {
             panic!("write {a:x}")
@@ -316,11 +322,13 @@ pub(super) fn internal(op: u32) -> Option<u32> {
         0x4200..=0x42bf if size == 2 => 2,
         _ if op & 0xf1c0 == 0x41c0 && matches!(ea, 48..=55 | 59) => 2,
         _ if matches!(op & 0xf1f8, 0xc140 | 0xc148 | 0xc188) => 2,
+        // The emitter adds two further clocks for changes in the high word.
         _ if g == 0 && (op & 256 != 0 || op >> 8 == 8) && ea < 8 => {
-            if size != 0 {
-                return None;
+            if size == 2 {
+                4
+            } else {
+                2
             }
-            2
         }
         _ if g == 0 && size == 2 && ea < 8 => {
             if op >> 8 == 12 {

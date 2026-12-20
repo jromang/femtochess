@@ -70,7 +70,8 @@ impl Region {
             None
         };
         let window_bytes = hash.map_or(0, |(_, len)| len);
-        let words = emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None)?;
+        let (words, seed) =
+            emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None)?;
         let native = Image(
             words,
             Bounds {
@@ -80,6 +81,7 @@ impl Region {
                 window_bytes,
                 cpu: "68k",
             },
+            seed,
         )
         .publish()?;
         Some(Arc::new(Self {
@@ -166,7 +168,8 @@ impl Region {
                 }
             }
             let pc = cpu.pc.wrapping_sub(active.base);
-            if pc < active.text.len() as u32 && eligible(cpu, bus) {
+            let entered = pc < active.text.len() as u32 && eligible(cpu, bus);
+            if entered {
                 let left = (budget - clocks).min(0x4000_0000);
                 let (cost, n) = active.enter(cpu, bus, pc, left);
                 steps += n;
@@ -186,6 +189,8 @@ impl Region {
                     && let Some((cost, n)) =
                         super::counted::run(cpu, bus, cpu.pc.wrapping_add(16), budget - clocks)
                 {
+                    #[cfg(feature = "rv32-bench")]
+                    active.native.redirected();
                     clocks += cost;
                     steps += n;
                     if bus.text_written && !self.valid(bus) {
@@ -203,6 +208,8 @@ impl Region {
                 {
                     repeat += 1;
                     if repeat >= 8 {
+                        #[cfg(feature = "rv32-bench")]
+                        active.native.redirected();
                         break;
                     }
                 } else {
@@ -225,6 +232,10 @@ impl Region {
             {
                 probed = true;
                 if let Some((cost, n)) = super::idle::fold(cpu, bus, budget - clocks) {
+                    #[cfg(feature = "rv32-bench")]
+                    if entered {
+                        active.native.redirected();
+                    }
                     clocks += cost;
                     steps += n;
                     continue;
@@ -399,6 +410,26 @@ pub fn check_regions() -> usize {
         cpu.a[6] = a6;
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
         assert_eq!(cpu.a[5], a5);
+    }
+    // ADD.W/SUB.W D0,D1 followed by DBRA D2. Replay both sides of
+    // a lap boundary, preserving the high words and the final X flag.
+    // The last two variants alias the counter or the source.
+    for op in [0xd240_u16, 0x9240, 0xd242, 0xd241] {
+        bus.ram[..2].copy_from_slice(&op.to_be_bytes());
+        bus.ram[2..8].copy_from_slice(&[0x51, 0xca, 0xff, 0xfc, 0xff, 0xff]);
+        let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("DBRA mapping");
+        for count in [0, 1, 7, 0xffff] {
+            for left in [3, 4, 5, 12, 15, 16, 17, 100, 1024] {
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = BASE;
+                cpu.a[5] = anchor;
+                cpu.d[..3].copy_from_slice(&[0xffff_8001, 0x1234_7ffe, 0xabcd_0000 | count]);
+                let (_, steps) = region.enter(&mut cpu, &mut bus, 0, left);
+                if left >= 12 {
+                    assert!(steps >= 2);
+                }
+            }
+        }
     }
     // MOVEQ #-1,D0 / MOVE.W D0,(A0) / MOVE.W (A0),D1.
     // The failed store must recover MOVEQ flags and refund its clocks.

@@ -3,13 +3,32 @@
 //! branches and jumps, whose distances can only shrink.
 use crate::rv32::jal;
 
-fn short(w: u32) -> Option<u16> {
+pub(super) fn short(w: u32) -> Option<u16> {
     let rd = w >> 7 & 31;
     let rs = w >> 15 & 31;
     let rt = w >> 20 & 31;
     let imm = (w as i32) >> 20;
     let ci = |op, n: u32| op | rd << 7 | (n & 31) << 2 | (n & 32) << 7;
+    if w & 127 == 0x37 && !matches!(rd, 0 | 2) {
+        let n = (w as i32) >> 12;
+        if n != 0 && (-32..32).contains(&n) {
+            return Some(ci(0x6001, n as u32) as u16); // c.lui
+        }
+    }
     let bits = match w & 0x707f {
+        0x67 if imm == 0 && rs != 0 && rd <= 1 => 0x8002 | rd << 12 | rs << 7,
+        0x2003 | 0x2023 if (8..16).contains(&rs) => {
+            // C.LW / C.SW share the same unsigned word displacement.
+            let (op, r, n) = if w & 0x20 == 0 {
+                (0x4000, rd, imm as u32)
+            } else {
+                (0xc000, rt, rd | (w >> 25) << 5)
+            };
+            if !(8..16).contains(&r) || n >= 128 || n & 3 != 0 {
+                return None;
+            }
+            op | (n & 56) << 7 | (rs - 8) << 7 | (n & 4) << 4 | (n & 64) >> 1 | (r - 8) << 2
+        }
         0x13 if rd != 0 && rs != 0 && imm == 0 => 0x8002 | rd << 7 | rs << 2, // mv
         0x13 if rd != 0 && (-32..32).contains(&imm) => {
             if rs == 0 {
@@ -77,13 +96,13 @@ pub(super) fn branch_offset(w: u32) -> u32 {
 // after relocation without shortening any additional transfers.
 fn transfer(w: u32) -> Option<u16> {
     let rs = w >> 15 & 31;
-    if w & 0xfff == 0x6f {
+    if w & 0xf7f == 0x6f {
         let d = jump_offset(w);
         if !(-2048..2048).contains(&(d as i32)) {
             return None;
         }
         return Some(
-            (0xa001
+            ((if w & 0x80 == 0 { 0xa001 } else { 0x2001 })
                 | (d & 0x800) << 1
                 | (d & 16) << 7
                 | (d & 0x300) << 1
@@ -121,6 +140,10 @@ fn relocate(w: u32, at: usize, offsets: &[u32]) -> Option<u32> {
         let target = at.checked_add_signed((old / 4) as isize)?;
         Some(offsets.get(target)?.wrapping_sub(offsets[at]))
     };
+    relocate_by(w, displacement)
+}
+
+pub(super) fn relocate_by(w: u32, displacement: impl Fn(i32) -> Option<u32>) -> Option<u32> {
     match w & 127 {
         0x63 => {
             let old = branch_offset(w);
@@ -150,7 +173,7 @@ pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
     }
     Some(())
 }
-fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
+pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
     let (header, body) = code.split_at_mut(prefix + table);
     super::optimize::linked(body, &header[prefix..], base)?;
     let mut offsets = Vec::new();
@@ -208,13 +231,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scaled_index_leaf_matches_both_external_assemblers() {
+        // sh2add a0,a1,a0 / xor a0,a0,a2 / ret. The independent RV32
+        // probes in tools/vintage/rv32 generated these same eight bytes.
+        let mut code = vec![0x20a5_c533, 0x00c5_4533, 0x8067];
+        pack(&mut code, 0, 0, 0).unwrap();
+        assert_eq!(code, [0x20a5_c533, 0x8082_8d31]);
+    }
+
+    #[test]
+    fn rv32c_word_offsets_upper_constants_and_links() {
+        assert_eq!(short(0x07c5_2683), Some(0x5d74)); // lw a3,124(a0)
+        assert_eq!(short(0x06d5_2e23), Some(0xdd74)); // sw a3,124(a0)
+        assert_eq!(short(0x0805_2683), None); // 128
+        assert_eq!(short(0xfed5_2e23), None); // -4
+        assert_eq!(short(0x0005_2803), None); // a6
+        assert_eq!(short(0x0000_8067), Some(0x8082)); // ret
+        assert_eq!(short(0x0002_80e7), Some(0x9282)); // jalr t0
+        assert_eq!(short(0x0042_80e7), None);
+        assert_eq!(short(0xffff_f337), Some(0x737d)); // lui t1,0xfffff
+        assert_eq!(short(0xffff_f137), None); // sp has a different encoding
+        assert_eq!(transfer(jal(2) | 1 << 7), Some(0x2009));
+        assert_eq!(transfer(jal(2) | 5 << 7), None);
+    }
+
+    #[test]
     fn moves_table_labels_and_both_jump_directions() {
-        // The table points to AUIPC and a backwards JAL. The branch
-        // originally skipped a NOP left after shortening another jump.
+        // The forward branch jumps over a NOP onto the backward JAL.
+        // It now goes directly to the ADDI two bytes before it. The
+        // independently dispatchable JAL must still go back six bytes.
         let mut code = vec![jal(12), 8, 24, 0x317, 0xfff00513, 0x463, 0x13, jal(-12)];
         relax(&mut code, 2).expect("valid linked image");
         let back = u32::from(transfer(jal(-6)).unwrap());
-        assert_eq!(code, [jal(12), 8, 18, 0x317, 0x0263_557d, back << 16]);
+        let direct = branch(0x63, (-2i32) as u32);
+        assert_eq!(
+            code,
+            [
+                jal(12),
+                8,
+                18,
+                0x317,
+                direct << 16 | 0x557d,
+                back << 16 | direct >> 16
+            ]
+        );
     }
 
     #[test]

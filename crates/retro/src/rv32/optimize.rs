@@ -9,6 +9,51 @@ fn target(at: usize, delta: u32) -> Option<usize> {
     at.checked_add_signed((delta as i32 / 4) as isize)
 }
 
+/// Shorten direct chains before marking entry points. Other callers can
+/// still enter an intermediate label. Stop at calls, guards and indirect
+/// transfers. Bound the work even for cycles and pathological guest ROMs.
+pub(super) fn thread_edges(code: &mut [u32]) -> u32 {
+    let mut fused = 0;
+    for i in 0..code.len() {
+        let w = code[i];
+        let (offset, reach) = match w & 127 {
+            0x63 => (branch_offset(w), 4096),
+            0x6f if w & 0xf80 == 0 => (jump_offset(w), 1 << 20),
+            _ => continue,
+        };
+        let Some(mut j) = target(i, offset) else {
+            continue;
+        };
+        for _ in 0..8 {
+            let Some(&next) = code.get(j) else { break };
+            if next & 0xfff != 0x6f {
+                break;
+            }
+            let Some(k) = target(j, jump_offset(next)) else {
+                break;
+            };
+            if k == i || k == j || k >= code.len() {
+                break;
+            }
+            let delta = (k as i32 - i as i32) * 4;
+            if !(-reach..reach).contains(&delta) {
+                break;
+            }
+            j = k;
+        }
+        let delta = (j as i32 - i as i32) * 4;
+        if delta as u32 != offset {
+            code[i] = if w & 127 == 0x63 {
+                branch(w, delta as u32)
+            } else {
+                super::jal(delta)
+            };
+            fused += 1;
+        }
+    }
+    fused
+}
+
 /// Mark every possible independent entry, including guest instructions
 /// reached by indirect dispatch and the return addresses of helper calls.
 pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
@@ -17,6 +62,7 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
         return Some(());
     }
     entry.resize(code.len() + 1, false);
+    thread_edges(code);
     for &offset in table {
         *entry.get_mut((offset.checked_sub(base)? / 4) as usize)? = true;
     }
@@ -129,6 +175,23 @@ mod tests {
         linked(&mut split, &[0, 4], 0).unwrap();
         assert_eq!(code, [NOP, 0x00134283]);
         assert_eq!(split, [0x00130293, 0x0002c283]);
+    }
+
+    #[test]
+    fn chains_stop_before_calls_cycles_and_out_of_range_targets() {
+        let call = jal(8) | 1 << 7;
+        let mut code = [branch(0x1063, 8), call, jal(4), jal(4), 0x8067, jal(-16)];
+        thread_edges(&mut code);
+        assert_eq!(
+            code,
+            [branch(0x1063, 16), call, jal(8), jal(4), 0x8067, jal(-16)]
+        );
+        let mut cycle = [jal(4), jal(-4)];
+        assert_eq!(thread_edges(&mut cycle), 0);
+        let mut far = vec![0x8067; 1025];
+        far[0] = branch(0x63, 4);
+        far[1] = jal(4092);
+        assert_eq!(thread_edges(&mut far), 0);
     }
 
     #[test]

@@ -294,12 +294,11 @@ frees theirs at once.
 
 ### The engines: memory, stacks and load times
 
-The optional [vintage translators](../../tools/vintage/rv32/sram.md) share
-32 KiB of internal SRAM for 68k traces and 2 MiB of reserved PSRAM for
-linked 68k, H8, AVR8 and SPARClite code. ESP-IDF memory protection remains enabled.
-The standard firmware leaves both reservations available to the system.
-See the [emulator results](../../tools/vintage/rv32/README.md) for timings
-and the hardware validation still required.
+The standard firmware includes the [vintage translators](../../tools/vintage/rv32/sram.md).
+They share 32 KiB of internal SRAM for 68k traces and frequently executed
+[JIT blocks](../../tools/vintage/rv32/corep4x/tier2.md), plus 2 MiB of PSRAM for linked 68k, H8, H8S, AVR8 and SPARClite code.
+ESP-IDF memory protection remains enabled. See the [physical board results](../../tools/vintage/rv32/corep4x/README.md)
+for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
 occupy 6.03 MiB of PSRAM. Gaia uses a 4 MiB transposition table on the board. The JIT

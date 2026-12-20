@@ -66,6 +66,13 @@ impl Builder<'_> {
     // Poll until T has V's epoch, or the peer unwinds (STOP = -1).
     // Only the matching load needs acquire ordering.
     fn receive(&mut self, slot: u32) {
+        #[cfg(feature = "bench-waits")]
+        const TIMING: u32 = offset_of!(Handoff, timing) as u32;
+        #[cfg(feature = "bench-waits")]
+        {
+            self.emit(0xc0002073 | P << 7); // rdcycle
+            self.store(P, EA, TIMING + 4, 2);
+        }
         let poll = self.code.len();
         self.i(0x2003, P, EA, slot);
         self.i(0x2003, T, P, 0);
@@ -78,6 +85,18 @@ impl Builder<'_> {
         ));
         self.resolve(stopped);
         self.emit(0x0230000f); // fence r,rw
+        #[cfg(feature = "bench-waits")]
+        {
+            // T holds the message and V the expected epoch. Preserve both.
+            self.emit(0xc0002073 | P << 7);
+            self.store(V, EA, TIMING + 8, 2);
+            self.i(0x2003, V, EA, TIMING + 4);
+            self.i(0x40000033, P, P, V);
+            self.i(0x2003, V, EA, TIMING);
+            self.i(0x33, P, P, V);
+            self.store(P, EA, TIMING, 2);
+            self.i(0x2003, V, EA, TIMING + 8);
+        }
     }
 
     fn publish(&mut self, slot: u32, value: u32) {

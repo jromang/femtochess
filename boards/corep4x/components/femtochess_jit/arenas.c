@@ -53,7 +53,7 @@ bool femto_publish_code_both_cores(void *address, const void *source, size_t len
 // Count both cores, including the V5 worker, resetting the saturating counters at each phase.
 #include "soc/cache_reg.h"
 #include "soc/soc.h"
-void femto_bench_sample(uint32_t *out, bool start)
+void femto_bench_sample(uint64_t *out, bool start)
 {
     if (start) {
         REG_SET_BIT(CACHE_L1_CACHE_ACS_CNT_CTRL_REG,
@@ -63,7 +63,14 @@ void femto_bench_sample(uint32_t *out, bool start)
     REG_SET_BIT(CACHE_L1_CACHE_ACS_CNT_CTRL_REG,
                 CACHE_L1_IBUS0_CNT_ENA | CACHE_L1_IBUS1_CNT_ENA |
                 CACHE_L1_DBUS0_CNT_ENA | CACHE_L1_DBUS1_CNT_ENA);
-    __asm__ volatile ("rdcycle %0" : "=r"(out[0]));
+    // Retry if the low word rolled over between the two high reads.
+    uint32_t high, low, check;
+    do {
+        __asm__ volatile ("rdcycleh %0" : "=r"(high));
+        __asm__ volatile ("rdcycle %0" : "=r"(low));
+        __asm__ volatile ("rdcycleh %0" : "=r"(check));
+    } while (high != check);
+    out[0] = ((uint64_t)high << 32) | low;
     out[1] = REG_READ(CACHE_L1_IBUS0_ACS_MISS_CNT_REG);
     out[2] = REG_READ(CACHE_L1_IBUS1_ACS_MISS_CNT_REG);
     out[3] = REG_READ(CACHE_L1_DBUS0_ACS_MISS_CNT_REG);

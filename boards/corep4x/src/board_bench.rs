@@ -152,12 +152,19 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         window.set_boot_progress(fraction);
         display.refresh(window.window());
     };
+    #[cfg(feature = "bench-waits")]
+    retro::follow::install_clock(|| {
+        let value: u32;
+        // SAFETY: read the calling core’s cycle counter without changing any CSR.
+        unsafe { core::arch::asm!("rdcycle {}", out(reg) value, options(nostack)) };
+        value
+    });
     retro::follow::install_counters(|start| {
         unsafe extern "C" {
-            fn femto_bench_sample(out: *mut u32, start: bool);
+            fn femto_bench_sample(out: *mut u64, start: bool);
         }
         let mut sample = [0; 5];
-        // SAFETY: the C side writes exactly five u32 counters synchronously.
+        // SAFETY: the C side writes exactly five u64 counters synchronously.
         unsafe { femto_bench_sample(sample.as_mut_ptr(), start) };
         sample
     });

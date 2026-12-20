@@ -175,6 +175,8 @@ impl Region {
             if entered {
                 let left = (budget - clocks).min(0x4000_0000);
                 let (cost, n) = active.enter(cpu, bus, pc, left);
+                #[cfg(feature = "bench-waits")]
+                crate::follow::linked_entry(cost < left);
                 steps += n;
                 clocks += cost;
                 if clocks >= budget {
@@ -257,6 +259,8 @@ impl Region {
             }
             let branch = cpu.pc;
             clocks += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+            #[cfg(feature = "bench-waits")]
+            crate::follow::linked_step();
             steps += 1;
             if bus.text_written {
                 break;
@@ -445,6 +449,30 @@ pub fn check_regions() -> usize {
         cpu.a[6] = a6;
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
         assert_eq!(cpu.a[5], a5);
+    }
+    // MOVEQ #-1,D0 / MOVE.B (A1,D2.W),D1 / TST.B (A2,D2.W).
+    // Two probes must rejoin their own loads. An unmapped byte refunds
+    // the remaining clocks and preserves the previous instruction's flags.
+    bus.ram[..10].copy_from_slice(&[0x70, 0xff, 0x12, 0x31, 0x20, 0, 0x4a, 0x32, 0x20, 0]);
+    bus.ram[BANK - 1] = 0x80;
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indexed probes");
+    let last = BASE + BANK as u32 - 1;
+    for (a, b, steps, value, flags) in [
+        (last, 0x1ffff, 3, 0x80, 4),
+        (0, last, 3, 0, 8),
+        (0x1ffff, last + 1, 2, 0, 4),
+        (0x20000, last, 1, 0x55, 8),
+    ] {
+        let mut cpu = Cpu::new(Model::M68040);
+        cpu.pc = BASE;
+        cpu.a[5] = anchor;
+        cpu.a[1] = a + 1;
+        cpu.a[2] = b + 1;
+        cpu.d[1] = 0x1234_5655;
+        cpu.d[2] = 0xffff;
+        assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100).1, steps);
+        assert_eq!(cpu.d[1], 0x1234_5600 | value);
+        assert_eq!(cpu.ccr() & 15, flags);
     }
     // Test signed immediates on both sides of the RV32 encoding limit.
     // Each entry ends at an unsupported instruction so the checker sees

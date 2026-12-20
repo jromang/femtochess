@@ -13,15 +13,17 @@ def references():
     """The last RV32 run for each set, for checking replies independently of speed."""
     replies = {}
     for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
-                        ("osa", "optimized"), ("sparclite", "final-jit")):
+                        ("arm", ""), ("osa", "optimized"), ("sparclite", "final-jit")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
+                if stem == "arm" and row["played"] not in ("b1a3", "g2g4"):
+                    continue
                 if row.get("build", "") == build:
                     replies[row["set"], row["played"]] = row["reply"]
     return replies
 
 
-def read_trace(path, games, gaia, lines, counters, replays=None):
+def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None):
     active = None
     mode = None
     compile_us = []
@@ -47,6 +49,18 @@ def read_trace(path, games, gaia, lines, counters, replays=None):
                 raise ValueError(f"{path}:{n}: failed or unexpected promotion of {cpu} for {active}")
             compile_us.append(int(duration))
             continue
+        if active and linked is not None and "P4LINKED " in line:
+            phase, entries, early, steps = line.split("P4LINKED ", 1)[1].split()
+            if phase not in PHASES or not 0 <= int(early) <= int(entries) or int(steps) < 0:
+                raise ValueError(f"{path}:{n}: invalid linked counters")
+            linked.append([active[0], active[-1], mode, phase, entries, early, steps])
+            continue
+        if active and waits is not None and "P4WAIT " in line:
+            phase, role, *values = line.split("P4WAIT ", 1)[1].split()
+            if phase not in PHASES or role not in ("primary", "secondary") or len(values) != 4:
+                raise ValueError(f"{path}:{n}: malformed wait counters")
+            waits.append([active[0], active[-1], mode, phase, role, *map(int, values)])
+            continue
         if active and "P4COUNTERS " in line:
             phase, *values = line.split("P4COUNTERS ", 1)[1].split()
             if phase not in PHASES or phase in samples or len(values) != 5:
@@ -60,6 +74,8 @@ def read_trace(path, games, gaia, lines, counters, replays=None):
             case ["GAIA", depth, index, reply, nodes, wall]:
                 gaia[int(depth), int(index)] = reply, int(nodes), int(wall)
             case ["BEGIN", name, move]:
+                if active or (name, move) in games:
+                    raise ValueError(f"{path}:{n}: overlapping or duplicate trial for {name} {move}")
                 active = name, move
                 mode, compile_us = "cold", []
                 phases = {}
@@ -80,7 +96,7 @@ def read_trace(path, games, gaia, lines, counters, replays=None):
                     if replays is not None:
                         replays[active, mode] = reply, phases["search"], samples["search"], compile_us
                 else:
-                    print(f"{path}:{n}: incomplete timing for {active}", file=sys.stderr)
+                    raise ValueError(f"{path}:{n}: incomplete timing for {active}")
                 active = None
             case ["REPLY", reply] if active and len(active) == 3:
                 name, turn, move = active
@@ -141,19 +157,27 @@ def main():
         parser.error("provide logs or --positions")
     games, gaia, lines, counters = {}, {}, {}, {}
     replays = {} if args.replay else None
+    waits, linked = [], []
     for path in args.logs:
-        read_trace(path, games, gaia, lines, counters, replays)
+        read_trace(path, games, gaia, lines, counters, replays, waits, linked)
+    if linked:
+        write_csv(args.out / "linked.csv",
+                  ["set", "played", "mode", "phase", "entries", "early_exits", "interpreter_steps"], linked)
+    if waits:
+        write_csv(args.out / "waits.csv",
+                  ["set", "played", "mode", "phase", "role", "native_work_cycles",
+                   "native_wait_cycles", "rust_wait_cycles", "fallback_cycles"], waits)
     if replays is not None:
         rows = list(replay_rows(games, replays))
         write_csv(args.out / "replay.csv",
                   ["set", "played", "mode", "reply", "guest_us", "wall_us", "x", "promotions",
-                   "compile_us_sum", "cycles_mod32", "i0", "i1", "d0", "d1"], rows)
+                   "compile_us_sum", "cycles", "i0", "i1", "d0", "d1"], rows)
     if any(counters.values()):
-        # Keep raw values. The cycle counter wraps every 10.74 s at 400 MHz.
+        # Older firmware reports only the low 32 bits of cycles.
         rows = [(key[0], key[1] if len(key) == 3 else None, key[-1], phase, *values)
                 for key, samples in counters.items() for phase, values in samples.items()]
         write_csv(args.out / "counters.csv",
-                  ["set", "turn", "played", "phase", "cycles_mod32", "i0", "i1", "d0", "d1"], rows)
+                  ["set", "turn", "played", "phase", "cycles", "i0", "i1", "d0", "d1"], rows)
 
     if args.line:
         name, *moves = args.line.split()
@@ -190,7 +214,9 @@ def main():
     differences = []
     for key, (reply, phases, total) in sorted(games.items()):
         row = [*key, reply, total]
-        if refs.get(key, reply) != reply:
+        if key not in refs and key[0] not in ("turochamp", "microchess"):
+            differences.append((key, "missing reference", reply))
+        elif key in refs and refs[key] != reply:
             differences.append((key, refs[key], reply))
         for phase in PHASES:
             guest, wall = phases.get(phase, (None, None))

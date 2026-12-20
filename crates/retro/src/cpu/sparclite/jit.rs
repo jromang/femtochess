@@ -121,6 +121,8 @@ impl<P: Port> Core<P> {
             }
         }
         *budget = f[17] as i32;
+        #[cfg(feature = "bench-waits")]
+        crate::follow::linked_entry(*budget > 0);
         Ok(())
     }
 }

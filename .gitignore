@@ -37,3 +37,6 @@ __pycache__/
 
 # The installer's firmware, built by tools/installer/build-firmware.sh
 tools/installer/firmware/
+
+# Local vintage ROM archives
+/rom/

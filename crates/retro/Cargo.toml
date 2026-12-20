@@ -11,6 +11,7 @@ license.workspace = true
 genius-jit = ["m68k-jit"]
 rv32-bench = []
 board-bench = []
+bench-waits = ["board-bench", "m68k-jit"]
 arm-jit = []
 arm-jit-check = ["arm-jit"]
 sparc-jit = []

@@ -48,6 +48,9 @@ struct Recovery {
     pending: u32,
     prior: u32,
     flags: Option<Flags>,
+    // Index into the current guard batch. The guard site can move during
+    // block pruning, and two probes must never share a return address.
+    rom_probe: Option<usize>,
 }
 
 // An immediately following Bcc can test the original operands. NZ and
@@ -90,7 +93,7 @@ struct Builder<'a> {
 }
 impl SideExits for Builder<'_> {
     type Recovery = Recovery;
-    const MAX_EXIT_WORDS: usize = 10;
+    const MAX_EXIT_WORDS: usize = 16;
     const FLUSH_AT: usize = 630;
     fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
         (&mut self.code, &mut self.guards)
@@ -101,7 +104,19 @@ impl SideExits for Builder<'_> {
             pending,
             prior,
             flags,
+            rom_probe,
         } = state;
+        if let Some(index) = rom_probe {
+            // A RAM miss leaves EA relative to BASE. Only the low 128 KiB
+            // can use the biased ROM pointer. Otherwise refund as usual.
+            let resume = self.guards[index].site + 2;
+            self.add(EA, EA, BASE);
+            self.i(0x5013, T, EA, 17);
+            self.skip(1, T, 0, 3);
+            self.i(0x2003, T, SP, 60);
+            self.add(EA, EA, T);
+            self.jump(resume);
+        }
         if pending != 0 {
             self.imm(LEFT, LEFT, 0u32.wrapping_sub(pending));
         }
@@ -152,6 +167,7 @@ impl Builder<'_> {
                 pending: self.pending,
                 prior: self.prior,
                 flags: None,
+                rom_probe: None,
             },
         );
     }
@@ -502,13 +518,23 @@ impl Builder<'_> {
         }
     }
     fn nz(&mut self, s: u32, size: u32) {
+        self.nz_from(s, size, s);
+    }
+    fn nz_from(&mut self, s: u32, size: u32, result: u32) {
         self.predicate = Some((self.next, Predicate::Logical));
         self.sx(NZ, s, size);
         self.mov(CV, 0);
         self.overwrites = true;
         self.flags = Some((
             self.code.len(),
-            Flags(if (D..A).contains(&s) || s == 0 { s } else { NZ }, size),
+            Flags(
+                if (D..A).contains(&result) || result == 0 {
+                    result
+                } else {
+                    NZ
+                },
+                size,
+            ),
         ));
     }
     fn merge(&mut self, d: u32, s: u32, size: u32) {
@@ -738,16 +764,12 @@ impl Builder<'_> {
         }
         self.addr(ea, size)?;
         if rom && self.anchor.is_some() && self.base >= 0x20000 && size == 0 {
-            // Indexed board probes normally hit RAM. Test that bank first,
-            // reconstructing the absolute address only on a miss.
+            // Keep the RAM hit straight-line. The cold ROM path rejoins
+            // immediately after the ADD, at the same checked byte load.
             self.sub(EA, EA, BASE);
-            self.skip(6, EA, LIMIT, 6);
-            self.add(EA, EA, BASE);
-            self.i(0x5013, T, EA, 17);
-            self.require(0, T, 0);
-            self.i(0x2003, T, SP, 60);
-            self.add(EA, EA, T);
-            self.emit(jal(8));
+            let index = self.guards.len();
+            self.require(6, EA, LIMIT);
+            self.guards[index].recovery.rom_probe = Some(index);
             self.add(EA, EA, RAM);
             self.displacement = (-2048i32) as u32;
             self.memory = EA;
@@ -1764,10 +1786,14 @@ impl Builder<'_> {
                         self.advance(ea, size);
                         if ea >= 16 {
                             self.merge_clean(dn, V, size);
+                            // N and Z depend only on the loaded field. Avoid
+                            // waiting for the merge. A later guard can recover
+                            // the flags from Dn after V has been reused.
+                            self.nz_from(V, size, dn);
                         } else {
                             self.merge(dn, source, size);
+                            self.nz(dn, size);
                         }
-                        self.nz(dn, size)
                     }
                     8..=15 if size != 0 => {
                         self.advance(ea, size);
@@ -1802,6 +1828,14 @@ impl Builder<'_> {
             _ if op & 0xff00 == 0x4a00 && size != 3 => {
                 if ea < 8 {
                     self.nz(D + ea, size);
+                } else if size == 0 && (16..60).contains(&ea) {
+                    // TST.B needs only a sign-extended value. Load it into
+                    // the flags register directly, even across a guard.
+                    self.read_memory(ea, 0)?;
+                    self.i(0x03, NZ, self.memory, self.displacement);
+                    self.cost += 4;
+                    self.advance(ea, 0);
+                    self.nz(NZ, 2);
                 } else {
                     self.read(ea, size)?;
                     self.advance(ea, size);

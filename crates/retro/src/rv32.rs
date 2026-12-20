@@ -65,6 +65,7 @@ pub(crate) struct Linked {
 }
 
 impl Linked {
+    #[inline(always)]
     pub(crate) fn enter(
         &self,
         frame: &mut [u32; 23],

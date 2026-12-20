@@ -4,6 +4,17 @@ use super::compact::{branch, branch_offset, jump_offset};
 
 const NOP: u32 = 0x13;
 
+/// Consume a sign extension in the instruction producing its input.
+/// SRLI 16 followed by SEXT.H occurs after REV8 on big-endian reads.
+fn signed_result(prev: u32, op: u32) -> Option<u32> {
+    let signed = match (prev & 0x707f, op & 0xfff0707f) {
+        (0x4003, 0x60401013) | (0x5003, 0x60501013) => prev & !0x4000, // LB / LH
+        (0x5013, 0x60501013) if prev >> 20 == 16 => prev | 1 << 30,    // SRAI
+        _ => return None,
+    };
+    Some((signed & !0xf80) | (op & 0xf80))
+}
+
 fn target(at: usize, delta: u32) -> Option<usize> {
     (delta & 3 == 0).then_some(())?;
     at.checked_add_signed((delta as i32 / 4) as isize)
@@ -122,6 +133,15 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
         let src = w >> 15 & 31;
         if op != 0x37 && src != 0 && live & (1 << src) == 0 && i != 0 && !entry[i] {
             let prev = code[i - 1];
+            if prev >> 7 & 31 == src
+                && let Some(signed) = signed_result(prev, w)
+            {
+                code[i - 1] = signed;
+                code[i] = NOP;
+                // The next reverse iteration visits the new definition.
+                live |= 1 << rd;
+                continue;
+            }
             if prev & 0x7fff == (src << 7 | 0x13) && (prev >> 15 & 31) != src {
                 let imm = (prev as i32) >> 20;
                 let input = prev >> 15 & 31;
@@ -156,6 +176,31 @@ pub(super) fn linked(code: &mut [u32], table: &[u32], base: u32) -> Option<()> {
 mod tests {
     use super::*;
     use crate::rv32::jal;
+
+    #[test]
+    fn signed_loads_and_shifts_keep_the_original_width_and_base() {
+        // Produce x5 from x6. Sign-extend into x7, then overwrite x5.
+        for (producer, extend, expected) in [
+            (0xfff34283, 0x60429393, 0xfff30383), // LBU -1 -> LB
+            (0x00235283, 0x60529393, 0x00231383), // LHU 2 -> LH
+            (0x01035293, 0x60529393, 0x41035393), // SRLI 16 -> SRAI 16
+        ] {
+            let mut code = [producer, extend, 0x00000293];
+            let mut split = code;
+            let mut live = [producer, extend];
+            linked(&mut code, &[0], 0).unwrap();
+            linked(&mut split, &[0, 4], 0).unwrap();
+            linked(&mut live, &[0], 0).unwrap();
+            assert_eq!(code, [expected, NOP, 0x00000293]);
+            assert_eq!(split, [producer, extend, 0x00000293]);
+            assert_eq!(live, [producer, extend]);
+        }
+        let mut inplace = [0x00034283, 0x60429293];
+        linked(&mut inplace, &[0], 0).unwrap();
+        assert_eq!(inplace, [0x00030283, NOP]);
+        assert_eq!(signed_result(0x00034283, 0x60529293), None);
+        assert_eq!(signed_result(0x00f35293, 0x60529293), None);
+    }
 
     #[test]
     fn in_place_address_updates_are_counted_once() {

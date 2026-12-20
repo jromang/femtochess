@@ -237,6 +237,10 @@ impl Tier {
         }
     }
 
+    // Keep promotion's stack frame and saved registers out of every
+    // native call, especially the MC68000's 64-clock slices.
+    #[cold]
+    #[inline(never)]
     pub(super) fn sample(&self, bounds: Bounds, start: (u32, u32), frame: &[u32; 23]) {
         // Avoid an RTOS mutex on every short native call. Vary the
         // sampled slot in each group of eight so polling periods that

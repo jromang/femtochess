@@ -817,6 +817,15 @@ impl Builder<'_> {
         self.add(EA, EA, RAM);
     }
     fn load(&mut self, size: u32) {
+        self.load_raw(size);
+        if size != 0 {
+            self.i(0x5013, V, V, 0x698)
+        }
+        if size == 1 {
+            self.i(0x5013, V, V, 16)
+        }
+    }
+    fn load_raw(&mut self, size: u32) {
         let off = self.displacement;
         if size == 2 && self.aligned {
             self.i(0x2003, V, self.memory, off);
@@ -827,12 +836,6 @@ impl Builder<'_> {
             self.i(0x6033, V, V, T);
         } else {
             self.i([0x4003, 0x5003][size as usize], V, self.memory, off);
-        }
-        if size != 0 {
-            self.i(0x5013, V, V, 0x698)
-        }
-        if size == 1 {
-            self.i(0x5013, V, V, 16)
         }
         self.cost += if self.classic.is_some() && size == 2 {
             8
@@ -851,6 +854,9 @@ impl Builder<'_> {
             }
             src = T;
         }
+        self.store_raw(size, src);
+    }
+    fn store_raw(&mut self, size: u32, src: u32) {
         self.store(src, self.memory, self.displacement, size);
         self.cost += if self.classic.is_some() && size == 2 {
             8
@@ -858,10 +864,13 @@ impl Builder<'_> {
             4
         };
     }
-    fn read(&mut self, ea: u32, size: u32) -> Option<()> {
+    fn read_memory(&mut self, ea: u32, size: u32) -> Option<()> {
         if self.classic.is_some() && (32..40).contains(&ea) {
             self.cost += 2;
         }
+        self.operand(ea, size, false)
+    }
+    fn read(&mut self, ea: u32, size: u32) -> Option<()> {
         match ea & 63 {
             0..=7 => self.mov(V, D + (ea & 7)),
             13 if size != 0 && self.anchor.is_some() => self.li(V, self.anchor?),
@@ -870,9 +879,8 @@ impl Builder<'_> {
                 let v = self.constant(size)?;
                 self.li(V, v)
             }
-            45 | 46 if self.fixed(ea, size) => self.load(size),
             _ => {
-                self.address_for_memory(ea, size, false)?;
+                self.read_memory(ea, size)?;
                 self.load(size)
             }
         }
@@ -880,22 +888,20 @@ impl Builder<'_> {
     }
     // Sign extension preserves the unsigned ordering of the low field.
     // V is set exactly when truncation changes the signed mathematical sum.
-    fn math(&mut self, dst: u32, src: u32, size: u32, sub: bool, cmp: bool) -> Option<()> {
+    fn math(&mut self, dst: u32, src: u32, size: u32, sub: bool, cmp: bool) {
         self.overwrites = true;
         self.sx(T, dst, size);
         self.sx(P, src, size);
+        let carry = if cmp { CV } else { X };
         if sub {
-            self.i(0x3033, CV, T, P);
+            self.i(0x3033, carry, T, P);
             self.sub(V, T, P);
         } else {
             self.add(V, T, P)
         }
         self.sx(NZ, V, size);
         if !sub {
-            self.i(0x3033, CV, NZ, T)
-        }
-        if !cmp {
-            self.mov(X, CV)
+            self.i(0x3033, carry, NZ, T)
         }
         if size == 2 {
             self.i(0x4033, T, T, NZ);
@@ -906,8 +912,40 @@ impl Builder<'_> {
             self.i(0x4033, T, V, NZ);
             self.i(0x3033, T, 0, T);
         }
-        self.i(0x20002033, CV, T, CV);
-        Some(())
+        self.i(0x20002033, CV, T, carry);
+    }
+    fn math_imm(&mut self, dst: u32, value: u32, size: u32, sub: bool, cmp: bool) {
+        let k = match size {
+            0 => value as i8 as i32,
+            1 => value as i16 as i32,
+            _ => value as i32,
+        };
+        // SLTIU sign-extends its 12-bit literal before unsigned comparison.
+        // Subtraction must encode both the comparison and the negation.
+        if !(-2048..=2047).contains(&k) || (sub && k == -2048) {
+            self.li(P, k as u32);
+            return self.math(dst, P, size, sub, cmp);
+        }
+        self.overwrites = true;
+        self.sx(T, dst, size);
+        let carry = if cmp { CV } else { X };
+        if sub {
+            self.i(0x3013, carry, T, k as u32);
+        }
+        let delta = if sub { -k } else { k };
+        self.imm(V, T, delta as u32);
+        self.sx(NZ, V, size);
+        if !sub {
+            self.i(0x3033, carry, NZ, T);
+        }
+        // Adding a positive constant overflows iff the signed result
+        // decreased. A negative constant reverses the comparison.
+        if delta < 0 {
+            self.i(0x2033, T, T, NZ); // slt
+        } else {
+            self.i(0x2033, T, NZ, T);
+        }
+        self.i(0x20002033, CV, T, carry);
     }
     fn steps(&mut self, n: u32) {
         if self.anchor.is_none() {
@@ -1312,7 +1350,7 @@ impl Builder<'_> {
                 self.read(ea, s)?;
                 self.advance(ea, s);
                 self.sx(V, V, s);
-                self.math(an, V, 2, true, true)?;
+                self.math(an, V, 2, true, true);
             }
             0x4ac0..=0x4ac7 => {
                 self.nz(r, 0);
@@ -1462,7 +1500,14 @@ impl Builder<'_> {
             0x1000..=0x3fff => {
                 let size = [0, 0, 2, 1][group as usize];
                 let dest = ((op >> 3) & 56) | ((op >> 9) & 7);
-                let source = if ea < 8 {
+                // A memory-to-memory MOVE copies bytes unchanged. Convert
+                // only the flags, after both address checks have succeeded.
+                let raw = size != 0 && (16..60).contains(&ea) && (16..=57).contains(&dest);
+                let source = if raw {
+                    self.read_memory(ea, size)?;
+                    self.load_raw(size);
+                    V
+                } else if ea < 8 {
                     D + ea
                 } else {
                     self.read(ea, size)?;
@@ -1487,10 +1532,19 @@ impl Builder<'_> {
                             return None;
                         }
                         self.operand(dest, size, true)?;
-                        self.write_from(size, source);
+                        if raw {
+                            self.store_raw(size, V);
+                            self.i(0x5013, NZ, V, 0x698); // rev8
+                            if size == 1 {
+                                self.i(0x5013, NZ, NZ, 0x410); // srai
+                            }
+                            self.nz(NZ, 2);
+                        } else {
+                            self.write_from(size, source);
+                            self.nz(source, size);
+                        }
                         self.advance(ea, size);
                         self.advance(dest, size);
-                        self.nz(source, size);
                     }
                     _ => return None,
                 }
@@ -1537,7 +1591,7 @@ impl Builder<'_> {
             }
             _ if matches!(op & 0xff38, 0x4400 | 0x4600) && size < 2 => {
                 if op & 0x200 == 0 {
-                    self.math(0, r, size, true, false)?
+                    self.math(0, r, size, true, false)
                 } else {
                     self.i(0x4013, V, r, u32::MAX);
                     self.nz(V, size)
@@ -1640,12 +1694,6 @@ impl Builder<'_> {
                 };
                 self.operand(ea, size, !cmp)?;
                 self.load(size);
-                let src = if let Some(value) = imm {
-                    self.li(P, value);
-                    P
-                } else {
-                    dn
-                };
                 let kind = match group {
                     5 if op & 256 != 0 => 4,
                     5 => 6,
@@ -1657,8 +1705,18 @@ impl Builder<'_> {
                     _ => op >> 8,
                 };
                 if matches!(kind, 4 | 6 | 12) {
-                    self.math(V, src, size, kind != 6, cmp)?;
+                    if let Some(value) = imm {
+                        self.math_imm(V, value, size, kind != 6, cmp);
+                    } else {
+                        self.math(V, dn, size, kind != 6, cmp);
+                    }
                 } else {
+                    let src = if let Some(value) = imm {
+                        self.li(P, value);
+                        P
+                    } else {
+                        dn
+                    };
                     self.i(
                         match kind {
                             0 => 0x6033,
@@ -1679,8 +1737,7 @@ impl Builder<'_> {
             _ if group == 5 && size < 3 && ea < 16 => {
                 let sub = op & 256 != 0;
                 if ea < 8 {
-                    self.li(V, count);
-                    self.math(r, V, size, sub, false)?;
+                    self.math_imm(r, count, size, sub, false);
                     self.merge(r, V, size);
                 } else if size != 0 {
                     self.imm(
@@ -1722,7 +1779,7 @@ impl Builder<'_> {
                     self.i(if group == 8 { 0x6033 } else { 0x7033 }, V, dn, src);
                     self.nz(V, size)
                 } else {
-                    self.math(dn, src, size, group != 13, group == 11)?
+                    self.math(dn, src, size, group != 13, group == 11)
                 }
                 if group != 11 && !(group == 8 && ea >= 16) {
                     self.merge(dn, V, size)
@@ -1750,10 +1807,10 @@ impl Builder<'_> {
                     self.i(kind, r, r, imm);
                     self.nz(r, size);
                 } else {
-                    self.li(V, v);
                     match op >> 8 {
-                        4 | 6 | 12 => self.math(r, V, size, op >> 8 != 6, op >> 8 == 12)?,
+                        4 | 6 | 12 => self.math_imm(r, v, size, op >> 8 != 6, op >> 8 == 12),
                         kind => {
+                            self.li(V, v);
                             self.i(
                                 match kind {
                                     0 => 0x6033,
@@ -1792,7 +1849,7 @@ impl Builder<'_> {
                 self.merge(r, V, 0)
             }
             _ if op & 0xfff8 == 0xe340 => {
-                self.math(r, r, 1, false, false)?;
+                self.math(r, r, 1, false, false);
                 self.merge(r, V, 1)
             }
             _ if op & 0xf1f8 == 0xe198 => {

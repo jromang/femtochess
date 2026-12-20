@@ -26,6 +26,9 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [LLVM comparison](llvm-68k.md) follows the V5 and V11 hot paths
+from RV32 assembly to timings on the physical board.
+
 The [deadline and display measurements](deadlines.md) cover SPARC, V5,
 V10 and V11 on the physical board.
 

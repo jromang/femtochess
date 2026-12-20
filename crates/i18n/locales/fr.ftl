@@ -475,6 +475,7 @@ date-and-time = Date et heure
 time-zone = Fuseau horaire
 time = Heure
 format-label = Format
+screen-off = Éteindre l’écran
 clock-at-rest = Horloge en veille
 in-the-top-bar = Dans la barre du haut
 time-and-date = Heure et date

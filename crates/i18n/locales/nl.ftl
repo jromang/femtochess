@@ -478,6 +478,7 @@ time-zone = Tijdzone
 time = Tijd
 format-label = Notatie
 # The big clock shown when the board is left alone.
+screen-off = Scherm uitschakelen
 clock-at-rest = Klokscherm
 in-the-top-bar = In de bovenbalk
 time-and-date = Tijd en datum

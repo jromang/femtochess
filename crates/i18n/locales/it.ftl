@@ -487,6 +487,7 @@ date-and-time = Data e ora
 time-zone = Fuso orario
 time = Ora
 format-label = Formato
+screen-off = Spegni schermo
 clock-at-rest = Orologio a riposo
 in-the-top-bar = Nella barra in alto
 time-and-date = Ora e data

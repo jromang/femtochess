@@ -293,6 +293,8 @@ pub struct Preferences {
     /// The minutes without a touch or a piece moved, out of a game, before the clock at rest
     /// shows; none: never.
     pub clock_at_rest: Option<u8>,
+    /// Minutes of inactivity before turning off the backlight, or none to leave it on.
+    pub screen_off: Option<u8>,
     /// The time and the date in the top bar.
     pub time_in_bar: bool,
     pub time_format: TimeFormat,
@@ -2663,6 +2665,7 @@ impl Default for Preferences {
             computer: None,
             time_zone: crate::zones::DEFAULT.to_string(),
             clock_at_rest: Some(2),
+            screen_off: Some(10),
             time_in_bar: true,
             time_format: TimeFormat::Auto,
         }
@@ -2750,6 +2753,12 @@ impl Preferences {
             None => Some(CLOCK_AT_REST[0]),
             Some(minutes) => CLOCK_AT_REST.iter().copied().find(|&m| m > minutes),
         };
+    }
+
+    /// The screen-off row cycles through the delays in minutes, then never.
+    pub fn next_screen_off(&mut self) {
+        let current = self.screen_off.unwrap_or_default();
+        self.screen_off = [1, 2, 5, 10, 15, 30, 60].into_iter().find(|&m| m > current);
     }
 
     /// The vintage program `name` was chosen: first of the recent ones.
@@ -2958,16 +2967,20 @@ impl Preferences {
                 _ => wrong("device", "time_zone", &v),
             }
         }
-        if let Some(v) = value("device", "clock_at_rest") {
+        for (key, delay) in [
+            ("clock_at_rest", &mut prefs.clock_at_rest),
+            ("screen_off", &mut prefs.screen_off),
+        ] {
+            let Some(v) = value("device", key) else {
+                continue;
+            };
             match (
                 v.as_str(),
                 v.as_integer().and_then(|m| u8::try_from(m).ok()),
             ) {
-                (Some("never"), _) => prefs.clock_at_rest = None,
-                (_, Some(minutes)) if (1..=60).contains(&minutes) => {
-                    prefs.clock_at_rest = Some(minutes)
-                }
-                _ => wrong("device", "clock_at_rest", &v),
+                (Some("never"), _) => *delay = None,
+                (_, Some(minutes)) if (1..=60).contains(&minutes) => *delay = Some(minutes),
+                _ => wrong("device", key, &v),
             }
         }
         if let Some(v) = value("device", "time_in_bar") {
@@ -3036,6 +3049,7 @@ impl Preferences {
              [device]\n\
              time_zone = \"{}\"  # Europe/Paris, America/New_York…: the time shown and the games' dates\n\
              clock_at_rest = {}  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"\n\
+             screen_off = {}  # minutes idle before the screen turns off (1 to 60), or \"never\"\n\
              time_in_bar = {}  # the time and the date in the top bar\n\
              time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
              \n\
@@ -3070,6 +3084,8 @@ impl Preferences {
             self.ai_level,
             self.time_zone,
             self.clock_at_rest
+                .map_or("\"never\"".to_string(), |m| m.to_string()),
+            self.screen_off
                 .map_or("\"never\"".to_string(), |m| m.to_string()),
             self.time_in_bar,
             self.time_format.name(),
@@ -3108,6 +3124,7 @@ mod tests {
             computer: Some(("b1d9e".into(), "Study PC".into())),
             time_zone: "America/Santiago".into(),
             clock_at_rest: None,
+            screen_off: Some(30),
             time_in_bar: false,
             time_format: TimeFormat::H12,
         };
@@ -3251,6 +3268,23 @@ mod tests {
         assert_eq!(prefs, Preferences::default());
         let (prefs, _) = Preferences::from_toml("[device]\nclock_at_rest = 10\n");
         assert_eq!(prefs.clock_at_rest, Some(10));
+    }
+
+    #[test]
+    fn screen_off_delay() {
+        let mut prefs = Preferences::default();
+        for delay in [10, 15, 30, 60, 0, 1, 2, 5, 10] {
+            assert_eq!(prefs.screen_off.unwrap_or_default(), delay);
+            let (parsed, _) = Preferences::from_toml(&prefs.to_toml());
+            assert_eq!(parsed.screen_off, prefs.screen_off);
+            prefs.next_screen_off();
+        }
+        for invalid in ["0", "61", "true"] {
+            let (parsed, warnings) =
+                Preferences::from_toml(&format!("[device]\nscreen_off = {invalid}"));
+            assert_eq!(parsed.screen_off, Some(10));
+            assert!(!warnings.is_empty());
+        }
     }
 
     /// The settings' rows turn the clock at rest's delays and the time's formats in turn.

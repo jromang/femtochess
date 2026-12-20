@@ -190,6 +190,7 @@ pub(crate) struct TimeState {
     pub(crate) draft: Option<TimeDraft>,
     /// The clock at rest is on the screen.
     resting: bool,
+    screen_off: bool,
     /// The last touch or piece moved.
     active_at: Duration,
     /// The host's delay before the clock at rest, over the preferences' (the scripted runs').
@@ -229,6 +230,12 @@ impl Ui {
     pub fn activity(&mut self, now: Duration) {
         self.time.active_at = now;
         self.time.resting = false;
+        self.time.screen_off = false;
+    }
+
+    /// The backlight and the simulator's display should be dark.
+    pub fn screen_off(&self) -> bool {
+        self.time.screen_off
     }
 
     /// The clock at rest is on the screen.
@@ -239,9 +246,19 @@ impl Ui {
     /// Time passes: the clock at rest comes after the delay without a touch or a move, when it
     /// may; it goes when it may no longer (a game started from the board, a phone app).
     pub fn rest(&mut self, session: &Session, now: Duration) {
-        let may = self.may_rest(session);
-        if self.time.resting && !may {
+        if !self.may_rest(session) || !self.update_idle() {
+            // Start a fresh timeout when a game, analysis or update finishes.
             self.activity(now);
+            return;
+        }
+        let idle = now.saturating_sub(self.time.active_at);
+        self.time.screen_off = self
+            .prefs
+            .screen_off
+            .is_some_and(|minutes| idle >= Duration::from_secs(u64::from(minutes) * 60));
+        // Keep the underlying screen intact if the backlight went off before the clock.
+        if self.time.screen_off {
+            return;
         }
         let delay = self.time.rest_after.or_else(|| {
             self.prefs
@@ -249,8 +266,7 @@ impl Ui {
                 .map(|m| Duration::from_secs(u64::from(m) * 60))
         });
         if let Some(delay) = delay
-            && may
-            && now.saturating_sub(self.time.active_at) >= delay
+            && idle >= delay
         {
             // It wakes to Home (#176).
             if !self.time.resting {
@@ -434,6 +450,11 @@ impl Ui {
                         text::bar_off(lang)
                     },
                     Command::ToggleTimeInBar,
+                ),
+                SettingsRow::new(
+                    text::screen_off(lang),
+                    text::clock_at_rest_after(lang, self.prefs.screen_off),
+                    Command::NextScreenOff,
                 ),
             ],
         }
@@ -706,17 +727,48 @@ mod tests {
         ui.activity(at(122));
         assert!(s.game_in_progress().is_some());
         ui.rest(&s, at(1000));
-        assert!(!ui.resting());
+        assert!(!ui.resting() && !ui.screen_off());
 
         // Never.
         let (s, mut ui) = self::ui();
         ui.prefs.clock_at_rest = None;
+        ui.prefs.screen_off = None;
         ui.rest(&s, at(100_000));
         assert!(!ui.resting());
         // The host's delay, over the preferences'.
         ui.set_rest_after(Some(Duration::from_secs(3)));
         ui.rest(&s, at(100_000));
         assert!(ui.resting());
+    }
+
+    #[test]
+    fn screen_off_is_independent_of_the_clock() {
+        let (mut s, mut ui) = ui();
+        ui.rest(&s, at(599));
+        assert!(ui.resting() && !ui.screen_off());
+        ui.rest(&s, at(600));
+        assert!(ui.screen_off());
+        ui.activity(at(601));
+        assert!(!ui.resting() && !ui.screen_off());
+        ui.prefs.clock_at_rest = None;
+        ui.rest(&s, at(1200));
+        assert!(!ui.screen_off());
+        ui.rest(&s, at(1201));
+        assert!(ui.screen_off() && !ui.resting());
+        ui.on_update(femtochess_update::State::Checking, at(1202));
+        ui.rest(&s, at(1202));
+        assert!(!ui.screen_off());
+        ui.on_update(femtochess_update::State::Idle, at(1203));
+        ui.rest(&s, at(1203));
+        assert!(!ui.screen_off());
+        ui.prefs.screen_off = None;
+        ui.rest(&s, at(5000));
+        assert!(!ui.screen_off());
+        assert!(
+            ui.apply(&mut s, Command::NextScreenOff, at(5001))
+                .preferences_changed
+        );
+        assert_eq!(ui.prefs.screen_off, Some(1));
     }
 
     /// The time unknown: "--:--", that it is not set, how it sets itself, and the way to set it
@@ -820,6 +872,7 @@ mod tests {
                 ("Format", "24-hour · as the language"),
                 ("Clock at rest", "After 2 min · not in a game"),
                 ("In the top bar", "Time and date"),
+                ("Turn screen off", "After 10 min · not in a game"),
             ]
         );
         for (row, values) in [

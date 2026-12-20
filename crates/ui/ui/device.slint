@@ -126,6 +126,7 @@ export component DeviceWindow inherits Window {
     // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
     // tutor's verdict, 27 Settings › Updates.
     in property <int> screen;
+    in property <bool> screen-off;
     in property <string> boot-label;
     in property <int> boot-stage;
     in property <float> boot-progress;
@@ -3303,6 +3304,19 @@ export component DeviceWindow inherits Window {
                 text: action;
                 clicked => {
                     root.update-action(i);
+                }
+            }
+        }
+    }
+
+    // Keep the underlying view in place. Only release the overlay at the end of the
+    // waking gesture, so it cannot press a control below it.
+    if root.screen-off: Rectangle {
+        background: black;
+        TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up {
+                    root.wake();
                 }
             }
         }

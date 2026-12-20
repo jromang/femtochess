@@ -173,6 +173,7 @@ pub enum Command {
     PickTimeZone(usize),
     NextTimeFormat,
     NextClockAtRest,
+    NextScreenOff,
     ToggleTimeInBar,
     /// Sets the time by hand: from Date and time, or from the clock at rest.
     OpenSetTime,
@@ -1520,6 +1521,10 @@ impl Ui {
             }
             (Command::NextClockAtRest, _) => {
                 self.prefs.next_clock_at_rest();
+                applied.preferences_changed = true;
+            }
+            (Command::NextScreenOff, _) => {
+                self.prefs.next_screen_off();
                 applied.preferences_changed = true;
             }
             (Command::ToggleTimeInBar, _) => {

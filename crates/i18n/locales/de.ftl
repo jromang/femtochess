@@ -553,6 +553,7 @@ date-and-time = Datum und Uhrzeit
 time-zone = Zeitzone
 time = Uhrzeit
 format-label = Format
+screen-off = Bildschirm ausschalten
 clock-at-rest = Uhr im Ruhemodus
 in-the-top-bar = In der Kopfzeile
 time-and-date = Uhrzeit und Datum

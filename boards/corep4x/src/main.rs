@@ -452,14 +452,27 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
 
     let mut first = true;
     let mut reported = Instant::now();
+    let mut touching = false;
+    let mut backlight_off = Some(false);
+    let mut retry_at = Instant::now();
     loop {
         let tick = Instant::now();
         slint::platform::update_timers_and_animations();
         // The touches read since the last tick, outside any borrow of the application (their
         // callbacks borrow it).
         if let Some(touches) = touches.as_ref() {
+            let mut active = touching;
             for event in touches.try_iter() {
+                use slint::platform::WindowEvent;
+                touching = matches!(
+                    event,
+                    WindowEvent::PointerPressed { .. } | WindowEvent::PointerMoved { .. }
+                );
+                active |= touching;
                 screen.window().window().dispatch_event(event);
+            }
+            if active {
+                app.borrow_mut().touch_activity();
             }
         }
         app.borrow_mut().tick();
@@ -481,6 +494,18 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             first = false;
             info!("the first screen drawn in {took:?}");
             tasks::report_live("first screen");
+        }
+        let off = app.borrow().ui().screen_off();
+        if lcd_started && backlight_off != Some(off) && tick >= retry_at {
+            match board.set_backlight(if off { 0 } else { 100 }) {
+                Ok(()) => backlight_off = Some(off),
+                Err(e) => {
+                    // A partial I²C write may have changed the brightness.
+                    backlight_off = None;
+                    retry_at = tick + Duration::from_secs(1);
+                    warn!("screen saver: backlight: {e}");
+                }
+            }
         }
         if reported.elapsed() >= REPORT_EVERY {
             reported = Instant::now();

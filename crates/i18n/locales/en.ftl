@@ -575,6 +575,7 @@ date-and-time = Date and time
 time-zone = Time zone
 time = Time
 format-label = Format
+screen-off = Turn screen off
 clock-at-rest = Clock at rest
 in-the-top-bar = In the top bar
 time-and-date = Time and date

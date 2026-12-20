@@ -425,6 +425,39 @@ fn games_are_dated_in_the_local_time() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+#[test]
+fn the_screen_saver_wakes_on_a_move_and_keeps_it() {
+    let card = empty_card("screen-off");
+    let (events, board) = mpsc::channel();
+    let mut app = app(&card, SharedStore::default(), Some(board));
+    let mut position = Board::new();
+    let send = |b: &Board| {
+        events
+            .send(BoardEvent::Pieces(codes_from_board(
+                b,
+                Orientation::WhiteBottom,
+            )))
+            .expect("sent");
+    };
+    send(&position);
+    app.tick();
+    app.started -= Duration::from_secs(601);
+    app.tick();
+    assert!(app.ui().screen_off());
+    // Repeated snapshots are not activity.
+    send(&position);
+    app.tick();
+    assert!(app.ui().screen_off());
+    if let Some(pawn) = position.remove_piece_at(Square::E2) {
+        position.set_piece_at(Square::E4, pawn);
+    }
+    send(&position);
+    app.tick();
+    assert!(!app.ui().screen_off());
+    assert_eq!(app.session().game().ply_count(), 1);
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// Out of a game, after the delay without a touch or a piece moved, the clock at rest: a touch
 /// only wakes it, to Home; a move played wakes it, and in a game it does not come.
 #[test]

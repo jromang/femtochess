@@ -792,6 +792,14 @@ impl App {
         &self.session
     }
 
+    /// Touches that do not invoke a command (scrolling or holding a finger down)
+    /// also count as activity. The two idle screens handle their own wake gestures.
+    pub fn touch_activity(&mut self) {
+        if !self.ui.resting() && !self.ui.screen_off() {
+            self.ui.activity(self.now());
+        }
+    }
+
     pub fn ui(&self) -> &Ui {
         &self.ui
     }
@@ -1873,6 +1881,10 @@ impl App {
 
     /// Shows the view on the device's screen (it is drawn again only where it changed).
     pub fn draw(&self, screen: &Screen) {
+        screen.window().set_screen_off(self.ui.screen_off());
+        if self.ui.screen_off() {
+            return;
+        }
         screen.show(ui_model::view(
             &self.session,
             &self.ui,

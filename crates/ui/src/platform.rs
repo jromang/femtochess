@@ -256,8 +256,41 @@ mod tests {
     #[test]
     fn drawing() -> Result<(), PlatformError> {
         SoftwarePlatform::install()?;
+        wake_touch_only_wakes()?;
         a_window_is_drawn_again_only_when_it_changed()?;
         frames_drawn_upside_down_into_swapped_buffers_are_the_pcs()
+    }
+
+    fn wake_touch_only_wakes() -> Result<(), PlatformError> {
+        use femtochess_ui_model::Command;
+        let window = DeviceWindow::new()?;
+        set_size(window.window(), WIDTH, HEIGHT);
+        window.show()?;
+        let commands = Rc::new(RefCell::new(Vec::new()));
+        let received = Rc::clone(&commands);
+        let screen = Screen::new(window, move |cmd| received.borrow_mut().push(cmd));
+        let device = screen.window();
+        device.set_screen(25); // Home
+        let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
+        let play = Some(slint::LogicalPosition::new(120., 100.));
+        let tap = || {
+            for event in crate::touch::transitions(None, play)
+                .into_iter()
+                .chain(crate::touch::transitions(play, None))
+            {
+                device.window().dispatch_event(event);
+            }
+        };
+        device.set_screen_off(true);
+        render(device.window(), &mut frame);
+        assert!(frame.iter().all(|pixel| rgb888(*pixel) == [0, 0, 0]));
+        tap();
+        assert_eq!(*commands.borrow(), [Command::Wake]);
+        device.set_screen_off(false);
+        render(device.window(), &mut frame);
+        tap();
+        assert_eq!(*commands.borrow(), [Command::Wake, Command::OpenNewGame]);
+        Ok(())
     }
 
     /// A board's loop draws the window when it changed, and only then.

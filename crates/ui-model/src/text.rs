@@ -1353,6 +1353,7 @@ texts! {
     time = "time";
     format_label = "format-label";
     clock_at_rest = "clock-at-rest";
+    screen_off = "screen-off";
     in_the_top_bar = "in-the-top-bar";
     time_and_date = "time-and-date";
     /// Nothing in the top bar: neither the time nor the date.

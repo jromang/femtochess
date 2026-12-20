@@ -556,6 +556,7 @@ date-and-time = Fecha y hora
 time-zone = Zona horaria
 time = Hora
 format-label = Formato
+screen-off = Apagar pantalla
 clock-at-rest = Reloj en reposo
 in-the-top-bar = En la barra superior
 time-and-date = Hora y fecha

@@ -107,7 +107,16 @@ stays the main command: the starting position set up starts a game, a move playe
 board's settings apply from Home too. Home's top bar shows the time and the date ("--:--" until the clock is set: by the
 network's time on the board, or by hand in the settings). Out of a game, after 2 minutes without a
 touch or a piece moved (1, 2, 5 minutes or never in the settings), the clock at rest shows the time
-in large type; a touch or a move wakes it, a touch to Home. The simulator's clock is the PC's, or an offset over
+in large type. Touch it to return to Home or move a piece to play.
+
+After 10 minutes of inactivity the CoreP4X turns off its backlight. The simulator shows a black
+screen. The first touch only wakes the screen. A move on the board wakes it and is played normally.
+Settings › Date and time › Turn screen off sets the delay independently of the clock at rest.
+Both timers start at the last interaction. Choose Never to leave the screen on, or set
+`screen_off` under `[device]` in `settings.toml` to 1–60 minutes or `"never"`.
+Games in progress, active analysis and updates keep the display on.
+
+The simulator's clock is the PC's, or an offset over
 it once set by hand (`--clock unset` starts without a time).
 
 The game in progress is also kept after each move where a power cut cannot lose it (the board's

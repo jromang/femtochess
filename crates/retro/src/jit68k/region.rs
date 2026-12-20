@@ -474,6 +474,58 @@ pub fn check_regions() -> usize {
         assert_eq!(cpu.d[1], 0x1234_5600 | value);
         assert_eq!(cpu.ccr() & 15, flags);
     }
+    // MOVEQ #mask,D1 / AND D0,D1. An independent entry at AND uses
+    // the actual D1 instead. Include the two partial-register widths.
+    bus.ram[..10].fill(0xff);
+    let mut at = 0;
+    for mask in [0, 0x10, 0x7f, 0x80, 0x88, 0xff] {
+        for src in [0, 0x40, 0x80, 0x11] {
+            bus.ram[at..at + 4].copy_from_slice(&[0x72, mask, 0xc2, src]);
+            at += 6;
+        }
+    }
+    let masks = at as u32;
+    // ADD.W and SUB.B followed by a guarded load or a two-guard
+    // memory copy. A failing store can see V after the source load.
+    for op in [0xd240u16, 0x9200] {
+        for next in [0x1411u16, 0x1491] {
+            bus.ram[at..at + 2].copy_from_slice(&op.to_be_bytes());
+            bus.ram[at + 2..at + 4].copy_from_slice(&next.to_be_bytes());
+            at += 6;
+        }
+    }
+    let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("mask and arithmetic guards");
+    for pc in (0..at as u32).step_by(6) {
+        for value in [0, 1, 0x7f, 0x80, 0x7fff, 0x8000, 0xffff] {
+            for (load, store) in [
+                (last, BASE + 0x4400),
+                (last + 1, BASE + 0x4400),
+                (last, BASE),
+            ] {
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = BASE + pc;
+                cpu.a[5] = anchor;
+                cpu.a[1] = load;
+                cpu.a[2] = store;
+                cpu.d[0] = if pc < masks { 0xabcd0000 | value } else { 1 };
+                cpu.d[1] = 0x56780000 | value;
+                cpu.set_ccr(0x1f);
+                let reads = bus.ram[pc as usize + 3] & 63 == 0x11;
+                let writes = bus.ram[pc as usize + 3] == 0x91;
+                let miss = (reads && load > last) || (writes && store == BASE);
+                let mut direct = cpu.clone();
+                assert_eq!(
+                    region.enter(&mut cpu, &mut bus, pc, 100).1,
+                    if miss { 1 } else { 2 }
+                );
+                if pc < masks && !reads {
+                    direct.pc += 2;
+                    assert_eq!(region.enter(&mut direct, &mut bus, pc + 2, 100).1, 1);
+                }
+            }
+        }
+    }
+    bus.ram[..at].fill(0xff);
     // Test signed immediates on both sides of the RV32 encoding limit.
     // Each entry ends at an unsupported instruction so the checker sees
     // every flag, including the original X on a compare.

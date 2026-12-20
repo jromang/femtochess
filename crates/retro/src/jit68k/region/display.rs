@@ -4,7 +4,7 @@ use super::Bus68k;
 
 #[derive(Clone, Copy)]
 pub(super) enum Timing {
-    Classic,
+    Classic { extend: u16 },
     Flat,
 }
 
@@ -110,14 +110,44 @@ pub(super) fn shift(
     }
     // A DBRA may finish past the deadline only if it started before it.
     let (period, before_branch, terminal) = match timing {
-        Timing::Classic => (34, 24, 4),
+        Timing::Classic { .. } => (34, 24, 4),
         Timing::Flat => (24, 16, 0),
     };
-    let left = deadline.checked_sub(elapsed)?.checked_sub(before_branch)?;
+    let left = deadline.checked_sub(elapsed)?;
     let total = (d[counter as usize] & 0xffff) + 1;
-    let n = total.min(left.div_ceil(period));
+    let n = total.min(left.saturating_sub(before_branch).div_ceil(period));
     let bits = d[src as usize] as u8;
     let target = &mut a[addr as usize];
+    // The V5 frequently runs out of its 64 clocks between a display
+    // write and DBRA. Execute just the prefix that can start in time.
+    // MOVE takes 8 clocks, then LSR and ADDQ take 8 each.
+    if let Timing::Classic { extend } = timing
+        && n < total
+        && left > n * period
+    {
+        let tail = (left - n * period).div_ceil(8);
+        bus.display_bits(*target, bits, n + 1, elapsed, period)?;
+        let shifts = n + u32::from(tail >= 2);
+        let result = u32::from(bits) >> shifts;
+        let x = if shifts == 0 {
+            extend
+        } else {
+            u16::from(bits >> (shifts - 1) & 1)
+        };
+        *target += 2 * (n + u32::from(tail == 3));
+        d[src as usize] = d[src as usize] & !255 | result;
+        let remaining = &mut d[counter as usize];
+        *remaining -= n;
+        return Some(Run {
+            cost: n * period + 8 * tail,
+            steps: 4 * n + tail,
+            advance: 2 * tail,
+            // MOVE preserves X and clears C. Only a shift sets both.
+            ccr: (x * if tail == 1 { 16 } else { 17 })
+                | (result as u16 >> 7 << 3)
+                | (u16::from(result == 0) << 2),
+        });
+    }
     bus.display_bits(*target, bits, n, elapsed, period)?;
     *target += 2 * n;
     let result = u32::from(bits) >> n;
@@ -242,7 +272,11 @@ mod tests {
 
     #[test]
     fn shifted_bytes_match_interpreted_writes_flags_and_clocks() {
-        for timing in [Timing::Flat, Timing::Classic] {
+        for timing in [
+            Timing::Flat,
+            Timing::Classic { extend: 0 },
+            Timing::Classic { extend: 1 },
+        ] {
             for bits in [0u32, 1, 0x80, 0x55, 0xff] {
                 for budget in 0..=300 {
                     let mut io = Display::default();
@@ -254,6 +288,9 @@ mod tests {
                     d[2] = 0xab00 | bits;
                     d[3] = 0x4567_0007;
                     let mut old = m68k::m68000::Cpu::new();
+                    if let Timing::Classic { extend } = timing {
+                        old.set_sr(0x200f | extend << 4);
+                    }
                     old.set_prefetch([0x1282, 0xe20a]);
                     old.a = a;
                     old.d = d;
@@ -263,14 +300,10 @@ mod tests {
                     let Some(run) = shift(&CODE, &mut d, &mut a, &mut bus, 7, budget + 7, timing)
                     else {
                         assert!(io.0.is_empty());
-                        assert!(
-                            budget
-                                <= if matches!(timing, Timing::Classic) {
-                                    24
-                                } else {
-                                    16
-                                }
-                        );
+                        match timing {
+                            Timing::Classic { .. } => assert_eq!(budget, 0),
+                            Timing::Flat => assert!(budget <= 16),
+                        }
                         continue;
                     };
                     let writes = std::mem::take(&mut bus.device::<Display>().0);
@@ -280,14 +313,17 @@ mod tests {
                         bus.pins.elapsed = 7 + clocks;
                         clocks += match timing {
                             Timing::Flat => new.step(&mut bus),
-                            Timing::Classic => old.step(&mut bus),
+                            Timing::Classic { .. } => old.step(&mut bus),
                         };
                     }
                     assert_eq!(run.cost, clocks, "{run:?} with budget {budget}");
+                    if matches!(timing, Timing::Classic { .. }) {
+                        assert!(clocks >= budget || run.advance == 10);
+                    }
                     assert_eq!(writes, io.0);
                     let (pc, data, address, sr) = match timing {
                         Timing::Flat => (new.pc, new.d, &new.a[..7], new.sr()),
-                        Timing::Classic => (old.pc, old.d, &old.a[..], old.sr()),
+                        Timing::Classic { .. } => (old.pc, old.d, &old.a[..], old.sr()),
                     };
                     assert_eq!(
                         (run.advance, d, &a[..], run.ccr),

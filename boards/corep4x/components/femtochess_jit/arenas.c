@@ -53,9 +53,16 @@ bool femto_publish_code_both_cores(void *address, const void *source, size_t len
 // Count both cores, including the V5 worker, resetting the saturating counters at each phase.
 #include "soc/cache_reg.h"
 #include "soc/soc.h"
-void femto_bench_sample(uint64_t *out, bool start)
+uint32_t femto_bench_l2_bytes(void)
+{
+    return CONFIG_CACHE_L2_CACHE_SIZE;
+}
+
+void femto_bench_cache_sample(uint64_t out[15], bool start)
 {
     if (start) {
+        REG_SET_BIT(CACHE_L2_CACHE_ACS_CNT_CTRL_REG,
+                    CACHE_L2_IBUS1_CNT_CLR | CACHE_L2_DBUS1_CNT_CLR);
         REG_SET_BIT(CACHE_L1_CACHE_ACS_CNT_CTRL_REG,
                     CACHE_L1_IBUS0_CNT_CLR | CACHE_L1_IBUS1_CNT_CLR |
                     CACHE_L1_DBUS0_CNT_CLR | CACHE_L1_DBUS1_CNT_CLR);
@@ -63,6 +70,8 @@ void femto_bench_sample(uint64_t *out, bool start)
     REG_SET_BIT(CACHE_L1_CACHE_ACS_CNT_CTRL_REG,
                 CACHE_L1_IBUS0_CNT_ENA | CACHE_L1_IBUS1_CNT_ENA |
                 CACHE_L1_DBUS0_CNT_ENA | CACHE_L1_DBUS1_CNT_ENA);
+    REG_SET_BIT(CACHE_L2_CACHE_ACS_CNT_CTRL_REG,
+                CACHE_L2_IBUS1_CNT_ENA | CACHE_L2_DBUS1_CNT_ENA);
     // Retry if the low word rolled over between the two high reads.
     uint32_t high, low, check;
     do {
@@ -75,4 +84,16 @@ void femto_bench_sample(uint64_t *out, bool start)
     out[2] = REG_READ(CACHE_L1_IBUS1_ACS_MISS_CNT_REG);
     out[3] = REG_READ(CACHE_L1_DBUS0_ACS_MISS_CNT_REG);
     out[4] = REG_READ(CACHE_L1_DBUS1_ACS_MISS_CNT_REG);
+    // The engine runs on core 1. The raw miss counter and requests
+    // to the next level have different units on this board.
+    out[5] = REG_READ(CACHE_L1_IBUS1_ACS_HIT_CNT_REG);
+    out[6] = REG_READ(CACHE_L1_IBUS1_ACS_CONFLICT_CNT_REG);
+    out[7] = REG_READ(CACHE_L1_IBUS1_ACS_NXTLVL_RD_CNT_REG);
+    out[8] = REG_READ(CACHE_L2_IBUS1_ACS_HIT_CNT_REG);
+    out[9] = REG_READ(CACHE_L2_IBUS1_ACS_MISS_CNT_REG);
+    out[10] = REG_READ(CACHE_L2_IBUS1_ACS_NXTLVL_RD_CNT_REG);
+    out[11] = REG_READ(CACHE_L1_DBUS1_ACS_NXTLVL_RD_CNT_REG);
+    out[12] = REG_READ(CACHE_L1_DBUS1_ACS_NXTLVL_WR_CNT_REG);
+    out[13] = REG_READ(CACHE_L2_DBUS1_ACS_NXTLVL_RD_CNT_REG);
+    out[14] = REG_READ(CACHE_L2_DBUS1_ACS_NXTLVL_WR_CNT_REG);
 }

@@ -1157,7 +1157,7 @@ pub(crate) mod tests {
 }
 
 #[cfg(feature = "board-bench")]
-static COUNTERS: std::sync::OnceLock<fn(bool) -> [u64; 5]> = std::sync::OnceLock::new();
+static COUNTERS: std::sync::OnceLock<fn(bool) -> [u64; 15]> = std::sync::OnceLock::new();
 
 #[cfg(feature = "bench-waits")]
 static CLOCK: std::sync::OnceLock<fn() -> u32> = std::sync::OnceLock::new();
@@ -1220,14 +1220,15 @@ pub(crate) fn collect_cycles(role: usize) {
     }
 }
 
-/// Engine cycle counter and L1 misses for instruction and data on each core.
+/// Engine cycles, both cores' L1 misses and core 1 cache traffic.
+/// The array order matches femto_bench_cache_sample on CoreP4X.
 #[cfg(feature = "board-bench")]
-pub fn install_counters(sample: fn(bool) -> [u64; 5]) {
+pub fn install_counters(sample: fn(bool) -> [u64; 15]) {
     let _ = COUNTERS.set(sample);
 }
 
 #[cfg(feature = "board-bench")]
-pub(crate) fn start_time() -> (Instant, Option<[u64; 5]>) {
+pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
         LINKED.set([0; 3]);
@@ -1238,12 +1239,34 @@ pub(crate) fn start_time() -> (Instant, Option<[u64; 5]>) {
 
 /// Both clocks in microseconds, sampled before any serial output.
 #[cfg(feature = "board-bench")]
-pub(crate) fn report_time(phase: &str, (started, before): (Instant, Option<[u64; 5]>), guest: f64) {
+pub(crate) fn report_time(
+    phase: &str,
+    (started, before): (Instant, Option<[u64; 15]>),
+    guest: f64,
+) {
     let wall = started.elapsed().as_micros();
     if let (Some(before), Some(sample)) = (before, COUNTERS.get()) {
         let now = sample(false);
-        let [cycles, i0, i1, d0, d1] = std::array::from_fn(|i| now[i].wrapping_sub(before[i]));
+        let counts: [u64; 15] = std::array::from_fn(|i| now[i].wrapping_sub(before[i]));
+        let [
+            cycles,
+            i0,
+            i1,
+            d0,
+            d1,
+            ih,
+            ic,
+            ir,
+            lh,
+            lm,
+            lr,
+            dr,
+            dw,
+            er,
+            ew,
+        ] = counts;
         println!("P4COUNTERS {phase} {cycles} {i0} {i1} {d0} {d1}");
+        println!("P4CACHE {phase} {ih} {ic} {ir} {lh} {lm} {lr} {dr} {dw} {er} {ew}");
     }
     #[cfg(feature = "bench-waits")]
     {

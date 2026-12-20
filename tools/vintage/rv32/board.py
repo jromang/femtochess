@@ -23,7 +23,8 @@ def references():
     return replies
 
 
-def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None, *, text=None):
+def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None, *,
+               text=None, cache=None):
     active = None
     mode = None
     compile_us = []
@@ -68,6 +69,13 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
             if phase not in PHASES or phase in samples or len(values) != 5:
                 raise ValueError(f"{path}:{n}: malformed or duplicate counters for {active}")
             samples[phase] = tuple(map(int, values))
+            continue
+        if cache is not None and "P4CACHE " in line:
+            phase, *values = line.split("P4CACHE ", 1)[1].split()
+            if (not active or phase not in samples or (active, phase) in cache
+                    or len(values) != 10 or phase in phases):
+                raise ValueError(f"{path}:{n}: malformed or duplicate cache record")
+            cache[active, phase] = tuple(map(int, values))
             continue
         if "BOARDTEST " not in line:
             continue

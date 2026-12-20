@@ -1,3 +1,4 @@
+from collections import Counter
 import contextlib
 import io
 from pathlib import Path
@@ -6,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import board
+import cache_trials
 import trace_trials
 import trials
 
@@ -31,6 +33,37 @@ class BoardTest(unittest.TestCase):
         args = ["board.py", "--out", str(self.root), "--sets", "risc2500", str(log)]
         with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
             board.main()
+
+    def test_cache_traffic_is_paired_with_the_right_phase(self):
+        log = self.root / "cache.log"
+        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
+                                    **{p + "_s": "0.000020" for p in board.PHASES}}
+                for move in ("b1a3", "g2g4")}
+        text = "P4L2 131072\n" + self.trace + "BOARDTEST FINISHED 1\n"
+        for i, phase in enumerate(board.PHASES):
+            marker = f"BOARDTEST PHASE {phase}"
+            text = text.replace(marker, f"P4CACHE {phase} {i} 1 2 3 4 5 6 7 8 9\n{marker}")
+        log.write_text(text)
+        rows = list(cache_trials.decode(log, Counter(), refs))
+        self.assertEqual(len(rows), 6)
+        for row in rows:
+            sample = dict(zip(cache_trials.HEADER, row, strict=True))
+            self.assertEqual(sample["l2_kib"], 128)
+            self.assertEqual(sample["cycles"], 5000000000)
+            self.assertEqual(sample["l1_i1_hit"], board.PHASES.index(sample["phase"]))
+            self.assertEqual(sample["l2_d1_writes"], 9)
+        for bad in (text.replace("P4CACHE boot", "P4CACHE input"),
+                    text.replace("P4CACHE search", "P4CACHE search 1"),
+                    text.replace("P4L2 131072", "P4L2 0"),
+                    text.replace("P4L2 131072", "P4L2 262144"),
+                    text + "pthread: Failed to create task!\n",
+                    text.replace("P4CACHE input", "SKIP input"),
+                    text.replace("5 6 7 8 9", "5 6 7 8 4294967295")):
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                list(cache_trials.decode(log, Counter(), refs))
+        log.write_text(text.replace("P4L2 131072", "P4L2 262144\nP4V5PSRAM true"))
+        self.assertEqual(list(cache_trials.decode(log, Counter(), refs))[0][0], 256)
 
     def test_inventory(self):
         self.assertEqual(len(self.refs), 846)

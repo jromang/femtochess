@@ -231,13 +231,25 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // application builds its engine.
     femtochess_retro::jit68k::install(jit::execute_68k);
     femtochess_retro::eag68k::install_v5_worker(|job| {
-        tasks::spawn(
+        // A 256 KiB L2 takes another 128 KiB from the internal heap.
+        // The secondary CPU only emulates the guest and never writes
+        // flash. Keep the primary engine stack in internal RAM.
+        #[cfg(esp_idf_cache_l2_cache_256kb)]
+        let spawn = tasks::spawn_in_psram;
+        #[cfg(not(esp_idf_cache_l2_cache_256kb))]
+        let spawn = tasks::spawn;
+        let worker = spawn(
             c"v5-sub",
             esp_idf_svc::hal::cpu::Core::Core0,
             1,
             16 * 1024,
             job,
-        )
+        );
+        #[cfg(feature = "board-bench")]
+        if worker.is_err() {
+            println!("BOARDTEST ERROR feagv5 worker unavailable");
+        }
+        worker
     });
     femtochess_retro::rv32::install_regions(jit::region::publish);
     femtochess_nn::int8::install(Some(pie::KERNELS));

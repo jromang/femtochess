@@ -70,7 +70,7 @@
   .status.done, #sd-log.done { color: var(--green); }
   #sd-log.error { color: var(--coral); }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-  button, esp-web-install-button button {
+  button, .forum-button {
     font: inherit;
     font-weight: 600;
     padding: 12px 20px;
@@ -95,10 +95,29 @@
   #rom-log.done { color: var(--green); }
   #rom-log.error { color: var(--coral); }
   footer { color: var(--muted); font-size: 14px; }
-  footer a, section a { color: var(--blue); }
+  footer a { color: var(--blue); }
   nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
     gap:12px; margin-bottom:24px; }
-  nav a { color:var(--blue); font-weight:600; }
+  .forum-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+    text-decoration: none;
+  }
+  nav .forum-button { padding: 9px 16px; }
+  .forum-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .forum-button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  .support {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    background: color-mix(in srgb, var(--blue) 9%, var(--surface));
+  }
+  .support h2 { margin: 0; }
   select { border:1px solid var(--muted); border-radius:8px; padding:8px;
     background:var(--surface); color:var(--text); font:inherit; max-width:100%; }
   section, footer { overflow-wrap:anywhere; }
@@ -107,13 +126,21 @@
     .status { grid-column:2; white-space:normal; }
     #rom-link { min-width:0; flex-basis:100%; }
     button, .file { max-width:100%; }
+    .support { flex-direction: column; text-align: center; }
+    .support .forum-button { width: 100%; }
   }
 </style>
 </head>
 <body>
 <main>
   <nav>
-    <a href="https://femtochess.discourse.group/" target="_blank" rel="noopener" data-text="help">Forum</a>
+    <a class="forum-button" href="https://femtochess.discourse.group/" target="_blank" rel="noopener">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2V6a3 3 0 0 1 3-3Z M8 8h8 M8 13h5"/>
+      </svg>
+      <span data-text="help">Forum</span>
+    </a>
     <select id="language" data-label="language" aria-label="Language">
       <option value="" data-text="auto">Browser language</option>
       <option value="en" lang="en">English</option>
@@ -175,6 +202,12 @@
     </div>
     <p id="no-card-access" class="muted" hidden><span data-text="noAccess">This browser cannot write to the card. Extract the ZIP at the card’s root.</span></p>
     <p id="sd-log" aria-live="polite"></p>
+  </section>
+
+  <section class="support">
+    <h2 data-text="needHelp">Need help?</h2>
+    <a class="forum-button" href="https://femtochess.discourse.group/" target="_blank" rel="noopener"
+       data-text="askForum">Ask a question on the forum</a>
   </section>
 
   <footer>

@@ -464,9 +464,10 @@ pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
 fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
     let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
-    let rom = femtochess_retro::rom::load_set(&zip, set);
+    let rom =
+        femtochess_retro::rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
     if rom.is_none() {
-        warn!("engines/retro/{set}.zip: not MAME's set (a file is missing)");
+        warn!("engines/retro/{set}.zip: missing or invalid ROM");
     }
     rom
 }
@@ -487,21 +488,6 @@ fn with_module(machine: Mephisto, model: Machine, sd: &Path) -> Mephisto {
         }
         None => machine,
     }
-}
-
-/// The historical programs this card offers: Turochamp, MicroChess, and the machines whose
-/// ROMs are there.
-pub(crate) fn vintages(sd: &Path, mut progress: impl FnMut(usize, usize)) -> Vec<String> {
-    let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
-    let programs = rom_programs();
-    progress(0, programs.len());
-    for (index, &set) in programs.iter().enumerate() {
-        if machine_rom(sd, set).is_some() {
-            names.push(set.to_string());
-        }
-        progress(index + 1, programs.len());
-    }
-    names
 }
 
 /// The book the engine plays from, which the player can change between moves.

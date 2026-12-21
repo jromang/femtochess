@@ -6617,12 +6617,29 @@ pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
     KNOWN.iter().filter(move |k| k.set == set)
 }
 
-/// A machine's ROM from its MAME set (a zip): its files found by their CRC-32, one after the
-/// other; `None` if one is missing.
+/// A machine's program in chip order, checked against the catalogue.
 pub fn load_set(zip: &[u8], set: &str) -> Option<Vec<u8>> {
+    load_set_with(zip, set, |bytes| Some(Sha256::digest(bytes).into()))
+}
+
+/// As [`load_set`], using the board's SHA-256. The ZIP directory CRC locates
+/// each chip. Its expected size bounds extraction and its SHA-256 verifies it.
+pub fn load_set_with(
+    zip: &[u8],
+    set: &str,
+    sha256: impl Fn(&[u8]) -> Option<[u8; 32]>,
+) -> Option<Vec<u8>> {
+    let entries = entries(zip);
     let mut rom = Vec::new();
     for file in set_files(set) {
-        rom.extend(from_zip(zip, file.crc32)?);
+        let entry = entries
+            .iter()
+            .find(|e| e.crc == file.crc32 && e.size == file.size)?;
+        let bytes = extract(zip, entry)?;
+        if sha256(&bytes)? != file.sha256 {
+            return None;
+        }
+        rom.extend_from_slice(&bytes);
     }
     (!rom.is_empty()).then_some(rom)
 }
@@ -6700,6 +6717,13 @@ fn entry_at(zip: &[u8], at: usize) -> Option<(Entry<'_>, usize)> {
 
 /// An entry's bytes, unpacked (stored or deflated) and checked against its CRC-32.
 fn unpack(zip: &[u8], entry: &Entry<'_>) -> Option<Vec<u8>> {
+    let bytes = extract(zip, entry)?;
+    (crc32(&bytes) == entry.crc).then(|| bytes.into_owned())
+}
+
+/// The caller verifies the bytes before using them. Stored entries borrow the ZIP.
+fn extract<'a>(zip: &'a [u8], entry: &Entry<'_>) -> Option<std::borrow::Cow<'a, [u8]>> {
+    use std::borrow::Cow;
     if u32_at(zip, entry.local)? != 0x0403_4b50 {
         return None;
     }
@@ -6709,18 +6733,18 @@ fn unpack(zip: &[u8], entry: &Entry<'_>) -> Option<Vec<u8>> {
         + usize::from(u16_at(zip, entry.local + 28)?);
     let bytes = zip.get(data..data.checked_add(entry.packed)?)?;
     let unpacked = match entry.method {
-        0 => bytes.to_vec(),
+        0 => Cow::Borrowed(bytes),
         8 => {
             let mut out = Vec::with_capacity(entry.size);
             flate2::read::DeflateDecoder::new(bytes)
                 .take(entry.size as u64 + 1)
                 .read_to_end(&mut out)
                 .ok()?;
-            out
+            Cow::Owned(out)
         }
         _ => return None,
     };
-    (unpacked.len() == entry.size && crc32(&unpacked) == entry.crc).then_some(unpacked)
+    (unpacked.len() == entry.size).then_some(unpacked)
 }
 
 /// The file in a zip archive whose CRC-32 is `crc`, unpacked and checked.
@@ -6974,6 +6998,26 @@ mod tests {
             sha256: Sha256::digest(&rom).into(),
         };
         (rom, known)
+    }
+
+    #[test]
+    fn a_directory_crc_is_only_a_lookup_hint_for_the_chip_hash() {
+        let chip = set_files("rebel5").next().expect("single chip");
+        let data = vec![0x5a; chip.size];
+        for deflate in [false, true] {
+            let mut zip = zip_of(&[("test.bin", &data)], deflate);
+            let dir = u32_at(&zip, zip.len() - 6).expect("central directory") as usize;
+            zip[dir + 16..dir + 20].copy_from_slice(&chip.crc32.to_le_bytes());
+            assert!(load_set(&zip, chip.set).is_none());
+            assert!(load_set_with(&zip, chip.set, |_| None).is_none());
+            let loaded = load_set_with(&zip, chip.set, |bytes| {
+                assert_eq!(bytes, data);
+                Some(chip.sha256)
+            });
+            assert_eq!(loaded.as_ref(), Some(&data));
+            zip[dir + 24..dir + 28].copy_from_slice(&1u32.to_le_bytes());
+            assert!(load_set_with(&zip, chip.set, |_| panic!("wrong size")).is_none());
+        }
     }
 
     #[test]

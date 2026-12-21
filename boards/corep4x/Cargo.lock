@@ -1509,6 +1509,7 @@ dependencies = [
  "femtochess-platform",
  "femtochess-remote",
  "femtochess-retro",
+ "femtochess-sdpack",
  "femtochess-tablebase",
  "femtochess-ui",
  "femtochess-ui-model",

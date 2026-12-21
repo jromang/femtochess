@@ -629,6 +629,12 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Maestro D, Analyst D, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
   To respect copyright, the project provides only identification data for these ROMs.
   Neither the repository nor the installer includes the ROM images.
+- **ROM checks at startup**. The first run verifies the chips in each ZIP by SHA-256 and
+  saves a small menu index in `engines/retro/femtochess.idx`. Later starts reuse a result
+  while the set name, ZIP size, modification time and expected chip hashes still match.
+  A machine always checks its ROMs again when you select it. If you replace a ZIP while
+  preserving its size and timestamp, delete the index to force a fresh scan. The index
+  contains no ROM data and is safe to remove.
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a

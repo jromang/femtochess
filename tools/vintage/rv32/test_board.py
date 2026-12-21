@@ -111,8 +111,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 902)
-        self.assertEqual(len({name for name, _ in self.refs}), 451)
+        self.assertEqual(len(self.refs), 904)
+        self.assertEqual(len({name for name, _ in self.refs}), 452)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -139,6 +139,9 @@ class BoardTest(unittest.TestCase):
 
     def test_analyst_references(self):
         self.check_osa_references("analyst", 8, ("",))
+
+    def test_sparc_references(self):
+        self.check_osa_references("sparc", 2, ("-before", "", "-2", "-3"))
 
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)

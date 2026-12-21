@@ -61,6 +61,7 @@ fn osa_menu_levels_play_from_their_roms() {
         "osa_analystdpp",
         "osa_bforce",
         "osa_sparc",
+        "osa_sparc512a",
     ]);
 }
 

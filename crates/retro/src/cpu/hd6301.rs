@@ -444,6 +444,10 @@ pub struct Cpu {
     p6csr: u8,
     /// The free-running counter, never wrapped: the register is its low 16 bits.
     counter: u64,
+    /// Elapsed cycles within run_slice. Register accesses and the end
+    /// of the slice commit these before anyone can see the timers.
+    elapsed: u32,
+    deadline: u32,
     /// The high byte written to the counter, until the low byte (HD6301).
     counter_latch: u8,
     ocr: [u16; 2],
@@ -547,6 +551,8 @@ impl Cpu {
             pending_isf_clear: false,
             p6csr: 0,
             counter: 0,
+            elapsed: 0,
+            deadline: 0,
             counter_latch: 0,
             ocr: [0; 2],
             oc_at: [u64::MAX; 2],
@@ -789,10 +795,57 @@ impl Cpu {
         cycles
     }
 
+    /// Run to a board deadline. Ordinary ROM instructions only need to
+    /// test the next timer boundary. Finish the instruction crossing it
+    /// before servicing an interrupt, just as in step().
+    pub(crate) fn run_slice<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        mut used: u32,
+        budget: u32,
+        mut mark: impl FnMut(&mut B, u32),
+    ) {
+        self.deadline = self.timer_deadline();
+        while used < budget {
+            mark(bus, used);
+            if (self.pending != 0 || self.run != Run::Running)
+                && let Some(cycles) = self.before_instruction(bus)
+            {
+                used += cycles;
+                self.deadline = self.timer_deadline();
+                continue;
+            }
+            let cycles = self.execute(bus);
+            used += cycles;
+            self.elapsed += cycles;
+            if self.elapsed >= self.deadline {
+                self.commit_time(bus);
+                self.deadline = self.timer_deadline();
+            }
+        }
+        self.commit_time(bus);
+    }
+
+    fn timer_deadline(&self) -> u32 {
+        self.timer2_due()
+            .min(self.next_event.saturating_sub(self.counter))
+            .min(u64::from(u32::MAX)) as u32
+    }
+
+    #[inline(never)]
+    fn commit_time<B: Bus>(&mut self, bus: &mut B) {
+        if self.elapsed != 0 {
+            let cycles = std::mem::take(&mut self.elapsed);
+            self.advance(bus, cycles);
+            self.deadline = 0;
+        }
+    }
+
     /// Standby, the inhibition after CLI and TAP, the interrupts, WAI and SLP: the cycles of the
     /// step if one of them takes it, `None` if the instruction runs.
     fn before_instruction<B: Bus>(&mut self, bus: &mut B) -> Option<u32> {
         if self.pending & STANDBY != 0 {
+            self.commit_time(bus);
             self.cycles_offset = self.cycles_offset.wrapping_add(u64::from(IDLE_SLICE));
             return Some(IDLE_SLICE);
         }
@@ -819,6 +872,7 @@ impl Cpu {
             }
         }
         if self.run != Run::Running {
+            self.commit_time(bus);
             let slice = u64::from(IDLE_SLICE)
                 .min(self.next_event.saturating_sub(self.counter))
                 .min(self.timer2_due())
@@ -957,6 +1011,7 @@ impl Cpu {
     /// Takes the interrupt at `vector`: stacks the registers (unless WAI did), masks the
     /// interrupts, jumps.
     fn interrupt<B: Bus>(&mut self, bus: &mut B, vector: u16) -> u32 {
+        self.commit_time(bus);
         let cycles = if self.run == Run::Waiting {
             ENTRY_AFTER_WAI
         } else {
@@ -1090,7 +1145,11 @@ impl Cpu {
         if counts <= u32::from(self.tconr.wrapping_sub(self.t2cnt)) {
             self.t2cnt = self.t2cnt.wrapping_add(counts as u8);
         } else {
-            self.timer2_ticks(bus, counts);
+            // Skip the ticks before the first match. In a long slice
+            // this can be most of a timer period.
+            let before = self.tconr.wrapping_sub(self.t2cnt);
+            self.t2cnt = self.tconr;
+            self.timer2_ticks(bus, counts - u32::from(before));
         }
     }
 
@@ -1242,6 +1301,7 @@ impl Cpu {
         if address >= 0x40 {
             return bus.read(address);
         }
+        self.commit_time(bus);
         // Reading may clear flags: they are looked at again.
         self.pending |= CHECK_IRQ;
         match self.map[usize::from(address)] {
@@ -1343,6 +1403,10 @@ impl Cpu {
             bus.write(address, value);
             return;
         }
+        self.commit_time(bus);
+        // A write can change the next deadline or freeze timer 2 for
+        // this instruction. Account for it individually.
+        self.deadline = 0;
         // The enables and flags may change.
         self.pending |= CHECK_IRQ;
         match self.map[usize::from(address)] {
@@ -2344,7 +2408,7 @@ mod tests {
     ];
 
     /// 64 KB of memory and the port pins.
-    #[derive(Debug)]
+    #[derive(Clone, Debug)]
     struct TestBus {
         mem: Vec<u8>,
         /// What the pins of each port read, by port number.
@@ -2416,6 +2480,62 @@ mod tests {
         let mut program = code.to_vec();
         program.extend([0x20, 0xfe]);
         (program, START + code.len() as u16)
+    }
+
+    #[test]
+    fn slices_match_steps_across_timer_events_and_register_accesses() {
+        for code in [
+            &[0x01, 0x20, 0xfd][..], // NOP, BRA
+            &[0x01, 0x96, 0x09, 0x96, 0x0a, 0x97, 0x1d, 0x20, 0xf7],
+            &[0x01, 0x96, 0x1d, 0x97, 0x0a, 0x20, 0xf9],
+            &[0x0e, 0x01, 0x1a, 0x20, 0xfc], // CLI, NOP, SLP, BRA
+        ] {
+            let (mut original, mut bus) = machine(Variant::Hd6303Y, code);
+            bus.set_vector(VECTOR_CMI, HANDLER);
+            bus.load(HANDLER, &[0x86, T2E, 0x97, 0x1b, 0x3b]);
+            original.tconr = 8;
+            original.tcsr3 = T2E | ECMI | 4;
+            original.t2cnt = 0xff;
+            original.oc_at[0] = 45;
+            original.set_next_event();
+            original.rmcr = 0x20; // clock the serial pins from timer 2
+            original.trcsr |= TE | RE;
+            original.set_serial_pins(true);
+            original.sci.t2_matches = 29;
+            for budget in 1..=256 {
+                let mut slow = original.clone();
+                let mut fast = original.clone();
+                let mut reference = bus.clone();
+                let mut actual = bus.clone();
+                let mut used = 0;
+                let mut steps = Vec::new();
+                while used < budget {
+                    steps.push(used);
+                    used += slow.step(&mut reference);
+                }
+                let mut marks = Vec::new();
+                fast.run_slice(&mut actual, 0, budget, |_, now| marks.push(now));
+                assert_eq!(marks, steps);
+                assert_eq!(actual.outputs, reference.outputs);
+                assert_eq!(actual.port_reads, reference.port_reads);
+                assert_eq!(actual.mem, reference.mem);
+                assert_eq!(fast.serial_clock(), slow.serial_clock());
+                assert_eq!(fast.elapsed, 0);
+                assert_eq!(
+                    (fast.pc, fast.cc, fast.a, fast.sp),
+                    (slow.pc, slow.cc, slow.a, slow.sp)
+                );
+                assert_eq!(fast.cycles(), slow.cycles());
+                assert_eq!(
+                    (fast.counter, fast.tcsr, fast.pending),
+                    (slow.counter, slow.tcsr, slow.pending)
+                );
+                assert_eq!(
+                    (fast.t2cnt, fast.tcsr3, fast.tout3),
+                    (slow.t2cnt, slow.tcsr3, slow.tout3)
+                );
+            }
+        }
     }
 
     #[test]

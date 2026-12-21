@@ -424,6 +424,7 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
         "osa_analystdpp",
         "osa_bforce",
         "osa_sparc",
+        "osa_sparc512a",
     ] {
         let Some(rom) = load_set(set) else { continue };
         let (installed, chips) = rom.split_at(0x8000);

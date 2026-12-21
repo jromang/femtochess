@@ -43,7 +43,7 @@ use crate::bus68k::{Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::run68k::{Leds, Timebase, ranks_of};
 
-/// The machines of this family, by their MAME set.
+/// The machines of this family, by their ROM set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Alm16,
@@ -70,8 +70,11 @@ pub enum Model {
     Lond32t,
     Lond32t8,
     Berl16,
+    Berl16Oc,
     Berl16a,
+    Berl16aOc,
     Berl16l,
+    Berl16lOc,
     Berlinp,
     Berlinpl,
 }
@@ -89,14 +92,14 @@ enum Board {
     TmV,
     /// A tournament machine: a 68030 at 50 MHz, 8 MB of RAM.
     TmT,
-    /// The Berlin 68000: a 68000 at 12.288 MHz, a board of buttons.
+    /// The Berlin 68000: a 68000 at 12.288 or 24.576 MHz, a board of buttons.
     Berlin,
     /// The Berlin Professional: a 68EC020 at 24.576 MHz, a board of buttons.
     BerlinPro,
 }
 
 impl Model {
-    pub const ALL: [Model; 28] = [
+    pub const ALL: [Model; 31] = [
         Model::Alm16,
         Model::Port32,
         Model::Port32a,
@@ -121,13 +124,16 @@ impl Model {
         Model::Lond32t,
         Model::Lond32t8,
         Model::Berl16,
+        Model::Berl16Oc,
         Model::Berl16a,
+        Model::Berl16aOc,
         Model::Berl16l,
+        Model::Berl16lOc,
         Model::Berlinp,
         Model::Berlinpl,
     ];
 
-    /// The MAME set, the name on the card (`van32.zip`…).
+    /// The ROM set, the name on the card (`van32.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Alm16 => "alm16",
@@ -154,8 +160,11 @@ impl Model {
             Model::Lond32t => "lond32t",
             Model::Lond32t8 => "lond32t8",
             Model::Berl16 => "berl16",
+            Model::Berl16Oc => "berl16_oc",
             Model::Berl16a => "berl16a",
+            Model::Berl16aOc => "berl16a_oc",
             Model::Berl16l => "berl16l",
+            Model::Berl16lOc => "berl16l_oc",
             Model::Berlinp => "berlinp",
             Model::Berlinpl => "berlinpl",
         }
@@ -189,8 +198,11 @@ impl Model {
             Model::Lond32t => "London 68030 1996",
             Model::Lond32t8 => "TM London 1996",
             Model::Berl16 => "Berlin 68000 1992",
+            Model::Berl16Oc => "Berlin 68000 (v0.03, 24 MHz) 1992",
             Model::Berl16a => "Berlin 68000 (v0.02) 1992",
+            Model::Berl16aOc => "Berlin 68000 (v0.02, 24 MHz) 1992",
             Model::Berl16l => "Berlin 68000 (London) 1996",
+            Model::Berl16lOc => "Berlin 68000 (London, 24 MHz) 1996",
             Model::Berlinp => "Berlin Professional 1994",
             Model::Berlinpl => "Berlin Professional (London) 1996",
         }
@@ -217,13 +229,22 @@ impl Model {
             Model::Gen32 | Model::Gen32a | Model::Gen32l => Board::Genius,
             Model::Port32t | Model::Lyon32t | Model::Van32t | Model::Lond32t => Board::TmV,
             Model::Lyon32t8 | Model::Van32t8 | Model::Berl32t8p | Model::Lond32t8 => Board::TmT,
-            Model::Berl16 | Model::Berl16a | Model::Berl16l => Board::Berlin,
+            Model::Berl16
+            | Model::Berl16a
+            | Model::Berl16l
+            | Model::Berl16Oc
+            | Model::Berl16aOc
+            | Model::Berl16lOc => Board::Berlin,
             Model::Berlinp | Model::Berlinpl => Board::BerlinPro,
         }
     }
 
-    /// The CPU clock.
+    /// The CPU clock. Model the CB-Emu 24 MHz profiles at twice the
+    /// standard crystal rate.
     pub fn clock(self) -> u64 {
+        if matches!(self, Self::Berl16Oc | Self::Berl16aOc | Self::Berl16lOc) {
+            return 24_576_000;
+        }
         match self.board() {
             Board::M16 | Board::M32 | Board::Berlin => 12_288_000,
             Board::BerlinPro => 24_576_000,
@@ -235,6 +256,12 @@ impl Model {
 
     /// The periodic interrupt: its frequency and its level.
     fn interrupt(self) -> (u64, u8) {
+        // The modified 1992 ROMs double their timer divisors. With the
+        // original interrupt rate their chess clocks run at half speed.
+        // The London profile reuses the unmodified ROM.
+        if matches!(self, Self::Berl16Oc | Self::Berl16aOc) {
+            return (1500, 2);
+        }
         match self.board() {
             Board::M16 => (600, 3),
             Board::M32 => (750, 3),
@@ -469,10 +496,21 @@ impl Memory {
         let bank = table.unwrap_or(&mut self.ram2.bytes);
         // The tournament hash RAM and high ROM are disjoint. Give the
         // RAM the first extra slot so the JIT can borrow it directly.
-        Bus68k::new(self.address_mask, pins, io)
+        #[cfg(feature = "m68k-jit")]
+        let berlin = io.board == Board::Berlin;
+        let bus = Bus68k::new(self.address_mask, pins, io)
             .ram(self.ram.base, &mut self.ram.bytes, 0)
             .ram(self.ram2.base, bank, 0)
-            .rom(self.rom.base, &self.rom.bytes, self.rom_wait)
+            .rom(self.rom.base, &self.rom.bytes, self.rom_wait);
+        #[cfg(feature = "m68k-jit")]
+        let bus = {
+            let mut bus = bus;
+            if berlin {
+                crate::jit68k::Classic::attach_berlin(&mut bus, &self.rom.bytes);
+            }
+            bus
+        };
+        bus
     }
 }
 

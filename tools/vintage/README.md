@@ -66,6 +66,9 @@ to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
 ## Fidelity Chess Challenger 1
 
+The [Berlin 68000 measurements](rv32/corep4x/berlin24.md) compare the
+interpreter and RV32 compiler on three programs at both clock speeds.
+
 The [CC1 measurements](rv32/corep4x/cc1.md) cover the original and
 modified programs. The original shows 4G4E for d7d5. The modified
 version displays the same move as d7d5 on the four digits.

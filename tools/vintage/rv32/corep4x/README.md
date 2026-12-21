@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Berlin 68000 measurements](berlin24.md) compare the
+interpreter and RV32 compiler on three programs at both clock speeds.
+
 The [Chess Challenger 1 measurements](cc1.md) compare the original and
 modified coordinate displays on the 2 MHz 8080.
 
@@ -174,6 +177,12 @@ For the cache check, also set `FEMTOCHESS_BENCH_GAIA=1` before building
 and pass `--gaia --sets "$FEMTOCHESS_BENCH_SETS"` to the decoder.
 The six IDs are `port32t berl32t8p lyon32t8 lond32t8 van32t8 feagv11`.
 
+Set `FEMTOCHESS_BENCH_COMPARE_REGIONS=1` to run the same selection twice
+in one boot, before and after registering the RV32 region publisher. This
+only changes linked regions. Other acceleration remains enabled. Capture
+through the second `BOARDTEST FINISHED`, split the log at `P4REGIONS ON`
+and decode each half separately.
+
 ```sh
 python3 tools/vintage/rv32/board.py --out "$OUT" "$OUT/campaign.log"
 ```
@@ -196,7 +205,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 922 references for 461
+The decoder checks the two fresh openings against 928 references for 464
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

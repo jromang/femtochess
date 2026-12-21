@@ -37,6 +37,11 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn berlin24_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["berl16_oc", "berl16a_oc", "berl16l_oc"]);
+}
+
+#[test]
 fn cc1_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cc1", "cc1x"]);
 }

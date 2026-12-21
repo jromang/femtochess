@@ -8,7 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
-OSA_ARCHIVES = {
+SHARED_ARCHIVES = {
+    "berl16l_oc": "berl16l",
     "osa_maestrod2": "osa_analyst",
     "osa_analystc1": "osa_maestroc1",
     "osa_analystc2": "osa_maestroc2",
@@ -40,8 +41,8 @@ def measure_phases(build, rom, phases, env):
     archive = rom
     if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
         archive = rom.with_name(rom.name.replace("tascr40", "tascr30"))
-    elif rom.stem in OSA_ARCHIVES:
-        archive = rom.with_name(OSA_ARCHIVES[rom.stem] + ".zip")
+    elif rom.stem in SHARED_ARCHIVES:
+        archive = rom.with_name(SHARED_ARCHIVES[rom.stem] + ".zip")
     with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],

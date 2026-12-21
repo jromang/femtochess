@@ -168,11 +168,15 @@ fn run_inner(
     cycles: u32,
     _count_steps: bool,
 ) -> (u32, u32) {
-    // The classic ROM backend uses the step register for latch status.
-    // Callers requesting an instruction count need the interpreter.
+    // Some classic ROMs reuse the step register for latch status.
     #[cfg(feature = "m68k-jit")]
-    if !_count_steps
-        && bus.classic
+    if bus.classic
+        && (!_count_steps
+            || bus
+                .pins
+                .classic
+                .as_ref()
+                .is_some_and(|jit| jit.counts_steps()))
         && let Processor::M68000(c) = cpu
         && let Some(jit) = bus.pins.classic.take()
     {

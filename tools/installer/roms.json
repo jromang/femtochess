@@ -7894,6 +7894,42 @@
       "crc32": "0d473990",
       "sha1": "d8e57ba34031bf5666cc6530c14d6518eba2ede2",
       "sha256": "37ada3ddb88abba8e74be7e9ad195d22897f2b30ea82b79e282600044427156e"
+    },
+    {
+      "set": "berl16_oc",
+      "name": "Berlin 68000 (v0.03, 24 MHz) 1992",
+      "file": "berlin_68000_even.bin",
+      "size": 65536,
+      "crc32": "d2c9acca",
+      "sha1": "9532b0c6787f2cc634265c94a42a1ba87d5df72d",
+      "sha256": "147aebf937b6be8cbc3c1d5eafdf5751863fb1bc9fd6da38cfa39b89055fad3a"
+    },
+    {
+      "set": "berl16_oc",
+      "name": "Berlin 68000 (v0.03, 24 MHz) 1992",
+      "file": "berlin_68000_odd_b003.bin",
+      "size": 65536,
+      "crc32": "8dca1cc4",
+      "sha1": "5cfb729df7184a00e5a37e78313b2fb4d1cfae04",
+      "sha256": "325df664814a1198cb80b25f895ca8ed12b6ccd6c60207ead091e2d7c3d33b8a"
+    },
+    {
+      "set": "berl16a_oc",
+      "name": "Berlin 68000 (v0.02, 24 MHz) 1992",
+      "file": "berlin_68000_even.bin",
+      "size": 65536,
+      "crc32": "d2c9acca",
+      "sha1": "9532b0c6787f2cc634265c94a42a1ba87d5df72d",
+      "sha256": "147aebf937b6be8cbc3c1d5eafdf5751863fb1bc9fd6da38cfa39b89055fad3a"
+    },
+    {
+      "set": "berl16a_oc",
+      "name": "Berlin 68000 (v0.02, 24 MHz) 1992",
+      "file": "berlin_68000_odd_b002.bin",
+      "size": 65536,
+      "crc32": "10e4e12f",
+      "sha1": "f3d48fbf3516530c8f8ab5add06a78c663c19e19",
+      "sha256": "910a380a88c1d1a06a8392033aa6e7e111b4ee25ccc2e0001a62129762c6d7c0"
     }
   ]
 }

@@ -16,8 +16,32 @@ fn set_of(model: Model) -> Option<Vec<u8>> {
                 std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
             })
         })?;
-    let zip = std::fs::read(dir.join(format!("{}.zip", model.set()))).ok()?;
+    let zip = std::fs::read(dir.join(format!("{}.zip", rom::archive_set(model.set())))).ok()?;
     rom::load_set(&zip, model.set())
+}
+
+#[test]
+fn the_24_mhz_berlins_only_share_the_london_archive() {
+    for (original, set, archive) in [
+        (Model::Berl16, "berl16_oc", "berl16_oc"),
+        (Model::Berl16a, "berl16a_oc", "berl16a_oc"),
+        (Model::Berl16l, "berl16l_oc", "berl16l"),
+    ] {
+        let model = Model::of_set(set).expect(set);
+        assert_eq!(model.clock(), 2 * original.clock());
+        assert!(model.name().contains("24 MHz"));
+        assert_eq!(rom::archive_set(set), archive);
+        let chips = |id: &str| {
+            rom::set_files(id)
+                .map(|chip| chip.sha256)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(chips(set).len(), 2);
+        assert_eq!(
+            chips(set) == chips(original.set()),
+            original == Model::Berl16l
+        );
+    }
 }
 
 /// The models to test: all, or those `$MODELS` names.
@@ -86,6 +110,41 @@ fn game(machine: &mut Modular, machine_white: bool, plies: usize) -> (Vec<Chess>
     (history, moves)
 }
 
+/// Check the ROM's own clock. Matching CPU cycles alone cannot tell
+/// whether its timer divisors and the board interrupt rate agree.
+#[test]
+fn the_24_mhz_berlins_count_real_seconds_on_the_lcd() {
+    use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
+    use shakmaty::Square::{A3, B1, E5, E7};
+
+    for model in [Model::Berl16Oc, Model::Berl16aOc, Model::Berl16lOc] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut m = Machine::new(model, &model.image(&set));
+        m.wait_ready(&NEVER).expect("boot");
+        assert!(m.set_level("NORML 05", &NEVER).expect("level"));
+        // Select the clocks, then enter 1.Na3 and acknowledge 1...e5.
+        for key in [Cl, Cl, Ent, Right, Right, Right, Down] {
+            m.press(key, 0.6, &NEVER).expect("clock display");
+        }
+        for square in [B1, A3] {
+            m.press_square(square, 0.55, &NEVER).expect("1.Na3");
+        }
+        m.run(1.0, &NEVER).expect("book reply");
+        for square in [E7, E5] {
+            m.press_square(square, 0.55, &NEVER).expect("1...e5");
+        }
+        m.run(14.0, &NEVER).expect("player clock");
+        assert!(
+            m.text().contains("S1 00;14 00;14"),
+            "{model:?} {}",
+            m.text()
+        );
+    }
+}
+
 /// Every model plays both sides at its quickest level.
 #[test]
 fn the_machines_play_games() {
@@ -129,7 +188,13 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    for model in [Model::Van16, Model::Berl16] {
+    for model in [
+        Model::Van16,
+        Model::Berl16,
+        Model::Berl16Oc,
+        Model::Berl16aOc,
+        Model::Berl16lOc,
+    ] {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
@@ -193,7 +258,13 @@ fn the_machines_promotion_is_read() {
 /// the Berlin's), and the machine answers.
 #[test]
 fn the_players_castling_is_followed() {
-    for model in [Model::Van16, Model::Berl16] {
+    for model in [
+        Model::Van16,
+        Model::Berl16,
+        Model::Berl16Oc,
+        Model::Berl16aOc,
+        Model::Berl16lOc,
+    ] {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;

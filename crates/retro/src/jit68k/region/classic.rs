@@ -11,6 +11,7 @@ const TEXT: usize = 0x8000;
 pub(super) struct Map {
     pub(super) ram: usize,
     pub(super) rom: usize,
+    pub(super) count_steps: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -18,19 +19,47 @@ pub(crate) struct Classic {
     rom: Arc<[u8]>,
     base: u32,
     ram_base: u32,
-    // The mapped ROM can be a prefix of the backing allocation. The
-    // translated window and RAM are at most 44 KiB and 32 KiB.
-    rom_len: u32,
+    // The mapped ROM can be a prefix of the backing allocation.
+    // All supported maps have whole KiB banks. Keep the cached sizes
+    // compact since every 68k machine carries this optional state.
+    rom_kib: u8,
+    ram_kib: u16,
+    count_steps: bool,
     text_len: u16,
-    ram_len: u16,
     code: Option<Arc<Linked>>,
 }
 
 impl Classic {
     pub(crate) fn attach<const N: usize>(bus: &mut Bus68k<'_>, rom: &Arc<[u8; N]>, base: u32) {
+        Self::attach_rom(bus, &rom[..], base, false, || rom.clone());
+    }
+
+    /// The Berlin has one linear 512 KiB RAM bank. Its timebase also
+    /// reports instruction counts, so x9 must remain the step counter.
+    pub(crate) fn attach_berlin(bus: &mut Bus68k<'_>, rom: &Arc<[u8]>) {
+        if bus.ram_base == 0x80_0000 && bus.ram.len() == 0x8_0000 && bus.rom.len() == 0x2_0000 {
+            Self::attach_rom(bus, rom, 0, true, || rom.clone());
+        }
+    }
+
+    pub(crate) fn counts_steps(&self) -> bool {
+        self.count_steps
+    }
+
+    fn attach_rom(
+        bus: &mut Bus68k<'_>,
+        rom: &[u8],
+        base: u32,
+        count_steps: bool,
+        retain: impl FnOnce() -> Arc<[u8]>,
+    ) {
         // Include both the low interrupt and polling code and the high
         // search routines on a 128 KiB ROM starting at the reset vectors.
-        let len = if base == 0 && bus.rom.len() == 0x20000 {
+        // The extra step increments in the Berlin programs would put
+        // the full 44 KiB beyond the signed RV32 jump range.
+        let len = if count_steps {
+            0xac00
+        } else if base == 0 && bus.rom.len() == 0x20000 {
             0xb000
         } else {
             TEXT
@@ -39,7 +68,7 @@ impl Classic {
             || bus.rom_wait != 0
             || bus.ram_wait != 0
             || bus.mask != 0xffffff
-            || !matches!(bus.ram.len(), 0x4000 | 0x8000)
+            || (!count_steps && !matches!(bus.ram.len(), 0x4000 | 0x8000))
             || bus.ram_base < bus.rom.len() as u32
             || bus.ram_base + bus.ram.len() as u32 > 0x1000000
             || !matches!(bus.rom.len(), 0x10000 | 0x20000)
@@ -53,9 +82,15 @@ impl Classic {
             c.rom.as_ptr() == bus.rom.as_ptr()
                 && c.base == base
                 && c.ram_base == bus.ram_base
-                && c.rom_len as usize == bus.rom.len()
-                && c.ram_len as usize == bus.ram.len()
+                && usize::from(c.rom_kib) * 1024 == bus.rom.len()
+                && usize::from(c.ram_kib) * 1024 == bus.ram.len()
+                && c.count_steps == count_steps
         }) {
+            let map = Map {
+                ram: bus.ram.len(),
+                rom: bus.rom.len(),
+                count_steps,
+            };
             let code = emit::compile(
                 &bus.rom[base as usize..base as usize + len],
                 base,
@@ -63,10 +98,7 @@ impl Classic {
                 true,
                 None,
                 0,
-                Some(Map {
-                    ram: bus.ram.len(),
-                    rom: bus.rom.len(),
-                }),
+                Some(map),
             )
             .and_then(|(words, seed)| {
                 Image(
@@ -83,12 +115,13 @@ impl Classic {
                 .publish()
             });
             *cache = Some(Self {
-                rom: rom.clone(),
+                rom: retain(),
                 base,
                 ram_base: bus.ram_base,
-                rom_len: bus.rom.len() as u32,
+                rom_kib: (map.rom / 1024) as u8,
+                ram_kib: (map.ram / 1024) as u16,
+                count_steps,
                 text_len: len as u16,
-                ram_len: bus.ram.len() as u16,
                 code: code.map(Arc::new),
             });
         }
@@ -506,6 +539,40 @@ pub fn check_classic() -> usize {
         fn write(&mut self, _: &mut Pins, _: u32, _: m68k::Size, _: u32) {
             unreachable!()
         }
+    }
+    {
+        // MOVE.L D0,(A0) / MOVE.L (A0),D1 / NOP at the end of Berlin RAM.
+        // Check the native entry directly so interpreter fallback cannot mask a miss.
+        let mut rom = vec![0xff; 0x20000];
+        rom[0x100..0x106].copy_from_slice(&[0x20, 0x80, 0x22, 0x10, 0x4e, 0x71]);
+        let rom: Arc<[u8]> = rom.into();
+        let mut ram = vec![0; 0x80000];
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+            .rom(0, &rom, 0)
+            .ram(0x800000, &mut ram, 0);
+        Classic::attach_berlin(&mut bus, &rom);
+        let jit = bus.pins.classic.take().expect("Berlin test ROM");
+        assert!(jit.counts_steps());
+        let mut c = Cpu::new();
+        c.pc = 0x100;
+        c.set_prefetch(queue(&rom, c.pc));
+        c.a[0] = 0x87fffc;
+        c.d[0] = 0x12345678;
+        let mut frame = Frame::default();
+        let result = jit.enter(
+            jit.code.as_ref().expect("Berlin test block"),
+            &mut c,
+            &mut bus,
+            28,
+            &mut frame,
+            None,
+        );
+        jit.flush(&mut c, &mut frame);
+        assert_eq!(result, (28, 3));
+        assert_eq!(c.d[1], c.d[0]);
+        assert_eq!(&bus.ram[0x7fffc..], &c.d[0].to_be_bytes());
     }
     let mut ram = vec![0x83; 0x4000];
     let mut supported = 0;

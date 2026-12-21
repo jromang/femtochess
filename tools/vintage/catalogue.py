@@ -160,6 +160,12 @@ FAMILY['cc1x'] = 'cc1'
 MAKER['cc1x'] = 'Fidelity'
 AUTHOR['cc1x'] = 'R. Nelson'
 elo['cc1x'] = 810
+# Double-speed Berlin variants in CB-Emu's Programs.txt.
+for berlin in ('berl16_oc', 'berl16a_oc', 'berl16l_oc'):
+    FAMILY[berlin] = 'berl16'
+    MAKER[berlin] = 'Mephisto'
+    AUTHOR[berlin] = 'R. Lang'
+    elo[berlin] = 2220 if berlin == 'berl16l_oc' else 2230
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

@@ -251,7 +251,13 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         }
         worker
     });
-    femtochess_retro::rv32::install_regions(jit::region::publish);
+    // A diagnostic can run the exact same image with and without linked
+    // RV32 regions. Registration is one-way, so run the baseline first.
+    let compare_regions = cfg!(feature = "board-bench")
+        && option_env!("FEMTOCHESS_BENCH_COMPARE_REGIONS") == Some("1");
+    if !compare_regions {
+        femtochess_retro::rv32::install_regions(jit::region::publish);
+    }
     femtochess_nn::int8::install(Some(pie::KERNELS));
     info!("Maia's int8 kernels on the PIE installed (#155)");
     // Gaia's P4-B kernels on the PIE from now on too, at every boot, through gaiachess's hook
@@ -398,7 +404,15 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         warn!("emu: no thread for the network's check: {e}");
     }
     #[cfg(feature = "board-bench")]
-    board_bench::run(&mut display, &window)?;
+    {
+        if compare_regions {
+            println!("P4REGIONS OFF");
+            board_bench::run(&mut display, &window)?;
+            femtochess_retro::rv32::install_regions(jit::region::publish);
+            println!("P4REGIONS ON");
+        }
+        board_bench::run(&mut display, &window)?;
+    }
     let config = Config {
         seed: getrandom::u64()?,
         link_status: LinkStatus::WaitingOnDevice {

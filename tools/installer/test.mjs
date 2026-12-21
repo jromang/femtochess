@@ -335,7 +335,7 @@ test("the ROM table lists the machines, each set's files together", () => {
     "osa_maestroa", "osa_maestroa2", "osa_maestrob1", "osa_maestrob2", "osa_maestrob3",
     "osa_maestroc1", "osa_maestroc2", "osa_maestroc3", "osa_maestro", "osa_maestrodp",
     "osa_maestrodpp", "osa_analyst", "osa_analystb", "osa_bforce", "osa_sparc", "osa_sparc512a", "concams8",
-    "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx", "cncchess2x", "cc1x",
+    "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx", "cncchess2x", "cc1x", "berl16_oc", "berl16a_oc",
     "scpchess", "sdiamond", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }
@@ -360,6 +360,25 @@ test("Conic 7012 and Chess Challenger 1 images with identical chip names install
     assert.deepEqual(complete(original), [set]);
     assert.deepEqual(complete(modified), [variant]);
     assert.deepEqual(complete(original, modified), [set, variant]);
+  }
+});
+
+test("the two 24 MHz Berlin revisions share only the even chip", () => {
+  const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  const known = roms.filter((r) => ["berl16", "berl16a", "berl16_oc", "berl16a_oc"].includes(r.set));
+  const [even, odd] = known.filter((r) => r.set === "berl16_oc");
+  const [otherEven, otherOdd] = known.filter((r) => r.set === "berl16a_oc");
+  const complete = (...chips) => romSets(
+    chips.map((rom) => ({ rom, bytes: Uint8Array.of(1) })), known,
+  ).map((archive) => archive.set);
+  assert.equal(even.sha256, otherEven.sha256);
+  assert.deepEqual(complete(even, odd), ["berl16_oc"]);
+  assert.deepEqual(complete(even, otherOdd), ["berl16a_oc"]);
+  assert.deepEqual(complete(even, odd, otherOdd), ["berl16_oc", "berl16a_oc"]);
+  for (const original of ["berl16", "berl16a"]) {
+    const [oldEven, oldOdd] = known.filter((r) => r.set === original);
+    assert.deepEqual(complete(oldEven, odd, otherOdd), []);
+    assert.deepEqual(complete(even, oldOdd), []);
   }
 });
 

@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 877] = [
+pub static KNOWN: [KnownRom; 881] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -7058,6 +7058,38 @@ pub static KNOWN: [KnownRom; 877] = [
         crc32: 0x0d47_3990,
         sha256: hex32("37ada3ddb88abba8e74be7e9ad195d22897f2b30ea82b79e282600044427156e"),
     },
+    KnownRom {
+        set: "berl16_oc",
+        name: "Berlin 68000 (v0.03, 24 MHz) 1992",
+        file: "berlin_68000_even.bin",
+        size: 65536,
+        crc32: 0xd2c9_acca,
+        sha256: hex32("147aebf937b6be8cbc3c1d5eafdf5751863fb1bc9fd6da38cfa39b89055fad3a"),
+    },
+    KnownRom {
+        set: "berl16_oc",
+        name: "Berlin 68000 (v0.03, 24 MHz) 1992",
+        file: "berlin_68000_odd_b003.bin",
+        size: 65536,
+        crc32: 0x8dca_1cc4,
+        sha256: hex32("325df664814a1198cb80b25f895ca8ed12b6ccd6c60207ead091e2d7c3d33b8a"),
+    },
+    KnownRom {
+        set: "berl16a_oc",
+        name: "Berlin 68000 (v0.02, 24 MHz) 1992",
+        file: "berlin_68000_even.bin",
+        size: 65536,
+        crc32: 0xd2c9_acca,
+        sha256: hex32("147aebf937b6be8cbc3c1d5eafdf5751863fb1bc9fd6da38cfa39b89055fad3a"),
+    },
+    KnownRom {
+        set: "berl16a_oc",
+        name: "Berlin 68000 (v0.02, 24 MHz) 1992",
+        file: "berlin_68000_odd_b002.bin",
+        size: 65536,
+        crc32: 0x10e4_e12f,
+        sha256: hex32("910a380a88c1d1a06a8392033aa6e7e111b4ee25ccc2e0001a62129762c6d7c0"),
+    },
 ];
 
 /// CB-Emu names for the same program images in the training computers.
@@ -7071,7 +7103,12 @@ pub fn canonical_set(set: &str) -> &str {
 
 /// Machine ID, installed archive and engine name for models sharing a ZIP.
 /// Archive lookup must leave the CPU and RAM selection to the machine ID.
-pub const SHARED_ARCHIVES: [(&str, &str, &str); 11] = [
+pub const SHARED_ARCHIVES: [(&str, &str, &str); 12] = [
+    (
+        "berl16l_oc",
+        "berl16l",
+        "Berlin 68000 (London, 24 MHz) 1996",
+    ),
     ("osa_analystc1", "osa_maestroc1", "Analyst C1 1988"),
     ("osa_analystc2", "osa_maestroc2", "Analyst C2 1988"),
     ("osa_analystc3", "osa_maestroc3", "Analyst C3 1988"),

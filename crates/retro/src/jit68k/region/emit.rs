@@ -565,7 +565,15 @@ impl Builder<'_> {
         let table = self.text.len() / 2;
         self.emit(jal(((table + 1) * 4) as i32));
         self.code.resize(table + 1, 0);
-        self.emit((0u32.wrapping_sub(self.text.len() as u32 * 2)) | EA << 7 | 0x17);
+        // AUIPC can only encode multiples of 4 KiB. For an odd number
+        // of KiB of guest code (Berlin), finish the table address with
+        // the signed low 12 bits instead of overwriting the register field.
+        let offset = 0u32.wrapping_sub((table * 4) as u32);
+        let hi = offset.wrapping_add(2048) & !4095;
+        self.emit(hi | EA << 7 | 0x17);
+        if offset != hi {
+            self.imm(EA, EA, offset);
+        }
         let role = self.v5_role();
         let stack = if self.hash_bytes != 0 || role.is_some() {
             80u32
@@ -1268,7 +1276,7 @@ impl Builder<'_> {
     // V5 latch snapshot until the next handoff. On other boards the
     // sentinel never matches. Checked runs count steps for replay.
     fn cache_status(&self) -> bool {
-        !cfg!(feature = "m68k-jit-check") && self.classic.is_some()
+        !cfg!(feature = "m68k-jit-check") && self.classic.is_some_and(|map| !map.count_steps)
     }
     fn steps(&mut self, n: u32) {
         if self.cache_status() {

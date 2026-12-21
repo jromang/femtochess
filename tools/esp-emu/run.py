@@ -866,7 +866,7 @@ def build_update(args, out):
     if not args.no_build:
         say("building the parts, the release tool")
         nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
-        nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-pack"], ROOT)
+        nice_cargo(["build", "--locked", "-p", "femtochess-release-tool"], ROOT)
         if not args.no_radio:
             subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
     image = out / "p4.bin"
@@ -903,7 +903,7 @@ def publish(out, version, image):
                                indent=2) + "\n")
     firmware = folder / f"femtochess-{version}.bin"
     shutil.copy(image, firmware)
-    tool = str(ROOT / "target/debug/femtochess-pack")
+    tool = str(ROOT / "target/debug/release-tool")
     staged = out / "latest.json"
     subprocess.run([tool, "release", "--pack", str(pack), "--firmware", str(firmware), "--board",
                     "corep4x", "--version", version, "--firmware-url", f"{RELEASES}/{firmware.name}",
@@ -1459,7 +1459,7 @@ def build_release_board(args, out):
         shutil.copy(RELEASE / "bootloader.bin", RELEASE_BUILDS / "bootloader.bin")
         say("building the parts, the release tool")
         nice_cargo(["build", "--release", "--target", "wasm32-unknown-unknown"], HERE / "parts")
-        nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-pack"], ROOT)
+        nice_cargo(["build", "--locked", "-p", "femtochess-release-tool"], ROOT)
         if not args.no_radio:
             subprocess.run(["nice", "-n", "19", str(HERE / "build-c6.sh")], check=True)
     shutil.copy(RELEASE_BUILDS / "v1.elf", out / "v1.elf")
@@ -1658,7 +1658,7 @@ def release_main(args, out):
     build_release_board(args, out)
     # The release's signature, checked first: the emu build trusts the test key too (for a dry
     # run); the summary says which key signed it, and only the release key's is a release.
-    verified = subprocess.run([str(ROOT / "target/debug/femtochess-pack"), "verify", "--test-key",
+    verified = subprocess.run([str(ROOT / "target/debug/release-tool"), "verify", "--test-key",
                                str(folder / "latest.json")], check=True, capture_output=True,
                               text=True).stdout.strip()
     say(verified)

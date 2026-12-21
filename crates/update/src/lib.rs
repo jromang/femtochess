@@ -37,9 +37,10 @@ pub const SIGNATURE: &str = "update/latest.json.sig";
 /// What follows a file's path while it is downloaded.
 pub const PART: &str = ".part";
 
-/// The releases' folder: FemtoChess's on Hugging Face, where each release is published with the
-/// developer's yes.
-pub const BASE: &str = "https://huggingface.co/datasets/jromanghf/femtochess-releases/resolve/main";
+/// Signed metadata deployed alongside the web installer.
+pub const BASE: &str = "https://jromang.github.io/femtochess/updates";
+/// Immutable, versioned firmware assets referenced by the signed manifest.
+pub const DOWNLOADS: &str = "https://github.com/jromang/femtochess/releases/download";
 
 /// The board FemtoChess's firmware is for, as manifests name it.
 pub const BOARD: &str = "corep4x";

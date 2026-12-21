@@ -1002,7 +1002,7 @@ fn a_boards_hashes_check_the_release_the_downloads_and_the_card() {
     });
     // A card without a record: its files hashed (Maia's and the voices', of the release's sizes).
     let card = MemoryCard::with(&[
-        ("engines/maia3/maia3-5m-int8.safetensors", MAIA_1),
+        ("engines/maia3/maia3-5m-int8.safetensors", &[0; MAIA_2.len()]),
         ("voices/en-al.opus", AL),
     ]);
     let world = World::on(card, Trusted::ReleaseAndTest);

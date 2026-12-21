@@ -690,14 +690,11 @@ does not check is removed, so that it is not tried again.
 
 ### Releases: how a board finds them, how one is made (#58)
 
-**Where a board looks.** The releases are on Hugging Face, in the public dataset
-`jromanghf/femtochess-releases`, each published with the developer's yes. The update service
-(`crates/update`) reads `latest.json` and `latest.json.sig` from its `resolve/main` folder
-(`femtochess_update::BASE`), at most once a day when online and never during a game, or on Check
-now; checks the signature with the release key compiled in (`crates/sdpack/keys/release.pub`);
-and compares the manifest with the card's record. The manifest names each file by its URL: the
-firmware's in the same dataset, the card's files in their own repositories, each with its size
-and SHA-256.
+**Where a board looks.** Since 0.2.1 the board reads `latest.json` and `latest.json.sig` from
+`https://jromang.github.io/femtochess/updates` once a day when online and outside a game,
+or on **Check now**. It verifies the signature against `crates/sdpack/keys/release.pub`.
+The manifest pins the versioned GitHub Releases application and each SD file by size and SHA-256.
+Earlier builds need a one-time USB install.
 
 **Hugging Face's redirects** (`src/https.rs`). Hugging Face answers every `resolve/` URL with a
 redirect: its large files (stored by Xet, the firmware's image, Maia's weights, the voices'
@@ -713,45 +710,25 @@ CDN is 1,029 to 1,142 bytes. That line must fit the client's send buffer (`buffe
 written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive buffer
 (`buffer_size`, 4 KB) bounds no header: ESP-IDF's parser appends each value across reads, up to
 80 KB in all (`HTTP_MAX_HEADER_SIZE`). Both buffers are allocated with each connection, in PSRAM.
-A firmware from before 0.2.0 cannot read the dataset's small files (its client refused the
-relative redirect): such a board is brought to 0.2.0 over USB, with the web installer.
 
-**Making a release.** `tools/release.sh`, by hand on the developer's PC, never in CI:
-1. bump `version` in `Cargo.toml` (the workspace) and `boards/corep4x/Cargo.toml` (the lock files
-   follow at the next build), write the release's notes under `### X.Y.Z` in
-   `tools/release/dataset-card.md`, commit;
-2. `tools/release.sh [--out DIR]` (default `target/release-X.Y.Z/`): it refuses a tree with
-   changes, a version already published or not newer than the published one, a folder not empty;
-   builds the firmware (the plain build, `--release`, no feature; it touches `sdkconfig.defaults`
-   so that ESP-IDF's configure step runs again and the image's description names this commit);
-   saves the application image **with our bootloader** (`espflash save-image --bootloader
-   …/bootloader.bin`); checks it as the install mode does (`femtochess-pack check-image`: the
-   header's chip revisions cover the bootloader's, v3.0 to v3.99, the segments, the checksum, the
-   appended SHA-256, the description, whose version must be this commit's `git describe`); makes
-   `latest.json` from `tools/installer/sd-pack.json` and the image (`femtochess-pack release`),
-   signs it with `~/.config/femtochess/release.key` (`femtochess-pack sign`, the only use of the
-   private key) and verifies it as the boards do, with the release key only; writes the dataset's
-   card, `README.md`, from `tools/release/dataset-card.md` (the release's commit, the key, the
-   notes, the files' sizes and SHA-256); and prints the commands that publish it, without running
-   them;
-3. proves it under esp-emu before anything is published: `tools/esp-emu/run.py --scenario release
-   --release DIR` (below, "In Espressif's emulator");
-4. with the developer's yes: `hf repos create jromanghf/femtochess-releases --repo-type dataset
-   --no-private` the first time, then `hf upload jromanghf/femtochess-releases DIR . --repo-type
-   dataset --commit-message "FemtoChess X.Y.Z"`: the four files in one commit;
-5. `tools/release.sh --check-published DIR`: the files as the boards will get them, compared with
-   DIR's, the signature verified again.
+**Making a release**
 
-**The firmware's URL** is on the dataset's `main`, named by its version:
-`…/femtochess-releases/resolve/main/femtochess-corep4x-X.Y.Z.bin`, never replaced. A URL pinned to
-the commit of its upload can only be known after that upload: the manifest would then be made and
-signed between two uploads, and the signed release could not be proven before anything is
-published. Named by its version, the URL is known first, the whole release is signed, checked and
-installed under esp-emu before the upload, and one commit publishes the image with its manifest,
-so that no board reads a manifest whose image is not there yet. The signed manifest's SHA-256 pins
-the image's bytes all the same: an image replaced under that name would be refused by every board,
-and `tools/release.sh` never publishes a version twice. The card's files keep URLs pinned to their
-repositories' commits (`sd-pack.json`).
+1. Update both Cargo package versions and lockfiles, update `tools/release/notes.md`, and merge
+   to `main`. Use a new version for every release.
+2. To test before publishing, run `tools/release.sh --key PATH` on a clean checkout and
+   `tools/installer/build-firmware.sh` at the same commit. Test the signed folder with
+   `tools/esp-emu/run.py --scenario release --release target/release-X.Y.Z`.
+3. Publish a stable GitHub Release tagged `vX.Y.Z` at that commit. To ship the tested USB image,
+   attach `femtochess-corep4x.bin`, `manifest.json` and `SHA256SUMS` from `tools/installer/firmware/`
+   to the draft first. With no attached image, Actions builds it from the tag.
+4. The [workflow](../../.github/workflows/installer.yml) checks the tag, USB manifest and image,
+   extracts the application at 0x20000, and builds the update manifest. The signing job uses
+   the `release` environment’s `OTA_SIGNING_KEY` secret (the complete release key file)
+   and verifies the signature with the embedded public key. Restrict that environment to
+   release tags and limit tag creation to maintainers. The publishing job uploads the assets
+   before deploying the installer and metadata to Pages. Existing assets must match exactly.
+5. Check the deployed files with `tools/release.sh --check-published target/release-X.Y.Z`
+   against the local signed build. To retry the workflow, select the latest stable release tag.
 
 **Where the version shows**: the boot log's first line (`FemtoChess X on the CoreP4X`,
 `update::VERSION`); Settings › Updates (its row and its page); Improv's device info, which the web
@@ -763,8 +740,8 @@ describe` gives it when ESP-IDF's configure step last ran: `tools/release.sh` ru
 with the first release, once it is published:
 1. on the PC, set `boards/corep4x/Cargo.toml`'s version to `0.1.99` (not committed), build and
    flash with the web installer (`tools/installer/build-firmware.sh`), then set it back;
-2. the board joins Wi-Fi; Settings › Updates finds 0.2.0 by itself or on Check now: the real
-   network, Hugging Face's two redirects, the certificate bundle, the release key;
+2. the board joins Wi-Fi; Settings › Updates finds the latest release on Check now. Check the real
+   network, GitHub redirects, certificate bundle and release key.
 3. Download (with Gaia's network or a voice ticked, for files from the CDN and from Hugging Face's
    cache): note the time; the console's `stack of update: N bytes never used` (32 KB in PSRAM)
    and the internal RAM's lowest mark;
@@ -2143,8 +2120,8 @@ host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader a
 USB host is still started (step 16). Once Wi-Fi has an address it makes one HTTPS request to a
 neutral site (example.com) and one mDNS query. Its releases come from a server on the PC
 (`http://10.0.2.1:8649`, the emulated network's gateway), their manifests signed by the release key
-or the test key; the releases' dataset on Hugging Face is that server too (`emu::Mirror`:
-`…/femtochess-releases/resolve/<revision>/<path>` is `10.0.2.1:8649/<path>`), so that a real release
+or the test key; the GitHub release image is served locally too (`emu::Mirror`:
+`…/releases/download/v<version>/<path>` is `10.0.2.1:8649/<path>`), so that a real release
 is installed before it is published; any other URL, Hugging Face's other repositories among them,
 is the network's. For the updates' runs, its version is given at build time
 (`FEMTOCHESS_EMU_VERSION`) and it can be built to fail at every start (`FEMTOCHESS_EMU_PANIC`). The application's log has a line for each move,
@@ -2306,7 +2283,7 @@ line (`flash-below-factory-NN.bin`), the factory partition after each install (`
 **The release's run** (`--scenario release --release DIR`, #58; run of 2026-12-18, some 7 minutes
 with v1 built, 3.5 minutes of emulated time): a release as `tools/release.sh` leaves it, before it
 is published, installed by v1 (0.1.0, `emu` and `pie-check`). The server on the PC serves DIR; the
-`emu` build's mirror gives it the release's firmware URL on Hugging Face. The card holds two of the
+`emu` build's mirror gives it the release's firmware URL on GitHub. The card holds two of the
 release's items with older files (Gaia's network and the French voice's index), in a record of
 0.1.0. In `target/esp-emu/run/` by default: `summary.txt`, `p4.log`, `frames-s1/`, the flash
 below the factory partition at the point of no return and at the new firmware's first line, the

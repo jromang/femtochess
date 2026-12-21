@@ -1,12 +1,12 @@
 # Web installer
 
-One page, two steps, nothing to install: Chrome or Edge on a computer.
+Open the [web installer](https://jromang.github.io/femtochess/) in Chrome or Edge on a computer.
 
 1. **Firmware.** [ESP Web Tools](https://esphome.github.io/esp-web-tools/) (esptool-js over
    WebSerial) writes one image from address 0 through the CoreP4X's USB-C debug port: ESP-IDF's
    bootloader, the partition table at 0x9000 and the application in its first slot. The P4 boots
    from its own flash, not from the card, so this is done once; later updates come from the card
-   or over Wi-Fi.
+   or over Ethernet or Wi-Fi.
 2. **SD card.** Use a FAT32 or exFAT microSD card in the computer's reader. The installer
    keeps the existing file system. The page downloads each file from its own source at a pinned version, checks its
    SHA-256 against `sd-pack.json`, and writes it to the folder the user picks (the File System
@@ -36,26 +36,26 @@ voices, 5.4 MB Maia in int8, 3.2 MB Gaia's network and 21 MB Maia in f32 (off by
 
 ## Use it
 
+For a local build, run these commands from the repository root.
+
 ```sh
 tools/installer/build-firmware.sh                  # builds boards/corep4x, writes firmware/
 python3 -m http.server 8642 -d tools/installer     # then http://localhost:8642
 ```
 
-WebSerial needs a secure page: `localhost`, or HTTPS once the page is hosted. Without
+WebSerial needs a secure page: `localhost` or HTTPS. Without
 `firmware/` (it is not in git), the page offers only the card.
 
 ## Releases
 
-A board installed by this page updates itself afterwards, over Wi-Fi: its firmware and the card's
-files, from FemtoChess's signed releases on Hugging Face
-([jromanghf/femtochess-releases](https://huggingface.co/datasets/jromanghf/femtochess-releases),
-made by `tools/release.sh`; `boards/corep4x/README.md`, "Releases"). A release's manifest,
-`latest.json`, carries this page's `sd-pack.json` as it was at the release, so a card this page
-fills is one the board knows how to update. A release's image is the application alone, for a
-board already installed; this page writes the whole flash from address 0 (the bootloader, the
-table and the application), from `build-firmware.sh`: to install a release's version from
-scratch, build it at that release's commit. The page's manifest gives ESP Web Tools the firmware's
-version and its commit (`0.2.0 (838594e)`), and the board tells its version over Improv.
+Publishing a stable [GitHub release](https://github.com/jromang/femtochess/releases)
+deploys this page from the same tag. The browser reads `firmware/manifest.json` and
+writes `femtochess-corep4x.bin`, including the bootloader, partition table and application.
+
+From version 0.2.1, **Settings › Updates** reads the signed manifest from
+[GitHub Pages](https://jromang.github.io/femtochess/updates/latest.json) and fetches the
+versioned application from GitHub Releases. The SD files keep their original sources.
+See [release instructions](../../boards/corep4x/README.md#releases-how-a-board-finds-them-how-one-is-made-58).
 
 ## The user's ROMs
 

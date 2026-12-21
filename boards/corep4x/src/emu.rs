@@ -61,19 +61,18 @@ const READER_STACK: usize = 16 * 1024;
 /// with --net user in the native emulator").
 pub const UPDATES: &str = "http://10.0.2.1:8649";
 
-/// The releases' dataset's files on Hugging Face (`femtochess_update::BASE` without its revision,
-/// `main`): `…/resolve/<revision>/<path>`.
+/// Mirror GitHub release assets on the test server before publication.
+/// The update service already uses UPDATES for its manifest in emulation.
 fn published(url: &str) -> Option<&str> {
-    let (resolve, _) = femtochess_update::BASE.rsplit_once('/')?;
-    let (_revision, path) = url
-        .strip_prefix(resolve)?
+    let (tag, path) = url
+        .strip_prefix(femtochess_update::DOWNLOADS)?
         .strip_prefix('/')?
         .split_once('/')?;
-    Some(path)
+    let version = tag.strip_prefix('v')?;
+    (path == format!("femtochess-corep4x-{version}.bin")).then_some(path)
 }
 
-/// The board's HTTP client, the releases' dataset on Hugging Face served by the test server
-/// ([`UPDATES`]): `…/femtochess-releases/resolve/<revision>/<path>` is `UPDATES/<path>`.
+/// Forward card downloads to their real sources.
 pub struct Mirror(pub Arc<dyn Http>);
 
 impl Http for Mirror {

@@ -19,7 +19,7 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 
 *Screenshots from the PC simulator, rendered at the CoreP4X's native 480 × 480 resolution.*
 
-[Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
+[Install FemtoChess](https://jromang.github.io/femtochess/) · [Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
 [Shopping list](#what-to-buy) · [Installation](#install-on-the-corep4x) ·
 [Roadmap](#roadmap) · [Development](#development)
 
@@ -243,7 +243,7 @@ One window shows the touchscreen, the other your board. Click a piece to lift it
 and a square to put it down. Try **1. e4**. When the computer replies, move its piece
 on the board too.
 
-To try Maia or Gaia, use the [installer](tools/installer/README.md) to prepare a
+To try Maia or Gaia, use the [installer](https://jromang.github.io/femtochess/) to prepare a
 folder as a virtual card. Include the optional **Maia-3 f32** weights for the simulator.
 Pass the folder with `--sd` or use the default `~/.local/share/femtochess/sd`.
 
@@ -255,17 +255,22 @@ cargo run -p femtochess-bridge
 
 ## Install on the CoreP4X
 
-1. Follow the [firmware build prerequisites](boards/corep4x/README.md#building)
-   and the [web installer instructions](tools/installer/README.md#use-it).
-   A fresh checkout contains the installer source. Build the firmware locally to
-   enable flashing.
-2. Open the local installer in Chrome or Edge. Connect the CoreP4X's **USB-C debug**
-   port to your PC and flash the firmware.
+1. Open the **[web installer](https://jromang.github.io/femtochess/)** in Chrome or Edge on a computer.
+   It shows the version and commit of the [latest stable release](https://github.com/jromang/femtochess/releases/latest).
+2. Connect the CoreP4X’s **USB-C debug** port with a data cable. Select **Install FemtoChess**
+   and choose the serial port. A fresh installation erases the board’s settings.
 3. Prepare the microSD card in the PC's reader. Choose the engines, books and voices
    you want. If you have vintage ROMs you’re authorised to use, you can import them here.
 4. Insert the card, plug the chessboard into the **USB-A host** port and power up.
    For later releases, **Settings › Updates** checks for signed firmware and card
    updates over Ethernet or Wi-Fi. You choose whether to install them.
+
+**Upgrading from a development build older than 0.2.1?** Install once by USB to switch to
+GitHub updates. From 0.2.1 onward, the board checks the signature and downloads the application
+from GitHub Releases. Only the web installer uses the full flash image.
+
+To build your own firmware, see the [build prerequisites](boards/corep4x/README.md#building)
+and [local installer instructions](tools/installer/README.md#use-it).
 
 ## Roadmap
 
@@ -287,8 +292,8 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 - **Share a game.** [Download PGNs over your home network](https://github.com/jromang/femtochess/issues/92), [send a finished
   game to Lichess](https://github.com/jromang/femtochess/issues/215) or [broadcast it live](https://github.com/jromang/femtochess/issues/218). A [browser opponent](https://github.com/jromang/femtochess/issues/106)
   could play from anywhere while you move the pieces on your board.
-- **Hardware and setup.** Make the [web installer](https://github.com/jromang/femtochess/issues/200) available without a local
-  build, add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and support
+- **Hardware and setup.** Test the [web installer](https://github.com/jromang/femtochess/issues/200) on hardware,
+  add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and support
   [Saitek OSA boards](https://github.com/jromang/femtochess/issues/126) and the [M5Stack battery base](https://github.com/jromang/femtochess/issues/227).
 
 ### Experiments

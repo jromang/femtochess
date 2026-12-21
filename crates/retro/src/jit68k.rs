@@ -38,6 +38,9 @@ pub enum TraceMode {
     Budget,
     Reuse,
     WideBudget,
+    Pairs,
+    Delayed,
+    Fused,
 }
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]

@@ -5,6 +5,8 @@
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod budget;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod bytes;
 mod handoff;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod locality;
@@ -76,6 +78,8 @@ struct Recovery {
     // Index into the current guard batch. The guard site can move during
     // block pruning, and two probes must never share a return address.
     rom_probe: Option<usize>,
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    merge_byte: Option<u8>,
 }
 
 // An immediately following Bcc can test the original operands. NZ and
@@ -134,6 +138,8 @@ impl SideExits for Builder<'_> {
             prior,
             flags,
             rom_probe,
+            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+            merge_byte,
         } = state;
         if let Some(index) = rom_probe {
             // A RAM miss leaves EA relative to BASE. Only the low 128 KiB
@@ -145,6 +151,10 @@ impl SideExits for Builder<'_> {
             self.i(0x2003, T, SP, 60);
             self.add(EA, EA, T);
             self.jump(resume);
+        }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if let Some(reg) = merge_byte {
+            self.merge_clean(u32::from(reg), V, 0);
         }
         if pending != 0 {
             self.imm(LEFT, LEFT, 0u32.wrapping_sub(pending));
@@ -212,6 +222,8 @@ impl Builder<'_> {
                 prior: self.prior,
                 flags: None,
                 rom_probe: None,
+                #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+                merge_byte: None,
             },
         );
     }
@@ -260,6 +272,9 @@ impl Builder<'_> {
                     | TraceMode::Budget
                     | TraceMode::Reuse
                     | TraceMode::WideBudget
+                    | TraceMode::Pairs
+                    | TraceMode::Delayed
+                    | TraceMode::Fused
             ) {
                 return self.ordered_pass(targets, mode);
             }
@@ -2619,6 +2634,9 @@ pub(super) fn compile(
                 | TraceMode::Budget
                 | TraceMode::Reuse
                 | TraceMode::WideBudget
+                | TraceMode::Pairs
+                | TraceMode::Delayed
+                | TraceMode::Fused
         )
     {
         locality::dense(&mut b.code[_frame])?;

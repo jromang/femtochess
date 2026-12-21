@@ -16,7 +16,7 @@ fn debit(cost: u32) -> u32 {
 
 impl Builder<'_> {
     // Removing a guard moves the indices used by subsequent ROM retries.
-    fn erase_guard(&mut self, index: usize) {
+    pub(super) fn erase_guard(&mut self, index: usize) {
         let guard = self.guards.remove(index);
         self.code[guard.site] = 0x13;
         for g in &mut self.guards[index..] {
@@ -80,6 +80,12 @@ impl Builder<'_> {
         if mode != TraceMode::Budget {
             self.defer_clear(head.site + 2, head.guard + 1);
             self.reuse_checks(head);
+            if matches!(mode, TraceMode::Pairs | TraceMode::Fused) {
+                self.pair_reads(head.site + 2, head.guard + 1);
+            }
+            if matches!(mode, TraceMode::Delayed | TraceMode::Fused) {
+                self.defer_bytes(head.site + 2, head.guard + 1);
+            }
         }
         Some(head)
     }

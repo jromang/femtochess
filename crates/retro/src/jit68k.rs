@@ -44,6 +44,9 @@ pub enum TraceMode {
     Mono,
     Multi,
     Fanout,
+    Split,
+    Islands,
+    Cluster,
 }
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]

@@ -16,12 +16,17 @@ impl Builder<'_> {
             | TraceMode::Pairs
             | TraceMode::Mono
             | TraceMode::Multi
+            | TraceMode::Split
+            | TraceMode::Islands
+            | TraceMode::Cluster
             | TraceMode::Fanout
             | TraceMode::Delayed
             | TraceMode::Fused => 75,
             TraceMode::WideBudget => 50,
             _ => 101,
         };
+        self.outline = matches!(mode, TraceMode::Islands | TraceMode::Cluster);
+        self.split_misses = matches!(mode, TraceMode::Split | TraceMode::Cluster);
         let mut previous = None;
         for (i, &offset) in ORDER.iter().enumerate() {
             let pc = u32::from(offset);
@@ -60,6 +65,8 @@ impl Builder<'_> {
             }
         }
         self.exits(true)?;
+        self.outline = false;
+        self.split_misses = false;
         // Fill all the gaps using exactly the ordinary linear scan. Link
         // into a placed run once, even if it contains many guest blocks.
         let mut pc = 0;
@@ -78,6 +85,19 @@ impl Builder<'_> {
             }
         }
         self.bail(self.text.len() as u32);
+        if !self.deferred.is_empty() {
+            // Resolve pending short branches before appending distant code.
+            self.exits(true)?;
+        }
+        // The preceding bail prevents fallthrough into the recovery code.
+        // Leave normal branch and ROM retry destinations in place.
+        for (site, recovery) in std::mem::take(&mut self.deferred) {
+            if self.code.len() + Self::MAX_EXIT_WORDS > super::MAX_WORDS {
+                return None;
+            }
+            self.code[site] = super::jal((self.code.len() - site) as i32 * 4);
+            self.recover(recovery);
+        }
         if threshold <= 100 {
             self.fallbacks(targets)?;
         }
@@ -121,6 +141,32 @@ pub(super) fn dense(words: &mut [u32]) -> Option<()> {
 mod tests {
     use super::*;
     use crate::rv32::{compact, jal};
+
+    #[test]
+    fn miss_and_recovery_paths_shrink_the_ordered_prefix() {
+        use TraceMode::{Cluster, Islands, Multi, Split};
+        let mut text = vec![0xff; 0x4000];
+        for &entry in ORDER {
+            if !super::super::returns::targets(Multi, entry).is_empty() {
+                let i = usize::from(entry);
+                text[i..i + 2].copy_from_slice(&0x4e75u16.to_be_bytes());
+            }
+        }
+        // PC zero starts the ordinary linear scan after the hot blocks.
+        assert!(!ORDER.contains(&0));
+        let prefix = |mode: TraceMode| {
+            let saved = TraceMode::current();
+            mode.select();
+            let base = 0x101_8000;
+            let image =
+                super::super::compile(&text, base, base, true, Some(base + 0x4ce0), 0, None);
+            saved.select();
+            image.unwrap().0[1]
+        };
+        let [multi, split, islands, cluster] = [Multi, Split, Islands, Cluster].map(prefix);
+        assert!(split < multi && islands < multi);
+        assert!(cluster < split && cluster < islands);
+    }
 
     #[test]
     fn hints_are_unique_even_labels_in_the_ram_window() {

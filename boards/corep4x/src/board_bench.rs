@@ -203,6 +203,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                     Some("4") => Some([Combined, Budget, Reuse, WideBudget]),
                     Some("5") => Some([Reuse, Pairs, Delayed, Fused]),
                     Some("6") => Some([Pairs, Mono, Multi, Fanout]),
+                    Some("7") => Some([Multi, Split, Islands, Cluster]),
                     _ => None,
                 };
                 if let Some(modes) = modes

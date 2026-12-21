@@ -854,6 +854,9 @@ pub fn check_regions() -> usize {
                 | super::TraceMode::Pairs
                 | super::TraceMode::Mono
                 | super::TraceMode::Multi
+                | super::TraceMode::Split
+                | super::TraceMode::Islands
+                | super::TraceMode::Cluster
                 | super::TraceMode::Fanout
                 | super::TraceMode::Delayed
                 | super::TraceMode::Fused
@@ -904,6 +907,9 @@ pub fn check_regions() -> usize {
             super::TraceMode::Pairs
                 | super::TraceMode::Mono
                 | super::TraceMode::Multi
+                | super::TraceMode::Split
+                | super::TraceMode::Islands
+                | super::TraceMode::Cluster
                 | super::TraceMode::Fanout
                 | super::TraceMode::Delayed
                 | super::TraceMode::Fused
@@ -946,7 +952,12 @@ pub fn check_regions() -> usize {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
             super::TraceMode::current(),
-            super::TraceMode::Mono | super::TraceMode::Multi | super::TraceMode::Fanout
+            super::TraceMode::Mono
+                | super::TraceMode::Multi
+                | super::TraceMode::Split
+                | super::TraceMode::Islands
+                | super::TraceMode::Cluster
+                | super::TraceMode::Fanout
         ) {
             // End every destination with an unsupported opcode. Exercise
             // each predicted edge, an ordinary miss and rejected targets.
@@ -955,13 +966,16 @@ pub fn check_regions() -> usize {
                 bus.ram[entry..entry + 2].copy_from_slice(&[0x4e, 0x75]); // RTS
             }
             bus.ram[0x0f14..0x0f16].copy_from_slice(&[0x4e, 0xd1]); // JMP (A1)
+            bus.ram[0x174c..0x174e].copy_from_slice(&[0x4e, 0xd1]); // JMP (A1)
+            bus.ram[0x0d6a..0x0d6e].copy_from_slice(&[0x70, 1, 0x4e, 0x75]); // MOVEQ / RTS
             let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indirect links");
             for (pc, targets) in [
                 (0x0692, &[0x02c6][..]),
                 (0x108c, &[0x0e90, 0x0ea0, 0x100e]),
+                (0x174c, &[0x0292]),
                 (0x0f14, &[0x1500, 0x15a8, 0x1294, 0x12c0, 0x1324, 0x130e]),
             ] {
-                let pop = pc != 0x0f14;
+                let pop = matches!(pc, 0x0692 | 0x108c);
                 let cost = if pop { 8 } else { 4 };
                 for &dest in targets
                     .iter()
@@ -991,6 +1005,24 @@ pub fn check_regions() -> usize {
                         }
                     }
                 }
+            }
+            // A cold retry at the RTS must preserve the preceding MOVEQ
+            // and refund only the return if its validation fails.
+            for dest in [0x02ca, 0x1200, 0x1201] {
+                let target = base + dest;
+                bus.ram[0x4000..0x4004].copy_from_slice(&target.to_be_bytes());
+                let mut cpu = Cpu::new(Model::M68040);
+                cpu.pc = base + 0x0d6a;
+                cpu.a[5] = anchor;
+                cpu.a[7] = base + 0x4000;
+                cpu.set_ccr(0x1f);
+                let got = region.enter(&mut cpu, &mut bus, 0x0d6a, 12);
+                let valid = dest & 1 == 0;
+                assert_eq!(got, if valid { (12, 2) } else { (4, 1) });
+                assert_eq!(cpu.d[0], 1);
+                assert_eq!(u16::from(cpu.ccr()), 0x10);
+                assert_eq!(cpu.pc, if valid { target } else { base + 0x0d6c });
+                assert_eq!(cpu.a[7], base + 0x4000 + 4 * u32::from(valid));
             }
         }
     }

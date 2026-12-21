@@ -1,12 +1,12 @@
 //! Guarded links for frequent indirect branches on top of Pairs.
-use super::{A, Builder, Emitter, P, T, TraceMode, V};
+use super::{A, Builder, Emitter, P, Resume, T, TraceMode, V};
 
 // Relative entry and destination offsets from V11 1.Na3. These hints
 // only affect the ordered copy. The loaded instruction decides whether
 // a comparison is legal, and a miss keeps the original dispatch.
 pub(super) fn targets(mode: TraceMode, entry: u16) -> &'static [u16] {
-    use TraceMode::{Fanout, Mono, Multi};
-    if !matches!(mode, Mono | Multi | Fanout) {
+    use TraceMode::{Cluster, Fanout, Islands, Mono, Multi, Split};
+    if !matches!(mode, Mono | Multi | Fanout | Split | Islands | Cluster) {
         return &[];
     }
     match entry {
@@ -44,36 +44,60 @@ impl Builder<'_> {
             .filter(move |&pc| pc < len && pc & 1 == 0)
     }
 
-    pub(super) fn predict_return(&mut self) {
+    // A miss must refund the current instruction and retry it without
+    // predictions. Nothing has been popped or committed at this point.
+    fn miss_guard(&mut self, value: u32) {
+        self.require(0, value, T);
+        self.guards.last_mut().unwrap().recovery.resume = Resume::Cold(self.pc);
+    }
+
+    pub(super) fn predict_return(&mut self) -> bool {
         if !self.prepay {
-            return;
+            return false;
         }
         // Compare the entire stack word in host byte order. The stack
         // guard and load have already run. Pop exactly once on a hit.
-        for pc in self.candidates() {
+        let mut candidates = self.candidates().peekable();
+        while let Some(pc) = candidates.next() {
             self.li(T, (self.base + pc).swap_bytes());
-            self.skip(1, V, T, 2);
+            let last = self.split_misses && candidates.peek().is_none();
+            if last {
+                self.miss_guard(V);
+            } else {
+                self.skip(1, V, T, 2);
+            }
             self.imm(A + 7, A + 7, 4);
             self.link(pc);
+            if last {
+                return true;
+            }
         }
+        false
     }
 
-    pub(super) fn predict_jump(&mut self) {
+    pub(super) fn predict_jump(&mut self) -> bool {
         if !self.prepay {
-            return;
+            return false;
         }
         // P is already relative. Nearby alternatives need one ADDI.
         let mut previous = 0;
-        for pc in self.candidates() {
+        let mut candidates = self.candidates().peekable();
+        while let Some(pc) = candidates.next() {
             let delta = pc.wrapping_sub(previous);
             if previous != 0 && (-2048..2048).contains(&(delta as i32)) {
                 self.imm(T, T, delta);
             } else {
                 self.li(T, pc);
             }
+            if self.split_misses && candidates.peek().is_none() {
+                self.miss_guard(P);
+                self.link(pc);
+                return true;
+            }
             self.conditional(1, P, T, pc);
             previous = pc;
         }
+        false
     }
 }
 

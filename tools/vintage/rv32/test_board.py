@@ -98,7 +98,8 @@ class BoardTest(unittest.TestCase):
         for group, expected in (
                 (cache_trials.BUDGET, ["combined", "budget", "reuse", "widebudget"]),
                 (cache_trials.BYTES, ["reuse", "pairs", "delayed", "fused"]),
-                (cache_trials.RETURNS, ["pairs", "mono", "multi", "fanout"])):
+                (cache_trials.RETURNS, ["pairs", "mono", "multi", "fanout"]),
+                (cache_trials.SPLIT, ["multi", "split", "islands", "cluster"])):
             capture = text
             for old, new in reversed(list(zip(modes, group, strict=True))):
                 capture = capture.replace("TRACE " + old, "TRACE " + new)

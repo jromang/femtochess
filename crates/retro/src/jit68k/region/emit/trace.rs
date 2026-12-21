@@ -42,7 +42,7 @@ impl Builder<'_> {
 
     pub(super) fn fallbacks(&mut self, targets: &[bool]) -> Option<()> {
         // Complete the deadline exits before publishing fallback copies.
-        // Only the deadline stub can enter a copy. All other arrivals
+        // Deadline and prediction miss stubs can enter a copy. Other arrivals
         // keep using the fused entry, including back edges in the copy.
         self.exits(true)?;
         for (site, pc) in std::mem::take(&mut self.cold) {

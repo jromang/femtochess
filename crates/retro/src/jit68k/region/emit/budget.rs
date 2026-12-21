@@ -85,6 +85,9 @@ impl Builder<'_> {
                 TraceMode::Pairs
                     | TraceMode::Mono
                     | TraceMode::Multi
+                    | TraceMode::Split
+                    | TraceMode::Islands
+                    | TraceMode::Cluster
                     | TraceMode::Fanout
                     | TraceMode::Fused
             ) {

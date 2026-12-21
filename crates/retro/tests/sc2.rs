@@ -23,7 +23,9 @@ const NEVER: fn() -> bool = || false;
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::Slc1 => &["1", "2", "3", "4", "8", "7", "5"],
+        Model::Lc80E => &["0", "1", "2", "3", "4", "5"],
+        Model::Poly880S => &["1", "2", "4", "3", "8", "5", "7"],
+        Model::Slc1 | Model::Slc1A => &["1", "2", "3", "4", "8", "7", "5"],
         _ => &["1", "2", "3", "4", "5", "6", "7"],
     }
 }
@@ -98,7 +100,7 @@ fn every_level_is_taken() {
         let fresh = Machine::new(model, &set);
         for level in levels(model) {
             let mut m = fresh.clone();
-            m.run(1.0, &NEVER).expect("runs");
+            m.start(&NEVER).expect("starts");
             assert!(
                 m.set_level(level, &NEVER).expect("runs"),
                 "{model:?} {level}"
@@ -109,25 +111,43 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let Some(set) = set_of(Model::Sc2) else {
-        eprintln!("no ROM for the SC 2: skipped");
-        return;
-    };
-    let mut machine = Sc2::new(Model::Sc2, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    for model in [Model::Sc2, Model::Slc1A, Model::Lc80E, Model::Poly880S] {
+        let Some(set) = set_of(model) else {
+            continue;
+        };
+        let mut machine = Sc2::new(model, &set, levels(model)[0]);
+        let (history, _) = game(&mut machine, false, 10);
+        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+        let mut position = back.last().expect("a position").clone();
+        let other = position
+            .legal_moves()
+            .into_iter()
+            .next_back()
+            .expect("a move");
+        position.play_unchecked(other);
+        back.push(position.clone());
+        let m = machine
+            .find(&position, &back, &NEVER)
+            .expect("a move after the takeback");
+        assert!(position.is_legal(m));
+    }
+}
+
+#[test]
+fn archive_aliases_resolve_to_one_machine_and_one_set_of_chips() {
+    for (alias, model) in [
+        ("sc80", Model::Lc80E),
+        ("sc880", Model::Poly880S),
+        ("slc10", Model::Poly880S),
+    ] {
+        assert_eq!(Model::of_set(alias), Some(model));
+        let chips = |s| rom::set_files(s).map(|r| r.sha256).collect::<Vec<_>>();
+        assert_eq!(chips(alias), chips(model.set()));
+        assert!(!chips(alias).is_empty());
+    }
+    let bios = |s| rom::set_files(s).map(|r| r.crc32).collect::<Vec<_>>();
+    assert_eq!(bios("slc1"), [0x06d3_2967]);
+    assert_eq!(bios("slc1a"), [0x1f12_2a85]);
 }
 
 /// The machine's speed: machine seconds per host second, thinking at a long level.
@@ -139,19 +159,21 @@ fn speed() {
             continue;
         };
         let mut machine = Machine::new(model, &set);
-        machine.run(1.0, &NEVER).expect("runs");
+        machine.start(&NEVER).expect("starts");
         machine.set_level("5", &NEVER).expect("runs");
+        let before = machine.seconds();
         let start = std::time::Instant::now();
         // 1. h2h3 by the player, the machine thinks.
         for k in [8, 2, 8, 3] {
-            machine.press(Key::Number(k), 0.5, &NEVER).expect("runs");
+            machine.press(Key::Number(k), 1.0, &NEVER).expect("runs");
         }
         machine.press(Key::Enter, 1.0, &NEVER).expect("runs");
         machine.run(60.0, &NEVER).expect("runs");
         let host = start.elapsed().as_secs_f64();
+        let seconds = machine.seconds() - before;
         eprintln!(
-            "{model:?}: 63 machine seconds in {host:.2} s: {:.1}× real time",
-            63.0 / host
+            "{model:?}: {seconds:.0} machine seconds in {host:.2} s: {:.1}× real time",
+            seconds / host
         );
     }
 }
@@ -160,7 +182,13 @@ fn speed() {
 /// follows (its board has the rook where it went).
 #[test]
 fn the_players_castling_is_followed() {
-    for model in [Model::Sc2, Model::Slc1] {
+    for model in [
+        Model::Sc2,
+        Model::Slc1,
+        Model::Slc1A,
+        Model::Lc80E,
+        Model::Poly880S,
+    ] {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;

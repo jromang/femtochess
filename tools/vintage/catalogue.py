@@ -112,6 +112,13 @@ MAKER.update(dict.fromkeys('montreux mrisc mrisca mrisc2'.split(), 'Mephisto'))
 MAKER.update(dict.fromkeys('tascr30 tascr30a tascr30b tascr30g'.split(), 'Tasc'))
 AUTHOR.update(dict.fromkeys('risc2500 risc2500a montreux tascr30 tascr30a tascr30b'.split(), 'J. de Koning'))
 AUTHOR.update(dict.fromkeys('mrisc mrisca mrisc2 tascr30g'.split(), 'E. Schröder'))
+# Keep the trainer variants and the two processor versions of Mini Sensory
+# under the same headings after regenerating the picker.
+FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
+MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
+             slc1a='Dieter Scheuschner', cncchess3='Conic')
+MAKER.update(dict.fromkeys('miniscco cac_z8 cbo_z8'.split(), 'Fidelity'))
+AUTHOR.update(dict.fromkeys('miniscco cac_z8 cbo_z8 poly880s slc1a'.split(), 'R. Nelson'))
 def family(s):
     if s in FAMILY: return FAMILY[s]
     p = sets.get(s, {}).get('parent') or '0'

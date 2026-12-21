@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 826] = [
+pub static KNOWN: [KnownRom; 832] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -5179,14 +5179,6 @@ pub static KNOWN: [KnownRom; 826] = [
         sha256: hex32("8b836ba0e680bb7760dec57d36552c2dd7f0cd15fbfbb7e9379cea309125b73d"),
     },
     KnownRom {
-        set: "slc1",
-        name: "SLC 1 1989",
-        file: "sc1-v2.bin",
-        size: 4096,
-        crc32: 0x1f12_2a85,
-        sha256: hex32("30480d9bc71f2a77925addf386c1770869968c9798854194c2cb9438f9aef7c5"),
-    },
-    KnownRom {
         set: "smchess",
         name: "Mini Chess 1981",
         file: "44801a34_scisys-w_ltd_proj_t",
@@ -6650,10 +6642,76 @@ pub static KNOWN: [KnownRom; 826] = [
         crc32: 0x430d_0969,
         sha256: hex32("62950383dcc2cbea87744c41c52174aa13b729ed463ef60aa19d579d9853668e"),
     },
+    KnownRom {
+        set: "lc80e",
+        name: "LC 80 Export · SC-80",
+        file: "lc80e-0000-schach.rom",
+        size: 4096,
+        crc32: 0xe3cc_a61d,
+        sha256: hex32("7e2ede1d1a851157db9e20adac2137aec7e8d8e9bda9dfb3bc2e0ed46f234e79"),
+    },
+    KnownRom {
+        set: "lc80e",
+        name: "LC 80 Export · SC-80",
+        file: "lc80e-1000-schach.rom",
+        size: 4096,
+        crc32: 0xb032_3160,
+        sha256: hex32("fa33026e76df27358a5fc0ceee3b64833f9d7541f3ff84b068578a23c9796500"),
+    },
+    KnownRom {
+        set: "lc80e",
+        name: "LC 80 Export · SC-80",
+        file: "lc80e-c000-schach.rom",
+        size: 4096,
+        crc32: 0x9c85_8d9c,
+        sha256: hex32("85bad6b0f274ebb69071c0b2339332946a9bb208b6769114fdbdeb889bb25ee4"),
+    },
+    KnownRom {
+        set: "poly880s",
+        name: "Poly-Computer 880 · SC 1",
+        file: "sc1.rom",
+        size: 4096,
+        crc32: 0x2696_5b23,
+        sha256: hex32("3c43d292703a32ca7ac5c0bc378f91d89801b3f5eb91fab4bd19e6e52dcb17c1"),
+    },
+    KnownRom {
+        set: "slc1a",
+        name: "SLC 1 · SC 1 v2",
+        file: "sc1-v2.bin",
+        size: 4096,
+        crc32: 0x1f12_2a85,
+        sha256: hex32("30480d9bc71f2a77925addf386c1770869968c9798854194c2cb9438f9aef7c5"),
+    },
+    KnownRom {
+        set: "cncchess3",
+        name: "Computer Chess 7013 (Conic) 1981",
+        file: "ci07013-1",
+        size: 4096,
+        crc32: 0x3251_a529,
+        sha256: hex32("f10599cc9eff33a25061e4eaf5367952e0775ab937ab186559aaeadf69c42a85"),
+    },
+    KnownRom {
+        set: "cncchess3",
+        name: "Computer Chess 7013 (Conic) 1981",
+        file: "ci07013-2",
+        size: 4096,
+        crc32: 0x0f38_dcef,
+        sha256: hex32("d0f91747b4ffb6e200b7678e6f5c9af945be0f3f6471f5741f63372c6d1d8968"),
+    },
 ];
+
+/// CB-Emu names for the same program images in the training computers.
+pub fn canonical_set(set: &str) -> &str {
+    match set {
+        "sc80" => "lc80e",
+        "sc880" | "slc10" => "poly880s",
+        _ => set,
+    }
+}
 
 /// The files of a set, in the order the machine reads them.
 pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
+    let set = canonical_set(set);
     KNOWN.iter().filter(move |k| k.set == set)
 }
 

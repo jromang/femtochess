@@ -191,6 +191,7 @@ pub mod ivan;
 #[cfg(feature = "m68k-jit")]
 pub mod jit68k;
 mod keypad;
+pub mod korchnoi;
 mod leds;
 pub mod leonardo;
 mod m6502;

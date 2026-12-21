@@ -1,5 +1,10 @@
 # Physical CoreP4X measurements
 
+The [Conic 7013 measurements](../korchnoi.md) cover level 1 with a model of the OKI interface.
+
+The [U880 measurements](../u880.md) cover the LC 80 Export, Poly-Computer 880
+and the second SLC 1 program.
+
 See the [Mini Sensory Z8 measurements](../z8.md) for the 1981 Fidelity
 board and both available program cartridges.
 
@@ -170,7 +175,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 852 references for 426
+The decoder checks the two fresh openings against 860 references for 430
 ROM sets. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

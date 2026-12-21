@@ -10,10 +10,11 @@
 //! - the SLC 1: a Z80 at 2.5 MHz, 4 KB of ROM, 1 KB of RAM at `$4000`, no interrupt; one I/O
 //!   port whose data bits 0 to 3 drive a 7442 (the digits, the keypad's lines 3 to 5) and whose
 //!   address bits 0 to 2 and data bit 7 write a segment of the latch; the keys read on bits 4 to
-//!   7, inverted. Its second program (`sc1-v2.bin`, the SC 1's) is left out: the first is the
-//!   machine's.
+//!   7, inverted. The SC 1 v2 uses the same wiring with the second BIOS.
+//! - the LC 80 export and Poly-Computer 880 with the SC 1 program each have
+//!   their own PIO wiring and monitor. See the trainer module.
 //!
-//! Both have no board: the moves are typed on the keypad and read on the display.
+//! The moves are typed on the keypad and read on the display.
 //!
 //! The ROMs are the user's own (`engines/retro/sc2.zip`… on the card), never in this
 //! repository.
@@ -30,6 +31,9 @@ use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 use crate::z80pio::Z80Pio;
 
+mod trainer;
+use trainer::Trainer;
+
 /// The machines of these drivers, by their MAME set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -39,10 +43,23 @@ pub enum Model {
     Sc2a,
     /// Schach- und Lerncomputer SLC 1, 1989.
     Slc1,
+    /// Alternative SC 1 v2 BIOS on the SLC 1.
+    Slc1A,
+    /// LC 80 export running SC-80.
+    Lc80E,
+    /// Poly-Computer 880 with the SC 1 chess modification.
+    Poly880S,
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Sc2a, Model::Sc2, Model::Slc1];
+    pub const ALL: [Model; 6] = [
+        Model::Sc2a,
+        Model::Sc2,
+        Model::Slc1,
+        Model::Slc1A,
+        Model::Lc80E,
+        Model::Poly880S,
+    ];
 
     /// The MAME set, the name on the card (`sc2.zip`…).
     pub fn set(self) -> &'static str {
@@ -50,6 +67,9 @@ impl Model {
             Model::Sc2 => "sc2",
             Model::Sc2a => "sc2a",
             Model::Slc1 => "slc1",
+            Model::Slc1A => "slc1a",
+            Model::Lc80E => "lc80e",
+            Model::Poly880S => "poly880s",
         }
     }
 
@@ -59,26 +79,33 @@ impl Model {
             Model::Sc2 => "SC 2 E 1981",
             Model::Sc2a => "SC 2 1981",
             Model::Slc1 => "SLC 1 1989",
+            Model::Slc1A => "SLC 1 · SC 1 v2",
+            Model::Lc80E => "LC 80 Export · SC-80",
+            Model::Poly880S => "Poly-Computer 880 · SC 1",
         }
     }
 
     /// The model of a MAME set.
     pub fn of_set(set: &str) -> Option<Model> {
+        let set = crate::rom::canonical_set(set);
         Model::ALL.into_iter().find(|m| m.set() == set)
     }
 
     /// The CPU clock.
     pub fn clock(self) -> u32 {
         match self {
-            Model::Slc1 => 2_500_000,
+            Model::Slc1 | Model::Slc1A => 2_500_000,
+            Model::Lc80E => 3_300_000 / 2,
+            Model::Poly880S => 7_372_800 / 8,
             _ => 2_457_600,
         }
     }
 
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): the SC 2's first 4 KB
-    /// at `$0000`, the rest from `$2000`; the SLC 1's first program.
+    /// at `$0000`, the rest from `$2000`; the first SLC 1 BIOS for the original two-chip archive.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         match self {
+            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::r65c02::image(&[(0, set)]),
             Model::Slc1 => crate::r65c02::image(&[(0, &set[..set.len().min(0x1000)])]),
             _ => {
                 let low = &set[..set.len().min(0x1000)];
@@ -94,6 +121,8 @@ impl Model {
 pub enum Key {
     /// A square's file or rank: A1 (1) to H8 (8).
     Number(u8),
+    /// SW on the LC 80 after choosing the side.
+    Switch,
     /// Q (Quittierung) on the SC 2, Z on the SLC 1: enters a move.
     Enter,
     /// L (Löschen) on the SC 2, St on the SLC 1: clears.
@@ -117,7 +146,10 @@ pub enum Key {
 impl Key {
     /// The key's line and bit.
     fn line_bit(self, model: Model) -> Option<(usize, u8)> {
-        let slc1 = model == Model::Slc1;
+        if model == Model::Lc80E || model == Model::Poly880S {
+            return trainer::line_bit(self, model);
+        }
+        let slc1 = matches!(model, Model::Slc1 | Model::Slc1A);
         Some(match self {
             Key::Number(n) => {
                 let n = n.clamp(1, 8) - 1;
@@ -264,10 +296,10 @@ struct Run<B> {
 }
 
 impl<B: Io80> Run<B> {
-    fn new(map: Map, rom: Arc<[u8]>, io: B, time: Timebase) -> Box<Run<B>> {
+    fn new(map: Map, rom: Arc<[u8]>, io: B, time: Timebase, ram_size: usize) -> Box<Run<B>> {
         Box::new(Run {
             cpu: z80::Cpu::new(),
-            memories: Memories::new(map, rom, vec![0; 0x400]),
+            memories: Memories::new(map, rom, vec![0; ram_size]),
             io,
             time,
         })
@@ -284,6 +316,7 @@ impl<B: Io80> Run<B> {
 enum Hardware {
     Sc2(Box<Run<Sc2Io>>),
     Slc1(Box<Run<Slc1Io>>),
+    Trainer(Box<Run<Trainer>>),
 }
 
 macro_rules! with_run {
@@ -291,6 +324,7 @@ macro_rules! with_run {
         match $hw {
             Hardware::Sc2($run) => $body,
             Hardware::Slc1($run) => $body,
+            Hardware::Trainer($run) => $body,
         }
     };
 }
@@ -317,7 +351,12 @@ impl Machine {
         let rom = model.image(set);
         let time = Timebase::new(model.clock(), None);
         let hw = match model {
-            Model::Slc1 => Hardware::Slc1(Run::new(
+            Model::Lc80E | Model::Poly880S => {
+                let io = Trainer::new(model == Model::Lc80E);
+                let ram = if model == Model::Lc80E { 0x1000 } else { 0x400 };
+                Hardware::Trainer(Run::new(io.map(), rom, io, time, ram))
+            }
+            Model::Slc1 | Model::Slc1A => Hardware::Slc1(Run::new(
                 Slc1Io::map(),
                 rom,
                 Slc1Io {
@@ -326,6 +365,7 @@ impl Machine {
                     panel: Panel::default(),
                 },
                 time,
+                0x400,
             )),
             _ => Hardware::Sc2(Run::new(
                 Sc2Io::map(),
@@ -337,6 +377,7 @@ impl Machine {
                     panel: Panel::default(),
                 },
                 time,
+                0x400,
             )),
         };
         Machine { model, hw }
@@ -380,7 +421,9 @@ impl Machine {
         let lit: Lit = self.panel().display.take(50, 4);
         match self.model {
             // The 7442's outputs 6 to 3, left to right.
-            Model::Slc1 => [6, 5, 4, 3].map(|d| lit.row(d) as u8),
+            Model::Lc80E => [3, 2, 1, 0].map(|d| lit.row(d) as u8),
+            Model::Poly880S => [5, 4, 3, 2].map(|d| lit.row(d) as u8),
+            Model::Slc1 | Model::Slc1A => [6, 5, 4, 3].map(|d| lit.row(d) as u8),
             _ => std::array::from_fn(|d| lit.row(d) as u8),
         }
     }
@@ -395,11 +438,15 @@ use crate::follow::{Clocked, Follower, Hands, Shown};
 /// The SC 2's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
 const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
 
-/// A level of the table: the SC 2's 1 to 10, the SLC 1's 1 to 8.
+/// Levels reported by each keypad, including the LC 80's level zero.
 fn level_number(model: Model, level: &str) -> Option<u8> {
     let n: u8 = level.trim().parse().ok()?;
-    let highest = if model == Model::Slc1 { 8 } else { 10 };
-    (1..=highest).contains(&n).then_some(n)
+    let range = match model {
+        Model::Sc2 | Model::Sc2a => 1..=10,
+        Model::Lc80E => 0..=6,
+        _ => 1..=8,
+    };
+    range.contains(&n).then_some(n)
 }
 
 impl Machine {
@@ -410,10 +457,26 @@ impl Machine {
         let Some(n) = level_number(self.model, level) else {
             return Ok(false);
         };
-        if self.model == Model::Slc1 {
+        if self.model == Model::Lc80E {
+            // ADR displays the current level. Read it back and exit with the same digit.
+            self.press(Key::Level, KEY, stop)?;
+            self.press(Key::Number(n), KEY, stop)?;
+            self.press(Key::Level, KEY, stop)?;
+            self.display();
+            self.run(keypad::LOOK, stop)?;
+            let wanted = if n == 0 {
+                0x3f
+            } else {
+                RANKS[usize::from(n - 1)]
+            };
+            let shown = self.display()[3] == wanted;
+            self.press(Key::Number(n), KEY, stop)?;
+            return Ok(shown);
+        }
+        if matches!(self.model, Model::Slc1 | Model::Slc1A | Model::Poly880S) {
             self.press(Key::Clear, ENTER, stop)?;
             self.press(Key::View, ENTER, stop)?;
-            self.press(Key::Number(n), KEY, stop)?;
+            self.press(Key::Number(n), self.number_time(), stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
             let shown = self.display()[3] == RANKS[usize::from(n - 1)];
@@ -436,10 +499,52 @@ impl Machine {
         Ok(shown)
     }
 
+    // The slower Poly ROM blanks its display while debouncing a key.
+    fn number_time(&self) -> f64 {
+        if self.model == Model::Poly880S {
+            ENTER
+        } else {
+            KEY
+        }
+    }
+
+    /// Start the chess program from a cold machine.
+    pub fn start(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if self.model == Model::Lc80E {
+            // Reset once RAM is initialized to dismiss the scrolling greeting.
+            // Use the monitor's ADR C800 EX sequence, then ADR for a new game.
+            if let Hardware::Trainer(r) = &mut self.hw {
+                r.cpu.reset();
+            }
+            self.run(KEY, stop)?;
+            for key in [
+                Key::Level,
+                Key::C,
+                Key::Number(8),
+                Key::Number(0),
+                Key::Number(0),
+                Key::Enter,
+                Key::Level,
+            ] {
+                self.press(key, KEY, stop)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Types a square: its file's key, then its rank's.
     fn type_square(&mut self, square: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.press(Key::Number(u8::from(square.file()) + 1), KEY, stop)?;
-        self.press(Key::Number(u8::from(square.rank()) + 1), KEY, stop)
+        self.press(
+            Key::Number(u8::from(square.file()) + 1),
+            self.number_time(),
+            stop,
+        )?;
+        self.press(
+            Key::Number(u8::from(square.rank()) + 1),
+            self.number_time(),
+            stop,
+        )
     }
 }
 
@@ -456,7 +561,7 @@ impl Keypad for Machine {
     /// SC 2 like a 9).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let files = if self.model == Model::Slc1 {
+        let files = if !matches!(self.model, Model::Sc2 | Model::Sc2a) {
             &keypad::FILES
         } else {
             &FILES_LOW_G
@@ -490,14 +595,40 @@ impl Hands for Machine {
         let Some(from) = m.from() else {
             return Ok(());
         };
-        self.type_square(from, stop)?;
+        if self.model == Model::Lc80E {
+            // The LC 80 refreshes its reply for about 16 s without accepting input.
+            // Live play may have already covered that time. A recognized first
+            // key leaves just the file lit, even if it matches the last reply.
+            let file = u8::from(from.file());
+            let expected = [keypad::FILES[usize::from(file)], 0, 0, 0];
+            let mut accepted = false;
+            for _ in 0..40 {
+                self.press(Key::Number(file + 1), KEY, stop)?;
+                self.display();
+                self.run(keypad::LOOK, stop)?;
+                if self.display() == expected {
+                    accepted = true;
+                    break;
+                }
+            }
+            if !accepted {
+                return Err(Halt::Stopped);
+            }
+            self.press(Key::Number(u8::from(from.rank()) + 1), KEY, stop)?;
+        } else {
+            self.type_square(from, stop)?;
+        }
         self.type_square(crate::follow::target(position, m), stop)?;
         self.press(Key::Enter, ENTER, stop)
     }
 
     /// The machine plays White (Ronco's interfaces): W and Q on the SC 2, Z on the SLC 1.
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.model == Model::Slc1 {
+        if self.model == Model::Lc80E {
+            self.press(Key::White, KEY, stop)?;
+            return self.press(Key::Switch, KEY, stop);
+        }
+        if matches!(self.model, Model::Slc1 | Model::Slc1A | Model::Poly880S) {
             return self.press(Key::Enter, ENTER, stop);
         }
         self.press(Key::White, ENTER, stop)?;
@@ -520,7 +651,7 @@ impl Hands for Machine {
 /// it is the one the machine starts at, 1).
 fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
-    m.run(1.0, stop)?;
+    m.start(stop)?;
     if level_number(m.model, level) != Some(1) {
         m.set_level(level, stop)?;
     }
@@ -585,7 +716,7 @@ impl Engine for Sc2 {
         self.model.name()
     }
 
-    /// `Level`: `1` to `10` on the SC 2, `1` to `8` on the SLC 1.
+    /// `Level` accepts a number on this machine's keypad.
     fn set_option(&mut self, name: &str, value: &str) {
         if self.follower.set_option(name, value) {
             return;

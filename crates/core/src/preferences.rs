@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 428] = [
+pub const VINTAGE: [&str; 432] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -746,6 +746,10 @@ pub const VINTAGE: [&str; 428] = [
     "miniscco",
     "cac_z8",
     "cbo_z8",
+    "lc80e",
+    "poly880s",
+    "slc1a",
+    "cncchess3",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -1486,6 +1490,7 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("L8", Move(180)),
         level("L10", Move(600)),
     ];
+    const KORCHNOI: [VintageLevel; 1] = [level("1", Move(1))];
     const CONIC: [VintageLevel; 6] = [
         level("1", Move(30)),
         level("3", Move(40)),
@@ -2093,6 +2098,25 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("7", Move(120)),
         level("8", Moves(40, 120)),
     ];
+    // Approximate time to answer 1.Na3. Both programs have a level 6
+    // that did not return a move in 4,500 seconds of machine time.
+    const LC80E: [VintageLevel; 6] = [
+        level("0", Move(2)),
+        level("1", Move(36)),
+        level("2", Move(50)),
+        level("3", Move(300)),
+        level("4", Move(455)),
+        level("5", Move(2045)),
+    ];
+    const POLY880S: [VintageLevel; 7] = [
+        level("1", Move(5)),
+        level("2", Move(13)),
+        level("4", Move(26)),
+        level("3", Move(106)),
+        level("8", Move(244)),
+        level("5", Move(270)),
+        level("7", Move(830)),
+    ];
     const SLC1: [VintageLevel; 7] = [
         level("1", Move(5)),
         level("2", Move(15)),
@@ -2542,6 +2566,7 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "concgla" => &CONCGLA,
         "concglap" | "concglapa" | "concams" | "concams5" | "concvicp" => &PLYMATE,
         "cncchess2" => &CONIC,
+        "cncchess3" => &KORCHNOI,
         "fpres" | "fpresa" | "fpresb" | "fpresc" | "fpresd" | "fprese" | "feas" | "fpresbu"
         | "feasbu" | "feasbua" | "fpresgla" | "feasgla" | "feasglaa" | "feasglab" | "feasx" => {
             &ELITE
@@ -2614,7 +2639,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "regence" => &REGENCE,
         "chessmst" | "chessmsta" => &CHESSMST,
         "chessmstdm" => &CHESSMSTDM,
-        "slc1" => &SLC1,
+        "slc1" | "slc1a" => &SLC1,
+        "lc80e" => &LC80E,
+        "poly880s" => &POLY880S,
         "ch2001" => &CH2001,
         "savant" | "savant2" => &SAVANT,
         "robotadv" => &ROBOTADV,

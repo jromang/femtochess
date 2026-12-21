@@ -64,6 +64,12 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
+## Conic Computer Chess 7012
+
+The [7012 measurements](rv32/corep4x/conic.md) cover the original and
+modified programs. Both use a chip called `c11485.u2`. The installer
+identifies the image by its contents and keeps the archives separate.
+
 ## Saitek Corona II and Turbo King II
 
 The [D++ measurements](rv32/corep4x/saitek-dpp.md) compare the modified

@@ -15,8 +15,8 @@
 //! Black (the player's side at the bottom), Reset and Enter, the board then turned round. It
 //! always promotes to a queen.
 //!
-//! The ROM is the user's own (`engines/retro/cncchess2.zip` on the card), never in this
-//! repository.
+//! The original program and CB-Emu's modified program use the same hardware.
+//! Supply `cncchess2.zip` or `cncchess2x.zip` in `engines/retro` on the card.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,6 +35,9 @@ pub const CLOCK: u64 = 1_000_000;
 
 /// The MAME set, the name on the card.
 pub const SET: &str = "cncchess2";
+
+/// CB-Emu's modified program for the same 7012.
+pub const MODIFIED_SET: &str = "cncchess2x";
 
 /// The machine's name for the screens.
 pub const NAME: &str = "Computer Chess (Conic) 1980";
@@ -205,12 +208,14 @@ fn move_squares(lit: Bitboard) -> Bitboard {
                 b.with(Square::from_coords(f, back))
             })
         };
-        let queenside = row(&[File::A, File::C, File::D, File::E]);
-        let kingside = row(&[File::E, File::F, File::G, File::H]);
+        // The king's starting LED goes out when the king is lifted. The
+        // rook's destination can also be a legal single step for the king.
+        let queenside = row(&[File::A, File::C, File::D]);
+        let kingside = row(&[File::F, File::G, File::H]);
         if lit & queenside == queenside {
-            lit = (lit & !queenside) | row(&[File::C, File::E]);
+            lit &= !row(&[File::A, File::D]);
         } else if lit & kingside == kingside {
-            lit = (lit & !kingside) | row(&[File::E, File::G]);
+            lit &= !row(&[File::F, File::H]);
         }
     }
     // A pawn taken en passant: lit beside the capturing pawn, the square behind it lit too.
@@ -495,6 +500,7 @@ fn parse_level(level: &str) -> Option<u8> {
 /// A Conic Computer Chess playing the side to move, kept in step with the game.
 #[derive(Clone, Debug)]
 pub struct Conic {
+    name: &'static str,
     fresh: Machine,
     level: u8,
     follower: Follower<Machine>,
@@ -504,9 +510,18 @@ impl Conic {
     /// The machine from its set's ROM (`rom::load_set`), at `level` (1 to 12).
     pub fn new(set: &[u8], level: &str) -> Conic {
         Conic {
+            name: NAME,
             fresh: Machine::new(set),
             level: parse_level(level).unwrap_or(1),
             follower: Follower::default(),
+        }
+    }
+
+    /// The same machine running CB-Emu's modified ROM.
+    pub fn modified(set: &[u8], level: &str) -> Conic {
+        Conic {
+            name: "Computer Chess (Conic, modified) 1980",
+            ..Self::new(set, level)
         }
     }
 
@@ -543,7 +558,7 @@ impl Conic {
 
 impl Engine for Conic {
     fn name(&self) -> &str {
-        NAME
+        self.name
     }
 
     /// `Level`: 1 to 12.

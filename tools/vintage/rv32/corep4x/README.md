@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Conic 7012 measurements](conic.md) compare the original program
+with the modified CB-Emu version at 1 MHz.
+
 The [Saitek D++ trials](saitek-dpp.md) compare Corona II and Turbo King II
 with their modified programs.
 
@@ -190,7 +193,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 918 references for 459
+The decoder checks the two fresh openings against 920 references for 460
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

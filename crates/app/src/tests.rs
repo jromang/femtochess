@@ -37,6 +37,11 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn conic_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["cncchess2", "cncchess2x"]);
+}
+
+#[test]
 fn saitek_dpp_menu_levels_play_from_their_roms() {
     check_menu_levels(&["coronax", "tkingx"]);
 }

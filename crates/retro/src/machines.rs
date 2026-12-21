@@ -3,11 +3,12 @@
 use femtochess_engines::Engine;
 
 /// The sets of the modules that play one machine.
-const ONE_MACHINE: [&str; 6] = [
+const ONE_MACHINE: [&str; 7] = [
     "compan",
     "intchess",
     "prodigy",
-    "cncchess2",
+    crate::conic::SET,
+    crate::conic::MODIFIED_SET,
     "cncchess3",
     "chmate",
 ];
@@ -393,7 +394,8 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
         "intchess" => Some(Box::new(intchess::IntelligentChess::new(rom, ""))),
         "prodigy" => Some(Box::new(prodigy::Prodigy::new(rom, ""))),
         "cncchess3" => Some(Box::new(korchnoi::Korchnoi::new(rom))),
-        "cncchess2" => Some(Box::new(conic::Conic::new(rom, ""))),
+        conic::SET => Some(Box::new(conic::Conic::new(rom, ""))),
+        conic::MODIFIED_SET => Some(Box::new(conic::Conic::modified(rom, ""))),
         "chmate" => Some(Box::new(chessmate::Chessmate::new(rom, ""))),
         _ => None,
     }

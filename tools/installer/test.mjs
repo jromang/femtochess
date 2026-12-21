@@ -335,7 +335,7 @@ test("the ROM table lists the machines, each set's files together", () => {
     "osa_maestroa", "osa_maestroa2", "osa_maestrob1", "osa_maestrob2", "osa_maestrob3",
     "osa_maestroc1", "osa_maestroc2", "osa_maestroc3", "osa_maestro", "osa_maestrodp",
     "osa_maestrodpp", "osa_analyst", "osa_analystb", "osa_bforce", "osa_sparc", "osa_sparc512a", "concams8",
-    "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx",
+    "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx", "cncchess2x",
     "scpchess", "sdiamond", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }
@@ -343,6 +343,20 @@ test("the ROM table lists the machines, each set's files together", () => {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);
     assert.match(rom.crc32, /^[0-9a-f]{8}$/);
   }
+});
+
+test("Conic 7012 images with identical chip names install separately", () => {
+  const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  const known = roms.filter((r) => ["cncchess2", "cncchess2x"].includes(r.set));
+  const [original, modified] = known;
+  assert.equal(original.file, modified.file);
+  assert.notEqual(original.sha256, modified.sha256);
+  const complete = (...chips) => romSets(
+    chips.map((rom) => ({ rom, bytes: Uint8Array.of(1) })), known,
+  ).map((set) => set.set);
+  assert.deepEqual(complete(original), ["cncchess2"]);
+  assert.deepEqual(complete(modified), ["cncchess2x"]);
+  assert.deepEqual(complete(original, modified), ["cncchess2", "cncchess2x"]);
 });
 
 test("the Saitek D++ variants need their own first chip and share the second", () => {

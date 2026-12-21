@@ -986,6 +986,7 @@ vintage-about-ssystem3 = Mike Johnson's program (Philidor Software) for the SciS
 vintage-about-ssystem4 = Mike Johnson's program (Philidor Software) for the SciSys Chess Champion Super System IV, from your ROM
 vintage-about-intchess = Intelligent Games' program for their Intelligent Chess, made by SciSys, from your ROM
 vintage-about-cncchess2 = The program of Conic's Computer Chess (model 7012), from your ROM
+vintage-about-cncchess2x = The program of Conic's Computer Chess (model 7012, modified version), from your ROM
 vintage-about-cncchess3 = The program of Conic's Computer Chess (model 7013 Korchnoi), from your ROM
 vintage-about-schess = Julio Kaplan and Craig Barnes's program for the SciSys Sensor Chess, from your ROM
 vintage-about-ccmk5 = David Broughton and Mark Taylor's program (Philidor Software) for the SciSys Chess Champion Mark V, from your ROM

@@ -181,6 +181,10 @@ The [indexed byte experiment](v11-bytes.md) reduces the median search
 time by another 1.20% to 1.46% on the three long openings. It also
 compares cancellation and takeback under QEMU with and without a
 shared search table.
+The [indirect branch experiment](v11-returns.md) uses guarded links
+for frequent RTS and JMP destinations. Multi improves all nine long
+searches over Pairs, reaching 1.060× on 1.Na3. Testing six destinations
+at a single jump increases cache traffic and costs time on the P4.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each

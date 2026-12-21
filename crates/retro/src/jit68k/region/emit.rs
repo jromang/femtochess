@@ -15,6 +15,8 @@ mod order;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod profile;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod returns;
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod trace;
 
 // Secondary bank used by 68040 chess engines.
@@ -122,6 +124,8 @@ struct Builder<'a> {
     cost: u32,
     exit: usize,
     dispatch: usize,
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    predictions: &'static [u16],
 }
 impl SideExits for Builder<'_> {
     type Recovery = Recovery;
@@ -273,6 +277,9 @@ impl Builder<'_> {
                     | TraceMode::Reuse
                     | TraceMode::WideBudget
                     | TraceMode::Pairs
+                    | TraceMode::Mono
+                    | TraceMode::Multi
+                    | TraceMode::Fanout
                     | TraceMode::Delayed
                     | TraceMode::Fused
             ) {
@@ -1860,7 +1867,10 @@ impl Builder<'_> {
                         // Use the stricter store guard for a single LW.
                         self.pointer(2, true);
                         self.aligned = true;
-                        self.load(2);
+                        self.load_raw(2);
+                        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+                        self.predict_return();
+                        self.i(0x5013, V, V, 0x698);
                     } else {
                         self.read(31, 2)?
                     }
@@ -1874,6 +1884,10 @@ impl Builder<'_> {
                     self.mov(P, V)
                 } else {
                     self.sub(P, V, BASE)
+                }
+                #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+                if matches!(op, 0x4ed0..=0x4ed7 | 0x4efb) {
+                    self.predict_jump();
                 }
                 // Rotate bit zero into the high bits checked for range.
                 self.i(0x5013, T, P, 0x601);
@@ -2533,6 +2547,8 @@ pub(super) fn compile(
         cost: 0,
         exit: 0,
         dispatch: 0,
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        predictions: &[],
     };
     let _frame = b.entry();
     let _body = b.code.len();
@@ -2635,6 +2651,9 @@ pub(super) fn compile(
                 | TraceMode::Reuse
                 | TraceMode::WideBudget
                 | TraceMode::Pairs
+                | TraceMode::Mono
+                | TraceMode::Multi
+                | TraceMode::Fanout
                 | TraceMode::Delayed
                 | TraceMode::Fused
         )

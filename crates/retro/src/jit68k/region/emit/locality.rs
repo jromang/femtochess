@@ -14,6 +14,9 @@ impl Builder<'_> {
             TraceMode::Budget
             | TraceMode::Reuse
             | TraceMode::Pairs
+            | TraceMode::Mono
+            | TraceMode::Multi
+            | TraceMode::Fanout
             | TraceMode::Delayed
             | TraceMode::Fused => 75,
             TraceMode::WideBudget => 50,
@@ -23,7 +26,9 @@ impl Builder<'_> {
         for (i, &offset) in ORDER.iter().enumerate() {
             let pc = u32::from(offset);
             let start = self.code.len();
+            self.predictions = super::returns::targets(mode, offset);
             let next = self.translate(pc, targets)?;
+            self.predictions = &[];
             ends[usize::from(offset) / 2] = next as u16;
             let following = ORDER.get(i + 1).copied().map(u32::from);
             if threshold <= 100 {

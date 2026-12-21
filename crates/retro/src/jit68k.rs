@@ -41,6 +41,9 @@ pub enum TraceMode {
     Pairs,
     Delayed,
     Fused,
+    Mono,
+    Multi,
+    Fanout,
 }
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]

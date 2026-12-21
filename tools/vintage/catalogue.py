@@ -155,6 +155,11 @@ FAMILY['cncchess2x'] = 'cncchess2'
 MAKER['cncchess2x'] = 'Conic'
 AUTHOR.update(cncchess2='Stephen Chen', cncchess2x='Stephen Chen')
 elo['cncchess2x'] = 1070
+# Chess Challenger 1 with the modified display in CB-Emu's Programs.txt.
+FAMILY['cc1x'] = 'cc1'
+MAKER['cc1x'] = 'Fidelity'
+AUTHOR['cc1x'] = 'R. Nelson'
+elo['cc1x'] = 810
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

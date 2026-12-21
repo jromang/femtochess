@@ -1103,6 +1103,7 @@ vintage-about-im05 = El programa del Elektronika IM-05 de Svetlana, con su ROM
 vintage-about-debutm = El programa Mirage de Vladimir Rybinkin para el Debut-M de Energopribor, con su ROM
 vintage-about-chesskng = El programa de ajedrez de la consola portátil Chess King de I-Star, con su ROM
 vintage-about-cc1 = Programa de Ron Nelson para el Fidelity Chess Challenger, el primer ordenador de ajedrez que se vendió, con su ROM
+vintage-about-cc1x = Programa de Ron Nelson para el Fidelity Chess Challenger 1 (visualización modificada de las coordenadas), con su ROM
 vintage-about-cc3 = Programa de Ron Nelson para el Fidelity Chess Challenger mejorado (3 niveles), con su ROM
 vintage-about-cc10a = Primer programa de Ron Nelson para el Fidelity Chess Challenger «10», con su ROM
 vintage-about-cc10 = Programa de Ron Nelson para el Fidelity Chess Challenger «10» (modelo CCX, rev. B), con su ROM

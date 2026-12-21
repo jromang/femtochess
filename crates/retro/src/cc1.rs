@@ -15,7 +15,8 @@
 //! No board: the moves are typed on the keypad (castling and en passant as two moves after DM
 //! on the first two) and read on the display. The Chess Challenger numbers the files 1 to 8 and
 //! the ranks A to H; the first two play from the top of the board, so the board is turned round
-//! when they play White.
+//! when they play White. CB-Emu's modified Chess Challenger 1 displays files A to H and ranks
+//! 1 to 8. Its keypad and the orientation when playing White stay the same.
 //!
 //! The ROMs are the user's own (`engines/retro/cc1.zip`… on the card), never in this
 //! repository.
@@ -32,11 +33,13 @@ use crate::i8255::I8255;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 
-/// The machines of this driver, by their MAME set.
+/// The machines of this driver, by their ROM set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     /// Chess Challenger, 1977.
     Cc1,
+    /// Chess Challenger with conventional file and rank labels.
+    Cc1Modified,
     /// Chess Challenger (upgraded version, 3 levels), 1977.
     Cc3,
     /// Chess Challenger (model UCC10, 10 levels), 1979.
@@ -47,12 +50,13 @@ pub enum Model {
 pub const CLOCK: u32 = 2_000_000;
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Cc1, Model::Cc3, Model::Cc10c];
+    pub const ALL: [Model; 4] = [Model::Cc1, Model::Cc1Modified, Model::Cc3, Model::Cc10c];
 
-    /// The MAME set, the name on the card (`cc1.zip`…).
+    /// The ROM set, the name on the card (`cc1.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Cc1 => "cc1",
+            Model::Cc1Modified => "cc1x",
             Model::Cc3 => "cc3",
             Model::Cc10c => "cc10c",
         }
@@ -62,12 +66,13 @@ impl Model {
     pub fn name(self) -> &'static str {
         match self {
             Model::Cc1 => "Chess Challenger 1977",
+            Model::Cc1Modified => "Chess Challenger 1 (modified) 1977",
             Model::Cc3 => "Chess Challenger 3 1977",
             Model::Cc10c => "Chess Challenger 10 C 1979",
         }
     }
 
-    /// The model of a MAME set.
+    /// The model of a ROM set.
     pub fn of_set(set: &str) -> Option<Model> {
         Model::ALL.into_iter().find(|m| m.set() == set)
     }
@@ -83,7 +88,7 @@ impl Model {
     /// The highest level the machine takes.
     fn levels(self) -> u8 {
         match self {
-            Model::Cc1 => 1,
+            Model::Cc1 | Model::Cc1Modified => 1,
             Model::Cc3 => 3,
             Model::Cc10c => 10,
         }
@@ -322,7 +327,7 @@ impl Machine {
             return Ok(false);
         };
         match self.model {
-            Model::Cc1 => Ok(true),
+            Model::Cc1 | Model::Cc1Modified => Ok(true),
             Model::Cc3 => {
                 self.reset(KEY, stop)?;
                 for _ in 1..n {
@@ -356,7 +361,7 @@ impl Player {
             return square;
         }
         let rank = Rank::new(7 - u32::from(square.rank()));
-        let file = if self.machine.model == Model::Cc1 {
+        let file = if matches!(self.machine.model, Model::Cc1 | Model::Cc1Modified) {
             square.file()
         } else {
             File::new(7 - u32::from(square.file()))
@@ -479,7 +484,7 @@ impl Hands for Player {
     /// DM and EN.
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         match self.machine.model {
-            Model::Cc1 => {
+            Model::Cc1 | Model::Cc1Modified => {
                 self.type_move(Square::A1, Square::A1, stop)?;
                 self.turned = true;
             }

@@ -64,6 +64,12 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
+## Fidelity Chess Challenger 1
+
+The [CC1 measurements](rv32/corep4x/cc1.md) cover the original and
+modified programs. The original shows 4G4E for d7d5. The modified
+version displays the same move as d7d5 on the four digits.
+
 ## Conic Computer Chess 7012
 
 The [7012 measurements](rv32/corep4x/conic.md) cover the original and

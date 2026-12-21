@@ -1023,6 +1023,7 @@ vintage-about-im05 = Programme de l'Elektronika IM-05 de Svetlana, depuis votre 
 vintage-about-debutm = Programme Mirage de Vladimir Rybinkin pour le Debut-M d'Energopribor, depuis votre ROM
 vintage-about-chesskng = Programme d'échecs du Chess King de poche d'I-Star, depuis votre ROM
 vintage-about-cc1 = Programme de Ron Nelson pour le Fidelity Chess Challenger, le premier ordinateur d'échecs vendu, depuis votre ROM
+vintage-about-cc1x = Programme de Ron Nelson pour le Fidelity Chess Challenger 1 (affichage modifié des coordonnées), depuis votre ROM
 vintage-about-cc3 = Programme de Ron Nelson pour le Fidelity Chess Challenger amélioré (3 niveaux), depuis votre ROM
 vintage-about-cc10a = Premier programme de Ron Nelson pour le Fidelity Chess Challenger « 10 », depuis votre ROM
 vintage-about-cc10 = Programme de Ron Nelson pour le Fidelity Chess Challenger « 10 » (modèle CCX, rév. B), depuis votre ROM

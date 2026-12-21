@@ -536,6 +536,7 @@ pub fn vintage_name(set: &str) -> &'static str {
         "debutm" => "Mirage (Debut-M) 1994",
         "chesskng" => "Chess King 1994",
         "cc1" => "Chess Challenger 1977",
+        "cc1x" => "Chess Challenger 1 (modified) 1977",
         "cc3" => "Chess Challenger 3 1977",
         "cc10a" => "Chess Challenger 10 A 1978",
         "cc10" => "Chess Challenger 10 B 1978",

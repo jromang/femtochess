@@ -880,6 +880,7 @@ vintage-about-tstar432a = Programme de Julio Kaplan et Craig Barnes pour le SciS
 vintage-about-tstar432b = Programme de Julio Kaplan et Craig Barnes pour le SciSys Kasparov Turbostar 432, autre dump, depuis votre ROM
 vintage-about-concams = Amsterdam d'Ulf Rathsman pour le Conchess Plymate, depuis votre ROM
 vintage-about-concams5 = Amsterdam d'Ulf Rathsman pour le Conchess Plymate, son module à 5,5 MHz, depuis votre ROM
+vintage-about-concams8 = Amsterdam d'Ulf Rathsman pour le Conchess Plymate A2/8, son module à 8 MHz, depuis votre ROM
 vintage-about-stratos = Programme de Julio Kaplan et Craig Barnes pour le Saitek Kasparov Stratos, depuis votre ROM
 vintage-about-stratosa = Programme de Julio Kaplan et Craig Barnes pour le Saitek Kasparov Stratos, autre révision, depuis votre ROM
 vintage-about-tkinga = Programme de Julio Kaplan et Craig Barnes pour le Saitek Kasparov Turbo King (version B), depuis votre ROM

@@ -37,6 +37,11 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn amsterdam_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["concams", "concams5", "concams8"]);
+}
+
+#[test]
 fn osa_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "osa_maestroa",

@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Conchess Plymate Amsterdam trials](conchess.md) compare the 4,
+5.5 and 8 MHz profiles.
+
 The [SPARC trials](sparc.md) cover revisions 512A and 518 on Galileo.
 
 The [Maestro trials](maestro.md) and [Analyst trials](analyst.md) cover all

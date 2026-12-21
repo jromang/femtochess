@@ -137,6 +137,11 @@ for suffix in ('', 'a', 'b', 'g'):
     AUTHOR[r40] = AUTHOR['tascr30' + suffix]
 # Keep the trainer variants and the two processor versions of Mini Sensory
 # under the same headings after regenerating the picker.
+# The CB-Emu A2/8 was dropped from MAME after 0.254.
+FAMILY['concams8'] = 'concams'
+MAKER['concams8'] = 'Conchess'
+AUTHOR['concams8'] = 'U. Rathsman'
+elo['concams8'] = 1940  # CB-Emu Programs.txt
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

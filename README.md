@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **454 opponents** to explore, counting different program versions.
+There are **455 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **452 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **453 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,16 +589,20 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **454 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 452 use **your own ROMs**.
+The *Vintage* menu lists **455 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 453 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **734 distinct ROM images**
-across **443 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **735 distinct ROM images**
+across **444 sets**, including two opening modules (HG 440 and HG 550).
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions
 C1–C3, D1, D+ and D++, install the Maestro archive. For D2, install the
 Analyst archive. Each enables both modules in the picker.
+
+The [Conchess Plymate Amsterdam](tools/vintage/rv32/corep4x/conchess.md)
+profiles use separate ROMs for 4, 5.5 and 8 MHz. The A2/8 profile follows
+CB-Emu's `concams8` configuration.
 
 A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)

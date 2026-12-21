@@ -4,11 +4,49 @@
 
 The [previous board runs](corep4x/p4-229-vintage.csv) put King 2.23 and
 2.20 below real time after 1.Na3. Both emulated 12.40 seconds of play.
-The new measurements below use QEMU only. They compare a fresh build of
-`7ea4535` with the [updated ARM run](arm-tasc.csv). Each row covers the
-reply to 1.Na3, including the board handshake. Counts are in millions
-for the entire reply. The cache model uses 16 KiB, four ways, 64-byte
-lines and LRU replacement. Actual P4 speed remains unmeasured.
+
+### Physical CoreP4X results
+
+All 48 replies matched QEMU across three independent boots. All 144
+[phase timings and hardware counters](corep4x/p4-229-tasc.csv) passed
+the checks for coverage, positive duration and complete counter records.
+Each emulated duration matched the RV32 run within one microsecond.
+The slowest individual reply ran at 1.289× real time. Boot and input
+also exceeded 1× in every trial.
+
+The first three columns after the program compare median reply time
+in seconds after 1.Na3 against the earlier `armtest` campaign. The
+remaining columns show median guest time divided by wall time for
+each opening. The comparison includes all firmware changes between
+the two campaigns. The short
+1.g4 replies include book moves. These results cover the sampled
+openings at the default level in Fast mode.
+
+| Program | Previous (s) | New (s) | Time saved | 1.Na3 | 1.h3 | 1.c3 | 1.g4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| King 2.23 | 13.484 | 9.620 | 28.7% | 1.289× | 1.391× | 1.388× | 33.063× |
+| King 2.20 | 13.222 | 9.326 | 29.5% | 1.330× | 1.350× | 32.831× | 33.112× |
+| King 2.50 | 9.484 | 7.251 | 23.5% | 1.483× | 1.544× | 1.609× | 7.574× |
+| Gideon | 10.523 | 7.355 | 30.1% | 2.209× | 2.193× | 31.831× | 31.751× |
+
+Build `6b81c41` used ESP-IDF 6.1.1 on an ESP32-P4 v3.2 at 400 MHz
+with the standard 128 KiB L2. The diagnostic application was 10,931,040
+bytes (SHA-256 `f297370f0cc4eed79a790ec12a51777fb97091857a464ddec3933c42145add04`).
+Use the [board build instructions](corep4x/README.md#reproduction)
+with `FEMTOCHESS_BENCH_SETS="tascr30 tascr30a tascr30b tascr30g"`
+and `FEMTOCHESS_BENCH_OPENINGS="b1a3 g2g4 h2h3 c2c3"`.
+Each game starts with a fresh engine. The ZIP is loaded from microSD
+before timing. The reply phase excludes boot and input. For each set
+and opening, compare the reply and all three phases with the RV32
+speed build using `FIRST_MOVE` and the same local ROM.
+
+### QEMU instruction counts
+
+The following measurements compare a fresh build of `7ea4535` with
+the [updated ARM run](arm-tasc.csv). Each row covers the reply to
+1.Na3, including the board handshake. Counts are in millions for the
+entire reply. The cache model uses 16 KiB, four ways, 64-byte lines
+and LRU replacement.
 
 | Program | RV32 before | RV32 after | Reduction | L1-I misses before | L1-I misses after |
 |---|---:|---:|---:|---:|---:|

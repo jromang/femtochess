@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 436] = [
+pub const VINTAGE: [&str; 446] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -754,6 +754,16 @@ pub const VINTAGE: [&str; 436] = [
     "tascr40a",
     "tascr40b",
     "tascr40g",
+    "osa_maestroa2",
+    "osa_maestrob1",
+    "osa_maestrob2",
+    "osa_maestrob3",
+    "osa_maestroc1",
+    "osa_maestroc2",
+    "osa_maestroc3",
+    "osa_maestrod2",
+    "osa_maestrodp",
+    "osa_maestrodpp",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -2687,7 +2697,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "sdiamond" => &LV_SDIAMOND,
         "sjunior" => &LV_SJUNIOR,
         "sroyal" | "granada" | "supra" => &LV_SROYAL,
-        "osa_maestroa" | "osa_maestro" | "osa_analyst" => &LV_OSA_MAESTROA,
+        "osa_maestroa" | "osa_maestro" | "osa_maestroa2" | "osa_maestrob1" | "osa_maestrob2"
+        | "osa_maestrob3" | "osa_maestroc1" | "osa_maestroc2" | "osa_maestroc3"
+        | "osa_maestrod2" | "osa_maestrodp" | "osa_maestrodpp" | "osa_analyst" => &LV_OSA_MAESTROA,
         "osa_bforce" => &LV_OSA_BFORCE,
         "osa_sparc" => &LV_OSA_SPARC,
         "risc2500" | "risc2500a" | "montreux" => &SAITEK_DEFAULT,

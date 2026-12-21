@@ -21,8 +21,10 @@ impl Module {
     /// Combined host and module archive in the installer catalogue.
     pub fn of_set(set: &str) -> Option<Self> {
         Some(match set {
-            "osa_maestroa" => Self::MaestroA,
-            "osa_maestro" => Self::Maestro,
+            "osa_maestroa" | "osa_maestroa2" => Self::MaestroA,
+            "osa_maestro" | "osa_maestrob1" | "osa_maestrob2" | "osa_maestrob3"
+            | "osa_maestroc1" | "osa_maestroc2" | "osa_maestroc3" | "osa_maestrod2"
+            | "osa_maestrodp" | "osa_maestrodpp" => Self::Maestro,
             "osa_analyst" => Self::Analyst,
             "osa_bforce" => Self::BruteForce,
             "osa_sparc" => Self::Sparc,
@@ -97,7 +99,8 @@ impl Lines {
 struct Maestro {
     lines: Lines,
     rom: Arc<[u8; 65536]>,
-    ram: Box<[u8]>,
+    ram: Box<[u8; 0x2000]>,
+    banks: Option<Box<[u8; 0x2000]>>,
     lcd: Option<Box<Hd44780>>,
     latch: u8,
     control: u8,
@@ -115,15 +118,8 @@ impl Maestro {
         Self {
             lines,
             rom: crate::r65c02::image(&[(0, rom)]),
-            ram: vec![
-                0;
-                if model == Module::MaestroA {
-                    0x2000
-                } else {
-                    0x4000
-                }
-            ]
-            .into_boxed_slice(),
+            ram: Box::new([0; 0x2000]),
+            banks: (model != Module::MaestroA).then(|| Box::new([0; 0x2000])),
             lcd: (model == Module::Analyst).then(Box::default),
             latch: 255,
             control: 0,
@@ -131,7 +127,7 @@ impl Maestro {
         }
     }
     fn bank(&self, addr: usize) -> usize {
-        0x2000 + (addr - 0x2800) + ((usize::from(self.control) & 2) << 11)
+        (addr - 0x2800) + ((usize::from(self.control) & 2) << 11)
     }
     fn drive(&mut self) {
         self.lines.module_data = if self.control & 8 != 0 {
@@ -148,7 +144,7 @@ impl m65::Bus for Maestro {
         if addr >= 0x8000 {
             self.rom[usize::from(addr ^ self.rom_bank)]
         } else {
-            self.read(addr)
+            self.fetch_slow(addr)
         }
     }
     #[inline(always)]
@@ -163,7 +159,7 @@ impl m65::Bus for Maestro {
                 self.rom[usize::from(next ^ self.rom_bank)],
             ])
         } else {
-            u16::from_le_bytes([self.read(addr), self.read(next)])
+            u16::from_le_bytes([self.fetch_slow(addr), self.fetch_slow(next)])
         }
     }
     #[inline(always)]
@@ -187,6 +183,13 @@ impl m65::Bus for Maestro {
 }
 
 impl Maestro {
+    // RAM execution and wraparound are rare. Share the fallback across
+    // opcodes to keep the common ROM path small.
+    #[inline(never)]
+    fn fetch_slow(&mut self, addr: u16) -> u8 {
+        m65::Bus::read(self, addr)
+    }
+
     #[inline(never)]
     fn read_io(&mut self, address: u16) -> u8 {
         let a = usize::from(address);
@@ -198,7 +201,7 @@ impl Maestro {
             }
             0x2400..=0x25ff => self.lines.host_data,
             0x2600..=0x27ff => u8::from(!self.lines.ack) << 7,
-            0x2800..=0x37ff if self.ram.len() > 0x2000 => self.ram[self.bank(a)],
+            0x2800..=0x37ff => self.banks.as_ref().map_or(255, |ram| ram[self.bank(a)]),
             0x3800..=0x3fff => self.lcd.as_mut().map_or(255, |lcd| lcd.read(a & 1 != 0)),
             _ => 255,
         }
@@ -212,7 +215,7 @@ impl Maestro {
                 self.drive();
             }
             0x2600..=0x27ff => {
-                self.control = if self.ram.len() == 0x2000 {
+                self.control = if self.banks.is_none() {
                     data & 12
                 } else {
                     data
@@ -221,9 +224,11 @@ impl Maestro {
                 self.rom_bank = u16::from(self.control & 1 ^ 1) << 15;
                 self.lines.drive_strobe(data & 4 != 0, self.lines.gate);
             }
-            0x2800..=0x37ff if self.ram.len() > 0x2000 => {
+            0x2800..=0x37ff => {
                 let at = self.bank(a);
-                self.ram[at] = data;
+                if let Some(ram) = &mut self.banks {
+                    ram[at] = data;
+                }
             }
             0x3800..=0x3fff => {
                 if let Some(lcd) = &mut self.lcd {
@@ -412,11 +417,13 @@ impl Slot {
         match &mut self.processor {
             Processor::Rockwell(cpu, bus) => {
                 let budget = self.target.saturating_sub(cpu.cycles()) as u32;
+                let mut local = cpu.clone();
                 let mut elapsed = 0;
                 while elapsed < budget {
-                    elapsed += cpu.step_uncounted(bus);
+                    elapsed += local.step_uncounted(bus);
                 }
-                cpu.idle(u64::from(elapsed));
+                local.idle(u64::from(elapsed));
+                *cpu = local;
             }
             Processor::Fujitsu(core) => self.failed = core.run_until(self.target).is_err(),
             Processor::Hitachi(core) => self.failed = core.run_until(self.target).is_err(),
@@ -477,6 +484,38 @@ mod tests {
     use crate::cpu::{h8::Board, m65::Bus};
 
     #[test]
+    fn maestro_revisions_select_the_correct_hardware() {
+        for set in ["osa_maestroa", "osa_maestroa2"] {
+            let model = Module::of_set(set).expect("A module");
+            assert_eq!(model, Module::MaestroA);
+            assert_eq!((model.rate(), model.rom_len()), (12, 0x8000));
+        }
+        for set in [
+            "osa_maestrob1",
+            "osa_maestrob2",
+            "osa_maestrob3",
+            "osa_maestroc1",
+            "osa_maestroc2",
+            "osa_maestroc3",
+            "osa_maestro",
+            "osa_maestrod2",
+            "osa_maestrodp",
+            "osa_maestrodpp",
+        ] {
+            let model = Module::of_set(set).expect("B, C or D module");
+            assert_eq!(model, Module::Maestro);
+            assert_eq!((model.rate(), model.rom_len()), (16, 0x10000));
+        }
+        assert_eq!(crate::rom::archive_set("osa_maestrod2"), "osa_analyst");
+        let chips = vec![0; 0x10000];
+        let d2 = Module::of_set("osa_maestrod2").expect("D2");
+        let analyst = Module::of_set("osa_analyst").expect("Analyst");
+        assert!(Maestro::new(d2, &chips).lcd.is_none());
+        assert!(Maestro::new(analyst, &chips).lcd.is_some());
+        assert_eq!(Module::of_set("osa_maestrox"), None);
+    }
+
+    #[test]
     fn handshake_holds_on_equal_inputs_and_keeps_short_strobes() {
         let mut lines = Lines::default();
         lines.rts(true);
@@ -516,6 +555,10 @@ mod tests {
         assert_eq!(m.fetch(0x8000), 0x11);
         m.write(0x27ff, 1);
         assert_eq!(m.fetch_pair(0x8000, 0x8001), 0x1122);
+        m.write(0, 0x67);
+        assert_eq!(m.fetch(0), 0x67);
+        assert_eq!(m.fetch_pair(0xffff, 0), 0x6711);
+        assert_eq!(m.fetch_pair(0x7fff, 0x8000), 0x22ff);
         assert_eq!(m.read(0x2800), 7);
         m.write(0x2600, 2);
         m.write(0x2800, 8);

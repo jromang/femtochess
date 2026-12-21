@@ -315,6 +315,13 @@ enum Run {
     Sleeping,
 }
 
+// Only clear CHECK_IRQ when irq_vector finds no request. CLI and TAP
+// inhibit interrupt delivery for one instruction even when a line is high.
+const CHECK_IRQ: u8 = 1;
+const NMI_PENDING: u8 = 2;
+const STANDBY: u8 = 4;
+const INHIBIT: u8 = 8;
+
 /// Cycles of each opcode on the HD6301 (MAME's `cycles_63701`). The undefined opcodes count 4,
 /// and their TRAP 12 more.
 #[rustfmt::skip]
@@ -414,18 +421,13 @@ pub struct Cpu {
     internal_end: u16,
     ram: [u8; 256],
     run: Run,
-    /// No interrupt is taken before the next instruction (after CLI and TAP).
-    inhibit: bool,
-    /// A maskable request may be pending: set by whatever can raise one (the inputs, the
-    /// timers, the registers' accesses), cleared when [`Cpu::irq_vector`] finds none, so that
-    /// the requests are not looked at before every instruction.
-    irq_check: bool,
-    standby: bool,
+    /// Requests checked at instruction boundaries. Pack these into one
+    /// byte so an ordinary step needs a single load to check all four.
+    pending: u8,
     /// E cycles since the CPU was made, less the counter's: the two go on together but in
     /// standby and when the counter is written, so that a step adds to one only.
     cycles_offset: u64,
     nmi_line: bool,
-    nmi_pending: bool,
     irq1: bool,
     irq2: bool,
     tin: bool,
@@ -528,12 +530,9 @@ impl Cpu {
             internal_end: ram_start + ram_size as u16,
             ram: [0; 256],
             run: Run::Running,
-            inhibit: false,
-            irq_check: true,
-            standby: false,
+            pending: CHECK_IRQ,
             cycles_offset: 0,
             nmi_line: false,
-            nmi_pending: false,
             irq1: false,
             irq2: false,
             tin: false,
@@ -584,10 +583,8 @@ impl Cpu {
         self.cc = 0xc0 | I;
         self.pc = self.read16(bus, VECTOR_RESET);
         self.run = Run::Running;
-        self.inhibit = false;
-        self.standby = false;
+        self.pending = CHECK_IRQ;
         self.nmi_line = false;
-        self.nmi_pending = false;
         self.ddr = [0; 7];
         self.p3csr = 0;
         self.port3_latched = false;
@@ -631,7 +628,6 @@ impl Cpu {
             self.ddr[3] = 0xff;
         }
         self.next_event = self.oc_at[0].min(self.oc_at[1]).min(self.tof_at);
-        self.irq_check = true;
     }
 
     /// E cycles since the CPU was made, the time of standby included.
@@ -641,7 +637,7 @@ impl Cpu {
 
     /// Whether the clock is stopped by standby, until a reset.
     pub fn standby(&self) -> bool {
-        self.standby
+        self.pending & STANDBY != 0
     }
 
     /// Whether the CPU waits for an interrupt, after WAI or SLP.
@@ -679,20 +675,20 @@ impl Cpu {
     /// register enables it).
     pub fn set_irq1(&mut self, level: bool) {
         self.irq1 = level;
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
     }
 
     /// The IRQ2 input of the X and Y parts, active when `true`, enabled by the RAM control
     /// register.
     pub fn set_irq2(&mut self, level: bool) {
         self.irq2 = level;
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
     }
 
     /// The NMI input, active when `true`: its rising edge requests the interrupt.
     pub fn set_nmi(&mut self, level: bool) {
         if level && !self.nmi_line {
-            self.nmi_pending = true;
+            self.pending |= NMI_PENDING;
         }
         self.nmi_line = level;
     }
@@ -708,7 +704,7 @@ impl Cpu {
             self.tcsr |= ICF;
             self.pending_tcsr |= ICF;
             self.icr = self.counter as u16;
-            self.irq_check = true;
+            self.pending |= CHECK_IRQ;
         }
     }
 
@@ -731,7 +727,7 @@ impl Cpu {
             _ => {}
         }
         self.is3 = level;
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
     }
 
     /// Makes the SCI shift its bits through its pins, as MAME does: P24 sends them and P23 is
@@ -771,7 +767,7 @@ impl Cpu {
     /// The STBY pin: active, it stops the clock until a reset.
     pub fn set_standby(&mut self, level: bool) {
         if level {
-            self.standby = true;
+            self.pending |= STANDBY;
         }
     }
 
@@ -783,8 +779,7 @@ impl Cpu {
     #[inline(always)]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         // One test in the usual case: running, nothing to look at before the instruction.
-        if ((self.standby | self.inhibit | self.nmi_pending | self.irq_check)
-            || self.run != Run::Running)
+        if (self.pending != 0 || self.run != Run::Running)
             && let Some(cycles) = self.before_instruction(bus)
         {
             return cycles;
@@ -797,21 +792,21 @@ impl Cpu {
     /// Standby, the inhibition after CLI and TAP, the interrupts, WAI and SLP: the cycles of the
     /// step if one of them takes it, `None` if the instruction runs.
     fn before_instruction<B: Bus>(&mut self, bus: &mut B) -> Option<u32> {
-        if self.standby {
+        if self.pending & STANDBY != 0 {
             self.cycles_offset = self.cycles_offset.wrapping_add(u64::from(IDLE_SLICE));
             return Some(IDLE_SLICE);
         }
-        if self.inhibit {
-            self.inhibit = false;
+        if self.pending & INHIBIT != 0 {
+            self.pending &= !INHIBIT;
         } else {
-            if self.nmi_pending {
-                self.nmi_pending = false;
+            if self.pending & NMI_PENDING != 0 {
+                self.pending &= !NMI_PENDING;
                 return Some(self.interrupt(bus, VECTOR_NMI));
             }
             // Any request ends SLP, masked or not.
-            if (self.cc & I == 0 || self.run == Run::Sleeping) && self.irq_check {
+            if (self.cc & I == 0 || self.run == Run::Sleeping) && self.pending & CHECK_IRQ != 0 {
                 match self.irq_vector() {
-                    None => self.irq_check = false,
+                    None => self.pending &= !CHECK_IRQ,
                     Some(vector) => {
                         if self.run == Run::Sleeping {
                             self.run = Run::Running;
@@ -844,10 +839,7 @@ impl Cpu {
         (base, rom): (u32, &[u8]),
         budget: u32,
     ) -> u32 {
-        if self.standby
-            || self.inhibit
-            || self.nmi_pending
-            || self.irq_check
+        if self.pending != 0
             || self.run != Run::Running
             || self.t2cnt_written
             || base < u32::from(self.internal_end)
@@ -1043,7 +1035,7 @@ impl Cpu {
             self.sci.at += self.sci.period;
             self.sci_bit_time(bus);
         }
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
         self.set_next_event();
     }
 
@@ -1085,6 +1077,7 @@ impl Cpu {
     }
 
     /// Timer 2 counts `cycles` E cycles' worth (X and Y parts).
+    #[inline(always)]
     fn timer2<B: Bus>(&mut self, bus: &mut B, cycles: u32) {
         let counts = match self.tcsr3 & 3 {
             0 => cycles,
@@ -1092,6 +1085,18 @@ impl Cpu {
             2 => (cycles + (self.counter & 0x7f) as u32) >> 7,
             _ => 0, // the external clock
         };
+        // Most instructions finish before the next match. A counter
+        // written above TCONR wraps before it reaches the compare value.
+        if counts <= u32::from(self.tconr.wrapping_sub(self.t2cnt)) {
+            self.t2cnt = self.t2cnt.wrapping_add(counts as u8);
+        } else {
+            self.timer2_ticks(bus, counts);
+        }
+    }
+
+    /// Keep every match, including repeated toggles and serial clock edges.
+    #[inline(never)]
+    fn timer2_ticks<B: Bus>(&mut self, bus: &mut B, counts: u32) {
         for _ in 0..counts {
             self.t2cnt = self.t2cnt.wrapping_add(1);
             if self.t2cnt == self.tconr.wrapping_add(1) {
@@ -1116,7 +1121,7 @@ impl Cpu {
                     }
                 }
                 self.tcsr3 |= CMF;
-                self.irq_check = true;
+                self.pending |= CHECK_IRQ;
             }
         }
     }
@@ -1238,7 +1243,7 @@ impl Cpu {
             return bus.read(address);
         }
         // Reading may clear flags: they are looked at again.
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
         match self.map[usize::from(address)] {
             Reg::External => bus.read(address),
             Reg::Ddr1
@@ -1339,7 +1344,7 @@ impl Cpu {
             return;
         }
         // The enables and flags may change.
-        self.irq_check = true;
+        self.pending |= CHECK_IRQ;
         match self.map[usize::from(address)] {
             Reg::External => bus.write(address, value),
             Reg::Ddr1 => self.set_ddr(bus, 0, value),
@@ -1446,7 +1451,7 @@ impl Cpu {
                 self.ram_ctrl = value;
                 if self.family == Family::Y && value & 0x20 == 0 {
                     // Software standby.
-                    self.standby = true;
+                    self.pending |= STANDBY;
                 }
             }
             Reg::Tcsr2 => {
@@ -1542,7 +1547,7 @@ impl Cpu {
                     0 => {
                         sci.shift = self.tdr;
                         self.trcsr |= TDRE;
-                        self.irq_check = true;
+                        self.pending |= CHECK_IRQ;
                         sci.tx = false;
                         sci.tx_bits = 1;
                     }
@@ -1598,7 +1603,7 @@ impl Cpu {
                     self.trcsr = (self.trcsr | ORFE) & !RDRF;
                 }
                 sci.rx_bits = 0;
-                self.irq_check = true;
+                self.pending |= CHECK_IRQ;
             }
             _ => {
                 sci.rx_shift = (sci.rx_shift >> 1) | (u8::from(rx) << 7);
@@ -2034,7 +2039,7 @@ impl Cpu {
             }
             0x06 => {
                 self.cc = self.a | 0xc0;
-                self.inhibit = true;
+                self.pending |= INHIBIT;
             }
             0x07 => self.a = self.cc,
             0x08 => {
@@ -2052,7 +2057,7 @@ impl Cpu {
             0x0e => {
                 // An interrupt waits for the next instruction.
                 if self.cc & I != 0 {
-                    self.inhibit = true;
+                    self.pending |= INHIBIT;
                 }
                 self.cc &= !I;
             }
@@ -2423,7 +2428,7 @@ mod tests {
         ] {
             let (mut original, mut bus) = machine(Variant::Hd6303Y, code);
             original.x = 8;
-            original.irq_check = false;
+            original.pending &= !CHECK_IRQ;
             original.ram.fill(0);
             let mut covered = 0;
             for deadline in 1..=192 {
@@ -3754,6 +3759,38 @@ mod tests {
         assert_eq!(cpu.t2cnt, 0x10);
         one(&mut cpu, &mut bus, &[0x01]);
         assert_eq!(cpu.t2cnt, 0x11);
+    }
+
+    #[test]
+    fn timer_2_fast_count_matches_individual_ticks_across_wrap_and_compare() {
+        let (mut original, mut bus) = machine(Variant::Hd6303Y, &[]);
+        original.pending &= !CHECK_IRQ;
+        original.counter = 127;
+        for limit in [0, 1, 74, 254, 255] {
+            original.tconr = limit;
+            for start in 0..=255 {
+                original.t2cnt = start;
+                let until = u32::from(limit.wrapping_sub(start)) + 1;
+                for (clock, divider) in [(0, 1), (1, 8), (2, 128), (3, 0)] {
+                    original.tcsr3 = T2E | 4 | clock; // toggle on every match
+                    for cycles in [1, 3, until - 1, until, until + 1, 256] {
+                        let mut fast = original.clone();
+                        let mut reference = original.clone();
+                        fast.advance(&mut bus, cycles);
+                        let ticks = if divider == 0 {
+                            0
+                        } else {
+                            cycles.div_ceil(divider)
+                        };
+                        reference.timer2_ticks(&mut bus, ticks);
+                        assert_eq!(fast.t2cnt, reference.t2cnt);
+                        assert_eq!(fast.tcsr3, reference.tcsr3);
+                        assert_eq!(fast.tout3, reference.tout3);
+                        assert_eq!(fast.pending, reference.pending);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

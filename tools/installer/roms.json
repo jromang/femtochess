@@ -7015,7 +7015,7 @@
     },
     {
       "set": "osa_maestroa",
-      "name": "Maestro A 1986",
+      "name": "Maestro A1 1986",
       "file": "sw6.1_osa1.4_510.u9",
       "size": 32768,
       "crc32": "e39676b2",
@@ -7024,7 +7024,7 @@
     },
     {
       "set": "osa_maestroa",
-      "name": "Maestro A 1986",
+      "name": "Maestro A1 1986",
       "file": "m6a_a29b.u6",
       "size": 32768,
       "crc32": "6ee0197a",
@@ -7033,7 +7033,7 @@
     },
     {
       "set": "osa_maestro",
-      "name": "Maestro D 1989",
+      "name": "Maestro D1 1989",
       "file": "sw6.1_osa1.4_510.u9",
       "size": 32768,
       "crc32": "e39676b2",
@@ -7042,7 +7042,7 @@
     },
     {
       "set": "osa_maestro",
-      "name": "Maestro D 1989",
+      "name": "Maestro D1 1989",
       "file": "ma3_714a_u2.u2",
       "size": 32768,
       "crc32": "435e1e30",
@@ -7051,7 +7051,7 @@
     },
     {
       "set": "osa_maestro",
-      "name": "Maestro D 1989",
+      "name": "Maestro D1 1989",
       "file": "b6m_b15_u3.u3",
       "size": 32768,
       "crc32": "6155de90",
@@ -7489,6 +7489,240 @@
       "crc32": "0f38dcef",
       "sha1": "f8fb7e12b41753fe52dd2eb2edb843211b5ca7c1",
       "sha256": "d0f91747b4ffb6e200b7678e6f5c9af945be0f3f6471f5741f63372c6d1d8968"
+    },
+    {
+      "set": "osa_maestroa2",
+      "name": "Maestro A2 1986",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestroa2",
+      "name": "Maestro A2 1986",
+      "file": "m6a_v14b.u6",
+      "size": 32768,
+      "crc32": "d566a476",
+      "sha1": "ef81b9a0dcfbd8427025cfe9bf738d42a7a1139a",
+      "sha256": "2595254e7c5a27db8aff1c6be3e14f5b59ce85b94c24cf314fc0c3fedf2d21ca"
+    },
+    {
+      "set": "osa_maestrob1",
+      "name": "Maestro B1 1987",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestrob1",
+      "name": "Maestro B1 1987",
+      "file": "m6c_807e_u2.u2",
+      "size": 32768,
+      "crc32": "a6b11715",
+      "sha1": "18e086353d9122034f78bcd75ef5b3462c5983ac",
+      "sha256": "a382b151ecccc2645f67ba31796128a3ab472b3b33ab2c4e6825a07328534344"
+    },
+    {
+      "set": "osa_maestrob1",
+      "name": "Maestro B1 1987",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_maestrob2",
+      "name": "Maestro B2 1987",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestrob2",
+      "name": "Maestro B2 1987",
+      "file": "m6c_807c_u2.u2",
+      "size": 32768,
+      "crc32": "57c34b4d",
+      "sha1": "1f436687f90b1afd4646e90d5617cf05c4465c98",
+      "sha256": "84599d5e5732c43c4a62cff6aa7c92c363df79c12bfa529d6fab6c52018046c4"
+    },
+    {
+      "set": "osa_maestrob2",
+      "name": "Maestro B2 1987",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_maestrob3",
+      "name": "Maestro B3 1987",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestrob3",
+      "name": "Maestro B3 1987",
+      "file": "m6c_530_u2.u2",
+      "size": 32768,
+      "crc32": "a8be85d8",
+      "sha1": "a7fb2b6a185bd5b355b3ba78439332a25c456773",
+      "sha256": "e90207c772f06f26d7bfc91f90a513d94203590c8aa49afb07678f79b6bd067d"
+    },
+    {
+      "set": "osa_maestrob3",
+      "name": "Maestro B3 1987",
+      "file": "b6c_528a_u3.u3",
+      "size": 32768,
+      "crc32": "c03dfe60",
+      "sha1": "efbc9abd5e93f51d5c49376c3fd7c87ee4ede82b",
+      "sha256": "5f7587fb75a7bd924e464ab0f5d1fe91c26d8e11cb3b3b878b051f9849ddc845"
+    },
+    {
+      "set": "osa_maestroc1",
+      "name": "Maestro C1 1988",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestroc1",
+      "name": "Maestro C1 1988",
+      "file": "m6l_b30d_u2.u2",
+      "size": 32768,
+      "crc32": "bb10e15c",
+      "sha1": "7b0fb987c49da76a03b46c80d2b4eacaa785ee75",
+      "sha256": "153f0b48ebc597e113f3c82ac068633dbad2987fb5f1c9b5ce0ae7daa5024b7c"
+    },
+    {
+      "set": "osa_maestroc1",
+      "name": "Maestro C1 1988",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_maestroc2",
+      "name": "Maestro C2 1988",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestroc2",
+      "name": "Maestro C2 1988",
+      "file": "m6l_b30b_u2.u2",
+      "size": 32768,
+      "crc32": "4b5026d7",
+      "sha1": "9715a0220c1bd3456480104f1c7ae61cbf1a1d73",
+      "sha256": "fcd83488eeed75fb8ad55f80bc283e707ac4a12a8bce1327f4337dbff34cf402"
+    },
+    {
+      "set": "osa_maestroc2",
+      "name": "Maestro C2 1988",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_maestroc3",
+      "name": "Maestro C3 1988",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestroc3",
+      "name": "Maestro C3 1988",
+      "file": "m6l_b25_u2.u2",
+      "size": 32768,
+      "crc32": "217ae56c",
+      "sha1": "27ec80d0f82723c2710e2ccb477705934a4c2119",
+      "sha256": "9b91b3f3aaa107f97c3a9c0019dc4603ff267643aee85f468f401072c53dc10b"
+    },
+    {
+      "set": "osa_maestroc3",
+      "name": "Maestro C3 1988",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_maestrodp",
+      "name": "Maestro D+ 1990",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestrodp",
+      "name": "Maestro D+ 1990",
+      "file": "m6m_625_u2.u2",
+      "size": 32768,
+      "crc32": "aa7b5cfd",
+      "sha1": "e909108fdace633a519fecf0b9876fe6a46b2067",
+      "sha256": "45b3bb64499b046910e2262844e371efdd9d111c85cd8b77cba280369b4bf83a"
+    },
+    {
+      "set": "osa_maestrodp",
+      "name": "Maestro D+ 1990",
+      "file": "b6m_614_u3.u3",
+      "size": 32768,
+      "crc32": "eff75543",
+      "sha1": "d7c1b3824bc87d5ffada6f5c8c72a8b292ff3d46",
+      "sha256": "61e0b9eebfea438f9583e16be3c4cc55f8440d218145f453687b22f4bf7f46f4"
+    },
+    {
+      "set": "osa_maestrodpp",
+      "name": "Maestro D++ 1990",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_maestrodpp",
+      "name": "Maestro D++ 1990",
+      "file": "d++_u2.u2",
+      "size": 32768,
+      "crc32": "48ef032c",
+      "sha1": "d336cb2096780b4d3bcceda0d2ed1246e780cd8d",
+      "sha256": "9ec5c7d53376668e5b6b8d2b27f7e3dfa3a32804d4ec902825d76cccab5fd002"
+    },
+    {
+      "set": "osa_maestrodpp",
+      "name": "Maestro D++ 1990",
+      "file": "b6m_614_u3.u3",
+      "size": 32768,
+      "crc32": "eff75543",
+      "sha1": "d7c1b3824bc87d5ffada6f5c8c72a8b292ff3d46",
+      "sha256": "61e0b9eebfea438f9583e16be3c4cc55f8440d218145f453687b22f4bf7f46f4"
     }
   ]
 }

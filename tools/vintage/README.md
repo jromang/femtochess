@@ -73,11 +73,19 @@ The installer puts the 32 KiB host ROM first in each complete set.
 
 | Module | Set | Module ROM revision | Processor | Menu levels |
 | --- | --- | --- | --- | ---: |
-| Maestro A | `osa_maestroa` | A1 | R65C02 at 6 MHz | 9 |
-| Maestro D | `osa_maestro` | D1 | R65C02 at 8 MHz | 9 |
+| Maestro A | `osa_maestroa`, `osa_maestroa2` | A1, A2 | R65C02 at 6 MHz | 9 |
+| Maestro B | `osa_maestrob1`, `osa_maestrob2`, `osa_maestrob3` | B1, B2, B3 | R65C02 at 8 MHz | 9 |
+| Maestro C | `osa_maestroc1`, `osa_maestroc2`, `osa_maestroc3` | C1, C2, C3 | R65C02 at 8 MHz | 9 |
+| Maestro D | `osa_maestro`, `osa_maestrod2`, `osa_maestrodp`, `osa_maestrodpp` | D1, D2, D+, D++ | R65C02 at 8 MHz | 9 |
 | Analyst D | `osa_analyst` | D2 | R65C02 at 8 MHz | 9 |
 | Brute Force | `osa_bforce` | SM18 B16 | H8/325 at 10 MHz (20 MHz crystal) | 1 |
 | [Kasparov SPARC](sparclite.md) | `osa_sparc` | 518 | Fujitsu MB86930 at 20 MHz | 9 |
+
+[Maestro A](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestroa.cpp)
+uses 8 KiB of RAM and a single 32 KiB chip. [The later revisions](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestro.cpp)
+use 16 KiB of RAM and two banked 32 KiB chips in U2, U3 order. D+ and D++
+are post-production revisions. Maestro D2 reads `osa_analyst.zip` and runs
+the same chips as Analyst D2 with the Maestro hardware, without the LCD.
 
 Maestro, Analyst and SPARC use the PicoChess level charts. Brute Force offers
 only E1, about five seconds per move in the timed test. The adapter checks
@@ -96,10 +104,11 @@ in its transposition table. The original serial OSA link
 remains available separately.
 
 With `FEMTOCHESS_ROMS` pointing to the installed sets, the following tests
-exercise the menu levels, the three hosts, snapshot replay, castling on all
-five modules, en passant on Maestro, Analyst and SPARC, and all four promotion
-choices on Brute Force and SPARC. The [firmware measurements](rv32/README.md#saitek-osa)
-include a takeback and a replacement move.
+exercise the menu levels, the three hosts and snapshot replay for every
+available revision. Selected programs also exercise castling, en passant
+and all four promotion choices. The [firmware measurements](rv32/README.md#saitek-osa)
+include a takeback and a replacement move. The [Maestro trials](rv32/corep4x/maestro.md)
+measure all twelve revisions on a physical CoreP4X.
 
 ```sh
 cargo test --release -p femtochess-app osa_menu_levels

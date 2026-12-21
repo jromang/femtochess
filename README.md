@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **436 opponents** to explore, counting different program versions.
+There are **446 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **434 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **444 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,14 +589,15 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **436 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 434 use **your own ROMs**.
+The *Vintage* menu lists **446 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 444 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **717 distinct ROM images**
-across **432 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **729 distinct ROM images**
+across **441 sets**, including two opening modules (HG 440 and HG 550).
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
-Choose either machine in the picker without installing a second copy of the ROM.
+The Saitek Analyst D2 archive also enables Maestro D2. Choose either module
+in the picker without installing a second copy of the ROM.
 
 A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)
@@ -630,8 +631,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   work on their own. Importing the Turbo 16K and Conquistador ROMs also installs the 8 MHz
   Companion III and Team-Mate respectively. One CXG Sphinx Royal chip supplies the Royal,
   Supra and Granada sets. The Sphinx Junior needs its own ROM. For the [Saitek OSA
-  modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A,
-  Maestro D, Analyst D, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
+  modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A through D++,
+  Analyst D, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
   To respect copyright, the project provides only identification data for these ROMs.
   Neither the repository nor the installer includes the ROM images.
 - **ROM checks at startup**. The first run verifies the chips in each ZIP by SHA-256 and

@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 436] = [
+pub static PROGRAMS: [VintageProgram; 446] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3509,6 +3509,86 @@ pub static PROGRAMS: [VintageProgram; 436] = [
         maker: "Tasc",
         author: "E. Schröder",
         year: 1994,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestroa2",
+        family: "osa_maestroa",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1986,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrob1",
+        family: "osa_maestrob1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1987,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrob2",
+        family: "osa_maestrob1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1987,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrob3",
+        family: "osa_maestrob1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1987,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestroc1",
+        family: "osa_maestroc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestroc2",
+        family: "osa_maestroc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestroc3",
+        family: "osa_maestroc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrod2",
+        family: "osa_maestro",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1989,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrodp",
+        family: "osa_maestro",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1990,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_maestrodpp",
+        family: "osa_maestro",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1990,
         elo: None,
     },
 ];

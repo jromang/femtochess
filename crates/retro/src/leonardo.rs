@@ -1209,7 +1209,7 @@ pub(crate) fn module_engine(module: Module, set: &str, rom: &[u8]) -> Option<Box
     let (host, chips) = rom.split_at_checked(0x8000)?;
     let fresh = Machine::with_module(Model::Galileo, host, module, chips)?;
     Some(Box::new(Leonardo {
-        name: crate::rom::set_files(set).next()?.name,
+        name: crate::rom::engine_name(set)?,
         fresh,
         level: "e1".to_owned(),
         follower: Follower::default(),

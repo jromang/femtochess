@@ -1,5 +1,7 @@
 # Physical CoreP4X measurements
 
+The [Saitek Maestro trials](maestro.md) cover all twelve revisions on Galileo.
+
 The [Conic 7013 measurements](../korchnoi.md) cover level 1 with a model of the OKI interface.
 
 The [U880 measurements](../u880.md) cover the LC 80 Export, Poly-Computer 880
@@ -175,7 +177,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 868 references for 434
+The decoder checks the two fresh openings against 888 references for 444
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

@@ -102,6 +102,13 @@ AUTHOR.update(dict.fromkeys('sapphire sapphire2 diamond diamond2 sdiamond emercl
 MAKER.update(dict.fromkeys('osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc'.split(), 'Saitek & SciSys'))
 AUTHOR.update(dict.fromkeys('osa_maestroa osa_maestro osa_analyst'.split(), 'J. Kaplan, C. Barnes'))
 AUTHOR['osa_bforce'] = 'F. Morsch'
+for group, versions in [('osa_maestroa', 'a2'), ('osa_maestrob1', 'b1 b2 b3'),
+                        ('osa_maestroc1', 'c1 c2 c3'), ('osa_maestro', 'd2 dp dpp')]:
+    for v in versions.split():
+        name = 'osa_maestro' + v
+        FAMILY[name] = group
+        MAKER[name] = 'Saitek & SciSys'
+        AUTHOR[name] = 'J. Kaplan, C. Barnes'
 AUTHOR["osa_sparc"] = "D. & K. Spracklen"
 elo['osa_sparc'] = elo.get('sparc1')
 elo['osa_maestroa'] = elo.get('maestroa1')

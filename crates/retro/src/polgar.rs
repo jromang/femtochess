@@ -4,8 +4,8 @@
 //! (`src/mame/hegenerglaser/polgar.cpp`, `academy.cpp`, `milano.cpp`, `mboard.cpp`,
 //! `mdisplay2.cpp`; BSD-3-Clause, copyright Sandro Ronco, hap, thanks to Berger):
 //!
-//! - a 65C02 at 4.9152 MHz (Polgar 10 MHz: 9.8304 MHz), 8 KB of RAM, the program's ROM up to
-//!   `$FFFF`; an NMI every 0x2000 cycles (600 times a second, 1200 on the Polgar 10 MHz);
+//! - a 65C02 at 4.9152 MHz (10 MHz models: 9.8304 MHz, 20 MHz: 19.6608 MHz), 8 KB of RAM, the program's ROM up to
+//!   `$FFFF`; an NMI every 0x2000 cycles (600, 1200 or 2400 times a second);
 //! - the HD44780 two-line LCD, written through a latch and a strobe (Polgar, Milano) or directly
 //!   (Academy);
 //! - Polgar and Academy: the modular magnet board, its ranks selected with a low bit, a low bit
@@ -31,7 +31,7 @@ use crate::hd44780::Hd44780;
 /// Cycles between two NMIs, on every model.
 const TICK: u64 = 0x2000;
 
-/// The machines of this family, by their MAME set.
+/// The machines of this family, by their ROM set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     /// Polgar v1.50.
@@ -60,6 +60,11 @@ pub enum Model {
     MilanoA,
     /// Nigel Short: Milano 2.00.
     NigelShort,
+    // CB-Emu accelerated versions.
+    Milano10,
+    MilanoA10,
+    NigelShort10,
+    NigelShort20,
 }
 
 /// The boards the machines are built on.
@@ -71,7 +76,7 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 13] = [
+    pub const ALL: [Model; 17] = [
         Model::Polgar,
         Model::PolgarA,
         Model::Polgar10,
@@ -85,9 +90,13 @@ impl Model {
         Model::Milano,
         Model::MilanoA,
         Model::NigelShort,
+        Model::Milano10,
+        Model::MilanoA10,
+        Model::NigelShort10,
+        Model::NigelShort20,
     ];
 
-    /// The MAME set, the name on the card (`polgar.zip`…).
+    /// The ROM set, the name on the card (`polgar.zip`…).
     pub fn set(self) -> &'static str {
         match self {
             Model::Polgar => "polgar",
@@ -103,6 +112,10 @@ impl Model {
             Model::Milano => "milano",
             Model::MilanoA => "milanoa",
             Model::NigelShort => "nshort",
+            Model::Milano10 => "milano10",
+            Model::MilanoA10 => "milanoa10",
+            Model::NigelShort10 => "nshort10",
+            Model::NigelShort20 => "nshort20",
         }
     }
 
@@ -122,6 +135,10 @@ impl Model {
             Model::Milano => "Milano 1991",
             Model::MilanoA => "Milano v1.01 1991",
             Model::NigelShort => "Nigel Short 1993",
+            Model::Milano10 => "Milano v1.02 10 MHz 1991",
+            Model::MilanoA10 => "Milano v1.01 10 MHz 1991",
+            Model::NigelShort10 => "Nigel Short 10 MHz 1993",
+            Model::NigelShort20 => "Nigel Short 20 MHz 1993",
         }
     }
 
@@ -132,7 +149,13 @@ impl Model {
     fn board(self) -> Board {
         match self {
             Model::Polgar | Model::PolgarA | Model::Polgar10 | Model::Polgar101 => Board::Polgar,
-            Model::Milano | Model::MilanoA | Model::NigelShort => Board::Milano,
+            Model::Milano
+            | Model::MilanoA
+            | Model::NigelShort
+            | Model::Milano10
+            | Model::MilanoA10
+            | Model::NigelShort10
+            | Model::NigelShort20 => Board::Milano,
             _ => Board::Academy,
         }
     }
@@ -148,7 +171,12 @@ impl Model {
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         match self {
-            Model::Polgar10 | Model::Polgar101 => 9_830_400,
+            Model::Polgar10
+            | Model::Polgar101
+            | Model::Milano10
+            | Model::MilanoA10
+            | Model::NigelShort10 => 9_830_400,
+            Model::NigelShort20 => 19_660_800,
             _ => 4_915_200,
         }
     }
@@ -456,7 +484,9 @@ impl Machine {
     /// starting position, from its set's ROMs in order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
-        let mut mem = Memory::new(rom, 0x2000);
+        // The flat bus uses the RAM length as the first I/O address.
+        let ram = if model.buttons() { 0x1fc0 } else { 0x2000 };
+        let mut mem = Memory::new(rom, ram);
         if model.board() == Board::Milano {
             // Its last page of RAM shares its page with the I/O.
             mem.map.ram(0x0000, 0x1eff, usize::from);
@@ -513,9 +543,9 @@ impl Machine {
                 return Ok(());
             }
             let running = if self.model.board() == Board::Milano {
-                self.cpu.run_until(deadline)
+                self.cpu.run_polgar::<0x2000>(deadline)
             } else {
-                self.cpu.run_polgar(deadline)
+                self.cpu.run_polgar::<0x4000>(deadline)
             };
             if !running {
                 return Err(Halt::Crashed);
@@ -1005,5 +1035,38 @@ impl Engine for Polgar {
             ponder: None,
             score: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn milano_clocks_and_lcd_boundary() {
+        let mut rom = vec![0; 65536];
+        rom[0xfffd] = 0x20;
+        // LDA #$41, STA $1fbf, INC A, STA $1fc0, BRA self.
+        rom[0x2000..0x200b].copy_from_slice(&[
+            0xa9, 0x41, 0x8d, 0xbf, 0x1f, 0x1a, 0x8d, 0xc0, 0x1f, 0x80, 0xfe,
+        ]);
+        for (set, ticks) in [
+            ("milano", 600),
+            ("milanoa", 600),
+            ("nshort", 600),
+            ("milano10", 1200),
+            ("milanoa10", 1200),
+            ("nshort10", 1200),
+            ("nshort20", 2400),
+        ] {
+            let model = Model::of_set(set).unwrap();
+            assert!(model.buttons());
+            assert_eq!(model.clock(), ticks * TICK);
+            assert_eq!(pressed_cycles(model), model.clock() * 15 / 100);
+            let mut board = Machine::new(model, &rom);
+            board.run(0.0001, &|| false).unwrap();
+            assert_eq!(board.cpu.mem().ram[0x1fbf], 0x41);
+            assert_eq!(board.cpu.bus_ref().lcd_data, 0x42);
+        }
     }
 }

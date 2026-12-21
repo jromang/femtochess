@@ -57,13 +57,13 @@ impl<B: Io65 + Clone> Core<B> {
         self.cpu.cycles()
     }
 
-    /// Polgar and Academy: 8 KiB RAM, 16 KiB and up ROM, periodic NMI.
-    pub(crate) fn run_polgar(&mut self, deadline: u64) -> bool {
+    /// Polgar, Academy and Milano have a fixed ROM and periodic NMI.
+    pub(crate) fn run_polgar<const ROM: u16>(&mut self, deadline: u64) -> bool {
         self.mem.pins.deadline = deadline;
         let bus = &mut self.mem.bus(&mut self.io);
         match &mut self.cpu {
-            Cpu65::R65c02(cpu) => bus65::run_flat::<_, 0x4000, false>(cpu, bus),
-            Cpu65::W65c02s(cpu) => bus65::run_flat::<_, 0x4000, false>(cpu, bus),
+            Cpu65::R65c02(cpu) => bus65::run_flat::<_, ROM, false>(cpu, bus),
+            Cpu65::W65c02s(cpu) => bus65::run_flat::<_, ROM, false>(cpu, bus),
             other => other.run(bus),
         }
     }

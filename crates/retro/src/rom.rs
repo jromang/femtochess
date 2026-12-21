@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 867] = [
+pub static KNOWN: [KnownRom; 871] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6977,6 +6977,38 @@ pub static KNOWN: [KnownRom; 867] = [
         size: 32768,
         crc32: 0x8500_5b73,
         sha256: hex32("1d9849060ecbe8d0135ed9c8e7d60bee320ac243cd7c42f8951852b845dd2918"),
+    },
+    KnownRom {
+        set: "milano10",
+        name: "Milano v1.02 10 MHz 1991",
+        file: "milano10.bin",
+        size: 65536,
+        crc32: 0x1727_f673,
+        sha256: hex32("f1ee1f46f1af7c0b7514b1238d493384fe1e2facb82bc9c07972e267d3934039"),
+    },
+    KnownRom {
+        set: "milanoa10",
+        name: "Milano v1.01 10 MHz 1991",
+        file: "milano10.bin",
+        size: 65536,
+        crc32: 0xd01a_3fb4,
+        sha256: hex32("cda61d99eb22cb2c9ec668539a97332c70581a74dfefd1e16d14441645db7aff"),
+    },
+    KnownRom {
+        set: "nshort10",
+        name: "Nigel Short 10 MHz 1993",
+        file: "nshort10.bin",
+        size: 65536,
+        crc32: 0x0627_4d61,
+        sha256: hex32("96af579bced52390eab0c04dbd91cab7b923c7b3649bda47c95eb41e594ab958"),
+    },
+    KnownRom {
+        set: "nshort20",
+        name: "Nigel Short 20 MHz 1993",
+        file: "nshort20.bin",
+        size: 65536,
+        crc32: 0xf1bf_7875,
+        sha256: hex32("04b6165f8e42626a5b6e16331af7cf6ac65c2be926f651816812de5a61a8377d"),
     },
 ];
 

@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Milano and Nigel Short trials](milano.md) cover the four
+accelerated CB-Emu profiles at 10 and 20 MHz.
+
 The [Conchess Plymate Amsterdam trials](conchess.md) compare the 4,
 5.5 and 8 MHz profiles.
 
@@ -184,7 +187,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 902 references for 451
+The decoder checks the two fresh openings against 914 references for 457
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

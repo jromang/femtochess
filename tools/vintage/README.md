@@ -64,6 +64,12 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
+## Mephisto Milano and Nigel Short
+
+The [accelerated CB-Emu profiles](rv32/corep4x/milano.md) use four
+separate archives. Both 10 MHz Milano sets contain a file named
+`milano10.bin`. The installer distinguishes v1.01 from v1.02 by content.
+
 ## Conchess Plymate Amsterdam
 
 The [Amsterdam measurements](rv32/corep4x/conchess.md) cover the A2/4,

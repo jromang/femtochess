@@ -7804,6 +7804,42 @@
       "crc32": "85005b73",
       "sha1": "edbc18d07552cab5951d8a6b738b2eacd73331c1",
       "sha256": "1d9849060ecbe8d0135ed9c8e7d60bee320ac243cd7c42f8951852b845dd2918"
+    },
+    {
+      "set": "milano10",
+      "name": "Milano v1.02 10 MHz 1991",
+      "file": "milano10.bin",
+      "size": 65536,
+      "crc32": "1727f673",
+      "sha1": "96b2e74ea75f5d3241777333e025e30c44b0423b",
+      "sha256": "f1ee1f46f1af7c0b7514b1238d493384fe1e2facb82bc9c07972e267d3934039"
+    },
+    {
+      "set": "milanoa10",
+      "name": "Milano v1.01 10 MHz 1991",
+      "file": "milano10.bin",
+      "size": 65536,
+      "crc32": "d01a3fb4",
+      "sha1": "00928a15cdbaf27bb5c67ebe241aea67b6bcce37",
+      "sha256": "cda61d99eb22cb2c9ec668539a97332c70581a74dfefd1e16d14441645db7aff"
+    },
+    {
+      "set": "nshort10",
+      "name": "Nigel Short 10 MHz 1993",
+      "file": "nshort10.bin",
+      "size": 65536,
+      "crc32": "06274d61",
+      "sha1": "069bd82361fbf10a9cf5fca8acc9f655415a5aac",
+      "sha256": "96af579bced52390eab0c04dbd91cab7b923c7b3649bda47c95eb41e594ab958"
+    },
+    {
+      "set": "nshort20",
+      "name": "Nigel Short 20 MHz 1993",
+      "file": "nshort20.bin",
+      "size": 65536,
+      "crc32": "f1bf7875",
+      "sha1": "eef67912d4f1c8d793dc8265160ad037bbe3019e",
+      "sha256": "04b6165f8e42626a5b6e16331af7cf6ac65c2be926f651816812de5a61a8377d"
     }
   ]
 }

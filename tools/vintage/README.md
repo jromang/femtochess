@@ -64,6 +64,12 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
+## Saitek Corona II and Turbo King II
+
+The [D++ measurements](rv32/corep4x/saitek-dpp.md) compare the modified
+programs in CB-Emu with the original sets. Each pair shares one 32 KiB ROM.
+The installer needs both chips of a version to offer it.
+
 ## Mephisto Milano and Nigel Short
 
 The [accelerated CB-Emu profiles](rv32/corep4x/milano.md) use four

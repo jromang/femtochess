@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 871] = [
+pub static KNOWN: [KnownRom; 875] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -7009,6 +7009,38 @@ pub static KNOWN: [KnownRom; 871] = [
         size: 65536,
         crc32: 0xf1bf_7875,
         sha256: hex32("04b6165f8e42626a5b6e16331af7cf6ac65c2be926f651816812de5a61a8377d"),
+    },
+    KnownRom {
+        set: "coronax",
+        name: "Corona II D++ 1990",
+        file: "w2_708g_d++_u2.u2",
+        size: 32768,
+        crc32: 0x8b2f_d0e7,
+        sha256: hex32("7048c1c63a7b6b23102da4b159d9a06b9d86844446310110dce57c42fa08939b"),
+    },
+    KnownRom {
+        set: "coronax",
+        name: "Corona II D++ 1990",
+        file: "bw2_708a_u3.u3",
+        size: 32768,
+        crc32: 0x3284_8f73,
+        sha256: hex32("0ee67380f861f17bf7092fa43fc97a0b8b1381d8b683142e445dcbd9ade2d52b"),
+    },
+    KnownRom {
+        set: "tkingx",
+        name: "Turbo King II D++ 1990",
+        file: "yo1f_713d_d++_u3.u3",
+        size: 32768,
+        crc32: 0x1057_470e,
+        sha256: hex32("af2892bb4b492d710255a9bbd67285339d9bb362fb7061b0450004da834ea29a"),
+    },
+    KnownRom {
+        set: "tkingx",
+        name: "Turbo King II D++ 1990",
+        file: "yo1f_712a_u4.u4",
+        size: 32768,
+        crc32: 0x7d3f_8f7b,
+        sha256: hex32("4d287c96c8334b0161a4eb81f66b9f2cd15f77b3696ffb4ba1a9767af3aecf69"),
     },
 ];
 

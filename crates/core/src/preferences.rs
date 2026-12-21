@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 459] = [
+pub const VINTAGE: [&str; 461] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -777,6 +777,8 @@ pub const VINTAGE: [&str; 459] = [
     "milanoa10",
     "nshort10",
     "nshort20",
+    "coronax",
+    "tkingx",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -2578,11 +2580,10 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "sphinx40" => &SPHINX40,
         "chmate" => &CHMATE,
         "prodigy" => &PRODIGY,
-        "stratos" | "stratosa" | "tking" | "tkinga" | "tkingb" | "simultano" | "simultanoa" => {
-            &STRATOS
-        }
+        "stratos" | "stratosa" | "tking" | "tkingx" | "tkinga" | "tkingb" | "simultano"
+        | "simultanoa" => &STRATOS,
         "cc2150" => &CC2150,
-        "corona" | "coronaa" | "coronab" => &CORONA,
+        "corona" | "coronax" | "coronaa" | "coronab" => &CORONA,
         "sstar28k" => &SSTAR28K,
         "tstar432" | "tstar432a" | "tstar432b" => &TSTAR432,
         "prschess" => &PRSCHESS,

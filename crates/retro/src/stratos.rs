@@ -34,7 +34,7 @@ pub use crate::follow::Halt;
 use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
-/// The machines of this family, by their MAME set.
+/// The machines of this family, by their ROM set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Stratos,
@@ -42,6 +42,8 @@ pub enum Model {
     StratosB,
     /// Turbo King, version D (known as Turbo King II).
     TurboKing2,
+    /// Turbo King II, modified D++ program.
+    TurboKing2Dpp,
     /// Turbo King, version B.
     TurboKing,
     /// Another revision of version B.
@@ -53,6 +55,8 @@ pub enum Model {
     Cc2150,
     /// Corona, version D+ (known as Corona II).
     Corona2,
+    /// Corona II, modified D++ program.
+    Corona2Dpp,
     /// Corona, version C.
     Corona,
     /// Another revision of version C.
@@ -71,16 +75,18 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 11] = [
+    pub const ALL: [Model; 13] = [
         Model::Stratos,
         Model::StratosB,
         Model::TurboKing2,
+        Model::TurboKing2Dpp,
         Model::TurboKing,
         Model::TurboKingB,
         Model::Simultano,
         Model::SimultanoB,
         Model::Cc2150,
         Model::Corona2,
+        Model::Corona2Dpp,
         Model::Corona,
         Model::CoronaB,
     ];
@@ -91,12 +97,14 @@ impl Model {
             Model::Stratos => "stratos",
             Model::StratosB => "stratosa",
             Model::TurboKing2 => "tking",
+            Model::TurboKing2Dpp => "tkingx",
             Model::TurboKing => "tkinga",
             Model::TurboKingB => "tkingb",
             Model::Simultano => "simultano",
             Model::SimultanoB => "simultanoa",
             Model::Cc2150 => "cc2150",
             Model::Corona2 => "corona",
+            Model::Corona2Dpp => "coronax",
             Model::Corona => "coronaa",
             Model::CoronaB => "coronab",
         }
@@ -108,24 +116,35 @@ impl Model {
             Model::Stratos => "Stratos 1987",
             Model::StratosB => "Stratos (2) 1987",
             Model::TurboKing2 => "Turbo King II 1990",
+            Model::TurboKing2Dpp => "Turbo King II D++ 1990",
             Model::TurboKing => "Turbo King 1988",
             Model::TurboKingB => "Turbo King (2) 1988",
             Model::Simultano => "Simultano 1989",
             Model::SimultanoB => "Simultano B 1989",
             Model::Cc2150 => "Chess Champion 2150 1988",
             Model::Corona2 => "Corona II 1990",
+            Model::Corona2Dpp => "Corona II D++ 1990",
             Model::Corona => "Corona 1988",
             Model::CoronaB => "Corona (2) 1988",
         }
     }
 
-    /// The model of a MAME set.
+    /// The model of a ROM set.
     pub fn of_set(set: &str) -> Option<Model> {
         Model::ALL.into_iter().find(|m| m.set() == set)
     }
 
-    fn board(self) -> Board {
+    // CB-Emu's modified D++ sets replace one ROM on the same board.
+    fn hardware(self) -> Self {
         match self {
+            Self::Corona2Dpp => Self::Corona2,
+            Self::TurboKing2Dpp => Self::TurboKing2,
+            model => model,
+        }
+    }
+
+    fn board(self) -> Board {
+        match self.hardware() {
             Model::Simultano | Model::SimultanoB | Model::Cc2150 => Board::Simultano,
             Model::Corona2 | Model::Corona | Model::CoronaB => Board::Corona,
             _ => Board::Stratos,
@@ -151,7 +170,7 @@ impl Model {
 
     /// The periodic interrupt's rate.
     fn irq_hz(self) -> f64 {
-        match self {
+        match self.hardware() {
             Model::TurboKing2 => 107.0,
             Model::Cc2150 => 91.6,
             Model::Corona2 | Model::Corona | Model::CoronaB => 183.0,
@@ -161,7 +180,7 @@ impl Model {
 
     /// How long a pressed square reads pressed (MAME's sensor board delay), in ms.
     fn pressed_ms(self) -> u64 {
-        match self {
+        match self.hardware() {
             Model::TurboKing2 => 200,
             _ => 350,
         }
@@ -188,7 +207,7 @@ impl Model {
         match self.board() {
             Board::Stratos => {
                 d[6] = 0x04;
-                if self == Model::TurboKing2 {
+                if self.hardware() == Model::TurboKing2 {
                     d[5] = 0x04;
                 }
             }

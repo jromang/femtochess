@@ -116,7 +116,7 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    for model in [Model::Polgar, Model::Milano] {
+    for model in [Model::Polgar, Model::Milano, Model::NigelShort20] {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;

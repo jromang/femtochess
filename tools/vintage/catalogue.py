@@ -142,6 +142,10 @@ FAMILY['concams8'] = 'concams'
 MAKER['concams8'] = 'Conchess'
 AUTHOR['concams8'] = 'U. Rathsman'
 elo['concams8'] = 1940  # CB-Emu Programs.txt
+# Accelerated Milano variants from CB-Emu's Programs.txt.
+FAMILY.update(milano10='milano', milanoa10='milano', nshort10='nshort', nshort20='nshort')
+MAKER.update(dict.fromkeys('milano10 milanoa10 nshort10 nshort20'.split(), 'Mephisto'))
+elo.update(milano10=2065, milanoa10=2065, nshort10=2090, nshort20=2150)
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

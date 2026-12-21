@@ -453,6 +453,10 @@ struct Flat<'a, 'b, const ROM: u16, const SIZE: usize> {
 }
 
 impl<const ROM: u16, const SIZE: usize> Flat<'_, '_, ROM, SIZE> {
+    // On the Milano board the loop checks that all three possible instruction
+    // bytes are in ROM once, before dispatch. Data still uses the normal map.
+    const ROM_CODE: bool = ROM == 0x2000 && SIZE == 65536;
+
     #[inline(always)]
     fn index(&self, a: u16) -> usize {
         if SIZE == 65536 {
@@ -466,7 +470,7 @@ impl<const ROM: u16, const SIZE: usize> Flat<'_, '_, ROM, SIZE> {
 impl<const ROM: u16, const SIZE: usize> Bus for Flat<'_, '_, ROM, SIZE> {
     #[inline(always)]
     fn fetch(&mut self, a: u16) -> u8 {
-        if a >= ROM {
+        if Self::ROM_CODE || a >= ROM {
             self.image[self.index(a)]
         } else {
             self.read(a)
@@ -478,7 +482,7 @@ impl<const ROM: u16, const SIZE: usize> Bus for Flat<'_, '_, ROM, SIZE> {
     }
     #[inline(always)]
     fn fetch_pair(&mut self, a: u16, next: u16) -> u16 {
-        if a >= ROM && next != 0 && (SIZE == 65536 || next & 255 != 0) {
+        if Self::ROM_CODE || (a >= ROM && next != 0 && (SIZE == 65536 || next & 255 != 0)) {
             let i = self.index(a);
             u16::from_le_bytes([
                 self.image[i],
@@ -539,7 +543,8 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
         return true;
     }
     let span = pins.deadline - start;
-    if span > SPAN {
+    // Start on the paged bus before handing over a pending NMI pulse.
+    if span > SPAN || (Flat::<ROM, SIZE>::ROM_CODE && !(ROM..=0xfffd).contains(&cpu.pc)) {
         return run(cpu, bus);
     }
     pins.start = start;
@@ -584,6 +589,33 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
         {
             elapsed += cost;
             steps += count;
+            continue;
+        }
+        if Flat::<ROM, SIZE>::ROM_CODE {
+            if !(ROM..=0xfffd).contains(&cpu.pc) {
+                // RAM code, I/O or an operand wrapping to page zero.
+                if matches!(cpu.state(), State::Stopped | State::Jammed) {
+                    break;
+                }
+                cpu.idle(u64::from(elapsed));
+                flat.bus.mem.pins.instructions += u64::from(steps);
+                return run(cpu, flat.bus);
+            }
+            // Capture only the remaining budget by value. Borrowing the
+            // loop counters here spills them on every instruction on RV32.
+            let left = limit - elapsed;
+            let Some(cost) = cpu.step_with_scan(&mut flat, move |cpu, flat| {
+                let pc = cpu.pc.wrapping_sub(1);
+                let (cost, count) =
+                    cpu.scan_ram(&flat.image[usize::from(pc)..], flat.bus.mem.ram, left)?;
+                cpu.pc = pc;
+                flat.bus.mem.pins.instructions += u64::from(count - 1);
+                Some(cost)
+            }) else {
+                break;
+            };
+            elapsed += cost;
+            steps += 1;
             continue;
         }
         elapsed += cpu.step_uncounted(&mut flat);
@@ -653,6 +685,52 @@ mod tests {
             assert_eq!(mem.pins.instructions, other.pins.instructions);
         }
         assert_eq!(io.0.len(), 10);
+    }
+
+    #[test]
+    fn milano_matches_paged_at_every_deadline() {
+        for (pc, code) in [
+            (0x20f8, &[0xa5, 1, 0x30, 0, 0xa5, 2, 0x30, 0xf8][..]),
+            (0x2200, &[0xc8, 0xb1, 0xff, 0x30, 2, 0xc5, 3, 0x30, 0xf7]),
+            (0x22f7, &[0xc8, 0xb1, 0xff, 0x30, 2, 0xc5, 3, 0x30, 0xf7]),
+            (0xfffe, &[0xad, 1]),    // LDA abs with high operand at $0000
+            (0x2000, &[0x4c, 0, 4]), // JMP to RAM
+        ] {
+            let mut image = vec![0; 65536];
+            image[pc..pc + code.len()].copy_from_slice(code);
+            image[0xfffa..0xfffc].copy_from_slice(&[0, 0x40]);
+            image[0x4000] = 0x40; // RTI
+            let mut template = Memory::new(image.into(), 0x1fc0);
+            template.map.ram(0, 0x1eff, usize::from);
+            template.map.rom(0x2000, 0xffff, usize::from);
+            template.pins.nmi_pulse = true;
+            template.ram[0x400..0x404].copy_from_slice(&[0xe6, 1, 0x80, 0xfc]);
+            template.ram[0xff] = 0xfd;
+            template.ram[0] = 5; // a zero-page pointer wrapping at $ff
+            template.ram[2] = 0x80;
+            template.ram[3] = 6;
+            template.ram[0x602] = 7; // exit after crossing a page
+            for budget in 1..100 {
+                let mut mem = template.clone();
+                let mut other = template.clone();
+                let mut cpu = Cpu::<R65c02>::new();
+                cpu.pc = pc as u16;
+                let mut reference = cpu.clone();
+                let (mut io, mut devices) = (Io::default(), Io::default());
+                for nmi in [false, true, false] {
+                    for m in [&mut mem, &mut other] {
+                        m.pins.deadline = cpu.cycles() + budget;
+                        m.pins.set_nmi(nmi);
+                    }
+                    let running = run_flat::<_, 0x2000, false>(&mut cpu, &mut mem.bus(&mut io));
+                    assert_eq!(running, run(&mut reference, &mut other.bus(&mut devices)));
+                    assert_eq!(cpu, reference, "pc {pc:x}, budget {budget}");
+                    assert_eq!(mem.pins.instructions, other.pins.instructions);
+                    assert_eq!(mem.ram, other.ram);
+                    assert_eq!(io.0, devices.0);
+                }
+            }
+        }
     }
 
     #[test]

@@ -111,8 +111,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 906)
-        self.assertEqual(len({name for name, _ in self.refs}), 453)
+        self.assertEqual(len(self.refs), 914)
+        self.assertEqual(len({name for name, _ in self.refs}), 457)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -146,14 +146,22 @@ class BoardTest(unittest.TestCase):
     def test_sparc_references(self):
         self.check_osa_references("sparc", 2, ("-before", "", "-2", "-3"))
 
+    def test_milano_references(self):
+        names = {"milano10", "milanoa10", "nshort10", "nshort20"}
+        self.check_captures("milano", names, ("-before", ""))
+        self.check_openings("nshort20")
+
     def test_conchess_references(self):
         self.check_captures("conchess", {"concams", "concams5", "concams8"}, ("",))
-        with (board.HERE / "concams8-openings.csv").open() as source:
+        self.check_openings("concams8")
+
+    def check_openings(self, name):
+        with (board.HERE / f"{name}-openings.csv").open() as source:
             replies = {r["played"]: r["reply"] for r in csv.DictReader(source)}
         pawns = {f"{file}2{file}{rank}" for file in "abcdefgh" for rank in "34"}
         self.assertEqual(set(replies), pawns | {"b1a3", "b1c3", "g1f3", "g1h3"})
         for move in ("b1a3", "g2g4"):
-            self.assertEqual(replies[move], self.refs["concams8", move])
+            self.assertEqual(replies[move], self.refs[name, move])
 
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)

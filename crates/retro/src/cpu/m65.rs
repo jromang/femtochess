@@ -551,7 +551,27 @@ impl<M: Model> Cpu<M> {
         {
             return cycles;
         }
-        self.execute(bus)
+        self.execute(bus, |_, _| None)
+    }
+
+    /// The fixed-ROM loop can batch two read-only loops. Check only in
+    /// the handlers for their first opcodes, after servicing interrupts.
+    /// A stopped CPU needs no further steps until reset.
+    #[inline(always)]
+    pub(crate) fn step_with_scan<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        scan: impl FnOnce(&mut Self, &mut B) -> Option<u32>,
+    ) -> Option<u32> {
+        if self.attention {
+            if matches!(self.state, State::Stopped | State::Jammed) {
+                return None;
+            }
+            if let Some(cycles) = self.attend(bus) {
+                return Some(cycles);
+            }
+        }
+        Some(self.execute(bus, scan))
     }
 
     /// LDA abs,X / EOR abs,X / BNE exit / DEX / BPL loop. The caller
@@ -589,6 +609,63 @@ impl<M: Model> Cpu<M> {
             self.pc += 11;
         }
         Some((15 * matched as u32 - u32::from(done), 5 * matched as u32))
+    }
+
+    /// Whole iterations of two read-only loops on a board with periodic NMI.
+    /// PC stays at the loop head. The ordinary interpreter handles exits,
+    /// partial iterations, pending interrupts and reads outside linear RAM.
+    #[inline(never)]
+    pub(crate) fn scan_ram(&mut self, code: &[u8], ram: &[u8], left: u32) -> Option<(u32, u32)> {
+        // The opcode fetch already advanced PC by one.
+        let head = self.pc.wrapping_sub(1);
+        match *code {
+            // LDA zp / BMI exit / LDA zp / BMI loop.
+            [0xa5, a, 0x30, _, 0xa5, b, 0x30, 0xf8, ..] => {
+                let value = *ram.get(b as usize)?;
+                if *ram.get(a as usize)? >= 0x80 || value < 0x80 {
+                    return None;
+                }
+                let cost = 11 + u32::from(head as u8 >= 248);
+                let count = left / cost;
+                if count == 0 {
+                    return None;
+                }
+                self.lda(value);
+                Some((count * cost, count * 4))
+            }
+            // INY / LDA (zp),Y / BMI exit / CMP zp / BMI loop.
+            [0xc8, 0xb1, zp, 0x30, _, 0xc5, bound, 0x30, 0xf7, ..] => {
+                let base = u16::from_le_bytes([
+                    *ram.get(zp as usize)?,
+                    *ram.get(zp.wrapping_add(1) as usize)?,
+                ]);
+                let bound = *ram.get(bound as usize)?;
+                let cost = 15 + u32::from(head as u8 >= 247);
+                let mut elapsed = 0;
+                let mut count = 0;
+                loop {
+                    let y = self.y.wrapping_add(1);
+                    let addr = base.wrapping_add(u16::from(y));
+                    let next = elapsed + cost + u32::from((addr ^ base) >> 8 != 0);
+                    if next > left {
+                        break;
+                    }
+                    let Some(&v) = ram.get(addr as usize) else {
+                        break;
+                    };
+                    if v >= 0x80 || v.wrapping_sub(bound) < 0x80 {
+                        break;
+                    }
+                    self.y = y;
+                    self.a = v;
+                    self.cmp(bound);
+                    elapsed = next;
+                    count += 5;
+                }
+                (count != 0).then_some((elapsed, count))
+            }
+            _ => None,
+        }
     }
 
     /// Before an instruction, when something may need it: a halt, the interrupts, the I flag's
@@ -1591,7 +1668,11 @@ impl<M: Model> Cpu<M> {
     /// Runs the instruction at PC; returns its cycles. The opcodes are matched by exact values:
     /// one jump table.
     #[inline(always)]
-    fn execute<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    fn execute<B: Bus>(
+        &mut self,
+        bus: &mut B,
+        scan: impl FnOnce(&mut Self, &mut B) -> Option<u32>,
+    ) -> u32 {
         let op = bus.fetch(self.pc & M::ADDRESS_MASK);
         self.pc = self.pc.wrapping_add(1);
         let cmos = M::CMOS;
@@ -2241,7 +2322,7 @@ impl<M: Model> Cpu<M> {
                 }
             }
             0xa4 => self.load::<ZP, B>(bus, Self::ldy),
-            0xa5 => self.load::<ZP, B>(bus, Self::lda),
+            0xa5 => scan(self, bus).unwrap_or_else(|| self.load::<ZP, B>(bus, Self::lda)),
             0xa6 => self.load::<ZP, B>(bus, Self::ldx),
             0xa7 => {
                 if bits {
@@ -2346,7 +2427,9 @@ impl<M: Model> Cpu<M> {
                     self.modify::<ZP, B>(bus, Self::dcp)
                 }
             }
-            0xc8 => self.implied(bus, |cpu| cpu.y = cpu.inc(cpu.y)),
+            0xc8 => {
+                scan(self, bus).unwrap_or_else(|| self.implied(bus, |cpu| cpu.y = cpu.inc(cpu.y)))
+            }
             0xc9 => self.load::<IMM, B>(bus, Self::cmp),
             0xca => self.implied(bus, |cpu| cpu.x = cpu.dec(cpu.x)),
             0xcb => {

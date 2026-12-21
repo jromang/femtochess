@@ -15,10 +15,10 @@
 //! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
 //!   which the emulator builds trust; and, for the update's test, a version given at build time
 //!   (`update::VERSION`) and a firmware that fails at every start ([`fail_if_built_to`]).
-//! - **The releases' dataset on Hugging Face served by that test server** ([`Mirror`]): a real
+//! - **The GitHub release image served by that test server** ([`Mirror`]): a real
 //!   release names its firmware there before it is published, and is installed so under esp-emu
 //!   before it is (`tools/esp-emu/run.py --scenario release`). Every other URL, Hugging Face's
-//!   other repositories among them, is the network's.
+//!   SD pack repositories among them, is the network's.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};

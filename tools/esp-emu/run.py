@@ -1315,7 +1315,7 @@ def update_session(args, out, emu, env, tools, images, run, session, deadline, r
             procs.append(Process(f"c6-s{session}", [*emu, "--chip", "esp32c6", "--firmware", str(c6 / "merged_flash.bin"),
                                                     "--elf", str(c6 / "network_adapter.elf"),
                                                     "--hosted", "bridge:slave:hosted.sock",
-                                                    "--net", "user,net=10.0.2.0/24", "--wifi-ssid", SSID,
+                                                    "--net", "user,net=10.0.3.0/24", "--wifi-ssid", SSID,
                                                     "--wifi-password", PASSWORD, "--wifi-auth", args.wifi_auth,
                                                     "--timeout", f"{args.seconds}s",
                                                     "--log-file", f"c6-emu-s{session}.log"],
@@ -1327,6 +1327,8 @@ def update_session(args, out, emu, env, tools, images, run, session, deadline, r
         radio_args = ["--hosted", "bridge:host:hosted.sock", "--hosted-reset-gpio", "42"] if radio else []
         elfs = [str(elf) for elf, _ in images.values()]
         p4 = Process(f"p4-s{session}", [*emu, "--chip", "esp32p4", "--psram-size", "32M",
+                                        # The preferred Ethernet route must reach UPDATES at 10.0.2.1.
+                                        "--net", "user,net=10.0.2.0/24",
                                         "--firmware", "flash.bin", "--save-state",
                                         "--elf", *elfs, "--no-panic-intercept", "--console", "usb-jtag",
                                         "--sd", "card.img,cs=50",

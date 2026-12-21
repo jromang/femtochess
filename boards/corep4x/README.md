@@ -2117,13 +2117,13 @@ its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), 
 **The `emu` feature** (`src/emu.rs`), never built for a board: esp-emu's USB-OTG is a device only
 (espressif/esp-emulator#104), so the e-board's link reads UART1 at 9600 8N1 instead of the USB
 host's CDC-ACM port (`--uart1-tcp` bridges it to the PC), with the same reader and protocols; the
-USB host is still started (step 16). Once Wi-Fi has an address it makes one HTTPS request to a
-neutral site (example.com) and one mDNS query. Its releases come from a server on the PC
-(`http://10.0.2.1:8649`, the emulated network's gateway), their manifests signed by the release key
-or the test key; the GitHub release image is served locally too (`emu::Mirror`:
-`…/releases/download/v<version>/<path>` is `10.0.2.1:8649/<path>`), so that a real release
-is installed before it is published; any other URL, Hugging Face's other repositories among them,
-is the network's. For the updates' runs, its version is given at build time
+USB host is still started (step 16). Once online it makes one HTTPS request to a
+neutral site (example.com) and one mDNS query. For update and release tests, the preferred P4 Ethernet link uses
+`10.0.2.0/24` and the C6 uses `10.0.3.0/24`. The P4 reaches the test server on the host at
+`http://10.0.2.1:8649` even before Wi-Fi connects. The emulator verifies the manifest using the
+release key or the test key. `emu::Mirror` maps the versioned GitHub application URL to that
+server so the signed image can be installed before publication. Card assets still use their
+real URLs. For the updates' runs, its version is given at build time
 (`FEMTOCHESS_EMU_VERSION`) and it can be built to fail at every start (`FEMTOCHESS_EMU_PANIC`). The application's log has a line for each move,
 takeback, hint and end of game (`game: …`) and for what the tutor finds (`tutor: …`), which the
 script reads to play the engine's moves on the e-board and to know when to move or tap.

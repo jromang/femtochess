@@ -335,13 +335,30 @@ test("the ROM table lists the machines, each set's files together", () => {
     "osa_maestroa", "osa_maestroa2", "osa_maestrob1", "osa_maestrob2", "osa_maestrob3",
     "osa_maestroc1", "osa_maestroc2", "osa_maestroc3", "osa_maestro", "osa_maestrodp",
     "osa_maestrodpp", "osa_analyst", "osa_analystb", "osa_bforce", "osa_sparc", "osa_sparc512a", "concams8",
-    "milano10", "milanoa10", "nshort10", "nshort20",
+    "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx",
     "scpchess", "sdiamond", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }
   for (const rom of table.roms) {
     assert.match(rom.sha256, /^[0-9a-f]{64}$/);
     assert.match(rom.crc32, /^[0-9a-f]{8}$/);
+  }
+});
+
+test("the Saitek D++ variants need their own first chip and share the second", () => {
+  const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  for (const original of ["corona", "tking"]) {
+    const modified = original + "x";
+    const known = roms.filter((r) => r.set === original || r.set === modified);
+    const [first, shared] = known.filter((r) => r.set === original);
+    const [replacement] = known.filter((r) => r.set === modified);
+    const complete = (...chips) => romSets(
+      chips.map((rom) => ({ rom, bytes: Uint8Array.of(1) })), known,
+    ).map((set) => set.set);
+    assert.deepEqual(complete(first, replacement), []);
+    assert.deepEqual(complete(first, shared), [original]);
+    assert.deepEqual(complete(replacement, shared), [modified]);
+    assert.deepEqual(complete(first, replacement, shared), [original, modified]);
   }
 });
 

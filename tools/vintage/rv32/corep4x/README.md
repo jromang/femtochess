@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Saitek D++ trials](saitek-dpp.md) compare Corona II and Turbo King II
+with their modified programs.
+
 The [Milano and Nigel Short trials](milano.md) cover the four
 accelerated CB-Emu profiles at 10 and 20 MHz.
 
@@ -187,7 +190,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 914 references for 457
+The decoder checks the two fresh openings against 918 references for 459
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

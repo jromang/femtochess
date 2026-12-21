@@ -61,10 +61,28 @@ fn game(machine: &mut Stratos, machine_white: bool, plies: usize) -> (Vec<Chess>
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
         Model::Cc2150 => &["a3", "a4", "a5", "a6", "a7", "a8"],
-        Model::Corona2 | Model::Corona | Model::CoronaB => {
+        Model::Corona2 | Model::Corona2Dpp | Model::Corona | Model::CoronaB => {
             &["a3", "b6", "a5", "a6", "a8", "c1", "c3", "c4", "c6", "g1"]
         }
         _ => &["a3", "b6", "a5", "a6", "a8", "c1", "c3", "c6", "b2"],
+    }
+}
+
+#[test]
+fn dpp_profiles_share_only_the_second_rom_with_the_original() {
+    for (set, original, magnets) in [
+        ("coronax", Model::Corona2, true),
+        ("tkingx", Model::TurboKing2, false),
+    ] {
+        let model = Model::of_set(set).expect("Saitek D++ profile");
+        assert_eq!(model.magnets(), magnets);
+        assert_eq!(model.clock(), 5_000_000);
+        let files: Vec<_> = rom::set_files(set).collect();
+        let base: Vec<_> = rom::set_files(original.set()).collect();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].name, model.name());
+        assert_ne!(files[0].sha256, base[0].sha256);
+        assert_eq!(files[1].sha256, base[1].sha256);
     }
 }
 
@@ -112,26 +130,27 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let model = Model::Stratos;
-    let Some(set) = set_of(model) else {
-        eprintln!("no ROM for {model:?}: skipped");
-        return;
-    };
-    let mut machine = Stratos::new(model, &set, levels(model)[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    for model in [Model::Stratos, Model::Corona2Dpp, Model::TurboKing2Dpp] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Stratos::new(model, &set, levels(model)[0]);
+        let (history, _) = game(&mut machine, false, 10);
+        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+        let mut position = back.last().expect("a position").clone();
+        let other = position
+            .legal_moves()
+            .into_iter()
+            .next_back()
+            .expect("a move");
+        position.play_unchecked(other);
+        back.push(position.clone());
+        let m = machine
+            .find(&position, &back, &NEVER)
+            .expect("a move after the takeback");
+        assert!(position.is_legal(m));
+    }
 }
 
 /// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its
@@ -157,14 +176,13 @@ fn speed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its next one is returned.
-fn replay(machine: &mut Stratos, moves: &str) -> Move {
+/// Checks the machine's moves in the supplied UCI game and returns its next move.
+fn replay(machine: &mut Stratos, color: Color, moves: &str) -> Move {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let moves: Vec<&str> = moves.split_whitespace().collect();
     for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 0 {
+        let m = if position.turn() == color {
             let m = machine
                 .find(&position, &history, &NEVER)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
@@ -182,6 +200,19 @@ fn replay(machine: &mut Stratos, moves: &str) -> Move {
     machine
         .find(&position, &history, &NEVER)
         .expect("the machine's last move")
+}
+
+#[test]
+fn turbo_king_dpp_plays_a_different_second_move_at_a1() {
+    for (model, expected) in [(Model::TurboKing2, "f8b4"), (Model::TurboKing2Dpp, "b8c6")] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Stratos::new(model, &set, "a1");
+        let reply = replay(&mut machine, Color::Black, "b1a3 e7e5 d2d4");
+        assert_eq!(uci(reply), expected, "{model:?}");
+    }
 }
 
 /// The machine's own promotion, read on its keys' LEDs (the Simultano's on its LCD), as Ronco's interface reads it: the Simultano takes a rook.
@@ -230,7 +261,11 @@ fn the_machines_promotion_is_read() {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
         };
-        let m = replay(&mut Stratos::new(model, &set, levels(model)[0]), game);
+        let m = replay(
+            &mut Stratos::new(model, &set, levels(model)[0]),
+            Color::White,
+            game,
+        );
         assert_eq!(uci(m), last, "{model:?}");
     }
 }

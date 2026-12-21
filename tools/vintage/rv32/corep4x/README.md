@@ -185,6 +185,9 @@ The [indirect branch experiment](v11-returns.md) uses guarded links
 for frequent RTS and JMP destinations. Multi improves all nine long
 searches over Pairs, reaching 1.060× on 1.Na3. Testing six destinations
 at a single jump increases cache traffic and costs time on the P4.
+The [cache placement experiment](v11-split.md) moves recovery code
+and prediction misses out of the hot blocks. Cluster cuts requests to
+L2 by 5.44% to 5.71% on the three long openings, reaching 1.072× on 1.Na3.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each

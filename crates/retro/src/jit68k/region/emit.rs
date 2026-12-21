@@ -126,6 +126,12 @@ struct Builder<'a> {
     dispatch: usize,
     #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     predictions: &'static [u16],
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    split_misses: bool,
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    outline: bool,
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    deferred: Vec<(usize, Recovery)>,
 }
 impl SideExits for Builder<'_> {
     type Recovery = Recovery;
@@ -155,6 +161,20 @@ impl SideExits for Builder<'_> {
             self.i(0x2003, T, SP, 60);
             self.add(EA, EA, T);
             self.jump(resume);
+        }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if self.outline && matches!(resume, Resume::Interpret(_)) {
+            // Leave a single JAL within branch range. Any ROM retry
+            // above must stay local because it refers to a guard index.
+            self.deferred.push((
+                self.code.len(),
+                Recovery {
+                    rom_probe: None,
+                    ..state
+                },
+            ));
+            self.emit(0);
+            return;
         }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if let Some(reg) = merge_byte {
@@ -279,6 +299,9 @@ impl Builder<'_> {
                     | TraceMode::Pairs
                     | TraceMode::Mono
                     | TraceMode::Multi
+                    | TraceMode::Split
+                    | TraceMode::Islands
+                    | TraceMode::Cluster
                     | TraceMode::Fanout
                     | TraceMode::Delayed
                     | TraceMode::Fused
@@ -1869,7 +1892,9 @@ impl Builder<'_> {
                         self.aligned = true;
                         self.load_raw(2);
                         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-                        self.predict_return();
+                        if self.predict_return() {
+                            return Some(());
+                        }
                         self.i(0x5013, V, V, 0x698);
                     } else {
                         self.read(31, 2)?
@@ -1886,8 +1911,8 @@ impl Builder<'_> {
                     self.sub(P, V, BASE)
                 }
                 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-                if matches!(op, 0x4ed0..=0x4ed7 | 0x4efb) {
-                    self.predict_jump();
+                if matches!(op, 0x4ed0..=0x4ed7 | 0x4efb) && self.predict_jump() {
+                    return Some(());
                 }
                 // Rotate bit zero into the high bits checked for range.
                 self.i(0x5013, T, P, 0x601);
@@ -2549,6 +2574,12 @@ pub(super) fn compile(
         dispatch: 0,
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         predictions: &[],
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        split_misses: false,
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        outline: false,
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        deferred: Vec::new(),
     };
     let _frame = b.entry();
     let _body = b.code.len();
@@ -2653,6 +2684,9 @@ pub(super) fn compile(
                 | TraceMode::Pairs
                 | TraceMode::Mono
                 | TraceMode::Multi
+                | TraceMode::Split
+                | TraceMode::Islands
+                | TraceMode::Cluster
                 | TraceMode::Fanout
                 | TraceMode::Delayed
                 | TraceMode::Fused

@@ -12,6 +12,7 @@ LOCALITY = ["Baseline", "Chains", "Dense", "Combined"]
 BUDGET = ["Combined", "Budget", "Reuse", "WideBudget"]
 BYTES = ["Reuse", "Pairs", "Delayed", "Fused"]
 RETURNS = ["Pairs", "Mono", "Multi", "Fanout"]
+SPLIT = ["Multi", "Split", "Islands", "Cluster"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -91,6 +92,8 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=5")
     group.add_argument("--returns", dest="modes", action="store_const", const=RETURNS,
                        help="FEMTOCHESS_BENCH_TRACES=6")
+    group.add_argument("--split", dest="modes", action="store_const", const=SPLIT,
+                       help="FEMTOCHESS_BENCH_TRACES=7")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

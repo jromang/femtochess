@@ -226,6 +226,9 @@ fn main() {
             "mono" => TraceMode::Mono,
             "multi" => TraceMode::Multi,
             "fanout" => TraceMode::Fanout,
+            "split" => TraceMode::Split,
+            "islands" => TraceMode::Islands,
+            "cluster" => TraceMode::Cluster,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

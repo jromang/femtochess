@@ -393,6 +393,7 @@ pub fn vintage_name(set: &str) -> &'static str {
         "tstar432b" => "Turbostar 432 (3) 1985",
         "concams" => "Plymate Amsterdam 1985",
         "concams5" => "Plymate Amsterdam 5.5 MHz 1985",
+        "concams8" => "Plymate Amsterdam A2/8 1985",
         "stratos" => "Stratos 1987",
         "stratosa" => "Stratos (2) 1987",
         "tkinga" => "Turbo King 1988",

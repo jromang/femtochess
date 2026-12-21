@@ -7795,6 +7795,15 @@
       "crc32": "56dedec7",
       "sha1": "4f9d37e0ca639f892a574aa10a3fb42bba9b82c6",
       "sha256": "3a9015af774b564690d65855fbd8cc8cd8b7a2f28f5bded88aa6895ed3b30501"
+    },
+    {
+      "set": "concams8",
+      "name": "Plymate Amsterdam A2/8 1985",
+      "file": "amsterdam_8mhz.bin",
+      "size": 32768,
+      "crc32": "85005b73",
+      "sha1": "edbc18d07552cab5951d8a6b738b2eacd73331c1",
+      "sha256": "1d9849060ecbe8d0135ed9c8e7d60bee320ac243cd7c42f8951852b845dd2918"
     }
   ]
 }

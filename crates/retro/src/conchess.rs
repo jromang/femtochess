@@ -4,11 +4,11 @@
 //! MAME's driver (`src/mame/chess/conchess.cpp`, BSD-3-Clause, copyright hap, thanks to Berger,
 //! Mr. Lars):
 //!
-//! - a 6502 at 2 MHz (standard module), an R65C02 at 4 MHz (Glasgow, Amsterdam) or 5.5 MHz
-//!   (Amsterdam 5.5), a W65C02 at 6.144 MHz (Victoria); 4 KB of RAM, the program's ROM at the
-//!   top of memory;
+//! - a 6502 at 2 MHz (standard module), an R65C02 at 4 MHz (Glasgow), 4, 5.5 or 8 MHz
+//!   (Amsterdam), or a W65C02 at 6.144 MHz (Victoria), with 4 KB of RAM and the program's
+//!   ROM at the top of memory;
 //! - an interrupt from the crystal's divider (about 488 times a second on the 2 and 4 MHz
-//!   modules, 671 and 750 on the faster ones), held until the program reads its inputs or
+//!   modules, 671, 750 and 977 on faster ones), held until the program reads its inputs or
 //!   writes its LEDs;
 //! - reed switches under the squares (magnets in the pieces), read a file at a time through a
 //!   CD4028 that also selects the LEDs' line; two lines of keys at either end;
@@ -46,11 +46,13 @@ pub enum Model {
     GlasgowPlusB,
     Amsterdam,
     Amsterdam55,
+    /// CB-Emu A2/8, also known as T8 in early MAME releases.
+    Amsterdam8,
     Victoria,
 }
 
 impl Model {
-    pub const ALL: [Model; 8] = [
+    pub const ALL: [Model; 9] = [
         Model::Standard,
         Model::StandardB,
         Model::Glasgow,
@@ -58,6 +60,7 @@ impl Model {
         Model::GlasgowPlusB,
         Model::Amsterdam,
         Model::Amsterdam55,
+        Model::Amsterdam8,
         Model::Victoria,
     ];
 
@@ -71,6 +74,7 @@ impl Model {
             Model::GlasgowPlusB => "concglapa",
             Model::Amsterdam => "concams",
             Model::Amsterdam55 => "concams5",
+            Model::Amsterdam8 => "concams8",
             Model::Victoria => "concvicp",
         }
     }
@@ -85,6 +89,7 @@ impl Model {
             Model::GlasgowPlusB => "Plymate Glasgow Plus (2) 1984",
             Model::Amsterdam => "Plymate Amsterdam 1985",
             Model::Amsterdam55 => "Plymate Amsterdam 5.5 MHz 1985",
+            Model::Amsterdam8 => "Plymate Amsterdam A2/8 1985",
             Model::Victoria => "Plymate Victoria 1990",
         }
     }
@@ -99,6 +104,7 @@ impl Model {
         match self {
             Model::Standard | Model::StandardB => 2_000_000,
             Model::Amsterdam55 => 5_500_000,
+            Model::Amsterdam8 => 8_000_000,
             Model::Victoria => 6_144_000,
             _ => 4_000_000,
         }
@@ -725,5 +731,24 @@ impl Engine for Conchess {
             ponder: None,
             score: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amsterdam_profiles_share_the_divider_at_different_clocks() {
+        for (set, clock) in [
+            ("concams", 4_000_000),
+            ("concams5", 5_500_000),
+            ("concams8", 8_000_000),
+        ] {
+            let model = Model::of_set(set).expect("Amsterdam profile");
+            assert_eq!(model.clock(), clock);
+            assert!(matches!(model.chip(), Chip::Rockwell));
+            assert_eq!(model.irq_period(), 8192);
+        }
     }
 }

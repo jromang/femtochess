@@ -64,6 +64,12 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
+## Conchess Plymate Amsterdam
+
+The [Amsterdam measurements](rv32/corep4x/conchess.md) cover the A2/4,
+A2/5.5 and CB-Emu A2/8 profiles. The A2/8 set uses the single 32 KiB
+image from MAME 0.254. Current MAME releases omit this set.
+
 ## Saitek OSA
 
 The parallel Open Systems Architecture bus connects a second processor to

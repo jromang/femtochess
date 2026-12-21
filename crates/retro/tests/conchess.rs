@@ -106,26 +106,27 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let model = Model::Standard;
-    let Some(set) = set_of(model) else {
-        eprintln!("no ROM for {model:?}: skipped");
-        return;
-    };
-    let mut machine = Conchess::new(model, &set, levels(model)[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    for model in [Model::Standard, Model::Amsterdam8] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Conchess::new(model, &set, levels(model)[0]);
+        let (history, _) = game(&mut machine, false, 10);
+        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+        let mut position = back.last().expect("a position").clone();
+        let other = position
+            .legal_moves()
+            .into_iter()
+            .next_back()
+            .expect("a move");
+        position.play_unchecked(other);
+        back.push(position.clone());
+        let m = machine
+            .find(&position, &back, &NEVER)
+            .expect("a move after the takeback");
+        assert!(position.is_legal(m));
+    }
 }
 
 /// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its

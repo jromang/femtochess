@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 866] = [
+pub static KNOWN: [KnownRom; 867] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6969,6 +6969,14 @@ pub static KNOWN: [KnownRom; 866] = [
         size: 65536,
         crc32: 0x56de_dec7,
         sha256: hex32("3a9015af774b564690d65855fbd8cc8cd8b7a2f28f5bded88aa6895ed3b30501"),
+    },
+    KnownRom {
+        set: "concams8",
+        name: "Plymate Amsterdam A2/8 1985",
+        file: "amsterdam_8mhz.bin",
+        size: 32768,
+        crc32: 0x8500_5b73,
+        sha256: hex32("1d9849060ecbe8d0135ed9c8e7d60bee320ac243cd7c42f8951852b845dd2918"),
     },
 ];
 

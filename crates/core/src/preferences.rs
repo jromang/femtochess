@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 425] = [
+pub const VINTAGE: [&str; 428] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -743,6 +743,9 @@ pub const VINTAGE: [&str; 425] = [
     "mrisc",
     "mrisca",
     "mrisc2",
+    "miniscco",
+    "cac_z8",
+    "cbo_z8",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -1937,6 +1940,26 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         level("2", Move(30)),
         level("3", Move(60)),
     ];
+    // Approximate seconds to the first reply to 1.a3 and 1.Na3 on the
+    // 8 MHz Mini Sensory. Only Book Openings plays a timed fourth level.
+    const MINISCCO: [VintageLevel; 3] = [
+        level("1", Move(6)),
+        level("2", Move(13)),
+        level("3", Move(65)),
+    ];
+    const CAC_Z8: [VintageLevel; 5] = [
+        level("1", Move(3)),
+        level("2", Move(8)),
+        level("3", Move(41)),
+        level("4", Move(82)),
+        level("5", Move(128)),
+    ];
+    const CBO_Z8: [VintageLevel; 4] = [
+        level("1", Move(7)),
+        level("2", Move(14)),
+        level("3", Move(72)),
+        level("4", Move(115)),
+    ];
     const FELDO: [VintageLevel; 7] = [
         level("1", Move(6)),
         level("2", Move(15)),
@@ -2571,6 +2594,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         | "mm1a" => &MEPH3,
         "classic" | "classica" | "gambitv" => &CLASSIC,
         "miniscc" => &MINISCC,
+        "miniscco" => &MINISCCO,
+        "cac_z8" => &CAC_Z8,
+        "cbo_z8" => &CBO_Z8,
         "feldo" => &FELDO,
         "im01" => &IM01,
         "im01t" => &IM01T,

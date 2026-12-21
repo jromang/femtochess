@@ -1,4 +1,4 @@
-//! The MCS-48 machines on a sensory board (Fidelity's Classic, Gambit Voice, Mini Sensory II and
+//! The Z8 and MCS-48 machines on a sensory board (Fidelity's Classic, Gambit Voice, both Mini Sensory versions and
 //! Eldorado, Novag's Micro II) with the user's ROMs: `$FEMTOCHESS_ROMS`, else the simulator's
 //! card (`~/.local/share/femtochess/sd/engines/retro`). Without them the tests say so and pass.
 
@@ -25,8 +25,9 @@ const NEVER: fn() -> bool = || false;
 /// analysis levels left out.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::MiniSensory => &["1", "2", "3"],
-        Model::Sc6 | Model::Advanced => &["1", "2", "3", "4", "5"],
+        Model::MiniSensory | Model::MiniZ8 => &["1", "2", "3"],
+        Model::OpeningsZ8 => &["1", "2", "3", "4"],
+        Model::Sc6 | Model::Advanced | Model::AdvancedZ8 => &["1", "2", "3", "4", "5"],
         Model::Micro2 => &["2", "3", "4", "7", "8", "5", "6"],
         _ => &["1", "2", "3", "4", "5", "6", "7"],
     }
@@ -92,7 +93,12 @@ fn switched_on(model: Model, set: &[u8]) -> Machine {
     m.run(1.0, &NEVER).expect("runs");
     if matches!(
         model,
-        Model::MiniSensory | Model::Advanced | Model::Eldorado
+        Model::MiniZ8
+            | Model::AdvancedZ8
+            | Model::OpeningsZ8
+            | Model::MiniSensory
+            | Model::Advanced
+            | Model::Eldorado
     ) {
         m.press(Key::NewGame, 0.6, &NEVER).expect("runs");
         m.run(0.6, &NEVER).expect("runs");
@@ -133,25 +139,44 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let Some(set) = set_of(Model::Classic) else {
-        eprintln!("no ROM for the Classic: skipped");
-        return;
-    };
-    let mut machine = Sensory48::new(Model::Classic, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    for model in [
+        Model::Classic,
+        Model::MiniZ8,
+        Model::AdvancedZ8,
+        Model::OpeningsZ8,
+    ] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Sensory48::new(model, &set, "1");
+        let (history, _) = game(&mut machine, false, 10);
+        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+        let mut position = back.last().expect("a position").clone();
+        let other = position
+            .legal_moves()
+            .into_iter()
+            .next_back()
+            .expect("a move");
+        position.play_unchecked(other);
+        back.push(position.clone());
+        let m = machine
+            .find(&position, &back, &NEVER)
+            .expect("a move after the takeback");
+        assert!(position.is_legal(m));
+    }
+}
+
+#[test]
+fn z8_can_be_interrupted_and_reports_invalid_opcodes_separately() {
+    use femtochess_retro::sensory48::Halt;
+
+    let mut m = Machine::new(Model::MiniZ8, &[0xff; 2048]);
+    assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
+    assert!(m.seconds() < 1.0);
+    m.run(0.01, &NEVER).expect("resumes");
+    let mut bad = Machine::new(Model::MiniZ8, &[0x0f; 2048]);
+    assert_eq!(bad.run(1.0, &NEVER), Err(Halt::Crashed));
 }
 
 /// The machine's own promotion, its piece read as Ronco's interface reads it (Verify, then the

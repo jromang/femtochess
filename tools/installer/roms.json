@@ -7390,6 +7390,51 @@
       "crc32": "c7c9aba8",
       "sha1": "cbb5b12b5917e36679d45bcbc36ea9285223a75d",
       "sha256": "74e9e998567acec81d3cc06925d1f7c2de8852f44dde61b99a24875fe4007791"
+    },
+    {
+      "set": "miniscco",
+      "name": "Mini Sensory Z8 1981",
+      "file": "sr0016_1001011a01",
+      "size": 2048,
+      "crc32": "c8cd9bf1",
+      "sha1": "4ba165555b8419b03b2ef355da0ed9675315e18b",
+      "sha256": "911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"
+    },
+    {
+      "set": "cac_z8",
+      "name": "Challenger Advanced Chess Z8 1982",
+      "file": "sr0016_1001011a01",
+      "size": 2048,
+      "crc32": "c8cd9bf1",
+      "sha1": "4ba165555b8419b03b2ef355da0ed9675315e18b",
+      "sha256": "911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"
+    },
+    {
+      "set": "cac_z8",
+      "name": "Challenger Advanced Chess Z8 1982",
+      "file": "mk36977n-4_101-1038a01",
+      "size": 8192,
+      "crc32": "b31e3542",
+      "sha1": "490086981e8f5770dae477b12b6d945e0b196107",
+      "sha256": "8ed73f7114c6f22e27a8ddc2b976ffbd73692684faa448890f462a2323faa202"
+    },
+    {
+      "set": "cbo_z8",
+      "name": "Challenger Book Openings Z8 1982",
+      "file": "sr0016_1001011a01",
+      "size": 2048,
+      "crc32": "c8cd9bf1",
+      "sha1": "4ba165555b8419b03b2ef355da0ed9675315e18b",
+      "sha256": "911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"
+    },
+    {
+      "set": "cbo_z8",
+      "name": "Challenger Book Openings Z8 1982",
+      "file": "mk36a43n-4_101-1043a01",
+      "size": 8192,
+      "crc32": "430d0969",
+      "sha1": "34a436fdf26c5feb503228ffcf6ce5ac2632168e",
+      "sha256": "62950383dcc2cbea87744c41c52174aa13b729ed463ef60aa19d579d9853668e"
     }
   ]
 }

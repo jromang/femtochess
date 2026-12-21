@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 821] = [
+pub static KNOWN: [KnownRom; 826] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6609,6 +6609,46 @@ pub static KNOWN: [KnownRom; 821] = [
         size: 32,
         crc32: 0xc7c9_aba8,
         sha256: hex32("74e9e998567acec81d3cc06925d1f7c2de8852f44dde61b99a24875fe4007791"),
+    },
+    KnownRom {
+        set: "miniscco",
+        name: "Mini Sensory Z8 1981",
+        file: "sr0016_1001011a01",
+        size: 2048,
+        crc32: 0xc8cd_9bf1,
+        sha256: hex32("911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"),
+    },
+    KnownRom {
+        set: "cac_z8",
+        name: "Challenger Advanced Chess Z8 1982",
+        file: "sr0016_1001011a01",
+        size: 2048,
+        crc32: 0xc8cd_9bf1,
+        sha256: hex32("911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"),
+    },
+    KnownRom {
+        set: "cac_z8",
+        name: "Challenger Advanced Chess Z8 1982",
+        file: "mk36977n-4_101-1038a01",
+        size: 8192,
+        crc32: 0xb31e_3542,
+        sha256: hex32("8ed73f7114c6f22e27a8ddc2b976ffbd73692684faa448890f462a2323faa202"),
+    },
+    KnownRom {
+        set: "cbo_z8",
+        name: "Challenger Book Openings Z8 1982",
+        file: "sr0016_1001011a01",
+        size: 2048,
+        crc32: 0xc8cd_9bf1,
+        sha256: hex32("911334820abdfd0ef16cfb499969348e8de0a064db19b2f8c95f7f7f23dc30b7"),
+    },
+    KnownRom {
+        set: "cbo_z8",
+        name: "Challenger Book Openings Z8 1982",
+        file: "mk36a43n-4_101-1043a01",
+        size: 8192,
+        crc32: 0x430d_0969,
+        sha256: hex32("62950383dcc2cbea87744c41c52174aa13b729ed463ef60aa19d579d9853668e"),
     },
 ];
 

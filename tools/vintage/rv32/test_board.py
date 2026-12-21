@@ -110,8 +110,17 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 846)
-        self.assertEqual(len({name for name, _ in self.refs}), 423)
+        self.assertEqual(len(self.refs), 852)
+        self.assertEqual(len({name for name, _ in self.refs}), 426)
+
+    def test_z8_reference_openings(self):
+        games = cache_trials.references(z8=True)
+        for name in ("miniscco", "cac_z8", "cbo_z8"):
+            for move in ("b1a3", "g2g4", "h2h3", "c2c3"):
+                row = games[name, move]
+                if move in ("b1a3", "g2g4"):
+                    self.assertEqual(self.refs[name, move], row["reply"])
+                self.assertTrue(all(float(row[p + "_s"]) > 0 for p in board.PHASES))
 
     def test_hot_chains_preserve_direction_and_reject_cycles(self):
         heat = {2: 3000, 4: 6000, 6: 7000, 8: 20000, 10: 999}

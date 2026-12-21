@@ -117,6 +117,23 @@ fn program_modules_and_clones_use_their_boards_roms() {
         assert_eq!(&image[0x8000..0x8000 + size], &bytes[4096..]);
         assert!(image[0x8000 + size..0x9000].iter().all(|&b| b == 0xff));
     }
+    let msc = rom::set_files("miniscco").next().expect("Mini Sensory ROM");
+    assert_eq!(msc.size, 2048);
+    for set in ["cac_z8", "cbo_z8"] {
+        let chips: Vec<_> = rom::set_files(set).collect();
+        assert_eq!(chips.len(), 2);
+        assert_eq!(chips[0].sha256, msc.sha256);
+        assert_eq!(chips[1].size, 8192);
+        if set == "cac_z8" {
+            assert_eq!(
+                chips[1].sha256,
+                rom::set_files("cac")
+                    .next()
+                    .expect("Advanced Chess ROM")
+                    .sha256
+            );
+        }
+    }
     let mut module = [0; 8192];
     module[4096..].fill(1);
     assert_eq!(&*sensory48::Model::Advanced.image(&module), &module[4096..]);
@@ -344,7 +361,10 @@ fn cxg_and_h8_sensor_boards_follow_special_moves() {
 
 #[test]
 fn both_castlings_and_the_turn_after_them() {
-    for set in ["strong", "csss", "hmss", "cac", "fscc6", "compan3", "tmate"] {
+    for set in [
+        "strong", "csss", "hmss", "cac", "fscc6", "compan3", "tmate", "miniscco", "cac_z8",
+        "cbo_z8",
+    ] {
         // Hyper Modern castles too, immediately after White's short castling.
         line(
             set,
@@ -509,7 +529,11 @@ fn unsupported_underpromotions_do_not_change_the_board() {
     ] {
         check(&mut scisys::Machine::new(model, &[]), &position);
     }
-    for model in [sensory48::Model::Advanced, sensory48::Model::Sc6] {
+    for model in [
+        sensory48::Model::Advanced,
+        sensory48::Model::AdvancedZ8,
+        sensory48::Model::Sc6,
+    ] {
         check(&mut sensory48::Machine::new(model, &[]), &position);
     }
 }

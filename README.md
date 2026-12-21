@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **425 opponents** to explore, counting different program versions.
+There are **428 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **423 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **426 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,11 +589,11 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **425 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 423 use **your own ROMs**.
+The *Vintage* menu lists **428 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 426 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **709 distinct ROM images**
-across **425 MAME sets**. These include the 423 opponents and two opening modules
+The [installer catalogue](tools/installer/roms.json) recognises **711 distinct ROM images**
+across **428 sets**. These include the 426 opponents and two opening modules
 (HG 440 and HG 550). Some sets use several images, and some share the same image.
 
 A card opens the picker: *Recent* (the last
@@ -606,7 +606,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
 - **The machines**: Mephisto (Hegener + Glaser: the first Mephistos, MM I to MM V, B&P, Rebel,
   Mondial, Polgar, Academy, Milano, Monte Carlo, Europa, Lang's Amsterdam to London on the
   modular boards, Berlin, Genius and the tournament machines), Fidelity (Chess Challenger 1 to
-  10, Sensory 6 and 8 to 12, Champion, Prestige, Elite, Excellence, Par Excellence, Designer, Elegance,
+  10, both Mini Sensory versions, Advanced Chess and Book Openings on the Z8,
+  Sensory 6 and 8 to 12, Champion, Prestige, Elite, Excellence, Par Excellence, Designer, Elegance,
   Excel 68000, Elite Avant Garde up to the V11, Chesster), Novag (Super Sensor IV,
   Constellations, Super Expert and Forte, Savant, Primo, VIP, Diablo, Scorpio, the Robot
   Adversary), SciSys and Saitek (Boris Master's Delta-1, Chess Traveler, Mark V and VI, Super
@@ -640,7 +641,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
   snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro/src/cpu/`,
   follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
-  Intel MCS-48, 8080 and 8086/V20, Zilog Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
+  Intel MCS-48, 8080 and 8086/V20, Zilog Z8 and Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
   DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
   (GPL-3.0-or-later). Every CoreP4X firmware build includes the
   [RV32 JIT](tools/vintage/rv32/sram.md) for the 68000 family, H8, H8S, AVR8, SPARClite

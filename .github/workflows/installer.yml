@@ -56,7 +56,7 @@ jobs:
       - name: Validate the USB image and extract the OTA application
         run: |
           mkdir -p site/updates
-          cp tools/installer/{index.html,favicon.svg,installer.js,sources.js,webtorrent.js,sd-pack.json,roms.json} site/
+          cp tools/installer/{index.html,favicon.svg,installer.js,i18n.js,sources.js,webtorrent.js,sd-pack.json,roms.json} site/
           mkdir site/firmware
           cp tools/installer/firmware/{femtochess-corep4x.bin,manifest.json,SHA256SUMS} site/firmware/
           (cd site/firmware && sha256sum --check SHA256SUMS)

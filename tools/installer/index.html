@@ -96,10 +96,34 @@
   #rom-log.error { color: var(--coral); }
   footer { color: var(--muted); font-size: 14px; }
   footer a, section a { color: var(--blue); }
+  nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    gap:12px; margin-bottom:24px; }
+  nav a { color:var(--blue); font-weight:600; }
+  select { border:1px solid var(--muted); border-radius:8px; padding:8px;
+    background:var(--surface); color:var(--text); font:inherit; max-width:100%; }
+  section, footer { overflow-wrap:anywhere; }
+  @media (max-width:520px) {
+    ul#items li { grid-template-columns:auto minmax(0,1fr); gap:4px 10px; }
+    .status { grid-column:2; white-space:normal; }
+    #rom-link { min-width:0; flex-basis:100%; }
+    button, .file { max-width:100%; }
+  }
 </style>
 </head>
 <body>
 <main>
+  <nav>
+    <a href="https://femtochess.discourse.group/" target="_blank" rel="noopener" data-text="help">Forum</a>
+    <select id="language" data-label="language" aria-label="Language">
+      <option value="" data-text="auto">Browser language</option>
+      <option value="en" lang="en">English</option>
+      <option value="fr" lang="fr">Français</option>
+      <option value="de" lang="de">Deutsch</option>
+      <option value="nl" lang="nl">Nederlands</option>
+      <option value="es" lang="es">Español</option>
+      <option value="it" lang="it">Italiano</option>
+    </select>
+  </nav>
   <h1>
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <path fill-rule="evenodd" d="M26 20H74A6 6 0 0 1 80 26V74A6 6 0 0 1 74 80H26A6 6 0 0 1 20 74V26A6 6 0 0 1 26 20Z M28 28H39V39H28Z M50 28H61V39H50Z M39 39H50V50H39Z M61 39H72V50H61Z M28 50H39V61H28Z M50 50H61V61H50Z M39 61H50V72H39Z M61 61H72V72H61Z"/>
@@ -107,80 +131,59 @@
     </svg>
     FemtoChess
   </h1>
-  <p class="lead">Install FemtoChess on an M5Stack CoreP4X, then prepare its SD card. Use Chrome or
-    Edge on a computer: they can talk to the board over USB and write to the card.</p>
+  <p class="lead"><span data-text="lead">Install FemtoChess on the M5Stack CoreP4X and prepare its microSD card. Use Chrome or Edge on a computer.</span></p>
 
   <section>
-    <h2><span class="step">1</span>Install the firmware</h2>
-    <p>Plug the CoreP4X into the computer with a USB-C cable, by its USB-C debug port. The first
-      installation erases the board.</p>
+    <h2><span class="step">1</span><span data-text="firmware">Install the firmware</span></h2>
+    <p><span data-text="usb">Connect the USB-C debug port to your computer with a data cable. The first installation erases the board’s memory.</span></p>
     <div id="flash" hidden>
       <p class="muted" id="firmware-version"></p>
       <esp-web-install-button manifest="firmware/manifest.json">
-        <button slot="activate">Install FemtoChess</button>
-        <span slot="unsupported">This browser cannot talk to the board: use Chrome or Edge on a
-          computer.</span>
-        <span slot="not-allowed">The page must be served over HTTPS (or from localhost) to talk to
-          the board.</span>
+        <button slot="activate"><span data-text="install">Install FemtoChess</span></button>
+        <span slot="unsupported" data-text="unsupported">USB access requires Chrome or Edge on a computer.</span>
+        <span slot="not-allowed" data-text="secure">USB requires HTTPS or localhost.</span>
       </esp-web-install-button>
     </div>
-    <p id="no-firmware" class="muted" hidden>No firmware here yet: build it with
-      <code>tools/installer/build-firmware.sh</code>.</p>
+    <p id="no-firmware" class="muted" hidden><span data-text="unavailable">Firmware unavailable. For a local build, run</span> <code>tools/installer/build-firmware.sh</code></p>
   </section>
 
   <section>
-    <h2><span class="step">2</span>Prepare the SD card</h2>
-    <p>Insert a FAT32 or exFAT microSD card into your computer's card reader.
-      The installer checks each download before writing it and keeps files that are up to date.
-      The card
-      remembers what it holds (<code>femtochess/pack.json</code>), so that FemtoChess can update it
-      later.</p>
+    <h2><span class="step">2</span><span data-text="card">Prepare the SD card</span></h2>
+    <p><span data-text="reader">Insert a FAT32 or exFAT microSD card in your computer. Each download is verified. Current files are kept and the selection is saved for future updates.</span></p>
     <ul id="items"></ul>
-    <h3>Your vintage machines (optional)</h3>
-    <p class="muted">Rebel 5.0, MM IV and MM V, Ed Schröder's programs for the Mephisto modular
-      board, Richard Lang's Amsterdam, Dallas and Roma, David Kittinger's Super Constellation and
-      the Spracklens' Par Excellence need their ROMs, which FemtoChess cannot give you; MM V also
-      takes its HG 550 opening library module. Choose a file or a folder you have
-      (a download, an emulator's ROMs), or paste a link to a file: a MAME set, a collection of
-      sets, even zips within zips. FemtoChess keeps only the programs it knows, checked by their
-      SHA-256, and puts them on the card with the rest.</p>
+    <h3><span data-text="vintage">Vintage chess computers (optional)</span></h3>
+    <p class="muted"><span data-text="rom">Bring your own ROMs for machines such as Rebel 5.0 or MM V. Select a file, folder or link. Nested ZIPs are supported. Only complete sets matching known SHA-256 hashes go on the card.</span></p>
     <div class="actions">
-      <label class="file"><input id="rom-file" type="file" accept=".zip,.bin,.rom">Choose a file…</label>
-      <label class="file"><input id="rom-folder" type="file" webkitdirectory>Choose a folder…</label>
+      <label class="file"><input id="rom-file" type="file" accept=".zip,.bin,.rom"><span data-text="file">Choose a file…</span></label>
+      <label class="file"><input id="rom-folder" type="file" webkitdirectory><span data-text="folder">Choose a folder…</span></label>
     </div>
     <div class="actions">
-      <input id="rom-link" type="text" spellcheck="false" autocapitalize="off" placeholder="https://…, magnet:?…, ipfs://… or CID" aria-label="ROM link or IPFS CID">
+      <input id="rom-link" type="text" spellcheck="false" autocapitalize="off" placeholder="https://…, magnet:?…, ipfs://…, CID" data-label="link" aria-label="ROM link or IPFS CID">
       <button id="rom-fetch" class="secondary">Download and look</button>
     </div>
-    <p id="rom-warning" class="muted" hidden>Downloading a magnet shares your IP address with
-      peers and trackers and can upload parts of the ZIP to other peers. Only share files you
-      have permission to distribute. Sharing stops when the download ends or you cancel.</p>
-    <p id="ipfs-warning" class="muted" hidden>Helia verifies the file over HTTPS. Public IPFS
-      gateways can see your IP address and requested content. Your browser does not seed it.</p>
+    <p id="rom-warning" class="muted" hidden><span data-text="magnet">A magnet link reveals your IP address to peers and trackers and may upload parts of the ZIP until completion or cancellation. Only share files you may distribute.</span></p>
+    <p id="ipfs-warning" class="muted" hidden><span data-text="ipfs">Helia verifies the file over HTTPS. Public IPFS gateways see your IP and request. The browser does not share the file.</span></p>
     <div id="rom-transfer" hidden>
-      <progress id="rom-progress" aria-label="Download progress"></progress>
-      <button id="rom-cancel" class="secondary">Cancel</button>
+      <progress id="rom-progress" data-label="downloading" aria-label="Download progress"></progress>
+      <button id="rom-cancel" class="secondary"><span data-text="cancel">Cancel</span></button>
     </div>
     <ul id="roms-found"></ul>
     <p id="rom-log" aria-live="polite"></p>
     <div class="actions">
-      <button id="to-card">Choose the SD card…</button>
-      <button id="to-zip" class="secondary">Download a ZIP instead</button>
+      <button id="to-card"><span data-text="choose">Choose the SD card…</span></button>
+      <button id="to-zip" class="secondary"><span data-text="zip">Download a ZIP instead</span></button>
     </div>
-    <p id="no-card-access" class="muted" hidden>This browser cannot write to the card: download
-      the ZIP and unpack it at the root of the card.</p>
+    <p id="no-card-access" class="muted" hidden><span data-text="noAccess">This browser cannot write to the card. Extract the ZIP at the card’s root.</span></p>
     <p id="sd-log" aria-live="polite"></p>
   </section>
 
   <footer>
-    <p>Maia-3 by the CSSLab, University of Toronto
-      (<a href="https://huggingface.co/UofTCSSLab/Maia3-5M">original weights</a>). Gaia, the strong
-      engine, from gaiachess. Voices from
-      <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>, recorded by its contributors. Opening
-      names from <a href="https://github.com/lichess-org/chess-openings">Lichess</a>, opening books from
-      <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a>. FemtoChess is not affiliated with the
-      owners of the Mephisto, Novag and Fidelity names. Flashing by
-      <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.</p>
+    <p><a href="https://huggingface.co/UofTCSSLab/Maia3-5M">Maia-3</a> · CSSLab, University of Toronto<br>
+      Gaia · <a href="https://github.com/jromang/gaiachess">GaiaChess</a><br>
+      <span data-text="credits">Voices and books</span> · <a href="https://github.com/JohanSjoblom/picochess">PicoChess</a><br>
+      <span data-text="openings">Opening names</span> · <a href="https://github.com/lichess-org/chess-openings">Lichess</a><br>
+      USB · <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a></p>
+    <p><span data-text="rights">FemtoChess is independent of the owners of the Mephisto, Novag and Fidelity brands.</span></p>
   </footer>
 </main>
 <script type="module">

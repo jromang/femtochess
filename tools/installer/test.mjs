@@ -584,3 +584,27 @@ test("a stalled IPFS download times out and releases the client", async () => {
   }), /No download progress/);
   assert.ok(stopped);
 });
+
+import { languageFor, messages } from "./i18n.js";
+
+test("the installer covers every board locale and every page label", () => {
+  const board = readFileSync(new URL("../../crates/i18n/src/lib.rs", import.meta.url), "utf8");
+  const languages = [...board.matchAll(/code: "([a-z]+)",/g)].map((m) => m[1]);
+  assert.deepEqual(Object.keys(messages), languages);
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const script = readFileSync(new URL("./installer.js", import.meta.url), "utf8");
+  const keys = [...html.matchAll(/data-(?:label|text)="(.*?)"/g), ...script.matchAll(/\bt\("([^"]+)"\)/g)];
+  for (const [code, copy] of Object.entries(messages)) {
+    assert.ok(html.includes(`<option value="${code}"`));
+    assert.deepEqual(Object.keys(copy), Object.keys(messages.en));
+    for (const [, key] of keys) assert.ok(copy[key], `${code} lacks ${key}`);
+  }
+});
+
+test("saved language takes precedence over regional browser preferences", () => {
+  assert.equal(languageFor("nl", ["fr-CA"]), "nl");
+  assert.equal(languageFor("", ["pt-BR", "de-CH"]), "de");
+  assert.equal(languageFor("missing", ["IT-it"]), "it");
+  assert.equal(languageFor(null, ["zh"]), "en");
+  assert.equal(languageFor("constructor", []), "en");
+});

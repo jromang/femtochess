@@ -1,0 +1,64 @@
+name: Refresh installer page
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/installer/index.html
+      - tools/installer/*.js
+      - tools/installer/favicon.svg
+      - .github/workflows/installer-page.yml
+
+# UI changes reuse the signed stable release without access to the release key.
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node --test tools/installer/test.mjs
+      - name: Keep the stable firmware and its SD and ROM catalogues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p site/firmware site/updates
+          cp tools/installer/{index.html,favicon.svg,installer.js,i18n.js,sources.js,webtorrent.js} site/
+          for name in sd-pack.json roms.json; do
+            git show "refs/tags/$tag:tools/installer/$name" > "site/$name"
+          done
+          gh release download "$tag" -D site/firmware -p manifest.json -p femtochess-corep4x.bin -p SHA256SUMS
+          (cd site/firmware && sha256sum --check SHA256SUMS)
+          gh release download "$tag" -D site/updates -p latest.json -p latest.json.sig
+          cargo run --locked -p femtochess-release-tool -- verify site/updates/latest.json
+          hash=$(tail -c +131073 site/firmware/femtochess-corep4x.bin | sha256sum | cut -d' ' -f1)
+          jq -e --arg v "${tag#v}" --arg hash "$hash" '.release == $v and .firmware.sha256 == $hash' site/updates/latest.json
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: site
+  deploy:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: deployment

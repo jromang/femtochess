@@ -5,6 +5,7 @@
 // (femtochess/pack.json), which FemtoChess's updates read. The functions below the UI part are
 // plain and tested with Node (test.mjs).
 
+import { describe, megabytes, setupLanguage, t } from "./i18n.js";
 import { sourceKind, downloadSource } from "./sources.js";
 import { sharedMagnet } from "./webtorrent.js";
 
@@ -65,7 +66,7 @@ export async function fetchFile(file, onBytes = () => {}, get = download) {
   }
   const sum = await sha256Hex(bytes);
   if (bytes.length !== file.size || sum !== file.sha256) {
-    throw new Error(`${file.path}: not the expected file (${bytes.length} bytes, SHA-256 ${sum.slice(0, 12)}…)`);
+    throw new Error(`${file.path} · ${t("invalid")} (SHA-256 ${sum.slice(0, 12)}…)`);
   }
   return bytes;
 }
@@ -424,17 +425,17 @@ export function fillPlan(pack, previous, chosen) {
 export async function fillCard(root, plan, { extra = [], onStatus = () => {}, get = download } = {}) {
   for (const item of plan.items) {
     for (const file of item.files) {
-      onStatus(item, "checking the card…");
+      onStatus(item, t("checking"));
       if (await alreadyThere(root, file)) continue;
       const bytes = await fetchFile(
         file,
-        (got, total) => onStatus(item, total ? `downloading ${Math.round((100 * got) / total)} %` : "downloading…"),
+        (got, total) => onStatus(item, progressText(got, total)),
         get,
       );
-      onStatus(item, "writing…");
+      onStatus(item, t("writing"));
       await writeFile(root, file.path, bytes);
     }
-    onStatus(item, "✓ on the card", true);
+    onStatus(item, t("written"), true);
   }
   for (const file of extra) await writeFile(root, file.path, file.bytes);
   await writeFile(root, CARD_RECORD, recordBytes(plan.manifest, plan.installed));
@@ -442,8 +443,8 @@ export async function fillCard(root, plan, { extra = [], onStatus = () => {}, ge
 
 // ---- The page ----
 
-function megabytes(bytes) {
-  return `${(bytes / 1e6).toFixed(bytes < 1e6 ? 2 : 1)} MB`;
+function progressText(got, total) {
+  return total ? `${t("downloading")} ${Math.round((100 * got) / total)} %` : t("downloading") + "…";
 }
 
 function element(tag, attributes = {}, ...children) {
@@ -458,6 +459,8 @@ function element(tag, attributes = {}, ...children) {
 }
 
 export async function start() {
+  let refresh = () => {};
+  setupLanguage(() => refresh());
   const pack = await (await fetch("sd-pack.json")).json();
   const known = (await (await fetch("roms.json")).json()).roms;
   /** The user's ROM files found so far, by set and file; the whole sets as card files. */
@@ -482,7 +485,7 @@ export async function start() {
       status,
     );
     list.append(row);
-    rows.set(item.id, { item, box, status });
+    rows.set(item.id, { item, box, status, row, size });
   }
   const chosen = () => [...rows.values()].filter((r) => r.box.checked);
   const toCard = document.getElementById("to-card");
@@ -491,6 +494,7 @@ export async function start() {
   const romFetch = document.getElementById("rom-fetch");
   const romLink = document.getElementById("rom-link");
   const busy = (on) => {
+    document.getElementById("language").disabled = on;
     romFetch.disabled = romLink.disabled = on;
     document.getElementById("rom-file").disabled = on;
     document.getElementById("rom-folder").disabled = on;
@@ -531,9 +535,9 @@ export async function start() {
           }
         },
       });
-      say("The card is ready. Eject it, then put it in FemtoChess.", "done");
+      say(t("ready"), "done");
     } catch (error) {
-      say(`Stopped: ${error.message}`, "error");
+      say(`${t("stopped")} · ${error.message}`, "error");
     } finally {
       busy(false);
     }
@@ -548,11 +552,11 @@ export async function start() {
         const { status } = rows.get(item.id);
         for (const file of item.files) {
           const bytes = await fetchFile(file, (got, total) => {
-            status.textContent = total ? `downloading ${Math.round((100 * got) / total)} %` : "downloading…";
+            status.textContent = progressText(got, total);
           });
           entries.push({ path: file.path, bytes });
         }
-        status.textContent = "✓ in the ZIP";
+        status.textContent = t("zipped");
         status.className = "status done";
       }
       entries.push(...romFiles.values());
@@ -561,9 +565,9 @@ export async function start() {
       const url = URL.createObjectURL(new Blob([zip(entries)], { type: "application/zip" }));
       element("a", { href: url, download: "femtochess-sd.zip" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      say("Unpack femtochess-sd.zip at the root of the card (FAT32 or exFAT).", "done");
+      say(t("unzip"), "done");
     } catch (error) {
-      say(`Stopped: ${error.message}`, "error");
+      say(`${t("stopped")} · ${error.message}`, "error");
     } finally {
       busy(false);
     }
@@ -573,11 +577,11 @@ export async function start() {
   const romLog = document.getElementById("rom-log");
   const romList = document.getElementById("roms-found");
   const lookFor = async (files) => {
-    romLog.textContent = "Looking…";
+    romLog.textContent = t("looking");
     romLog.className = "";
     try {
       const found = await scanFiles(files, known, (done, total) => {
-        if (total > 1) romLog.textContent = `Looking… ${done} of ${total} files`;
+        if (total > 1) romLog.textContent = `${t("looking")} ${done}/${total} ${t("files")}`;
       });
       for (const item of found) romFound.set(item.rom.sha256, item);
       const whole = romSets([...romFound.values()], known);
@@ -591,16 +595,16 @@ export async function start() {
           const have = files.filter((k) => romFound.has(k.sha256)).length;
           return romFiles.has(set)
             ? element("li", {}, `✓ ${files[0].name}`)
-            : element("li", { class: "missing" }, `${files[0].name}: ${have} of its ${files.length} files`);
+            : element("li", { class: "missing" }, `${files[0].name} · ${have}/${files.length} ${t("files")}`);
         }),
       );
       const names = [...new Set(found.map((f) => f.rom.name))];
       romLog.textContent = found.length
-        ? `Found ${names.join(", ")}. The whole sets go on the card with the rest.`
-        : "No ROM FemtoChess knows there.";
+        ? `${names.join(", ")}. ${t("found")}`
+        : t("none");
       romLog.className = found.length ? "done" : "error";
     } catch (error) {
-      romLog.textContent = `Could not read it: ${error.message}`;
+      romLog.textContent = `${t("readError")} · ${error.message}`;
       romLog.className = "error";
     }
   };
@@ -619,15 +623,27 @@ export async function start() {
     const kind = sourceKind(romLink.value.trim());
     warning.hidden = kind !== "magnet";
     ipfsWarning.hidden = kind !== "ipfs";
-    romFetch.textContent = kind === "magnet" ? "Download via P2P"
-      : kind === "ipfs" ? "Download via IPFS" : "Download and look";
+    romFetch.textContent = kind === "magnet" ? t("via") + " P2P"
+      : kind === "ipfs" ? t("via") + " IPFS" : t("fetch");
   };
   const shared = sharedMagnet(location.hash);
   if (shared) {
     romLink.value = shared;
     history.replaceState(null, "", location.pathname + location.search);
   }
-  updateWarning();
+  refresh = () => {
+    updateWarning();
+    for (const { item, size, row } of rows.values()) {
+      const [title, detail] = describe(item);
+      row.querySelector("strong").textContent = title;
+      row.querySelector(".detail").textContent = detail + " · " + megabytes(size);
+    }
+    const versionLabel = document.getElementById("firmware-version");
+    if (versionLabel.dataset.version) {
+      versionLabel.textContent = t("version") + " " + versionLabel.dataset.version;
+    }
+  };
+  refresh();
   romLink.addEventListener("input", updateWarning);
   romFetch.addEventListener("click", async () => {
     const link = romLink.value.trim();
@@ -640,7 +656,7 @@ export async function start() {
     try {
       transfer.hidden = false;
       progress.removeAttribute("value");
-      romLog.textContent = sourceKind(link) === "magnet" ? "Looking for WebRTC peers…" : "Downloading…";
+      romLog.textContent = sourceKind(link) === "magnet" ? t("peers") + "…" : t("downloading") + "…";
       const blob = await downloadSource(link, {
         signal,
         onProgress(got, total, speed, peers) {
@@ -651,7 +667,7 @@ export async function start() {
             parts[0] += " / " + megabytes(total);
             parts.unshift(Math.floor(100 * got / total) + "%");
           }
-          if (peers !== undefined) parts.push(peers + (peers === 1 ? " peer" : " peers"));
+          if (peers !== undefined) parts.push(t("peers") + " " + peers);
           romLog.textContent = parts.join(" · ");
         },
       });
@@ -659,7 +675,9 @@ export async function start() {
       transfer.hidden = true;
       await lookFor([blob]);
     } catch (error) {
-      romLog.textContent = signal.aborted ? "Download cancelled." : error.message;
+      romLog.textContent = signal.aborted ? t("cancelled")
+        : document.documentElement.lang === "en" ? error.message
+        : /2 GiB/.test(error.message) ? t("limit") : t("failed");
       romLog.className = signal.aborted ? "" : "error";
     } finally {
       transfer.hidden = true;
@@ -672,7 +690,8 @@ export async function start() {
   const manifest = await fetch("firmware/manifest.json").catch(() => null);
   if (manifest?.ok) {
     const version = (await manifest.json()).version;
-    document.getElementById("firmware-version").textContent = `Version ${version}.`;
+    document.getElementById("firmware-version").dataset.version = version;
+    refresh();
     document.getElementById("flash").hidden = false;
   } else {
     document.getElementById("no-firmware").hidden = false;

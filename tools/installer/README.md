@@ -46,6 +46,16 @@ python3 -m http.server 8642 -d tools/installer     # then http://localhost:8642
 WebSerial needs a secure page: `localhost` or HTTPS. Without
 `firmware/` (it is not in git), the page offers only the card.
 
+## Language and support
+
+The page follows the browser’s preferred languages and falls back to English. Choose a language
+from the menu to save an override in this browser. Select the first option to restore automatic
+detection. The [Forum](https://femtochess.discourse.group/) opens in a separate tab.
+
+The installer strings live in `i18n.js`. Tests check them against the board’s language list.
+Changes to the page on `main` redeploy the interface with the latest stable USB image, SD and ROM
+catalogues and signed OTA files. This workflow has no signing key.
+
 ## Releases
 
 Publishing a stable [GitHub release](https://github.com/jromang/femtochess/releases)

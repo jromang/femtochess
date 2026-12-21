@@ -7,6 +7,12 @@
 
 # FemtoChess
 
+<p align="center">
+  <a href="https://jromang.github.io/femtochess/"><img src="docs/buttons/install.svg" alt="Install FemtoChess"></a>
+  &nbsp;
+  <a href="https://femtochess.discourse.group/"><img src="docs/buttons/forum.svg" alt="Forum"></a>
+</p>
+
 **A pocket-sized chess computer for your electronic chessboard.** Set up the pieces, play
 your first move and listen for the reply. FemtoChess runs on an ESP32-P4 microcontroller.
 You can play an entire game with the Wi-Fi off and your phone in another room.
@@ -19,7 +25,7 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 
 *Screenshots from the PC simulator, rendered at the CoreP4X's native 480 × 480 resolution.*
 
-[Install FemtoChess](https://jromang.github.io/femtochess/) · [Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
+[Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
 [Shopping list](#what-to-buy) · [Installation](#install-on-the-corep4x) ·
 [Roadmap](#roadmap) · [Development](#development)
 

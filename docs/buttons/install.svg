@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="44" viewBox="0 0 216 44" role="img" aria-label="Install FemtoChess">
+  <rect x=".5" y=".5" width="215" height="43" rx="9" fill="#146648" stroke="#28805e"/>
+  <path d="M25 12v13m-5-5 5 5 5-5m-14 6v5h18v-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="45" y="28" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-weight="bold" font-size="16">Install FemtoChess</text>
+</svg>

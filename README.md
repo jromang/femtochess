@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **477 opponents** to explore, counting different program versions.
+There are **478 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **475 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **476 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,16 +589,20 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **477 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 475 use **your own ROMs**.
+The *Vintage* menu lists **478 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 476 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **752 distinct ROM images**
-across **460 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **753 distinct ROM images**
+across **461 sets**, including two opening modules (HG 440 and HG 550).
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions
 C1–C3, D1, D+ and D++, install the Maestro archive. For D2, install the
 Analyst archive. Each enables both modules in the picker.
+
+For the [Novag Star Sapphire V1.01](tools/vintage/h8s.md#star-sapphire-touchscreen),
+install `ssapphire.zip`. FemtoChess runs the H8S program and models the
+touchscreen controller. Only the main flash image is needed.
 
 For the [Fidelity Elite Avant Garde 2265](tools/vintage/rv32/corep4x/elite2265.md),
 install `feagv4b.zip` for the V2 (128 KiB) or `feagv4a.zip` for the V3 (512 KiB).

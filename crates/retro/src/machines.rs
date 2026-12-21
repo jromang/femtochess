@@ -93,6 +93,7 @@ pub fn plays(set: &str) -> bool {
         )
         || novagh8::Model::of_set(set).is_some()
         || set == sdiamond::SET
+        || set == ssapphire::SET
         || matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa")
         || ivan::Model::of_set(set).is_some()
         || set == "mm6"
@@ -361,6 +362,9 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
         "prisma" | "chessac" | "schachak" | "slegend" | "kchal" | "kchala" | "regency"
     ) {
         return h8pressure::engine(set, rom);
+    }
+    if set == ssapphire::SET {
+        return ssapphire::engine(rom);
     }
     if set == sdiamond::SET {
         return sdiamond::engine(rom);

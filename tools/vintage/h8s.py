@@ -65,9 +65,12 @@ def inspect(rom, transfer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("roms", type=Path, help="directory with sdiamond.zip and ssapphire.zip")
+    parser.add_argument("roms", type=Path, help="directory containing the selected archives")
+    parser.add_argument("--set", choices=SETS, help="inspect only one program (default both)")
     args = parser.parse_args()
     for name, (crc, transfer) in SETS.items():
+        if args.set and name != args.set:
+            continue
         try:
             print(name)
             inspect(program(args.roms / f"{name}.zip", crc), transfer)

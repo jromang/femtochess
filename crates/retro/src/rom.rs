@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 887] = [
+pub static KNOWN: [KnownRom; 888] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6241,6 +6241,14 @@ pub static KNOWN: [KnownRom; 887] = [
         size: 524288,
         crc32: 0xee9a_4fee,
         sha256: hex32("27f5935d8e41c6b84d4735b33468ca40515be0160a18a361b17639d3d04c6a91"),
+    },
+    KnownRom {
+        set: "ssapphire",
+        name: "Star Sapphire 2003",
+        file: "39vf400a.ic6",
+        size: 524288,
+        crc32: 0x3854_c8cb,
+        sha256: hex32("1c46531d72948c0f28dfcabb778091d3d1cef9fa1b7f93c1fa5d1826e542744c"),
     },
     KnownRom {
         set: "sjunior",

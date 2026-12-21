@@ -13,6 +13,7 @@ import block_order
 import cache_trials
 import trace_trials
 import trials
+from run import MOVES
 
 
 class BoardTest(unittest.TestCase):
@@ -112,8 +113,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 950)
-        self.assertEqual(len({name for name, _ in self.refs}), 475)
+        self.assertEqual(len(self.refs), 952)
+        self.assertEqual(len({name for name, _ in self.refs}), 476)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -156,6 +157,12 @@ class BoardTest(unittest.TestCase):
             small = self.check_openings(name, moves)
             large = self.check_openings(control, moves)
             self.assertEqual({m for m in small if small[m] != large[m]}, different)
+
+    def test_star_sapphire_references(self):
+        replies = self.check_openings("ssapphire", MOVES)
+        self.assertEqual(replies["b1a3"], "d7d5")
+        self.assertEqual(replies["e2e4"], "e7e5")
+        self.assertEqual(replies["c2c4"], "c7c5")
 
     def test_selected_openings(self):
         first = self.trace.split("BOARDTEST BEGIN risc2500 g2g4")[0]

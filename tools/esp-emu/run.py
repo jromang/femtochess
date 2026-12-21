@@ -651,7 +651,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68
         "lond32t8": ["g7g6", "g8f6", "f8g7"],
         "fdes2325": ["e7e6", "f8b4", "f8a3"],
     }
-    h8s_replies = {"sdiamond": ["d7d5", "e7e6", "g8f6"]}
+    h8s_replies = {key: ["d7d5", "e7e6", "g8f6"] for key in ("sdiamond", "ssapphire")}
     osa_replies = {
         "osa_sparc": ["e7e5", "f8a3", "e5e4"],
         "osa_maestroa": ["e7e5", "f8a3", "f8a3"],

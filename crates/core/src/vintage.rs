@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 477] = [
+pub static PROGRAMS: [VintageProgram; 478] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3838,6 +3838,14 @@ pub static PROGRAMS: [VintageProgram; 477] = [
         author: "D. & K. Spracklen",
         year: 1989,
         elo: Some(2050),
+    },
+    VintageProgram {
+        set: "ssapphire",
+        family: "ssapphire",
+        maker: "Novag",
+        author: "D. Kittinger",
+        year: 2003,
+        elo: None,
     },
 ];
 

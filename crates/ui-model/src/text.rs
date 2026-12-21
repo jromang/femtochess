@@ -637,6 +637,7 @@ pub fn vintage_name(set: &str) -> &'static str {
         "mk12" => "Kasparov Mk 12 1986",
         "pmicrodx" => "Pocket Micro De-Luxe 1984",
         "sdiamond" => "Star Diamond 2003",
+        "ssapphire" => "Star Sapphire 2003",
         "sjunior" => "Sphinx Junior 1988",
         "sroyal" => "Sphinx Royal 1988",
         "granada" => "Sphinx Granada 1988",

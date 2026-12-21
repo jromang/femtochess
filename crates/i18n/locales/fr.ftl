@@ -1124,6 +1124,7 @@ vintage-about-electrio = SciSys Electronic Trio, depuis votre ROM
 vintage-about-mk12 = SciSys Kasparov Mk 12, depuis votre ROM
 vintage-about-pmicrodx = Chess King Pocket Micro De-Luxe, depuis votre ROM
 vintage-about-sdiamond = Novag Star Diamond, depuis votre ROM
+vintage-about-ssapphire = Novag Star Sapphire, depuis votre ROM
 vintage-about-sjunior = CXG Sphinx Junior, depuis votre ROM
 vintage-about-sroyal = CXG Sphinx Royal, depuis votre ROM
 vintage-about-granada = CXG Sphinx Granada, depuis votre ROM

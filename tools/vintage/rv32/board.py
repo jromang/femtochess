@@ -19,7 +19,7 @@ def references(openings=DEFAULT_OPENINGS):
                         ("osa", "optimized"), ("maestro", ""), ("analyst", ""),
                         ("sparc", ""), ("conchess", ""), ("milano", ""), ("saitek-dpp", ""),
                         ("conic", ""), ("cc1", ""), ("berlin24", ""), ("modular24", ""),
-                        ("genius66", ""), ("elite2265", "")):
+                        ("genius66", ""), ("elite2265", ""), ("ssapphire-openings", "")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
                 if row["played"] not in openings:

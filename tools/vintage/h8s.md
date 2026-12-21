@@ -1,14 +1,8 @@
-# H8S/2000 and the Novag Star Diamond
+# H8S/2000 in the Novag Star Diamond and Star Sapphire
 
-The Star Diamond V1.04 (2003) is playable as `sdiamond`. The installer
-recognizes the original 512 KiB chip in a user-supplied MAME archive.
-The menu offers eleven level keys. B2 is the default when no key is set.
-
-The Star Sapphire V1.01 is a startup test only. Its H8S program runs the
-I/O initialization routine and polls P3 in a loop around 0001ec–000204
-with the input pins high. Its second controller communicates over SCI0.
-The controller firmware is undumped, and the protocol still needs traces
-or documentation. The program is excluded from the playable catalogue.
+The installer recognizes the original 512 KiB program in a user-supplied
+`sdiamond.zip` (Star Diamond V1.04) or `ssapphire.zip` (Star Sapphire V1.01).
+Both machines offer eleven level keys. B2 is the default when no key is set.
 
 ## Execution and board model
 
@@ -32,11 +26,30 @@ There is no full-chip peripheral model or battery-backed save file.
 A polling shortcut retires whole MOV.B and conditional branch pairs
 only in immutable code reading internal RAM, up to the next event.
 
-The pressure-board follower drives the keys and squares, observes LED
+The Star Diamond follower drives the keys and squares, observes LED
 duty cycles and reads promotion icons from LCD common 0. A referee game
 checks the ROM's serial printout for en passant, castling, two knight
 promotions and subsequent knight moves. Snapshots at both promotions
 also check the machine's own choice of a queen via the LCD.
+
+## Star Sapphire touchscreen
+
+The auxiliary MCU under the epoxy remains unidentified and its firmware
+is undumped. [The panel model](../../crates/retro/src/ssapphire.rs) implements
+the exchanges observed from the H8S side in V1.01. The H8S program handles
+move entry, legality, time control, the opening book and search. FemtoChess
+reads move commands sent to the LCD. It does not render the original LCD.
+
+See the [panel protocol and debugger checkpoints](ssapphire.md) for reset
+pin transitions, SCI0 exchanges, the input byte sweeps and raw display
+frames for a short game.
+
+Pin transitions and byte spacing are inferred from the ROM. The model
+leaves 10,000 guest clocks between input bytes and 200 ms after each
+touch. At 100 ms the ROM sometimes missed a touch. These timings have
+not been measured on a physical Star Sapphire. The tests check the SCI1
+startup message, starting as White, ordinary replies and a referee game
+with castling, en passant and all four promotion choices for each colour.
 
 ## Reproducing the checks
 
@@ -48,8 +61,8 @@ with the tested table. Separate tests check arithmetic flags, register
 aliases, memory, stack frames, timers and serial transfers.
 
 ```sh
-cargo test --release -p femtochess-retro --lib -- h8s sdiamond
-cargo test --release -p femtochess-retro --test machines star_diamond
+cargo test --release -p femtochess-retro --lib -- h8s sdiamond ssapphire
+cargo test --release -p femtochess-retro --test machines -- star_diamond star_sapphire
 cargo test --release -p femtochess-app h8s_menu_levels
 H8_LST="$MAME/src/devices/cpu/h8/h8.lst" cargo test --release \
     -p femtochess-retro --lib mame_h8s_encodings_decode -- --ignored --nocapture
@@ -88,6 +101,36 @@ Each guest instruction checks the device deadline. If compilation or
 publication fails, execution continues in the interpreter.
 
 ## Performance
+
+### Star Sapphire
+
+The [RV32 runs at B2](rv32/ssapphire-openings.csv) start from a cold boot
+for each legal first move. All 20 replies matched the host interpreter
+within one microsecond of guest time. Cold boot took 2.322 guest seconds
+and entering a move took 0.4008. In the takeback test, 1.Na3 d5 2.d4 e6
+used 1.25 and 6.15 guest seconds for the replies. Replacing the second
+move pair with 2.Nf3 Nf6 used 8.50 guest seconds for the new reply.
+The times include the wait for the display to settle. The H8S differential
+build checked 162,516,984 guest instructions against the interpreter
+during this takeback game.
+
+The [esp-emu firmware test](rv32/ssapphire-esp-emu.csv) verified all
+three replies, takeback and the saved PGN with radio disabled. At full
+speed the simulator reported 10.94× for the opening reply and 2.98× and
+2.87× for the following searches. These values depend on the simulator.
+The 1.20× target on a physical CoreP4X remains to be checked.
+
+```sh
+work=$(mktemp -d)
+tools=tools/vintage/rv32
+BENCH_FEATURES=arm bash "$tools/build.sh" "$work/release"
+moves=$(PYTHONPATH="$tools" python3 -c 'from run import MOVES; print(*MOVES)')
+python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" ssapphire --references --openings "$moves"
+python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
+    --seconds 600 --vintage "$FEMTOCHESS_ROMS/ssapphire.zip" --out target/esp-emu/ssapphire
+```
+
+### Star Diamond
 
 The [RV32 interpreter](rv32/h8s.csv) and [JIT](rv32/h8s-jit.csv) runs
 count host instructions per guest second in QEMU. Search after 1.Na3
@@ -128,6 +171,7 @@ BENCH_FEATURES=h8-check bash "$tools/build.sh" "$work/check"
 H8_OPCODES=1 qemu-riscv32 "$work/check/bench"
 H8S_OPCODES=1 qemu-riscv32 "$work/check/bench"
 H8S_GAME=1 qemu-riscv32 "$work/check/bench" sdiamond < "$FEMTOCHESS_ROMS/sdiamond.zip"
+H8S_GAME=1 qemu-riscv32 "$work/check/bench" ssapphire < "$FEMTOCHESS_ROMS/ssapphire.zip"
 python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
     --seconds 600 --vintage "$FEMTOCHESS_ROMS/sdiamond.zip" --out target/esp-emu/sdiamond
 ```
@@ -138,5 +182,7 @@ The [Renesas H8S/2000 CPU description, section 2.4](https://www.renesas.com/en/d
 covers the register model. The part-specific map and vector assignments
 come from [MAME's H8S/2312 implementation](https://github.com/mamedev/mame/blob/master/src/devices/cpu/h8/h8s2319.cpp).
 The [Star Diamond](https://github.com/mamedev/mame/blob/master/src/mame/novag/sdiamond.cpp)
-and [Star Sapphire](https://github.com/mamedev/mame/blob/master/src/mame/novag/ssapphire.cpp)
+and [Star Sapphire](https://github.com/mamedev/mame/blob/e26608f19f9c8bf268453f40ec58982c82cb5cdc/src/mame/novag/ssapphire.cpp)
 drivers document the hardware, chip layout and remaining controller gap.
+The [Star Sapphire manual](https://s3.chesshouse.com/manuals/novag-star-sapphire-chess-computer-manual.pdf#page=12)
+describes the level keys and move entry.

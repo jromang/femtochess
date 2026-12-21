@@ -1,4 +1,4 @@
-"""Verify Fidelity games and extract P4 cache traffic, without private boot logs."""
+"""Verify vintage games and extract P4 cache traffic, without private boot logs."""
 import argparse
 from collections import Counter
 import csv
@@ -22,18 +22,25 @@ HEADER = [
 ]
 
 
-def references(*, z8=False):
+def references(*, z8=False, u880=False, korchnoi=False):
     refs = {}
-    machines = ("miniscco", "cac_z8", "cbo_z8") if z8 else ("feagv5", "feagv10", "feagv11")
+    if korchnoi:
+        machines, sources = ("cncchess3",), ("korchnoi",)
+    elif u880:
+        machines, sources = ("lc80e", "poly880s", "slc1a"), ("u880",)
+    elif z8:
+        machines, sources = ("miniscco", "cac_z8", "cbo_z8"), ("z8",)
+    else:
+        machines = ("feagv5", "feagv10", "feagv11")
+        sources = ("fidelity-slices", "fidelity-exits")
     moves = ("b1a3", "c2c3", "h2h3", "g2g4")
-    sources = ("z8",) if z8 else ("fidelity-slices", "fidelity-exits")
     for stem in sources:
         with (board.HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
                 if row["set"] in machines and row["played"] in moves:
                     refs[row["set"], row["played"]] = row
-    if z8 and len(refs) != len(machines) * len(moves):
-        raise ValueError("incomplete Z8 reference games")
+    if len(refs) != len(machines) * len(moves):
+        raise ValueError(f"incomplete reference games for {machines}")
     return refs
 
 
@@ -88,6 +95,8 @@ def samples(log, text, refs, kib, trial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--korchnoi", action="store_true", help="Conic Computer Chess 7013")
+    group.add_argument("--u880", action="store_true", help="LC 80 Export, Poly 880 SC 1 and SLC 1 v2")
     group.add_argument("--z8", action="store_true", help="Mini Sensory with and without cartridges")
     group.add_argument("--locality", dest="modes", action="store_const", const=LOCALITY,
                        help="FEMTOCHESS_BENCH_TRACES=3")
@@ -104,7 +113,7 @@ def main():
     args = parser.parse_args()
     if len({log.resolve() for log in args.logs}) != len(args.logs):
         parser.error("provide distinct trial logs")
-    trials, refs = Counter(), references(z8=args.z8)
+    trials, refs = Counter(), references(z8=args.z8, u880=args.u880, korchnoi=args.korchnoi)
     if args.modes:
         refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
     rows = [row for log in args.logs for row in decode(log, trials, refs, modes=args.modes)]

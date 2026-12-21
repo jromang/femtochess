@@ -491,7 +491,7 @@ impl App {
         let (policies_tx, policies) = mpsc::channel();
         // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage
         // opponent for this run.
-        let (choice, kind) = match engine.as_deref() {
+        let (choice, kind) = match engine.as_deref().map(femtochess_retro::rom::canonical_set) {
             Some("gaia") => (None, Opponent::Strong),
             Some(name) if preferences::VINTAGE.contains(&name) => {
                 if prefs.vintage != name {

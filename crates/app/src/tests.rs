@@ -64,6 +64,11 @@ fn arm_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn u880_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["lc80e", "poly880s", "slc1a"]);
+}
+
+#[test]
 fn h8s_menu_levels_play_from_their_roms() {
     check_menu_levels(&["sdiamond"]);
 }

@@ -1,4 +1,4 @@
-"""Parses MAME drivers' ROM_START blocks and SYST lines, matches the files with the archive's zips
+"""Parses MAME drivers' ROM_START blocks and SYST/COMP lines, matches the files with the archive's zips
 by CRC. Writes sets.json: set -> {driver, parent, year, maker, title, config, files:[{region, file,
 offset, size, crc, sha1, flags, found:[zip, member]}]}."""
 import json, os, re, sys, zipfile
@@ -31,10 +31,17 @@ for fn in sorted(os.listdir(src)):
     for alias, parent in re.findall(r'^\s*#define\s+rom_(\w+)\s+rom_(\w+)\b', text, re.M):
         if parent in sets and alias not in sets:
             sets[alias] = dict(driver=driver, files=sets[parent]['files'])
-    for m in re.finditer(r'^\s*SYST\(\s*(\d+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*\w+\s*,\s*(\w+)\s*,\s*\w+\s*,\s*\w+\s*,\s*\w+\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"', text, re.M):
+    for m in re.finditer(r'^\s*(?:SYST|COMP)\(\s*(\d+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*\w+\s*,\s*(\w+)\s*,\s*\w+\s*,\s*\w+\s*,\s*\w+\s*,\s*"((?:\\.|[^"\\])*)"\s*,\s*"([^"]*)"', text, re.M):
         year, name, parent, config, maker, title = m.groups()
         if name in sets:
-            sets[name].update(year=int(year), parent=parent, config=config, maker=maker, title=title)
+            sets[name].update(year=int(year), parent=parent, config=config, maker=maker.replace(r'\"', '"'), title=title)
+# The SLC 1 offers alternative BIOS images, each a complete program.
+if 'slc1' in sets:
+    slc = sets['slc1']
+    alternate = [chip for chip in slc['files'] if chip['crc'] == '1f122a85']
+    if alternate:
+        slc['files'] = [chip for chip in slc['files'] if chip not in alternate]
+        sets['slc1a'] = dict(slc, parent='slc1', files=alternate, title='SLC 1 (SC 1 v2)')
 # Cartridges have no ROM_START block. Ignore reloads and non-chess software.
 for system, driver, carts in [
     ('fidel_msc', 'fidelity/msc', {'cac', 'cbo'}),
@@ -62,7 +69,8 @@ for system, driver, carts in [
                           config=system, maker=cart.findtext('publisher'),
                           title=cart.findtext('description'), files=files)
 # MAME aliases and the names used for the same dumps in CB-Emu.
-for alias, parent in [('cougar', 'centurion'), ('kblitzx', 'kblitz'),
+for alias, parent in [('sc80', 'lc80e'), ('sc880', 'poly880s'), ('slc10', 'poly880s'),
+                      ('cougar', 'centurion'), ('kblitzx', 'kblitz'),
                       ('kblitzxa', 'kblitza'), ('regency', 'kchal')]:
     if parent in sets and alias not in sets:
         sets[alias] = dict(sets[parent], parent=parent)

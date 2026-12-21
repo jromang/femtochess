@@ -6,6 +6,7 @@ chess/ave_arb.cpp
 chess/compuchess.cpp
 chess/conchess.cpp
 chess/conic_cchess2.cpp
+chess/conic_cchess3.cpp
 chess/regence.cpp
 chess/tasc.cpp
 chessking/master.cpp
@@ -14,6 +15,8 @@ chessking/triomphe.cpp
 commodore/chessmate.cpp
 ddr/chessmst.cpp
 ddr/chessmstdm.cpp
+ddr/lc80.cpp
+ddr/poly880.cpp
 ddr/sc2.cpp
 ddr/slc1.cpp
 elektor/avrmax.cpp

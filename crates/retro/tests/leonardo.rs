@@ -20,7 +20,10 @@ fn load_set(set: &str) -> Option<Vec<u8>> {
                 std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
             })
         })?;
-    rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
+    rom::load_set(
+        &std::fs::read(dir.join(format!("{}.zip", rom::archive_set(set)))).ok()?,
+        set,
+    )
 }
 
 const NEVER: fn() -> bool = || false;
@@ -400,6 +403,16 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
     for set in [
         "osa_maestroa",
         "osa_maestro",
+        "osa_maestroa2",
+        "osa_maestrob1",
+        "osa_maestrob2",
+        "osa_maestrob3",
+        "osa_maestroc1",
+        "osa_maestroc2",
+        "osa_maestroc3",
+        "osa_maestrod2",
+        "osa_maestrodp",
+        "osa_maestrodpp",
         "osa_analyst",
         "osa_bforce",
         "osa_sparc",

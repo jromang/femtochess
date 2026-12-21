@@ -29,6 +29,8 @@ def measure_phases(build, rom, phases, env):
     archive = rom
     if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
         archive = rom.with_name(rom.name.replace("tascr40", "tascr30"))
+    elif rom.stem == "osa_maestrod2":
+        archive = rom.with_name("osa_analyst.zip")
     with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],
@@ -67,6 +69,29 @@ def phase_names(game):
     return ("boot", "poll", "play")
 
 
+def write_references(args, sets, moves):
+    """One fresh game per model and opening, with raw counts and guest durations."""
+    def measure_one(pair):
+        name, move = pair
+        env = dict(os.environ, FIRST_MOVE=move)
+        for key in ("ARM_GAME", "JIT_EXITS"):
+            env.pop(key, None)
+        result = measure_phases(args.build, args.roms / f"{name}.zip",
+                                ("boot", "input", "reply"), env)
+        if result is None:
+            raise ValueError(f"{args.build} does not support {name}")
+        timings, reply = result
+        return [name, move, reply, *(f"{t:.8f}".rstrip("0").rstrip(".") for _, t in timings),
+                *(n for n, _ in timings)]
+
+    pairs = [(name, move) for move in moves for name in sets]
+    out = csv.writer(sys.stdout, lineterminator="\n")
+    out.writerow(["set", "played", "reply", "boot_s", "input_s", "search_s",
+                  "boot_rv32", "input_rv32", "search_rv32"])
+    with ThreadPoolExecutor(args.j) as pool:
+        out.writerows(pool.map(measure_one, pairs))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
@@ -74,11 +99,17 @@ def main():
     parser.add_argument("sets", nargs="*")
     parser.add_argument("-j", type=int, default=4)
     scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--references", action="store_true",
+                          help="record board references for 1.Na3 and 1.g4")
     scenario.add_argument("--first-move", choices=("b1a3", "g2g4"),
                           help="time startup, move input and a complete reply (h8, avr, sparc or arm build)")
     scenario.add_argument("--v10-game", choices=("e4", "na3"),
                         help="time the three Fidelity V10 replies from the board scenario")
     args = parser.parse_args()
+    if args.references:
+        if not args.sets:
+            parser.error("--references needs at least one set")
+        return write_references(args, args.sets, ("b1a3", "g2g4"))
     files = [args.roms / f"{s}.zip" for s in args.sets] or sorted(args.roms.glob("*.zip"))
     if args.v10_game:
         if args.sets and args.sets != ["feagv10"]:

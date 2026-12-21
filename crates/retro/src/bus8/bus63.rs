@@ -93,6 +93,15 @@ impl<'a> Bus63<'a> {
         self.memory.rom_window()
     }
 
+    // Keep the full page map out of each inlined instruction fetch.
+    #[inline(never)]
+    fn read_mapped(&mut self, address: u16) -> u8 {
+        match self.memory.read(address) {
+            Some(b) => b,
+            None => self.read_io(address),
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn read_io(&mut self, a: u16) -> u8 {
@@ -109,9 +118,10 @@ impl<'a> Bus63<'a> {
 impl Bus for Bus63<'_> {
     #[inline]
     fn read(&mut self, address: u16) -> u8 {
-        match self.memory.read(address) {
-            Some(b) => b,
-            None => self.read_io(address),
+        let (base, code) = self.memory.rom_window();
+        match code.get(u32::from(address).wrapping_sub(base) as usize) {
+            Some(&byte) => byte,
+            None => self.read_mapped(address),
         }
     }
 

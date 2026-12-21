@@ -59,6 +59,21 @@ fn every_machine_answers_from_its_set() {
     eprintln!("{played} machines answered, {skipped} sets not on the card");
 }
 
+#[test]
+fn shared_archives_preserve_machine_identity() {
+    for (set, archive, name) in rom::SHARED_ARCHIVES {
+        assert_eq!(rom::canonical_set(set), set);
+        assert_eq!(rom::archive_set(set), archive);
+        let chips: Vec<_> = rom::set_files(set).collect();
+        assert_eq!(chips.len(), if set == "osa_maestrod2" { 3 } else { 2 });
+        assert!(chips.iter().all(|chip| chip.set == archive));
+        let image = vec![0; chips.iter().map(|chip| chip.size).sum()];
+        let engine = machines::engine(set, &image).expect(set);
+        assert_eq!(engine.name(), name);
+        assert_ne!(name, chips[0].name);
+    }
+}
+
 /// The installer builds each cartridge set from its files, including the base
 /// program where needed. A clone shares the parent's ROM even without its own dump.
 #[test]
@@ -91,6 +106,16 @@ fn program_modules_and_clones_use_their_boards_roms() {
     for (set, chips, size) in [
         ("osa_maestroa", 1, 32768),
         ("osa_maestro", 2, 32768),
+        ("osa_maestroa2", 1, 32768),
+        ("osa_maestrob1", 2, 32768),
+        ("osa_maestrob2", 2, 32768),
+        ("osa_maestrob3", 2, 32768),
+        ("osa_maestroc1", 2, 32768),
+        ("osa_maestroc2", 2, 32768),
+        ("osa_maestroc3", 2, 32768),
+        ("osa_maestrod2", 2, 32768),
+        ("osa_maestrodp", 2, 32768),
+        ("osa_maestrodpp", 2, 32768),
         ("osa_analyst", 2, 32768),
         ("osa_bforce", 1, 32768),
         ("osa_sparc", 4, 65536),
@@ -142,7 +167,7 @@ fn program_modules_and_clones_use_their_boards_roms() {
 }
 
 fn load(set: &str) -> Option<Vec<u8>> {
-    let path = roms()?.join(format!("{set}.zip"));
+    let path = roms()?.join(format!("{}.zip", rom::archive_set(set)));
     if !path.exists() {
         eprintln!("no ROM for {set}: skipped");
         return None;
@@ -162,7 +187,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         match set {
             "compan3" => "2",
             "sdiamond" => "b2",
-            "osa_maestroa" | "osa_maestro" | "osa_analyst" | "osa_bforce" | "osa_sparc" => "e1",
+            s if femtochess_retro::leonardo::Module::of_set(s).is_some() => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
             "ch3008" => "a2",

@@ -1,5 +1,6 @@
 from collections import Counter
 import contextlib
+import csv
 import io
 from pathlib import Path
 import tempfile
@@ -110,8 +111,28 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 868)
-        self.assertEqual(len({name for name, _ in self.refs}), 434)
+        self.assertEqual(len(self.refs), 888)
+        self.assertEqual(len({name for name, _ in self.refs}), 444)
+
+    def test_maestro_references(self):
+        names = {name for name, _ in self.refs if name.startswith("osa_maestro")}
+        self.assertEqual(len(names), 12)
+        with (board.HERE / "maestro.csv").open() as source:
+            games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
+        self.assertEqual(set(games), {(s, m) for s in names for m in ("b1a3", "g2g4")})
+        for suffix in ("-before", ""):
+            remaining = games.copy()
+            path = board.HERE / "corep4x" / f"p4-229-maestro{suffix}.csv"
+            with path.open() as capture:
+                for row in csv.DictReader(capture):
+                    key = row["set"], row["played"]
+                    ref = remaining.pop(key)
+                    self.assertEqual(row["reply"], self.refs[key])
+                    for phase in board.PHASES:
+                        expected = float(ref[phase + "_s"]) * 1e6
+                        actual = int(row[phase + "_guest_us"])
+                        self.assertLess(abs(actual - expected), 1, (key, phase))
+            self.assertFalse(remaining)
 
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)

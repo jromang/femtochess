@@ -50,8 +50,9 @@ existing H8 JIT for Brute Force. The optimized scheduler uses slices of
 handshake. Data and control accesses always synchronize the module first.
 The R65C02 also has direct RAM and ROM paths and accounts for elapsed
 cycles once per slice. The initial scheduler used fixed 16-cycle slices.
-The replies matched across both versions. Physical board timing remains
-unverified.
+The replies matched across both versions. See the [physical Maestro trials](corep4x/maestro.md)
+for all twelve revisions on CoreP4X and the [Brute Force results](corep4x/p4-229.md)
+for the H8 module.
 
 The `interpreter` rows use the optimized bus with H8 translation disabled.
 Brute Force needed 391.4 and 429.3 million RV32 instructions per guest

@@ -27,21 +27,6 @@ fn arm_sets_reject_truncated_images() {
 }
 
 #[test]
-fn tasc_images_are_shared_but_engine_names_are_distinct() {
-    for (set, archive, name) in rom::SHARED_ARCHIVES {
-        assert_eq!(rom::canonical_set(set), set);
-        assert_eq!(rom::archive_set(set), archive);
-        let chips: Vec<_> = rom::set_files(set).collect();
-        assert_eq!(chips.len(), 2);
-        assert!(chips.iter().all(|chip| chip.set == archive));
-        let image = vec![0; chips.iter().map(|chip| chip.size).sum()];
-        let engine = machines::engine(set, &image).expect(set);
-        assert_eq!(engine.name(), name);
-        assert_ne!(name, chips[0].name);
-    }
-}
-
-#[test]
 #[ignore = "requires local ROM sets"]
 fn arm_replies_and_takeback() {
     let root = std::env::var("FEMTOCHESS_ROMS").expect("FEMTOCHESS_ROMS");

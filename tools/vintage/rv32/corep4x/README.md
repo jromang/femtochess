@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Mephisto 68020 measurements](modular24.md) cover all three
+Portorose revisions, Lyon, Vancouver and London at both clock speeds.
+
 The [Berlin 68000 measurements](berlin24.md) compare the
 interpreter and RV32 compiler on three programs at both clock speeds.
 
@@ -205,7 +208,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 928 references for 464
+The decoder checks the two fresh openings against 940 references for 470
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

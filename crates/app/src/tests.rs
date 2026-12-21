@@ -37,6 +37,18 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn modular24_menu_levels_play_from_their_roms() {
+    check_menu_levels(&[
+        "port32_oc",
+        "port32a_oc",
+        "port32b_oc",
+        "lyon32_oc",
+        "van32_oc",
+        "lond32_oc",
+    ]);
+}
+
+#[test]
 fn berlin24_menu_levels_play_from_their_roms() {
     check_menu_levels(&["berl16_oc", "berl16a_oc", "berl16l_oc"]);
 }

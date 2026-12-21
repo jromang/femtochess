@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 881] = [
+pub static KNOWN: [KnownRom; 887] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -7089,6 +7089,54 @@ pub static KNOWN: [KnownRom; 881] = [
         size: 65536,
         crc32: 0x10e4_e12f,
         sha256: hex32("910a380a88c1d1a06a8392033aa6e7e111b4ee25ccc2e0001a62129762c6d7c0"),
+    },
+    KnownRom {
+        set: "port32_oc",
+        name: "Portorose 32 Bit (v1.04, 24 MHz) 1989",
+        file: "portorose_32bit_v104",
+        size: 131072,
+        crc32: 0xe9f5_5491,
+        sha256: hex32("7b0b6e16195b2b05fd5cb202e703afef033fbe7f11f602eb8be2a12cc5939db5"),
+    },
+    KnownRom {
+        set: "port32a_oc",
+        name: "Portorose 32 Bit (v1.03, 24 MHz) 1989",
+        file: "portorose_32bit_v103",
+        size: 131072,
+        crc32: 0x8d93_0d6e,
+        sha256: hex32("012484358cf9630bb4279b5583538293ecc6f8a1413753c9c382c6c9b110a397"),
+    },
+    KnownRom {
+        set: "port32b_oc",
+        name: "Portorose 32 Bit (v1.01, 24 MHz) 1989",
+        file: "portorose_32bit_v101",
+        size: 131072,
+        crc32: 0x50a0_17b9,
+        sha256: hex32("71e4c4bd94e92cf24a6962aaa83b76a2d1298f8f73bbc7eb21712d7ecdfa5e02"),
+    },
+    KnownRom {
+        set: "lyon32_oc",
+        name: "Lyon 32 Bit (24 MHz) 1990",
+        file: "lyon32.bin",
+        size: 131072,
+        crc32: 0x4b06_61cc,
+        sha256: hex32("ee8a7f22716edb36b6bc9162851ad3f50d8b1c0a23d1a0b6c468053db471b37d"),
+    },
+    KnownRom {
+        set: "van32_oc",
+        name: "Vancouver 32 Bit (24 MHz) 1991",
+        file: "vanc32.bin",
+        size: 262144,
+        crc32: 0xd048_2951,
+        sha256: hex32("6231727f9c1bfcf8a09ca5b5d3bb47a9fa81c827c08a5b0c1fd1d36a7ad111f2"),
+    },
+    KnownRom {
+        set: "lond32_oc",
+        name: "London 32 Bit (24 MHz) 1996",
+        file: "london_program_68020_module",
+        size: 262144,
+        crc32: 0x1a1f_2f3e,
+        sha256: hex32("b1504004bb19e67d521aeaaf1e12a16d21dcfaeaaf117027116f4f370d2bd080"),
     },
 ];
 

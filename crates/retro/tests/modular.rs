@@ -44,6 +44,72 @@ fn the_24_mhz_berlins_only_share_the_london_archive() {
     }
 }
 
+const MODULES_24: [(Model, Model); 6] = [
+    (Model::Port32, Model::Port32Oc),
+    (Model::Port32a, Model::Port32aOc),
+    (Model::Port32b, Model::Port32bOc),
+    (Model::Lyon32, Model::Lyon32Oc),
+    (Model::Van32, Model::Van32Oc),
+    (Model::Lond32, Model::Lond32Oc),
+];
+
+#[test]
+fn the_24_mhz_modules_require_their_own_programs() {
+    for (original, fast) in MODULES_24 {
+        assert_eq!(Model::of_set(fast.set()), Some(fast));
+        assert_eq!(fast.clock(), 2 * original.clock());
+        assert_eq!(rom::archive_set(fast.set()), fast.set());
+        let old = rom::set_files(original.set()).next().expect("standard ROM");
+        let new = rom::set_files(fast.set()).next().expect("24 MHz ROM");
+        assert_eq!(old.file, new.file);
+        assert_ne!(old.sha256, new.sha256);
+        assert_eq!(fast.name(), new.name);
+    }
+}
+
+#[test]
+fn the_24_mhz_module_clocks_tick_once_per_second() {
+    use femtochess_retro::follow::Hands;
+    use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
+    for (_, model) in MODULES_24 {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Machine::new(model, &model.image(&set));
+        machine.wait_ready(&NEVER).expect("boot");
+        for key in [Cl, Cl, Ent, Right, Right, Right, Down] {
+            machine.press(key, 0.6, &NEVER).expect("clock display");
+        }
+        let mut position = Chess::default();
+        let mv = UciMove::from_ascii(b"e2e4")
+            .expect("e4")
+            .to_move(&position)
+            .expect("legal");
+        machine.play(&position, mv, &NEVER).expect("1.e4");
+        position.play_unchecked(mv);
+        let reply = machine.answer(&position, &NEVER).expect("book reply");
+        assert!(position.is_legal(reply));
+        // Portorose counts down from five minutes. Later modules count up.
+        let (before, after) = if model.set().starts_with("port") {
+            ("S: 59 Z/00:04;59", "S: 59 Z/00:04;51")
+        } else {
+            ("S1 00;01 00;01", "S1 00;09 00;09")
+        };
+        assert!(
+            machine.text().contains(before),
+            "{model:?} {}",
+            machine.text()
+        );
+        machine.run(8.0, &NEVER).expect("player clock");
+        assert!(
+            machine.text().contains(after),
+            "{model:?} {}",
+            machine.text()
+        );
+    }
+}
+
 /// The models to test: all, or those `$MODELS` names.
 fn models() -> Vec<Model> {
     match std::env::var("MODELS") {
@@ -61,6 +127,9 @@ fn levels(model: Model) -> &'static [&'static str] {
         | Model::Port32
         | Model::Port32a
         | Model::Port32b
+        | Model::Port32Oc
+        | Model::Port32aOc
+        | Model::Port32bOc
         | Model::Port16
         | Model::Port32t => &[
             "BLITZ 00", "BLITZ 01", "BLITZ 02", "BLITZ 04", "BLITZ 05", "BLITZ 06", "BLITZ 07",
@@ -190,6 +259,10 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [
         Model::Van16,
+        Model::Port32Oc,
+        Model::Lyon32Oc,
+        Model::Van32Oc,
+        Model::Lond32Oc,
         Model::Berl16,
         Model::Berl16Oc,
         Model::Berl16aOc,
@@ -260,6 +333,10 @@ fn the_machines_promotion_is_read() {
 fn the_players_castling_is_followed() {
     for model in [
         Model::Van16,
+        Model::Port32Oc,
+        Model::Lyon32Oc,
+        Model::Van32Oc,
+        Model::Lond32Oc,
         Model::Berl16,
         Model::Berl16Oc,
         Model::Berl16aOc,

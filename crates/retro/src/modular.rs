@@ -13,7 +13,8 @@
 //!   (the T ones, with 8 MB of RAM);
 //! - a periodic interrupt held until acknowledged: 600 Hz at level 3 on the 16 bit modules,
 //!   750 Hz on the 32 bit ones, 375 Hz on the Genius and the tournament machines, 750 Hz at
-//!   level 2 on the Berlins;
+//!   level 2 on the Berlins. The accelerated 68020 modules and 68000 Berlins run at
+//!   24.576 MHz with 1500 Hz interrupts, except Berlin London which retains 750 Hz;
 //! - the magnet sensor board of the modular machines ([`crate::mephisto`]): ranks selected
 //!   with a low bit, a low bit per occupied square, the LEDs through the same selection; the
 //!   Berlins' board of buttons instead, a high bit per square pressed, read with the keys;
@@ -48,18 +49,24 @@ use crate::run68k::{Leds, Timebase, ranks_of};
 pub enum Model {
     Alm16,
     Port32,
+    Port32Oc,
     Port32a,
+    Port32aOc,
     Port32b,
+    Port32bOc,
     Port16,
     Lyon32,
+    Lyon32Oc,
     Lyon16,
     Lyon16a,
     Van32,
+    Van32Oc,
     Van16,
     Gen32,
     Gen32a,
     Gen32l,
     Lond32,
+    Lond32Oc,
     Lond16,
     Port32t,
     Lyon32t,
@@ -99,21 +106,27 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 31] = [
+    pub const ALL: [Model; 37] = [
         Model::Alm16,
         Model::Port32,
+        Model::Port32Oc,
         Model::Port32a,
+        Model::Port32aOc,
         Model::Port32b,
+        Model::Port32bOc,
         Model::Port16,
         Model::Lyon32,
+        Model::Lyon32Oc,
         Model::Lyon16,
         Model::Lyon16a,
         Model::Van32,
+        Model::Van32Oc,
         Model::Van16,
         Model::Gen32,
         Model::Gen32a,
         Model::Gen32l,
         Model::Lond32,
+        Model::Lond32Oc,
         Model::Lond16,
         Model::Port32t,
         Model::Lyon32t,
@@ -138,18 +151,24 @@ impl Model {
         match self {
             Model::Alm16 => "alm16",
             Model::Port32 => "port32",
+            Model::Port32Oc => "port32_oc",
             Model::Port32a => "port32a",
+            Model::Port32aOc => "port32a_oc",
             Model::Port32b => "port32b",
+            Model::Port32bOc => "port32b_oc",
             Model::Port16 => "port16",
             Model::Lyon32 => "lyon32",
+            Model::Lyon32Oc => "lyon32_oc",
             Model::Lyon16 => "lyon16",
             Model::Lyon16a => "lyon16a",
             Model::Van32 => "van32",
+            Model::Van32Oc => "van32_oc",
             Model::Van16 => "van16",
             Model::Gen32 => "gen32",
             Model::Gen32a => "gen32a",
             Model::Gen32l => "gen32l",
             Model::Lond32 => "lond32",
+            Model::Lond32Oc => "lond32_oc",
             Model::Lond16 => "lond16",
             Model::Port32t => "port32t",
             Model::Lyon32t => "lyon32t",
@@ -176,18 +195,24 @@ impl Model {
         match self {
             Model::Alm16 => "Almeria 16 Bit 1988",
             Model::Port32 => "Portorose 32 Bit 1989",
+            Model::Port32Oc => "Portorose 32 Bit (v1.04, 24 MHz) 1989",
             Model::Port32a => "Portorose 32 Bit (v1.03) 1989",
+            Model::Port32aOc => "Portorose 32 Bit (v1.03, 24 MHz) 1989",
             Model::Port32b => "Portorose 32 Bit (v1.01) 1989",
+            Model::Port32bOc => "Portorose 32 Bit (v1.01, 24 MHz) 1989",
             Model::Port16 => "Portorose 16 Bit 1989",
             Model::Lyon32 => "Lyon 32 Bit 1990",
+            Model::Lyon32Oc => "Lyon 32 Bit (24 MHz) 1990",
             Model::Lyon16 => "Lyon 16 Bit 1990",
             Model::Lyon16a => "Lyon 16 Bit (v2.07) 1990",
             Model::Van32 => "Vancouver 32 Bit 1991",
+            Model::Van32Oc => "Vancouver 32 Bit (24 MHz) 1991",
             Model::Van16 => "Vancouver 16 Bit 1991",
             Model::Gen32 => "Genius 68030 1993",
             Model::Gen32a => "Genius 68030 (v4.00) 1993",
             Model::Gen32l => "Genius 68030 (London) 1996",
             Model::Lond32 => "London 32 Bit 1996",
+            Model::Lond32Oc => "London 32 Bit (24 MHz) 1996",
             Model::Lond16 => "London 16 Bit 1996",
             Model::Port32t => "Portorose 68030 1989",
             Model::Lyon32t => "Lyon 68030 1990",
@@ -225,7 +250,13 @@ impl Model {
             | Model::Port32b
             | Model::Lyon32
             | Model::Van32
-            | Model::Lond32 => Board::M32,
+            | Model::Lond32
+            | Model::Port32Oc
+            | Model::Port32aOc
+            | Model::Port32bOc
+            | Model::Lyon32Oc
+            | Model::Van32Oc
+            | Model::Lond32Oc => Board::M32,
             Model::Gen32 | Model::Gen32a | Model::Gen32l => Board::Genius,
             Model::Port32t | Model::Lyon32t | Model::Van32t | Model::Lond32t => Board::TmV,
             Model::Lyon32t8 | Model::Van32t8 | Model::Berl32t8p | Model::Lond32t8 => Board::TmT,
@@ -239,10 +270,24 @@ impl Model {
         }
     }
 
+    fn accelerated_module(self) -> bool {
+        matches!(
+            self,
+            Self::Port32Oc
+                | Self::Port32aOc
+                | Self::Port32bOc
+                | Self::Lyon32Oc
+                | Self::Van32Oc
+                | Self::Lond32Oc
+        )
+    }
+
     /// The CPU clock. Model the CB-Emu 24 MHz profiles at twice the
     /// standard crystal rate.
     pub fn clock(self) -> u64 {
-        if matches!(self, Self::Berl16Oc | Self::Berl16aOc | Self::Berl16lOc) {
+        if self.accelerated_module()
+            || matches!(self, Self::Berl16Oc | Self::Berl16aOc | Self::Berl16lOc)
+        {
             return 24_576_000;
         }
         match self.board() {
@@ -256,14 +301,15 @@ impl Model {
 
     /// The periodic interrupt: its frequency and its level.
     fn interrupt(self) -> (u64, u8) {
-        // The modified 1992 ROMs double their timer divisors. With the
-        // original interrupt rate their chess clocks run at half speed.
-        // The London profile reuses the unmodified ROM.
+        // The modified 68020 modules and 1992 Berlin ROMs double their
+        // timer divisors. With the original interrupt rate their chess
+        // clocks run at half speed. Berlin London keeps its original ROM.
         if matches!(self, Self::Berl16Oc | Self::Berl16aOc) {
             return (1500, 2);
         }
         match self.board() {
             Board::M16 => (600, 3),
+            Board::M32 if self.accelerated_module() => (1500, 3),
             Board::M32 => (750, 3),
             Board::Genius | Board::TmV | Board::TmT => (375, 3),
             Board::Berlin | Board::BerlinPro => (750, 2),
@@ -978,6 +1024,9 @@ impl Model {
             | Model::Port32
             | Model::Port32a
             | Model::Port32b
+            | Model::Port32Oc
+            | Model::Port32aOc
+            | Model::Port32bOc
             | Model::Port16
             | Model::Port32t => "TURN 01",
             _ => "NORML 01",

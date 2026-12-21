@@ -5,11 +5,13 @@ from pathlib import Path
 import re
 import sys
 
+from run import DEFAULT_OPENINGS, parse_openings
+
 HERE = Path(__file__).resolve().parent
 PHASES = ("boot", "input", "search")
 
 
-def references():
+def references(openings=DEFAULT_OPENINGS):
     """The last RV32 run for each set, for checking replies independently of speed."""
     replies = {}
     for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
@@ -17,10 +19,10 @@ def references():
                         ("osa", "optimized"), ("maestro", ""), ("analyst", ""),
                         ("sparc", ""), ("conchess", ""), ("milano", ""), ("saitek-dpp", ""),
                         ("conic", ""), ("cc1", ""), ("berlin24", ""), ("modular24", ""),
-                        ("genius66", "")):
+                        ("genius66", ""), ("elite2265", "")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
-                if stem in ("arm", "r40", "z8", "u880", "korchnoi") and row["played"] not in ("b1a3", "g2g4"):
+                if row["played"] not in openings:
                     continue
                 if row.get("build", "") == build:
                     replies[row["set"], row["played"]] = row["reply"]
@@ -158,6 +160,8 @@ def main():
     parser.add_argument("--positions", type=Path, help="extract positions from GaiaChess src/bench.rs")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS")
+    parser.add_argument("--openings", type=parse_openings, default=DEFAULT_OPENINGS,
+                        help="expected first moves, as in FEMTOCHESS_BENCH_OPENINGS")
     parser.add_argument("--gaia", action="store_true", help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)")
     parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
     parser.add_argument("--replay", action="store_true", help="verify FEMTOCHESS_BENCH_REPLAY=1 runs")
@@ -215,7 +219,7 @@ def main():
         wall = sum(us for _, _, us in rows) / 1e6
         print(f"Gaia depth {depth}: {len(rows)} positions, {nodes} nodes / {wall:.3f}s = {nodes / wall:.1f} nps")
 
-    refs = references()
+    refs = references(args.openings)
     prefs = (HERE.parents[2] / "crates/core/src/preferences.rs").read_text()
     names = re.findall(r'"(\w+)"', prefs.split("pub const VINTAGE:")[1].split("];")[0])
     if args.sets is not None:
@@ -223,7 +227,7 @@ def main():
         if not selected or set(selected) - set(names):
             parser.error("expected a space-separated list of registered vintage sets")
         names = selected
-    expected = {(name, move) for name in names for move in ("b1a3", "g2g4")}
+    expected = {(name, move) for name in names for move in args.openings}
     rows = []
     differences = []
     for key, (reply, phases, total) in sorted(games.items()):
@@ -244,7 +248,7 @@ def main():
     for item in differences:
         print("reply mismatch:", *item)
     if missing:
-        print("Missing sets:", " ".join(name for name in names if any((name, m) in missing for m in ("b1a3", "g2g4"))))
+        print("Missing sets:", " ".join(name for name in names if any((name, m) in missing for m in args.openings)))
     expected_gaia = set() if args.sets and not args.gaia else {(9, i) for i in range(27)} | {(12, 0)}
     if set(gaia) != expected_gaia:
         print(f"Gaia rows: expected {len(expected_gaia)}, found {len(gaia)}. Check the --gaia flag and capture.")

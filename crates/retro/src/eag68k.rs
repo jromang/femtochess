@@ -7,6 +7,7 @@
 //!
 //! - the CPU at 12 to 72 MHz, the program's ROM at 0, RAM for the program and RAM for its hash
 //!   table;
+//!   the 2265 models V2, V3 and V4 have 128 KiB, 512 KiB and 1 MiB of hash RAM, respectively;
 //! - an interrupt 600 times a second at level 2, a pulse of a few µs;
 //! - a 74259 latch written a bit at a time: its low four bits drive a 74145 whose outputs 0 to
 //!   7 select a line of the board (and of the LEDs and digits), 8 the keys, 9 the beeper;
@@ -41,7 +42,33 @@ pub use crate::follow::Halt;
 /// The hash table's largest size.
 const HASH: usize = 0x10_0000;
 
-/// The machines of the driver, by their MAME set.
+#[cfg(all(test, feature = "m68k-jit"))]
+#[test]
+fn elite_2265_maps_only_the_installed_hash_ram() {
+    for (model, archive, bytes) in [
+        (Model::EagV2, "feagv4b", 128 * 1024),
+        (Model::EagV3, "feagv4a", 512 * 1024),
+        (Model::Eag2265B, "feagv4a", 1024 * 1024),
+        (Model::Eag2265C, "feagv4b", 1024 * 1024),
+    ] {
+        assert_eq!(crate::rom::archive_set(model.set()), archive);
+        assert_eq!(model.clock(), 16_000_000);
+        let mut m = Machine::new(model, &vec![0; 0x2_0000]);
+        let mut hash = m.hash.lock();
+        let mut bus = m.mem.bus(&mut m.pins, &mut m.io, &mut hash);
+        let base = 0x20_0000;
+        let end = base + bytes;
+        assert_eq!(bus.span(base).unwrap().0.len(), bytes as usize);
+        let (last, wait) = bus.writable(end - 1).unwrap();
+        assert_eq!((last.len(), wait), (1, 0));
+        last[0] = 0xa5;
+        assert_eq!(bus.span(end - 1).unwrap().0, &[0xa5]);
+        assert!(bus.span(end).is_none());
+        assert!(bus.writable(end).is_none());
+    }
+}
+
+/// Machine profiles. V2 and V3 share program archives with the 2265 revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Excel68k,
@@ -54,6 +81,8 @@ pub enum Model {
     MachIIIC,
     MachIV,
     MachIVB,
+    EagV2,
+    EagV3,
     Eag2265,
     Eag2265B,
     Eag2265C,
@@ -85,7 +114,7 @@ enum Kind {
 }
 
 impl Model {
-    pub const ALL: [Model; 21] = [
+    pub const ALL: [Model; 23] = [
         Model::Excel68k,
         Model::Excel68kB,
         Model::Excel68kC,
@@ -96,6 +125,8 @@ impl Model {
         Model::MachIIIC,
         Model::MachIV,
         Model::MachIVB,
+        Model::EagV2,
+        Model::EagV3,
         Model::Eag2265,
         Model::Eag2265B,
         Model::Eag2265C,
@@ -109,7 +140,7 @@ impl Model {
         Model::Premiere,
     ];
 
-    /// The MAME set, the name on the card (`feagv7.zip`…).
+    /// Machine ID. Use [`crate::rom::archive_set`] for the archive on the card.
     pub fn set(self) -> &'static str {
         match self {
             Model::Excel68k => "fex68k",
@@ -122,6 +153,8 @@ impl Model {
             Model::MachIIIC => "fex68km3b",
             Model::MachIV => "fex68km4",
             Model::MachIVB => "fex68km4a",
+            Model::EagV2 => "feagv2",
+            Model::EagV3 => "feagv3",
             Model::Eag2265 => "feagv4",
             Model::Eag2265B => "feagv4a",
             Model::Eag2265C => "feagv4b",
@@ -149,6 +182,8 @@ impl Model {
             Model::MachIIIC => "Excel Mach III (3) 1988",
             Model::MachIV => "Excel Mach IV 1989",
             Model::MachIVB => "Excel Mach IV (2) 1989",
+            Model::EagV2 => "Elite Avant Garde V2 1989",
+            Model::EagV3 => "Elite Avant Garde V3 1989",
             Model::Eag2265 => "Elite Avant Garde 2265 1989",
             Model::Eag2265B => "Elite Avant Garde 2265 (2) 1989",
             Model::Eag2265C => "Elite Avant Garde 2265 (3) 1989",
@@ -245,8 +280,8 @@ impl Model {
         match self {
             Model::MachII | Model::MachIIB => (0x20_0000, 0x2_0000),
             Model::MachIII | Model::MachIIIB | Model::MachIIIC => (0x20_0000, 0x1_0000),
-            Model::MachIV | Model::MachIVB => (0x20_0000, 0x8_0000),
-            Model::EagV5 => (0x20_0000, 0x2_0000),
+            Model::MachIV | Model::MachIVB | Model::EagV3 => (0x20_0000, 0x8_0000),
+            Model::EagV2 | Model::EagV5 => (0x20_0000, 0x2_0000),
             Model::EagV10 | Model::EagV11 => (0x28_0000, 0x10_0000),
             Model::Premiere => (0x10_0000, 0x4_0000),
             Model::Excel68k | Model::Excel68kB | Model::Excel68kC => (NONE, 0),

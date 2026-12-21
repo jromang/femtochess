@@ -364,6 +364,8 @@ pub fn vintage_name(set: &str) -> &'static str {
         "fex68km3" => "Excel Mach III 1988",
         "fex68km3a" => "Excel Mach III (2) 1988",
         "fex68km3b" => "Excel Mach III (3) 1988",
+        "feagv2" => "Elite Avant Garde V2 1989",
+        "feagv3" => "Elite Avant Garde V3 1989",
         "feagv4" => "Elite Avant Garde 2265 1989",
         "feagv4a" => "Elite Avant Garde 2265 (2) 1989",
         "feagv4b" => "Elite Avant Garde 2265 (3) 1989",

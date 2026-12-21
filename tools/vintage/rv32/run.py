@@ -7,8 +7,21 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+DEFAULT_OPENINGS = ("b1a3", "g2g4")
+MOVES = [f"{file}2{file}{rank}" for rank in "34" for file in "abcdefgh"]
+MOVES += ["b1a3", "b1c3", "g1f3", "g1h3"]
+
+
+def parse_openings(value):
+    moves = value.split()
+    if not moves or len(set(moves)) != len(moves) or set(moves) - set(MOVES):
+        raise argparse.ArgumentTypeError("expected distinct legal first moves separated by spaces")
+    return moves
+
 
 SHARED_ARCHIVES = {
+    "feagv2": "feagv4b",
+    "feagv3": "feagv4a",
     "gen32_oc": "gen32",
     "gen32a_oc": "gen32a",
     "gen32l_oc": "gen32l",
@@ -77,7 +90,7 @@ def measure_phases(build, rom, phases, env):
 
 
 def phase_names(game):
-    if game in ("b1a3", "g2g4"):
+    if game in DEFAULT_OPENINGS:
         return ("boot", "input", "reply")
     if game:
         return ("b1a3" if game == "na3" else "e2e4", "d2d4", "g1f3")
@@ -113,18 +126,21 @@ def main():
     parser.add_argument("roms", type=Path)
     parser.add_argument("sets", nargs="*")
     parser.add_argument("-j", type=int, default=4)
+    parser.add_argument("--openings", type=parse_openings, help="first moves for --references, as in FEMTOCHESS_BENCH_OPENINGS")
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--references", action="store_true",
-                          help="record board references for 1.Na3 and 1.g4")
-    scenario.add_argument("--first-move", choices=("b1a3", "g2g4"),
+                          help="record board references (default 1.Na3 and 1.g4)")
+    scenario.add_argument("--first-move", choices=DEFAULT_OPENINGS,
                           help="time startup, move input and a complete reply (h8, avr, sparc or arm build)")
     scenario.add_argument("--v10-game", choices=("e4", "na3"),
                         help="time the three Fidelity V10 replies from the board scenario")
     args = parser.parse_args()
+    if args.openings and not args.references:
+        parser.error("--openings requires --references")
     if args.references:
         if not args.sets:
             parser.error("--references needs at least one set")
-        return write_references(args, args.sets, ("b1a3", "g2g4"))
+        return write_references(args, args.sets, args.openings or DEFAULT_OPENINGS)
     files = [args.roms / f"{s}.zip" for s in args.sets] or sorted(args.roms.glob("*.zip"))
     if args.v10_game:
         if args.sets and args.sets != ["feagv10"]:

@@ -6,10 +6,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from run import measure_phases
+from run import DEFAULT_OPENINGS, MOVES, measure_phases
 
-MOVES = [f"{file}2{file}{rank}" for rank in "34" for file in "abcdefgh"]
-MOVES += ["b1a3", "b1c3", "g1f3", "g1h3"]
 PHASES = ("boot", "input", "reply")
 
 
@@ -61,7 +59,7 @@ def main():
                 *(cost for cost, _ in a), *(cost for cost, _ in b)]
 
     pairs = [(name, move) for move in MOVES for name in args.sets]
-    pairs.extend((name, move) for name in args.control for move in ("b1a3", "g2g4"))
+    pairs.extend((name, move) for name in args.control for move in DEFAULT_OPENINGS)
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(["set", "played", "reply", "boot_s", "input_s", "search_s",
                   "before_boot", "before_input", "before_search",

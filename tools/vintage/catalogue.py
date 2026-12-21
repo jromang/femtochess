@@ -174,6 +174,12 @@ for module, rating in [('port32', 2240), ('port32a', 2240), ('port32b', 2240),
     MAKER[variant] = 'Mephisto'
     AUTHOR[variant] = 'R. Lang'
     elo[variant] = rating
+# CB-Emu pairs two 2265 program revisions with smaller hash tables.
+for elite, rating in [('feagv2', 2045), ('feagv3', 2050)]:
+    FAMILY[elite] = 'feagv4'
+    MAKER[elite] = 'Fidelity'
+    AUTHOR[elite] = 'D. & K. Spracklen'
+    elo[elite] = rating
 # The Genius 66 MHz profiles use the original 33 MHz program images.
 for genius in ('gen32_oc', 'gen32a_oc', 'gen32l_oc'):
     FAMILY[genius] = 'gen32'

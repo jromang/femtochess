@@ -986,11 +986,12 @@ release, v6.1.1), under the MIT licence:
   `sd_tools` (`otool_sd`) in SPI mode, written with ESP-IDF's calls (the class is not built in).
 - **The LCD and the touch panel**: M5Stack's drivers from the factory firmware
   (github.com/m5stack/M5CoreP4X-UserDemo at `2bd4c443`,
-  `components/m5_corep4_component/third_party_component/`), as published, under the Apache-2.0
+  `components/m5_corep4_component/third_party_component/`), under the Apache-2.0
   licence (each `license.txt`), in `components/m5stack_display/`:
   `esp_lcd_st7102` (1.0.0, Espressif's ST7102 driver as M5Stack adapted it to ESP-IDF v6, with
   the panel's initialisation sequence, `st7102_init_cmds` in its header) and
-  `esp_lcd_touch_cst3xx` (Waveshare's CST3xx driver as M5Stack extended it to the CST3530); its
+  `esp_lcd_touch_cst3xx` (Waveshare's CST3xx driver as M5Stack extended it to the CST3530).
+  FemtoChess checks the I2C transfers and retries transient failures (#228). The touch driver's
   `CMakeLists.txt` leaves out `cst3530_update/`, the chip's firmware images and their updater,
   which FemtoChess does not take (it never updates the chip's firmware). Neither is in Espressif's
   registry. `espressif/esp_lcd_touch` (Apache-2.0) comes from Espressif's registry at 1.2.1, the
@@ -1627,6 +1628,14 @@ each pin set and read back).
     (step 2), so neither power nor reset.
 14. **Touch panel CST3530**: the driver's lines (`CST3XX`: channels, resolution, 480 × 480
     expected, project, chip and firmware ids) and the interrupt line's level, "high (idle)".
+    `first complete report` marks the first successful read, even with no finger down.
+    On a bus error, `CST3XX` logs the address, TX or RX, register and SDA/SCL levels sampled
+    after the transfer. Register `0xD0070000` selects a report and `0xD00002AB` acknowledges
+    it. A NACK gets one retry, starting a failed read again at the first byte. Setup also
+    retries a timeout once. During play a timeout or an exhausted retry leaves the finger
+    and pending interrupt unchanged until the next poll (every 20 ms). The reader logs
+    consecutive failures at powers of two and reports recovery. Run the fault tests from
+    `boards/corep4x` with `cc -std=c11 tests/touch.c -o /tmp/test-touch && /tmp/test-touch`.
     `FAILED` at "its driver" with an I2C error: the chip does not answer at 0x58 (the line says
     whether 0x58 answered step 10's scan): its power (L3B, step 3), its reset (step 9). Then, at
     the first touch, "its interrupt works (GPIO 1)", or "a finger found without the interrupt":
@@ -2397,9 +2406,10 @@ licence:
 `espressif/i2c_bus` (Espressif's esp-iot-solution, Apache-2.0) comes from Espressif's component
 registry at build time; it is not in this repository.
 
-`components/m5stack_display/` holds the same firmware's LCD and touch panel drivers, as published
-(but for the touch driver's `CMakeLists.txt`, which says what it leaves out), each with its
-`license.txt`, under the Apache License 2.0: `esp_lcd_st7102` (Copyright 2024 Espressif Systems
+`components/m5stack_display/` holds the same firmware's LCD and touch panel drivers, each with
+its `license.txt`. FemtoChess modified the touch driver's I2C error handling and its
+`CMakeLists.txt`, which says what it leaves out. Both drivers use the Apache License 2.0.
+`esp_lcd_st7102` (Copyright 2024 Espressif Systems
 (Shanghai) CO LTD, adapted by M5Stack, with M5Stack's initialisation sequence for the CoreP4X's
 panel) and `esp_lcd_touch_cst3xx` (Copyright 2015–2024 Espressif Systems (Shanghai) CO LTD, 2025
 Waveshare, extended by M5Stack). `femtochess_display/shim.c`, ours, follows the factory firmware's

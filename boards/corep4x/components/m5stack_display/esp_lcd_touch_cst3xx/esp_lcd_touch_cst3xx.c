@@ -3,6 +3,8 @@
  * SPDX-FileCopyrightText: 2025 Waveshare
  *
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Changed by FemtoChess to check configuration and propagate failed touch reports.
  */
 
 #include <stdio.h>
@@ -33,9 +35,9 @@ static bool esp_lcd_touch_cst3xx_get_xy(esp_lcd_touch_handle_t tp, uint16_t *x, 
 static esp_err_t esp_lcd_touch_cst3xx_del(esp_lcd_touch_handle_t tp);
 static esp_err_t cst3xx_reset(esp_lcd_touch_handle_t tp);
 static esp_err_t cst3xx_write_reg_nd(esp_lcd_touch_handle_t tp, uint32_t reg, size_t reg_len);
-static esp_err_t cst3xx_read_reg(esp_lcd_touch_handle_t tp, uint32_t reg, size_t reg_len, uint8_t *read_buf,
-                                 size_t read_len);
 static esp_err_t cst3xx_read_config(esp_lcd_touch_handle_t tp);
+
+#include "cst3xx_io.h"
 
 esp_err_t esp_lcd_touch_new_i2c_cst3xx(const esp_lcd_panel_io_handle_t io, const esp_lcd_touch_config_t *config,
                                        esp_lcd_touch_handle_t *out_touch)
@@ -109,7 +111,7 @@ esp_err_t esp_lcd_touch_cst3xx_read_info(esp_lcd_touch_handle_t tp, cst3xx_info_
     ESP_RETURN_ON_FALSE(tp && out_info, ESP_ERR_INVALID_ARG, TAG, "Invalid arguments");
 
     uint8_t buf[50] = {0};
-    esp_err_t ret = cst3xx_read_reg(tp, 0xD0030000, 4, buf, sizeof(buf));
+    esp_err_t ret = cst3xx_transfer(tp->io, 0xD0030000, buf, sizeof(buf));
     if (ret != ESP_OK) {
         return ret;
     }
@@ -139,33 +141,13 @@ esp_err_t esp_lcd_touch_cst3xx_read_info(esp_lcd_touch_handle_t tp, cst3xx_info_
 static esp_err_t esp_lcd_touch_cst3xx_read_data(esp_lcd_touch_handle_t tp)
 {
     uint8_t data[50] = {0};
-    esp_err_t ret    = ESP_OK;
-    uint8_t finger_num, key_num;
-    // static uint32_t debug_counter = 0;
+    esp_err_t ret = cst3xx_report(tp->io, data);
+    // A failed read says nothing about whether the finger was lifted.
+    if (ret != ESP_OK) return ret;
 
-    // read tp info
-    ret = cst3xx_read_reg(tp, 0xD0070000, 4, data, 9); // 每个触摸点 9 bytes 数据
-    if (ret != ESP_OK) {
-        goto err;
-    }
-
-    finger_num = data[3] & 0x0F;
-    key_num    = (data[3] & 0xF0) >> 4;
-    uint8_t report_items = key_num + finger_num;
-    report_items = (report_items > CST3XX_TOUCH_POINT_LIMIT) ? CST3XX_TOUCH_POINT_LIMIT : report_items;
-    if (report_items > 1) {  // 若大于1个触摸点，则继续读取数据
-        esp_lcd_panel_io_rx_param(tp->io, 0x00, &data[9], (report_items - 1) * 5);
-    }
-
-    // End of report
-    ret = cst3xx_write_reg_nd(tp, 0xD00002AB, 4);
-    if (ret != ESP_OK) {
-        goto err;
-    }
-    // 注意：不要在触摸中断上下文中使用 printf/ESP_LOG，可能导致死锁
-    // if (ret != ESP_OK) {
-    //     printf(" End of report error\n");
-    // }
+    uint8_t finger_num = data[3] & 0x0F;
+    uint8_t key_num = data[3] >> 4;
+    uint8_t report_items = cst3xx_items(data);
 
     uint8_t points = finger_num;
     points         = (points > CST3XX_TOUCH_POINT_LIMIT) ? CST3XX_TOUCH_POINT_LIMIT : points;
@@ -213,19 +195,6 @@ static esp_err_t esp_lcd_touch_cst3xx_read_data(esp_lcd_touch_handle_t tp)
 
     // ESP_LOGI(TAG, "Point %d: X=%d, Y=%d", 0, tp->data.coords[0].x, tp->data.coords[0].y);
     return ret;
-
-err:
-    portENTER_CRITICAL(&tp->data.lock);
-    tp->data.points = 0;
-    portEXIT_CRITICAL(&tp->data.lock);
-
-    static TickType_t last_warn_tick = 0;
-    const TickType_t now_tick = xTaskGetTickCount();
-    if ((now_tick - last_warn_tick) > pdMS_TO_TICKS(1000)) {
-        ESP_LOGW(TAG, "CST3XX read_data transient error: %s", esp_err_to_name(ret));
-        last_warn_tick = now_tick;
-    }
-    return ESP_OK;
 }
 
 static bool esp_lcd_touch_cst3xx_get_xy(esp_lcd_touch_handle_t tp, uint16_t *x, uint16_t *y, uint16_t *strength,
@@ -271,19 +240,8 @@ static esp_err_t cst3xx_reset(esp_lcd_touch_handle_t tp)
 
 static esp_err_t cst3xx_read_config(esp_lcd_touch_handle_t tp)
 {
-    esp_err_t ret = ESP_OK;
-
-    // disable lp scan
-    cst3xx_write_reg_nd(tp, 0xD0000400, 4);
-    vTaskDelay(pdMS_TO_TICKS(20));
-    cst3xx_write_reg_nd(tp, 0xD0000400, 4);
-    vTaskDelay(pdMS_TO_TICKS(20));
-
-    // normal mode, normal report, normal report
-    uint32_t regs[] = {0xD0000000, 0xD0000C00, 0xD0000100};
-    for (int i = 0; i < 3; i++) {
-        cst3xx_write_reg_nd(tp, regs[i], 4);
-    }
+    esp_err_t ret = cst3xx_configure(tp->io);
+    if (ret != ESP_OK) return ret;
 
     cst3xx_info_t info = {0};
     ret = esp_lcd_touch_cst3xx_read_info(tp, &info);
@@ -317,23 +275,6 @@ static esp_err_t cst3xx_write_reg_nd(esp_lcd_touch_handle_t tp, uint32_t reg, si
     }
 
     return esp_lcd_panel_io_tx_param(tp->io, addr_buf[0], &addr_buf[1], reg_len - 1);
-}
-
-static esp_err_t cst3xx_read_reg(esp_lcd_touch_handle_t tp, uint32_t reg, size_t reg_len, uint8_t *read_buf,
-                                 size_t read_len)
-{
-    if (reg_len == 0 || reg_len > 4 || read_len == 0 || read_buf == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    uint8_t addr_buf[4];
-    for (int i = 0; i < reg_len; i++) {
-        addr_buf[reg_len - 1 - i] = (reg >> (i * 8)) & 0xFF;
-    }
-
-    esp_err_t err = esp_lcd_panel_io_tx_param(tp->io, addr_buf[0], &addr_buf[1], reg_len - 1);
-    if (err != ESP_OK) return err;
-    return esp_lcd_panel_io_rx_param(tp->io, 0x00, read_buf, read_len);
 }
 
 /**

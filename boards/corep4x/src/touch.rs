@@ -104,7 +104,9 @@ pub struct Touch {
     interrupt: bool,
     /// Whether a touch found without its interrupt was logged.
     polled_logged: bool,
-    /// The read errors, logged now and then.
+    /// Whether a complete report has reached the reader.
+    first_report: bool,
+    /// Consecutive read errors, logged at powers of two.
     errors: u32,
 }
 
@@ -139,6 +141,7 @@ impl Touch {
             interrupt_seen: false,
             interrupt,
             polled_logged: false,
+            first_report: false,
             errors: 0,
         })
     }
@@ -174,19 +177,29 @@ impl Touch {
         if !announced && self.down.is_none() && !poll {
             return Vec::new();
         }
-        self.interrupts = interrupts;
         let (mut count, mut x, mut y) = (0u8, 0u16, 0u16);
         // SAFETY: the shim writes the three values, valid for the call; the panel was set up.
         let read = EspError::convert(unsafe { ffi::fc_touch_read(&mut count, &mut x, &mut y) });
         if let Err(e) = read {
-            self.errors += 1;
+            self.errors = self.errors.saturating_add(1);
             if self.errors.is_power_of_two() {
                 warn!(
-                    "touch: reading the panel failed ({e}), {} times so far",
+                    "touch: reading the panel failed ({e}), {} consecutive errors",
                     self.errors
                 );
             }
             return Vec::new();
+        }
+        // Consume only the edges seen before a successful read. A failed
+        // first press must be retried even if GPIO 1 stays low.
+        self.interrupts = interrupts;
+        if !self.first_report {
+            info!("touch: first complete report ({count} fingers)");
+            self.first_report = true;
+        }
+        if self.errors != 0 {
+            info!("touch: recovered after {} failed reads", self.errors);
+            self.errors = 0;
         }
         let finger = (count > 0).then(|| position(x, y));
         // A finger put down tells whether the interrupt works: announced by it, the panel is read

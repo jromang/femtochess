@@ -1050,13 +1050,14 @@ before `cargo build`.
 ### The I2C bus
 
 `src/i2c.rs`: the factory firmware's `i2c_bus_tools` on port 0 (SDA 11, SCL 9, 400 kHz, internal
-pull-ups on), over `espressif/i2c_bus`, which creates ESP-IDF's I2C master bus (glitch filter 7);
-each scan registers the chips that answer at 400 kHz (the clock is used through its device). The
-master bus's handle (`Bus::handle`, `Board::i2c`) is what the C drivers take: M5Stack's power
-management and expander drivers now, `esp_lcd_touch_cst3xx` and `esp_codec_dev` later. Each adds
-its own devices to it, each at its own clock (the M5PM1 at 100 kHz, the M5IOE1 at the clock it
-answered at); ESP-IDF's driver takes the bus's lock for every transaction, so they may run from
-different tasks. M5Stack's chip drivers' transactions give up after 100 ms; `i2c_bus`'s after its
+pull-ups on), over `espressif/i2c_bus`. Our shim creates ESP-IDF's master bus first with
+the same glitch filter (7). The tools find it on their first lookup, avoiding a misleading
+uninitialised-port error from ESP-IDF. Each scan registers the chips that answer at 400 kHz
+(the clock is used through its device). The master bus's handle (`Bus::handle`, `Board::i2c`)
+is shared by M5Stack's power management and expander drivers, `esp_lcd_touch_cst3xx` and
+`esp_codec_dev`. Each adds its own devices at their own clock rates (the M5PM1 at 100 kHz,
+the M5IOE1 at the clock it answered at). ESP-IDF's driver locks the bus for each transaction
+across tasks. M5Stack's chip drivers' transactions give up after 100 ms; `i2c_bus`'s after its
 `CONFIG_I2C_MS_TO_WAIT` (200) divided by the tick period, which it passes as milliseconds: 20 ms
 at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 

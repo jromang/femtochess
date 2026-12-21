@@ -1,13 +1,13 @@
-//! The internal I2C bus (SDA GPIO 11, SCL GPIO 9, I2C port 0), created as M5Stack's factory
-//! firmware creates it: its `i2c_bus_tools` (`components/m5stack_tools`, MIT) over Espressif's
+//! The internal I2C bus (SDA GPIO 11, SCL GPIO 9, I2C port 0), configured as M5Stack's factory
+//! firmware configures it: its `i2c_bus_tools` (`components/m5stack_tools`, MIT) over Espressif's
 //! `i2c_bus` component, at 400 kHz, with the internal pull-ups, each chip a scan finds registered
 //! at 400 kHz (the clock is one of them).
 //!
 //! Under it is ESP-IDF's I2C master bus (ESP-IDF v6 has no other), created once and never
-//! deleted. [`Bus::handle`] lends its `i2c_master_bus_handle_t` to the C drivers: M5Stack's
-//! power management and expander drivers now (`chips.rs`), ESP-IDF's components to come
-//! (`esp_lcd_touch`, `esp_codec_dev`), each adding its own devices at its own clock. The driver
-//! takes the bus's lock for each transaction, so they may be used from different tasks.
+//! deleted. The shim creates it before the tools query the port, so ESP-IDF sees an
+//! initialised port even on the first lookup. [`Bus::handle`] lends its `i2c_master_bus_handle_t`
+//! to the power and expander drivers, `esp_lcd_touch` and `esp_codec_dev`. Each adds its own
+//! devices at its own clock. The driver locks the bus for each transaction across tasks.
 //! `i2c_bus`'s transactions give up after its `CONFIG_I2C_MS_TO_WAIT` (200) divided by the tick
 //! period, which it passes as milliseconds: 20 ms at this firmware's 100 Hz tick.
 

@@ -8,6 +8,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
+OSA_ARCHIVES = {
+    "osa_maestrod2": "osa_analyst",
+    "osa_analystc1": "osa_maestroc1",
+    "osa_analystc2": "osa_maestroc2",
+    "osa_analystc3": "osa_maestroc3",
+    "osa_analystd1": "osa_maestro",
+    "osa_analystdp": "osa_maestrodp",
+    "osa_analystdpp": "osa_maestrodpp",
+}
+
+
 def measure(build, rom, game=None):
     phases = phase_names(game)
     env = None
@@ -29,8 +40,8 @@ def measure_phases(build, rom, phases, env):
     archive = rom
     if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
         archive = rom.with_name(rom.name.replace("tascr40", "tascr30"))
-    elif rom.stem == "osa_maestrod2":
-        archive = rom.with_name("osa_analyst.zip")
+    elif rom.stem in OSA_ARCHIVES:
+        archive = rom.with_name(OSA_ARCHIVES[rom.stem] + ".zip")
     with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],

@@ -736,7 +736,10 @@ mod tests {
     fn the_makers_of_several_programs_then_the_others() {
         let makers = makers();
         let names: Vec<&str> = makers.iter().map(|m| m.name).collect();
-        assert_eq!(names[0], "Mephisto", "the maker of the most programs first");
+        assert_eq!(
+            names[0], "Saitek & SciSys",
+            "the maker of the most programs first"
+        );
         assert_eq!(names.last(), Some(&""), "the others last");
         for pair in makers[..makers.len() - 1].windows(2) {
             assert!(pair[0].families.len() >= pair[1].families.len());
@@ -796,16 +799,19 @@ mod tests {
         picker.tab(VintageTab::Maker, &draft, &installed);
         let view = picker_view(Language::En, &picker, &draft, &installed);
         let makers = rows(&view.items);
-        assert_eq!(makers[0].name, "Mephisto");
+        let index = makers
+            .iter()
+            .position(|m| m.name == "Mephisto")
+            .expect("Mephisto");
         let programs = super::makers()
             .iter()
             .find(|m| m.name == "Mephisto")
             .map_or(0, |m| m.families.len());
         assert_eq!(
-            makers[0].detail,
+            makers[index].detail,
             format!("{programs} programs · 2 on the card")
         );
-        assert!(!makers[0].missing);
+        assert!(!makers[index].missing);
         let fidelity = makers
             .iter()
             .find(|r| r.name == "Fidelity")
@@ -816,7 +822,7 @@ mod tests {
             Some(&VintageItem::Note(text::not_affiliated(Language::En)))
         );
 
-        picker.open_maker(0);
+        picker.open_maker(index);
         let view = picker_view(Language::En, &picker, &draft, &installed);
         assert_eq!(view.screen, VintageScreen::Maker);
         assert_eq!(

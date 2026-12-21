@@ -109,6 +109,13 @@ for group, versions in [('osa_maestroa', 'a2'), ('osa_maestrob1', 'b1 b2 b3'),
         FAMILY[name] = group
         MAKER[name] = 'Saitek & SciSys'
         AUTHOR[name] = 'J. Kaplan, C. Barnes'
+for group, versions in [('osa_analystb', 'b'), ('osa_analystc1', 'c1 c2 c3'),
+                        ('osa_analyst', 'd1 dp dpp')]:
+    for v in versions.split():
+        name = 'osa_analyst' + v
+        FAMILY[name] = group
+        MAKER[name] = MAKER['osa_analyst']
+        AUTHOR[name] = AUTHOR['osa_analyst']
 AUTHOR["osa_sparc"] = "D. & K. Spracklen"
 elo['osa_sparc'] = elo.get('sparc1')
 elo['osa_maestroa'] = elo.get('maestroa1')

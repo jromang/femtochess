@@ -41,7 +41,7 @@ radio off. Each speed below is the slowest search after 1.Na3, 2.d4 and
 | --- | ---: | ---: | ---: | ---: |
 | Maestro A | 442.4 | 214.6 | 0.96× | 1.89× |
 | Maestro D | 525.6 | 243.7 | 0.81× | 1.67× |
-| Analyst D | 525.6 | 243.9 | 0.81× | 1.67× |
+| Analyst D2 | 525.6 | 243.9 | 0.81× | 1.67× |
 | Brute Force | 402.1 | 226.7 | 0.99× | 1.82× |
 
 Both versions use the HD6303Y and R65C02 interpreters and enable the
@@ -51,7 +51,8 @@ handshake. Data and control accesses always synchronize the module first.
 The R65C02 also has direct RAM and ROM paths and accounts for elapsed
 cycles once per slice. The initial scheduler used fixed 16-cycle slices.
 The replies matched across both versions. See the [physical Maestro trials](corep4x/maestro.md)
-for all twelve revisions on CoreP4X and the [Brute Force results](corep4x/p4-229.md)
+for all twelve revisions on CoreP4X, the [eight Analyst revisions](corep4x/analyst.md)
+and the [Brute Force results](corep4x/p4-229.md)
 for the H8 module.
 
 The `interpreter` rows use the optimized bus with H8 translation disabled.

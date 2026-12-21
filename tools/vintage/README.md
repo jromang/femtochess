@@ -67,9 +67,12 @@ to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 ## Saitek OSA
 
 The parallel Open Systems Architecture bus connects a second processor to
-the Leonardo, Galileo or Renaissance. The catalogue pairs each module with
-Galileo (OSA 1.4). Import `galileo.zip` and the module archive together.
-The installer puts the 32 KiB host ROM first in each complete set.
+the Leonardo, Galileo or Renaissance. Import the host and module archives
+together. The installer puts the 32 KiB host ROM first in each complete set.
+
+- Analyst B uses Renaissance (OSA 1.5, `renaissa.zip`). On Galileo it
+  replies as Black but stalls when asked to open as White at level E1.
+- All other modules use Galileo (OSA 1.4, `galileo.zip`).
 
 | Module | Set | Module ROM revision | Processor | Menu levels |
 | --- | --- | --- | --- | ---: |
@@ -77,15 +80,22 @@ The installer puts the 32 KiB host ROM first in each complete set.
 | Maestro B | `osa_maestrob1`, `osa_maestrob2`, `osa_maestrob3` | B1, B2, B3 | R65C02 at 8 MHz | 9 |
 | Maestro C | `osa_maestroc1`, `osa_maestroc2`, `osa_maestroc3` | C1, C2, C3 | R65C02 at 8 MHz | 9 |
 | Maestro D | `osa_maestro`, `osa_maestrod2`, `osa_maestrodp`, `osa_maestrodpp` | D1, D2, D+, D++ | R65C02 at 8 MHz | 9 |
-| Analyst D | `osa_analyst` | D2 | R65C02 at 8 MHz | 9 |
+| Analyst B | `osa_analystb` | B | R65C02 at 8 MHz | 9 |
+| Analyst C | `osa_analystc1`, `osa_analystc2`, `osa_analystc3` | C1, C2, C3 | R65C02 at 8 MHz | 9 |
+| Analyst D | `osa_analystd1`, `osa_analyst`, `osa_analystdp`, `osa_analystdpp` | D1, D2, D+, D++ | R65C02 at 8 MHz | 9 |
 | Brute Force | `osa_bforce` | SM18 B16 | H8/325 at 10 MHz (20 MHz crystal) | 1 |
 | [Kasparov SPARC](sparclite.md) | `osa_sparc` | 518 | Fujitsu MB86930 at 20 MHz | 9 |
 
 [Maestro A](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestroa.cpp)
 uses 8 KiB of RAM and a single 32 KiB chip. [The later revisions](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestro.cpp)
 use 16 KiB of RAM and two banked 32 KiB chips in U2, U3 order. D+ and D++
-are post-production revisions. Maestro D2 reads `osa_analyst.zip` and runs
-the same chips as Analyst D2 with the Maestro hardware, without the LCD.
+are post-production revisions.
+
+Analyst B has a distinct U2 chip. The other seven Analyst versions use
+the same ROMs as their Maestro counterparts. Each shared ZIP enables
+both machines. Analyst C1–C3, D1, D+ and D++ read the corresponding
+Maestro archives (D1 uses `osa_maestro.zip`). Both D2 modules read
+`osa_analyst.zip`. Only the Analyst hardware maps the LCD controller.
 
 Maestro, Analyst and SPARC use the PicoChess level charts. Brute Force offers
 only E1, about five seconds per move in the timed test. The adapter checks
@@ -108,7 +118,8 @@ exercise the menu levels, the three hosts and snapshot replay for every
 available revision. Selected programs also exercise castling, en passant
 and all four promotion choices. The [firmware measurements](rv32/README.md#saitek-osa)
 include a takeback and a replacement move. The [Maestro trials](rv32/corep4x/maestro.md)
-measure all twelve revisions on a physical CoreP4X.
+measure all twelve revisions on a physical CoreP4X. The [Analyst trials](rv32/corep4x/analyst.md)
+cover all eight LCD modules.
 
 ```sh
 cargo test --release -p femtochess-app osa_menu_levels

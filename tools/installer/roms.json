@@ -7060,7 +7060,7 @@
     },
     {
       "set": "osa_analyst",
-      "name": "Analyst D 1989",
+      "name": "Analyst D2 1989",
       "file": "sw6.1_osa1.4_510.u9",
       "size": 32768,
       "crc32": "e39676b2",
@@ -7069,7 +7069,7 @@
     },
     {
       "set": "osa_analyst",
-      "name": "Analyst D 1989",
+      "name": "Analyst D2 1989",
       "file": "ma3_714a_u2.u2",
       "size": 32768,
       "crc32": "435e1e30",
@@ -7078,7 +7078,7 @@
     },
     {
       "set": "osa_analyst",
-      "name": "Analyst D 1989",
+      "name": "Analyst D2 1989",
       "file": "b6m_629_u3.u3",
       "size": 32768,
       "crc32": "15e7b1f1",
@@ -7723,6 +7723,33 @@
       "crc32": "eff75543",
       "sha1": "d7c1b3824bc87d5ffada6f5c8c72a8b292ff3d46",
       "sha256": "61e0b9eebfea438f9583e16be3c4cc55f8440d218145f453687b22f4bf7f46f4"
+    },
+    {
+      "set": "osa_analystb",
+      "name": "Analyst B 1987",
+      "file": "sw7_518d_u3.u3",
+      "size": 32768,
+      "crc32": "21d2405f",
+      "sha1": "6ddcf9bdd30aa446fcaeab919a8f950dc3428365",
+      "sha256": "2e393a4d87e220ac262e9a19c5c87d3c3eab1a440f8e715755c1a58cbf661a9f"
+    },
+    {
+      "set": "osa_analystb",
+      "name": "Analyst B 1987",
+      "file": "m6l_a15_u2.u2",
+      "size": 32768,
+      "crc32": "91570897",
+      "sha1": "e6db36ffc87ce3941a3e12222678069cff9e47f6",
+      "sha256": "9baa5feb88d2996f8b8da354446d31d33668e4db16822b3a9ad4e597f7b52b4f"
+    },
+    {
+      "set": "osa_analystb",
+      "name": "Analyst B 1987",
+      "file": "b6c_721_u3.u3",
+      "size": 32768,
+      "crc32": "b1e57023",
+      "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
+      "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
     }
   ]
 }

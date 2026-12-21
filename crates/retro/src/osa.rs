@@ -18,14 +18,15 @@ pub enum Module {
     Sparc,
 }
 impl Module {
-    /// Combined host and module archive in the installer catalogue.
+    /// Select hardware by machine ID, including modules that share an archive.
     pub fn of_set(set: &str) -> Option<Self> {
         Some(match set {
             "osa_maestroa" | "osa_maestroa2" => Self::MaestroA,
             "osa_maestro" | "osa_maestrob1" | "osa_maestrob2" | "osa_maestrob3"
             | "osa_maestroc1" | "osa_maestroc2" | "osa_maestroc3" | "osa_maestrod2"
             | "osa_maestrodp" | "osa_maestrodpp" => Self::Maestro,
-            "osa_analyst" => Self::Analyst,
+            "osa_analystb" | "osa_analystc1" | "osa_analystc2" | "osa_analystc3"
+            | "osa_analystd1" | "osa_analyst" | "osa_analystdp" | "osa_analystdpp" => Self::Analyst,
             "osa_bforce" => Self::BruteForce,
             "osa_sparc" => Self::Sparc,
             _ => return None,
@@ -506,13 +507,37 @@ mod tests {
             assert_eq!(model, Module::Maestro);
             assert_eq!((model.rate(), model.rom_len()), (16, 0x10000));
         }
-        assert_eq!(crate::rom::archive_set("osa_maestrod2"), "osa_analyst");
-        let chips = vec![0; 0x10000];
-        let d2 = Module::of_set("osa_maestrod2").expect("D2");
-        let analyst = Module::of_set("osa_analyst").expect("Analyst");
-        assert!(Maestro::new(d2, &chips).lcd.is_none());
-        assert!(Maestro::new(analyst, &chips).lcd.is_some());
         assert_eq!(Module::of_set("osa_maestrox"), None);
+    }
+
+    #[test]
+    fn analyst_revisions_keep_the_lcd_even_when_sharing_maestro_roms() {
+        let chips = vec![0; 0x10000];
+        for (set, archive) in [
+            ("osa_analystb", "osa_analystb"),
+            ("osa_analystc1", "osa_maestroc1"),
+            ("osa_analystc2", "osa_maestroc2"),
+            ("osa_analystc3", "osa_maestroc3"),
+            ("osa_analystd1", "osa_maestro"),
+            ("osa_analyst", "osa_analyst"),
+            ("osa_analystdp", "osa_maestrodp"),
+            ("osa_analystdpp", "osa_maestrodpp"),
+        ] {
+            assert_eq!(crate::rom::archive_set(set), archive);
+            let model = Module::of_set(set).expect(set);
+            assert_eq!(model, Module::Analyst);
+            assert_eq!((model.rate(), model.rom_len()), (16, 0x10000));
+            let mut board = Maestro::new(model, &chips);
+            board.write(0x3800, 0x80);
+            board.write(0x3801, b'A');
+            assert_eq!(board.read(0x3800), 1);
+            board.write(0x3800, 0x80);
+            assert_eq!(board.read(0x3801), b'A');
+        }
+        assert_eq!(crate::rom::archive_set("osa_maestrod2"), "osa_analyst");
+        let d2 = Module::of_set("osa_maestrod2").expect("D2");
+        assert_eq!(Maestro::new(d2, &chips).read(0x3800), 0xff);
+        assert_eq!(Module::of_set("osa_analystx"), None);
     }
 
     #[test]

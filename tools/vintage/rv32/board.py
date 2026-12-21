@@ -14,7 +14,8 @@ def references():
     replies = {}
     for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
                         ("arm", ""), ("r40", ""), ("z8", ""), ("u880", ""), ("korchnoi", ""),
-                        ("osa", "optimized"), ("maestro", ""), ("sparclite", "final-jit")):
+                        ("osa", "optimized"), ("maestro", ""), ("analyst", ""),
+                        ("sparclite", "final-jit")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
                 if stem in ("arm", "r40", "z8", "u880", "korchnoi") and row["played"] not in ("b1a3", "g2g4"):

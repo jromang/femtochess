@@ -111,18 +111,18 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 888)
-        self.assertEqual(len({name for name, _ in self.refs}), 444)
+        self.assertEqual(len(self.refs), 902)
+        self.assertEqual(len({name for name, _ in self.refs}), 451)
 
-    def test_maestro_references(self):
-        names = {name for name, _ in self.refs if name.startswith("osa_maestro")}
-        self.assertEqual(len(names), 12)
-        with (board.HERE / "maestro.csv").open() as source:
+    def check_osa_references(self, module, count, suffixes):
+        names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
+        self.assertEqual(len(names), count)
+        with (board.HERE / f"{module}.csv").open() as source:
             games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
         self.assertEqual(set(games), {(s, m) for s in names for m in ("b1a3", "g2g4")})
-        for suffix in ("-before", ""):
+        for suffix in suffixes:
             remaining = games.copy()
-            path = board.HERE / "corep4x" / f"p4-229-maestro{suffix}.csv"
+            path = board.HERE / "corep4x" / f"p4-229-{module}{suffix}.csv"
             with path.open() as capture:
                 for row in csv.DictReader(capture):
                     key = row["set"], row["played"]
@@ -133,6 +133,12 @@ class BoardTest(unittest.TestCase):
                         actual = int(row[phase + "_guest_us"])
                         self.assertLess(abs(actual - expected), 1, (key, phase))
             self.assertFalse(remaining)
+
+    def test_maestro_references(self):
+        self.check_osa_references("maestro", 12, ("-before", ""))
+
+    def test_analyst_references(self):
+        self.check_osa_references("analyst", 8, ("",))
 
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)

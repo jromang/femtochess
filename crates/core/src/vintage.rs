@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 446] = [
+pub static PROGRAMS: [VintageProgram; 453] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3586,6 +3586,62 @@ pub static PROGRAMS: [VintageProgram; 446] = [
     VintageProgram {
         set: "osa_maestrodpp",
         family: "osa_maestro",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1990,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystb",
+        family: "osa_analystb",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1987,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystc1",
+        family: "osa_analystc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystc2",
+        family: "osa_analystc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystc3",
+        family: "osa_analystc1",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1988,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystd1",
+        family: "osa_analyst",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1989,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystdp",
+        family: "osa_analyst",
+        maker: "Saitek & SciSys",
+        author: "J. Kaplan, C. Barnes",
+        year: 1990,
+        elo: None,
+    },
+    VintageProgram {
+        set: "osa_analystdpp",
+        family: "osa_analyst",
         maker: "Saitek & SciSys",
         author: "J. Kaplan, C. Barnes",
         year: 1990,

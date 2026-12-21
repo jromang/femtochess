@@ -1204,10 +1204,16 @@ fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<
     Ok(m)
 }
 
-/// The catalogue pairs each module with the Galileo (OSA 1.4) host.
+/// Analyst B needs the Renaissance (OSA 1.5) to open as White. The
+/// other modules use Galileo (OSA 1.4). The host ROM comes first.
 pub(crate) fn module_engine(module: Module, set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     let (host, chips) = rom.split_at_checked(0x8000)?;
-    let fresh = Machine::with_module(Model::Galileo, host, module, chips)?;
+    let model = if set == "osa_analystb" {
+        Model::Renaissance
+    } else {
+        Model::Galileo
+    };
+    let fresh = Machine::with_module(model, host, module, chips)?;
     Some(Box::new(Leonardo {
         name: crate::rom::engine_name(set)?,
         fresh,

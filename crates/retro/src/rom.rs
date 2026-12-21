@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 858] = [
+pub static KNOWN: [KnownRom; 861] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6316,7 +6316,7 @@ pub static KNOWN: [KnownRom; 858] = [
     },
     KnownRom {
         set: "osa_analyst",
-        name: "Analyst D 1989",
+        name: "Analyst D2 1989",
         file: "sw6.1_osa1.4_510.u9",
         size: 32768,
         crc32: 0xe396_76b2,
@@ -6324,7 +6324,7 @@ pub static KNOWN: [KnownRom; 858] = [
     },
     KnownRom {
         set: "osa_analyst",
-        name: "Analyst D 1989",
+        name: "Analyst D2 1989",
         file: "ma3_714a_u2.u2",
         size: 32768,
         crc32: 0x435e_1e30,
@@ -6332,7 +6332,7 @@ pub static KNOWN: [KnownRom; 858] = [
     },
     KnownRom {
         set: "osa_analyst",
-        name: "Analyst D 1989",
+        name: "Analyst D2 1989",
         file: "b6m_629_u3.u3",
         size: 32768,
         crc32: 0x15e7_b1f1,
@@ -6906,6 +6906,30 @@ pub static KNOWN: [KnownRom; 858] = [
         crc32: 0xeff7_5543,
         sha256: hex32("61e0b9eebfea438f9583e16be3c4cc55f8440d218145f453687b22f4bf7f46f4"),
     },
+    KnownRom {
+        set: "osa_analystb",
+        name: "Analyst B 1987",
+        file: "sw7_518d_u3.u3",
+        size: 32768,
+        crc32: 0x21d2_405f,
+        sha256: hex32("2e393a4d87e220ac262e9a19c5c87d3c3eab1a440f8e715755c1a58cbf661a9f"),
+    },
+    KnownRom {
+        set: "osa_analystb",
+        name: "Analyst B 1987",
+        file: "m6l_a15_u2.u2",
+        size: 32768,
+        crc32: 0x9157_0897,
+        sha256: hex32("9baa5feb88d2996f8b8da354446d31d33668e4db16822b3a9ad4e597f7b52b4f"),
+    },
+    KnownRom {
+        set: "osa_analystb",
+        name: "Analyst B 1987",
+        file: "b6c_721_u3.u3",
+        size: 32768,
+        crc32: 0xb1e5_7023,
+        sha256: hex32("b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"),
+    },
 ];
 
 /// CB-Emu names for the same program images in the training computers.
@@ -6919,7 +6943,13 @@ pub fn canonical_set(set: &str) -> &str {
 
 /// Machine ID, installed archive and engine name for models sharing a ZIP.
 /// Archive lookup must leave the CPU and RAM selection to the machine ID.
-pub const SHARED_ARCHIVES: [(&str, &str, &str); 5] = [
+pub const SHARED_ARCHIVES: [(&str, &str, &str); 11] = [
+    ("osa_analystc1", "osa_maestroc1", "Analyst C1 1988"),
+    ("osa_analystc2", "osa_maestroc2", "Analyst C2 1988"),
+    ("osa_analystc3", "osa_maestroc3", "Analyst C3 1988"),
+    ("osa_analystd1", "osa_maestro", "Analyst D1 1989"),
+    ("osa_analystdp", "osa_maestrodp", "Analyst D+ 1990"),
+    ("osa_analystdpp", "osa_maestrodpp", "Analyst D++ 1990"),
     ("osa_maestrod2", "osa_analyst", "Maestro D2 1989"),
     ("tascr40", "tascr30", "Tasc R40 King 2.50 1994"),
     ("tascr40a", "tascr30a", "Tasc R40 King 2.20 1994"),

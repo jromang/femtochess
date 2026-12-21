@@ -148,9 +148,15 @@ mod tests {
     }
 
     #[test]
-    fn one_tasc_archive_enables_both_machines() {
-        let sd = card("tasc");
-        let files = || Some(RomDirectory::from([("tascr30b".into(), (200, 1))]));
+    fn shared_archives_enable_both_machines_with_one_verification_each() {
+        let sd = card("shared");
+        let files = || {
+            Some(RomDirectory::from([
+                ("tascr30b".into(), (200, 1)),
+                ("osa_maestroc1".into(), (300, 2)),
+                ("osa_analyst".into(), (400, 3)),
+            ]))
+        };
         let mut verified = Vec::new();
         let names = scan(
             &sd,
@@ -162,8 +168,20 @@ mod tests {
                 true
             },
         );
-        assert_eq!(names, ["turochamp", "microchess", "tascr30b", "tascr40b"]);
-        assert_eq!(verified, ["tascr30b"]);
+        assert_eq!(
+            names,
+            [
+                "turochamp",
+                "microchess",
+                "osa_analyst",
+                "tascr30b",
+                "tascr40b",
+                "osa_maestroc1",
+                "osa_maestrod2",
+                "osa_analystc1",
+            ]
+        );
+        assert_eq!(verified, ["osa_analyst", "tascr30b", "osa_maestroc1"]);
         assert_eq!(
             names,
             scan(&sd, Some(files), false, |_, _| {}, |_| panic!("cache hit"))

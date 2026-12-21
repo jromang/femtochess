@@ -65,7 +65,7 @@ fn shared_archives_preserve_machine_identity() {
         assert_eq!(rom::canonical_set(set), set);
         assert_eq!(rom::archive_set(set), archive);
         let chips: Vec<_> = rom::set_files(set).collect();
-        assert_eq!(chips.len(), if set == "osa_maestrod2" { 3 } else { 2 });
+        assert_eq!(chips.len(), if set.starts_with("osa_") { 3 } else { 2 });
         assert!(chips.iter().all(|chip| chip.set == archive));
         let image = vec![0; chips.iter().map(|chip| chip.size).sum()];
         let engine = machines::engine(set, &image).expect(set);
@@ -102,7 +102,6 @@ fn program_modules_and_clones_use_their_boards_roms() {
             8_000_000
         );
     }
-    let galileo = rom::set_files("galileo").next().expect("Galileo ROM");
     for (set, chips, size) in [
         ("osa_maestroa", 1, 32768),
         ("osa_maestro", 2, 32768),
@@ -116,12 +115,29 @@ fn program_modules_and_clones_use_their_boards_roms() {
         ("osa_maestrod2", 2, 32768),
         ("osa_maestrodp", 2, 32768),
         ("osa_maestrodpp", 2, 32768),
+        ("osa_analystb", 2, 32768),
+        ("osa_analystc1", 2, 32768),
+        ("osa_analystc2", 2, 32768),
+        ("osa_analystc3", 2, 32768),
+        ("osa_analystd1", 2, 32768),
         ("osa_analyst", 2, 32768),
+        ("osa_analystdp", 2, 32768),
+        ("osa_analystdpp", 2, 32768),
         ("osa_bforce", 1, 32768),
         ("osa_sparc", 4, 65536),
     ] {
         let mut files = rom::set_files(set);
-        assert_eq!(files.next().expect("host ROM").sha256, galileo.sha256);
+        let host = if set == "osa_analystb" {
+            "renaissa"
+        } else {
+            "galileo"
+        };
+        let expected = rom::set_files(host).next().expect("host ROM");
+        assert_eq!(
+            files.next().expect("host ROM").sha256,
+            expected.sha256,
+            "{set}"
+        );
         assert_eq!(files.map(|f| f.size).collect::<Vec<_>>(), vec![size; chips]);
     }
     for (set, size) in [("strong", 2048), ("csss", 4096), ("hmss", 4096)] {
@@ -228,9 +244,51 @@ fn line(set: &str, white: &str, black: &[&str]) {
     }
 }
 
+/// The Analyst B on Galileo can answer e4 but stalls when asked to open.
+/// Exercise the installed host through the game interface, including a reply.
+#[test]
+fn osa_analyst_b_opens_as_white_on_renaissance() {
+    let set = "osa_analystb";
+    let Some(data) = load(set) else { return };
+    let mut engine = machines::engine(set, &data).expect("Analyst B");
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let limits = Limits::default();
+    let first = engine
+        .go(&position, &history, &limits)
+        .expect("first move")
+        .best;
+    assert!(position.is_legal(first));
+    position.play_unchecked(first);
+    history.push(position.clone());
+    let reply = UciMove::from_ascii(b"e7e5")
+        .expect("UCI")
+        .to_move(&position)
+        .expect("legal");
+    position.play_unchecked(reply);
+    history.push(position.clone());
+    let next = engine
+        .go(&position, &history, &limits)
+        .expect("second move")
+        .best;
+    assert!(position.is_legal(next));
+}
+
 #[test]
 fn osa_follows_castling_en_passant_and_each_promotion_piece() {
-    for set in ["osa_maestroa", "osa_maestro", "osa_analyst", "osa_bforce"] {
+    for set in [
+        "osa_maestroa",
+        "osa_maestro",
+        "osa_analystb",
+        "osa_analystc1",
+        "osa_analystc2",
+        "osa_analystc3",
+        "osa_analystd1",
+        "osa_analyst",
+        "osa_analystdp",
+        "osa_analystdpp",
+        "osa_bforce",
+    ] {
         line(set, "e2e4 g1f3 f1c4 e1g1 a2a3", &[]);
     }
     let ep = "d2d4 d4d5 d5e6 a2a3";

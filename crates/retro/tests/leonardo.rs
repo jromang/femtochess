@@ -398,6 +398,7 @@ fn osa_rejects_missing_chips_and_incompatible_hosts() {
 
 #[test]
 fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
+    let galileo = set_of(Model::Galileo);
     let leonardo = set_of(Model::Leonardo);
     let renaissance = set_of(Model::Renaissance);
     for set in [
@@ -413,19 +414,37 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
         "osa_maestrod2",
         "osa_maestrodp",
         "osa_maestrodpp",
+        "osa_analystb",
+        "osa_analystc1",
+        "osa_analystc2",
+        "osa_analystc3",
+        "osa_analystd1",
         "osa_analyst",
+        "osa_analystdp",
+        "osa_analystdpp",
         "osa_bforce",
         "osa_sparc",
     ] {
         let Some(rom) = load_set(set) else { continue };
-        let (galileo, chips) = rom.split_at(0x8000);
+        let (installed, chips) = rom.split_at(0x8000);
+        let primary = if set == "osa_analystb" {
+            Model::Renaissance
+        } else {
+            Model::Galileo
+        };
         let module = Module::of_set(set).expect("catalogue module");
         for (host, data) in [
-            (Model::Galileo, Some(galileo)),
+            (Model::Galileo, galileo.as_deref()),
             (Model::Leonardo, leonardo.as_deref()),
             (Model::Renaissance, renaissance.as_deref()),
         ] {
-            let Some(host_rom) = data else { continue };
+            let host_rom = if host == primary {
+                installed
+            } else if let Some(data) = data {
+                data
+            } else {
+                continue;
+            };
             let mut m =
                 Machine::with_module(host, host_rom, module, chips).expect("supported pair");
             assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
@@ -437,10 +456,12 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
                 .unwrap_or_else(|e| panic!("{host:?} {set} level {e:?}"));
             assert!(m.module_requests() > 0);
             let mut p = Chess::default();
-            if host == Model::Galileo {
+            if host == primary {
                 let mut white = m.clone();
                 Hands::go(&mut white, &NEVER).expect("play White");
-                let first = white.answer_within(&p, 35., &NEVER).expect("first move");
+                let first = white
+                    .answer_within(&p, 35., &NEVER)
+                    .unwrap_or_else(|| panic!("{host:?} {set} as White"));
                 assert!(p.is_legal(first.m), "{set} as White");
             }
             let mv = "e2e4"

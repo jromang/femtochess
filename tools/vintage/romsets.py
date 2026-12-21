@@ -37,6 +37,7 @@ for fn in sorted(os.listdir(src)):
             sets[name].update(year=int(year), parent=parent, config=config, maker=maker, title=title)
 # Cartridges have no ROM_START block. Ignore reloads and non-chess software.
 for system, driver, carts in [
+    ('fidel_msc', 'fidelity/msc', {'cac', 'cbo'}),
     ('ggm', 'appliedconcepts/ggm', {'boris25', 'morphy', 'sandy', 'steinitz'}),
     ('intellect02', 'ussr/intellect02', {'chess', 'chess2'}),
 ]:
@@ -50,6 +51,13 @@ for system, driver, carts in [
         files = [dict(region='rom', file=r.get('name'), offset=int(r.get('offset', '0'), 0),
                       size=int(r.get('size'), 0), crc=r.get('crc'), sha1=r.get('sha1'), flags='ROM_LOAD')
                  for r in cart.findall('./part/dataarea/rom[@crc]')]
+        if system == 'fidel_msc':
+            if 'miniscco' not in sets:
+                continue
+            # The Z8 starts in its internal ROM and selects the low bank of the module.
+            # Keep the existing MCS-48 set "cac" separate.
+            name += '_z8'
+            files = sets['miniscco']['files'] + files
         sets[name] = dict(driver=driver, parent='0', year=int(cart.findtext('year')),
                           config=system, maker=cart.findtext('publisher'),
                           title=cart.findtext('description'), files=files)

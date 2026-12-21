@@ -31,6 +31,7 @@ fidelity/eldorado.cpp
 fidelity/elegance.cpp
 fidelity/elite.cpp
 fidelity/excel.cpp
+fidelity/msc.cpp
 fidelity/phantom.cpp
 fidelity/sc12.cpp
 fidelity/sc6.cpp

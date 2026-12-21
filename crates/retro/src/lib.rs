@@ -86,7 +86,8 @@
 //! - [`mm1`]: Nitsche and Henne's Mephisto MM I (1983) and Mirage (1984) on a CDP1806, from the
 //!   user's ROMs.
 //! - [`mattel`]: Julio Kaplan's Computer Chess for Mattel (1980), from the user's ROM.
-//! - [`sensory48`]: Ron Nelson's Classic, Gambit Voice, Mini Sensory II and Eldorado (1982–1990),
+//! - [`sensory48`]: Fidelity's Z8 Mini Sensory (1981) with optional Advanced Chess or
+//!   Book Openings, plus the Classic, Gambit Voice, Mini Sensory II and Eldorado (1982–1990)
 //!   and Novag's Micro II (1982), on an MCS-48, from the user's ROMs.
 //! - [`im01`]: Svetlana's Elektronika IM-01, IM-01T and IM-05 (1986–1993), Soviet machines on
 //!   a PDP-11 chip, from the user's ROMs.

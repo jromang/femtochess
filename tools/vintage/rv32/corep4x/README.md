@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+See the [Mini Sensory Z8 measurements](../z8.md) for the 1981 Fidelity
+board and both available program cartridges.
+
 The 2026-12-19 run used an M5Stack CoreP4X, ESP32-P4 revision 3.2 at
 400 MHz, 32 MiB PSRAM, ESP-IDF 6.1.1 and a 128 GB exFAT card. The
 instrumented release build uses the same engine tasks, priorities, PIE
@@ -167,7 +170,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 846 references for 423
+The decoder checks the two fresh openings against 852 references for 426
 ROM sets. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

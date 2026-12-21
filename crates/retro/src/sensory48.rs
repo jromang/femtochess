@@ -1,16 +1,20 @@
-//! The MCS-48 chess computers on a sensory board: Ron Nelson's programs for Fidelity (The
-//! Classic, 1985 and 1986, the Gambit Voice, 1987, the Mini Sensory Chess Challenger's second
-//! version, 1982, and the Eldorado, 1990, made by CXG) and Heuristic Software's for the Novag
+//! The Z8 and MCS-48 chess computers on a sensory board: Ron Nelson's programs for Fidelity (The
+//! Classic, 1985 and 1986, the Gambit Voice, 1987, both versions of the Mini Sensory Chess
+//! Challenger (1981 and 1982), and the Eldorado, 1990, made by CXG) and Heuristic Software's for the Novag
 //! Micro II (1982). The hardware follows MAME's drivers (`src/mame/fidelity/sc6.cpp`,
 //! `src/mame/fidelity/eldorado.cpp`, `src/mame/novag/micro2.cpp`, BSD-3-Clause, copyright hap,
 //! thanks to yoyo_chessboard, Berger and Sean Riddle):
 //!
+//! - the 1981 Mini Sensory uses a Z8601 at 8 MHz with a 2 KiB internal ROM.
+//!   Its cartridges select the low 4 KiB bank, opposite to the 8049.
+//!   P2 and P37 select files or keys. P35 and P36 drive the two LED rows.
+//!   See also MAME fidelity/msc.cpp (BSD-3-Clause, hap, thanks to Sean Riddle).
 //! - an Intel 8049 or 8050 (2 or 4 KB of ROM inside) at 6 MHz, or at 11 MHz on the Mini Sensory.
 //!   The SC6 has an 8040 at 11 MHz with 4 KB of external ROM and two seven-segment digits;
 //!   no interrupt: the program keeps its time with the CPU's own timer;
-//! - a button board and eight keys: a square is held down until the program has seen it
-//!   (Fidelity's), or for a third of a second (the Micro II);
-//! - Fidelity's Classic, Gambit and Mini Sensory: P24–P27 drive a 7442 whose outputs 0 to 7
+//! - a button board and eight keys. A press lasts 300 ms on the Z8 and a third of a second
+//!   on the Micro II. The Intel Fidelity machines release a square once the program sees it.
+//! - Fidelity's Classic, Gambit and Mini Sensory II: P24–P27 drive a 7442 whose outputs 0 to 7
 //!   select a file of the board (read on P10–P15, T0 and T1, low for a pressed square, a bit per
 //!   rank) and a column of LEDs, 8 the keys; P16 and P17, low, light the rank LEDs and the file
 //!   LEDs;
@@ -30,6 +34,7 @@ use std::time::Duration;
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::mcs48::{self, Cpu, Part, Port};
+use crate::cpu::z8;
 pub use crate::follow::Halt;
 use crate::r65c02::{Lamps, Leds, Press};
 
@@ -48,6 +53,9 @@ pub enum Model {
     /// The Mini Sensory Chess Challenger's MCS-48 version (the Mini Sensory II), 1982, without a
     /// program module.
     MiniSensory,
+    MiniZ8,
+    AdvancedZ8,
+    OpeningsZ8,
     Eldorado,
     Micro2,
 }
@@ -55,19 +63,23 @@ pub enum Model {
 /// How the machine's ports are wired.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wiring {
+    Z8,
     Sc6,
     Eldorado,
     Micro2,
 }
 
 impl Model {
-    pub const ALL: [Model; 8] = [
+    pub const ALL: [Model; 11] = [
         Model::Sc6,
         Model::Advanced,
         Model::Classic,
         Model::ClassicCc8,
         Model::GambitVoice,
         Model::MiniSensory,
+        Model::MiniZ8,
+        Model::AdvancedZ8,
+        Model::OpeningsZ8,
         Model::Eldorado,
         Model::Micro2,
     ];
@@ -80,6 +92,9 @@ impl Model {
             Model::GambitVoice => "gambitv",
             Model::Sc6 => "fscc6",
             Model::Advanced => "cac",
+            Model::MiniZ8 => "miniscco",
+            Model::AdvancedZ8 => "cac_z8",
+            Model::OpeningsZ8 => "cbo_z8",
             Model::MiniSensory => "miniscc",
             Model::Eldorado => "feldo",
             Model::Micro2 => "nmicro2",
@@ -94,6 +109,9 @@ impl Model {
             Model::GambitVoice => "Gambit Voice 1987",
             Model::Sc6 => "Sensory Chess Challenger 6 1982",
             Model::Advanced => "Challenger Advanced Chess 1982",
+            Model::MiniZ8 => "Mini Sensory Z8 1981",
+            Model::AdvancedZ8 => "Challenger Advanced Chess Z8 1982",
+            Model::OpeningsZ8 => "Challenger Book Openings Z8 1982",
             Model::MiniSensory => "Mini Sensory II 1982",
             Model::Eldorado => "Eldorado 1990",
             Model::Micro2 => "Micro II 1982",
@@ -105,14 +123,14 @@ impl Model {
         Model::ALL.into_iter().find(|m| m.set() == set)
     }
 
-    /// The program memory (4 KB), from the set's ROM (`rom::load_set`): a 2 KB ROM in its lower
-    /// half.
+    /// The first 4 KiB of program memory. The Z8 internal ROM occupies the low 2 KiB.
+    /// Its cartridge is mapped separately by the bus.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
         // A12 is high for the MCS-48 half of the dual-CPU MSC cartridge.
-        let program = if self == Model::Advanced {
-            set.get(0x1000..).unwrap_or_default()
-        } else {
-            set
+        let program = match self {
+            Model::Advanced => set.get(0x1000..).unwrap_or_default(),
+            Model::AdvancedZ8 | Model::OpeningsZ8 => set.get(..0x800).unwrap_or_default(),
+            _ => set,
         };
         crate::r65c02::image(&[(0, program)])
     }
@@ -120,34 +138,44 @@ impl Model {
     /// The CPU clock, in Hz.
     pub fn clock(self) -> u64 {
         match self {
+            Model::MiniZ8 | Model::AdvancedZ8 | Model::OpeningsZ8 => 8_000_000,
             Model::MiniSensory | Model::Advanced | Model::Sc6 => 11_000_000,
             _ => 6_000_000,
         }
     }
 
-    fn part(self) -> Part {
-        match self {
+    fn processor(self, io: &mut Io) -> Processor {
+        let part = match self {
+            Model::MiniZ8 | Model::AdvancedZ8 | Model::OpeningsZ8 => {
+                return Processor::Zilog(z8::Cpu::new());
+            }
             Model::Sc6 => Part::I8040,
             Model::Classic | Model::ClassicCc8 | Model::GambitVoice => Part::I8050,
             Model::MiniSensory | Model::Advanced | Model::Eldorado | Model::Micro2 => Part::I8049,
-        }
+        };
+        let mut cpu = Cpu::new(part);
+        cpu.reset(io);
+        Processor::Intel(cpu)
     }
 
     fn wiring(self) -> Wiring {
         match self {
+            Model::MiniZ8 | Model::AdvancedZ8 | Model::OpeningsZ8 => Wiring::Z8,
             Model::Eldorado => Wiring::Eldorado,
             Model::Micro2 => Wiring::Micro2,
             _ => Wiring::Sc6,
         }
     }
 
-    /// How long a pressed square reads pressed, in cycles. The Micro II: MAME's two million
-    /// clocks (a press must last from 307 to 436 ms at 6 MHz to count once). Fidelity's: until the
+    /// How long a pressed square reads pressed, in cycles. The Z8 uses a fixed 300 ms.
+    /// The Micro II uses MAME's two million
+    /// clocks (a press must last from 307 to 436 ms at 6 MHz to count once). Intel Fidelity models wait until the
     /// program has read it pressed ([`Io::seen`]), three seconds at most: their program scans the
     /// board every 144 ms, but not for most of a second after it takes a press, and MAME's
     /// 150 ms press can come and go unseen then.
     fn pressed(self) -> u64 {
         match self {
+            Model::MiniZ8 | Model::AdvancedZ8 | Model::OpeningsZ8 => self.clock() * 3 / 10,
             Model::Micro2 => 2_000_000,
             _ => self.clock() * 3,
         }
@@ -156,8 +184,8 @@ impl Model {
     /// The highest level the machine has (its analysis level among them).
     pub fn levels(self) -> u8 {
         match self {
-            Model::MiniSensory => 4,
-            Model::Sc6 | Model::Advanced => 6,
+            Model::MiniSensory | Model::MiniZ8 | Model::OpeningsZ8 => 4,
+            Model::Sc6 | Model::Advanced | Model::AdvancedZ8 => 6,
             _ => 8,
         }
     }
@@ -221,6 +249,7 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     rom: Arc<[u8; 0x1000]>,
+    cart: Option<Arc<[u8; 0x1000]>>,
     wiring: Wiring,
     gambit: bool,
     /// The Classic's 7442 input (0 to 15); the Eldorado's and Micro II's lines selected (a bit
@@ -288,7 +317,7 @@ impl Io {
                     data = self.keys;
                 }
             }
-            Wiring::Eldorado => {
+            Wiring::Eldorado | Wiring::Z8 => {
                 if let Some(s) = self.pressed.square
                     && self.mux & (1 << (u32::from(s.file()) & 7)) != 0
                 {
@@ -321,6 +350,49 @@ impl Io {
             _ => u16::from(self.mux),
         };
         self.lamps.drive(self.now, select, self.rows);
+    }
+}
+
+impl z8::Bus for Io {
+    fn program(&self, address: u16) -> u8 {
+        if address < 0x800 {
+            self.rom[usize::from(address)]
+        } else {
+            self.cart
+                .as_ref()
+                .map_or(0xff, |c| c[usize::from(address) & 0xfff])
+        }
+    }
+
+    fn read_sensors(&self) -> u8 {
+        // P04..7 and P30..3 see opposite halves of the reversed sensor lines.
+        self.input().reverse_bits()
+    }
+
+    fn output(&mut self, port: u8, value: u8) {
+        if port == 2 {
+            self.mux = value;
+        } else {
+            self.keypad = value & 0x80 != 0;
+            self.rows = (!value >> 5) & 3;
+        }
+        let columns = u16::from(self.mux) | (u16::from(self.keypad) << 8);
+        self.lamps.drive(self.now, columns, self.rows);
+    }
+}
+
+#[derive(Clone)]
+enum Processor {
+    Intel(Cpu),
+    Zilog(z8::Cpu),
+}
+
+impl Processor {
+    fn cycles(&self) -> u64 {
+        match self {
+            Self::Intel(cpu) => cpu.cycles(),
+            Self::Zilog(cpu) => cpu.cycles(),
+        }
     }
 }
 
@@ -411,7 +483,7 @@ impl mcs48::Bus for Io {
                 value & bit != 0
             }
             Wiring::Eldorado => n == 0 && self.p2 & 0x80 != 0,
-            Wiring::Micro2 => false,
+            Wiring::Micro2 | Wiring::Z8 => false,
         }
     }
 }
@@ -432,7 +504,7 @@ const STOP_EVERY: u32 = 64;
 #[derive(Clone)]
 pub struct Machine {
     model: Model,
-    cpu: Cpu,
+    cpu: Processor,
     io: Io,
     /// When the LEDs were last looked at.
     looked: u64,
@@ -457,6 +529,12 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let mut io = Io {
             rom: model.image(set),
+            cart: if matches!(model, Model::AdvancedZ8 | Model::OpeningsZ8) {
+                set.get(0x800..0x1800)
+                    .map(|bank| crate::r65c02::image(&[(0, bank)]))
+            } else {
+                None
+            },
             wiring: model.wiring(),
             gambit: model == Model::GambitVoice,
             mux: 0xff,
@@ -471,8 +549,7 @@ impl Machine {
             now: 0,
             speaking_until: 0,
         };
-        let mut cpu = Cpu::new(model.part());
-        cpu.reset(&mut io);
+        let cpu = model.processor(&mut io);
         Machine {
             model,
             cpu,
@@ -505,9 +582,21 @@ impl Machine {
             let deadline = end
                 .min(now + SLICE)
                 .min(self.io.pressed.next_event().max(now + 1));
-            while self.cpu.cycles() < deadline {
-                self.io.now = self.cpu.cycles();
-                self.cpu.step(&mut self.io);
+            match &mut self.cpu {
+                Processor::Intel(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        cpu.step(&mut self.io);
+                    }
+                }
+                Processor::Zilog(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        if !cpu.step(&mut self.io) {
+                            return Err(Halt::Crashed);
+                        }
+                    }
+                }
             }
             slices = slices.wrapping_add(1);
             if slices.is_multiple_of(STOP_EVERY) && stop() {
@@ -562,7 +651,7 @@ impl Machine {
     /// The LED rows of the ranks and of the files (MAME's `r.` indices).
     fn rank_and_file_rows(&self) -> (usize, usize) {
         match self.model.wiring() {
-            Wiring::Sc6 | Wiring::Micro2 => (0, 1),
+            Wiring::Sc6 | Wiring::Micro2 | Wiring::Z8 => (0, 1),
             Wiring::Eldorado => (1, 0),
         }
     }
@@ -815,7 +904,7 @@ impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         // These modules give the player a queen automatically. A piece key
         // here would issue another command instead of changing the promotion.
-        if matches!(self.model, Model::Sc6 | Model::Advanced)
+        if matches!(self.model, Model::Sc6 | Model::Advanced | Model::AdvancedZ8)
             && m.promotion().is_some_and(|role| role != Role::Queen)
         {
             return Err(Halt::Stopped);
@@ -881,7 +970,7 @@ impl Hands for Machine {
         }
         // The CAC can still be flashing the promotion when Verify starts.
         // Wait for it to clear or the next piece key can appear to match instead.
-        if self.model == Model::Advanced {
+        if matches!(self.model, Model::Advanced | Model::AdvancedZ8) {
             self.run(2.0, stop).ok()?;
         }
         let role = self.asked_promotion(m.to(), stop).ok()?;
@@ -897,7 +986,12 @@ impl Hands for Machine {
 fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
     match m.model {
-        Model::MiniSensory | Model::Advanced | Model::Eldorado => {
+        Model::MiniZ8
+        | Model::AdvancedZ8
+        | Model::OpeningsZ8
+        | Model::MiniSensory
+        | Model::Advanced
+        | Model::Eldorado => {
             m.press(Key::NewGame, TAP, stop)?;
             m.run(TAP, stop)?;
             m.press(Key::Clear, TAP, stop)?;
@@ -924,8 +1018,7 @@ pub struct Sensory48 {
 }
 
 impl Sensory48 {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `1` (the quickest) to `8`
-    /// (`4` on the Mini Sensory), level 1 if it is none of them.
+    /// Start from the set's ROM at the requested level, defaulting to 1 if out of range.
     pub fn new(model: Model, set: &[u8], level: &str) -> Sensory48 {
         Sensory48 {
             model,
@@ -971,7 +1064,7 @@ impl Engine for Sensory48 {
         self.model.name()
     }
 
-    /// `Level`: `1` to `8` (`4` on the Mini Sensory).
+    /// Level numbers start at 1 and run through [`Model::levels`].
     fn set_option(&mut self, name: &str, value: &str) {
         if self.follower.set_option(name, value) {
             return;
@@ -1004,5 +1097,28 @@ impl Engine for Sensory48 {
             ponder: None,
             score: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cpu::z8::Bus;
+
+    #[test]
+    fn internal_rom_overlays_the_mirrored_low_cartridge_bank() {
+        let mut bytes = vec![1; 0x800];
+        bytes.extend([2; 0x800]);
+        bytes.extend([3; 0x800]);
+        bytes.extend([4; 0x1000]);
+        for model in [Model::AdvancedZ8, Model::OpeningsZ8] {
+            let m = Machine::new(model, &bytes);
+            assert_eq!(m.io.program(0x07ff), 1);
+            assert_eq!(m.io.program(0x0800), 3);
+            assert_eq!(m.io.program(0x1000), 2);
+            assert_eq!(m.io.program(0xffff), 3);
+        }
+        let bare = Machine::new(Model::MiniZ8, &bytes[..0x800]);
+        assert_eq!(bare.io.program(0x800), 0xff);
     }
 }

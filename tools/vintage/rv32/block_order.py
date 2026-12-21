@@ -57,7 +57,19 @@ def profile(labels, blocks, transfers):
         a, b = owner.get(int(source, 16)), owner.get(int(target, 16))
         if a is not None and b is not None and a != b:
             edges[a, b] += int(visits)
-    return chains(heat, size, edges)
+    return chains(heat, size, edges), edges
+
+
+def confidence(groups, edges):
+    """Minimum of forward and backward edge shares, rounded down in percent."""
+    incoming, outgoing = Counter(), Counter()
+    for (a, b), count in edges.items():
+        incoming[b] += count
+        outgoing[a] += count
+    for group in groups:
+        for a, b in zip(group, group[1:]):
+            yield 100 * edges[a, b] // max(outgoing[a], incoming[b])
+        yield 0
 
 
 def main():
@@ -66,7 +78,7 @@ def main():
     parser.add_argument("blocks", type=Path, help="hex native address, bytes, instructions, visits")
     parser.add_argument("edges", type=Path, help="hex source and target addresses, transfer count")
     args = parser.parse_args()
-    groups = profile(args.labels, args.blocks, args.edges)
+    groups, edges = profile(args.labels, args.blocks, args.edges)
     if not groups:
         parser.error("no hot blocks matched the supplied labels")
     print("//! Preferred 68040 block order from V11 1.Na3. Relative guest offsets only.")
@@ -74,6 +86,11 @@ def main():
     print("pub(super) const ORDER: &[u16] = &[")
     for group in groups:
         print("    " + ", ".join(f"0x{pc:04x}" for pc in group) + ",")
+    print("];")
+    print()
+    print("// Minimum share of observed outgoing and incoming transfers to the next label.")
+    print("pub(super) const SHARE: &[u8] = &[")
+    print("    " + ", ".join(map(str, confidence(groups, edges))) + ",")
     print("];")
 
 

@@ -151,6 +151,9 @@ fn main() {
             "chains" => TraceMode::Chains,
             "dense" => TraceMode::Dense,
             "combined" => TraceMode::Combined,
+            "budget" => TraceMode::Budget,
+            "reuse" => TraceMode::Reuse,
+            "wide-budget" => TraceMode::WideBudget,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

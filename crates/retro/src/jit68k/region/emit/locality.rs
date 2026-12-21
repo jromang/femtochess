@@ -1,18 +1,38 @@
-//! Change placement without extending any guest instruction block.
-use super::{Builder, SideExits, order::ORDER};
+//! Place hot blocks together, optionally sharing their deadline checks.
+use super::{
+    Builder, SideExits, TraceMode,
+    order::{ORDER, SHARE},
+};
 
 impl Builder<'_> {
-    pub(super) fn ordered_pass(&mut self, targets: &[bool]) -> Option<()> {
+    pub(super) fn ordered_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<()> {
         // Remember the end decoded from this image, never from the profile.
         let mut ends = Vec::new();
         ends.try_reserve_exact(targets.len()).ok()?;
         ends.resize(targets.len(), 0u16);
+        let threshold = match mode {
+            TraceMode::Budget | TraceMode::Reuse => 75,
+            TraceMode::WideBudget => 50,
+            _ => 101,
+        };
+        let mut previous = None;
         for (i, &offset) in ORDER.iter().enumerate() {
             let pc = u32::from(offset);
             let start = self.code.len();
             let next = self.translate(pc, targets)?;
             ends[usize::from(offset) / 2] = next as u16;
             let following = ORDER.get(i + 1).copied().map(u32::from);
+            if threshold <= 100 {
+                let current = self.extend_budget(previous.take(), pc, mode);
+                if SHARE[i] >= threshold
+                    && current.is_some()
+                    && let Some(dest) = following
+                    && self.budget_edge(dest, targets, mode)
+                {
+                    previous = current;
+                    continue;
+                }
+            }
             if Some(next) == following {
                 continue;
             }
@@ -37,7 +57,7 @@ impl Builder<'_> {
         let mut falls_through = false;
         while pc < self.text.len() as u32 {
             let end = ends[pc as usize / 2];
-            if end != 0 {
+            if end != 0 && self.code[1 + pc as usize / 2] != 0 {
                 if falls_through {
                     self.link(pc);
                 }
@@ -49,6 +69,9 @@ impl Builder<'_> {
             }
         }
         self.bail(self.text.len() as u32);
+        if threshold <= 100 {
+            self.fallbacks(targets)?;
+        }
         Some(())
     }
 }
@@ -92,6 +115,9 @@ mod tests {
 
     #[test]
     fn hints_are_unique_even_labels_in_the_ram_window() {
+        assert_eq!(SHARE.len(), ORDER.len());
+        assert_eq!(SHARE.last(), Some(&0));
+        assert!(SHARE.iter().all(|&share| share <= 100));
         let mut seen = [false; 8192];
         for &offset in ORDER {
             assert_eq!(offset % 2, 0);

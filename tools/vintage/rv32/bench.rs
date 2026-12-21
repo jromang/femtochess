@@ -223,6 +223,9 @@ fn main() {
             "pairs" => TraceMode::Pairs,
             "delayed" => TraceMode::Delayed,
             "fused" => TraceMode::Fused,
+            "mono" => TraceMode::Mono,
+            "multi" => TraceMode::Multi,
+            "fanout" => TraceMode::Fanout,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

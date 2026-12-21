@@ -852,6 +852,9 @@ pub fn check_regions() -> usize {
                 | super::TraceMode::Reuse
                 | super::TraceMode::WideBudget
                 | super::TraceMode::Pairs
+                | super::TraceMode::Mono
+                | super::TraceMode::Multi
+                | super::TraceMode::Fanout
                 | super::TraceMode::Delayed
                 | super::TraceMode::Fused
         ) {
@@ -898,7 +901,12 @@ pub fn check_regions() -> usize {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
             super::TraceMode::current(),
-            super::TraceMode::Pairs | super::TraceMode::Delayed | super::TraceMode::Fused
+            super::TraceMode::Pairs
+                | super::TraceMode::Mono
+                | super::TraceMode::Multi
+                | super::TraceMode::Fanout
+                | super::TraceMode::Delayed
+                | super::TraceMode::Fused
         ) {
             // Both branches can observe the low byte of D3. The second
             // read must never happen on the first taken branch.
@@ -932,6 +940,56 @@ pub fn check_regions() -> usize {
                     };
                     assert_eq!(got, (8 * steps, steps), "at {offset:x}, left {left}");
                     assert_eq!(cpu.d[3], 0xdead_be00 | byte);
+                }
+            }
+        }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if matches!(
+            super::TraceMode::current(),
+            super::TraceMode::Mono | super::TraceMode::Multi | super::TraceMode::Fanout
+        ) {
+            // End every destination with an unsupported opcode. Exercise
+            // each predicted edge, an ordinary miss and rejected targets.
+            bus.ram[..TEXT].fill(0xff);
+            for entry in [0x0692, 0x108c] {
+                bus.ram[entry..entry + 2].copy_from_slice(&[0x4e, 0x75]); // RTS
+            }
+            bus.ram[0x0f14..0x0f16].copy_from_slice(&[0x4e, 0xd1]); // JMP (A1)
+            let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indirect links");
+            for (pc, targets) in [
+                (0x0692, &[0x02c6][..]),
+                (0x108c, &[0x0e90, 0x0ea0, 0x100e]),
+                (0x0f14, &[0x1500, 0x15a8, 0x1294, 0x12c0, 0x1324, 0x130e]),
+            ] {
+                let pop = pc != 0x0f14;
+                let cost = if pop { 8 } else { 4 };
+                for &dest in targets
+                    .iter()
+                    .chain(&[0x1200, targets[0] + 1, targets[0] + 0x10000])
+                {
+                    let target = base + dest;
+                    for sp in [0x4000, 0x4002, 0x7ffc, 0x8000] {
+                        if sp < BANK {
+                            bus.ram[sp..sp + 4].copy_from_slice(&target.to_be_bytes());
+                        }
+                        for left in [cost - 1, cost, 100] {
+                            let mut cpu = Cpu::new(Model::M68040);
+                            cpu.pc = base + pc;
+                            cpu.a[1] = target;
+                            cpu.a[5] = anchor;
+                            cpu.a[7] = base + sp as u32;
+                            cpu.set_ccr(0x1f);
+                            let valid = dest < TEXT as u32
+                                && dest & 1 == 0
+                                && (!pop || sp < BANK && sp & 3 == 0);
+                            let n = u32::from(valid && left >= cost);
+                            let got = region.enter(&mut cpu, &mut bus, pc, left);
+                            assert_eq!(got, (cost * n, n), "{pc:x} {target:x} {sp:x} {left}");
+                            assert_eq!(cpu.pc, if n == 1 { target } else { base + pc });
+                            assert_eq!(cpu.a[7], base + sp as u32 + 4 * n * u32::from(pop));
+                            assert_eq!(u16::from(cpu.ccr()), 0x1f);
+                        }
+                    }
                 }
             }
         }

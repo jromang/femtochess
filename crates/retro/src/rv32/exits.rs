@@ -16,7 +16,7 @@ pub(crate) trait SideExits: Emitter {
     fn recover(&mut self, state: Self::Recovery);
 
     /// Complete a local forward branch once the fallthrough size is known.
-    #[cfg(any(feature = "h8-jit", feature = "sparc-jit"))]
+    #[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
     fn patch(&mut self, at: usize, cc: u32, a: u32, b: u32) {
         let code = self.buffers().0;
         let delta = (code.len() - at) * 4;

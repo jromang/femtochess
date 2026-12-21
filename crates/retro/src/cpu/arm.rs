@@ -306,6 +306,9 @@ impl<P: Port> Core<P> {
             #[cfg(feature = "arm-jit")]
             if !self.overlay && self.prefetched.is_none() && crate::rv32::INSTALL.get().is_some() {
                 let mut n = self.native(clocks - used);
+                if self.board == Board::Tasc && self.regs.pc >= ROM && n < clocks - used {
+                    n += self.scan_loop(clocks - used - n);
+                }
                 if probes > 0
                     && n + 256 < clocks - used
                     && !self.fiq
@@ -345,6 +348,69 @@ impl<P: Port> Core<P> {
         }
         Ok(used)
     }
+    // The SB30 shifts one bit per iteration. Three separate MMIO exits
+    // per bit otherwise spill and reload the entire native register file.
+    // Match the instructions in immutable ROM, independent of their PC.
+    #[cfg(feature = "arm-jit")]
+    fn scan_loop(&mut self, budget: u32) -> u32 {
+        const PORT: u32 = 0x0100_0000;
+        let pc = self.regs.pc - ROM;
+        let first = word(&self.rom, pc);
+        if first & 0xfff0_0fff != 0xe580_0000 || budget < 14 * self.wait {
+            return 0;
+        }
+        let rn = |w: u32| (w >> 16 & 15) as usize;
+        let rd = |w: u32| (w >> 12 & 15) as usize;
+        let port = rn(first);
+        let high = rd(first);
+        let load = word(&self.rom, pc + 4);
+        let sample = rd(load);
+        let store = word(&self.rom, pc + 12);
+        let low = rd(store);
+        let mark = word(&self.rom, pc + 16);
+        let base = rn(mark);
+        let piece = rd(mark);
+        let sub = word(&self.rom, pc + 20);
+        let count = rn(sub);
+        if [port, high, sample, low, base, piece, count].contains(&15)
+            || port == sample
+            || port == count
+            || self.regs.r[port] != PORT
+            || load & 0xffff_0fff != 0xe590_0000 | (port as u32) << 16 // LDR sample,[port]
+            || word(&self.rom, pc + 8) != 0xe310_0001 | (sample as u32) << 16 // TST sample,#1
+            || store & 0xffff_0fff != first & 0xffff_0fff // STR low,[port]
+            || mark & 0xfff0_0fff != 0x1740_0000 | count as u32 // STRBNE piece,[base,-count]
+            || sub != 0xe250_0001 | ((count as u32) * 0x11000) // SUBS count,count,#1
+            // BNE to first store
+            || word(&self.rom, pc + 24) != 0x1aff_fff8
+        {
+            return 0;
+        }
+        // No interrupt edge can arrive inside the slice. The port read
+        // acknowledges FIQ. Keep all bus accesses in order, including
+        // conditional writes that could invalidate a translated RAM page.
+        let mut spent = 0;
+        while budget - spent >= 14 * self.wait {
+            self.write(PORT, self.regs.r[high], false);
+            let bit = self.read(PORT, &mut 0);
+            self.regs.r[sample] = bit;
+            self.write(PORT, self.regs.r[low], false);
+            let n = self.regs.r[count];
+            if bit & 1 != 0 {
+                self.write(self.regs.r[base].wrapping_sub(n), self.regs.r[piece], true);
+            }
+            self.regs.r[count] = n.wrapping_sub(1);
+            self.flags(n.wrapping_sub(1), n != 0, n == N);
+            spent += (13 + (bit & 1)) * self.wait;
+            if n == 1 {
+                self.regs.pc += 28;
+                spent -= 2 * self.wait; // Untaken BNE
+                break;
+            }
+        }
+        spent
+    }
+
     // Supervisor calls often poll for a new latch value or clock tick.
     // Prove one full iteration is a fixed point before skipping repeats.
     // No host writes or interrupt edges are possible inside this slice.
@@ -664,6 +730,68 @@ mod tests {
         let mut cpu = Core::new(Board::Saitek, Arc::from([]), Pins);
         cpu.overlay = false;
         cpu
+    }
+
+    #[cfg(feature = "arm-jit")]
+    #[test]
+    fn serial_scan_matches_bus_order_flags_and_slice_boundaries() {
+        #[derive(Clone, Debug, Default, PartialEq, Eq)]
+        struct Serial(Vec<(u32, u32)>);
+        impl Port for Serial {
+            fn read(&mut self, a: u32) -> u32 {
+                self.0.push((a, 0));
+                0x80 | (self.0.len() as u32 & 1)
+            }
+            fn write(&mut self, a: u32, x: u32, mask: u32) {
+                assert_eq!(mask, !0);
+                self.0.push((a, x));
+            }
+        }
+        let code: [u32; 7] = [
+            0xe582_3000, // STR r3,[r2]
+            0xe592_4000, // LDR r4,[r2]
+            0xe314_0001, // TST r4,#1
+            0xe582_5000, // STR r5,[r2]
+            0x1746_7008, // STRBNE r7,[r6,-r8]
+            0xe258_8001, // SUBS r8,r8,#1
+            0x1aff_fff8, // BNE loop
+        ];
+        let mut c = Core::new(
+            Board::Tasc,
+            Arc::from(bytemuck::bytes_of(&code)),
+            Serial::default(),
+        );
+        c.overlay = false;
+        c.fiq = true;
+        c.regs.pc = ROM;
+        c.regs.r[2..8].copy_from_slice(&[0x0100_0000, N, 0, 0, 0x104, 0x1234]);
+        for (count, budget, iterations) in [
+            (2, 97, 0),
+            (2, 98, 1),
+            (2, 188, 1),
+            (2, 189, 2),
+            (3, 300, 3),
+            (0, 98, 1),
+            (N, 98, 1),
+        ] {
+            c.regs.r[8] = count;
+            let mut reference = c.clone();
+            let mut fast = c.clone();
+            let clocks = (0..iterations * 7)
+                .map(|_| reference.step().expect("serial scan"))
+                .sum::<u32>();
+            assert_eq!(fast.scan_loop(budget), clocks);
+            assert_eq!(fast.regs, reference.regs);
+            assert_eq!(fast.fiq, reference.fiq);
+            assert_eq!(fast.io, reference.io);
+            assert!(fast.ram == reference.ram);
+        }
+        c.regs.r[2] += 4;
+        assert_eq!(c.scan_loop(1000), 0);
+        c.regs.r[2] -= 4;
+        Arc::make_mut(&mut c.rom)[24] ^= 1;
+        assert_eq!(c.scan_loop(1000), 0);
+        assert!(c.io.0.is_empty());
     }
 
     #[test]

@@ -1,5 +1,76 @@
 # ARM2 and ARM60 on RV32
 
+## Tasc R30 follow-up on 2026-12-21
+
+The [previous board runs](corep4x/p4-229-vintage.csv) put King 2.23 and
+2.20 below real time after 1.Na3. Both emulated 12.40 seconds of play.
+The new measurements below use QEMU only. They compare a fresh build of
+`7ea4535` with the [updated ARM run](arm-tasc.csv). Each row covers the
+reply to 1.Na3, including the board handshake. Counts are in millions
+for the entire reply. The cache model uses 16 KiB, four ways, 64-byte
+lines and LRU replacement. Actual P4 speed remains unmeasured.
+
+| Program | RV32 before | RV32 after | Reduction | L1-I misses before | L1-I misses after |
+|---|---:|---:|---:|---:|---:|
+| King 2.23 | 1,622.5 | 1,396.8 | 13.9% | 43.55 | 32.53 |
+| King 2.20 | 1,574.3 | 1,351.1 | 14.2% | 43.48 | 32.45 |
+| King 2.50 | 1,485.6 | 1,289.2 | 13.2% | 27.56 | 20.42 |
+| Gideon | 1,785.2 | 1,500.8 | 15.9% | 56.18 | 41.15 |
+
+Two changes account for the difference.
+
+* The ARM translator moves guard failures out of the usual instruction
+  stream. Checks share recovery code only when both the retry address
+  and clock refund match. This change alone brought King 2.23 down to
+  32.48 million modeled misses and 1,608.2 million RV32 instructions.
+* The SB30 scan accounted for 576,384 early exits at six instructions
+  in King 2.23. The Tasc adapter now recognizes the seven-instruction
+  loop in immutable ROM by its operations and register dependencies.
+  It runs complete iterations while the slice can cover the longest path.
+  Each bit still goes through the original port and memory handlers.
+  The ordinary CPU path handles partial iterations. Total native calls
+  during this reply fell from 729,817 to 156,435.
+
+The speed build and interpreter-checked build both matched the reference
+for all 40 replies and emulated phase durations at CSV precision.
+The check build also passed all 1,920 synthetic block cases. A host test
+compares the serial bus trace, FIQ, registers, RAM and clocks at scan
+boundaries, including a budget one clock short of a full iteration.
+
+Across the four Tasc sets, the instruction count fell by
+15.3–16.2% on 2.d4 and 2.Nf3 after takeback, and by 31.4–62.6% on the
+short 1.g4 reply. For the other six ARM machines, reply cost changed
+by less than 0.5% in either direction. The Mephisto RISC modules used
+about 2% more instructions during boot.
+
+Six additional opening probes matched the original replies and guest
+times exactly. After 1.h3 both Kings spent 12.95 guest seconds on 1...e5,
+using 14.5% fewer RV32 instructions for 2.23 and 14.4% fewer for 2.20.
+After 1.c3, King 2.23 played 1...Nf6 in 10.75 guest seconds (−13.9%).
+King 2.20 played 1...d5 in 3.05 guest seconds (−62.7%). Both replies
+to 1.e4 also took 3.05 guest seconds (−62.7%).
+
+To reproduce the cache and exit counts, use the speed build from
+[Reproduction](#reproduction) and local ROMs. Collect the exit counts
+separately because profiling adds instructions to each call.
+
+```sh
+bench=tools/vintage/rv32
+out=target/arm-speed
+cc -O3 -fPIC -shared $(pkg-config --cflags glib-2.0) "$bench/icache.c" -o "$out/icache.so"
+for set in tascr30b tascr30a tascr30 tascr30g
+do
+    FIRST_MOVE=b1a3 qemu-riscv32 -plugin "$out/icache.so" "$out/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"
+done
+JIT_EXITS=1 FIRST_MOVE=b1a3 qemu-riscv32 "$out/bench" tascr30b < "$FEMTOCHESS_ROMS/tascr30b.zip"
+```
+
+For the extra probes, repeat the first-move command with `phases.so`
+and `FIRST_MOVE` set to `c2c3`, `h2h3` or `e2e4` on each King build.
+Subtract the fifth instruction counter from the sixth for the reply.
+
+## Initial ARM campaign
+
 The [2026-12-20 QEMU run](arm.csv) exercises ten local ROM sets at
 their factory level. For each set, play 1.Na3, then 2.d4, take back
 the second move and its reply, and play 2.Nf3. Start a fresh game

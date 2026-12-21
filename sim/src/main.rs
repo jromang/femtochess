@@ -510,6 +510,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Maia as it is named, in f32 by default: the reference's network (`--engine
         // maia3-5m-int8` for the board's).
         maia_int8: false,
+        rom_directory: None,
         overrides: Overrides {
             engine,
             elo,

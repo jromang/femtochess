@@ -760,8 +760,9 @@ service's, the install mode's), and the large SHA-256s: each download, as it com
 mode's (the image read into PSRAM, the running image kept on the card, the SHA-256 an image
 appends); the files of a card without a record, hashed once at its first check. `src/sha.rs`
 installs them at start, before the install mode, through `femtochess_sdpack::hash`'s hook; the
-PC keeps the `sha2` crate's. `sha2`'s SHA-256 stays where it is small and shared (Lichess's
-sign-in, the ROMs' checks, the bridge's HMAC), and so does the flasher's own SHA-256 in IRAM,
+PC keeps the `sha2` crate's. The ROM index and each chip loaded from a ZIP use the same
+hardware SHA-256. Software SHA-256 remains for Lichess sign-in and the bridge's HMAC,
+as does the flasher's own SHA-256 in IRAM,
 which runs with the caches and the interrupts off.
 
 **The accelerator** (ESP32-P4 TRM v1.0, chapter 32; `SOC_SHA_SUPPORT_SHA512` and the others in
@@ -1644,7 +1645,17 @@ each pin set and read back).
 15. **Backlight**: "the first frame drawn and shown in … (N frames sent since the LCD's start);
     backlight on": the screen lights with the FemtoChess knight, the right way up. The
     stages follow in the language of the preferences (tables, engine, openings, ROMs). The
-    counter tracks ROM sets checked, including missing sets. The first live view replaces it.
+    counter tracks all supported sets, including missing ones. The first live view replaces it.
+    `ROM scan` logs the duration, cache hits and sets checked. A single FatFs directory walk
+    reads sizes and timestamps. Each valid set contributes a 32-byte key to
+    `engines/retro/femtochess.idx`. Its inputs include the set name and expected chip hashes.
+    Only a changed index is written. Losing it or using a read-only card still allows play.
+    The menu can be stale if a same-size replacement falls within FAT's two-second timestamp
+    resolution. Starting a machine always verifies the actual bytes against the catalogue.
+    With 423 archives on one CoreP4X, a full SHA-256 scan took 31.76 s. Two USB resets
+    with the index took 280 and 279 ms for the scan. The game started 17.48 and 17.45 s
+    after reset, down from 49.42 and 49.41 s on the same board and card before the change.
+    All runs offered the same 425 programs, including Turochamp and MicroChess.
     Before it, the check: "the start screen … drawn in …,
     checksum …", to compare with the PC's (`cargo run --release -p femtochess-ui --example
     start_screen`): a different checksum is the drawing (Slint's build, the fonts), not the LCD.

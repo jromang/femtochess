@@ -65,6 +65,51 @@ pub struct Card {
     pub free: u64,
 }
 
+/// FatFs drive number of the one card, mounted for the whole boot.
+static DRIVE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+
+/// Rust's ESP-IDF read_dir uses readdir_r, which bypasses ESP-IDF's
+/// readdir/stat cache. Take size and FAT modification time directly from
+/// each directory entry. On error the app falls back to individual lookups.
+pub fn rom_directory() -> Option<femtochess_app::RomDirectory> {
+    let path = std::ffi::CString::new(format!("{}:/engines/retro", DRIVE.get()?)).ok()?;
+    let mut dir = sys::FF_DIR::default();
+    // SAFETY: the drive is mounted, the path terminated and dir writable.
+    if unsafe { sys::f_opendir(&mut dir, path.as_ptr()) } != sys::FRESULT_FR_OK {
+        return None;
+    }
+    let mut entries = femtochess_app::RomDirectory::new();
+    let mut entry = sys::FILINFO::default();
+    let result = loop {
+        // SAFETY: dir is open and entry is writable for the call.
+        if unsafe { sys::f_readdir(&mut dir, &mut entry) } != sys::FRESULT_FR_OK {
+            break None;
+        }
+        if entry.fname[0] == 0 {
+            break Some(entries);
+        }
+        if u32::from(entry.fattrib) & sys::AM_DIR != 0 {
+            continue;
+        }
+        // SAFETY: a successful f_readdir terminates the UTF-8 name in fname.
+        let name = unsafe { CStr::from_ptr(entry.fname.as_ptr()) };
+        let Ok(name) = name.to_str() else { continue };
+        let Some((set, extension)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if extension.eq_ignore_ascii_case("zip") {
+            let modified = (u64::from(entry.fdate) << 16) | u64::from(entry.ftime);
+            let set = set.to_ascii_lowercase();
+            if femtochess_core::preferences::VINTAGE.contains(&set.as_str()) {
+                entries.insert(set, (entry.fsize, modified));
+            }
+        }
+    };
+    // SAFETY: close the directory exactly once after either loop exit.
+    unsafe { sys::f_closedir(&mut dir) };
+    result
+}
+
 /// Read the mounted volume's type from FatFs before sharing it with other tasks.
 fn filesystem(card: &sdmmc_card_t) -> &'static str {
     // SAFETY: the card is mounted and remains registered for the whole boot.
@@ -72,6 +117,7 @@ fn filesystem(card: &sdmmc_card_t) -> &'static str {
     if drive > 9 {
         return "unknown";
     }
+    let _ = DRIVE.set(drive);
     let path = [b'0' + drive, b':', 0];
     let mut clusters = 0;
     let mut fs = ptr::null_mut();

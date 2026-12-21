@@ -407,6 +407,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         // Maia in int8 (#155): `maia3-5m-int8` from the card, else `maia3-5m` quantized while
         // it is read; the PIE's kernels compute it.
         maia_int8: true,
+        rom_directory: Some(sdcard::rom_directory),
         updates: updates(),
         ..Config::default()
     };

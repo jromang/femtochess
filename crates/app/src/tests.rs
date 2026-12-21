@@ -204,11 +204,12 @@ fn empty_card(name: &str) -> PathBuf {
 #[test]
 fn rom_scan_completes_on_an_empty_card() {
     let mut next = 0;
-    let names = engines::vintages(&empty_card("rom-scan"), |checked, total| {
-        assert_eq!(total, rom_programs().len());
-        assert_eq!(checked, next);
-        next += 1;
-    });
+    let names =
+        crate::rom_cache::vintages(&empty_card("rom-scan"), None, false, |checked, total| {
+            assert_eq!(total, rom_programs().len());
+            assert_eq!(checked, next);
+            next += 1;
+        });
     assert_eq!(next, rom_programs().len() + 1);
     assert_eq!(names, ["turochamp", "microchess"]);
 }

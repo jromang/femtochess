@@ -25,6 +25,7 @@ femtochess-otree.workspace = true
 femtochess-platform.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
+femtochess-sdpack.workspace = true
 femtochess-tablebase.workspace = true
 femtochess-ui = { path = "../ui", default-features = false }
 femtochess-ui-model.workspace = true

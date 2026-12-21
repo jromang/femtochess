@@ -30,8 +30,11 @@
 mod card;
 mod engines;
 mod games;
+mod rom_cache;
 mod secrets;
 mod tutor;
+
+pub use rom_cache::RomDirectory;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -115,6 +118,8 @@ pub struct Config {
     /// `false`: the networks as they are named, Maia-3 5M in f32 by default (the simulator's, and
     /// the reference's).
     pub maia_int8: bool,
+    /// A fast FAT directory listing when the board supplies one.
+    pub rom_directory: Option<fn() -> Option<RomDirectory>>,
     pub overrides: Overrides,
     pub updates: Updates,
 }
@@ -389,6 +394,7 @@ impl App {
             link_status,
             maia_dir,
             maia_int8,
+            rom_directory,
             overrides,
             updates: update_config,
         } = config;
@@ -654,7 +660,7 @@ impl App {
         if let Some(language) = language {
             ui.set_language(language);
         }
-        let offered = engines::vintages(&sd, |checked, total| {
+        let offered = rom_cache::vintages(&sd, rom_directory, scripted, |checked, total| {
             progress(BootStage::Roms { checked, total }, lang);
         });
         info!("vintage programs: {}", offered.join(", "));

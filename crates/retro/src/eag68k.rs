@@ -746,7 +746,8 @@ impl Io {
 impl Io68k for Io {
     #[cfg(feature = "m68k-jit")]
     fn display_ports(&self) -> Option<(u32, u32)> {
-        (self.map.v5 || self.kind == Kind::Eag040).then_some((self.map.io_base, self.map.mux_base))
+        (self.kind == Kind::Eag040 || (self.kind == Kind::Eag && self.map.fast_base == NONE))
+            .then_some((self.map.io_base, self.map.mux_base))
     }
 
     #[cfg(feature = "m68k-jit")]

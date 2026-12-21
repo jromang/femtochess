@@ -654,8 +654,8 @@ pub fn check_classic() -> usize {
 }
 
 // A 68000 hash-table sweep can leave the linked primary RAM window on
-// every iteration. Keep the frame live for one iteration or the prefix
-// ending at this slice's deadline. No instruction starts at the deadline.
+// every iteration. Batch taken branches in the same linear bank, then
+// execute the exact prefix of the last iteration up to the deadline.
 fn mask_entry(
     seq: &[u8],
     regs: &mut [u32; 23],
@@ -682,9 +682,36 @@ fn mask_entry(
     if to & 1 != 0 || to > bus.mask || (to.wrapping_sub(bus.ram_base) as usize) < bus.ram.len() {
         return None;
     }
+    let mut span = bus.mask - to + 1;
+    if to < bus.ram_base {
+        span = span.min(bus.ram_base - to);
+    }
     let (data, 0) = bus.writable(to)? else {
         return None;
     };
+    let stride = ((add >> 1).wrapping_sub(1) & 7) + 1;
+    let len = data.len().min(span as usize);
+    let mut data = &mut data[..len];
+    let mut taken = 0;
+    if stride & 1 == 0 && source != counter && regs[counter] <= 0x8000_0000 && len >= 2 {
+        // A taken SUBQ/BPL clears X and leaves the mask unchanged. Reserve
+        // a complete word for the final AND, even at a bank boundary.
+        let step = usize::from(stride);
+        taken = ((left - 1) / 38)
+            .min(regs[counter])
+            .min(((len - 2) / step) as u32);
+        let bytes = taken as usize * step;
+        let (prefix, rest) = data.split_at_mut(bytes);
+        let [hi, lo] = (regs[source] as u16).to_be_bytes();
+        for slot in prefix.chunks_exact_mut(step) {
+            slot[0] &= hi;
+            slot[1] &= lo;
+        }
+        data = rest;
+        regs[addr] += bytes as u32;
+        regs[counter] -= taken;
+    }
+    let left = left - 38 * taken;
     let word = data.first_chunk_mut::<2>()?;
     let result = u16::from_be_bytes(*word) & regs[source] as u16;
     *word = result.to_be_bytes();
@@ -692,11 +719,15 @@ fn mask_entry(
         cost: 12,
         steps: 1,
         advance: 2,
-        ccr: (super::flags(regs) & 16) | (result >> 15 << 3) | (u16::from(result == 0) << 2),
+        ccr: (if taken == 0 {
+            super::flags(regs) & 16
+        } else {
+            0
+        }) | (result >> 15 << 3)
+            | (u16::from(result == 0) << 2),
     };
     if left > 12 {
-        let stride = ((add >> 1).wrapping_sub(1) & 7) + 1;
-        regs[addr] = to.wrapping_add(u32::from(stride));
+        regs[addr] = regs[addr].wrapping_add(u32::from(stride));
         run.cost = 20;
         run.steps = 2;
         run.advance = 4;
@@ -721,6 +752,8 @@ fn mask_entry(
             run.advance = if taken { 0 } else { 8 };
         }
     }
+    run.cost += taken * 38;
+    run.steps += taken * 4;
     Some(run)
 }
 
@@ -769,17 +802,42 @@ mod tests {
     }
 
     #[test]
+    fn mask_sweep_leaves_misaligned_or_changing_operands_to_the_next_entry() {
+        let mut pins = Pins::default();
+        let mut io = NoIo;
+        let mut ram = [0; 16];
+        let mut extra = [0xff; 32];
+        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
+            .ram(0x1000, &mut ram, 0)
+            .ram(0x2000, &mut extra, 0);
+        for (src, add, stride) in [(0xcd, 0x52, 1), (0xcb, 0x54, 2)] {
+            let seq = [src, 0x51, add, 0x49, 0x53, 0x85, 0x6a, 0xf8];
+            let mut regs = [0; 23];
+            regs[9] = 0x2000;
+            regs[5] = 5;
+            regs[6] = 0xffff;
+            let run = mask_entry(&seq, &mut regs, &mut bus, 200).expect("one aligned iteration");
+            assert_eq!((run.steps, run.cost, run.advance), (4, 38, 0));
+            assert_eq!((regs[5], regs[9]), (4, 0x2000 + stride));
+        }
+        assert_eq!(&extra[..2], &[0, 5]);
+        assert_eq!(extra[2..], [0xff; 30]);
+    }
+
+    #[test]
     fn mask_sweep_matches_each_68000_boundary() {
         let seq = [
             0xcd, 0x51, 0x50, 0x49, 0x53, 0x85, 0x6a, 0xf8, 0x4e, 0x71, 0x4e, 0x71,
         ];
-        for count in [0, 1, 2, 0x8000_0000, 0xffff_ffff] {
+        for count in [0, 1, 2, 5, 0x8000_0000, 0x8000_0001, 0xffff_ffff] {
             for mask in [0, 0x7f01, 0xffff] {
-                for left in [1, 12, 13, 20, 21, 28, 29, 64] {
+                for left in [
+                    1, 12, 13, 20, 21, 28, 29, 38, 39, 50, 51, 58, 59, 66, 67, 76, 77, 114, 400,
+                ] {
                     let mut pins = Pins::default();
                     let mut io = NoIo;
                     let mut ram = [0; 16];
-                    let mut extra = [0xab; 4];
+                    let mut extra = [0xab; 44];
                     let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
                         .rom(0, &seq, 0)
                         .ram(0x1000, &mut ram, 0)
@@ -797,11 +855,11 @@ mod tests {
                     let run = mask_entry(&seq, &mut regs, &mut bus, left)
                         .expect("recognized mask loop in secondary RAM");
                     let word = bus.writable(0x2002).expect("mapped secondary RAM").0;
-                    let got = [word[0], word[1]];
+                    let got = word.to_vec();
                     word.fill(0xab);
                     let mut clocks = 0;
                     let mut steps = 0;
-                    while clocks < left && steps < 4 {
+                    while clocks < left && cpu.pc < 8 && (cpu.pc != 0 || cpu.a[1] < 0x202c) {
                         clocks += cpu.step(&mut bus);
                         steps += 1;
                     }

@@ -570,6 +570,22 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
                 handed = hand_over(cpu, pins, pins.lines);
             }
         }
+        // A timed flat bus holds the lines stable until an I/O access
+        // or the next timer deadline. The scan touches only ROM and RAM.
+        if TIMED
+            && SIZE == 65536
+            && cpu.pc >= ROM
+            && image[usize::from(cpu.pc)] == 0xbd
+            && let Some((cost, count)) = cpu.compare_ram(
+                &image[usize::from(cpu.pc)..],
+                flat.bus.mem.ram,
+                limit - elapsed,
+            )
+        {
+            elapsed += cost;
+            steps += count;
+            continue;
+        }
         elapsed += cpu.step_uncounted(&mut flat);
         if TIMED {
             limit = flat.bus.mem.pins.budget;
@@ -637,6 +653,99 @@ mod tests {
             assert_eq!(mem.pins.instructions, other.pins.instructions);
         }
         assert_eq!(io.0.len(), 10);
+    }
+
+    #[test]
+    fn timed_scan_matches_paged_at_every_deadline() {
+        let mut image = vec![0; 65536];
+        // Compare $0400,X and $0500,X downwards, then spin.
+        image[0xa000..0xa00e].copy_from_slice(&[
+            0xbd, 0, 4, 0x5d, 0, 5, 0xd0, 3, 0xca, 0x10, 0xf5, 0x4c, 11, 0xa0,
+        ]);
+        image[0xfffd] = 0xa0;
+        let mut mem = Memory::new(image.into(), 0x8000);
+        mem.map.ram(0, 0x7fff, usize::from);
+        mem.map.rom(0xa000, 0xffff, usize::from);
+        let mut io = Io::default();
+        let mut cpu = Cpu::<W65c02s>::new();
+        cpu.reset(&mut mem.bus(&mut io));
+        cpu.x = 6;
+        cpu.a = 0xff;
+        mem.ram[0x406] = 0xa5;
+        mem.ram[0x506] = 0xa5;
+        let code = &mem.rom[0xa000..];
+        assert_eq!(cpu.clone().compare_ram(code, &mem.ram, 100), Some((90, 30)));
+        assert_eq!(
+            cpu.clone().compare_ram(code, &mem.ram, 105),
+            Some((104, 35))
+        );
+        assert_eq!(cpu.clone().compare_ram(code, &mem.ram[..0x506], 100), None);
+        let mut crossing = cpu.clone();
+        crossing.pc = 0xa0f5;
+        assert_eq!(crossing.compare_ram(code, &mem.ram, 100), None);
+        for offset in [1, 4] {
+            let mut indexed = code[..11].to_vec();
+            indexed[offset] = 250;
+            assert_eq!(cpu.clone().compare_ram(&indexed, &mem.ram, 100), None);
+        }
+        for marker in [0, 1, 0x80] {
+            mem.ram[0x403] = marker;
+            for left in 1..=120 {
+                let (mut fast, mut reference) = (cpu.clone(), cpu.clone());
+                mem.pins.deadline = cpu.cycles() + left;
+                let mut other = mem.clone();
+                assert!(run_flat::<_, 0xa000, true>(
+                    &mut fast,
+                    &mut mem.bus(&mut io)
+                ));
+                assert!(run(&mut reference, &mut other.bus(&mut io)));
+                assert_eq!(fast, reference, "marker {marker}, deadline {left}");
+                assert_eq!(mem.pins.instructions, other.pins.instructions);
+            }
+        }
+        assert!(io.0.is_empty());
+    }
+
+    #[test]
+    fn timed_flat_samples_an_irq_before_a_scan() {
+        #[derive(Default)]
+        struct Timer(Vec<(u64, u16)>);
+        impl Io65 for Timer {
+            fn read(&mut self, mem: &mut Mem<'_>, addr: u16) -> u8 {
+                self.0.push((mem.pins.now(), addr));
+                mem.pins.set_irq(addr == 0x8000);
+                0x2a
+            }
+            fn write(&mut self, mem: &mut Mem<'_>, addr: u16, v: u8) {
+                assert_eq!((addr, v), (0x8001, 0x2b));
+                self.0.push((mem.pins.now(), addr));
+                mem.pins.set_deadline(mem.pins.now() + 1);
+            }
+        }
+        let mut image = vec![0; 65536];
+        // CLI, LDA $8000 (raise IRQ), scan. ISR: INC $8001 (clear IRQ, end slice).
+        image[0xa000..0xa00f].copy_from_slice(&[
+            0x58, 0xad, 0, 0x80, 0xbd, 0, 4, 0x5d, 0, 5, 0xd0, 3, 0xca, 0x10, 0xf5,
+        ]);
+        image[0xa100..0xa103].copy_from_slice(&[0xee, 1, 0x80]);
+        image[0xfffc..].copy_from_slice(&[0, 0xa0, 0, 0xa1]);
+        let mut mem = Memory::new(image.into(), 0x8000);
+        mem.map.ram(0, 0x7fff, usize::from);
+        mem.map.rom(0xa000, 0xffff, usize::from);
+        let mut io = Timer::default();
+        let mut cpu = Cpu::<W65c02s>::new();
+        cpu.reset(&mut mem.bus(&mut io));
+        cpu.x = 16;
+        mem.pins.deadline = cpu.cycles() + 100;
+        let (mut reference, mut other, mut timer) = (cpu.clone(), mem.clone(), Timer::default());
+        assert!(run_flat::<_, 0xa000, true>(&mut cpu, &mut mem.bus(&mut io)));
+        assert!(run(&mut reference, &mut other.bus(&mut timer)));
+        assert_eq!(cpu.pc, 0xa103);
+        assert_eq!(cpu, reference);
+        assert_eq!(mem.ram, other.ram);
+        assert_eq!(io.0, timer.0);
+        assert_eq!(mem.pins.instructions, other.pins.instructions);
+        assert_eq!(mem.pins.deadline, other.pins.deadline);
     }
 
     #[test]

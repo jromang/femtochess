@@ -65,7 +65,12 @@ fn shared_archives_preserve_machine_identity() {
         assert_eq!(rom::canonical_set(set), set);
         assert_eq!(rom::archive_set(set), archive);
         let chips: Vec<_> = rom::set_files(set).collect();
-        assert_eq!(chips.len(), if set.starts_with("osa_") { 3 } else { 2 });
+        let expected = match archive {
+            "gen32" | "gen32a" | "gen32l" => 1,
+            _ if archive.starts_with("osa_") => 3,
+            _ => 2,
+        };
+        assert_eq!(chips.len(), expected, "{set}");
         assert!(chips.iter().all(|chip| chip.set == archive));
         let image = vec![0; chips.iter().map(|chip| chip.size).sum()];
         let engine = machines::engine(set, &image).expect(set);

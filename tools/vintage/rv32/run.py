@@ -9,6 +9,9 @@ from pathlib import Path
 
 
 SHARED_ARCHIVES = {
+    "gen32_oc": "gen32",
+    "gen32a_oc": "gen32a",
+    "gen32l_oc": "gen32l",
     "berl16l_oc": "berl16l",
     "osa_maestrod2": "osa_analyst",
     "osa_analystc1": "osa_maestroc1",

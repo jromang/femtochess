@@ -37,6 +37,11 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn genius66_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["gen32_oc", "gen32a_oc", "gen32l_oc"]);
+}
+
+#[test]
 fn modular24_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "port32_oc",

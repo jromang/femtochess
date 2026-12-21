@@ -229,8 +229,13 @@ impl Cache {
             // Search routines share the page, so resume an existing
             // region there when no polling trace is active.
             && (window.start == 0
-                || offset >= window.start + if bus.ram_base == 0x4000_0000 { 0x2000 } else { 0x1400 }
-                || offset >= window.start + 0x1000 && self.region.is_some() && self.trace.is_none())
+                || offset >= window.start + match bus.ram_base {
+                    region::GENIUS_RAM => 0x1000,
+                    0x4000_0000 => 0x2000,
+                    _ => 0x1400,
+                }
+                || (bus.ram_base == region::GENIUS_RAM || offset >= window.start + 0x1000)
+                    && self.region.is_some() && self.trace.is_none())
             && (window.contains(&offset)
                 || bus.ram_base != 0 && self.region.is_some() && self.trace.is_none())
         {

@@ -10,6 +10,9 @@ mod emit;
 
 pub(super) const TEXT: usize = 0x4000;
 const BANK: usize = 2 * TEXT;
+pub(super) const GENIUS_RAM: u32 = 0x8000_0000;
+const GENIUS_HASH: u32 = 0x4000_0000;
+const GENIUS_ROM_WAIT: u32 = 20;
 
 #[derive(Debug)]
 pub(super) struct Region {
@@ -50,6 +53,11 @@ impl Region {
                 Some(0xe4000..0xec000)
             }
             (m68k::Model::M68030, 0x40000) if bus.ram_base == 0 => Some(0x4000..0xc000),
+            // Genius copies the program into the upper half of the
+            // 256 KiB primary bank. Start one page later than on the
+            // tournament boards to include London's evaluation routine.
+            // The low ROM retains its wait states.
+            (m68k::Model::M68030, 0x40000) if bus.ram_base == GENIUS_RAM => Some(0x25000..0x2d000),
             _ => None,
         }
     }
@@ -65,9 +73,14 @@ impl Region {
     }
 
     fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>, anchor: Option<u32>) -> Option<Arc<Self>> {
-        let rom = Self::direct_rom(bus);
+        let rom_bytes = Self::rom_bytes(bus);
+        let rom = rom_bytes != 0;
         let hash = if anchor.is_some() {
             Some((emit::HASH_BASE, emit::HASH_BYTES))
+        } else if bus.ram_base == GENIUS_RAM && text.len() == BANK {
+            bus.span(GENIUS_HASH)
+                .filter(|(bank, wait)| bank.len() == 0x80000 && *wait == 0)
+                .map(|(bank, _)| (GENIUS_HASH, bank.len()))
         } else if bus.ram_base == 0 && text.len() == BANK {
             bus.span(emit::TM_HASH_BASE)
                 .filter(|(bank, _)| matches!(bank.len(), 0x20_0000 | 0x80_0000))
@@ -83,7 +96,7 @@ impl Region {
             Bounds {
                 text: text.len() as u32,
                 bank: bus.ram.len(),
-                rom_bytes: if rom { 0x20000 } else { 0 },
+                rom_bytes,
                 window_bytes,
                 cpu: "68k",
             },
@@ -107,10 +120,24 @@ impl Region {
         bus.rom_wait == 0 && bus.rom.len() >= 0x20000 && bus.rom.as_ptr().addr() & 3 == 0
     }
 
+    fn rom_bytes(bus: &Bus68k<'_>) -> usize {
+        if bus.ram_base == GENIUS_RAM && bus.ram.len() == 0x40000 {
+            if bus.rom_wait == GENIUS_ROM_WAIT
+                && bus.rom.len() == 0x40000
+                && bus.rom.as_ptr().addr() & 3 == 0
+            {
+                return 0x40000;
+            }
+        } else if Self::direct_rom(bus) {
+            return 0x20000;
+        }
+        0
+    }
+
     pub(super) fn valid(&self, bus: &Bus68k<'_>) -> bool {
         // The RV32 libc byte comparison dominates short slices. Check
         // eight aligned words per iteration, with no hash collisions.
-        if self.ram_base != bus.ram_base || self.rom && !Self::direct_rom(bus) {
+        if self.ram_base != bus.ram_base || self.rom && Self::rom_bytes(bus) == 0 {
             return false;
         }
         let offset = self.base.wrapping_sub(bus.ram_base) as usize;
@@ -223,6 +250,10 @@ impl Region {
                 // also handles calls to polling routines outside this bank.
                 if (if active.cycles_only {
                     cost < 128
+                } else if self.ram_base == GENIUS_RAM {
+                    // The Genius idle loop calls two routines outside
+                    // the image and has a longer in-region path.
+                    n < 24
                 } else {
                     n < 16
                 }) && recent.contains(&cpu.pc)
@@ -1031,28 +1062,63 @@ pub fn check_regions() -> usize {
             }
         }
     }
-    // A module uses the full 32-bit bus. Check both ends of the bank
+    // The modules use the full 32-bit bus. Check both ends of each bank
     // and both sides of the protected search code, including a low alias.
-    {
-        let base = 0x4000_0000;
-        let mut ram = vec![0xff; 0x100000];
+    for (model, base, size, start) in [
+        (Model::M68020, 0x4000_0000, 0x100000, 0xe4000),
+        (Model::M68030, GENIUS_RAM, 0x40000, 0x25000),
+    ] {
+        let mut ram = vec![0xff; size];
         // MOVE.L D0,(A2) / MOVE.L (A2),D1 / unsupported
-        ram[0xe4000..0xe4004].copy_from_slice(&[0x24, 0x80, 0x22, 0x12]);
+        ram[start..start + 4].copy_from_slice(&[0x24, 0x80, 0x22, 0x12]);
+        // EOR.L D5,2(A4) / unsupported
+        ram[start + 8..start + 12].copy_from_slice(&[0xbb, 0xac, 0, 2]);
+        // MOVEQ #1,D0 / MOVE.L (A2),D1 / unsupported
+        ram[start + 16..start + 20].copy_from_slice(&[0x70, 0x01, 0x22, 0x12]);
+        // RTS / data word / MOVEQ #7,D2. A linear decoder sees the
+        // data and MOVEQ together as ORI.W #$7407,D0.
+        ram[start + 24..start + 30].copy_from_slice(&[0x4e, 0x75, 0x00, 0x40, 0x74, 0x07]);
+        // MOVE.B (A6),D1 / MOVE.W (A6)+,D0 / unsupported
+        ram[start + 32..start + 36].copy_from_slice(&[0x12, 0x16, 0x30, 0x1e]);
+        // MOVEA.L (A5)+,A0 / MOVE.L -4(A3),D0 / MOVE.L D0,(A1)
+        ram[start + 40..start + 48]
+            .copy_from_slice(&[0x20, 0x5d, 0x20, 0x2b, 0xff, 0xfc, 0x22, 0x80]);
+        ram[0x7efc..0x7f00].copy_from_slice(&0x7654_3210u32.to_be_bytes());
+        let book = vec![0x1234_5678u32.to_be(); 0x40000 / 4];
+        let mut hash = vec![0u32; 0x80000 / 4];
         let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(base, &mut ram, 0);
-        let mut cpu = Cpu::new(Model::M68020);
-        let window = Region::window(&cpu, &bus).expect("68020 module");
+        if model == Model::M68030 {
+            bus = bus
+                .ram(GENIUS_HASH, bytemuck::cast_slice_mut(&mut hash), 0)
+                .rom(0, bytemuck::cast_slice(&book), GENIUS_ROM_WAIT);
+        }
+        let mut cpu = Cpu::new(model);
+        let window = Region::window(&cpu, &bus).expect("module");
         let region = Region::compile(&bus, window, None).expect("module mapping");
+        let text = base + start as u32;
+        let end = base + size as u32;
         for (addr, writable) in [
             (0, false),
             (base, true),
-            (base + 0xe3ffc, true),
-            (base + 0xe4000, false),
-            (base + 0xebffc, false),
-            (base + 0xec000, true),
-            (base + 0xffffc, true),
-            (base + 0x100000, false),
-        ] {
-            cpu.pc = base + 0xe4000;
+            (text - 4, true),
+            (text, false),
+            (text + 0x7ffc, false),
+            (text + 0x8000, true),
+            (end - 4, true),
+            (end, false),
+        ]
+        .into_iter()
+        .chain(
+            [
+                (GENIUS_HASH, true),
+                (GENIUS_HASH + 0x7fffc, true),
+                (GENIUS_HASH + 0x7fffe, false),
+                (GENIUS_HASH + 0x80000, false),
+            ]
+            .into_iter()
+            .filter(|_| model == Model::M68030),
+        ) {
+            cpu.pc = text;
             cpu.a[2] = addr;
             cpu.d[0] = 0x1234_abcd;
             cpu.d[1] = 0;
@@ -1060,6 +1126,89 @@ pub fn check_regions() -> usize {
             assert_eq!(steps, if writable { 2 } else { 0 }, "{addr:x}");
             assert_eq!(cpu.d[1], if writable { cpu.d[0] } else { 0 });
             assert!(region.valid(&bus));
+        }
+        if model == Model::M68030 {
+            // A failed guard in the middle of a block must leave only
+            // the preceding MOVEQ committed, including clocks and flags.
+            for (addr, n) in [(end - 4, 2), (end - 3, 1), (end - 2, 1), (end, 1)] {
+                cpu.pc = text + 16;
+                cpu.a[2] = addr;
+                cpu.d[0] = 0;
+                cpu.d[1] = 0;
+                cpu.set_ccr(0x1f);
+                let (cost, steps) = region.enter(&mut cpu, &mut bus, 16, 100);
+                assert_eq!(steps, n);
+                if n == 1 {
+                    assert_eq!(cost, 4);
+                }
+                assert_eq!(cpu.ccr(), 0x10);
+                assert_eq!(cpu.d[0], 1);
+                assert_eq!(cpu.d[1], if n == 2 { 0x1234_abcd } else { 0 });
+            }
+            // Only the first instruction fits. The entire group must
+            // yield to the interpreter before modifying any register.
+            cpu.pc = text + 16;
+            cpu.a[2] = end - 4;
+            cpu.d[0] = 0;
+            assert_eq!(region.enter(&mut cpu, &mut bus, 16, 4), (0, 0));
+            assert_eq!(cpu.d[0], 0);
+            cpu.pc = text + 28;
+            assert_eq!(region.enter(&mut cpu, &mut bus, 28, 100), (4, 1));
+            assert_eq!(cpu.d[2], 7);
+            assert_eq!(cpu.d[0], 0);
+            // Both book reads wait 20 cycles. Direct entry on the
+            // second MOVE must still check alignment and bounds.
+            for (pc, address, steps) in [
+                (32, 0x3fffe, 2),
+                (32, 0x3ffff, 1),
+                (32, 0x40000, 0),
+                (32, base, 0),
+                (34, 0, 1),
+                (34, 1, 0),
+                (34, 0x40000, 0),
+            ] {
+                cpu.pc = text + pc;
+                cpu.a[6] = address;
+                assert_eq!(
+                    region.enter(&mut cpu, &mut bus, pc, 100),
+                    (28 * steps, steps)
+                );
+            }
+            bus.rom_wait = 0;
+            assert!(!region.valid(&bus));
+            bus.rom_wait = GENIUS_ROM_WAIT;
+            let frame = base + 0x7f00;
+            for (vector, a3, dest, n) in [
+                (end - 2, frame, base, 0),
+                (end - 6, frame, base, 0),
+                (end - 4, frame - 4, base, 1),
+                (end - 4, frame, base + 0x20000, 2),
+                (end - 4, frame, base + 0x1fffc, 3),
+            ] {
+                cpu.pc = text + 40;
+                cpu.a[5] = vector;
+                cpu.a[3] = a3;
+                cpu.a[1] = dest;
+                assert_eq!(region.enter(&mut cpu, &mut bus, 40, 100).1, n);
+                assert_eq!(cpu.a[5], vector + if n == 0 { 0 } else { 4 });
+                if n >= 2 {
+                    assert_eq!(cpu.d[0], 0x7654_3210);
+                }
+            }
+            for (addr, n) in [
+                (base - 2, 0),
+                (base, 1),
+                (base + 2, 1),
+                (text - 4, 1),
+                (text - 2, 0),
+                (text, 0),
+            ] {
+                cpu.pc = text + 8;
+                cpu.a[4] = addr - 2;
+                cpu.d[5] = 0x1122_3344;
+                assert_eq!(region.enter(&mut cpu, &mut bus, 8, 100).1, n);
+                assert!(region.valid(&bus));
+            }
         }
     }
     // Tournament map. JSR (A5) / trap / TAS (A4) / RTS. Test the

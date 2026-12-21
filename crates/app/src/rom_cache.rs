@@ -155,6 +155,7 @@ mod tests {
                 ("tascr30b".into(), (200, 1)),
                 ("osa_maestroc1".into(), (300, 2)),
                 ("osa_analyst".into(), (400, 3)),
+                ("gen32a".into(), (500, 4)),
             ]))
         };
         let mut verified = Vec::new();
@@ -174,14 +175,19 @@ mod tests {
                 "turochamp",
                 "microchess",
                 "osa_analyst",
+                "gen32a",
                 "tascr30b",
                 "tascr40b",
                 "osa_maestroc1",
                 "osa_maestrod2",
                 "osa_analystc1",
+                "gen32a_oc",
             ]
         );
-        assert_eq!(verified, ["osa_analyst", "tascr30b", "osa_maestroc1"]);
+        assert_eq!(
+            verified,
+            ["osa_analyst", "gen32a", "tascr30b", "osa_maestroc1"]
+        );
         assert_eq!(
             names,
             scan(&sd, Some(files), false, |_, _| {}, |_| panic!("cache hit"))

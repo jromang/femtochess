@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Genius 68030 measurements](genius66.md) cover v4.01, v4.00
+and London at 33 and 66 MHz.
+
 The [Mephisto 68020 measurements](modular24.md) cover all three
 Portorose revisions, Lyon, Vancouver and London at both clock speeds.
 
@@ -208,7 +211,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 940 references for 470
+The decoder checks the two fresh openings against 946 references for 473
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

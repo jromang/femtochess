@@ -64,10 +64,15 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
-## Fidelity Chess Challenger 1
+## Mephisto 32 Bit modules and Berlin
+
+The [Mephisto 68020 measurements](rv32/corep4x/modular24.md) cover all three
+Portorose revisions, Lyon, Vancouver and London at both clock speeds.
 
 The [Berlin 68000 measurements](rv32/corep4x/berlin24.md) compare the
 interpreter and RV32 compiler on three programs at both clock speeds.
+
+## Fidelity Chess Challenger 1
 
 The [CC1 measurements](rv32/corep4x/cc1.md) cover the original and
 modified programs. The original shows 4G4E for d7d5. The modified

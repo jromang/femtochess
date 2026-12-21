@@ -41,9 +41,14 @@ impl Region {
         bus.ram_base.checked_add(bus.ram.len() as u32)?;
         match (cpu.model, bus.ram.len()) {
             (m68k::Model::M68020 | m68k::Model::M68040, BANK) => Some(0..TEXT),
-            // Berlin Professional copies its engine near the top of
-            // the 1 MiB bank. Keep the low work area and stack writable.
-            (m68k::Model::M68020, 0x100000) if bus.ram_base == 0x400000 => Some(0xe4000..0xec000),
+            // The 32-bit modules and Berlin Professional copy the search
+            // routines to the same offset in their respective 1 MiB banks.
+            // Keep the low work area and stack writable.
+            (m68k::Model::M68020, 0x100000)
+                if matches!(bus.ram_base, 0x0040_0000 | 0x4000_0000) =>
+            {
+                Some(0xe4000..0xec000)
+            }
             (m68k::Model::M68030, 0x40000) if bus.ram_base == 0 => Some(0x4000..0xc000),
             _ => None,
         }
@@ -1024,6 +1029,37 @@ pub fn check_regions() -> usize {
                 assert_eq!(cpu.pc, if valid { target } else { base + 0x0d6c });
                 assert_eq!(cpu.a[7], base + 0x4000 + 4 * u32::from(valid));
             }
+        }
+    }
+    // A module uses the full 32-bit bus. Check both ends of the bank
+    // and both sides of the protected search code, including a low alias.
+    {
+        let base = 0x4000_0000;
+        let mut ram = vec![0xff; 0x100000];
+        // MOVE.L D0,(A2) / MOVE.L (A2),D1 / unsupported
+        ram[0xe4000..0xe4004].copy_from_slice(&[0x24, 0x80, 0x22, 0x12]);
+        let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(base, &mut ram, 0);
+        let mut cpu = Cpu::new(Model::M68020);
+        let window = Region::window(&cpu, &bus).expect("68020 module");
+        let region = Region::compile(&bus, window, None).expect("module mapping");
+        for (addr, writable) in [
+            (0, false),
+            (base, true),
+            (base + 0xe3ffc, true),
+            (base + 0xe4000, false),
+            (base + 0xebffc, false),
+            (base + 0xec000, true),
+            (base + 0xffffc, true),
+            (base + 0x100000, false),
+        ] {
+            cpu.pc = base + 0xe4000;
+            cpu.a[2] = addr;
+            cpu.d[0] = 0x1234_abcd;
+            cpu.d[1] = 0;
+            let (_, steps) = region.enter(&mut cpu, &mut bus, 0, 100);
+            assert_eq!(steps, if writable { 2 } else { 0 }, "{addr:x}");
+            assert_eq!(cpu.d[1], if writable { cpu.d[0] } else { 0 });
+            assert!(region.valid(&bus));
         }
     }
     // Tournament map. JSR (A5) / trap / TAS (A4) / RTS. Test the

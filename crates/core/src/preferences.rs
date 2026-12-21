@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 466] = [
+pub const VINTAGE: [&str; 472] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -784,6 +784,12 @@ pub const VINTAGE: [&str; 466] = [
     "berl16_oc",
     "berl16a_oc",
     "berl16l_oc",
+    "port32_oc",
+    "port32a_oc",
+    "port32b_oc",
+    "lyon32_oc",
+    "van32_oc",
+    "lond32_oc",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -2571,8 +2577,11 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "lyon16" | "lyon16a" | "lyon32" | "lyon32t" | "lyon32t8" | "van16" | "van32" | "van32t"
         | "van32t8" | "berl32t8p" | "berl16" | "berl16a" | "gen32" | "gen32a" | "berlinp"
         | "lond16" | "lond32" | "lond32t" | "lond32t8" | "gen32l" | "berl16l" | "berlinpl"
-        | "berl16_oc" | "berl16a_oc" | "berl16l_oc" => &LYON,
-        "alm16" | "port16" | "port32" | "port32a" | "port32b" | "port32t" => &PORTOROSE,
+        | "berl16_oc" | "berl16a_oc" | "berl16l_oc" | "lyon32_oc" | "van32_oc" | "lond32_oc" => {
+            &LYON
+        }
+        "alm16" | "port16" | "port32" | "port32a" | "port32b" | "port32t" | "port32_oc"
+        | "port32a_oc" | "port32b_oc" => &PORTOROSE,
         "roma2" => &ROMA2,
         "montreal" => &MONTREAL,
         "mondl68k" => &MONDL68K,

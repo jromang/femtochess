@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **466 opponents** to explore, counting different program versions.
+There are **472 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **464 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **470 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,16 +589,22 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **466 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 464 use **your own ROMs**.
+The *Vintage* menu lists **472 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 470 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **746 distinct ROM images**
-across **454 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **752 distinct ROM images**
+across **460 sets**, including two opening modules (HG 440 and HG 550).
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions
 C1–C3, D1, D+ and D++, install the Maestro archive. For D2, install the
 Analyst archive. Each enables both modules in the picker.
+
+The [Mephisto 32 Bit modules](tools/vintage/rv32/corep4x/modular24.md)
+have six 24 MHz versions. Each needs its own modified program.
+The three Portorose revisions use `port32_oc.zip`, `port32a_oc.zip`
+and `port32b_oc.zip`. For Lyon, Vancouver and London install
+`lyon32_oc.zip`, `van32_oc.zip` and `lond32_oc.zip` respectively.
 
 The [Mephisto Berlin 68000](tools/vintage/rv32/corep4x/berlin24.md)
 has three 24 MHz profiles. For v0.03 and v0.02, install the modified

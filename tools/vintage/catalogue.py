@@ -166,6 +166,14 @@ for berlin in ('berl16_oc', 'berl16a_oc', 'berl16l_oc'):
     MAKER[berlin] = 'Mephisto'
     AUTHOR[berlin] = 'R. Lang'
     elo[berlin] = 2220 if berlin == 'berl16l_oc' else 2230
+# Mephisto 68020 modules at 24 MHz in CB-Emu's Programs.txt.
+for module, rating in [('port32', 2240), ('port32a', 2240), ('port32b', 2240),
+                       ('lyon32', 2270), ('van32', 2260), ('lond32', 2280)]:
+    variant = module + '_oc'
+    FAMILY[variant] = 'port32' if module.startswith('port32') else module
+    MAKER[variant] = 'Mephisto'
+    AUTHOR[variant] = 'R. Lang'
+    elo[variant] = rating
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

@@ -7930,6 +7930,60 @@
       "crc32": "10e4e12f",
       "sha1": "f3d48fbf3516530c8f8ab5add06a78c663c19e19",
       "sha256": "910a380a88c1d1a06a8392033aa6e7e111b4ee25ccc2e0001a62129762c6d7c0"
+    },
+    {
+      "set": "port32_oc",
+      "name": "Portorose 32 Bit (v1.04, 24 MHz) 1989",
+      "file": "portorose_32bit_v104",
+      "size": 131072,
+      "crc32": "e9f55491",
+      "sha1": "fe2b715cf417f55d0c4234d715f711b6717febb9",
+      "sha256": "7b0b6e16195b2b05fd5cb202e703afef033fbe7f11f602eb8be2a12cc5939db5"
+    },
+    {
+      "set": "port32a_oc",
+      "name": "Portorose 32 Bit (v1.03, 24 MHz) 1989",
+      "file": "portorose_32bit_v103",
+      "size": 131072,
+      "crc32": "8d930d6e",
+      "sha1": "095f5e15f528d90bf8b573c0e9b085512c184f45",
+      "sha256": "012484358cf9630bb4279b5583538293ecc6f8a1413753c9c382c6c9b110a397"
+    },
+    {
+      "set": "port32b_oc",
+      "name": "Portorose 32 Bit (v1.01, 24 MHz) 1989",
+      "file": "portorose_32bit_v101",
+      "size": 131072,
+      "crc32": "50a017b9",
+      "sha1": "7c90a3e827811657d79c9ec655a489ff1bb0e555",
+      "sha256": "71e4c4bd94e92cf24a6962aaa83b76a2d1298f8f73bbc7eb21712d7ecdfa5e02"
+    },
+    {
+      "set": "lyon32_oc",
+      "name": "Lyon 32 Bit (24 MHz) 1990",
+      "file": "lyon32.bin",
+      "size": 131072,
+      "crc32": "4b0661cc",
+      "sha1": "1ecbb8314d2bbdbd704a85b9aff47bb942822b83",
+      "sha256": "ee8a7f22716edb36b6bc9162851ad3f50d8b1c0a23d1a0b6c468053db471b37d"
+    },
+    {
+      "set": "van32_oc",
+      "name": "Vancouver 32 Bit (24 MHz) 1991",
+      "file": "vanc32.bin",
+      "size": 262144,
+      "crc32": "d0482951",
+      "sha1": "91cd59fb7eefffd51a52296fac4ccbb209bfb8a9",
+      "sha256": "6231727f9c1bfcf8a09ca5b5d3bb47a9fa81c827c08a5b0c1fd1d36a7ad111f2"
+    },
+    {
+      "set": "lond32_oc",
+      "name": "London 32 Bit (24 MHz) 1996",
+      "file": "london_program_68020_module",
+      "size": 262144,
+      "crc32": "1a1f2f3e",
+      "sha1": "c4b826747494bc244e0fee7cd4e6b74b33f718d4",
+      "sha256": "b1504004bb19e67d521aeaaf1e12a16d21dcfaeaaf117027116f4f370d2bd080"
     }
   ]
 }

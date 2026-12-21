@@ -336,6 +336,7 @@ test("the ROM table lists the machines, each set's files together", () => {
     "osa_maestroc1", "osa_maestroc2", "osa_maestroc3", "osa_maestro", "osa_maestrodp",
     "osa_maestrodpp", "osa_analyst", "osa_analystb", "osa_bforce", "osa_sparc", "osa_sparc512a", "concams8",
     "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx", "cncchess2x", "cc1x", "berl16_oc", "berl16a_oc",
+    "port32_oc", "port32a_oc", "port32b_oc", "lyon32_oc", "van32_oc", "lond32_oc",
     "scpchess", "sdiamond", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }
@@ -345,10 +346,13 @@ test("the ROM table lists the machines, each set's files together", () => {
   }
 });
 
-test("Conic 7012 and Chess Challenger 1 images with identical chip names install separately", () => {
+test("original and modified programs with identical chip names install separately", () => {
   const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
-  for (const set of ["cncchess2", "cc1"]) {
-    const variant = set + "x";
+  for (const [set, variant] of [
+    ["cncchess2", "cncchess2x"], ["cc1", "cc1x"],
+    ["port32", "port32_oc"], ["port32a", "port32a_oc"], ["port32b", "port32b_oc"],
+    ["lyon32", "lyon32_oc"], ["van32", "van32_oc"], ["lond32", "lond32_oc"],
+  ]) {
     const known = roms.filter((r) => r.set === set || r.set === variant);
     const original = known.find((r) => r.set === set);
     const modified = known.find((r) => r.set === variant);

@@ -553,7 +553,11 @@ mod tests {
     #[cfg(feature = "m68k-jit")]
     #[test]
     fn writes_overlapping_translated_pages_invalidate_the_bank() {
-        for (base, len, start) in [(0, 0x40000, 0x4000), (0x400000, 0x100000, 0xe4000)] {
+        for (base, len, start) in [
+            (0, 0x40000, 0x4000),
+            (0x400000, 0x100000, 0xe4000),
+            (0x4000_0000, 0x100000, 0xe4000),
+        ] {
             let mut pins = Pins::default();
             let mut ram = vec![0; len];
             let mut io = Io;

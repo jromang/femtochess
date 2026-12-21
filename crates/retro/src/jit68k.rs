@@ -224,12 +224,12 @@ impl Cache {
         if !self.region_failed
             && cycles >= 32
             && let Some(window) = region::Region::window(cpu, bus)
-            // Let trace discovery handle polling routines on entry.
-            // The first page is polling code. Search routines can also
-            // occupy the next KiB, so re-enter an existing region there
-            // when no polling trace is active.
+            // Polling extends into the second page, especially on the
+            // 32 Bit modules. Let traces handle those loops on entry.
+            // Search routines share the page, so resume an existing
+            // region there when no polling trace is active.
             && (window.start == 0
-                || offset >= window.start + 0x1400
+                || offset >= window.start + if bus.ram_base == 0x4000_0000 { 0x2000 } else { 0x1400 }
                 || offset >= window.start + 0x1000 && self.region.is_some() && self.trace.is_none())
             && (window.contains(&offset)
                 || bus.ram_base != 0 && self.region.is_some() && self.trace.is_none())

@@ -94,6 +94,7 @@ novag/robotadv.cpp
 novag/sapphire.cpp
 novag/savant.cpp
 novag/sdiamond.cpp
+novag/ssapphire.cpp
 novag/sexpert.cpp
 novag/vip.cpp
 novag/zircon2.cpp

@@ -368,3 +368,24 @@ fn byte_arithmetic_matches_wide_signed_and_unsigned_results() {
     c.arithmetic(Byte, 8, 0, false, true, true);
     assert_eq!(c.ccr & Z, 0, "ADDX keeps a previously cleared Z");
 }
+
+#[test]
+fn star_sapphire_clocks_sci0_externally() {
+    let mut c = program(&[]);
+    let mut b = Pins::default();
+    c.write(&mut b, 0xffff78, Byte, 0x83);
+    c.write(&mut b, 0xffff79, Byte, 13);
+    c.write(&mut b, 0xffff7a, Byte, 0x72);
+    c.write(&mut b, 0xffff7b, Byte, 0x5a);
+    c.write(&mut b, 0xffff7c, Byte, 4);
+    assert_eq!(b.tx, [(0, 0x5a)]);
+    c.elapsed += 1_000_000;
+    assert_eq!(c.read(&mut b, 0xffff7c, Byte) & 0x84, 0);
+    c.receive(0, 0x24);
+    assert_eq!(c.read(&mut b, 0xffff7c, Byte), 0xc4);
+    assert_eq!(c.devices.interrupt(0, 0), Some(81));
+    c.write(&mut b, 0xffff7c, Byte, 4);
+    assert_eq!(c.read(&mut b, 0xffff7c, Byte) & 0x84, 0);
+    c.write(&mut b, 0xffff7a, Byte, 0);
+    assert_eq!(c.read(&mut b, 0xffff7c, Byte), 0x84);
+}

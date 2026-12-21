@@ -208,7 +208,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         "Level",
         match set {
             "compan3" => "2",
-            "sdiamond" => "b2",
+            "sdiamond" | "ssapphire" => "b2",
             s if femtochess_retro::leonardo::Module::of_set(s).is_some() => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
@@ -644,4 +644,11 @@ fn star_diamond_follows_castling() {
         "e2e4 g1f3 f1c4 e1g1 a2a3",
         &["c7c6", "d7d5", "d5c4", "c8g4", "b8d7"],
     );
+}
+
+#[test]
+fn star_sapphire_plays_from_the_touchscreen() {
+    line("ssapphire", "e2e4 g1f3", &["e7e5", "b8c6"]);
+    line("ssapphire", "b1a3 d2d4", &["d7d5", "e7e6"]);
+    line("ssapphire", "g2g4", &["d7d5"]);
 }

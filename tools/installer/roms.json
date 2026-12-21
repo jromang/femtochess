@@ -6978,6 +6978,15 @@
       "sha256": "27f5935d8e41c6b84d4735b33468ca40515be0160a18a361b17639d3d04c6a91"
     },
     {
+      "set": "ssapphire",
+      "name": "Star Sapphire 2003",
+      "file": "39vf400a.ic6",
+      "size": 524288,
+      "crc32": "3854c8cb",
+      "sha1": "7cbf0d186dda6d1ea408423b8f185136cca0b291",
+      "sha256": "1c46531d72948c0f28dfcabb778091d3d1cef9fa1b7f93c1fa5d1826e542744c"
+    },
+    {
       "set": "sjunior",
       "name": "Sphinx Junior 1988",
       "file": "1988_newcrest_614140ha27",

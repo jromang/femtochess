@@ -155,6 +155,11 @@ impl Devices {
         if self.io[a + 2] & 0x10 == 0 {
             return;
         }
+        // In externally clocked synchronous mode each incoming byte also
+        // finishes the outgoing byte on the same eight clock edges.
+        if self.external_sync(a) && self.io[a + 2] & 0x20 != 0 && self.io[a + 4] & 0x80 == 0 {
+            self.tx_complete(channel, a);
+        }
         let overrun = self.io[a + 4] & 0x40 != 0;
         if overrun {
             self.io[a + 4] |= 0x20;
@@ -168,20 +173,28 @@ impl Devices {
         }
     }
 
+    fn external_sync(&self, a: usize) -> bool {
+        self.io[a] & 0x80 != 0 && self.io[a + 2] & 2 != 0
+    }
+
+    fn tx_complete(&mut self, k: usize, a: usize) {
+        self.tx[k] = None;
+        self.io[a + 4] |= 0x84;
+        if self.io[a + 2] & 0x80 != 0 {
+            self.pending |= 1 << (26 + k * 4);
+        }
+        if self.io[a + 2] & 4 != 0 {
+            self.pending |= 1 << (27 + k * 4);
+        }
+    }
+
     pub(super) fn sync(&mut self, now: u64) -> u32 {
         let mut delay = self.timer(0, now).min(self.timer(1, now));
         self.last = now;
         for (k, a) in SCI.into_iter().enumerate() {
             if let Some(end) = self.tx[k] {
                 if now >= end {
-                    self.tx[k] = None;
-                    self.io[a + 4] |= 0x84;
-                    if self.io[a + 2] & 0x80 != 0 {
-                        self.pending |= 1 << (26 + k * 4);
-                    }
-                    if self.io[a + 2] & 4 != 0 {
-                        self.pending |= 1 << (27 + k * 4);
-                    }
+                    self.tx_complete(k, a);
                 } else {
                     delay = delay.min((end - now) as u32)
                 }
@@ -221,6 +234,12 @@ impl Devices {
                 b.drive(now, port as u8, self.io[0x160 + port] | !mask, mask);
             }
             0x17a | 0x182 => {
+                if old & 0x20 != 0 && v & 0x20 == 0 {
+                    // Disabling TE resets the transmitter, including a byte
+                    // still waiting for an external clock.
+                    self.tx[usize::from(i == 0x182)] = None;
+                    self.io[i + 2] |= 0x84;
+                }
                 if v & 0xa0 == 0xa0 && old & 0x80 == 0 && self.io[i + 2] & 0x80 != 0 {
                     self.pending |= 1 << if i == 0x17a { 26 } else { 30 };
                 }
@@ -231,9 +250,10 @@ impl Devices {
                 if old & 0x80 != 0 && v & 0x80 == 0 && self.io[i - 2] & 0x20 != 0 {
                     b.serial(now, k as u8, self.io[i - 1]);
                     self.io[i] &= !4;
-                    let clocks =
-                        (320 * (1 + u64::from(self.io[i - 3]))) << (2 * (self.io[i - 4] & 3));
-                    self.tx[k] = Some(now + clocks);
+                    self.tx[k] = (!self.external_sync(i - 4)).then(|| {
+                        now + ((320 * (1 + u64::from(self.io[i - 3])))
+                            << (2 * (self.io[i - 4] & 3)))
+                    });
                 }
             }
             _ => (),

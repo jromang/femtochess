@@ -218,5 +218,5 @@ for set in cpchess2 pchess electrio mk12 pmicrodx sjunior sroyal granada supra; 
 done
 ```
 
-The [H8S/2000 notes](h8s.md) cover the playable Novag Star Diamond, its
-ROM and firmware tests, and the remaining Star Sapphire controller work.
+The [H8S/2000 notes](h8s.md) cover the Novag Star Diamond pressure board,
+the Star Sapphire touchscreen protocol and the tests for both ROMs.

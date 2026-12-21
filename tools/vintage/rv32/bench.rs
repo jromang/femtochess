@@ -305,7 +305,7 @@ fn main() {
         return;
     }
     #[cfg(feature = "h8-check")]
-    if set == "sdiamond" && std::env::var_os("H8S_GAME").is_some() {
+    if matches!(set.as_str(), "sdiamond" | "ssapphire") && std::env::var_os("H8S_GAME").is_some() {
         return check_game(set, &load(), Some(["d7d5", "e7e6", "g8f6"]));
     }
     #[cfg(feature = "sparc-check")]

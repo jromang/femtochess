@@ -22,8 +22,9 @@ profiles with the same R30 archives on CoreP4X at both L2 sizes.
 The [V11 LLVM AOT experiment](aot.md) compares five offline builds
 with the current JIT under QEMU and includes a local reproduction script.
 
-See [H8S/2000](../h8s.md#performance) for the separate Star Diamond
-JIT measurements, differential replay and firmware game with takeback.
+See [H8S/2000](../h8s.md#performance) for the Star Diamond JIT measurements,
+differential replay and firmware game with takeback. The [Star Sapphire
+references](ssapphire-openings.csv) cover all twenty legal opening moves.
 
 ## Saitek OSA
 

@@ -249,6 +249,7 @@ pub mod senterprise;
 pub mod sexpert;
 pub mod sphinx40;
 mod sphinx400;
+mod ssapphire;
 pub mod ssystem3;
 pub mod stratos;
 pub mod superstar;

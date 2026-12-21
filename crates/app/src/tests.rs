@@ -144,7 +144,7 @@ fn u880_menu_levels_play_from_their_roms() {
 
 #[test]
 fn h8s_menu_levels_play_from_their_roms() {
-    check_menu_levels(&["sdiamond"]);
+    check_menu_levels(&["sdiamond", "ssapphire"]);
 }
 
 fn check_menu_levels(sets: &[&str]) {

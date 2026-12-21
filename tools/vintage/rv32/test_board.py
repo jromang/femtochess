@@ -95,14 +95,17 @@ class BoardTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
-        budget = text
-        for old, new in reversed(list(zip(modes, cache_trials.BUDGET, strict=True))):
-            budget = budget.replace("TRACE " + old, "TRACE " + new)
-        log.write_text(budget)
-        rows = list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.BUDGET))
-        self.assertEqual([r[0] for r in rows[::6]], ["combined", "budget", "reuse", "widebudget"])
-        with self.assertRaises(ValueError):
-            list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
+        for group, expected in (
+                (cache_trials.BUDGET, ["combined", "budget", "reuse", "widebudget"]),
+                (cache_trials.BYTES, ["reuse", "pairs", "delayed", "fused"])):
+            capture = text
+            for old, new in reversed(list(zip(modes, group, strict=True))):
+                capture = capture.replace("TRACE " + old, "TRACE " + new)
+            log.write_text(capture)
+            rows = list(cache_trials.decode(log, Counter(), refs, modes=group))
+            self.assertEqual([r[0] for r in rows[::6]], expected)
+            with self.assertRaises(ValueError):
+                list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
         self.assertEqual(len(self.refs), 846)

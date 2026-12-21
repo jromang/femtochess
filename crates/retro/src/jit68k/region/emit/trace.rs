@@ -169,6 +169,7 @@ impl Builder<'_> {
                     prior: self.prior + 1,
                     flags: None,
                     rom_probe: None,
+                    merge_byte: None,
                 },
             });
         } else if conditional {

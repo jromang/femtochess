@@ -11,7 +11,11 @@ impl Builder<'_> {
         ends.try_reserve_exact(targets.len()).ok()?;
         ends.resize(targets.len(), 0u16);
         let threshold = match mode {
-            TraceMode::Budget | TraceMode::Reuse => 75,
+            TraceMode::Budget
+            | TraceMode::Reuse
+            | TraceMode::Pairs
+            | TraceMode::Delayed
+            | TraceMode::Fused => 75,
             TraceMode::WideBudget => 50,
             _ => 101,
         };

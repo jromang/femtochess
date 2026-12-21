@@ -848,7 +848,12 @@ pub fn check_regions() -> usize {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
             super::TraceMode::current(),
-            super::TraceMode::Budget | super::TraceMode::Reuse | super::TraceMode::WideBudget
+            super::TraceMode::Budget
+                | super::TraceMode::Reuse
+                | super::TraceMode::WideBudget
+                | super::TraceMode::Pairs
+                | super::TraceMode::Delayed
+                | super::TraceMode::Fused
         ) {
             // The first two reads share an address. The postincrement
             // must invalidate that proof before the third read.
@@ -887,6 +892,46 @@ pub fn check_regions() -> usize {
                         };
                         assert_eq!(cpu.pc, base + dest);
                     }
+                }
+            }
+        }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if matches!(
+            super::TraceMode::current(),
+            super::TraceMode::Pairs | super::TraceMode::Delayed | super::TraceMode::Fused
+        ) {
+            // Both branches can observe the low byte of D3. The second
+            // read must never happen on the first taken branch.
+            let at = 0xcb0;
+            bus.ram[at..at + 12].copy_from_slice(&[
+                0x16, 0x31, 0x10, 0, 0x66, 10, // MOVE.B (A1,D1.W),D3 / BNE.S out
+                0x16, 0x31, 0x10, 8, 0x66, 4, // MOVE.B 8(A1,D1.W),D3 / BNE.S out
+            ]);
+            let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indexed bytes");
+            let paired = super::TraceMode::current() != super::TraceMode::Delayed;
+            for (offset, value) in [(0x4100, 0x83), (0x7ff7, 0), (0x7ff8, 0)] {
+                bus.ram[offset] = value;
+                if offset + 8 < BANK {
+                    bus.ram[offset + 8] = 0x72;
+                }
+                for left in 0..=36 {
+                    let mut cpu = Cpu::new(Model::M68040);
+                    cpu.pc = base + at as u32;
+                    cpu.a[1] = base + offset as u32 + 3;
+                    cpu.a[5] = anchor;
+                    cpu.d[1] = 0x1234_fffd;
+                    cpu.d[3] = 0xdead_beef;
+                    cpu.set_ccr(0x1f);
+                    let got = region.enter(&mut cpu, &mut bus, at as u32, left);
+                    let (steps, byte) = if left < 16 || paired && left >= 32 && offset == 0x7ff8 {
+                        (0, 0xef)
+                    } else if left < 32 || value != 0 || offset == 0x7ff8 {
+                        (2, u32::from(value))
+                    } else {
+                        (4, 0x72)
+                    };
+                    assert_eq!(got, (8 * steps, steps), "at {offset:x}, left {left}");
+                    assert_eq!(cpu.d[3], 0xdead_be00 | byte);
                 }
             }
         }

@@ -10,6 +10,7 @@ import board
 
 LOCALITY = ["Baseline", "Chains", "Dense", "Combined"]
 BUDGET = ["Combined", "Budget", "Reuse", "WideBudget"]
+BYTES = ["Reuse", "Pairs", "Delayed", "Fused"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -85,6 +86,8 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=3")
     group.add_argument("--budget", dest="modes", action="store_const", const=BUDGET,
                        help="FEMTOCHESS_BENCH_TRACES=4")
+    group.add_argument("--bytes", dest="modes", action="store_const", const=BYTES,
+                       help="FEMTOCHESS_BENCH_TRACES=5")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

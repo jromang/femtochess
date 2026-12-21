@@ -136,6 +136,72 @@ fn check_game(set: &str, rom: &[u8], replies: Option<[&str; 3]>) {
     }
 }
 
+/// A repeated request for the same position starts at the cached
+/// post-input snapshot. Count only polls during that search, cancel
+/// halfway through a replay and request the same reply again.
+#[cfg(feature = "v11-state")]
+fn v11_state(rom: &[u8]) {
+    use retro::eag68k::{Fidelity68k, Model};
+    use shakmaty::{Chess, Position, uci::UciMove};
+    use std::cell::Cell;
+
+    let mut engine = Fidelity68k::new(Model::EagV11, rom, "");
+    let isolated = option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1");
+    let mut history = vec![Chess::default()];
+    for played in ["b1a3", "d2d4", "g1f3"] {
+        if played == "g1f3" {
+            history.truncate(3);
+        }
+        let mut position = history.last().unwrap().clone();
+        let mv = played
+            .parse::<UciMove>()
+            .unwrap()
+            .to_move(&position)
+            .unwrap();
+        position.play_unchecked(mv);
+        history.push(position.clone());
+        let reply = engine.find(&position, &history, &|| false).unwrap();
+        assert!(position.is_legal(reply));
+        let reply = if played == "b1a3" {
+            assert_eq!(UciMove::from_standard(reply).to_string(), "e7e6");
+            println!("initial e7e6");
+            let polls = Cell::new(0);
+            let count = || {
+                polls.set(polls.get() + 1);
+                false
+            };
+            // With a shared hash table the replay can legitimately
+            // choose a different reply. Compare the whole sequence
+            // against the control mode with the same table policy.
+            let again = engine.find(&position, &history, &count).unwrap();
+            assert!(position.is_legal(again));
+            println!("replay {}", UciMove::from_standard(again));
+            let halfway = polls.get() / 2;
+            assert!(halfway > 0);
+            polls.set(0);
+            let stop = || {
+                count();
+                polls.get() >= halfway
+            };
+            assert_eq!(engine.find(&position, &history, &stop), None);
+            assert!(polls.get() >= halfway);
+            println!("cancelled at poll {halfway}");
+            let resumed = engine.find(&position, &history, &|| false).unwrap();
+            assert!(position.is_legal(resumed));
+            println!("resumed {}", UciMove::from_standard(resumed));
+            if isolated {
+                assert_eq!((again, resumed), (reply, reply));
+            }
+            resumed
+        } else {
+            reply
+        };
+        println!("move {}", UciMove::from_standard(reply));
+        position.play_unchecked(reply);
+        history.push(position);
+    }
+}
+
 fn main() {
     #[cfg(feature = "h8")]
     if let Ok(mode) = std::env::var("V11_TRACES") {
@@ -154,6 +220,9 @@ fn main() {
             "budget" => TraceMode::Budget,
             "reuse" => TraceMode::Reuse,
             "wide-budget" => TraceMode::WideBudget,
+            "pairs" => TraceMode::Pairs,
+            "delayed" => TraceMode::Delayed,
+            "fused" => TraceMode::Fused,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();
@@ -219,6 +288,10 @@ fn main() {
     let mut buf = Vec::new();
     std::io::stdin().read_to_end(&mut buf).unwrap();
     let load = || retro::rom::load_set(&buf, set).unwrap();
+    #[cfg(feature = "v11-state")]
+    if set == "feagv11" {
+        return v11_state(&load());
+    }
     #[cfg(feature = "v5-state")]
     if set == "feagv5" {
         retro::eag68k::Machine::check_v5_pair(&load());

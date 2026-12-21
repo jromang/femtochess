@@ -3,7 +3,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(realpath "${2:-$here/../../..}")
-if [[ ",${BENCH_FEATURES:-}," =~ ,(aot|direct|arm|arm-check|v5-state), && "${BENCH_FEATURES:-}" != *h8* ]]; then
+if [[ ",${BENCH_FEATURES:-}," =~ ,(aot|direct|arm|arm-check|v5-state|v11-state), && "${BENCH_FEATURES:-}" != *h8* ]]; then
     BENCH_FEATURES="${BENCH_FEATURES},h8"
 fi
 if [[ -e "$1" && ! -e "$1/.vintage-rv32" && -n "$(ls -A "$1")" ]]; then
@@ -50,6 +50,7 @@ na3 = ["dep:shakmaty"]
 arm = ["h8", "femtochess-retro/arm-jit"]
 arm-check = ["arm", "h8-check", "femtochess-retro/arm-jit-check"]
 v5-state = ["h8"]
+v11-state = ["h8"]
 aot = ["h8"]
 direct = ["h8"]
 $jit_features

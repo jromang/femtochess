@@ -1,0 +1,22 @@
+[package]
+name = "femtochess-release-tool"
+description = "Build the release tool on CI without the desktop simulator's dependencies"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "release-tool"
+path = "../../sim/src/bin/pack.rs"
+test = false
+
+[dependencies]
+ed25519-dalek = { workspace = true, features = ["zeroize"] }
+femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
+getrandom.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

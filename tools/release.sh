@@ -1,37 +1,17 @@
 #!/usr/bin/env bash
-# FemtoChess's release in one command (#58), run by hand on the developer's PC, never in CI: the
-# CoreP4X's firmware built, its application image saved with our bootloader and checked as the
-# boards' install mode checks it, the signed manifest made from the web installer's pack, the
-# dataset's card; all in one folder. Then the commands that publish it, printed, NOT run.
-#
+# Build a signed OTA release locally. See boards/corep4x/README.md.
 #   tools/release.sh [--out DIR] [--key PATH] [--jobs N] [--no-build]
 #   tools/release.sh --check-published DIR
-#
-# - The version is boards/corep4x/Cargo.toml's; the workspace's must be the same. It must not be
-#   published yet, and must be newer than the release published.
-# - The tree must be clean: the image is built from HEAD, which the card names, and the image's
-#   own description says so (ESP-IDF's `git describe`, refreshed by touching sdkconfig.defaults).
-# - The firmware's URL is on the dataset's main branch, named by its version
-#   (femtochess-corep4x-X.Y.Z.bin, never replaced): it is known before anything is uploaded, so the
-#   manifest is made, signed and verified, and the release proven in esp-emu
-#   (tools/esp-emu/run.py --scenario release --release DIR), before it is published; the SHA-256 in
-#   the signed manifest pins the image's bytes. One `hf upload` then puts the folder in one commit:
-#   no board ever reads a manifest whose image is not there yet.
-# - The release key's private half (~/.config/femtochess/release.key by default) is read by
-#   `femtochess-pack sign` only, never printed or copied.
-# - `--check-published DIR`, after the upload: what the boards will read, downloaded and compared
-#   with DIR, the signature verified again.
-#
-# Needs: the firmware's toolchain (boards/corep4x/README.md), espflash, curl, python3, git.
+# The board reads metadata on GitHub Pages and the versioned image on GitHub Releases.
+# The private key is read only by femtochess-pack sign.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 board="$root/boards/corep4x"
 build="$board/target/riscv32imafc-esp-espidf/release"
-template="$root/tools/release/dataset-card.md"
-repo="jromanghf/femtochess-releases"
-# The releases' folder the boards read (femtochess_update::BASE).
-base="https://huggingface.co/datasets/$repo/resolve/main"
+template="$root/tools/release/notes.md"
+base="https://jromang.github.io/femtochess/updates"
+downloads="https://github.com/jromang/femtochess/releases/download"
 key="$HOME/.config/femtochess/release.key"
 out=""
 jobs=2
@@ -61,25 +41,28 @@ grep -q "\"$base\"" "$root/crates/update/src/lib.rs" ||
     fail "crates/update/src/lib.rs's BASE is not $base: the boards would not read this folder"
 
 pack() {
-    "$root/target/debug/femtochess-pack" "$@"
+    "$root/target/debug/release-tool" "$@"
 }
 
 build_pack() {
-    (cd "$root" && nice -n 19 cargo build -q -j "$jobs" -p femtochess-sim --bin femtochess-pack)
+    (cd "$root" && nice -n 19 cargo build -q -j "$jobs" --locked -p femtochess-release-tool)
 }
 
 sha256() { sha256sum "$1" | cut -d' ' -f1; }
 size() { stat -c %s "$1"; }
 
-# After the upload: the dataset's files as the boards will get them, against the folder.
+# After the upload: the published files as the boards will get them, against the folder.
 if [ -n "$check" ]; then
     [ -f "$check/latest.json" ] || fail "$check: no latest.json"
     build_pack
     got="$(mktemp -d)"
     trap 'rm -rf "$got"' EXIT
     image="$(cd "$check" && ls femtochess-corep4x-*.bin)"
-    for file in latest.json latest.json.sig "$image" README.md; do
-        curl -fsSL -A FemtoChess -o "$got/$file" "$base/$file" || fail "$base/$file: not published"
+    version="$(python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))["release"])' "$check/latest.json")"
+    for file in latest.json latest.json.sig "$image"; do
+        url="$base/$file"
+        if [ "$file" = "$image" ]; then url="$downloads/v$version/$image"; fi
+        curl -fsSL -A FemtoChess -o "$got/$file" "$url" || fail "$url: not published"
         if [ "$(sha256 "$got/$file")" = "$(sha256 "$check/$file")" ]; then
             say "$file: published, $(size "$got/$file") bytes, the same as $check's"
         else
@@ -97,14 +80,14 @@ workspace="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1
 [ -n "$version" ] && [ "$version" = "$workspace" ] ||
     fail "boards/corep4x/Cargo.toml says $version, Cargo.toml $workspace: bump both"
 grep -q "^### $version\b" "$template" ||
-    fail "tools/release/dataset-card.md has no notes for $version (a '### $version' heading)"
+    fail "tools/release/notes.md has no notes for $version (a '### $version' heading)"
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] ||
     fail "the tree has changes: a release is built from a commit"
 commit="$(git -C "$root" rev-parse HEAD)"
 describe="$(git -C "$root" describe --always --tags --dirty)"
 [ -f "$key" ] || fail "$key: no release key"
 image_name="femtochess-corep4x-$version.bin"
-firmware_url="$base/$image_name"
+firmware_url="$downloads/v$version/$image_name"
 out="${out:-$root/target/release-$version}"
 if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
     fail "$out is not empty"
@@ -116,7 +99,7 @@ say "FemtoChess $version from $commit, into $out"
 status="$(curl -s -o /dev/null -w '%{http_code}' -I -A FemtoChess "$firmware_url" || true)"
 case "$status" in
     2*|3*) fail "$firmware_url is published already: a version is never published twice" ;;
-    000) say "warning: Hugging Face not reached: whether $version is published is not checked" ;;
+    000) say "warning: GitHub not reached: whether $version is published is not checked" ;;
     *) say "$image_name is not published ($status)" ;;
 esac
 published="$(curl -fsSL -A FemtoChess "$base/latest.json" 2>/dev/null |
@@ -136,7 +119,7 @@ if ! $no_build; then
     # ESP-IDF's configure step runs again, so that the image's description names this commit.
     touch "$board/sdkconfig.defaults"
     (cd "$board" && env -u FEMTOCHESS_EMU_VERSION -u FEMTOCHESS_EMU_PANIC \
-        nice -n 19 cargo build --release -j "$jobs")
+        nice -n 19 cargo build --release --locked -j "$jobs")
 fi
 build_pack
 
@@ -155,7 +138,7 @@ pack release --pack "$root/tools/installer/sd-pack.json" --firmware "$out/$image
 pack sign --key "$key" "$out/latest.json"
 pack verify "$out/latest.json"
 
-# 6. The dataset's card.
+# 6. Release notes.
 python3 -I - "$template" "$out" "$version" "$commit" "$image_name" "$firmware_url" \
     "$root/crates/sdpack/keys/release.pub" <<'PY'
 import datetime, hashlib, pathlib, sys
@@ -195,15 +178,10 @@ for file in latest.json latest.json.sig "$image_name" README.md; do
     printf '  %-34s %10s bytes  %s\n' "$file" "$(size "$out/$file")" "$(sha256 "$out/$file")"
 done
 
-# 7. The commands that publish it: printed, never run here.
 cat <<EOF
-
-Nothing is published. With the developer's yes, the lead publishes it so:
-
-  # Once, for the first release: the dataset, public (the boards read it without a token).
-  hf repos create $repo --repo-type dataset --no-private
-  # The release in one commit: the image, the manifest, its signature, the card.
-  hf upload $repo $out . --repo-type dataset --commit-message "FemtoChess $version"
-  # Then: what the boards will read, against this folder.
+Nothing has been published. Test with tools/esp-emu/run.py --scenario release --release $out
+Build the web image with tools/installer/build-firmware.sh and publish from this commit:
+  gh release create v$version --target $commit --title "FemtoChess $version" --notes-file "$out/README.md" "$out"/*.bin "$out"/latest.json* tools/installer/firmware/{manifest.json,femtochess-corep4x.bin,SHA256SUMS}
+After GitHub Pages deploys:
   tools/release.sh --check-published $out
 EOF

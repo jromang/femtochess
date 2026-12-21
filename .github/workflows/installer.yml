@@ -1,0 +1,143 @@
+name: Publish firmware and web installer
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    if: github.ref_type == 'tag' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a stable release from main
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          test "$TAG" = "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          for file in Cargo.toml boards/corep4x/Cargo.toml; do
+            grep -Fx "version = \"${TAG#v}\"" "$file"
+          done
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
+          if grep -Fxq femtochess-corep4x.bin "$RUNNER_TEMP/assets"; then
+            echo "prebuilt=true" >> "$GITHUB_OUTPUT"
+            gh release download "$TAG" -p femtochess-corep4x.bin -p manifest.json -p SHA256SUMS -D tools/installer/firmware
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node --test tools/installer/test.mjs
+      - name: Build the USB image when the release has no prebuilt image
+        if: steps.source.outputs.prebuilt != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libclang-dev ninja-build python3-venv
+          cargo install --locked ldproxy
+          cargo install --locked espflash --version 4.7.0
+          tools/installer/build-firmware.sh
+      - name: Validate the USB image and extract the OTA application
+        run: |
+          mkdir -p site/updates
+          cp tools/installer/{index.html,favicon.svg,installer.js,sources.js,webtorrent.js,sd-pack.json,roms.json} site/
+          mkdir site/firmware
+          cp tools/installer/firmware/{femtochess-corep4x.bin,manifest.json,SHA256SUMS} site/firmware/
+          (cd site/firmware && sha256sum --check SHA256SUMS)
+          jq -e --arg version "${TAG#v} ($(git rev-parse --short=12 HEAD))" '
+            .version == $version and .builds == [
+              {chipFamily:"ESP32-P4", parts:[{path:"femtochess-corep4x.bin",offset:0}]}
+            ]' site/firmware/manifest.json
+          cargo build --locked -p femtochess-release-tool
+          tools/release/extract.sh "${TAG#v}" site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned
+          path: site
+          if-no-files-found: error
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: cargo build --locked -p femtochess-release-tool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned
+          path: site
+      - name: Sign and verify against the embedded public key
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$OTA_SIGNING_KEY" > "$key"
+          unset OTA_SIGNING_KEY
+          target/debug/release-tool sign --key "$key" site/updates/latest.json
+          target/debug/release-tool verify site/updates/latest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed
+          path: site
+          if-no-files-found: error
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed
+          path: site
+      - name: Publish new assets and check any existing files byte for byte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$TAG" = "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
+          for file in site/firmware/* site/updates/*; do
+            name=$(basename "$file")
+            if grep -Fxq "$name" "$RUNNER_TEMP/assets"; then
+              gh release download "$TAG" -p "$name" -D "$RUNNER_TEMP"
+              cmp "$file" "$RUNNER_TEMP/$name"
+            else
+              gh release upload "$TAG" "$file"
+            fi
+          done
+          rm site/updates/*.bin
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: site
+  deploy:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: deployment

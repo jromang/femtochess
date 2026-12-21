@@ -10,7 +10,7 @@ board="$root/boards/corep4x"
 out="$root/tools/installer/firmware"
 release="$board/target/riscv32imafc-esp-espidf/release"
 
-(cd "$board" && cargo build --release)
+(cd "$board" && cargo build --release --locked)
 mkdir -p "$out"
 espflash save-image --chip esp32p4 --flash-size 16mb --merge --skip-padding \
     --bootloader "$release/bootloader.bin" \
@@ -19,7 +19,7 @@ espflash save-image --chip esp32p4 --flash-size 16mb --merge --skip-padding \
 
 # The firmware's version (its package's), and the commit it was built from.
 package="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$board/Cargo.toml" | head -n 1)"
-version="$package ($(git -C "$root" describe --always --dirty))"
+version="$package ($(git -C "$root" rev-parse --short=12 HEAD))"
 cat > "$out/manifest.json" <<JSON
 {
   "name": "FemtoChess",
@@ -33,4 +33,5 @@ cat > "$out/manifest.json" <<JSON
   ]
 }
 JSON
+(cd "$out" && sha256sum femtochess-corep4x.bin manifest.json > SHA256SUMS)
 echo "$out/femtochess-corep4x.bin ($(du -h "$out/femtochess-corep4x.bin" | cut -f1)), version $version"

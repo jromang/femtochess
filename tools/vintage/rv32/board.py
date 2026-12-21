@@ -13,11 +13,11 @@ def references():
     """The last RV32 run for each set, for checking replies independently of speed."""
     replies = {}
     for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
-                        ("arm", ""), ("z8", ""), ("u880", ""), ("korchnoi", ""),
+                        ("arm", ""), ("r40", ""), ("z8", ""), ("u880", ""), ("korchnoi", ""),
                         ("osa", "optimized"), ("sparclite", "final-jit")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
-                if stem in ("arm", "z8", "u880", "korchnoi") and row["played"] not in ("b1a3", "g2g4"):
+                if stem in ("arm", "r40", "z8", "u880", "korchnoi") and row["played"] not in ("b1a3", "g2g4"):
                     continue
                 if row.get("build", "") == build:
                     replies[row["set"], row["played"]] = row["reply"]

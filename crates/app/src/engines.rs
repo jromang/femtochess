@@ -277,7 +277,10 @@ impl Engines {
                     }
                     None => {
                         if name != "turochamp" {
-                            warn!("engines/retro/{name}.zip: no ROM on the card, Turochamp plays");
+                            let archive = femtochess_retro::rom::archive_set(name);
+                            warn!(
+                                "engines/retro/{archive}.zip: no ROM on the card, Turochamp plays"
+                            );
                         }
                         (
                             Box::new(femtochess_retro::turochamp::Turochamp::default()),
@@ -458,7 +461,7 @@ pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
     if !rom_programs().contains(&set) {
         return None;
     }
-    card_set(sd, set)
+    card_set(sd, femtochess_retro::rom::archive_set(set))
 }
 
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.

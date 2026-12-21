@@ -26,12 +26,14 @@ fn every_machine_answers_from_its_set() {
     };
     let mut sets: Vec<&str> = rom::KNOWN.iter().map(|k| k.set).collect();
     sets.dedup();
+    sets.extend(rom::SHARED_ARCHIVES.map(|row| row.0));
     let (mut played, mut skipped) = (0, 0);
     for set in sets {
         if !machines::plays(set) {
             continue;
         }
-        let path = dir.join(format!("{set}.zip"));
+        let archive = rom::archive_set(set);
+        let path = dir.join(format!("{archive}.zip"));
         if !path.exists() {
             skipped += 1;
             continue;

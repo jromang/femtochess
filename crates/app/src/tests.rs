@@ -57,6 +57,10 @@ fn arm_menu_levels_play_from_their_roms() {
         "tascr30a",
         "tascr30b",
         "tascr30g",
+        "tascr40",
+        "tascr40a",
+        "tascr40b",
+        "tascr40g",
         "mrisc",
         "mrisca",
         "mrisc2",
@@ -90,7 +94,8 @@ fn check_menu_levels(sets: &[&str]) {
     position.play_unchecked(e4);
     let history = [start, position.clone()];
     for &set in sets {
-        let path = Path::new(&dir).join(format!("{set}.zip"));
+        let archive = rom::archive_set(set);
+        let path = Path::new(&dir).join(format!("{archive}.zip"));
         if !path.exists() {
             continue;
         }

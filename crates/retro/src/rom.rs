@@ -6709,9 +6709,34 @@ pub fn canonical_set(set: &str) -> &str {
     }
 }
 
+/// Machine ID, installed archive and engine name for models sharing a ZIP.
+/// Archive lookup must leave the CPU and RAM selection to the machine ID.
+pub const SHARED_ARCHIVES: [(&str, &str, &str); 4] = [
+    ("tascr40", "tascr30", "Tasc R40 King 2.50 1994"),
+    ("tascr40a", "tascr30a", "Tasc R40 King 2.20 1994"),
+    ("tascr40b", "tascr30b", "Tasc R40 King 2.23 1994"),
+    ("tascr40g", "tascr30g", "Tasc R40 Gideon 1994"),
+];
+
+/// The installed ZIP stem for a machine.
+pub fn archive_set(set: &str) -> &str {
+    SHARED_ARCHIVES
+        .iter()
+        .find(|row| row.0 == set)
+        .map_or_else(|| canonical_set(set), |row| row.1)
+}
+
+pub(crate) fn engine_name(set: &str) -> Option<&'static str> {
+    SHARED_ARCHIVES
+        .iter()
+        .find(|row| row.0 == set)
+        .map(|row| row.2)
+        .or_else(|| set_files(set).next().map(|chip| chip.name))
+}
+
 /// The files of a set, in the order the machine reads them.
 pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
-    let set = canonical_set(set);
+    let set = archive_set(set);
     KNOWN.iter().filter(move |k| k.set == set)
 }
 

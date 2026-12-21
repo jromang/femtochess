@@ -110,13 +110,15 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 860)
-        self.assertEqual(len({name for name, _ in self.refs}), 430)
+        self.assertEqual(len(self.refs), 868)
+        self.assertEqual(len({name for name, _ in self.refs}), 434)
 
-    def test_z8_u880_and_korchnoi_reference_openings(self):
+    def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)
         games.update(cache_trials.references(korchnoi=True))
-        for name in ("miniscco", "cac_z8", "cbo_z8", "lc80e", "poly880s", "slc1a", "cncchess3"):
+        games.update(cache_trials.references(r40=True))
+        for name in ("miniscco", "cac_z8", "cbo_z8", "lc80e", "poly880s", "slc1a", "cncchess3",
+                     "tascr40", "tascr40a", "tascr40b", "tascr40g"):
             for move in ("b1a3", "g2g4", "h2h3", "c2c3"):
                 row = games[name, move]
                 if move in ("b1a3", "g2g4"):

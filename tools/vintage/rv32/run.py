@@ -26,7 +26,10 @@ def measure(build, rom, game=None):
 
 def measure_phases(build, rom, phases, env):
     """Keep raw instruction counts for aggregate or paired measurements."""
-    with rom.open("rb") as data:
+    archive = rom
+    if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
+        archive = rom.with_name(rom.name.replace("tascr40", "tascr30"))
+    with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],
             stdin=data, capture_output=True, text=True, timeout=180,

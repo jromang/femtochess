@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **432 opponents** to explore, counting different program versions.
+There are **436 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **430 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **434 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,12 +589,14 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **432 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 430 use **your own ROMs**.
+The *Vintage* menu lists **436 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 434 use **your own ROMs**.
 
 The [installer catalogue](tools/installer/roms.json) recognises **717 distinct ROM images**
-across **432 sets**. These include the 430 opponents and two opening modules
-(HG 440 and HG 550). Some sets use several images, and some share the same image.
+across **432 sets**, including two opening modules (HG 440 and HG 550).
+Each of the four Tasc R30 archives also enables its R40 version. The same program
+runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
+Choose either machine in the picker without installing a second copy of the ROM.
 
 A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)

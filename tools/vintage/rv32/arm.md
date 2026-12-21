@@ -1,5 +1,93 @@
 # ARM2 and ARM60 on RV32
 
+## Tasc R40
+
+The four R40 profiles use the R30 ROM pairs already on the card. CB-Emu's
+`Info_Tasc.txt` specifies the same firmware, a 40 MHz processor and
+1 MiB of RAM. It also notes that the firmware can still identify itself
+as R30. The SmartBoard, 256 Hz interrupt and ROM wait states follow the
+R30 implementation. The R40 uses its own 40 MHz clock for the entire game.
+
+The host interpreter test compares the top 512 KiB after startup with the
+same addresses after 1.Na3 and the reply. The counts measure bytes whose
+final values differ. They do not measure table capacity or playing strength.
+
+| R40 program | Existing archive | Changed bytes above 512 KiB |
+|---|---|---:|
+| The King 2.50 | tascr30.zip | 86,586 |
+| The King 2.20 | tascr30a.zip | 63,945 |
+| The King 2.23 | tascr30b.zip | 63,784 |
+| Gideon 3.1 | tascr30g.zip | 398 |
+
+### CoreP4X results at 400 MHz
+
+On the standard 128 KiB L2, all 48 replies over three boots matched the
+host interpreter and QEMU. All [144 phase durations](corep4x/p4-229-r40.csv)
+on the emulated clock matched QEMU within one microsecond. The minimum
+speed was 6.217× during boot and 1.363× during input. Each table shows
+median search speed in Fast mode and the minimum over all 12 individual
+searches per program. The very short book replies inflate some ratios.
+
+| Program | 1.Na3 | 1.h3 | 1.c3 | 1.g4 | Minimum |
+|---|---:|---:|---:|---:|---:|
+| The King 2.50 | 1.341× | 1.367× | 1.403× | 6.774× | 1.340× |
+| The King 2.20 | 1.021× | 1.081× | 32.566× | 32.640× | 1.020× |
+| The King 2.23 | 0.997× | 1.096× | 1.067× | 32.703× | 0.997× |
+| Gideon 3.1 | 1.621× | 1.583× | 31.589× | 31.636× | 1.581× |
+
+The King 2.50 and Gideon cleared the 1.20× target in these games. Both
+older King versions fell short on 1.Na3 and 1.h3. King 2.23 also fell
+short on 1.c3. Its slowest reply spent 11.331 wall seconds on 11.300
+guest seconds. The R40 retains its full 40 MHz clock in every test.
+
+### Optional 256 KiB L2
+
+The [optional configuration](../../../boards/corep4x/sdkconfig.l2-256)
+gives L2 another 128 KiB of internal memory. It also moves the engine
+stack to PSRAM. This comparison measures both changes together. The
+standard build keeps the smaller L2 and the internal stack. The larger
+configuration has only been tested here in the diagnostic application.
+
+All four programs exceeded 1.20× on all four openings over three boots.
+The 48 replies matched the first configuration and all 144 emulated
+phase durations matched QEMU within one microsecond. Boot and input
+reached at least 6.443× and 1.472× respectively.
+
+| Program | 1.Na3 | 1.h3 | 1.c3 | 1.g4 | Minimum |
+|---|---:|---:|---:|---:|---:|
+| The King 2.50 | 1.949× | 1.998× | 1.939× | 6.991× | 1.936× |
+| The King 2.20 | 1.687× | 1.807× | 33.239× | 33.247× | 1.685× |
+| The King 2.23 | 1.677× | 1.833× | 1.744× | 33.324× | 1.676× |
+| Gideon 3.1 | 2.037× | 2.012× | 32.109× | 32.166× | 2.011× |
+
+For King 2.23 after 1.Na3, median search time dropped from 11.329 s to
+6.739 s (40.5%). Median instruction requests from L1 to L2 stayed near
+47 million. Requests from L2 to external memory fell from 9,014,030 to
+445,252. The [counter definitions](corep4x/v11-cache.md#what-the-counters-measure)
+explain the scope of these measurements.
+
+### Reproduction
+
+Use the [RV32 reference](r40.csv) to check replies and emulated durations
+with fresh games. Build the [board diagnostic](corep4x/README.md#reproduction)
+with `FEMTOCHESS_BENCH_SETS="tascr40 tascr40a tascr40b tascr40g"` and
+`FEMTOCHESS_BENCH_OPENINGS="b1a3 g2g4 h2h3 c2c3"`. Use the default build
+for `margin-r40menu`. For `margin-r40cache`, set
+`ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.l2-256'`.
+Capture three separate boots for each build. To reproduce the host
+and QEMU checks from the repository root, set `FEMTOCHESS_ROMS` to the
+directory containing the R30 ZIPs and run
+
+```sh
+cargo test --release -p femtochess-retro --lib -- r40 --include-ignored --nocapture
+cargo test --release -p femtochess-retro --test arm -- --include-ignored
+bench=tools/vintage/rv32
+BENCH_FEATURES=arm bash "$bench/build.sh" "$PWD/target/arm"
+python3 "$bench/arm.py" target/arm "$FEMTOCHESS_ROMS" --r40 >target/r40.csv
+python3 "$bench/cache_trials.py" --r40 --out target/p4-229-r40.csv \
+  target/corep4x-bench/margin-{r40menu,r40cache}/boot-{1,2,3}.log
+```
+
 ## Tasc R30 follow-up on 2026-12-21
 
 The [previous board runs](corep4x/p4-229-vintage.csv) put King 2.23 and

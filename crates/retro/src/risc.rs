@@ -1,4 +1,4 @@
-//! Saitek RISC 2500, Mephisto Montreux and Tasc R30. Hardware references:
+//! Saitek RISC 2500, Mephisto Montreux and Tasc R30/R40. Hardware references:
 //! MAME saitek/risc2500.cpp, tasc/tasc.cpp and machine/smartboard.cpp
 //! (BSD-3-Clause, Sandro Ronco and hap). All engines run from user ROMs.
 use crate::{
@@ -15,6 +15,7 @@ pub enum Model {
     Saitek,
     Montreux,
     R30,
+    R40,
 }
 impl Model {
     pub fn of_set(set: &str) -> Option<Self> {
@@ -22,11 +23,12 @@ impl Model {
             "risc2500" | "risc2500a" => Some(Self::Saitek),
             "montreux" => Some(Self::Montreux),
             "tascr30" | "tascr30a" | "tascr30b" | "tascr30g" => Some(Self::R30),
+            "tascr40" | "tascr40a" | "tascr40b" | "tascr40g" => Some(Self::R40),
             _ => None,
         }
     }
     fn image(self, set: &[u8]) -> Arc<[u8]> {
-        if matches!(self, Self::R30) {
+        if matches!(self, Self::R30 | Self::R40) {
             let (low, high) = set.split_at(set.len() / 2);
             low.as_chunks::<2>()
                 .0
@@ -170,12 +172,14 @@ pub struct Machine {
 impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Self {
         let mut panel = Panel::default();
-        let (board, clock) = if matches!(model, Model::R30) {
-            panel.smart = Some(Box::new(SmartBoard::new()));
-            (Board::Tasc, 30_000_000)
-        } else {
-            (Board::Saitek, 14_160_000)
+        let (board, clock) = match model {
+            Model::R30 => (Board::Tasc30, 30_000_000),
+            Model::R40 => (Board::Tasc40, 40_000_000),
+            Model::Saitek | Model::Montreux => (Board::Saitek, 14_160_000),
         };
+        if board.is_tasc() {
+            panel.smart = Some(Box::new(SmartBoard::new()));
+        }
         Self {
             core: Core::new(board, model.image(set), panel),
             clock,
@@ -349,6 +353,39 @@ impl std::fmt::Debug for Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires local ROM sets"]
+    fn r40_programs_use_the_extra_ram_during_search() {
+        use shakmaty::{Position, uci::UciMove};
+        let root = std::env::var("FEMTOCHESS_ROMS").expect("FEMTOCHESS_ROMS");
+        for set in ["tascr40", "tascr40a", "tascr40b", "tascr40g"] {
+            let archive = crate::rom::archive_set(set);
+            let zip = std::fs::read(format!("{root}/{archive}.zip")).expect(archive);
+            let rom = crate::rom::load_set(&zip, set).expect(set);
+            let mut board = Machine::new(Model::of_set(set).expect(set), &rom);
+            let stop = &|| false;
+            board.start("", stop).expect("boot");
+            let mut pos = Chess::default();
+            let mv = "b1a3"
+                .parse::<UciMove>()
+                .expect("UCI")
+                .to_move(&pos)
+                .expect("legal move");
+            let before = board.core.ram()[0x80000..].to_vec();
+            board.play(&pos, mv, stop).expect("1.Na3");
+            pos.play_unchecked(mv);
+            let reply = board.answer_within(&pos, 60., stop).expect(set);
+            assert!(pos.is_legal(reply.m));
+            let changed = before
+                .iter()
+                .zip(&board.core.ram()[0x80000..])
+                .filter(|(a, b)| a != b)
+                .count();
+            eprintln!("{set} changed {changed} bytes above 512 KiB");
+            assert!(changed > 0, "{set}");
+        }
+    }
+
     #[test]
     fn sb30_serial_scan_is_latched_and_piece_ids_are_unique() {
         let mut s = SmartBoard::new();

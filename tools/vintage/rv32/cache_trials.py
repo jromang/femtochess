@@ -22,9 +22,11 @@ HEADER = [
 ]
 
 
-def references(*, z8=False, u880=False, korchnoi=False):
+def references(*, z8=False, u880=False, korchnoi=False, r40=False):
     refs = {}
-    if korchnoi:
+    if r40:
+        machines, sources = ("tascr40", "tascr40a", "tascr40b", "tascr40g"), ("r40",)
+    elif korchnoi:
         machines, sources = ("cncchess3",), ("korchnoi",)
     elif u880:
         machines, sources = ("lc80e", "poly880s", "slc1a"), ("u880",)
@@ -95,6 +97,7 @@ def samples(log, text, refs, kib, trial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--r40", action="store_true", help="Tasc R40 King and Gideon")
     group.add_argument("--korchnoi", action="store_true", help="Conic Computer Chess 7013")
     group.add_argument("--u880", action="store_true", help="LC 80 Export, Poly 880 SC 1 and SLC 1 v2")
     group.add_argument("--z8", action="store_true", help="Mini Sensory with and without cartridges")
@@ -113,7 +116,7 @@ def main():
     args = parser.parse_args()
     if len({log.resolve() for log in args.logs}) != len(args.logs):
         parser.error("provide distinct trial logs")
-    trials, refs = Counter(), references(z8=args.z8, u880=args.u880, korchnoi=args.korchnoi)
+    trials, refs = Counter(), references(z8=args.z8, u880=args.u880, korchnoi=args.korchnoi, r40=args.r40)
     if args.modes:
         refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
     rows = [row for log in args.logs for row in decode(log, trials, refs, modes=args.modes)]

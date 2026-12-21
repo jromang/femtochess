@@ -42,6 +42,24 @@ extern "C" {
 /* `set_i2c_config(sda, scl, hz, port)` then `init()`, as the factory firmware's `init()`. */
 int fc_i2c_tools_init(int sda, int scl, uint32_t hz, int port)
 {
+    // i2c_bus 1.5.2 looks up an existing master before creating one. ESP-IDF
+    // logs that first lookup as an error on an unused port. Create the master
+    // with the same settings here so the tools find it on their first lookup.
+    // Like s_bus it lives for the whole boot, including retries of init().
+    static i2c_master_bus_handle_t master = nullptr;
+    if (master == nullptr) {
+        i2c_master_bus_config_t config = {};
+        config.i2c_port = port;
+        config.sda_io_num = (gpio_num_t)sda;
+        config.scl_io_num = (gpio_num_t)scl;
+        config.clk_source = I2C_CLK_SRC_DEFAULT;
+        config.glitch_ignore_cnt = 7;
+        config.flags.enable_internal_pullup = true;
+        esp_err_t err = i2c_new_master_bus(&config, &master);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
     if (s_bus == nullptr) {
         s_bus = new i2c_bus_tools();
     }

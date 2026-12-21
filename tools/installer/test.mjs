@@ -367,6 +367,20 @@ test("original and modified programs with identical chip names install separatel
   }
 });
 
+test("the Elite V2 and V3 chip pairs install under their 2265 archive names", () => {
+  const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  for (const [set, pair] of [
+    ["feagv4b", ["70f66709", "bd9258ac"]],
+    ["feagv4a", ["f9c7bada", "04f97b22"]],
+  ]) {
+    const chips = roms.filter((rom) => pair.includes(rom.crc32));
+    assert.deepEqual(chips.map((rom) => rom.crc32), pair);
+    const found = chips.map((rom) => ({ rom, bytes: Uint8Array.of(1) }));
+    assert.deepEqual(romSets(found, roms).map((archive) => archive.set), [set]);
+    assert.deepEqual(romSets(found.slice(0, 1), roms), []);
+  }
+});
+
 test("the Genius programs install once each for both clock speeds", () => {
   const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
   const known = roms.filter((rom) => rom.set.startsWith("gen32"));

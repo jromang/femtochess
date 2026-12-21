@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Fidelity Elite 2265 measurements](elite2265.md) compare the V2
+and V3 with their matching 1 MiB configurations.
+
 The [Genius 68030 measurements](genius66.md) cover v4.01, v4.00
 and London at 33 and 66 MHz.
 
@@ -211,7 +214,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 946 references for 473
+The decoder checks the two fresh openings against 950 references for 475
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

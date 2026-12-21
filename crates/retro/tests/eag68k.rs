@@ -28,7 +28,11 @@ fn set_of(model: Model) -> Option<Vec<u8>> {
             })
         })?;
     let set = model.set();
-    rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
+    let archive = rom::archive_set(set);
+    rom::load_set(
+        &std::fs::read(dir.join(format!("{archive}.zip"))).ok()?,
+        set,
+    )
 }
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed
@@ -301,7 +305,7 @@ fn the_v5s_cpus_meet_often_enough() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    for model in [Model::Eag2325, Model::Excel68k] {
+    for model in [Model::EagV2, Model::EagV3, Model::Eag2325, Model::Excel68k] {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;

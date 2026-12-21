@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 475] = [
+pub const VINTAGE: [&str; 477] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -793,6 +793,8 @@ pub const VINTAGE: [&str; 475] = [
     "gen32_oc",
     "gen32a_oc",
     "gen32l_oc",
+    "feagv2",
+    "feagv3",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -2589,9 +2591,9 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "mondl68k" => &MONDL68K,
         "fex68k" | "fex68ka" | "fex68kb" | "fdes2000d" | "fdes2100d" | "fdes2100da"
         | "fex68km2" | "fex68km2a" | "fex68km3" | "fex68km3a" | "fex68km3b" | "feagv4"
-        | "feagv4a" | "feagv4b" | "feagv5" | "feagv7" | "feagv7a" | "feagv7b" | "feagv7c"
-        | "fdes2265" | "fdes2265a" | "fex68km4" | "fex68km4a" | "feagv10" | "fdes2325"
-        | "feagv11" => &FID68K,
+        | "feagv2" | "feagv3" | "feagv4a" | "feagv4b" | "feagv5" | "feagv7" | "feagv7a"
+        | "feagv7b" | "feagv7c" | "fdes2265" | "fdes2265a" | "fex68km4" | "fex68km4a"
+        | "feagv10" | "fdes2325" | "feagv11" => &FID68K,
         "premiere" => &PREMIERE,
         "diablo68" | "diablo68a" | "diablo68b" | "diablo68c" | "scorpio68" => &DIABLO,
         "sphinx40" => &SPHINX40,

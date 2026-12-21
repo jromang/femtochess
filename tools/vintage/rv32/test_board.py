@@ -1,3 +1,4 @@
+import argparse
 from collections import Counter
 import contextlib
 import csv
@@ -29,10 +30,10 @@ class BoardTest(unittest.TestCase):
                 self.trace += f"BOARDTEST PHASE {phase} 20 10\n"
             self.trace += f"BOARDTEST END risc2500 {move} {reply} 30\n"
 
-    def decode(self, trace):
+    def decode(self, trace, *options):
         log = self.root / "trial.log"
         log.write_text(trace)
-        args = ["board.py", "--out", str(self.root), "--sets", "risc2500", str(log)]
+        args = ["board.py", "--out", str(self.root), "--sets", "risc2500", *options, str(log)]
         with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
             board.main()
 
@@ -111,18 +112,19 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 946)
-        self.assertEqual(len({name for name, _ in self.refs}), 473)
+        self.assertEqual(len(self.refs), 950)
+        self.assertEqual(len({name for name, _ in self.refs}), 475)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
         self.assertEqual(len(names), count)
         self.check_captures(module, names, suffixes)
 
-    def check_captures(self, module, names, suffixes):
+    def check_captures(self, module, names, suffixes, moves=board.DEFAULT_OPENINGS):
         with (board.HERE / f"{module}.csv").open() as source:
             games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
-        self.assertEqual(set(games), {(s, m) for s in names for m in ("b1a3", "g2g4")})
+        self.assertEqual(set(games), {(s, m) for s in names for m in moves})
+        refs = board.references(moves)
         for suffix in suffixes:
             remaining = games.copy()
             path = board.HERE / "corep4x" / f"p4-229-{module}{suffix}.csv"
@@ -130,7 +132,7 @@ class BoardTest(unittest.TestCase):
                 for row in csv.DictReader(capture):
                     key = row["set"], row["played"]
                     ref = remaining.pop(key)
-                    self.assertEqual(row["reply"], self.refs[key])
+                    self.assertEqual(row["reply"], refs[key])
                     for phase in board.PHASES:
                         expected = float(ref[phase + "_s"]) * 1e6
                         actual = int(row[phase + "_guest_us"])
@@ -145,6 +147,26 @@ class BoardTest(unittest.TestCase):
 
     def test_sparc_references(self):
         self.check_osa_references("sparc", 2, ("-before", "", "-2", "-3"))
+
+    def test_elite_2265_references(self):
+        moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
+        self.check_captures("elite2265", {"feagv2", "feagv3", "feagv4a", "feagv4b"}, ("",), moves)
+        for name, control, different in (("feagv2", "feagv4b", {"e2e4", "d2d4", "g2g3"}),
+                                         ("feagv3", "feagv4a", {"e2e4", "g2g3"})):
+            small = self.check_openings(name, moves)
+            large = self.check_openings(control, moves)
+            self.assertEqual({m for m in small if small[m] != large[m]}, different)
+
+    def test_selected_openings(self):
+        first = self.trace.split("BOARDTEST BEGIN risc2500 g2g4")[0]
+        self.decode(first, "--openings", "b1a3")
+        with self.assertRaises(SystemExit):
+            self.decode(first, "--openings", "b1a3 g2g4")
+
+    def test_invalid_openings(self):
+        for value in ("", "b1a3 b1a3", "e2e4 e7e5"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                board.parse_openings(value)
 
     def test_genius66_references(self):
         originals = {"gen32", "gen32a", "gen32l"}
@@ -194,13 +216,15 @@ class BoardTest(unittest.TestCase):
         self.check_captures("conchess", {"concams", "concams5", "concams8"}, ("",))
         self.check_openings("concams8")
 
-    def check_openings(self, name):
+    def check_openings(self, name, moves=board.DEFAULT_OPENINGS):
         with (board.HERE / f"{name}-openings.csv").open() as source:
             replies = {r["played"]: r["reply"] for r in csv.DictReader(source)}
         pawns = {f"{file}2{file}{rank}" for file in "abcdefgh" for rank in "34"}
         self.assertEqual(set(replies), pawns | {"b1a3", "b1c3", "g1f3", "g1h3"})
-        for move in ("b1a3", "g2g4"):
-            self.assertEqual(replies[move], self.refs[name, move])
+        refs = board.references(moves)
+        for move in moves:
+            self.assertEqual(replies[move], refs[name, move])
+        return replies
 
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)

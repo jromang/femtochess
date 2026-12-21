@@ -26,6 +26,9 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+The [ARB V2 and Fidelity V4 trials](margin.md) compare RAM scans and
+display writes on the same board before and after batching.
+
 The [block optimization measurements](block-flow.md) cover the V5
 scheduler, 68k comparisons and register use across linked RV32 branches.
 

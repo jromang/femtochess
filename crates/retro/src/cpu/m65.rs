@@ -554,6 +554,43 @@ impl<M: Model> Cpu<M> {
         self.execute(bus)
     }
 
+    /// LDA abs,X / EOR abs,X / BNE exit / DEX / BPL loop. The caller
+    /// supplies side-effect-free ROM at PC and linear RAM at address zero.
+    /// Leave mismatches, page crossings and partial iterations to step.
+    #[inline(never)]
+    pub(crate) fn compare_ram(&mut self, code: &[u8], ram: &[u8], left: u32) -> Option<(u32, u32)> {
+        let &[0xbd, al, ah, 0x5d, bl, bh, 0xd0, _, 0xca, 0x10, 0xf5, ..] = code else {
+            return None;
+        };
+        if self.attention
+            || self.pc as u8 > 244
+            || self.x > 128
+            || al.max(bl).checked_add(self.x).is_none()
+        {
+            return None;
+        }
+        // 4 + 4 + 2 + 2 + 3 clocks, one less on the last BPL.
+        let n = (left / 15).min(u32::from(self.x) + 1) as usize;
+        let window = |lo, hi| {
+            let end = usize::from(u16::from_le_bytes([lo, hi])) + usize::from(self.x) + 1;
+            ram.get(end - n..end)
+        };
+        let a = window(al, ah)?;
+        let b = window(bl, bh)?;
+        let matched = a.iter().zip(b).rev().take_while(|(a, b)| a == b).count();
+        if matched == 0 {
+            return None;
+        }
+        self.a = 0;
+        self.x = self.x.wrapping_sub(matched as u8);
+        self.nz(self.x);
+        let done = self.x == 0xff;
+        if done {
+            self.pc += 11;
+        }
+        Some((15 * matched as u32 - u32::from(done), 5 * matched as u32))
+    }
+
     /// Before an instruction, when something may need it: a halt, the interrupts, the I flag's
     /// late change. The step's cycles if it is not an instruction.
     #[inline(never)]

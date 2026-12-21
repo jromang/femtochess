@@ -29,6 +29,7 @@ JIT measurements, differential replay and firmware game with takeback.
 
 See [Kasparov SPARC](../sparclite.md) for the MB86930 interpreter, RV32
 translator, differential tests and firmware measurements on Galileo.
+See the [CoreP4X measurements](corep4x/sparc.md) for both the 512A and 518.
 
 The [RV32 counts](osa.csv) include Galileo and the attached module. Each
 number is a count of host instructions per guest second in the named phase.

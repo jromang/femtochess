@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **453 opponents** to explore, counting different program versions.
+There are **454 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **451 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **452 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,11 +589,11 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **453 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 451 use **your own ROMs**.
+The *Vintage* menu lists **454 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 452 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **730 distinct ROM images**
-across **442 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **734 distinct ROM images**
+across **443 sets**, including two opening modules (HG 440 and HG 550).
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions
@@ -633,7 +633,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   Companion III and Team-Mate respectively. One CXG Sphinx Royal chip supplies the Royal,
   Supra and Granada sets. The Sphinx Junior needs its own ROM. For the [Saitek OSA
   modules](tools/vintage/README.md#saitek-osa), import Galileo together with Maestro A through D++,
-  Analyst C through D++, Brute Force or [Kasparov SPARC](tools/vintage/sparclite.md).
+  Analyst C through D++, Brute Force or either [Kasparov SPARC](tools/vintage/sparclite.md)
+  revision (512A or 518).
   For Analyst B, import Renaissance (`renaissa.zip`) together with the module.
   To respect copyright, the project provides only identification data for these ROMs.
   Neither the repository nor the installer includes the ROM images.

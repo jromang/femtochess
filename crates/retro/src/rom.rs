@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 861] = [
+pub static KNOWN: [KnownRom; 866] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -6356,7 +6356,7 @@ pub static KNOWN: [KnownRom; 861] = [
     },
     KnownRom {
         set: "osa_sparc",
-        name: "Kasparov SPARC 1993",
+        name: "Kasparov SPARC 518 1993",
         file: "sw6.1_osa1.4_510.u9",
         size: 32768,
         crc32: 0xe396_76b2,
@@ -6364,7 +6364,7 @@ pub static KNOWN: [KnownRom; 861] = [
     },
     KnownRom {
         set: "osa_sparc",
-        name: "Kasparov SPARC 1993",
+        name: "Kasparov SPARC 518 1993",
         file: "sm16b_518.u5",
         size: 65536,
         crc32: 0xcee9_7a8f,
@@ -6372,7 +6372,7 @@ pub static KNOWN: [KnownRom; 861] = [
     },
     KnownRom {
         set: "osa_sparc",
-        name: "Kasparov SPARC 1993",
+        name: "Kasparov SPARC 518 1993",
         file: "sm16b_518.u4",
         size: 65536,
         crc32: 0x7ac3_7299,
@@ -6380,7 +6380,7 @@ pub static KNOWN: [KnownRom; 861] = [
     },
     KnownRom {
         set: "osa_sparc",
-        name: "Kasparov SPARC 1993",
+        name: "Kasparov SPARC 518 1993",
         file: "sm16b_518.u3",
         size: 65536,
         crc32: 0x2942_6d9e,
@@ -6388,7 +6388,7 @@ pub static KNOWN: [KnownRom; 861] = [
     },
     KnownRom {
         set: "osa_sparc",
-        name: "Kasparov SPARC 1993",
+        name: "Kasparov SPARC 518 1993",
         file: "sm16b_518.u2",
         size: 65536,
         crc32: 0xb227_4cf5,
@@ -6929,6 +6929,46 @@ pub static KNOWN: [KnownRom; 861] = [
         size: 32768,
         crc32: 0xb1e5_7023,
         sha256: hex32("b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"),
+    },
+    KnownRom {
+        set: "osa_sparc512a",
+        name: "Kasparov SPARC 512A 1993",
+        file: "sw6.1_osa1.4_510.u9",
+        size: 32768,
+        crc32: 0xe396_76b2,
+        sha256: hex32("040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"),
+    },
+    KnownRom {
+        set: "osa_sparc512a",
+        name: "Kasparov SPARC 512A 1993",
+        file: "sm16b_512.u5",
+        size: 65536,
+        crc32: 0x96bc_a59d,
+        sha256: hex32("60200c0bb6160d9cc68d225e3b38b4a1c451b9cb7801e06dd47d58a6a000270f"),
+    },
+    KnownRom {
+        set: "osa_sparc512a",
+        name: "Kasparov SPARC 512A 1993",
+        file: "sm16b_512.u4",
+        size: 65536,
+        crc32: 0x15dd_621d,
+        sha256: hex32("a68cf5ec36ebdd5fcd25aed7fa891ab1079a34beb6e0c9daec297bb1fb7fa187"),
+    },
+    KnownRom {
+        set: "osa_sparc512a",
+        name: "Kasparov SPARC 512A 1993",
+        file: "sm16b_512.u3",
+        size: 65536,
+        crc32: 0x3201_c6e4,
+        sha256: hex32("6a8c257fdb2435faa652fdfade072d618499a2788cf50a4b16ec8ec7581de7a1"),
+    },
+    KnownRom {
+        set: "osa_sparc512a",
+        name: "Kasparov SPARC 512A 1993",
+        file: "sm16b_512a.u2",
+        size: 65536,
+        crc32: 0x56de_dec7,
+        sha256: hex32("3a9015af774b564690d65855fbd8cc8cd8b7a2f28f5bded88aa6895ed3b30501"),
     },
 ];
 

@@ -28,7 +28,7 @@ impl Module {
             "osa_analystb" | "osa_analystc1" | "osa_analystc2" | "osa_analystc3"
             | "osa_analystd1" | "osa_analyst" | "osa_analystdp" | "osa_analystdpp" => Self::Analyst,
             "osa_bforce" => Self::BruteForce,
-            "osa_sparc" => Self::Sparc,
+            "osa_sparc" | "osa_sparc512a" => Self::Sparc,
             _ => return None,
         })
     }

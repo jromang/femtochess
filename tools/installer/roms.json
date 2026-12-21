@@ -7105,7 +7105,7 @@
     },
     {
       "set": "osa_sparc",
-      "name": "Kasparov SPARC 1993",
+      "name": "Kasparov SPARC 518 1993",
       "file": "sw6.1_osa1.4_510.u9",
       "size": 32768,
       "crc32": "e39676b2",
@@ -7114,7 +7114,7 @@
     },
     {
       "set": "osa_sparc",
-      "name": "Kasparov SPARC 1993",
+      "name": "Kasparov SPARC 518 1993",
       "file": "sm16b_518.u5",
       "size": 65536,
       "crc32": "cee97a8f",
@@ -7123,7 +7123,7 @@
     },
     {
       "set": "osa_sparc",
-      "name": "Kasparov SPARC 1993",
+      "name": "Kasparov SPARC 518 1993",
       "file": "sm16b_518.u4",
       "size": 65536,
       "crc32": "7ac37299",
@@ -7132,7 +7132,7 @@
     },
     {
       "set": "osa_sparc",
-      "name": "Kasparov SPARC 1993",
+      "name": "Kasparov SPARC 518 1993",
       "file": "sm16b_518.u3",
       "size": 65536,
       "crc32": "29426d9e",
@@ -7141,7 +7141,7 @@
     },
     {
       "set": "osa_sparc",
-      "name": "Kasparov SPARC 1993",
+      "name": "Kasparov SPARC 518 1993",
       "file": "sm16b_518.u2",
       "size": 65536,
       "crc32": "b2274cf5",
@@ -7750,6 +7750,51 @@
       "crc32": "b1e57023",
       "sha1": "6cec5cdc0bf4f8ac88afb0397fcb4738136b0431",
       "sha256": "b4dc854f0b9e668ccd4d84255ab968bd6c27b266ec5a774f0c5f9f1f0eb8010f"
+    },
+    {
+      "set": "osa_sparc512a",
+      "name": "Kasparov SPARC 512A 1993",
+      "file": "sw6.1_osa1.4_510.u9",
+      "size": 32768,
+      "crc32": "e39676b2",
+      "sha1": "288c5f2608277cb4c3ca71cb2e642a6a62c01dca",
+      "sha256": "040d2925350860ce442b5e50b9e88ff218680008274308d31001a9ddeef61f94"
+    },
+    {
+      "set": "osa_sparc512a",
+      "name": "Kasparov SPARC 512A 1993",
+      "file": "sm16b_512.u5",
+      "size": 65536,
+      "crc32": "96bca59d",
+      "sha1": "2c7e693d0cdf69b6e566c6dd03bd24d39e32aa82",
+      "sha256": "60200c0bb6160d9cc68d225e3b38b4a1c451b9cb7801e06dd47d58a6a000270f"
+    },
+    {
+      "set": "osa_sparc512a",
+      "name": "Kasparov SPARC 512A 1993",
+      "file": "sm16b_512.u4",
+      "size": 65536,
+      "crc32": "15dd621d",
+      "sha1": "e8f7404e84fe027b086fcb918fbcaf2ce4203567",
+      "sha256": "a68cf5ec36ebdd5fcd25aed7fa891ab1079a34beb6e0c9daec297bb1fb7fa187"
+    },
+    {
+      "set": "osa_sparc512a",
+      "name": "Kasparov SPARC 512A 1993",
+      "file": "sm16b_512.u3",
+      "size": 65536,
+      "crc32": "3201c6e4",
+      "sha1": "9a209219a0ab4b4f874381a16773bf33f8f7ba25",
+      "sha256": "6a8c257fdb2435faa652fdfade072d618499a2788cf50a4b16ec8ec7581de7a1"
+    },
+    {
+      "set": "osa_sparc512a",
+      "name": "Kasparov SPARC 512A 1993",
+      "file": "sm16b_512a.u2",
+      "size": 65536,
+      "crc32": "56dedec7",
+      "sha1": "4f9d37e0ca639f892a574aa10a3fb42bba9b82c6",
+      "sha256": "3a9015af774b564690d65855fbd8cc8cd8b7a2f28f5bded88aa6895ed3b30501"
     }
   ]
 }

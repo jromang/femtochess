@@ -309,7 +309,9 @@ fn main() {
         return check_game(set, &load(), Some(["d7d5", "e7e6", "g8f6"]));
     }
     #[cfg(feature = "sparc-check")]
-    if set == "osa_sparc" && std::env::var_os("SPARC_GAME").is_some() {
+    if matches!(set.as_str(), "osa_sparc" | "osa_sparc512a")
+        && std::env::var_os("SPARC_GAME").is_some()
+    {
         return check_game(set, &load(), Some(["e7e5", "f8a3", "e5e4"]));
     }
     #[cfg(feature = "arm")]

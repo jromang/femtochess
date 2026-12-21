@@ -118,6 +118,10 @@ for group, versions in [('osa_analystb', 'b'), ('osa_analystc1', 'c1 c2 c3'),
         AUTHOR[name] = AUTHOR['osa_analyst']
 AUTHOR["osa_sparc"] = "D. & K. Spracklen"
 elo['osa_sparc'] = elo.get('sparc1')
+FAMILY['osa_sparc512a'] = 'osa_sparc'
+MAKER['osa_sparc512a'] = MAKER['osa_sparc']
+AUTHOR['osa_sparc512a'] = AUTHOR['osa_sparc']
+elo['osa_sparc512a'] = elo['osa_sparc']
 elo['osa_maestroa'] = elo.get('maestroa1')
 FAMILY.update(dict.fromkeys('tascr30a tascr30b tascr30g'.split(), 'tascr30'))
 FAMILY.update(risc2500a='risc2500', mrisca='mrisc')

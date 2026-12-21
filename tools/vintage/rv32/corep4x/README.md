@@ -1,5 +1,7 @@
 # Physical CoreP4X measurements
 
+The [SPARC trials](sparc.md) cover revisions 512A and 518 on Galileo.
+
 The [Maestro trials](maestro.md) and [Analyst trials](analyst.md) cover all
 twelve Maestro and eight Analyst revisions. Analyst B uses Renaissance
 and the other modules use Galileo.

@@ -84,7 +84,7 @@ together. The installer puts the 32 KiB host ROM first in each complete set.
 | Analyst C | `osa_analystc1`, `osa_analystc2`, `osa_analystc3` | C1, C2, C3 | R65C02 at 8 MHz | 9 |
 | Analyst D | `osa_analystd1`, `osa_analyst`, `osa_analystdp`, `osa_analystdpp` | D1, D2, D+, D++ | R65C02 at 8 MHz | 9 |
 | Brute Force | `osa_bforce` | SM18 B16 | H8/325 at 10 MHz (20 MHz crystal) | 1 |
-| [Kasparov SPARC](sparclite.md) | `osa_sparc` | 518 | Fujitsu MB86930 at 20 MHz | 9 |
+| [Kasparov SPARC](sparclite.md) | `osa_sparc`, `osa_sparc512a` | 518, 512A | Fujitsu MB86930 at 20 MHz | 9 |
 
 [Maestro A](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestroa.cpp)
 uses 8 KiB of RAM and a single 32 KiB chip. [The later revisions](https://github.com/mamedev/mame/blob/master/src/devices/bus/saitek_osa/maestro.cpp)
@@ -119,13 +119,14 @@ available revision. Selected programs also exercise castling, en passant
 and all four promotion choices. The [firmware measurements](rv32/README.md#saitek-osa)
 include a takeback and a replacement move. The [Maestro trials](rv32/corep4x/maestro.md)
 measure all twelve revisions on a physical CoreP4X. The [Analyst trials](rv32/corep4x/analyst.md)
-cover all eight LCD modules.
+cover all eight LCD modules. The [SPARC trials](rv32/corep4x/sparc.md)
+compare revisions 512A and 518.
 
 ```sh
 cargo test --release -p femtochess-app osa_menu_levels
 cargo test --release -p femtochess-retro --lib --test leonardo --test machines osa
 cargo test --release -p femtochess-retro --all-features --lib --test machines sparclite
-for set in osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc; do
+for set in osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc osa_sparc512a; do
     python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"
 done

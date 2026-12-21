@@ -125,6 +125,7 @@ fn program_modules_and_clones_use_their_boards_roms() {
         ("osa_analystdpp", 2, 32768),
         ("osa_bforce", 1, 32768),
         ("osa_sparc", 4, 65536),
+        ("osa_sparc512a", 4, 65536),
     ] {
         let mut files = rom::set_files(set);
         let host = if set == "osa_analystb" {
@@ -315,30 +316,32 @@ fn osa_follows_castling_en_passant_and_each_promotion_piece() {
 
 #[test]
 fn sparclite_castling_en_passant_and_promotion_choices() {
-    line(
-        "osa_sparc",
-        "e2e4 g1f3 f1c4 e1g1 a2a3",
-        &["c7c5", "d7d6", "g8f6", "f6e4", "d6d5"],
-    );
-    line(
-        "osa_sparc",
-        "e2e4 e4e5 f2f4 e5d6 b1c3",
-        &["c7c5", "b8c6", "d7d5", "d8d6", "d6f4"],
-    );
-    for piece in ['q', 'r', 'b', 'n'] {
-        let moves = format!("e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8{piece} b2b3");
-        let (first, second) = if piece == 'n' {
-            ("d1c2", "d8a8")
-        } else {
-            ("d8a8", "d1c2")
-        };
+    for set in ["osa_sparc", "osa_sparc512a"] {
         line(
-            "osa_sparc",
-            &moves,
-            &[
-                "e7e5", "d7d5", "b8c6", "g8h6", "c8g4", "g4d1", first, second,
-            ],
+            set,
+            "e2e4 g1f3 f1c4 e1g1 a2a3",
+            &["c7c5", "d7d6", "g8f6", "f6e4", "d6d5"],
         );
+        line(
+            set,
+            "e2e4 e4e5 f2f4 e5d6 b1c3",
+            &["c7c5", "b8c6", "d7d5", "d8d6", "d6f4"],
+        );
+        for piece in ['q', 'r', 'b', 'n'] {
+            let moves = format!("e2e3 g2g4 a2a4 a4a5 a5a6 a6b7 b7a8{piece} b2b3");
+            let (first, second) = if piece == 'n' {
+                ("d1c2", "d8a8")
+            } else {
+                ("d8a8", "d1c2")
+            };
+            line(
+                set,
+                &moves,
+                &[
+                    "e7e5", "d7d5", "b8c6", "g8h6", "c8g4", "g4d1", first, second,
+                ],
+            );
+        }
     }
 }
 

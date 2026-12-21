@@ -1,8 +1,9 @@
 # Saitek Kasparov SPARC
 
-Import `galileo.zip` and `osa_sparc.zip` together. The installer builds one
-set with the Galileo OSA 1.4 host ROM (32 KiB) and the four 64 KiB EPROMs
-of SPARC revision 518. The module reads U5, U4, U3 and U2 as the four bytes
+Import the Galileo OSA 1.4 host ROM (32 KiB) and four 64 KiB EPROMs
+per revision. The installer builds `osa_sparc.zip` for revision 518
+and `osa_sparc512a.zip` for 512A. Both appear under Kasparov SPARC.
+The module reads U5, U4, U3 and U2 as the four bytes
 of each big-endian word. The menu offers nine levels. The separate host
 API also works with Leonardo and Renaissance.
 
@@ -13,13 +14,13 @@ documents the module wiring and chip order.
 ## Scope and timing
 
 The interpreter implements the MB86930 integer instructions, register
-windows, delayed transfers, traps and control registers used by this ROM.
+windows, delayed transfers, traps and control registers used by both revisions.
 The host runs its own HD6303Y program. The parallel bus connects its data,
 strobe, acknowledgement and interrupt pins to the module. Both processors
 run up to each host access.
 
 The supported configuration is 20 MHz with 1 MiB DRAM. The 4 MiB expansion
-and revision 512A are untested. Instruction timings approximate the costs
+remains untested. Instruction timings approximate the costs
 of memory accesses. An OSA read costs 11 clocks and a write costs 12,
 calibrated against the three host handshakes. Shorter transfers could
 stall Renaissance during identification. Cache misses, DRAM timing and
@@ -38,7 +39,7 @@ The interpreter also handles untranslated operations and deadlines
 between a branch and its delay slot. The JIT links calls and branches,
 rotates register windows, checks the range of global data addresses and
 skips complete iterations of recognized polling loops while the host
-pins are stable. The P4 run published 708,728 bytes of code in PSRAM.
+pins are stable. The original P4 run published 708,728 bytes of code in PSRAM.
 
 The [RV32 measurements](rv32/sparclite.csv) count host instructions per
 guest second for both processors together. The final rows use the same
@@ -61,7 +62,8 @@ All three runs matched the interpreter.
 [esp-emu 1.6.0 measurements](rv32/sparclite-esp-emu.csv) use fast mode
 with radio off. Each row measures search only. The reported speed is
 guest time divided by time on the emulated P4. Boot and move entry are
-excluded. Physical hardware and longer searches still need verification.
+excluded. See the [physical CoreP4X tests](rv32/corep4x/sparc.md) for
+both revisions at level E1. Longer searches remain unmeasured.
 
 | Played | Reply | Guest seconds | P4 seconds | Speed |
 | --- | --- | ---: | ---: | ---: |
@@ -85,7 +87,7 @@ for features in avr sparc; do
     BENCH_FEATURES="$features" bash tools/vintage/rv32/build.sh "$work/$features"
     for move in b1a3 g2g4; do
         python3 tools/vintage/rv32/run.py "$work/$features" "$FEMTOCHESS_ROMS" \
-            osa_sparc --first-move "$move"
+            osa_sparc osa_sparc512a --first-move "$move"
     done
 done
 BENCH_FEATURES=sparc-check bash tools/vintage/rv32/build.sh "$work/check"

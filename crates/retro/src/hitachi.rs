@@ -151,15 +151,12 @@ fn run_until(
         bus.pins.start = now;
         // Long host slices often start in a polling loop. Try once per
         // slice so that ordinary interpretation has no extra per-step cost.
-        let mut used = if budget >= 16 {
+        let used = if budget >= 16 {
             cpu.poll_rom(bus, bus.rom_window(), budget)
         } else {
             0
         };
-        while used < budget {
-            bus.pins.elapsed = used;
-            used += cpu.step(bus);
-        }
+        cpu.run_slice(bus, used, budget, |bus, elapsed| bus.pins.elapsed = elapsed);
         slices = slices.wrapping_add(1);
         if slices.is_multiple_of(STOP_EVERY) && stop() {
             return Err(Halt::Stopped);

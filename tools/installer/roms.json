@@ -7885,6 +7885,15 @@
       "crc32": "4c84af5c",
       "sha1": "c09618e2ee27085eb8af4bb7d2e322f1f575dfd0",
       "sha256": "ed9f9fbd6233cd37e853aa9c50082fa622b5ccd5a3896a6c61799d00ea960c73"
+    },
+    {
+      "set": "cc1x",
+      "name": "Chess Challenger 1 (modified) 1977",
+      "file": "d2316ac_011",
+      "size": 2048,
+      "crc32": "0d473990",
+      "sha1": "d8e57ba34031bf5666cc6530c14d6518eba2ede2",
+      "sha256": "37ada3ddb88abba8e74be7e9ad195d22897f2b30ea82b79e282600044427156e"
     }
   ]
 }

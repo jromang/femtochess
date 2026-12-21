@@ -37,6 +37,11 @@ fn hmcs_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn cc1_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["cc1", "cc1x"]);
+}
+
+#[test]
 fn conic_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cncchess2", "cncchess2x"]);
 }

@@ -24,7 +24,7 @@ const NEVER: fn() -> bool = || false;
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
     match model {
-        Model::Cc1 => &[""],
+        Model::Cc1 | Model::Cc1Modified => &[""],
         Model::Cc3 => &["1", "2", "3"],
         Model::Cc10c => &["1", "2", "3", "4", "5", "6", "7", "8"],
     }
@@ -75,6 +75,44 @@ fn game(
     (history, moves)
 }
 
+#[test]
+fn the_two_cc1_programs_have_distinct_roms() {
+    let modified = Model::of_set("cc1x").expect("modified Challenger");
+    assert_eq!(modified, Model::Cc1Modified);
+    let chip = rom::set_files(modified.set()).next().expect("modified ROM");
+    let original = rom::set_files(Model::Cc1.set()).next().expect("CC1 ROM");
+    assert_eq!(chip.name, modified.name());
+    assert_eq!(chip.file, original.file);
+    assert_eq!(chip.size, 2048);
+    assert_ne!(chip.sha256, original.sha256);
+}
+
+/// The same 1.Na3 keypad input produces 1...d5 in two different notations.
+#[test]
+fn the_modified_challenger_displays_conventional_coordinates() {
+    for (model, digits) in [
+        (Model::Cc1, [0x66, 0x6f, 0x66, 0x79]),         // 4G4E
+        (Model::Cc1Modified, [0x5e, 0x07, 0x5e, 0x6d]), // d7d5
+    ] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = Machine::new(model, &set);
+        machine.run(0.5, &NEVER).expect("runs");
+        machine.reset(1.0, &NEVER).expect("runs");
+        machine.run(1.0, &NEVER).expect("runs");
+        for key in [2, 1, 1, 3] {
+            machine.press(Key::Number(key), 0.5, &NEVER).expect("runs");
+        }
+        machine.press(Key::Enter, 0.5, &NEVER).expect("runs");
+        machine.run(4.0, &NEVER).expect("runs");
+        machine.display();
+        machine.run(1.0, &NEVER).expect("runs");
+        assert_eq!(machine.display(), digits, "{model:?}");
+    }
+}
+
 /// Every machine plays both sides, at its quickest level.
 #[test]
 fn the_machines_play_both_sides() {
@@ -117,25 +155,27 @@ fn every_level_is_taken() {
 
 #[test]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let Some(set) = set_of(Model::Cc3) else {
-        eprintln!("no ROM for the upgraded Chess Challenger: skipped");
-        return;
-    };
-    let mut machine = FirstChallenger::new(Model::Cc3, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    for model in [Model::Cc1, Model::Cc1Modified, Model::Cc3] {
+        let Some(set) = set_of(model) else {
+            eprintln!("no ROM for {model:?}: skipped");
+            continue;
+        };
+        let mut machine = FirstChallenger::new(model, &set, "1");
+        let (history, _) = game(&mut machine, false, 10);
+        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
+        let mut position = back.last().expect("a position").clone();
+        let other = position
+            .legal_moves()
+            .into_iter()
+            .next_back()
+            .expect("a move");
+        position.play_unchecked(other);
+        back.push(position.clone());
+        let m = machine
+            .find(&position, &back, &NEVER)
+            .expect("a move after the takeback");
+        assert!(position.is_legal(m));
+    }
 }
 
 /// The machine's speed: machine seconds per host second, thinking at a long level.
@@ -168,7 +208,7 @@ fn speed() {
 /// follows (its board has the rook where it went).
 #[test]
 fn the_players_castling_is_followed() {
-    for model in [Model::Cc1, Model::Cc3, Model::Cc10c] {
+    for model in Model::ALL {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;

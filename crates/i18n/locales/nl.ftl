@@ -1014,6 +1014,7 @@ vintage-about-im05 = Het programma van de Elektronika IM-05 van Svetlana, uit uw
 vintage-about-debutm = Het programma Mirage van Vladimir Rybinkin voor de Debut-M van Energopribor, uit uw ROM
 vintage-about-chesskng = Het schaakprogramma van de draagbare Chess King van I-Star, uit uw ROM
 vintage-about-cc1 = Programma van Ron Nelson voor de Fidelity Chess Challenger, de eerste schaakcomputer in de handel, uit uw ROM
+vintage-about-cc1x = Programma van Ron Nelson voor de Fidelity Chess Challenger 1 (aangepaste coördinatenweergave), uit uw ROM
 vintage-about-cc3 = Programma van Ron Nelson voor de verbeterde Fidelity Chess Challenger (3 niveaus), uit uw ROM
 vintage-about-cc10a = Het eerste programma van Ron Nelson voor de Fidelity Chess Challenger “10”, uit uw ROM
 vintage-about-cc10 = Programma van Ron Nelson voor de Fidelity Chess Challenger “10” (model CCX, rev. B), uit uw ROM

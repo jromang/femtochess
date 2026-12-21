@@ -7,6 +7,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from run import measure_phases
+
 SETS = "risc2500 risc2500a montreux tascr30 tascr30a tascr30b tascr30g mrisc mrisca mrisc2".split()
 
 
@@ -49,14 +51,39 @@ def measure(build, rom, game):
     return rows
 
 
+def r40_references(args):
+    """Four fresh games per model, using the corresponding R30 archive."""
+    def measure_one(pair):
+        name, move = pair
+        env = dict(os.environ, FIRST_MOVE=move)
+        for key in ("ARM_GAME", "JIT_EXITS"):
+            env.pop(key, None)
+        timings, reply = measure_phases(args.build, args.roms / f"{name}.zip",
+                                        ("boot", "input", "reply"), env)
+        return [name, move, reply, *(f"{t:.8f}".rstrip("0") for _, t in timings),
+                *(n for n, _ in timings)]
+
+    pairs = [(name, move) for move in ("b1a3", "g2g4", "h2h3", "c2c3")
+             for name in ("tascr40", "tascr40a", "tascr40b", "tascr40g")]
+    out = csv.writer(sys.stdout, lineterminator="\n")
+    out.writerow(["set", "played", "reply", "boot_s", "input_s", "search_s",
+                  "boot_rv32", "input_rv32", "search_rv32"])
+    with ThreadPoolExecutor(args.j) as pool:
+        out.writerows(pool.map(measure_one, pairs))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("roms", type=Path)
     parser.add_argument("-j", type=int, default=4)
-    parser.add_argument("--compare", type=Path, metavar="CSV",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--r40", action="store_true", help="Tasc R40 fresh opening references")
+    mode.add_argument("--compare", type=Path, metavar="CSV",
                         help="check replies and emulated durations against an earlier campaign")
     args = parser.parse_args()
+    if args.r40:
+        return r40_references(args)
     reference = {}
     if args.compare:
         with args.compare.open(newline="") as src:

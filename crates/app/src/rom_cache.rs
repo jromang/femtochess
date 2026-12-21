@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::{Instant, UNIX_EPOCH};
 
-use femtochess_retro::rom::set_files;
+use femtochess_retro::rom::{archive_set, set_files};
 use femtochess_sdpack::hash::Sha256;
 use log::{info, warn};
 
@@ -90,12 +90,13 @@ fn scan(
     let mut hits = 0;
     let mut checked = 0;
     for (index, &set) in programs.iter().enumerate() {
+        let archive = archive_set(set);
         let metadata = match &files {
-            Some(entries) => entries.get(set).copied(),
-            None => stamp(&dir.join(format!("{set}.zip"))),
+            Some(entries) => entries.get(archive).copied(),
+            None => stamp(&dir.join(format!("{archive}.zip"))),
         };
-        let id = metadata.filter(|_| cache).and_then(|m| key(set, m));
-        let present = if id.is_some_and(|k| old.contains(&k)) {
+        let id = metadata.filter(|_| cache).and_then(|m| key(archive, m));
+        let present = if id.is_some_and(|k| old.contains(&k) || next.contains(&k)) {
             hits += 1;
             true
         } else if files.is_some() && metadata.is_none() {
@@ -144,6 +145,30 @@ mod tests {
             ("rebel5".into(), (200, 1)),
             ("chmate".into(), (100, 2)),
         ]))
+    }
+
+    #[test]
+    fn one_tasc_archive_enables_both_machines() {
+        let sd = card("tasc");
+        let files = || Some(RomDirectory::from([("tascr30b".into(), (200, 1))]));
+        let mut verified = Vec::new();
+        let names = scan(
+            &sd,
+            Some(files),
+            false,
+            |_, _| {},
+            |set| {
+                verified.push(set.to_owned());
+                true
+            },
+        );
+        assert_eq!(names, ["turochamp", "microchess", "tascr30b", "tascr40b"]);
+        assert_eq!(verified, ["tascr30b"]);
+        assert_eq!(
+            names,
+            scan(&sd, Some(files), false, |_, _| {}, |_| panic!("cache hit"))
+        );
+        fs::remove_dir_all(sd).expect("cleanup");
     }
 
     #[test]

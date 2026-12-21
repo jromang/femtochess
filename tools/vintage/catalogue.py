@@ -112,6 +112,11 @@ MAKER.update(dict.fromkeys('montreux mrisc mrisca mrisc2'.split(), 'Mephisto'))
 MAKER.update(dict.fromkeys('tascr30 tascr30a tascr30b tascr30g'.split(), 'Tasc'))
 AUTHOR.update(dict.fromkeys('risc2500 risc2500a montreux tascr30 tascr30a tascr30b'.split(), 'J. de Koning'))
 AUTHOR.update(dict.fromkeys('mrisc mrisca mrisc2 tascr30g'.split(), 'E. Schröder'))
+for suffix in ('', 'a', 'b', 'g'):
+    r40 = 'tascr40' + suffix
+    FAMILY[r40] = 'tascr40'
+    MAKER[r40] = 'Tasc'
+    AUTHOR[r40] = AUTHOR['tascr30' + suffix]
 # Keep the trainer variants and the two processor versions of Mini Sensory
 # under the same headings after regenerating the picker.
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')

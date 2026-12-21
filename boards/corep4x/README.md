@@ -57,7 +57,8 @@ SPARClite and [ARM2/ARM60](../../tools/vintage/rv32/arm.md). Releases and esp-em
 If you previously set `ESP_IDF_SDKCONFIG_DEFAULTS` to include
 `sdkconfig.jit-sram`, unset it before building.
 
-For the [Fidelity cache experiment](../../tools/vintage/rv32/corep4x/v11-cache.md),
+For the [Fidelity](../../tools/vintage/rv32/corep4x/v11-cache.md)
+and [Tasc R40](../../tools/vintage/rv32/arm.md#tasc-r40) cache experiments,
 use `ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.l2-256'`
 with the linked benchmark instructions. This reserves another 128 KiB
 of internal RAM for L2. The [instruction placement experiment](../../tools/vintage/rv32/corep4x/v11-icache.md)

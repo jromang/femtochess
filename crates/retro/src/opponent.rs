@@ -17,7 +17,7 @@ struct Opponent<M> {
 
 pub(crate) fn engine(set: &str, fresh: impl Program) -> Option<Box<dyn Engine>> {
     Some(Box::new(Opponent {
-        name: crate::rom::set_files(set).next()?.name,
+        name: crate::rom::engine_name(set)?,
         fresh,
         level: String::new(),
         follower: Follower::default(),

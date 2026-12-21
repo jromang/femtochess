@@ -54,7 +54,8 @@ fn vintage(set: &str) {
     let rom = match set {
         "microchess" | "turochamp" => vec![],
         _ => {
-            let path = Path::new(SD).join(format!("engines/retro/{set}.zip"));
+            let archive = retro::rom::archive_set(set);
+            let path = Path::new(SD).join(format!("engines/retro/{archive}.zip"));
             let Some(rom) = std::fs::read(path)
                 .ok()
                 .and_then(|b| retro::rom::load_set(&b, set))

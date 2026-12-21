@@ -16,6 +16,8 @@ returning to translated RAM after ROM calls.
 
 The [ARM2 and ARM60 campaign](arm.md) covers ten additional programs,
 including the Mephisto RISC modules, with four replies per set under QEMU.
+The [Tasc R40 comparison](arm.md#tasc-r40) measures four more hardware
+profiles with the same R30 archives on CoreP4X at both L2 sizes.
 
 The [V11 LLVM AOT experiment](aot.md) compares five offline builds
 with the current JIT under QEMU and includes a local reproduction script.

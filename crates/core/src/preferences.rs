@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 432] = [
+pub const VINTAGE: [&str; 436] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -750,6 +750,10 @@ pub const VINTAGE: [&str; 432] = [
     "poly880s",
     "slc1a",
     "cncchess3",
+    "tascr40",
+    "tascr40a",
+    "tascr40b",
+    "tascr40g",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
@@ -2687,9 +2691,8 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
         "osa_bforce" => &LV_OSA_BFORCE,
         "osa_sparc" => &LV_OSA_SPARC,
         "risc2500" | "risc2500a" | "montreux" => &SAITEK_DEFAULT,
-        "tascr30" | "tascr30a" | "tascr30b" | "tascr30g" | "mrisc" | "mrisca" | "mrisc2" => {
-            &ARM_DEFAULT
-        }
+        "tascr30" | "tascr30a" | "tascr30b" | "tascr30g" | "tascr40" | "tascr40a" | "tascr40b"
+        | "tascr40g" | "mrisc" | "mrisca" | "mrisc2" => &ARM_DEFAULT,
         _ => &[],
     }
 }

@@ -18,8 +18,15 @@ pub(crate) const ROM: u32 = 0x0200_0000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Board {
     Saitek,
-    Tasc,
+    Tasc30,
+    Tasc40,
     Module,
+}
+
+impl Board {
+    pub(crate) fn is_tasc(self) -> bool {
+        matches!(self, Self::Tasc30 | Self::Tasc40)
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -180,13 +187,18 @@ impl<P: Port> Core<P> {
             self.reference = None;
         }
     }
+    #[cfg(test)]
+    pub(crate) fn ram(&self) -> &[u8] {
+        &self.ram
+    }
     pub fn pc(&self) -> u32 {
         self.regs.pc
     }
     pub fn new(board: Board, rom: Arc<[u8]>, io: P) -> Self {
         let (size, wait) = match board {
             Board::Saitek => (128, 8),
-            Board::Tasc => (512, 7),
+            Board::Tasc30 => (512, 7),
+            Board::Tasc40 => (1024, 7),
             Board::Module => (1024, 1),
         };
         let mut regs = Registers::default();
@@ -231,7 +243,7 @@ impl<P: Port> Core<P> {
             self.fiq = false
         }
         if self.overlay
-            && a == if self.board == Board::Tasc {
+            && a == if self.board.is_tasc() {
                 0x1000000
             } else {
                 0x1800000
@@ -306,7 +318,7 @@ impl<P: Port> Core<P> {
             #[cfg(feature = "arm-jit")]
             if !self.overlay && self.prefetched.is_none() && crate::rv32::INSTALL.get().is_some() {
                 let mut n = self.native(clocks - used);
-                if self.board == Board::Tasc && self.regs.pc >= ROM && n < clocks - used {
+                if self.board.is_tasc() && self.regs.pc >= ROM && n < clocks - used {
                     n += self.scan_loop(clocks - used - n);
                 }
                 if probes > 0
@@ -757,7 +769,7 @@ mod tests {
             0x1aff_fff8, // BNE loop
         ];
         let mut c = Core::new(
-            Board::Tasc,
+            Board::Tasc30,
             Arc::from(bytemuck::bytes_of(&code)),
             Serial::default(),
         );
@@ -792,6 +804,28 @@ mod tests {
         Arc::make_mut(&mut c.rom)[24] ^= 1;
         assert_eq!(c.scan_loop(1000), 0);
         assert!(c.io.0.is_empty());
+    }
+
+    #[test]
+    fn tasc_ram_above_512k_is_only_present_on_the_r40() {
+        for (board, upper) in [(Board::Tasc30, 0), (Board::Tasc40, 42)] {
+            let mut c = Core::new(board, Arc::from([0; 8]), Pins);
+            c.read(0x0100_0000, &mut 0);
+            for (addr, value) in [
+                (0, 1),
+                (0x7fffc, 2),
+                (0x80000, 42),
+                (0xffffc, 42),
+                (0x100000, 3),
+            ] {
+                c.write(addr, value, false);
+            }
+            assert_eq!(c.read(0, &mut 0), 1);
+            assert_eq!(c.read(0x7fffc, &mut 0), 2);
+            assert_eq!(c.read(0x80000, &mut 0), upper);
+            assert_eq!(c.read(0xffffc, &mut 0), upper);
+            assert_eq!(c.read(0x100000, &mut 0), 0);
+        }
     }
 
     #[test]

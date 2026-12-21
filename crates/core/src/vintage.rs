@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 472] = [
+pub static PROGRAMS: [VintageProgram; 475] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3798,6 +3798,30 @@ pub static PROGRAMS: [VintageProgram; 472] = [
         author: "R. Lang",
         year: 1996,
         elo: Some(2280),
+    },
+    VintageProgram {
+        set: "gen32_oc",
+        family: "gen32",
+        maker: "Mephisto",
+        author: "R. Lang",
+        year: 1993,
+        elo: Some(2400),
+    },
+    VintageProgram {
+        set: "gen32a_oc",
+        family: "gen32",
+        maker: "Mephisto",
+        author: "R. Lang",
+        year: 1993,
+        elo: Some(2400),
+    },
+    VintageProgram {
+        set: "gen32l_oc",
+        family: "gen32",
+        maker: "Mephisto",
+        author: "R. Lang",
+        year: 1996,
+        elo: Some(2395),
     },
 ];
 

@@ -25,6 +25,9 @@ pub(super) const HASH_BYTES: usize = 0x10_0000;
 pub(super) const TM_HASH_BASE: u32 = 0x8000_0000;
 // All JAL displacements must fit signed 21 bits, including backward exits.
 const MAX_WORDS: usize = 255 * 1024;
+// A grouped instruction needs its own entry when resuming after a bus
+// access or interrupt. Extension words can share the dispatch exit.
+const RESUME_ENTRY: u32 = u32::MAX;
 const P: u32 = 1;
 const SP: u32 = 2;
 const BASE: u32 = 5;
@@ -449,6 +452,9 @@ impl Builder<'_> {
                 self.charge();
                 break;
             }
+            if self.genius() && self.code[1 + at / 2] == 0 {
+                self.code[1 + at / 2] = RESUME_ENTRY;
+            }
             // The final instruction may be the one crossing the deadline.
             self.code[start] = 0x13 | T << 7 | self.pending << 20;
         }
@@ -611,7 +617,13 @@ impl Builder<'_> {
             self.li(LIMIT, expected);
         } else {
             self.li(BASE, self.base);
-            self.li(LIMIT, self.classic.map_or(0x8000, |m| m.ram) as u32);
+            let limit = if self.genius() {
+                // First word that cannot start a 32-bit read.
+                0x1ffff
+            } else {
+                self.classic.map_or(0x8000, |m| m.ram) as u32
+            };
+            self.li(LIMIT, limit);
         }
         for i in 0..16 {
             self.i(0x2003, D + i, 10, 4 * i)
@@ -872,7 +884,8 @@ impl Builder<'_> {
     // A displacement from a guarded data base can be resolved at
     // translation time. Only naturally aligned, in-bank operands qualify.
     fn fixed(&mut self, ea: u32, size: u32) -> bool {
-        if self.anchor.is_none() && (self.classic_a5.is_none() || ea != 45) {
+        let genius_frame = self.genius() && ea == 43;
+        if !genius_frame && self.anchor.is_none() && (self.classic_a5.is_none() || ea != 45) {
             return false;
         }
         let Some(pair) = self
@@ -883,6 +896,30 @@ impl Builder<'_> {
             return false;
         };
         let disp = i16::from_be_bytes(*pair) as i32;
+        if genius_frame {
+            // Genius uses A3 as a frame pointer. Fold the displacement
+            // only after checking the live register and the entire field.
+            let frame = 0x7f00u32;
+            let off = frame.wrapping_add_signed(disp);
+            if off >= 0x20000 || off & ((1 << size) - 1) != 0 {
+                return false;
+            }
+            self.li(T, super::GENIUS_RAM + frame);
+            self.require(0, A + 3, T);
+            let page = (off + 2048) & !4095;
+            self.memory = if page == 0 {
+                RAM
+            } else {
+                self.li(EA, page);
+                self.add(EA, EA, RAM);
+                EA
+            };
+            self.displacement = off.wrapping_sub(page);
+            self.aligned = true;
+            self.cost += 4;
+            self.next += 2;
+            return true;
+        }
         if let Some(expected) = self.classic_a5 {
             let off = expected
                 .wrapping_add_signed(disp)
@@ -945,6 +982,14 @@ impl Builder<'_> {
         Some(())
     }
     fn address_for_memory(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
+        if self.genius() && (16..32).contains(&ea) && ea & 7 != 2 && (write || size < 2 || ea == 29)
+        {
+            // Fold (An) and (An)+ into the bank check. A2 also
+            // addresses the hash bank. Only (A5)+ routinely reads
+            // aligned long pointers, so keep split loads elsewhere.
+            self.genius_aligned(A + (ea & 7), size, write);
+            return Some(());
+        }
         // d8(A5,Xn) has a constant base. Fold the bank subtraction
         // into that constant. A word index (even scaled by 8) cannot
         // reach the low ROM or wrap across zero in this address range.
@@ -968,6 +1013,7 @@ impl Builder<'_> {
         }
         let rom = !write
             && self.rom
+            && !self.genius()
             && (self.classic.is_some() || self.text.len() == 4096 || matches!(ea, 48..=55));
         if self.anchor.is_some() && (16..32).contains(&ea) && (ea != 16 || size == 2) {
             self.sub(EA, A + (ea & 7), BASE);
@@ -1010,12 +1056,24 @@ impl Builder<'_> {
         Some(())
     }
     fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
-        // The 040 probes the table via A0, the tournament engines via A2.
+        // Genius walks word fields in main RAM via d16(A2). Avoid
+        // probing the hash bank on every iteration. An unexpected
+        // address still falls back through the normal bus guard.
+        if self.genius() && ea == 42 && size == 1 && !write {
+            return self.pointer(size, false);
+        }
+        // The 040 probes the table via A0, the 030 engines via A2.
         // Select it only when the bus supplies the entire linear mapping.
         let base = match self.anchor {
             Some(_) if matches!(ea, 16 | 40) && size <= 1 => HASH_BASE,
-            None if self.hash_bytes != 0 && matches!(ea, 18 | 26 | 34 | 42 | 50) => TM_HASH_BASE,
-            _ => return self.pointer(size, write),
+            None if self.hash_bytes != 0 && matches!(ea, 18 | 26 | 34 | 42 | 50) => {
+                if self.ram_base == super::GENIUS_RAM {
+                    super::GENIUS_HASH
+                } else {
+                    TM_HASH_BASE
+                }
+            }
+            _ => return self.primary_pointer(size, write),
         };
         self.li(T, base);
         self.sub(T, EA, T);
@@ -1037,7 +1095,56 @@ impl Builder<'_> {
         self.pointer(size, write);
         self.code[link] = jal((self.code.len() - link) as i32 * 4);
     }
+    fn genius(&self) -> bool {
+        self.classic.is_none() && self.text.len() == 0x8000 && self.ram_base == super::GENIUS_RAM
+    }
+
+    fn genius_aligned(&mut self, addr: u32, size: u32, write: bool) {
+        self.i(0x1013, EA, addr, 0x680 | 31);
+        self.aligned_page(T, EA, if write { 17 } else { 18 }, size);
+        self.require(0, T, 0);
+        self.add(EA, EA, RAM);
+        self.displacement = 0;
+        self.aligned = true;
+        self.memory = EA;
+    }
+
+    fn primary_pointer(&mut self, size: u32, write: bool) {
+        if self.genius() && write {
+            // Stack and data stores in the lower half need just one
+            // range/alignment check. All translated code is above it.
+            self.genius_aligned(EA, size, true);
+        } else {
+            self.pointer(size, write);
+        }
+    }
+
     fn pointer(&mut self, size: u32, write: bool) {
+        if self.genius() {
+            // Subtracting 0x80000000 modulo 2^32 just flips the top bit.
+            self.i(0x1013, EA, EA, 0x680 | 31); // binvi
+            if !write && size == 2 {
+                // Odd offsets rotate above LIMIT. An even offset must
+                // leave at least two words before the end of RAM.
+                self.i(0x5013, T, EA, 0x601);
+                self.require(6, T, LIMIT);
+            } else {
+                self.aligned_page(T, EA, 18, size);
+                self.require(0, T, 0);
+                if write {
+                    // The translated pages are contiguous and 4 KiB aligned.
+                    self.i(0x5013, T, EA, 12);
+                    self.imm(T, T, ((self.base - self.ram_base) >> 12).wrapping_neg());
+                    self.i(0x3013, T, T, 8);
+                    self.require(0, T, 0);
+                }
+            }
+            self.add(EA, EA, RAM);
+            self.displacement = 0;
+            self.aligned = false;
+            self.memory = EA;
+            return;
+        }
         let large = self.classic.is_none() && self.text.len() == 0x8000;
         let relocated = large && self.ram_base != 0;
         if relocated || (self.ram_base != self.base && !large) {
@@ -1048,7 +1155,7 @@ impl Builder<'_> {
         }
         self.checked_offset(size, write, large, relocated);
     }
-    fn checked_offset(&mut self, size: u32, write: bool, large: bool, relocated: bool) {
+    fn checked_offset(&mut self, size: u32, write: bool, large: bool, megabyte: bool) {
         self.displacement = if self.anchor.is_some() {
             (-2048i32) as u32
         } else {
@@ -1072,7 +1179,7 @@ impl Builder<'_> {
         if !write && size == 2 {
             self.li(
                 T,
-                if relocated {
+                if megabyte {
                     0x100000 - 4
                 } else if large {
                     0x40000 - 4
@@ -1102,7 +1209,7 @@ impl Builder<'_> {
                 self.i(0x3013, T, T, 2);
                 self.require(0, T, 0);
             }
-            self.i(0x5013, T, EA, if relocated { 20 } else { 18 });
+            self.i(0x5013, T, EA, if megabyte { 20 } else { 18 });
         } else if write {
             self.i(0x5013, T, EA, 14);
             self.imm(T, T, u32::MAX);
@@ -1298,7 +1405,7 @@ impl Builder<'_> {
     }
     fn push_address(&mut self, address: u32) -> Option<()> {
         self.addr(39, 2)?;
-        self.pointer(2, true);
+        self.primary_pointer(2, true);
         self.li(T, address.swap_bytes());
         self.store(T, self.memory, self.displacement, 2);
         self.cost += if self.classic.is_some() { 8 } else { 4 };
@@ -1782,6 +1889,21 @@ impl Builder<'_> {
         }
         result
     }
+    // MOVE.B (An),Dx followed by MOVE.W (An)+,Dy. Recognise both
+    // halves independently so each pays its own ROM wait and can
+    // stop at an interrupt boundary.
+    fn book_read(&self, op: u32) -> bool {
+        let at = self.pc as usize;
+        let (other, expected) = match op & 0xf1f8 {
+            0x1010 => (at + 2, 0x3018),
+            0x3018 if at >= 2 => (at - 2, 0x1010),
+            _ => return false,
+        };
+        self.text[other..].first_chunk().is_some_and(|&pair| {
+            u32::from(u16::from_be_bytes(pair)) & 0xf1ff == expected | (op & 7)
+        })
+    }
+
     fn lower(&mut self) -> Option<()> {
         let op = self.fetch()?;
         let ea = op & 63;
@@ -2040,7 +2162,20 @@ impl Builder<'_> {
                 // A memory-to-memory MOVE copies bytes unchanged. Convert
                 // only the flags, after both address checks have succeeded.
                 let raw = size != 0 && (16..60).contains(&ea) && (16..=57).contains(&dest);
-                let source = if raw {
+                let source = if self.genius() && self.rom && self.book_read(op) {
+                    // The opening book is in low ROM. Check the live
+                    // address for each load, including direct entry at
+                    // the second MOVE. RAM and odd words use the bus.
+                    self.aligned_page(T, r + 8, 18, size);
+                    self.require(0, T, 0);
+                    self.i(0x2003, EA, SP, 60);
+                    self.add(EA, EA, r + 8);
+                    self.memory = EA;
+                    self.displacement = 0;
+                    self.load(size);
+                    self.cost += super::GENIUS_ROM_WAIT;
+                    V
+                } else if raw {
                     self.read_memory(ea, size)?;
                     self.load_raw(size);
                     V
@@ -2211,13 +2346,21 @@ impl Builder<'_> {
                 }
                 self.advance(ea, 0);
             }
-            // EOR.L Dn,d16(An) on word-aligned tournament data. The
-            // long read guard checks both halfwords. Keep both stores
-            // above the translated region even at a page boundary.
-            _ if op & 0xf1f8 == 0xb1a8 && self.text.len() == 0x8000 && self.ram_base == 0 => {
+            // EOR.L Dn,d16(An) on word-aligned 68030 data. The long
+            // read guard checks both halfwords. Keep both stores below
+            // translated code on Genius, above it on tournament boards.
+            _ if op & 0xf1f8 == 0xb1a8
+                && self.text.len() == 0x8000
+                && matches!(self.ram_base, 0 | super::GENIUS_RAM) =>
+            {
                 self.addr(ea, 2)?;
-                self.li(T, self.base + self.text.len() as u32);
-                self.require(7, EA, T);
+                if self.ram_base == super::GENIUS_RAM {
+                    self.li(T, self.base - 4);
+                    self.require(7, T, EA);
+                } else {
+                    self.li(T, self.base + self.text.len() as u32);
+                    self.require(7, EA, T);
+                }
                 self.pointer(2, false);
                 self.load(2);
                 self.i(0x4033, V, V, dn);
@@ -2592,10 +2735,19 @@ pub(super) fn compile(
     let _frame = b.entry();
     let _body = b.code.len();
     let mut targets = Vec::new();
-    if rom && text.len() == 0x4000 {
+    if rom && text.len() == 0x4000 || b.genius() {
         targets.resize(text.len() / 2, false);
         for (i, pair) in text.as_chunks::<2>().0.iter().enumerate() {
             let op = u16::from_be_bytes(*pair);
+            // Genius interleaves a word of data before routines reached
+            // by indirect jump. After an RTS or BRA, allow re-entry past
+            // that word even if the linear scan decoded it as an opcode.
+            if b.genius() && (op == 0x4e75 || op >> 8 == 0x60) {
+                let entry = i + 2 + usize::from(op == 0x6000);
+                if entry < targets.len() {
+                    b.code[1 + entry] = RESUME_ENTRY;
+                }
+            }
             if op & 0xfff8 == 0x4e90
                 && let Some(slot) = targets.get_mut(i + 1)
             {
@@ -2627,8 +2779,22 @@ pub(super) fn compile(
     b.linear_pass(&targets)?;
 
     // Data intermixed with instructions can cause the linear pass to
-    // miss a target. Every even address still gets its own entry.
-    if classic.is_some() {
+    // miss a target. On Genius, compiling every extension word as well
+    // as all the resumable instructions would overflow the code buffer.
+    if classic.is_none() {
+        let missing = if b.genius() { RESUME_ENTRY } else { 0 };
+        for i in 0..text.len() / 2 {
+            if b.code[1 + i] == missing {
+                let next = b.translate(i as u32 * 2, &[])?;
+                if next < text.len() as u32 {
+                    b.link(next)
+                } else {
+                    b.bail(next)
+                }
+            }
+        }
+    }
+    if classic.is_some() || b.genius() {
         // Compile missed branch destinations. Indirect jumps to extension
         // words leave via dispatch with their original P still live.
         let mut i = 0;
@@ -2649,22 +2815,12 @@ pub(super) fn compile(
                 *slot = ((b.exit - 1) * 4) as u32
             }
         }
-    } else {
-        for i in 0..text.len() / 2 {
-            if b.code[1 + i] == 0 {
-                let next = b.translate(i as u32 * 2, &[])?;
-                if next < text.len() as u32 {
-                    b.link(next)
-                } else {
-                    b.bail(next)
-                }
-            }
-        }
     }
     b.exits(true)?;
     if b.code.len() > MAX_WORDS {
         return None;
     }
+    let genius = b.genius();
     for (site, pc, conditional) in b.links {
         let to = b.code[1 + pc as usize / 2] as i32 + 4;
         let delta = to - site as i32 * 4;
@@ -2703,7 +2859,7 @@ pub(super) fn compile(
         locality::dense(&mut b.code[_frame])?;
         locality::dense(&mut b.code[_body..])?;
     }
-    let seed = crate::rv32::hot::Layout {
+    let layout = crate::rv32::hot::Layout {
         table: 1..1 + text.len() / 2,
         table_base: 4,
         stride: 2,
@@ -2711,8 +2867,14 @@ pub(super) fn compile(
         scratch: T,
         dispatch: b.dispatch,
         exit: b.exit,
-    }
-    .capture(&b.code);
+    };
+    // Genius warms up in the book reader. Promoting those routines
+    // during the first move costs more than they save in the search.
+    let seed = if genius {
+        None
+    } else {
+        layout.capture(&b.code)
+    };
     if cfg!(target_feature = "c") {
         super::compact::relax(&mut b.code, text.len() / 2)?;
     }

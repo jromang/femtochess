@@ -367,6 +367,17 @@ test("original and modified programs with identical chip names install separatel
   }
 });
 
+test("the Genius programs install once each for both clock speeds", () => {
+  const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
+  const known = roms.filter((rom) => rom.set.startsWith("gen32"));
+  const sets = ["gen32", "gen32a", "gen32l"];
+  assert.deepEqual(known.map((rom) => rom.set).sort(), sets);
+  const installed = romSets(
+    known.map((rom) => ({ rom, bytes: Uint8Array.of(1) })), known,
+  );
+  assert.deepEqual(installed.map((archive) => archive.set).sort(), sets);
+});
+
 test("the two 24 MHz Berlin revisions share only the even chip", () => {
   const { roms } = JSON.parse(readFileSync(new URL("./roms.json", import.meta.url)));
   const known = roms.filter((r) => ["berl16", "berl16a", "berl16_oc", "berl16a_oc"].includes(r.set));

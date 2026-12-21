@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **472 opponents** to explore, counting different program versions.
+There are **475 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **470 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **473 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,8 +589,8 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **472 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 470 use **your own ROMs**.
+The *Vintage* menu lists **475 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 473 use **your own ROMs**.
 
 The [installer catalogue](tools/installer/roms.json) recognises **752 distinct ROM images**
 across **460 sets**, including two opening modules (HG 440 and HG 550).
@@ -599,6 +599,11 @@ runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions
 C1–C3, D1, D+ and D++, install the Maestro archive. For D2, install the
 Analyst archive. Each enables both modules in the picker.
+
+The [Mephisto Genius 68030](tools/vintage/rv32/corep4x/genius66.md)
+offers 33 and 66 MHz profiles for each program. Install `gen32.zip`
+for v4.01, `gen32a.zip` for v4.00 or `gen32l.zip` for London.
+Each archive enables both clock speeds.
 
 The [Mephisto 32 Bit modules](tools/vintage/rv32/corep4x/modular24.md)
 have six 24 MHz versions. Each needs its own modified program.

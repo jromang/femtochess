@@ -8,7 +8,7 @@
 //! Ronco, hap):
 //!
 //! - a 68000 at 12.288 MHz (16 bit modules, Berlin), a 68020 at 12.288 MHz (32 bit modules), a
-//!   68EC020 at 24.576 MHz (Berlin Professional), a 68EC030 at 33.333 MHz (Genius, 20 wait
+//!   68EC020 at 24.576 MHz (Berlin Professional), a 68EC030 at 33.333 or 66.666 MHz (Genius, 20 wait
 //!   cycles on each read of its ROM), a 68030 at 36 MHz (the V tournament machines) or 50 MHz
 //!   (the T ones, with 8 MB of RAM);
 //! - a periodic interrupt held until acknowledged: 600 Hz at level 3 on the 16 bit modules,
@@ -63,8 +63,11 @@ pub enum Model {
     Van32Oc,
     Van16,
     Gen32,
+    Gen32Oc,
     Gen32a,
+    Gen32aOc,
     Gen32l,
+    Gen32lOc,
     Lond32,
     Lond32Oc,
     Lond16,
@@ -93,7 +96,7 @@ enum Board {
     M16,
     /// A 32 bit module: a 68020 at 12.288 MHz, I/O at `$80000000` and up.
     M32,
-    /// The Genius module: a 68EC030 at 33.333 MHz.
+    /// The Genius module with a 68EC030.
     Genius,
     /// A tournament machine for sale: a 68030 at 36 MHz, 2 MB of RAM.
     TmV,
@@ -106,7 +109,7 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 37] = [
+    pub const ALL: [Model; 40] = [
         Model::Alm16,
         Model::Port32,
         Model::Port32Oc,
@@ -123,8 +126,11 @@ impl Model {
         Model::Van32Oc,
         Model::Van16,
         Model::Gen32,
+        Model::Gen32Oc,
         Model::Gen32a,
+        Model::Gen32aOc,
         Model::Gen32l,
+        Model::Gen32lOc,
         Model::Lond32,
         Model::Lond32Oc,
         Model::Lond16,
@@ -165,8 +171,11 @@ impl Model {
             Model::Van32Oc => "van32_oc",
             Model::Van16 => "van16",
             Model::Gen32 => "gen32",
+            Model::Gen32Oc => "gen32_oc",
             Model::Gen32a => "gen32a",
+            Model::Gen32aOc => "gen32a_oc",
             Model::Gen32l => "gen32l",
+            Model::Gen32lOc => "gen32l_oc",
             Model::Lond32 => "lond32",
             Model::Lond32Oc => "lond32_oc",
             Model::Lond16 => "lond16",
@@ -209,8 +218,11 @@ impl Model {
             Model::Van32Oc => "Vancouver 32 Bit (24 MHz) 1991",
             Model::Van16 => "Vancouver 16 Bit 1991",
             Model::Gen32 => "Genius 68030 1993",
+            Model::Gen32Oc => "Genius 68030 (v4.01, 66 MHz) 1993",
             Model::Gen32a => "Genius 68030 (v4.00) 1993",
+            Model::Gen32aOc => "Genius 68030 (v4.00, 66 MHz) 1993",
             Model::Gen32l => "Genius 68030 (London) 1996",
+            Model::Gen32lOc => "Genius 68030 (London, 66 MHz) 1996",
             Model::Lond32 => "London 32 Bit 1996",
             Model::Lond32Oc => "London 32 Bit (24 MHz) 1996",
             Model::Lond16 => "London 16 Bit 1996",
@@ -257,7 +269,12 @@ impl Model {
             | Model::Lyon32Oc
             | Model::Van32Oc
             | Model::Lond32Oc => Board::M32,
-            Model::Gen32 | Model::Gen32a | Model::Gen32l => Board::Genius,
+            Model::Gen32
+            | Model::Gen32a
+            | Model::Gen32l
+            | Model::Gen32Oc
+            | Model::Gen32aOc
+            | Model::Gen32lOc => Board::Genius,
             Model::Port32t | Model::Lyon32t | Model::Van32t | Model::Lond32t => Board::TmV,
             Model::Lyon32t8 | Model::Van32t8 | Model::Berl32t8p | Model::Lond32t8 => Board::TmT,
             Model::Berl16
@@ -282,7 +299,7 @@ impl Model {
         )
     }
 
-    /// The CPU clock. Model the CB-Emu 24 MHz profiles at twice the
+    /// The CPU clock. Model the CB-Emu 24 and 66 MHz profiles at twice the
     /// standard crystal rate.
     pub fn clock(self) -> u64 {
         if self.accelerated_module()
@@ -293,6 +310,9 @@ impl Model {
         match self.board() {
             Board::M16 | Board::M32 | Board::Berlin => 12_288_000,
             Board::BerlinPro => 24_576_000,
+            Board::Genius if matches!(self, Self::Gen32Oc | Self::Gen32aOc | Self::Gen32lOc) => {
+                66_666_000
+            }
             Board::Genius => 33_333_000,
             Board::TmV => 36_000_000,
             Board::TmT => 50_000_000,

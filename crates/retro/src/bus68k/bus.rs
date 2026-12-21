@@ -388,7 +388,12 @@ impl<'a> Bus68k<'a> {
         {
             let offset = a.wrapping_sub(self.ram_base);
             self.text_written |= if self.ram.len() == 0x40000 {
-                offset < 0xc000 && offset + size.bytes() > 0x4000
+                let start = if self.ram_base == 0x8000_0000 {
+                    0x25000
+                } else {
+                    0x4000
+                };
+                offset < start + 0x8000 && offset + size.bytes() > start
             } else if self.ram.len() == 0x100000 {
                 offset < 0xec000 && offset + size.bytes() > 0xe4000
             } else {
@@ -555,6 +560,7 @@ mod tests {
     fn writes_overlapping_translated_pages_invalidate_the_bank() {
         for (base, len, start) in [
             (0, 0x40000, 0x4000),
+            (0x8000_0000, 0x40000, 0x25000),
             (0x400000, 0x100000, 0xe4000),
             (0x4000_0000, 0x100000, 0xe4000),
         ] {

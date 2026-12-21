@@ -16,7 +16,8 @@ def references():
                         ("arm", ""), ("r40", ""), ("z8", ""), ("u880", ""), ("korchnoi", ""),
                         ("osa", "optimized"), ("maestro", ""), ("analyst", ""),
                         ("sparc", ""), ("conchess", ""), ("milano", ""), ("saitek-dpp", ""),
-                        ("conic", ""), ("cc1", ""), ("berlin24", ""), ("modular24", "")):
+                        ("conic", ""), ("cc1", ""), ("berlin24", ""), ("modular24", ""),
+                        ("genius66", "")):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
                 if stem in ("arm", "r40", "z8", "u880", "korchnoi") and row["played"] not in ("b1a3", "g2g4"):

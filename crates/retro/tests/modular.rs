@@ -67,11 +67,27 @@ fn the_24_mhz_modules_require_their_own_programs() {
     }
 }
 
+const GENIUS_66: [(Model, Model); 3] = [
+    (Model::Gen32, Model::Gen32Oc),
+    (Model::Gen32a, Model::Gen32aOc),
+    (Model::Gen32l, Model::Gen32lOc),
+];
+
 #[test]
-fn the_24_mhz_module_clocks_tick_once_per_second() {
+fn the_66_mhz_genius_modules_share_their_original_programs() {
+    for (original, fast) in GENIUS_66 {
+        assert_eq!(Model::of_set(fast.set()), Some(fast));
+        assert_eq!(fast.clock(), 2 * original.clock());
+        assert_eq!(rom::archive_set(fast.set()), original.set());
+        assert!(fast.name().contains("66 MHz"));
+    }
+}
+
+#[test]
+fn accelerated_module_clocks_tick_once_per_second() {
     use femtochess_retro::follow::Hands;
     use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
-    for (_, model) in MODULES_24 {
+    for (_, model) in MODULES_24.into_iter().chain(GENIUS_66) {
         let Some(set) = set_of(model) else {
             eprintln!("no ROM for {model:?}: skipped");
             continue;
@@ -263,6 +279,9 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         Model::Lyon32Oc,
         Model::Van32Oc,
         Model::Lond32Oc,
+        Model::Gen32Oc,
+        Model::Gen32aOc,
+        Model::Gen32lOc,
         Model::Berl16,
         Model::Berl16Oc,
         Model::Berl16aOc,
@@ -337,6 +356,9 @@ fn the_players_castling_is_followed() {
         Model::Lyon32Oc,
         Model::Van32Oc,
         Model::Lond32Oc,
+        Model::Gen32Oc,
+        Model::Gen32aOc,
+        Model::Gen32lOc,
         Model::Berl16,
         Model::Berl16Oc,
         Model::Berl16aOc,

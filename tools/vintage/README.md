@@ -64,7 +64,10 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
-## Mephisto 32 Bit modules and Berlin
+## Mephisto Genius, 32 Bit modules and Berlin
+
+The [Genius 68030 measurements](rv32/corep4x/genius66.md) cover v4.01, v4.00
+and London at 33 and 66 MHz.
 
 The [Mephisto 68020 measurements](rv32/corep4x/modular24.md) cover all three
 Portorose revisions, Lyon, Vancouver and London at both clock speeds.

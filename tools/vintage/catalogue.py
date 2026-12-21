@@ -174,6 +174,12 @@ for module, rating in [('port32', 2240), ('port32a', 2240), ('port32b', 2240),
     MAKER[variant] = 'Mephisto'
     AUTHOR[variant] = 'R. Lang'
     elo[variant] = rating
+# The Genius 66 MHz profiles use the original 33 MHz program images.
+for genius in ('gen32_oc', 'gen32a_oc', 'gen32l_oc'):
+    FAMILY[genius] = 'gen32'
+    MAKER[genius] = 'Mephisto'
+    AUTHOR[genius] = 'R. Lang'
+    elo[genius] = 2395 if genius == 'gen32l_oc' else 2400
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

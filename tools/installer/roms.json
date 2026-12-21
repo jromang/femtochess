@@ -7876,6 +7876,15 @@
       "crc32": "7d3f8f7b",
       "sha1": "8be5d8d988ff0577ccfec0a773bfd94599f2534f",
       "sha256": "4d287c96c8334b0161a4eb81f66b9f2cd15f77b3696ffb4ba1a9767af3aecf69"
+    },
+    {
+      "set": "cncchess2x",
+      "name": "Computer Chess (Conic, modified) 1980",
+      "file": "c11485.u2",
+      "size": 4096,
+      "crc32": "4c84af5c",
+      "sha1": "c09618e2ee27085eb8af4bb7d2e322f1f575dfd0",
+      "sha256": "ed9f9fbd6233cd37e853aa9c50082fa622b5ccd5a3896a6c61799d00ea960c73"
     }
   ]
 }

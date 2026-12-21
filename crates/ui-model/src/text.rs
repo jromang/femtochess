@@ -381,6 +381,7 @@ pub fn vintage_name(set: &str) -> &'static str {
         "intchess" => "Intelligent Chess 1980",
         "cncchess3" => "Computer Chess 7013 (Conic) 1981",
         "cncchess2" => "Computer Chess (Conic) 1980",
+        "cncchess2x" => "Computer Chess (Conic, modified) 1980",
         "schess" => "Sensor Chess 1981",
         "ccmk5" => "Mark V 1981",
         "prschess" => "President Chess 1982",

@@ -858,6 +858,7 @@ vintage-about-ssystem3 = Programma van Mike Johnson (Philidor Software) voor de 
 vintage-about-ssystem4 = Programma van Mike Johnson (Philidor Software) voor de SciSys Chess Champion Super System IV, uit uw ROM
 vintage-about-intchess = Programma van Intelligent Games voor hun Intelligent Chess, gemaakt door SciSys, uit uw ROM
 vintage-about-cncchess2 = Het programma van de Computer Chess van Conic (model 7012), uit uw ROM
+vintage-about-cncchess2x = Het programma van de Computer Chess van Conic (model 7012, aangepaste versie), uit uw ROM
 vintage-about-cncchess3 = Het programma van de Computer Chess van Conic (model 7013 Korchnoi), uit uw ROM
 vintage-about-schess = Programma van Julio Kaplan en Craig Barnes voor de SciSys Sensor Chess, uit uw ROM
 vintage-about-ccmk5 = Programma van David Broughton en Mark Taylor (Philidor Software) voor de SciSys Chess Champion Mark V, uit uw ROM

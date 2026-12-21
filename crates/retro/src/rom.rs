@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 875] = [
+pub static KNOWN: [KnownRom; 876] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -7041,6 +7041,14 @@ pub static KNOWN: [KnownRom; 875] = [
         size: 32768,
         crc32: 0x7d3f_8f7b,
         sha256: hex32("4d287c96c8334b0161a4eb81f66b9f2cd15f77b3696ffb4ba1a9767af3aecf69"),
+    },
+    KnownRom {
+        set: "cncchess2x",
+        name: "Computer Chess (Conic, modified) 1980",
+        file: "c11485.u2",
+        size: 4096,
+        crc32: 0x4c84_af5c,
+        sha256: hex32("ed9f9fbd6233cd37e853aa9c50082fa622b5ccd5a3896a6c61799d00ea960c73"),
     },
 ];
 

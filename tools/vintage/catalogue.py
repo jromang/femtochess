@@ -150,6 +150,11 @@ elo.update(milano10=2065, milanoa10=2065, nshort10=2090, nshort20=2150)
 FAMILY.update(coronax='corona', tkingx='stratos')
 MAKER.update(coronax='Saitek & SciSys', tkingx='Saitek & SciSys')
 elo.update(coronax=1930, tkingx=1890)
+# Conic 7012 and its modified version in CB-Emu's Programs.txt.
+FAMILY['cncchess2x'] = 'cncchess2'
+MAKER['cncchess2x'] = 'Conic'
+AUTHOR.update(cncchess2='Stephen Chen', cncchess2x='Stephen Chen')
+elo['cncchess2x'] = 1070
 FAMILY.update(slc1a='slc1', miniscco='miniscc', cac_z8='cac')
 MAKER.update(lc80e='VEB Mikroelektronik', poly880s='VEB Polytechnik',
              slc1a='Dieter Scheuschner', cncchess3='Conic')

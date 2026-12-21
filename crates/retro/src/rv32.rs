@@ -6,7 +6,12 @@
 use std::sync::{Arc, OnceLock};
 
 pub(crate) mod compact;
-#[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "sparc-jit"))]
+#[cfg(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "sparc-jit",
+    feature = "arm-jit"
+))]
 pub(crate) mod exits;
 pub(crate) mod hot;
 mod ir;

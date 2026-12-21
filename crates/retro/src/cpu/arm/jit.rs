@@ -2,6 +2,7 @@
 //! All native stores check the page map. A write to translated text exits
 //! before modifying any register and the slow bus invalidates that image.
 use super::*;
+use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Bounds, Emitter, Image, Linked, compact, jal};
 
 // Mixed pages (interrupt vectors alongside changing clock data) would
@@ -183,6 +184,7 @@ struct Compiler<'a> {
     mem: &'a [u8],
     code: Vec<u32>,
     edges: Vec<(usize, u32)>,
+    guards: Vec<Guard<(u32, u32)>>,
     exit: usize,
     dispatch: usize,
     base: u32,
@@ -197,6 +199,21 @@ impl Emitter for Compiler<'_> {
         self.code.push(w)
     }
 }
+impl SideExits for Compiler<'_> {
+    // Both the instruction to retry and its unspent clocks must match.
+    type Recovery = (u32, u32);
+    const MAX_EXIT_WORDS: usize = 4;
+    const FLUSH_AT: usize = 896;
+    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
+        (&mut self.code, &mut self.guards)
+    }
+    fn recover(&mut self, (pc, refund): Self::Recovery) {
+        if refund != 0 {
+            self.imm(LEFT, LEFT, refund)
+        }
+        self.finish(pc);
+    }
+}
 impl<'a> Compiler<'a> {
     fn jump(&mut self, target: usize) {
         self.emit(jal((target as i32 - self.code.len() as i32) * 4))
@@ -205,23 +222,8 @@ impl<'a> Compiler<'a> {
         self.li(A, pc);
         self.jump(self.exit);
     }
-    fn bail(&mut self) {
-        // Refund the unexecuted suffix before retrying on the bus.
-        if self.prepaid != 0 {
-            self.imm(LEFT, LEFT, self.prepaid * self.scale)
-        }
-        self.finish(self.pc);
-    }
     fn guard(&mut self, cc: u32, a: u32, b: u32) {
-        let at = self.code.len();
-        self.emit(0);
-        self.bail();
-        self.patch(at, cc, a, b);
-    }
-    fn patch(&mut self, at: usize, cc: u32, a: u32, b: u32) {
-        let bytes = (self.code.len() - at) as u32 * 4;
-        debug_assert!(bytes < 4096);
-        self.code[at] = compact::branch(0x63 | cc << 12 | a << 15 | b << 20, bytes);
+        self.exit_if(cc ^ 1, a, b, (self.pc, self.prepaid * self.scale));
     }
     fn charge(&mut self, n: u32) {
         self.imm(LEFT, LEFT, 0u32.wrapping_sub(n * self.scale));
@@ -278,6 +280,7 @@ impl<'a> Compiler<'a> {
             mem,
             code: Vec::new(),
             edges: Vec::new(),
+            guards: Vec::new(),
             exit: 0,
             dispatch: 0,
             base: if rom { ROM } else { 0 },
@@ -320,6 +323,7 @@ impl<'a> Compiler<'a> {
             }
             c.code.try_reserve(4096).ok()?;
             c.edges.try_reserve(64).ok()?;
+            c.guards.try_reserve(256).ok()?;
             let mut offset = (i as u32) << PAGE;
             let limit = size.min(((i + 1) as u32) << PAGE);
             if let Some(prev) = last
@@ -357,6 +361,7 @@ impl<'a> Compiler<'a> {
                     }
                     c.pc = c.base + offset;
                     c.instruction(word(mem, offset));
+                    c.exits(false)?;
                     offset += 4;
                 }
                 debug_assert_eq!(c.prepaid, 0);
@@ -364,6 +369,7 @@ impl<'a> Compiler<'a> {
                     return None;
                 }
             }
+            c.exits(true)?;
             // Indirect branches and interpreter retries may land in
             // the middle of a block. Enter with only the suffix prepaid.
             if n > 0 {
@@ -472,6 +478,7 @@ impl<'a> Compiler<'a> {
         };
 
         let start = self.code.len();
+        let guards = self.guards.len();
         let cost = match w >> 25 & 7 {
             0 if w & 0x0fc0_00f0 == 0x90 => self.multiply(w),
             0 | 1 => self.alu(w),
@@ -498,8 +505,10 @@ impl<'a> Compiler<'a> {
             _ => None,
         };
         let cost = cost.unwrap_or_else(|| {
+            // Discard any guard sites in the abandoned instruction too.
             self.code.truncate(start);
-            self.bail();
+            self.guards.truncate(guards);
+            self.recover((self.pc, self.prepaid * self.scale));
             0
         });
         if self.prepaid != 0 {

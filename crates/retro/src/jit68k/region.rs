@@ -845,6 +845,51 @@ pub fn check_regions() -> usize {
                 assert_eq!(got, expected, "trace {d0} {d1} {addr:x} {left}");
             }
         }
+        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+        if matches!(
+            super::TraceMode::current(),
+            super::TraceMode::Budget | super::TraceMode::Reuse | super::TraceMode::WideBudget
+        ) {
+            // The first two reads share an address. The postincrement
+            // must invalidate that proof before the third read.
+            let start = 0x3ba;
+            bus.ram[start..start + 12].copy_from_slice(&[
+                0x4a, 0x11, 0x66, 16, // TST.B (A1) / BNE.S out
+                0x4a, 0x19, 0x66, 12, // TST.B (A1)+ / BNE.S out
+                0x4a, 0x11, 0x66, 8, // TST.B (A1) / BNE.S out
+            ]);
+            let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("shared budget");
+            for entry in 0..3 {
+                let pc = start as u32 + 4 * entry;
+                for (offset, value) in [(0x4000, 0), (0x4000, 1), (0x7fff, 0)] {
+                    bus.ram[0x4001] = 0;
+                    bus.ram[offset] = value;
+                    let available = if value != 0 {
+                        1
+                    } else if offset == 0x7fff && entry < 2 {
+                        2 - entry
+                    } else {
+                        3 - entry
+                    };
+                    for left in 0..=40 {
+                        let mut cpu = Cpu::new(Model::M68040);
+                        cpu.pc = base + pc;
+                        cpu.a[1] = base + offset as u32;
+                        cpu.a[5] = anchor;
+                        cpu.set_ccr(0x1f);
+                        let n = available.min(left / 12);
+                        let got = region.enter(&mut cpu, &mut bus, pc, left);
+                        assert_eq!(got, (12 * n, 2 * n), "{entry} {offset:x} {value} {left}");
+                        let dest = if value != 0 && n > 0 {
+                            start as u32 + 20
+                        } else {
+                            pc + 4 * n
+                        };
+                        assert_eq!(cpu.pc, base + dest);
+                    }
+                }
+            }
+        }
     }
     // Tournament map. JSR (A5) / trap / TAS (A4) / RTS. Test the
     // return link, both guards on JSR and the text write barrier.

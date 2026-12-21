@@ -8,6 +8,9 @@ import re
 import board
 
 
+LOCALITY = ["Baseline", "Chains", "Dense", "Combined"]
+BUDGET = ["Combined", "Budget", "Reuse", "WideBudget"]
+
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
     "cycles", "l1_i0_miss", "l1_i1_miss", "l1_d0_miss", "l1_d1_miss",
@@ -27,7 +30,7 @@ def references():
     return refs
 
 
-def decode(log, trials, refs, *, locality=False):
+def decode(log, trials, refs, *, modes=None):
     text = log.read_text(errors="replace")
     sizes = re.findall(r"P4L2 (\d+)", text)
     if (len(sizes) != 1 or int(sizes[0]) not in (131072, 262144)
@@ -40,11 +43,11 @@ def decode(log, trials, refs, *, locality=False):
     if (kib == 256 and stacks != ["true"]) or (kib == 128 and stacks not in ([], ["false"])):
         raise ValueError(f"{log}: unexpected V5 worker stack configuration")
     trials[kib] += 1
-    if locality:
+    if modes:
         parts = re.split(r"BOARDTEST TRACE (\w+)", text)
         if (kib != 256 or re.findall(r"P4ENGINEPSRAM (\w+)", text) != ["true"]
-                or parts[1::2] != ["Baseline", "Chains", "Dense", "Combined"]):
-            raise ValueError(f"{log}: unexpected cache, engine stack or locality modes")
+                or parts[1::2] != modes):
+            raise ValueError(f"{log}: unexpected cache, engine stack or trace modes")
         if "BOARDTEST BEGIN" in parts[0]:
             raise ValueError(f"{log}: unexpected games before the first mode")
         for mode, section in zip(parts[1::2], parts[2::2], strict=True):
@@ -77,19 +80,23 @@ def samples(log, text, refs, kib, trial):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--locality", action="store_true", help="FEMTOCHESS_BENCH_TRACES=3")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--locality", dest="modes", action="store_const", const=LOCALITY,
+                       help="FEMTOCHESS_BENCH_TRACES=3")
+    group.add_argument("--budget", dest="modes", action="store_const", const=BUDGET,
+                       help="FEMTOCHESS_BENCH_TRACES=4")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()
     if len({log.resolve() for log in args.logs}) != len(args.logs):
         parser.error("provide distinct trial logs")
     trials, refs = Counter(), references()
-    if args.locality:
+    if args.modes:
         refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
-    rows = [row for log in args.logs for row in decode(log, trials, refs, locality=args.locality)]
+    rows = [row for log in args.logs for row in decode(log, trials, refs, modes=args.modes)]
     if min(trials.values()) < 3:
         parser.error("provide at least three boots per L2 setting")
-    board.write_csv(args.out, ["mode", *HEADER] if args.locality else HEADER, rows)
+    board.write_csv(args.out, ["mode", *HEADER] if args.modes else HEADER, rows)
 
 
 if __name__ == "__main__":

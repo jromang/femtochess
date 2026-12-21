@@ -174,6 +174,9 @@ The [Fidelity cache comparison](v11-cache.md) uses the additional
 and external memory. Its four-opening captures use `cache_trials.py`.
 The [V11 instruction placement experiment](v11-icache.md) compares block
 ordering and register assignment with the same cache settings in one image.
+The [V11 cycle budget experiment](v11-budget.md) then shares deadline and
+memory checks across likely paths. Its Reuse diagnostic passed real time
+on all four first replies across three boots at 400 MHz.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each

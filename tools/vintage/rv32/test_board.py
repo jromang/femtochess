@@ -81,7 +81,7 @@ class BoardTest(unittest.TestCase):
             text += f"BOARDTEST TRACE {mode}\n{section}"
         text += "BOARDTEST FINISHED 1\n"
         log.write_text(text)
-        rows = list(cache_trials.decode(log, Counter({256: 1}), refs, locality=True))
+        rows = list(cache_trials.decode(log, Counter({256: 1}), refs, modes=cache_trials.LOCALITY))
         self.assertEqual(len(rows), 24)
         for i, row in enumerate(rows):
             sample = dict(zip(["mode", *cache_trials.HEADER], row, strict=True))
@@ -93,7 +93,16 @@ class BoardTest(unittest.TestCase):
                     text.replace("P4CACHE search", "SKIP search", 1)):
             log.write_text(bad)
             with self.assertRaises(ValueError):
-                list(cache_trials.decode(log, Counter(), refs, locality=True))
+                list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
+
+        budget = text
+        for old, new in reversed(list(zip(modes, cache_trials.BUDGET, strict=True))):
+            budget = budget.replace("TRACE " + old, "TRACE " + new)
+        log.write_text(budget)
+        rows = list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.BUDGET))
+        self.assertEqual([r[0] for r in rows[::6]], ["combined", "budget", "reuse", "widebudget"])
+        with self.assertRaises(ValueError):
+            list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
         self.assertEqual(len(self.refs), 846)
@@ -105,6 +114,11 @@ class BoardTest(unittest.TestCase):
         edges = Counter({(2, 4): 3000, (6, 2): 4000, (4, 6): 2000, (4, 8): 999,
                          (8, 10): 5000})
         self.assertEqual(block_order.chains(heat, size, edges), [[8], [6, 2, 4]])
+
+    def test_confidence_accounts_for_other_arrivals_and_departures(self):
+        edges = Counter({(2, 4): 3000, (2, 8): 1000, (4, 6): 5000, (8, 6): 3000})
+        shares = block_order.confidence([[2, 4, 6], [8]], edges)
+        self.assertEqual(list(shares), [75, 62, 0, 0])
 
     def test_trace_modes_keep_repeated_openings_separate(self):
         log = self.root / "modes.log"

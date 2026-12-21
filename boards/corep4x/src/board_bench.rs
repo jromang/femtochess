@@ -200,6 +200,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                     Some("1") => Some([Baseline, Layout, Inline, Grouped]),
                     Some("2") => Some([Baseline, Strict, Linear, InPlace]),
                     Some("3") => Some([Baseline, Chains, Dense, Combined]),
+                    Some("4") => Some([Combined, Budget, Reuse, WideBudget]),
                     _ => None,
                 };
                 if let Some(modes) = modes

@@ -35,6 +35,9 @@ pub enum TraceMode {
     Chains,
     Dense,
     Combined,
+    Budget,
+    Reuse,
+    WideBudget,
 }
 
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]

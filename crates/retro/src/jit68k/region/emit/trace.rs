@@ -35,18 +35,23 @@ impl Builder<'_> {
             self.traces(profile::PATHS, targets, mode)?;
         }
         if in_place {
-            // Complete the deadline exits before publishing fallback copies.
-            // Only the deadline stub can enter a copy. All other arrivals
-            // keep using the fused entry, including back edges in the copy.
-            self.exits(true)?;
-            for (site, pc) in std::mem::take(&mut self.cold) {
-                let index = 1 + pc as usize / 2;
-                let hot = self.code[index];
-                let next = self.translate(pc, targets)?;
-                self.code[site] = jal(self.code[index] as i32 + 4 - site as i32 * 4);
-                self.code[index] = hot;
-                self.continue_at(next);
-            }
+            self.fallbacks(targets)?;
+        }
+        Some(())
+    }
+
+    pub(super) fn fallbacks(&mut self, targets: &[bool]) -> Option<()> {
+        // Complete the deadline exits before publishing fallback copies.
+        // Only the deadline stub can enter a copy. All other arrivals
+        // keep using the fused entry, including back edges in the copy.
+        self.exits(true)?;
+        for (site, pc) in std::mem::take(&mut self.cold) {
+            let index = 1 + pc as usize / 2;
+            let hot = self.code[index];
+            let next = self.translate(pc, targets)?;
+            self.code[site] = jal(self.code[index] as i32 + 4 - site as i32 * 4);
+            self.code[index] = hot;
+            self.continue_at(next);
         }
         Some(())
     }

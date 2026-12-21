@@ -3,6 +3,8 @@
 //! sets NZ once and places carry and overflow in the low two bits of CV.
 //! Bit operations can preserve N independently using bit 31 of CV.
 
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+mod budget;
 mod handoff;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod locality;
@@ -251,8 +253,15 @@ impl Builder<'_> {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && !targets.is_empty() {
             let mode = TraceMode::current();
-            if matches!(mode, TraceMode::Chains | TraceMode::Combined) {
-                return self.ordered_pass(targets);
+            if matches!(
+                mode,
+                TraceMode::Chains
+                    | TraceMode::Combined
+                    | TraceMode::Budget
+                    | TraceMode::Reuse
+                    | TraceMode::WideBudget
+            ) {
+                return self.ordered_pass(targets, mode);
             }
             if !matches!(mode, TraceMode::Baseline | TraceMode::Dense) {
                 return self.profiled_pass(targets, mode);
@@ -2603,7 +2612,14 @@ pub(super) fn compile(
     if base == 0x101_8000
         && anchor == Some(0x101_cce0)
         && !targets.is_empty()
-        && matches!(TraceMode::current(), TraceMode::Dense | TraceMode::Combined)
+        && matches!(
+            TraceMode::current(),
+            TraceMode::Dense
+                | TraceMode::Combined
+                | TraceMode::Budget
+                | TraceMode::Reuse
+                | TraceMode::WideBudget
+        )
     {
         locality::dense(&mut b.code[_frame])?;
         locality::dense(&mut b.code[_body..])?;

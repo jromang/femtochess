@@ -30,8 +30,24 @@ impl Builder<'_> {
         self.outline = matches!(mode, TraceMode::Islands | TraceMode::Cluster);
         self.split_misses = matches!(mode, TraceMode::Split | TraceMode::Cluster);
         let mut previous = None;
+        let mut covered = 0..0;
         for (i, &offset) in ORDER.iter().enumerate() {
             let pc = u32::from(offset);
+            if covered.contains(&pc) {
+                continue;
+            }
+            covered = 0..0;
+            if let Some(sequence) = self.sequence(pc, variant) {
+                if let Some(head) = previous.take() {
+                    self.finish_run(head, variant);
+                }
+                let end = self.emit_sequence(pc, sequence)?;
+                ends[usize::from(offset) / 2] = end as u16;
+                // The sequence links both exits. Interior entries still
+                // get ordinary translations in the missing-label pass.
+                covered = pc..end;
+                continue;
+            }
             let start = self.code.len();
             self.predictions = super::returns::targets(mode, offset);
             let next = self.translate(pc, targets)?;

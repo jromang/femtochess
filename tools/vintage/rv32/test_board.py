@@ -103,7 +103,8 @@ class BoardTest(unittest.TestCase):
                 (cache_trials.BYTES, ["reuse", "pairs", "delayed", "fused"]),
                 (cache_trials.RETURNS, ["pairs", "mono", "multi", "fanout"]),
                 (cache_trials.SPLIT, ["multi", "split", "islands", "cluster"]),
-                (cache_trials.LIVE, ["cluster", "sink", "narrow", "live"])):
+                (cache_trials.LIVE, ["cluster", "sink", "narrow", "live"]),
+                (cache_trials.LOOPS, ["sink", "scan", "probe", "walk"])):
             capture = text
             for old, new in reversed(list(zip(modes, group, strict=True))):
                 capture = capture.replace("TRACE " + old, "TRACE " + new)

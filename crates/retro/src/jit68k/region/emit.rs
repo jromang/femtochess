@@ -12,6 +12,7 @@ mod order;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod profile;
 mod returns;
+mod scan;
 mod trace;
 
 // Secondary bank used by 68040 chess engines.

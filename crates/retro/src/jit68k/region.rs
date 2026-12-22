@@ -906,6 +906,66 @@ pub fn check_regions() -> usize {
                 | super::TraceMode::Delayed
                 | super::TraceMode::Fused
         ) {
+            // Exercise the indexed scans at ordered block heads. Use
+            // different masks, displacements and exits from the profile.
+            // enter() replays every prefix, checking X, CCR and high bytes.
+            let scan = 0x34f8;
+            let probe = scan + 22;
+            let words: [u16; 19] = [
+                0x1818, 0x672c, 0xd604, 0x7a88, 0xca43, 0x66f4, 0x7ac0, 0xca35, 0x3000, 0x6602,
+                0x524a, 0x1834, 0x30fc, 0x6704, 0xffff, 0xffff, 0x1834, 0x3004, 0x6704,
+            ];
+            for (dst, op) in bus.ram[scan..].chunks_exact_mut(2).zip(words) {
+                dst.copy_from_slice(&op.to_be_bytes());
+            }
+            let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indexed scans");
+            for (index, delta, mask, first, second, cost, count) in [
+                (0, 0, 0, 0, 0, 12, 2),           // end marker
+                (0x77, 1, 0, 0, 0, 40, 8),        // invalid, then end marker
+                (0x8000, 1, 0, 0, 0, 40, 8),      // nonzero upper byte of D3.W
+                (0xff, 1, 0, 0x80, 0, 68, 12),    // carry and first probe hit
+                (0x76, 1, 0x80, 0, 0x80, 80, 13), // largest index
+                (0, 1, 0, 0, 0, 84, 14),          // both probes miss
+            ] {
+                bus.ram[0x4100] = delta;
+                bus.ram[0x4101] = 0;
+                let square = (index + u32::from(delta)) & 0x77;
+                bus.ram[0x4ce0 + square as usize] = mask;
+                bus.ram[0x5000 + square as usize] = first;
+                bus.ram[0x5008 + square as usize] = second;
+                for left in 0..=88 {
+                    let mut cpu = Cpu::new(Model::M68040);
+                    cpu.pc = base + scan as u32;
+                    cpu.a[0] = base + 0x4100;
+                    cpu.a[2] = 0xffff;
+                    cpu.a[4] = base + 0x5004;
+                    cpu.a[5] = anchor;
+                    cpu.d[3] = 0xbabe_0000 | index;
+                    cpu.d[4] = 0xabcd_1234;
+                    cpu.set_ccr(0x1f);
+                    let got = region.enter(&mut cpu, &mut bus, scan as u32, left);
+                    assert!(got.0 <= left);
+                    if left == 88 {
+                        assert_eq!(got, (cost, count));
+                    }
+                }
+            }
+            // The second address is outside RAM. Probe retries the first
+            // operation on its own and takes the nonzero exit. The older
+            // paired check hands both instructions to the interpreter.
+            bus.ram[0x7fff] = 0x81;
+            let mut cpu = Cpu::new(Model::M68040);
+            cpu.pc = base + probe as u32;
+            cpu.a[4] = base + 0x8003;
+            cpu.a[5] = anchor;
+            let got = region.enter(&mut cpu, &mut bus, probe as u32, 32);
+            use super::TraceMode;
+            match TraceMode::current() {
+                TraceMode::Walk | TraceMode::Probe => assert_eq!(got, (16, 2)),
+                TraceMode::Sink | TraceMode::Scan => assert_eq!(got, (0, 0)),
+                _ => assert!(matches!(got, (0, 0) | (16, 2))),
+            }
+
             // The first two reads share an address. The postincrement
             // must invalidate that proof before the third read.
             let start = 0x3ba;

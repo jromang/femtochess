@@ -2,7 +2,8 @@
 
 The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
 256 KiB default and the 68040 search layout. The [V11 side exit
-measurements](v11-live.md) cover the subsequent default JIT optimization.
+measurements](v11-live.md) and [indexed board scans](v11-loops.md)
+cover the subsequent JIT optimizations.
 Earlier measurements below use the settings documented for each run.
 
 The [Novag Star Sapphire measurements](../../h8s.md#corep4x)

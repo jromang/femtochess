@@ -30,6 +30,8 @@ mod lichess_demo;
 mod links;
 mod localnet;
 mod net;
+#[cfg(feature = "bundled-networks")]
+mod networks;
 mod screens_demo;
 mod secrets;
 mod speaker;
@@ -357,8 +359,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         mode
     };
-    if !scripted && !lacks(Part::Card) && sd == storage::default_root() {
-        std::fs::create_dir_all(&sd)?;
+    let default_card = !lacks(Part::Card) && sd == storage::default_root();
+    if default_card {
+        #[cfg(feature = "bundled-networks")]
+        networks::install(&sd)?;
+        #[cfg(not(feature = "bundled-networks"))]
+        if !scripted {
+            std::fs::create_dir_all(&sd)?;
+        }
     }
     let device = DeviceWindow::new()?;
     if scripted {
@@ -546,9 +554,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (None, _) => LinkStatus::Quiet,
         },
         maia_dir: Some(maia_dir()),
-        // Maia as it is named, in f32 by default: the reference's network (`--engine
-        // maia3-5m-int8` for the board's).
-        maia_int8: false,
+        // A custom --sd directory keeps the usual desktop f32 default.
+        maia_int8: cfg!(feature = "bundled-networks") && default_card,
         rom_directory: None,
         overrides: Overrides {
             engine,

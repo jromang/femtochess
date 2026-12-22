@@ -6,7 +6,9 @@ may warn you or prevent launch. Check the source of the download.
 
 Choose "Play on the virtual board" to try the touchscreen and a second window
 with the pieces. Click a piece and then its destination. Play the computer's
-reply on the board too. Turochamp and MicroChess are included for offline play.
+reply on the board too. You can play offline with Maia-3 5M (INT8), Gaia (P4-B),
+Turochamp and MicroChess. The executable installs missing networks into its
+default virtual SD card on launch. Existing files are kept.
 
 To use your own board, plug it in with a USB data cable, choose Refresh, then
 select its port and Connect USB board. Only choose your board's port. Generic
@@ -15,13 +17,15 @@ your board (including Saitek OSA for an OSA cable). Chessnut uses USB HID.
 Close other apps using the board. If your adapter needs a driver, use the
 manufacturer's driver. Restart FemtoChess to switch boards.
 
-Optional files for Maia, Gaia, books, voices and your own vintage ROMs go on
+Optional opening books, voices and your own vintage ROMs go on
 the virtual SD card. The simulator creates this folder on first use.
 Windows   %LOCALAPPDATA%\femtochess\sd
 macOS     ~/Library/Application Support/femtochess/sd
 
 Prepare the folder at https://jromang.github.io/femtochess/
-For Maia on desktop, include the Maia-3 5M f32 weights.
+The included Maia-3 network is from CSSLab, University of Toronto.
+The Gaia network is from gaiachess. Both versions are pinned in the project's
+tools/installer/sd-pack.json.
 Keep the parent folder private. It can contain your account credentials.
 
 Source and credits at https://github.com/jromang/femtochess

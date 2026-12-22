@@ -9,7 +9,13 @@ publish.workspace = true
 # It includes the Maia-3 port (crates/maia3), under the AGPL.
 license = "AGPL-3.0-or-later"
 
+[features]
+# Only the desktop distribution opts in. Run tools/desktop/networks.py first.
+bundled-networks = ["dep:femtochess-gaia", "dep:tempfile"]
+
 [dependencies]
+femtochess-gaia = { workspace = true, optional = true }
+tempfile = { version = "3", optional = true }
 cpal.workspace = true
 # Signing releases (femtochess-pack); its private keys wiped from memory when dropped.
 ed25519-dalek = { workspace = true, features = ["zeroize"] }

@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/desktop.yml
       - tools/desktop/**
+      - tools/installer/sd-pack.json
       - sim/**
       - crates/ui/**
       - Cargo.toml
@@ -24,9 +25,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
+            python: python
             platform: Windows-x64
             target: x86_64-pc-windows-msvc
           - os: macos-15
+            python: python3
             platform: macOS-universal
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
@@ -45,22 +48,19 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup target add --toolchain stable "$TARGET"
+      - name: Download and verify Gaia and Maia for the simulator
+        run: ${{ matrix.python }} tools/desktop/networks.py
       - name: Test and build the simulator
         run: |
-          cargo +stable test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim
-          cargo +stable build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim
+          cargo +stable test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features bundled-networks
+          cargo +stable build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features bundled-networks
       - name: Build the Intel half of the Mac application
         if: runner.os == 'macOS'
         run: |
           rustup target add --toolchain stable x86_64-apple-darwin
-          cargo +stable build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim
+          cargo +stable build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim --features bundled-networks
       - name: Package and test the extracted application
-        run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python tools/desktop/package.py
-          else
-            python3 tools/desktop/package.py
-          fi
+        run: ${{ matrix.python }} tools/desktop/package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-${{ matrix.platform }}

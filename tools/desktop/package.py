@@ -1,5 +1,6 @@
 """Package the native simulator and exercise the exact files a user extracts."""
 
+import os
 import plistlib
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from networks import networks, verify
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist"
@@ -63,8 +65,21 @@ def windows(folder, extracted):
 
 
 def smoke_test(exe, cwd):
+    # Start with an empty user profile. Check the files from the packaged
+    # executable against the installer manifest, then start again with Gaia.
+    home = cwd / "fresh-profile"
+    home.mkdir()
+    env = dict(os.environ, HOME=str(home), LOCALAPPDATA=str(home))
+    base = home if sys.platform == "win32" else home / "Library/Application Support"
+    card = base / "femtochess/sd"
     run(exe, "--capabilities-demo", "screens", "--without", "wifi,ble,audio",
-        cwd=cwd, timeout=90)
+        cwd=cwd, env=env, timeout=90)
+    for entry in networks():
+        verify(card / entry["path"], entry)
+    run(exe, "--capabilities-demo", "gaia", "--engine", "gaia", "--without", "wifi,ble,audio",
+        cwd=cwd, env=env, timeout=90)
+    if not (cwd / "gaia/03-settings-end.ppm").is_file():
+        raise RuntimeError("Gaia startup failed")
     for name in ("00-start", "01-new-game", "02-settings", "03-settings-end"):
         image = (cwd / "screens" / (name + ".ppm")).read_bytes()
         if not image.startswith(b"P6\n480 480\n255\n") or len(image) < 480 * 480 * 3:

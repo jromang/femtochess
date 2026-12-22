@@ -1,5 +1,8 @@
 # Physical CoreP4X measurements
 
+The [Novag Star Sapphire measurements](../../h8s.md#corep4x)
+cover all 20 legal first moves and a continuous 15-move game.
+
 The [Fidelity Elite 2265 measurements](elite2265.md) compare the V2
 and V3 with their matching 1 MiB configurations.
 

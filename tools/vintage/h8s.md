@@ -118,7 +118,6 @@ The [esp-emu firmware test](rv32/ssapphire-esp-emu.csv) verified all
 three replies, takeback and the saved PGN with radio disabled. At full
 speed the simulator reported 10.94× for the opening reply and 2.98× and
 2.87× for the following searches. These values depend on the simulator.
-The 1.20× target on a physical CoreP4X remains to be checked.
 
 ```sh
 work=$(mktemp -d)
@@ -128,6 +127,55 @@ moves=$(PYTHONPATH="$tools" python3 -c 'from run import MOVES; print(*MOVES)')
 python3 "$tools/run.py" "$work/release" "$FEMTOCHESS_ROMS" ssapphire --references --openings "$moves"
 python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
     --seconds 600 --vintage "$FEMTOCHESS_ROMS/ssapphire.zip" --out target/esp-emu/ssapphire
+```
+
+#### CoreP4X
+
+The physical ESP32-P4 ran at 400 MHz with 128 KiB of L2 cache and
+200 MHz PSRAM. Each boot ran 20 fresh games at level B2, followed by
+a separate game of 15 moves per side. The continuous game keeps the H8S
+and display state between replies. It exercises longer searches than
+the opening book does. The search ratio divides guest seconds by elapsed
+wall seconds after move entry. Boot and input have separate timings.
+
+All 105 replies matched the references across three boots. For the fresh
+games, guest times for all three phases matched QEMU within one microsecond.
+For the continuous game each search matched the host interpreter to the
+same tolerance. The lowest ratio occurred on move 15 after d5xc6. The ROM
+replied h5g3 in 5.950 guest seconds, taking 4.027, 4.022 and 4.019 seconds
+on the board. All measured searches cleared 1.20×.
+
+| Searches across three boots | Count | Minimum | Median | Total guest time / total wall time |
+|---|---:|---:|---:|---:|
+| Fresh openings | 60 | 7.550× | 7.724× | 7.988× |
+| Continuous game, moves 1–15 | 45 | 1.477× | 1.646× | 1.633× |
+| Same game excluding the opening reply | 42 | 1.477× | 1.642× | 1.612× |
+
+| Boot | Fresh games | Continuous game |
+|---|---|---|
+| 1 | [20 openings](rv32/corep4x/p4-229-ssapphire-openings.csv) | [15 replies](rv32/corep4x/p4-229-ssapphire-line.csv) |
+| 2 | [20 openings](rv32/corep4x/p4-229-ssapphire-openings-2.csv) | [15 replies](rv32/corep4x/p4-229-ssapphire-line-2.csv) |
+| 3 | [20 openings](rv32/corep4x/p4-229-ssapphire-openings-3.csv) | [15 replies](rv32/corep4x/p4-229-ssapphire-line-3.csv) |
+
+Use the [board procedure](rv32/corep4x/README.md#reproduction) with
+`ssapphire.zip` on the SD card. Set these variables before building.
+
+```sh
+export FEMTOCHESS_BENCH_SETS=ssapphire
+export FEMTOCHESS_BENCH_OPENINGS="$(PYTHONPATH=tools/vintage/rv32 python3 -c 'from run import MOVES; print(*MOVES)')"
+export FEMTOCHESS_BENCH_LINE="ssapphire b1a3 g1f3 b2b3 c2c3 d2d3 e2e3 g2g3 h2h3 b3b4 e1e2 f2f3 b4a5 c3c4 c4d5 d5c6"
+```
+
+Save each boot to its own log. Decode the board measurements and check
+the same game against the host interpreter with the local ROM.
+
+```sh
+for n in 1 2 3; do
+    python3 tools/vintage/rv32/board.py --sets "$FEMTOCHESS_BENCH_SETS" \
+        --openings "$FEMTOCHESS_BENCH_OPENINGS" --line "$FEMTOCHESS_BENCH_LINE" \
+        --out "$OUT/run-$n" "$OUT/boot-$n.log"
+done
+cargo test -p femtochess-retro --test machines star_sapphire_follows_the_corep4x_game
 ```
 
 ### Star Diamond

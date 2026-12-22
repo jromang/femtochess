@@ -652,3 +652,17 @@ fn star_sapphire_plays_from_the_touchscreen() {
     line("ssapphire", "b1a3 d2d4", &["d7d5", "e7e6"]);
     line("ssapphire", "g2g4", &["d7d5"]);
 }
+
+#[test]
+fn star_sapphire_follows_the_corep4x_game() {
+    // Keep the CPU and panel running between replies, including the captures
+    // on f3, a5, c1, d5 and c6. The opening tests start a fresh machine.
+    line(
+        "ssapphire",
+        "b1a3 g1f3 b2b3 c2c3 d2d3 e2e3 g2g3 h2h3 b3b4 e1e2 f2f3 b4a5 c3c4 c4d5 d5c6",
+        &[
+            "d7d5", "g8f6", "e7e6", "f8d6", "b8d7", "c7c6", "d7e5", "d8e7", "e5f3", "f3e5", "a7a5",
+            "d6a3", "a3c1", "f6h5", "h5g3",
+        ],
+    );
+}

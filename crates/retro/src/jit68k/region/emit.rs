@@ -3,20 +3,14 @@
 //! sets NZ once and places carry and overflow in the low two bits of CV.
 //! Bit operations can preserve N independently using bit 31 of CV.
 
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod budget;
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod bytes;
 mod handoff;
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod locality;
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod order;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod profile;
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod returns;
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod trace;
 
 // Secondary bank used by 68040 chess engines.
@@ -52,7 +46,6 @@ const A: u32 = 24;
 const SAVED: [u32; 13] = [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const FIELDS: [u32; 6] = [P, LEFT, STEPS, X, CV, NZ];
 
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 use crate::jit68k::TraceMode;
 use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Emitter, jal};
@@ -67,11 +60,9 @@ enum Flags {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Resume {
     Interpret(u32),
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     Linked(u32),
     #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     Original(usize),
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     Cold(u32),
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,7 +74,6 @@ struct Recovery {
     // Index into the current guard batch. The guard site can move during
     // block pruning, and two probes must never share a return address.
     rom_probe: Option<usize>,
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     merge_byte: Option<u8>,
 }
 
@@ -114,7 +104,6 @@ struct Builder<'a> {
     aligned: bool,
     code: Vec<u32>,
     links: Vec<(usize, u32, bool)>,
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     cold: Vec<(usize, u32)>,
     guards: Vec<Guard<Recovery>>,
     flags: Option<(usize, Flags)>,
@@ -127,13 +116,9 @@ struct Builder<'a> {
     cost: u32,
     exit: usize,
     dispatch: usize,
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     predictions: &'static [u16],
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     split_misses: bool,
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     outline: bool,
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     deferred: Vec<(usize, Recovery)>,
 }
 impl SideExits for Builder<'_> {
@@ -151,7 +136,6 @@ impl SideExits for Builder<'_> {
             prior,
             flags,
             rom_probe,
-            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
             merge_byte,
         } = state;
         if let Some(index) = rom_probe {
@@ -165,7 +149,6 @@ impl SideExits for Builder<'_> {
             self.add(EA, EA, T);
             self.jump(resume);
         }
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if self.outline && matches!(resume, Resume::Interpret(_)) {
             // Leave a single JAL within branch range. Any ROM retry
             // above must stay local because it refers to a guard index.
@@ -179,7 +162,6 @@ impl SideExits for Builder<'_> {
             self.emit(0);
             return;
         }
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if let Some(reg) = merge_byte {
             self.merge_clean(u32::from(reg), V, 0);
         }
@@ -201,11 +183,9 @@ impl SideExits for Builder<'_> {
         }
         match resume {
             Resume::Interpret(pc) => self.bail(pc),
-            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
             Resume::Linked(pc) => self.link(pc),
             #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
             Resume::Original(at) => self.jump(at),
-            #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
             Resume::Cold(pc) => {
                 self.cold.push((self.code.len(), pc));
                 self.emit(0);
@@ -219,6 +199,22 @@ impl Emitter for Builder<'_> {
         self.code.push(w)
     }
 }
+impl TraceMode {
+    fn ordered(self) -> bool {
+        !matches!(
+            self,
+            Self::Baseline
+                | Self::Layout
+                | Self::Inline
+                | Self::Grouped
+                | Self::InPlace
+                | Self::Linear
+                | Self::Strict
+                | Self::Dense
+        )
+    }
+}
+
 impl Builder<'_> {
     fn jump(&mut self, to: usize) {
         self.emit(jal((to as i32 - self.code.len() as i32) * 4))
@@ -239,17 +235,19 @@ impl Builder<'_> {
     // Keep the common case straight-line. Failed checks on the same
     // instruction share a cold exit, before any guest state has changed.
     fn require(&mut self, cc: u32, a: u32, b: u32) {
+        self.require_or_resume(cc, a, b, Resume::Interpret(self.pc));
+    }
+    fn require_or_resume(&mut self, cc: u32, a: u32, b: u32, resume: Resume) {
         self.exit_if(
             cc ^ 1,
             a,
             b,
             Recovery {
-                resume: Resume::Interpret(self.pc),
+                resume,
                 pending: self.pending,
                 prior: self.prior,
                 flags: None,
                 rom_probe: None,
-                #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
                 merge_byte: None,
             },
         );
@@ -288,29 +286,22 @@ impl Builder<'_> {
         }
         Some(())
     }
-    fn linear_pass(&mut self, targets: &[bool]) -> Option<()> {
+    // The order and return hints refer to offsets in this 16 KiB
+    // executable bank. Other maps retain their original linear layout.
+    fn layout(&self, targets: &[bool]) -> TraceMode {
+        if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && targets.len() == 0x2000 {
+            TraceMode::current()
+        } else {
+            TraceMode::Baseline
+        }
+    }
+
+    fn linear_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<()> {
+        if mode.ordered() {
+            return self.ordered_pass(targets, mode);
+        }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-        if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && !targets.is_empty() {
-            let mode = TraceMode::current();
-            if matches!(
-                mode,
-                TraceMode::Chains
-                    | TraceMode::Combined
-                    | TraceMode::Budget
-                    | TraceMode::Reuse
-                    | TraceMode::WideBudget
-                    | TraceMode::Pairs
-                    | TraceMode::Mono
-                    | TraceMode::Multi
-                    | TraceMode::Split
-                    | TraceMode::Islands
-                    | TraceMode::Cluster
-                    | TraceMode::Fanout
-                    | TraceMode::Delayed
-                    | TraceMode::Fused
-            ) {
-                return self.ordered_pass(targets, mode);
-            }
+        {
             if !matches!(mode, TraceMode::Baseline | TraceMode::Dense) {
                 return self.profiled_pass(targets, mode);
             }
@@ -2021,7 +2012,6 @@ impl Builder<'_> {
                         self.pointer(2, true);
                         self.aligned = true;
                         self.load_raw(2);
-                        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
                         if self.predict_return() {
                             return Some(());
                         }
@@ -2040,7 +2030,6 @@ impl Builder<'_> {
                 } else {
                     self.sub(P, V, BASE)
                 }
-                #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
                 if matches!(op, 0x4ed0..=0x4ed7 | 0x4efb) && self.predict_jump() {
                     return Some(());
                 }
@@ -2710,7 +2699,6 @@ pub(super) fn compile(
         aligned: false,
         code,
         links: Vec::new(),
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         cold: Vec::new(),
         guards: Vec::new(),
         flags: None,
@@ -2723,13 +2711,9 @@ pub(super) fn compile(
         cost: 0,
         exit: 0,
         dispatch: 0,
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         predictions: &[],
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         split_misses: false,
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         outline: false,
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         deferred: Vec::new(),
     };
     let _frame = b.entry();
@@ -2776,7 +2760,9 @@ pub(super) fn compile(
             }
         }
     }
-    b.linear_pass(&targets)?;
+    let layout = b.layout(&targets);
+    let dense = layout == TraceMode::Dense || layout.ordered() && layout != TraceMode::Chains;
+    b.linear_pass(&targets, layout)?;
 
     // Data intermixed with instructions can cause the linear pass to
     // miss a target. On Genius, compiling every extension word as well
@@ -2834,28 +2820,7 @@ pub(super) fn compile(
             b.code[site] = jal(delta);
         }
     }
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-    if base == 0x101_8000
-        && anchor == Some(0x101_cce0)
-        && !targets.is_empty()
-        && matches!(
-            TraceMode::current(),
-            TraceMode::Dense
-                | TraceMode::Combined
-                | TraceMode::Budget
-                | TraceMode::Reuse
-                | TraceMode::WideBudget
-                | TraceMode::Pairs
-                | TraceMode::Mono
-                | TraceMode::Multi
-                | TraceMode::Split
-                | TraceMode::Islands
-                | TraceMode::Cluster
-                | TraceMode::Fanout
-                | TraceMode::Delayed
-                | TraceMode::Fused
-        )
-    {
+    if dense {
         locality::dense(&mut b.code[_frame])?;
         locality::dense(&mut b.code[_body..])?;
     }

@@ -143,6 +143,34 @@ mod tests {
     use crate::rv32::{compact, jal};
 
     #[test]
+    fn default_layout_only_reorders_the_fidelity_search_window() {
+        let text = vec![0xff; 0x4000];
+        let entry = |base, anchor, rom| {
+            super::super::compile(&text, base, base, rom, anchor, 0, None)
+                .expect("synthetic 68040 window")
+                .0[1]
+        };
+        let base = 0x101_8000;
+        let anchor = Some(base + 0x4ce0);
+        // The prologue itself depends on the map. Compare the PC zero
+        // offset with a linear translation of exactly the same window.
+        let offsets = || {
+            [
+                entry(base, anchor, true),
+                entry(base, None, true),
+                entry(base - 0x4000, anchor, true),
+                entry(base, anchor, false),
+            ]
+        };
+        let default = offsets();
+        TraceMode::Baseline.select();
+        let linear = offsets();
+        TraceMode::DEFAULT.select();
+        assert!(default[0] > linear[0]);
+        assert_eq!(default[1..], linear[1..]);
+    }
+
+    #[test]
     fn miss_and_recovery_paths_shrink_the_ordered_prefix() {
         use TraceMode::{Cluster, Islands, Multi, Split};
         let mut text = vec![0xff; 0x4000];

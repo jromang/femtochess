@@ -1,10 +1,11 @@
 //! Fuse likely paths without changing the meaning of any guest label.
 //! The ordinary block remains reachable from the trace's deadline guard.
-use super::{
-    Builder, CV, Flags, Guard, MAX_WORDS, NZ, Recovery, Resume, SideExits, TraceMode, jal, profile,
-};
+use super::{Builder, CV, Flags, Guard, NZ, Recovery, Resume, SideExits, TraceMode, jal};
+#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+use super::{MAX_WORDS, profile};
 
 impl Builder<'_> {
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     pub(super) fn profiled_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<()> {
         let in_place = matches!(
             mode,
@@ -96,6 +97,7 @@ impl Builder<'_> {
         }
     }
 
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     fn traces(&mut self, paths: &[&[u16]], targets: &[bool], mode: TraceMode) -> Option<()> {
         if paths.is_empty() {
             return Some(());

@@ -215,7 +215,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                         mode.select();
                         vintage(set);
                     }
-                    Baseline.select();
+                    retro::jit68k::TraceMode::DEFAULT.select();
                 } else {
                     vintage(set);
                 }

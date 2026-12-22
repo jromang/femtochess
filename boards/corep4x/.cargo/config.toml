@@ -21,6 +21,9 @@ build-std = ["std", "panic_abort"]
 
 [env]
 MCU = "esp32p4"
+# Keep the linked vintage search loops in L2. A build with only
+# sdkconfig.defaults uses the smaller cache and internal engine stacks.
+ESP_IDF_SDKCONFIG_DEFAULTS = "sdkconfig.defaults;sdkconfig.l2-256"
 # v6.1.1: the bug-fix release of v6.1, the version of M5Stack's factory firmware for the CoreP4X.
 ESP_IDF_VERSION = "v6.1.1"
 # ESP-IDF and its tools are cloned and installed by the build into .embuild/ (not in git).

@@ -32,17 +32,29 @@ fn main() {
         println!("cargo:rerun-if-changed={dir}");
         check(Path::new(dir));
     }
-    let path = "sdkconfig.defaults";
-    println!("cargo:rerun-if-changed={path}");
-    let settings = fs::read_to_string(path).unwrap();
-    for line in settings.lines().map(str::trim) {
-        if EFUSE_SETTINGS.contains(&line) {
-            panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
+    println!("cargo:rerun-if-env-changed=ESP_IDF_SDKCONFIG_DEFAULTS");
+    let defaults = std::env::var("ESP_IDF_SDKCONFIG_DEFAULTS").unwrap_or_default();
+    for path in ["sdkconfig.defaults", "sdkconfig.l2-256"] {
+        println!("cargo:rerun-if-changed={path}");
+        let settings = fs::read_to_string(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+        for line in settings.lines().map(str::trim) {
+            if EFUSE_SETTINGS.contains(&line) {
+                panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
+            }
         }
     }
     // Check IDF's resolved settings, including any cached sdkconfig. Cargo
     // features alone cannot change how the esp-idf-sys dependency was built.
     let idf = embuild::espidf::sysenv::cfg_args().expect("missing ESP-IDF configuration");
+    if defaults
+        .split(';')
+        .any(|path| Path::new(path).ends_with("sdkconfig.l2-256"))
+        && idf.get("esp_idf_cache_l2_cache_256kb").is_none()
+    {
+        println!(
+            "cargo:warning=ESP-IDF still uses a smaller L2 cache. Rebuild esp-idf-sys to apply sdkconfig.l2-256."
+        );
+    }
     let protected = idf.get("esp_idf_esp_system_memprot").is_some();
     assert!(
         protected && idf.get("esp_idf_esp_system_memprot_pmp").is_some(),

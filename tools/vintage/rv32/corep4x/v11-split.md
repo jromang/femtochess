@@ -1,5 +1,8 @@
 # Keeping infrequent 68040 paths out of the instruction cache
 
+The [subsequent V11 and R40 runs](v11-r40.md) cover the promotion of
+Cluster to the default Fidelity 68040 layout.
+
 On 2026-12-21, both Islands and Cluster beat the [Multi](v11-returns.md)
 control on all nine long V11 searches on CoreP4X. Cluster reduced
 median search time by 72.7 ms on 1.Na3, 87.3 ms on 1.c3 and 28.4 ms

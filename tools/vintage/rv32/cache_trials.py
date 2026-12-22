@@ -46,6 +46,18 @@ def references(*, z8=False, u880=False, korchnoi=False, r40=False):
     return refs
 
 
+def fidelity_r40_references(kib):
+    """Match the short baseline or the full four-opening validation run."""
+    games = references() | references(r40=True)
+    if kib == 128:
+        return {key: row for key, row in games.items()
+                if key[0] in ("feagv11", "tascr40a", "tascr40b")
+                and key[1] in ("b1a3", "g2g4")}
+    if kib == 256:
+        return {key: row for key, row in games.items() if key[0] != "feagv5"}
+    raise ValueError(f"unsupported L2 size {kib}")
+
+
 def decode(log, trials, refs, *, modes=None):
     text = log.read_text(errors="replace")
     sizes = re.findall(r"P4L2 (\d+)", text)
@@ -58,6 +70,13 @@ def decode(log, trials, refs, *, modes=None):
     stacks = re.findall(r"P4V5PSRAM (\w+)", text)
     if (kib == 256 and stacks != ["true"]) or (kib == 128 and stacks not in ([], ["false"])):
         raise ValueError(f"{log}: unexpected V5 worker stack configuration")
+    if refs is None:
+        expected = [str(kib == 256).lower()]
+        if stacks != expected or re.findall(r"P4ENGINEPSRAM (\w+)", text) != expected:
+            raise ValueError(f"{log}: unexpected engine or V5 stack configuration")
+        if "BOARDTEST TRACE " in text:
+            raise ValueError(f"{log}: expected the default 68040 layout")
+        refs = fidelity_r40_references(kib)
     trials[kib] += 1
     if modes:
         parts = re.split(r"BOARDTEST TRACE (\w+)", text)
@@ -97,6 +116,7 @@ def samples(log, text, refs, kib, trial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--v11-r40", action="store_true", help="Fidelity V11 and Tasc R40 cache comparison")
     group.add_argument("--r40", action="store_true", help="Tasc R40 King and Gideon")
     group.add_argument("--korchnoi", action="store_true", help="Conic Computer Chess 7013")
     group.add_argument("--u880", action="store_true", help="LC 80 Export, Poly 880 SC 1 and SLC 1 v2")
@@ -116,10 +136,16 @@ def main():
     args = parser.parse_args()
     if len({log.resolve() for log in args.logs}) != len(args.logs):
         parser.error("provide distinct trial logs")
-    trials, refs = Counter(), references(z8=args.z8, u880=args.u880, korchnoi=args.korchnoi, r40=args.r40)
+    trials = Counter()
+    # For the cross-machine comparison, the L2 size in each log
+    # determines which subset of the references to check.
+    refs = None if args.v11_r40 else references(
+        z8=args.z8, u880=args.u880, korchnoi=args.korchnoi, r40=args.r40)
     if args.modes:
         refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
     rows = [row for log in args.logs for row in decode(log, trials, refs, modes=args.modes)]
+    if args.v11_r40 and set(trials) != {128, 256}:
+        parser.error("provide both 128 and 256 KiB logs")
     if min(trials.values()) < 3:
         parser.error("provide at least three boots per L2 setting")
     board.write_csv(args.out, ["mode", *HEADER] if args.modes else HEADER, rows)

@@ -1,0 +1,88 @@
+name: Desktop simulator
+on:
+  push:
+    branches: ['feat/desktop-*']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/desktop.yml
+      - tools/desktop/**
+      - sim/**
+      - crates/ui/**
+      - Cargo.toml
+      - Cargo.lock
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: Windows-x64
+            target: x86_64-pc-windows-msvc
+          - os: macos-15
+            platform: macOS-universal
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      # Bundle the MSVC runtime. Apply these flags only to the target, not proc macros.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/STACK:8388608
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup target add --toolchain stable "$TARGET"
+      - name: Test and build the simulator
+        run: |
+          cargo +stable test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim
+          cargo +stable build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim
+      - name: Build the Intel half of the Mac application
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add --toolchain stable x86_64-apple-darwin
+          cargo +stable build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim
+      - name: Package and test the extracted application
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python tools/desktop/package.py
+          else
+            python3 tools/desktop/package.py
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: dist/FemtoChess-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+      - name: Attach both packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$TAG" FemtoChess-Windows-x64.zip FemtoChess-macOS-universal.zip

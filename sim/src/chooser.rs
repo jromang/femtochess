@@ -1,0 +1,112 @@
+//! Double-click launch. Only open a port after the user picks it, and keep the open
+//! link so a serial board does not reset a second time when the game starts.
+
+use std::{cell::RefCell, rc::Rc};
+
+use femtochess_platform::{BoardKind, usb};
+use femtochess_ui::Chooser;
+use slint::{ComponentHandle, SharedString};
+
+use crate::{Mode, links::PcBoard};
+
+type Device = (String, u16, u16);
+
+fn label((path, vid, pid): &Device) -> SharedString {
+    match usb::known(*vid, *pid) {
+        Some(board) if board.transport.serial().is_none() => {
+            format!("{} ({vid:04x}:{pid:04x})", board.name).into()
+        }
+        Some(board) => format!("{path} · {}", board.name).into(),
+        None => format!("{path} · USB {vid:04x}:{pid:04x}").into(),
+    }
+}
+
+fn scan(window: &Chooser) -> Vec<Device> {
+    let ports = PcBoard::candidates();
+    window.set_devices(slint::ModelRc::new(
+        ports.iter().map(label).collect::<slint::VecModel<_>>(),
+    ));
+    window.set_message(
+        if ports.is_empty() {
+            "No USB board found. Check the cable and click Refresh."
+        } else {
+            "Only select a port connected to your chessboard."
+        }
+        .into(),
+    );
+    ports
+}
+
+fn board((path, vid, pid): &Device, protocol: i32) -> PcBoard {
+    let kind = if path.starts_with("hid:") || path.starts_with("/dev/hidraw") {
+        None
+    } else {
+        match protocol {
+            1 => Some(BoardKind::EBoard),
+            2 => Some(BoardKind::Certabo),
+            3 => Some(BoardKind::ChessLink),
+            4 => Some(BoardKind::SaitekOsa),
+            _ => None,
+        }
+    };
+    PcBoard::from_ids(path, kind, Some((*vid, *pid)))
+}
+
+pub fn choose() -> Result<Option<Mode>, slint::PlatformError> {
+    let window = Chooser::new()?;
+    let ports = Rc::new(RefCell::new(scan(&window)));
+    let devices = ports.clone();
+    let weak = window.as_weak();
+    window.on_refresh(move || {
+        let Some(window) = weak.upgrade() else { return };
+        *devices.borrow_mut() = scan(&window);
+    });
+    let result = Rc::new(RefCell::new(None));
+    let selected = result.clone();
+    let weak = window.as_weak();
+    window.on_play(move |index: i32, protocol| {
+        let Some(window) = weak.upgrade() else { return };
+        let mode = if index == -1 {
+            Mode::Emulated
+        } else {
+            let ports = ports.borrow();
+            let Some(port) = ports.get(index as usize) else {
+                return;
+            };
+            let board = board(port, protocol);
+            match board.open() {
+                Ok(link) => Mode::Connected(board, link),
+                Err(error) => {
+                    window.set_message(format!("Cannot open the board. {error}").into());
+                    return;
+                }
+            }
+        };
+        *selected.borrow_mut() = Some(mode);
+        let _ = window.hide();
+    });
+    window.run()?;
+    Ok(result.take())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serial_choice_preserves_autodetection_or_forces_a_protocol() {
+        let adapter = ("COM4".into(), 0x10c4, 0xea60);
+        assert!(board(&adapter, 0).probe.contains(&BoardKind::ChessLink));
+        let osa = board(&adapter, 4);
+        assert!(osa.probe.is_empty());
+        assert_eq!(osa.serial.map(|line| line.baud), Some(1200));
+    }
+
+    #[test]
+    fn chessnut_always_uses_hid_even_after_a_serial_choice() {
+        let device = ("hid:test".into(), 0x2d80, 0x8002);
+        let chessnut = board(&device, 2);
+        assert_eq!(chessnut.kind, BoardKind::Chessnut);
+        assert!(chessnut.serial.is_none());
+    }
+}

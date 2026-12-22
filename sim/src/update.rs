@@ -85,8 +85,7 @@ impl Update for SimUpdate {
 
 /// The free space of the file system that holds `folder`.
 pub fn free_space(folder: &Path) -> io::Result<u64> {
-    let stats = rustix::fs::statvfs(folder)?;
-    Ok(stats.f_bavail.saturating_mul(stats.f_frsize))
+    fs2::available_space(folder)
 }
 
 /// An HTTP client that reaches this PC alone: the scripted runs never leave it.

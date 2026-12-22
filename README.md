@@ -247,7 +247,24 @@ it, and to choose a successor when it goes out of production. I hope that's many
 
 ## Try it on a PC
 
-With Rust and Cargo installed, run this from the repository root for a first game
+Download **FemtoChess-Windows-x64.zip** or **FemtoChess-macOS-universal.zip**
+(Intel and Apple silicon) from the [release assets](https://github.com/jromang/femtochess/releases).
+Extract the archive and open **FemtoChess.exe** or **FemtoChess.app**. No Rust toolchain,
+external engine or board is needed. The downloads have no publisher signature or Apple
+notarization, so your system may warn you or block launch.
+
+Choose **Play on the virtual board** or connect your chessboard by USB, click **Refresh**,
+select its port and click **Connect USB board**. Generic USB adapters also appear, so only
+select the port that belongs to your chessboard. Leave the protocol on **Automatic** for
+a known board or choose it manually, for example **Saitek OSA** for an OSA cable.
+Chessnut uses HID. A serial adapter may need its manufacturer's driver.
+Restart to change boards. Bluetooth phone emulation needs Linux.
+
+The [Desktop simulator workflow](.github/workflows/desktop.yml) also produces both ZIPs
+for manual runs and relevant pull requests. It attaches them to published releases after
+both packages pass a rendering test.
+
+To build from source with Rust and Cargo, run this from the repository root for a first game
 with a built-in opponent. No hardware, network weights or ROMs are needed.
 
 ```sh
@@ -260,7 +277,11 @@ on the board too.
 
 To try Maia or Gaia, use the [installer](https://jromang.github.io/femtochess/) to prepare a
 folder as a virtual card. Include the optional **Maia-3 f32** weights for the simulator.
-Pass the folder with `--sd` or use the default `~/.local/share/femtochess/sd`.
+Pass the folder with `--sd` or use the virtual card folder created on first launch:
+
+- Windows: `%LOCALAPPDATA%\femtochess\sd`
+- macOS: `~/Library/Application Support/femtochess/sd`
+- Linux: `~/.local/share/femtochess/sd` (or under `$XDG_DATA_HOME`)
 
 ```sh
 cargo run -p femtochess-sim -- --sd /path/to/card --engine maia3-5m --elo 1500

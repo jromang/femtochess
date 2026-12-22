@@ -1,5 +1,5 @@
-//! Links to a chessboard on the PC: a real one on a serial port or, for a Chessnut, on a Linux
-//! HID device (`/dev/hidrawN`); or the emulated one.
+//! Links to a chessboard on the PC: a real one on a serial port or, for a Chessnut, on a USB
+//! HID device; or the emulated one.
 //!
 //! A real board's kind comes from `--board`, else from its USB IDs (the platform's table, as on
 //! the CoreP4X): a USB-serial chip's generic IDs are probed by the reader. A port whose IDs are
@@ -124,21 +124,26 @@ fn default_line(kind: BoardKind) -> Serial {
     }
 }
 
-/// Whether a path is a Linux HID device.
-fn is_hidraw(path: &str) -> bool {
-    Path::new(path)
-        .file_name()
-        .is_some_and(|n| n.to_string_lossy().starts_with("hidraw"))
+/// Linux device nodes or the opaque HID paths returned by hidapi.
+fn is_hid(path: &str) -> bool {
+    path.starts_with("hid:")
+        || Path::new(path)
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("hidraw"))
 }
 
 impl PcBoard {
     /// The board at `path`: `kind` if given, else what its USB IDs say, else the e-board.
     pub fn at(path: &str, kind: Option<BoardKind>) -> PcBoard {
-        let ids = if is_hidraw(path) {
+        let ids = if is_hid(path) {
             hidraw_ids(path)
         } else {
             serial_ids(path)
         };
+        Self::from_ids(path, kind, ids)
+    }
+
+    pub fn from_ids(path: &str, kind: Option<BoardKind>, ids: Option<(u16, u16)>) -> PcBoard {
         let known = ids.and_then(|(vid, pid)| usb::known(vid, pid));
         let how = match (kind, ids, known) {
             (Some(kind), ..) => format!("{kind} (--board)"),
@@ -150,7 +155,7 @@ impl PcBoard {
             }
             (None, None, _) => "taken for an e-board".to_string(),
         };
-        let serial = if is_hidraw(path) {
+        let serial = if is_hid(path) {
             None
         } else {
             Some(match (kind, known.and_then(|b| b.transport.serial())) {
@@ -174,12 +179,10 @@ impl PcBoard {
         }
     }
 
-    /// The first known board plugged in, of `kind` if given: serial ports, then HID devices.
-    pub fn find(kind: Option<BoardKind>) -> Option<PcBoard> {
-        let wanted = |board: &usb::KnownBoard| {
-            kind.is_none_or(|k| board.kind == k || board.probe.contains(&k))
-        };
-        let serial = serialport::available_ports()
+    /// Discover candidates without opening any serial port. A generic USB adapter
+    /// might be connected to something other than a chessboard.
+    pub fn candidates() -> Vec<(String, u16, u16)> {
+        serialport::available_ports()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|port| match port.port_type {
@@ -187,12 +190,21 @@ impl PcBoard {
                     Some((port.port_name, info.vid, info.pid))
                 }
                 _ => None,
-            });
-        let hid = hidraw_devices().into_iter();
-        serial
-            .chain(hid)
-            .find(|&(_, vid, pid)| usb::known(vid, pid).is_some_and(wanted))
-            .map(|(path, _, _)| PcBoard::at(&path, kind))
+            })
+            .chain(hid_devices())
+            .collect()
+    }
+
+    /// The first known board plugged in, of `kind` if given: serial ports, then HID devices.
+    pub fn find(kind: Option<BoardKind>) -> Option<PcBoard> {
+        Self::candidates()
+            .into_iter()
+            .find(|&(_, vid, pid)| {
+                usb::known(vid, pid).is_some_and(|board| {
+                    kind.is_none_or(|k| board.kind == k || board.probe.contains(&k))
+                })
+            })
+            .map(|(path, vid, pid)| PcBoard::from_ids(&path, kind, Some((vid, pid))))
     }
 
     /// Opens the board.
@@ -202,6 +214,9 @@ impl PcBoard {
                 SerialLink::open(&self.path, line, self.kind, self.probe)
                     .map_err(|e| LinkError::Io(e.into()))?,
             )),
+            #[cfg(any(windows, target_os = "macos"))]
+            None => Ok(Box::new(native_hid::Link::open(&self.path, self.kind)?)),
+            #[cfg(not(any(windows, target_os = "macos")))]
             None => Ok(Box::new(HidrawLink::open(&self.path, self.kind)?)),
         }
     }
@@ -214,7 +229,10 @@ fn serial_ids(path: &str) -> Option<(u16, u16)> {
         .ok()?
         .into_iter()
         .find(|port| {
-            port.port_name == path || std::fs::canonicalize(&port.port_name).ok() == wanted
+            port.port_name == path
+                || wanted.as_ref().is_some_and(|path| {
+                    std::fs::canonicalize(&port.port_name).as_ref().ok() == Some(path)
+                })
         })
         .and_then(|port| match port.port_type {
             serialport::SerialPortType::UsbPort(info) => Some((info.vid, info.pid)),
@@ -222,8 +240,23 @@ fn serial_ids(path: &str) -> Option<(u16, u16)> {
         })
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "native_hid.rs"]
+mod native_hid;
+#[cfg(any(windows, target_os = "macos"))]
+use native_hid::hid_devices;
+
+#[cfg(any(windows, target_os = "macos"))]
+fn hidraw_ids(path: &str) -> Option<(u16, u16)> {
+    hid_devices()
+        .into_iter()
+        .find(|(p, _, _)| p == path)
+        .map(|(_, v, p)| (v, p))
+}
+
 /// A HID device's USB IDs, from its `uevent` (`HID_ID=0003:00002D80:00008002`), and the
 /// first usage page of its report descriptor.
+#[cfg(not(any(windows, target_os = "macos")))]
 fn hidraw_info(name: &str) -> Option<(u16, u16, Option<u16>)> {
     let device = Path::new("/sys/class/hidraw").join(name).join("device");
     let uevent = std::fs::read_to_string(device.join("uevent")).ok()?;
@@ -238,13 +271,15 @@ fn hidraw_info(name: &str) -> Option<(u16, u16, Option<u16>)> {
     Some((u16::try_from(vid).ok()?, u16::try_from(pid).ok()?, page))
 }
 
+#[cfg(not(any(windows, target_os = "macos")))]
 fn hidraw_ids(path: &str) -> Option<(u16, u16)> {
     let name = Path::new(path).file_name()?.to_string_lossy().into_owned();
     hidraw_info(&name).map(|(vid, pid, _)| (vid, pid))
 }
 
 /// The HID devices whose IDs are a known board's, with the usage page its entry asks for.
-fn hidraw_devices() -> Vec<(String, u16, u16)> {
+#[cfg(not(any(windows, target_os = "macos")))]
+fn hid_devices() -> Vec<(String, u16, u16)> {
     let Ok(entries) = std::fs::read_dir("/sys/class/hidraw") else {
         return Vec::new();
     };
@@ -268,6 +303,7 @@ fn hidraw_devices() -> Vec<(String, u16, u16)> {
 
 /// The first usage page a HID report descriptor declares (its short items: a global item of
 /// tag 0).
+#[cfg(any(test, not(any(windows, target_os = "macos"))))]
 fn first_usage_page(descriptor: &[u8]) -> Option<u16> {
     let mut i = 0;
     while let Some(&prefix) = descriptor.get(i) {
@@ -375,12 +411,14 @@ const O_NONBLOCK: i32 = 0o4000;
 
 /// A board on a Linux HID device (`/dev/hidrawN`): a write is one output report, its first byte
 /// the report ID; a read is one input report (hidapi's way, as the CoreP4X's USB host does).
+#[cfg(not(any(windows, target_os = "macos")))]
 #[derive(Debug)]
 pub struct HidrawLink {
     file: std::fs::File,
     kind: BoardKind,
 }
 
+#[cfg(not(any(windows, target_os = "macos")))]
 impl HidrawLink {
     #[cfg(target_os = "linux")]
     pub fn open(path: &str, kind: BoardKind) -> Result<HidrawLink, LinkError> {
@@ -401,6 +439,7 @@ impl HidrawLink {
     }
 }
 
+#[cfg(not(any(windows, target_os = "macos")))]
 impl BoardLink for HidrawLink {
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         let n = self.file.write(bytes)?;

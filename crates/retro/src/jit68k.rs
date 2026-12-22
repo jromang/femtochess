@@ -67,6 +67,9 @@ pub enum TraceMode {
     Stream,
     Burst,
     CompactBurst,
+    Latency,
+    Stagger,
+    Ahead,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -82,13 +85,17 @@ const P4_XESPV: bool = cfg!(all(
 
 impl TraceMode {
     pub const DEFAULT: Self = if P4_XESPV {
-        Self::Stream
+        Self::Latency
     } else {
         Self::LongCounted
     };
 
+    fn scheduled(self) -> bool {
+        matches!(self, Self::Latency | Self::Stagger | Self::Ahead)
+    }
+
     fn vector_loop(self) -> bool {
-        matches!(self, Self::Stream | Self::Burst | Self::CompactBurst)
+        self.scheduled() || matches!(self, Self::Stream | Self::Burst | Self::CompactBurst)
     }
 
     fn long_counted(self) -> bool {

@@ -32,7 +32,8 @@ includes boot, input, search and diagnostic output. Reads count
 | 1.g4 | Burst | 0.2327 | 9.455× | +0.93% | 785,555 | 1.7598 |
 | 1.g4 | CompactBurst | 0.2332 | 9.435× | +1.15% | 782,665 | 1.7609 |
 
-**Stream is the new CoreP4X default.** It beat LongCounted on all
+**Stream became the baseline for [instruction scheduling](v11-schedule.md).**
+It beat LongCounted on all
 nine long searches, saving 78.8 ms after 1.Na3, 93.2 ms after 1.c3
 and 14.4 ms after 1.h3 at the median. On 1.g4 the median search took
 1.3 ms longer and the median total time fell by 8.5 ms. Other RV32

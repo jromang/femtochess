@@ -5,7 +5,7 @@ use super::{
 };
 
 impl Builder<'_> {
-    pub(super) fn ordered_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<()> {
+    pub(super) fn ordered_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<usize> {
         // Remember the end decoded from this image, never from the profile.
         let mut ends = Vec::new();
         ends.try_reserve_exact(targets.len()).ok()?;
@@ -101,6 +101,7 @@ impl Builder<'_> {
             }
         }
         self.exits(true)?;
+        let ordered_end = self.code.len();
         self.outline = false;
         self.split_misses = false;
         // Fill all the gaps using exactly the ordinary linear scan. Link
@@ -137,7 +138,7 @@ impl Builder<'_> {
         if threshold <= 100 {
             self.fallbacks(targets)?;
         }
-        Some(())
+        Some(ordered_end)
     }
 }
 

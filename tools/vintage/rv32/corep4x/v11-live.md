@@ -37,7 +37,8 @@ after 1.Na3, 90.3 ms after 1.c3 and 24.2 ms after 1.h3 at the median.
 The short book reply varied by a few milliseconds. Sink gave the best
 median on the two 7.2 s searches. Live saved a further 4.3 ms on 1.h3
 but cost 6.2 and 14.3 ms on 1.Na3 and 1.c3. Three boots and fixed mode
-order limit the precision of small differences. The default is Sink.
+order limit the precision of small differences. Sink became the default
+until the [indexed board scan experiment](v11-loops.md).
 
 The V11 still needs a 9.7%, 9.9% and 12.1% reduction in search time
 respectively to reach 1.20× on the three long openings. The timings

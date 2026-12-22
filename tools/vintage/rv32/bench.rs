@@ -232,6 +232,9 @@ fn main() {
             "sink" => TraceMode::Sink,
             "narrow" => TraceMode::Narrow,
             "live" => TraceMode::Live,
+            "scan" => TraceMode::Scan,
+            "probe" => TraceMode::Probe,
+            "walk" => TraceMode::Walk,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

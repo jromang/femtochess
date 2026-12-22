@@ -101,6 +101,10 @@ impl Builder<'_> {
     }
 
     pub(super) fn finish_run(&mut self, head: Budget, mode: TraceMode) {
+        let mode = match mode {
+            TraceMode::Scan | TraceMode::Probe | TraceMode::Walk => TraceMode::Sink,
+            other => other,
+        };
         if matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
             super::live::optimize(
                 &mut self.code,

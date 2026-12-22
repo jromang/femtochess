@@ -50,6 +50,9 @@ pub enum TraceMode {
     Sink,
     Narrow,
     Live,
+    Scan,
+    Probe,
+    Walk,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -58,11 +61,13 @@ thread_local! {
 }
 
 impl TraceMode {
-    pub const DEFAULT: Self = Self::Sink;
+    pub const DEFAULT: Self = Self::Walk;
 
     fn placement(self) -> Self {
         match self {
-            Self::Sink | Self::Narrow | Self::Live => Self::Cluster,
+            Self::Sink | Self::Narrow | Self::Live | Self::Scan | Self::Probe | Self::Walk => {
+                Self::Cluster
+            }
             other => other,
         }
     }

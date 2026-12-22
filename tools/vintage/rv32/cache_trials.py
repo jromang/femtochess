@@ -14,6 +14,7 @@ BYTES = ["Reuse", "Pairs", "Delayed", "Fused"]
 RETURNS = ["Pairs", "Mono", "Multi", "Fanout"]
 SPLIT = ["Multi", "Split", "Islands", "Cluster"]
 LIVE = ["Cluster", "Sink", "Narrow", "Live"]
+LOOPS = ["Sink", "Scan", "Probe", "Walk"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -134,6 +135,8 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=7")
     group.add_argument("--live", dest="modes", action="store_const", const=LIVE,
                        help="FEMTOCHESS_BENCH_TRACES=8")
+    group.add_argument("--loops", dest="modes", action="store_const", const=LOOPS,
+                       help="FEMTOCHESS_BENCH_TRACES=9")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

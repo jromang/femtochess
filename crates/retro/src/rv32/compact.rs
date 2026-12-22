@@ -174,6 +174,18 @@ pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
     Some(())
 }
 pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) -> Option<()> {
+    pack_with(code, table, prefix, base, |_, _| {})
+}
+
+// A target-specific pass may reorder independent operations inside a
+// basic block. The relocation buffer still marks every entry at this point.
+pub(crate) fn pack_with(
+    code: &mut Vec<u32>,
+    table: usize,
+    prefix: usize,
+    base: u32,
+    reorder: impl FnOnce(&mut [u32], &[u32]),
+) -> Option<()> {
     let (header, body) = code.split_at_mut(prefix + table);
     let mut offsets = Vec::new();
     if offsets.try_reserve_exact(body.len() + 1).is_err() {
@@ -181,6 +193,7 @@ pub(super) fn pack(code: &mut Vec<u32>, table: usize, prefix: usize, base: u32) 
     }
     offsets.resize(body.len() + 1, 0);
     super::optimize::linked(body, &header[prefix..], base, &mut offsets)?;
+    reorder(body, &offsets[..body.len()]);
     offsets.clear();
     let mut bytes = 0;
     for word in &mut *body {

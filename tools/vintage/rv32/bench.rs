@@ -247,6 +247,9 @@ fn main() {
             "stream" => TraceMode::Stream,
             "burst" => TraceMode::Burst,
             "compactburst" => TraceMode::CompactBurst,
+            "latency" => TraceMode::Latency,
+            "stagger" => TraceMode::Stagger,
+            "ahead" => TraceMode::Ahead,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

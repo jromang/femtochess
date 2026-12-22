@@ -36,7 +36,7 @@ includes boot, input, search and diagnostic output. Reads count
 LongCounted beat Flow on all nine long searches, saving 23.4 ms
 after 1.Na3, 53.4 ms after 1.c3 and 13.3 ms after 1.h3 at the
 median. LongCounted became the default for the next experiment on
-[longword copies](v11-memory.md). See [P4 vector loops](v11-bursts.md)
+[longword copies](v11-memory.md). See [instruction scheduling](v11-schedule.md)
 for the current CoreP4X default. Counted alone executed fewer
 RV32 instructions but increased instruction traffic to L2 and lost
 time on 1.Na3 and 1.h3. LongBudget alone gave smaller median gains

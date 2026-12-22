@@ -4,7 +4,8 @@ The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
 256 KiB default and the 68040 search layout. The [V11 side exit
 measurements](v11-live.md), [indexed board scans](v11-loops.md),
 [register forwarding](v11-width.md), [counted loop clock checks](v11-deadlines.md),
-[longword copies](v11-memory.md) and [P4 vector loops](v11-bursts.md)
+[longword copies](v11-memory.md), [P4 vector loops](v11-bursts.md) and
+[instruction scheduling](v11-schedule.md)
 cover the subsequent JIT optimizations.
 Earlier measurements below use the settings documented for each run.
 

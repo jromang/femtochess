@@ -13,6 +13,7 @@ mod order;
 mod profile;
 mod returns;
 mod scan;
+mod schedule;
 mod trace;
 
 // Secondary bank used by 68040 chess engines.
@@ -312,14 +313,11 @@ impl Builder<'_> {
         }
     }
 
-    fn linear_pass(&mut self, targets: &[bool], mode: TraceMode) -> Option<()> {
-        if mode.ordered() {
-            return self.ordered_pass(targets, mode);
-        }
+    fn linear_pass(&mut self, targets: &[bool], _mode: TraceMode) -> Option<()> {
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         {
-            if !matches!(mode, TraceMode::Baseline | TraceMode::Dense) {
-                return self.profiled_pass(targets, mode);
+            if !matches!(_mode, TraceMode::Baseline | TraceMode::Dense) {
+                return self.profiled_pass(targets, _mode);
             }
         }
         let mut pc = 0;
@@ -1707,7 +1705,7 @@ impl Builder<'_> {
     fn wide_copy(&mut self, words: u32, mode: TraceMode, counter: u32) -> Option<usize> {
         let group = match mode {
             TraceMode::Paired => 2,
-            TraceMode::Vector | TraceMode::Stream | TraceMode::Burst | TraceMode::CompactBurst => 4,
+            m if m == TraceMode::Vector || m.vector_loop() => 4,
             _ => return None,
         };
         if !(16..=64).contains(&words) || !words.is_multiple_of(group) {
@@ -2897,9 +2895,14 @@ pub(super) fn compile(
             }
         }
     }
-    let layout = b.layout();
-    let dense = layout == TraceMode::Dense || layout.ordered() && layout != TraceMode::Chains;
-    b.linear_pass(&targets, layout)?;
+    let variant = b.layout();
+    let dense = variant == TraceMode::Dense || variant.ordered() && variant != TraceMode::Chains;
+    let ordered_end = if variant.ordered() {
+        b.ordered_pass(&targets, variant)?
+    } else {
+        b.linear_pass(&targets, variant)?;
+        _body
+    };
 
     // Data intermixed with instructions can cause the linear pass to
     // miss a target. On Genius, compiling every extension word as well
@@ -2978,7 +2981,16 @@ pub(super) fn compile(
         layout.capture(&b.code)
     };
     if cfg!(target_feature = "c") {
-        super::compact::relax(&mut b.code, text.len() / 2)?;
+        let table = text.len() / 2;
+        if variant.scheduled() {
+            let first = table + 1;
+            let range = _body - first..ordered_end - first;
+            super::compact::pack_with(&mut b.code, table, 1, table as u32 * 4, |words, labels| {
+                schedule::run(&mut words[range.clone()], &labels[range], variant);
+            })?;
+        } else {
+            super::compact::relax(&mut b.code, table)?;
+        }
     }
     Some((b.code, seed))
 }

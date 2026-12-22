@@ -16,6 +16,7 @@ SPLIT = ["Multi", "Split", "Islands", "Cluster"]
 LIVE = ["Cluster", "Sink", "Narrow", "Live"]
 LOOPS = ["Sink", "Scan", "Probe", "Walk"]
 WIDTH = ["Walk", "Extend", "Copies", "Flow"]
+DEADLINES = ["Flow", "Counted", "LongBudget", "LongCounted"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -140,6 +141,8 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=9")
     group.add_argument("--width", dest="modes", action="store_const", const=WIDTH,
                        help="FEMTOCHESS_BENCH_TRACES=10")
+    group.add_argument("--deadlines", dest="modes", action="store_const", const=DEADLINES,
+                       help="FEMTOCHESS_BENCH_TRACES=11")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

@@ -238,6 +238,9 @@ fn main() {
             "extend" => TraceMode::Extend,
             "copies" => TraceMode::Copies,
             "flow" => TraceMode::Flow,
+            "counted" => TraceMode::Counted,
+            "longbudget" => TraceMode::LongBudget,
+            "longcounted" => TraceMode::LongCounted,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

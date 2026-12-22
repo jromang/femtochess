@@ -967,6 +967,60 @@ pub fn check_regions() -> usize {
                 _ => assert!(matches!(got, (0, 0) | (16, 2))),
             }
 
+            // A predicted fallthrough reaches DBRA. The taken BEQ
+            // must refund all eight clocks. Direct arrivals can start
+            // a single DBRA even with only one clock left.
+            let start = 0x2e9c;
+            bus.ram[start..start + 6].copy_from_slice(&[
+                0x67, 6, 0x51, 0xce, 0xff, 0xfc, // BEQ out / DBRA D6,start
+            ]);
+            let solo = 0x1a9e;
+            bus.ram[solo..solo + 4].copy_from_slice(&[0x51, 0xce, 0, 4]);
+            // Five consecutive profiled blocks, 37 four-clock instructions.
+            // Each branch can leave before the remaining debits apply.
+            for word in bus.ram[0xa52..0xa9c].chunks_exact_mut(2) {
+                word.copy_from_slice(&[0x4a, 0]); // TST.B D0
+            }
+            for end in [0xa6e, 0xa86, 0xa90, 0xa96, 0xa9c] {
+                bus.ram[end - 2..end].copy_from_slice(&[0x66, (0xaaa - end) as u8]);
+            }
+            let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("counted branches");
+            for pc in [start, start + 2, solo] {
+                for count in [0, 0x8000_0000, 0xffff_0001, 0x0123_ffff] {
+                    for zero in [false, true] {
+                        for left in 0..=32 {
+                            let mut cpu = Cpu::new(Model::M68040);
+                            cpu.pc = base + pc as u32;
+                            cpu.a[5] = anchor;
+                            cpu.d[6] = count;
+                            cpu.set_ccr(if zero { 0x1f } else { 0x1b });
+                            let got = region.enter(&mut cpu, &mut bus, pc as u32, left);
+                            assert_eq!(cpu.d[6] >> 16, count >> 16);
+                            if pc == start && zero && left >= 4 {
+                                assert_eq!(got, (4, 1));
+                            } else if pc == solo && left != 0 {
+                                assert_eq!(got, (8, 1));
+                            } else if pc == start + 2 && (1..=8).contains(&left) {
+                                assert_eq!(got, (8, 1));
+                            }
+                        }
+                    }
+                }
+            }
+            for left in 0..=152 {
+                for first in [0, 1] {
+                    let mut cpu = Cpu::new(Model::M68040);
+                    cpu.pc = base + 0xa52;
+                    cpu.a[5] = anchor;
+                    cpu.d[0] = first;
+                    let got = region.enter(&mut cpu, &mut bus, 0xa52, left);
+                    assert!(got.0 <= left);
+                    if left >= 148 {
+                        assert_eq!(got, if first == 0 { (148, 37) } else { (56, 14) });
+                    }
+                }
+            }
+
             // The first two reads share an address. The postincrement
             // must invalidate that proof before the third read.
             let start = 0x3ba;

@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 478] = [
+pub static PROGRAMS: [VintageProgram; 482] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3846,6 +3846,38 @@ pub static PROGRAMS: [VintageProgram; 478] = [
         author: "D. Kittinger",
         year: 2003,
         elo: None,
+    },
+    VintageProgram {
+        set: "feagv6",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2125),
+    },
+    VintageProgram {
+        set: "feagv6_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2145),
+    },
+    VintageProgram {
+        set: "feagv7a_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2155),
+    },
+    VintageProgram {
+        set: "feagv7c_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2155),
     },
 ];
 

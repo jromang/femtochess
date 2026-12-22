@@ -22,6 +22,10 @@ def parse_openings(value):
 SHARED_ARCHIVES = {
     "feagv2": "feagv4b",
     "feagv3": "feagv4a",
+    "feagv6": "feagv7b",
+    "feagv6_oc": "feagv7b",
+    "feagv7a_oc": "feagv7a",
+    "feagv7c_oc": "feagv7c",
     "gen32_oc": "gen32",
     "gen32a_oc": "gen32a",
     "gen32l_oc": "gen32l",

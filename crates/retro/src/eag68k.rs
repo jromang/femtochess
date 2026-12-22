@@ -8,6 +8,7 @@
 //! - the CPU at 12 to 72 MHz, the program's ROM at 0, RAM for the program and RAM for its hash
 //!   table;
 //!   the 2265 models V2, V3 and V4 have 128 KiB, 512 KiB and 1 MiB of hash RAM, respectively;
+//!   the 68020-based V6 and V7 have 512 KiB and 1 MiB respectively.
 //! - an interrupt 600 times a second at level 2, a pulse of a few µs;
 //! - a 74259 latch written a bit at a time: its low four bits drive a 74145 whose outputs 0 to
 //!   7 select a line of the board (and of the LEDs and digits), 8 the keys, 9 the beeper;
@@ -68,7 +69,33 @@ fn elite_2265_maps_only_the_installed_hash_ram() {
     }
 }
 
-/// Machine profiles. V2 and V3 share program archives with the 2265 revisions.
+#[cfg(all(test, feature = "m68k-jit"))]
+#[test]
+fn elite_2325_uses_the_profile_clock_and_hash_ram() {
+    for (model, archive, mhz, kib) in [
+        (Model::EagV6, "feagv7b", 20, 512),
+        (Model::EagV6Fast, "feagv7b", 25, 512),
+        (Model::Eag2325C, "feagv7b", 20, 1024),
+        (Model::Eag2325B, "feagv7a", 20, 1024),
+        (Model::Eag2325BFast, "feagv7a", 28, 1024),
+        (Model::Eag2325D, "feagv7c", 20, 1024),
+        (Model::Eag2325DFast, "feagv7c", 28, 1024),
+    ] {
+        assert_eq!(crate::rom::archive_set(model.set()), archive);
+        assert!(model.m68020());
+        assert_eq!(model.clock(), bus68k::m68020_clock(mhz * 1_000_000));
+        let mut m = Machine::new(model, &vec![0; 0x2_0000]);
+        let mut hash = m.hash.lock();
+        let mut bus = m.mem.bus(&mut m.pins, &mut m.io, &mut hash);
+        let end = 0x20_0000 + kib * 1024;
+        bus.writable(end - 1).expect("last hash byte").0[0] = 0xa5;
+        assert_eq!(bus.span(end - 1).expect("hash RAM").0, &[0xa5]);
+        assert!(bus.span(end).is_none());
+        assert!(bus.writable(end).is_none());
+    }
+}
+
+/// Machine profiles. The 2265 and 2325 revisions can share archives at different RAM sizes and clocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Excel68k,
@@ -88,10 +115,14 @@ pub enum Model {
     Eag2265C,
     /// The V5: two 68000s.
     EagV5,
+    EagV6,
+    EagV6Fast,
     Eag2325,
     Eag2325B,
     Eag2325C,
     Eag2325D,
+    Eag2325BFast,
+    Eag2325DFast,
     /// The V10: a 68040 at 25 MHz.
     EagV10,
     /// Wilfried Bucke's V11: a 68060 at 72 MHz (emulated as a 68040).
@@ -114,7 +145,7 @@ enum Kind {
 }
 
 impl Model {
-    pub const ALL: [Model; 23] = [
+    pub const ALL: [Model; 27] = [
         Model::Excel68k,
         Model::Excel68kB,
         Model::Excel68kC,
@@ -131,6 +162,10 @@ impl Model {
         Model::Eag2265B,
         Model::Eag2265C,
         Model::EagV5,
+        Model::EagV6,
+        Model::EagV6Fast,
+        Model::Eag2325BFast,
+        Model::Eag2325DFast,
         Model::Eag2325,
         Model::Eag2325B,
         Model::Eag2325C,
@@ -159,6 +194,10 @@ impl Model {
             Model::Eag2265B => "feagv4a",
             Model::Eag2265C => "feagv4b",
             Model::EagV5 => "feagv5",
+            Model::EagV6 => "feagv6",
+            Model::EagV6Fast => "feagv6_oc",
+            Model::Eag2325BFast => "feagv7a_oc",
+            Model::Eag2325DFast => "feagv7c_oc",
             Model::Eag2325 => "feagv7",
             Model::Eag2325B => "feagv7a",
             Model::Eag2325C => "feagv7b",
@@ -188,6 +227,10 @@ impl Model {
             Model::Eag2265B => "Elite Avant Garde 2265 (2) 1989",
             Model::Eag2265C => "Elite Avant Garde 2265 (3) 1989",
             Model::EagV5 => "Elite Avant Garde V5 1989",
+            Model::EagV6 => "Elite Avant Garde V6 20 MHz 1989",
+            Model::EagV6Fast => "Elite Avant Garde V6 25 MHz 1989",
+            Model::Eag2325BFast => "Elite Avant Garde V7 (2) 28 MHz 1989",
+            Model::Eag2325DFast => "Elite Avant Garde V7 (4) 28 MHz 1989",
             Model::Eag2325 => "Elite Avant Garde 2325 1989",
             Model::Eag2325B => "Elite Avant Garde 2325 (2) 1989",
             Model::Eag2325C => "Elite Avant Garde 2325 (3) 1989",
@@ -226,6 +269,10 @@ impl Model {
             self,
             Model::MachIV
                 | Model::MachIVB
+                | Model::EagV6
+                | Model::EagV6Fast
+                | Model::Eag2325BFast
+                | Model::Eag2325DFast
                 | Model::Eag2325
                 | Model::Eag2325B
                 | Model::Eag2325C
@@ -244,10 +291,9 @@ impl Model {
             | Model::Excel68kC
             | Model::MachII
             | Model::MachIIB => 12_000_000,
-            Model::MachIV | Model::MachIVB => bus68k::m68020_clock(20_000_000),
-            Model::Eag2325 | Model::Eag2325B | Model::Eag2325C | Model::Eag2325D => {
-                bus68k::m68020_clock(20_000_000)
-            }
+            Model::EagV6Fast => bus68k::m68020_clock(25_000_000),
+            Model::Eag2325BFast | Model::Eag2325DFast => bus68k::m68020_clock(28_000_000),
+            _ if self.m68020() => bus68k::m68020_clock(20_000_000),
             Model::EagV10 => bus68k::m68020_clock(25_000_000 * 23 / 10),
             Model::EagV11 => bus68k::m68020_clock(72_000_000 * 23 / 10),
             _ => 16_000_000,
@@ -280,7 +326,9 @@ impl Model {
         match self {
             Model::MachII | Model::MachIIB => (0x20_0000, 0x2_0000),
             Model::MachIII | Model::MachIIIB | Model::MachIIIC => (0x20_0000, 0x1_0000),
-            Model::MachIV | Model::MachIVB | Model::EagV3 => (0x20_0000, 0x8_0000),
+            Model::MachIV | Model::MachIVB | Model::EagV3 | Model::EagV6 | Model::EagV6Fast => {
+                (0x20_0000, 0x8_0000)
+            }
             Model::EagV2 | Model::EagV5 => (0x20_0000, 0x2_0000),
             Model::EagV10 | Model::EagV11 => (0x28_0000, 0x10_0000),
             Model::Premiere => (0x10_0000, 0x4_0000),

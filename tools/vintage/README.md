@@ -64,11 +64,14 @@ second. This path matters even when the opening move comes from the book.
 For the cross-machine RV32 measurements, the complete CSV and instructions
 to repeat the experiments, see [the vintage benchmarks](rv32/README.md).
 
-## Fidelity Elite Avant Garde 2265
+## Fidelity Elite Avant Garde 2265 and 2325
 
 The [Elite 2265 measurements](rv32/corep4x/elite2265.md) compare the V2
 and V3 with the 1 MiB versions using the same two pairs of ROM chips.
 Keep the archive names `feagv4b.zip` and `feagv4a.zip`, respectively.
+
+The [Elite 2325 measurements](rv32/corep4x/elite2325.md) compare the
+68020 V6 and V7 at 20 MHz and the faster profiles from CB-Emu.
 
 ## Mephisto Genius, 32 Bit modules and Berlin
 

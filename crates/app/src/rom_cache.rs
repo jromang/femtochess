@@ -148,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_archives_enable_both_machines_with_one_verification_each() {
+    fn shared_archives_enable_all_profiles_with_one_verification_each() {
         let sd = card("shared");
         let files = || {
             Some(RomDirectory::from([
@@ -157,6 +157,7 @@ mod tests {
                 ("osa_analyst".into(), (400, 3)),
                 ("gen32a".into(), (500, 4)),
                 ("feagv4a".into(), (600, 5)),
+                ("feagv7b".into(), (800, 7)),
                 ("feagv4b".into(), (700, 6)),
             ]))
         };
@@ -179,6 +180,7 @@ mod tests {
                 "osa_analyst",
                 "feagv4a",
                 "feagv4b",
+                "feagv7b",
                 "gen32a",
                 "tascr30b",
                 "tascr40b",
@@ -188,6 +190,8 @@ mod tests {
                 "gen32a_oc",
                 "feagv2",
                 "feagv3",
+                "feagv6",
+                "feagv6_oc",
             ]
         );
         assert_eq!(
@@ -196,6 +200,7 @@ mod tests {
                 "osa_analyst",
                 "feagv4a",
                 "feagv4b",
+                "feagv7b",
                 "gen32a",
                 "tascr30b",
                 "osa_maestroc1"

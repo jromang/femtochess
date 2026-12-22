@@ -317,7 +317,7 @@ pub const ONLINE_TIMES: [TimeControl; 5] = [
 /// ROMs the user puts on the card, by their MAME set: Ed Schröder's Rebel 5.0, MM IV and MM V,
 /// David Kittinger's Super Constellation, the Spracklens' Par Excellence, Richard Lang's
 /// Amsterdam, Dallas and Roma.
-pub const VINTAGE: [&str; 490] = [
+pub const VINTAGE: [&str; 494] = [
     "turochamp",
     "microchess",
     "chmate",
@@ -808,11 +808,17 @@ pub const VINTAGE: [&str; 490] = [
     "feagv9b_oc",
     "feagv9c",
     "feagv9c_oc",
+    "fcc20",
+    "fcc36",
+    "fcc10",
+    "fcc15",
 ];
 
 /// How long a vintage program's level thinks, on the original machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
+    /// Fixed search depth in plies.
+    Depth(u32),
     /// Seconds a move.
     Move(u32),
     /// A whole game in these minutes.
@@ -829,6 +835,7 @@ impl Pace {
         let minutes = |m: u32| Duration::from_secs(u64::from(m) * 60);
         match self {
             Pace::Move(seconds) => Cadence::MoveTime(Duration::from_secs(u64::from(seconds))),
+            Pace::Depth(depth) => Cadence::Depth(depth),
             Pace::Game(m) => Cadence::Game(TimeControl {
                 base: minutes(m),
                 increment: Duration::ZERO,
@@ -859,6 +866,12 @@ const fn level(option: &'static str, pace: Pace) -> VintageLevel {
 /// MicroChess's its manual's.
 pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     use Pace::{Game, Move, Moves};
+    const CHESSCARD: [VintageLevel; 4] = [
+        level("1", Pace::Depth(1)),
+        level("2", Pace::Depth(2)),
+        level("3", Pace::Depth(3)),
+        level("4", Pace::Depth(4)),
+    ];
     // Factory settings. Use a nominal move clock for the game UI.
     const ARM_DEFAULT: [VintageLevel; 1] = [level("default", Move(10))];
     const SAITEK_DEFAULT: [VintageLevel; 1] = [level("default", Move(30))];
@@ -2591,6 +2604,7 @@ pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
             &MILANO
         }
         "modena" | "modenaa" | "modenab" => &MODENA,
+        "fcc20" | "fcc36" | "fcc10" | "fcc15" => &CHESSCARD,
         "bup25" => &BUP25,
         "lyon16" | "lyon16a" | "lyon32" | "lyon32t" | "lyon32t8" | "van16" | "van32" | "van32t"
         | "van32t8" | "berl32t8p" | "berl16" | "berl16a" | "gen32" | "gen32a" | "berlinp"

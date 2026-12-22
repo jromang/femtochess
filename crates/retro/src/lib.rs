@@ -145,6 +145,7 @@ pub mod cc1;
 pub mod cexpert;
 pub mod challenger;
 mod chess3008;
+mod chesscard;
 pub mod chessking;
 pub mod chessmate;
 pub mod chessmst;

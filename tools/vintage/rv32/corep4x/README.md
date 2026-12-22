@@ -222,10 +222,13 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 976 references for 488
+The decoder checks the two fresh openings against 984 references for 492
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.
+
+The [Tasc Final ChessCard](chesscard.md) runs four G65SC02 programs.
+Each has a reference and a board capture for all twenty first moves.
 
 The [Fidelity cache comparison](v11-cache.md) uses the additional
 `P4CACHE` records to distinguish L1 miss counts from requests to L2

@@ -1,5 +1,7 @@
 //! Only a prepaid run has a single entry across guest branches. A failed
 //! guard must still see the state just before its original instruction.
+mod width;
+
 use super::{Guard, Recovery, TraceMode};
 
 const NOP: u32 = 0x13;
@@ -143,7 +145,10 @@ pub(super) fn optimize(
     if matches!(mode, TraceMode::Narrow | TraceMode::Live) {
         narrow(&mut code[start..]);
     }
-    if matches!(mode, TraceMode::Sink | TraceMode::Live) {
+    if mode.forward() {
+        width::forward(&mut code[start..], guards, mode);
+    }
+    if mode.forward() || matches!(mode, TraceMode::Sink | TraceMode::Live) {
         sink(code, guards, start, words);
     }
 }
@@ -255,6 +260,55 @@ mod tests {
         li(dst) | src << 15
     }
     const CHECK: u32 = 0x63 | NZ << 15;
+
+    #[test]
+    fn reuses_signed_words_after_a_partial_register_write() {
+        let signed = |d, s| copy(d, s) | 0x6050_1000;
+        let mut code = [
+            signed(NZ, V),
+            copy(T, D) | 0x4020 | V << 20, // XOR
+            copy(T, T) | 0x0800_4020,      // ZEXT.H
+            copy(D, D) | 0x4020 | T << 20, // XOR
+            CHECK,
+            signed(T, D),
+            copy(V, T) | 1 << 20,
+        ];
+        width::forward(&mut code, &[guard(4)], TraceMode::Extend);
+        assert_eq!(code[5], copy(T, NZ));
+        assert_eq!(code[6], copy(V, NZ) | 1 << 20);
+        // Reading the high half must still use D.
+        let mut high = code[..5].to_vec();
+        high.push(copy(V, D) | 0x0100_5000);
+        width::forward(&mut high, &[guard(4)], TraceMode::Flow);
+        assert_eq!(high[5], copy(V, D) | 0x0100_5000);
+    }
+
+    #[test]
+    fn byte_equivalence_does_not_imply_word_equivalence() {
+        let mut code = [
+            copy(NZ, V) | 0x6040_1000,
+            copy(D, D) | 0xf000_7000,
+            copy(D, D) | 0x6020 | V << 20,
+            copy(T, D) | 0x6040_1000,
+            copy(V, D) | 0x6050_1000,
+        ];
+        width::forward(&mut code, &[], TraceMode::Flow);
+        assert_eq!(code[3], copy(T, NZ));
+        assert_eq!(code[4], copy(V, D) | 0x6050_1000);
+    }
+
+    #[test]
+    fn forwarding_stops_at_redefinitions_and_rom_joins() {
+        let mut code = [copy(T, D), li(D), copy(V, T)];
+        width::forward(&mut code, &[], TraceMode::Flow);
+        assert_eq!(code[2], copy(V, T));
+        let mut probe = guard(1);
+        probe.recovery.rom_probe = Some(0);
+        let mut code = [copy(T, D), CHECK, copy(V, D), copy(NZ, T), copy(CV, V)];
+        width::forward(&mut code, &[probe], TraceMode::Flow);
+        assert_eq!(code[3], copy(NZ, T));
+        assert_eq!(code[4], copy(CV, V));
+    }
 
     #[test]
     fn replay_lists_are_disjoint_and_bounded() {

@@ -962,6 +962,7 @@ pub fn check_regions() -> usize {
             use super::TraceMode;
             match TraceMode::current() {
                 TraceMode::Walk | TraceMode::Probe => assert_eq!(got, (16, 2)),
+                mode if mode.forward() => assert_eq!(got, (16, 2)),
                 TraceMode::Sink | TraceMode::Scan => assert_eq!(got, (0, 0)),
                 _ => assert!(matches!(got, (0, 0) | (16, 2))),
             }

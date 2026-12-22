@@ -12,6 +12,11 @@ impl Builder<'_> {
         ends.resize(targets.len(), 0u16);
         let variant = mode;
         let mode = variant.placement();
+        let scans = if variant.forward() {
+            TraceMode::Walk
+        } else {
+            variant
+        };
         let threshold = match mode {
             TraceMode::Budget
             | TraceMode::Reuse
@@ -37,7 +42,7 @@ impl Builder<'_> {
                 continue;
             }
             covered = 0..0;
-            if let Some(sequence) = self.sequence(pc, variant) {
+            if let Some(sequence) = self.sequence(pc, scans) {
                 if let Some(head) = previous.take() {
                     self.finish_run(head, variant);
                 }

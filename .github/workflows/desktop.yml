@@ -20,6 +20,11 @@ permissions:
 
 jobs:
   build:
+    # A release draft can already contain the tested ZIPs built from the same commit.
+    if: >-
+      github.event_name != 'release' ||
+      !contains(github.event.release.assets.*.name, 'FemtoChess-Windows-x64.zip') ||
+      !contains(github.event.release.assets.*.name, 'FemtoChess-macOS-universal.zip')
     strategy:
       fail-fast: false
       matrix:
@@ -85,4 +90,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release upload "$TAG" FemtoChess-Windows-x64.zip FemtoChess-macOS-universal.zip
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
+          for file in FemtoChess-Windows-x64.zip FemtoChess-macOS-universal.zip; do
+            if ! grep -Fxq "$file" "$RUNNER_TEMP/assets"; then
+              gh release upload "$TAG" "$file"
+            fi
+          done

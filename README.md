@@ -17,6 +17,13 @@
 your first move and listen for the reply. FemtoChess runs on an ESP32-P4 microcontroller.
 You can play an entire game with the Wi-Fi off and your phone in another room.
 
+**Try FemtoChess without any hardware.** Download the desktop simulator for
+[Windows (64-bit)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-Windows-x64.zip)
+or [macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip).
+Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. You can try
+the same touchscreen interface with a mouse, play offline or plug in a compatible USB
+chessboard. [Getting started](#try-it-on-a-pc)
+
 <p align="center">
   <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Online and Settings">
   <img src="docs/screenshots/reply.png" width="31%" alt="Maia replies to e4 with d5 and shows which pawn to move">
@@ -31,7 +38,7 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 
 > **It works on real hardware!** I've already played chess on the CoreP4X.
 > There's still plenty to test, especially across different electronic boards and
-> phone apps. You can also try it on a PC before buying any hardware.
+> phone apps. Feedback from simulator users is welcome too.
 
 ## A little brother for PicoChess
 
@@ -247,8 +254,9 @@ it, and to choose a successor when it goes out of production. I hope that's many
 
 ## Try it on a PC
 
-Download **FemtoChess-Windows-x64.zip** or **FemtoChess-macOS-universal.zip**
-(Intel and Apple silicon) from the [release assets](https://github.com/jromang/femtochess/releases).
+Download [FemtoChess for Windows x64](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-Windows-x64.zip)
+or [FemtoChess for macOS](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip)
+(Intel and Apple silicon).
 Extract the archive and open **FemtoChess.exe** or **FemtoChess.app**. No Rust toolchain,
 external engine or board is needed. The downloads have no publisher signature or Apple
 notarization, so your system may warn you or block launch.

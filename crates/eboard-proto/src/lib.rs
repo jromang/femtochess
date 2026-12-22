@@ -27,6 +27,7 @@ mod field;
 pub mod host;
 pub mod pegasus;
 pub mod protocol;
+pub mod saitek_osa;
 
 pub use codec::{Command, Decoder, Message};
 pub use emulator::BoardEmulator;

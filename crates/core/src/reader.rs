@@ -1,8 +1,8 @@
 //! The thread that reads the chessboard, whichever it is: the USB e-board, a Certabo, a
-//! Millennium ChessLink or a Chessnut ([`protocol_for`]). The application gets the same events
+//! Millennium ChessLink, Saitek OSA or Chessnut ([`protocol_for`]). The application gets the same events
 //! from all: who the board is, its whole positions (debounced as the board's protocol asks), what
-//! is worth the log, and the link's loss; and it asks the board to light fields
-//! ([`BoardRequest`]), which the reader sends in the board's own way.
+//! is worth the log, and the link's loss. It can ask for lights or commit an engine move
+//! ([`BoardRequest`]).
 //!
 //! A link whose IDs are a USB-serial chip's own ([`BoardLink::probe`]) is probed first, as
 //! PicoChess finds its boards on serial ports: the reader listens (a Certabo talks by itself),
@@ -19,6 +19,7 @@ use femtochess_eboard_proto::chesslink::ChessLink;
 use femtochess_eboard_proto::chessnut::Chessnut;
 use femtochess_eboard_proto::{EBoardHost, Field, PieceCode, Protocol, Reading};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
+use shakmaty::{CastlingMode, Move};
 
 use crate::debounce::Debouncer;
 use crate::sentio::Sentio;
@@ -89,6 +90,11 @@ pub enum BoardRequest {
     /// Light these fields, in the board's numbering (from, then to, for a move); none switches
     /// the lights off. Kept across the link's losses; a board without lights ignores it.
     Lights(Vec<Field>),
+    /// Play once, only if the board still shows this position.
+    EngineMove {
+        mv: Move,
+        before: Box<[PieceCode; Field::COUNT]>,
+    },
 }
 
 /// How long a reconnecting reader waits between two tries to open the link again.
@@ -106,6 +112,7 @@ pub fn protocol_for(kind: BoardKind) -> Option<Box<dyn Protocol>> {
         BoardKind::EBoard => Some(Box::new(EBoardHost::new())),
         BoardKind::Certabo => Some(Box::new(Certabo::default())),
         BoardKind::ChessLink => Some(Box::new(ChessLink::new())),
+        BoardKind::SaitekOsa => Some(Box::new(femtochess_eboard_proto::saitek_osa::Osa::default())),
         BoardKind::Chessnut => Some(Box::new(Chessnut::new())),
         _ => None,
     }
@@ -161,6 +168,9 @@ pub fn read_reconnecting(
                 }
             }
         }
+        // A protocol timeout can leave a perfectly live USB device behind.
+        // Release the exclusive handle before asking the host to open it again.
+        drop(link);
         link = loop {
             thread::sleep(RETRY);
             reader.take_requests();
@@ -188,6 +198,7 @@ struct Reader<'a> {
     origin: Instant,
     /// What the application asked to light.
     lights: Vec<Field>,
+    engine_move: Option<(Move, Box<[PieceCode; Field::COUNT]>)>,
     /// The board's protocol, kept across links to the same kind of board (what it learnt: a
     /// Certabo's calibration, a Chessnut's model).
     protocol: Option<(BoardKind, Box<dyn Protocol>)>,
@@ -203,6 +214,7 @@ impl<'a> Reader<'a> {
             requests,
             origin: Instant::now(),
             lights: Vec::new(),
+            engine_move: None,
             protocol: None,
             followed: None,
             unanswered: false,
@@ -223,6 +235,9 @@ impl<'a> Reader<'a> {
         let mut changed = false;
         while let Ok(request) = self.requests.try_recv() {
             match request {
+                BoardRequest::EngineMove { mv, before } => {
+                    self.engine_move = Some((mv, before));
+                }
                 BoardRequest::Lights(fields) => {
                     changed |= fields != self.lights;
                     self.lights = fields;
@@ -267,6 +282,7 @@ impl<'a> Reader<'a> {
             }
         };
         let result = self.session(link, protocol.as_mut());
+        self.engine_move = None;
         self.protocol = Some((kind, protocol));
         result
     }
@@ -283,6 +299,7 @@ impl<'a> Reader<'a> {
         loop {
             let mut tried: Vec<(BoardKind, Box<dyn Protocol>)> = candidates
                 .iter()
+                .filter(|&&kind| kind != BoardKind::SaitekOsa)
                 .filter_map(|&kind| protocol_for(kind).map(|p| (kind, p)))
                 .collect();
             if tried.is_empty() {
@@ -319,6 +336,18 @@ impl<'a> Reader<'a> {
                     }
                 }
             }
+            if candidates.contains(&BoardKind::SaitekOsa) {
+                if let Some(baud) = self.find_osa(link)? {
+                    self.unanswered = false;
+                    return Ok(self
+                        .send(BoardEvent::Note(format!(
+                            "probe: Saitek OSA answers at {baud} baud"
+                        )))
+                        .then_some(BoardKind::SaitekOsa));
+                }
+                // Restore the FTDI line for the next ChessLink/Certabo pass.
+                link.set_baud(38400)?;
+            }
             if !self.unanswered {
                 self.unanswered = true;
                 let why = Lost::Unanswered(candidates.to_vec());
@@ -327,6 +356,31 @@ impl<'a> Reader<'a> {
                 }
             }
         }
+    }
+
+    /// Only FTDI adapters reach this step, after the 38400 baud probes.
+    /// Wait for both identification and the prompt before opening a session.
+    fn find_osa(&mut self, link: &mut dyn BoardLink) -> Result<Option<u32>, LinkError> {
+        use femtochess_eboard_proto::saitek_osa::{Decoder, Event, OPEN};
+        let mut buf = [0; 512];
+        for baud in [1200, 9600, 4800, 2400] {
+            link.set_baud(baud)?;
+            link.write(OPEN)?;
+            let mut decoder = Decoder::default();
+            let mut greeted = false;
+            let deadline = self.now() + Duration::from_secs(1);
+            while self.now() < deadline {
+                let n = link.read(&mut buf, POLL)?;
+                for &byte in &buf[..n] {
+                    match decoder.push(byte) {
+                        Some(Event::Greeting(_)) => greeted = true,
+                        Some(Event::Ready) if greeted => return Ok(Some(baud)),
+                        _ => (),
+                    }
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// A session with the board: its protocol started, its readings turned into events, the
@@ -340,6 +394,9 @@ impl<'a> Reader<'a> {
         protocol.start(now);
         // The lights as the application last asked (none: off, whatever an earlier session left).
         self.take_requests();
+        // Only the lights survive reconnects. A request still on the channel
+        // can predate disconnection and must not run on the next board.
+        self.engine_move = None;
         self.show_lights(protocol, now);
         let mut debouncer = Debouncer::new(protocol.debounce());
         let mut connected = false;
@@ -348,6 +405,17 @@ impl<'a> Reader<'a> {
             let now = self.now();
             if self.take_requests() {
                 self.show_lights(protocol, now);
+            }
+            if let Some(reason) = protocol.failure(now) {
+                return Err(LinkError::Io(std::io::Error::other(reason)));
+            }
+            if let Some((mv, before)) = self.engine_move.take() {
+                let notation = match mv.castling_side() {
+                    Some(side) if side.is_king_side() => "O-O".into(),
+                    Some(_) => "O-O-O".into(),
+                    None => mv.to_uci(CastlingMode::Standard).to_string(),
+                };
+                protocol.engine_move(&notation, &before);
             }
             for message in protocol.outgoing(now) {
                 link.write(&message)?;

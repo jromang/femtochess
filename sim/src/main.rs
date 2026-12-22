@@ -7,7 +7,7 @@
 //! card, BlueZ, serial ports and the emulated e-board, the windows), the command line and the
 //! scripted runs.
 //!
-//! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut]
+//! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa]
 //! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR]
 //! [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card] [--failed wifi,…]
 //! [--clock unset] [--language fr] [--update-base URL] [--update-test-key]`
@@ -118,7 +118,7 @@ struct Args {
     update_test_key: bool,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut] \
+const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] \
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|maia3-5m-int8|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \

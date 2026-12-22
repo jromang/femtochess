@@ -73,6 +73,14 @@ pub trait Protocol: Send + std::fmt::Debug {
     /// without lights ignores it.
     fn lights(&mut self, fields: &[Field], now: Duration);
 
+    /// A committed engine reply, separate from hints and correction lights.
+    fn engine_move(&mut self, _mv: &str, _before: &[PieceCode; Field::COUNT]) {}
+
+    /// Why the reader should reopen a failed session, if necessary.
+    fn failure(&self, _now: Duration) -> Option<&'static str> {
+        None
+    }
+
     /// The messages due now, each to be written in one write.
     fn outgoing(&mut self, now: Duration) -> Vec<Vec<u8>>;
 

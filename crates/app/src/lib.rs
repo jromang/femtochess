@@ -290,6 +290,8 @@ pub struct App {
     /// Where the e-board's lights are asked for, and the fields last asked.
     board_requests: Option<Sender<BoardRequest>>,
     lit: Vec<Field>,
+    /// Game, ply and reply already requested on a move-reporting board.
+    sent_move: Option<(u64, usize, Move)>,
     /// The board's first snapshot since it answered is to be logged.
     log_pieces: bool,
     /// The opponent is Maia, whose Elo follows the preferences (put away or not).
@@ -717,6 +719,7 @@ impl App {
             last_codes: None,
             board_requests: board_requests.filter(|_| capabilities.eboard),
             lit: Vec::new(),
+            sent_move: None,
             log_pieces: true,
             maia,
             kind,
@@ -1556,6 +1559,7 @@ impl App {
                 }
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
+                    self.sent_move = None;
                     info!("board lost: {why}");
                     // Without a link, the screen says why itself.
                     self.link_status = if self.capabilities.eboard {
@@ -1805,7 +1809,7 @@ impl App {
         squares.into_iter().map(|s| orientation.field(s)).collect()
     }
 
-    /// Asks the board's reader for the lights, when they changed.
+    /// Updates display lights and commits engine replies independently.
     fn light_board(&mut self) {
         let Some(requests) = &self.board_requests else {
             return;
@@ -1814,8 +1818,40 @@ impl App {
         if lights != self.lit {
             if requests.send(BoardRequest::Lights(lights.clone())).is_err() {
                 self.board_requests = None;
+                return;
             }
             self.lit = lights;
+        }
+
+        // A hint, correction or phone LED is never a move. Wait until the
+        // physical board agrees with the position the reply was chosen for.
+        let session = &self.session;
+        let Phase::EngineMoveToPlay(mv) = session.phase() else {
+            self.sent_move = None;
+            return;
+        };
+        if session.board_lost() {
+            self.sent_move = None;
+            return;
+        }
+        let key = (session.game_id(), session.game().ply_count(), mv);
+        if self.sent_move == Some(key)
+            || session.suspended()
+            || session.actual_board() != Some(session.game().current().board())
+        {
+            return;
+        }
+        if let Some(before) = self.last_codes {
+            if requests
+                .send(BoardRequest::EngineMove {
+                    mv,
+                    before: Box::new(before),
+                })
+                .is_err()
+            {
+                self.board_requests = None;
+            }
+            self.sent_move = Some(key);
         }
     }
 

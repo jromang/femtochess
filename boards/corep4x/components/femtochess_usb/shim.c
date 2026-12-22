@@ -718,6 +718,23 @@ static esp_err_t link_state(uint32_t link)
     return ESP_OK;
 }
 
+/* FTDI adapters can carry ChessLink or Saitek OSA at different rates. */
+esp_err_t fc_usb_ftdi_baud(uint32_t link, uint32_t baud)
+{
+    if (s_link_lock == NULL || link == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    xSemaphoreTake(s_link_lock, portMAX_DELAY);
+    esp_err_t err = link == s_link && s_transport == FC_USB_FTDI
+                      ? link_state(link) : ESP_ERR_INVALID_STATE;
+    if (err == ESP_OK) {
+        cdc_acm_line_coding_t coding = { .dwDTERate = baud, .bDataBits = 8 };
+        err = cdc_acm_host_line_coding_set(s_cdc, &coding);
+    }
+    xSemaphoreGive(s_link_lock);
+    return err;
+}
+
 /*
  * Sends `data` on `link`: a serial link's bytes, waiting at most `timeout_ms`; or one HID output
  * report, as hidapi takes it: the first byte its report ID (0 when the device numbers none, then

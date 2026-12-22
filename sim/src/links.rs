@@ -100,6 +100,7 @@ pub fn parse_kind(name: &str) -> Option<BoardKind> {
         "eboard" => BoardKind::EBoard,
         "certabo" => BoardKind::Certabo,
         "chesslink" | "millennium" => BoardKind::ChessLink,
+        "osa" => BoardKind::SaitekOsa,
         "chessnut" => BoardKind::Chessnut,
         _ => return None,
     })
@@ -110,6 +111,7 @@ pub fn parse_kind(name: &str) -> Option<BoardKind> {
 fn default_line(kind: BoardKind) -> Serial {
     let baud = match kind {
         BoardKind::Certabo | BoardKind::ChessLink => 38400,
+        BoardKind::SaitekOsa => 1200,
         _ => 9600,
     };
     Serial {
@@ -152,6 +154,7 @@ impl PcBoard {
             None
         } else {
             Some(match (kind, known.and_then(|b| b.transport.serial())) {
+                (Some(BoardKind::SaitekOsa), _) => default_line(BoardKind::SaitekOsa),
                 (None, Some(line)) => *line,
                 (Some(kind), Some(line)) if known.is_some_and(|b| b.probe.contains(&kind)) => *line,
                 (Some(kind), _) => default_line(kind),
@@ -335,6 +338,12 @@ impl SerialLink {
 }
 
 impl BoardLink for SerialLink {
+    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        self.port
+            .set_baud_rate(baud)
+            .map_err(|e| LinkError::Io(e.into()))
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         self.port.write_all(bytes)?;
         Ok(())
@@ -455,6 +464,10 @@ mod tests {
         let board = PcBoard::at("/dev/nonexistent-board", None);
         assert_eq!(board.kind, BoardKind::EBoard);
         assert_eq!(board.serial.map(|s| s.baud), Some(9600));
+        let board = PcBoard::at("/dev/nonexistent-board", parse_kind("osa"));
+        assert_eq!(board.kind, BoardKind::SaitekOsa);
+        assert_eq!(board.serial.map(|s| s.baud), Some(1200));
+        assert!(board.probe.is_empty());
         let board = PcBoard::at("/dev/nonexistent-board", Some(BoardKind::ChessLink));
         assert_eq!(board.kind, BoardKind::ChessLink);
         assert_eq!(board.serial.map(|s| (s.baud, s.dtr)), Some((38400, false)));

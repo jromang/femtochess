@@ -206,7 +206,16 @@ If the PC goes offline, Gaia takes over when installed.
 | Certabo | USB | Set up the starting position for the first calibration. Extra queens go on d3 and d6. |
 | Tabutronic Sentio and compatible occupancy boards | USB | FemtoChess infers moves from occupied squares and legal moves. Promotions default to queens. |
 | Millennium ChessLink | USB | Connect the ChessLink module by cable. |
+| Saitek Renaissance (experimental) | USB via FTDI OSA Link | Tested in emulation with an Analyst D module. Hardware testing is pending. |
 | Chessnut | USB or Bluetooth LE | For wireless play, leave the USB host port free and disconnect the board from its app. |
+
+For the **Saitek Renaissance**, set up the starting position, start a new game on
+the Saitek and plug the OSA Link cable into the CoreP4X USB-A port. The standard
+firmware tries ChessLink and Certabo first, then listens for the Saitek greeting at
+1200, 9600, 4800 and 2400 baud. Allow about 15 seconds for discovery. Play White
+for the first test. Move the black pieces on the board as FemtoChess replies.
+The position comes from the Saitek computer, so FemtoChess cannot check that you
+have physically moved each piece into place.
 
 ## What to buy
 
@@ -299,7 +308,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
   game to Lichess](https://github.com/jromang/femtochess/issues/215) or [broadcast it live](https://github.com/jromang/femtochess/issues/218). A [browser opponent](https://github.com/jromang/femtochess/issues/106)
   could play from anywhere while you move the pieces on your board.
 - **Hardware and setup.** Test the [web installer](https://github.com/jromang/femtochess/issues/200) on hardware,
-  add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and support
+  add [voice commands](https://github.com/jromang/femtochess/issues/104), drive a [DGT 3000 clock](https://github.com/jromang/femtochess/issues/105) and test
   [Saitek OSA boards](https://github.com/jromang/femtochess/issues/126) and the [M5Stack battery base](https://github.com/jromang/femtochess/issues/227).
 
 ### Experiments
@@ -324,6 +333,8 @@ Everything except the hardware drivers builds and runs on a PC.
 cargo test --workspace                              # the logic
 cargo run -p femtochess-sim                         # the device's screen and an emulated e-board
 cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real board on a serial port
+cargo run -p femtochess-sim -- --port /dev/ttyUSB0  # auto-detect an FTDI OSA Link cable
+cargo run -p femtochess-sim -- --board osa          # force OSA at 1200 baud
 cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through

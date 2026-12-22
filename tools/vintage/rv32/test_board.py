@@ -159,10 +159,30 @@ class BoardTest(unittest.TestCase):
             self.assertEqual({m for m in small if small[m] != large[m]}, different)
 
     def test_star_sapphire_references(self):
+        self.check_captures("ssapphire-openings", {"ssapphire"}, ("", "-2", "-3"), MOVES)
         replies = self.check_openings("ssapphire", MOVES)
         self.assertEqual(replies["b1a3"], "d7d5")
         self.assertEqual(replies["e2e4"], "e7e5")
         self.assertEqual(replies["c2c4"], "c7c5")
+
+    def test_star_sapphire_game_across_reboots(self):
+        # Wall times vary. The same game must consume the same guest time.
+        reference = None
+        for suffix in ("", "-2", "-3"):
+            path = board.HERE / "corep4x" / f"p4-229-ssapphire-line{suffix}.csv"
+            with path.open() as capture:
+                rows = list(csv.DictReader(capture))
+            self.assertEqual(len(rows), 15)
+            game = []
+            for turn, row in enumerate(rows, 1):
+                self.assertEqual((row["set"], int(row["turn"])), ("ssapphire", turn))
+                guest = int(row["search_guest_us"])
+                wall = int(row["search_wall_us"])
+                self.assertAlmostEqual(guest / wall, float(row["search_x"]), delta=1e-6)
+                game.append((row["played"], row["reply"], guest))
+            if reference is None:
+                reference = game
+            self.assertEqual(game, reference)
 
     def test_selected_openings(self):
         first = self.trace.split("BOARDTEST BEGIN risc2500 g2g4")[0]

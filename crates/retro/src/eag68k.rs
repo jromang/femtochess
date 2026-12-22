@@ -1,4 +1,4 @@
-//! Fidelity's chess computers on a 68000, 68020 or 68040, Dan and Kathe Spracklen's programs:
+//! Fidelity's chess computers on a 68000, 68020, 68030 or 68040, Dan and Kathe Spracklen's programs:
 //! the Excel 68000 (1987) and its Mach II, Mach III and Mach IV upgrades, the Elite Avant
 //! Garde 2265 (1989) and 2325 (1989, 1990, and Wilfried Bucke's V11 of 2001), and the Elite
 //! Premiere (1992) with Richard Lang's Vancouver program. The hardware follows MAME's driver
@@ -8,7 +8,7 @@
 //! - the CPU at 12 to 72 MHz, the program's ROM at 0, RAM for the program and RAM for its hash
 //!   table;
 //!   the 2265 models V2, V3 and V4 have 128 KiB, 512 KiB and 1 MiB of hash RAM, respectively;
-//!   the 68020-based V6 and V7 have 512 KiB and 1 MiB respectively.
+//!   the V6 has 512 KiB and the V7 and V9 have 1 MiB.
 //! - an interrupt 600 times a second at level 2, a pulse of a few µs;
 //! - a 74259 latch written a bit at a time: its low four bits drive a 74145 whose outputs 0 to
 //!   7 select a line of the board (and of the LEDs and digits), 8 the keys, 9 the beeper;
@@ -95,6 +95,29 @@ fn elite_2325_uses_the_profile_clock_and_hash_ram() {
     }
 }
 
+#[cfg(all(test, feature = "m68k-jit"))]
+#[test]
+fn elite_v9_runs_each_v7_program_on_a_68030() {
+    for (base, fast, archive) in [
+        (Model::EagV9, Model::EagV9Fast, "feagv7"),
+        (Model::EagV9A, Model::EagV9AFast, "feagv7a"),
+        (Model::EagV9B, Model::EagV9BFast, "feagv7b"),
+        (Model::EagV9C, Model::EagV9CFast, "feagv7c"),
+    ] {
+        for (model, mhz) in [(base, 32), (fast, 40)] {
+            assert_eq!(Model::of_set(model.set()), Some(model));
+            assert_eq!(crate::rom::archive_set(model.set()), archive);
+            assert!(
+                matches!(model.cpu(), Processor::M68k(cpu) if cpu.model == m68k::Model::M68030)
+            );
+            assert_eq!(model.clock(), bus68k::m68020_clock(mhz * 1_000_000));
+            let map = Map::of(model);
+            assert_eq!((map.fast_base, map.fast_len), (0x80_0000, 0x8000));
+            assert_eq!((map.hash_base, map.hash_len), (0x20_0000, 0x10_0000));
+        }
+    }
+}
+
 /// Machine profiles. The 2265 and 2325 revisions can share archives at different RAM sizes and clocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
@@ -123,6 +146,15 @@ pub enum Model {
     Eag2325D,
     Eag2325BFast,
     Eag2325DFast,
+    /// The V9 uses the four V7 programs on a 68030 at 32 or 40 MHz.
+    EagV9,
+    EagV9Fast,
+    EagV9A,
+    EagV9AFast,
+    EagV9B,
+    EagV9BFast,
+    EagV9C,
+    EagV9CFast,
     /// The V10: a 68040 at 25 MHz.
     EagV10,
     /// Wilfried Bucke's V11: a 68060 at 72 MHz (emulated as a 68040).
@@ -145,7 +177,7 @@ enum Kind {
 }
 
 impl Model {
-    pub const ALL: [Model; 27] = [
+    pub const ALL: [Model; 35] = [
         Model::Excel68k,
         Model::Excel68kB,
         Model::Excel68kC,
@@ -170,6 +202,14 @@ impl Model {
         Model::Eag2325B,
         Model::Eag2325C,
         Model::Eag2325D,
+        Model::EagV9,
+        Model::EagV9Fast,
+        Model::EagV9A,
+        Model::EagV9AFast,
+        Model::EagV9B,
+        Model::EagV9BFast,
+        Model::EagV9C,
+        Model::EagV9CFast,
         Model::EagV10,
         Model::EagV11,
         Model::Premiere,
@@ -202,6 +242,14 @@ impl Model {
             Model::Eag2325B => "feagv7a",
             Model::Eag2325C => "feagv7b",
             Model::Eag2325D => "feagv7c",
+            Model::EagV9 => "feagv9",
+            Model::EagV9Fast => "feagv9_oc",
+            Model::EagV9A => "feagv9a",
+            Model::EagV9AFast => "feagv9a_oc",
+            Model::EagV9B => "feagv9b",
+            Model::EagV9BFast => "feagv9b_oc",
+            Model::EagV9C => "feagv9c",
+            Model::EagV9CFast => "feagv9c_oc",
             Model::EagV10 => "feagv10",
             Model::EagV11 => "feagv11",
             Model::Premiere => "premiere",
@@ -235,6 +283,14 @@ impl Model {
             Model::Eag2325B => "Elite Avant Garde 2325 (2) 1989",
             Model::Eag2325C => "Elite Avant Garde 2325 (3) 1989",
             Model::Eag2325D => "Elite Avant Garde 2325 (4) 1989",
+            Model::EagV9 => "Elite Avant Garde V9 (1) 32 MHz 1989",
+            Model::EagV9Fast => "Elite Avant Garde V9 (1) 40 MHz 1989",
+            Model::EagV9A => "Elite Avant Garde V9 (2) 32 MHz 1989",
+            Model::EagV9AFast => "Elite Avant Garde V9 (2) 40 MHz 1989",
+            Model::EagV9B => "Elite Avant Garde V9 (3) 32 MHz 1989",
+            Model::EagV9BFast => "Elite Avant Garde V9 (3) 40 MHz 1989",
+            Model::EagV9C => "Elite Avant Garde V9 (4) 32 MHz 1989",
+            Model::EagV9CFast => "Elite Avant Garde V9 (4) 40 MHz 1989",
             Model::EagV10 => "Elite Avant Garde V10 1990",
             Model::EagV11 => "Elite Avant Garde V11 2001",
             Model::Premiere => "Elite Premiere 1992",
@@ -280,11 +336,24 @@ impl Model {
         )
     }
 
-    /// The CPU's clock, in the clocks its core counts: the 68000's own; a 68020's raised to
-    /// its speed on the family engine (7.35 clocks counted an instruction where it takes 3.4);
-    /// the 68040 (V10, 25 MHz) and the 68060 (V11, 72 MHz) 2.3 times a 68020 of their clock,
+    /// The V9 retains the V7 memory map and uses the 68030 instruction set.
+    fn v9_mhz(self) -> Option<u64> {
+        match self {
+            Self::EagV9 | Self::EagV9A | Self::EagV9B | Self::EagV9C => Some(32),
+            Self::EagV9Fast | Self::EagV9AFast | Self::EagV9BFast | Self::EagV9CFast => Some(40),
+            _ => None,
+        }
+    }
+
+    /// The family engine counts the same clocks on a 68020 and a 68030.
+    /// Keep the 68000's own clock and scale the 68020 and 68030 to
+    /// account for the difference (7.35 clocks per instruction compared with 3.4).
+    /// The 68040 (V10, 25 MHz) and the 68060 (V11, 72 MHz) 2.3 times a 68020 of their clock,
     /// as MAME's driver says they run (2.3 times its 68030 timing).
     pub fn clock(self) -> u64 {
+        if let Some(mhz) = self.v9_mhz() {
+            return bus68k::m68020_clock(mhz * 1_000_000);
+        }
         match self {
             Model::Excel68k
             | Model::Excel68kB
@@ -304,6 +373,7 @@ impl Model {
     fn cpu(self) -> Processor {
         match self {
             Model::EagV10 | Model::EagV11 => bus68k::family(m68k::Model::M68040),
+            _ if self.v9_mhz().is_some() => bus68k::family(m68k::Model::M68030),
             _ if self.m68020() => bus68k::family(m68k::Model::M68020),
             _ => Processor::new(m68k::Model::M68000),
         }
@@ -450,7 +520,7 @@ struct Map {
     /// The program's 16 KB of RAM (Excel, Elite Avant Garde).
     ram_base: u32,
     ram_len: u32,
-    /// 32 KB more (the 68020 and 68040 boards; the Premiere's program state).
+    /// 32 KB more (the 68020, 68030 and 68040 boards; the Premiere's program state).
     fast_base: u32,
     fast_len: u32,
     nvram_base: u32,
@@ -504,7 +574,7 @@ impl Map {
                     map.fast_len = 0x8000;
                 }
             }
-            Kind::Eag if model.m68020() => {
+            Kind::Eag if model.m68020() || model.v9_mhz().is_some() => {
                 map.fast_base = 0x80_0000;
                 map.fast_len = 0x8000;
             }
@@ -635,7 +705,7 @@ struct Memory {
 }
 
 impl Memory {
-    /// The CPU's bus: the ROM at 0; the fast RAM (where the 68020 and 68040 programs keep their
+    /// The CPU's bus: the ROM at 0; the fast RAM (where the 68020, 68030 and 68040 programs keep their
     /// stack and variables, the Premiere's state inside its hash table's addresses) and the
     /// program's RAM (the 68000's), read inline, the first of them there is; the hash table and
     /// the EEPROM; the I/O.

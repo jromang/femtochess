@@ -181,6 +181,13 @@ for elite, rating in [('feagv2', 2045), ('feagv3', 2050), ('feagv6', 2125),
     MAKER[elite] = 'Fidelity'
     AUTHOR[elite] = 'D. & K. Spracklen'
     elo[elite] = rating
+# Apply the CB-Emu V9 ratings by CPU speed across the four program revisions.
+for v9 in ('feagv9', 'feagv9a', 'feagv9b', 'feagv9c'):
+    for profile, rating in ((v9, 2160), (v9 + '_oc', 2180)):
+        FAMILY[profile] = 'feagv4'
+        MAKER[profile] = 'Fidelity'
+        AUTHOR[profile] = 'D. & K. Spracklen'
+        elo[profile] = rating
 # The Genius 66 MHz profiles use the original 33 MHz program images.
 for genius in ('gen32_oc', 'gen32a_oc', 'gen32l_oc'):
     FAMILY[genius] = 'gen32'

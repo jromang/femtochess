@@ -22,7 +22,7 @@ pub struct VintageProgram {
 }
 
 /// Every vintage program of [`crate::preferences::VINTAGE`], in its order.
-pub static PROGRAMS: [VintageProgram; 482] = [
+pub static PROGRAMS: [VintageProgram; 490] = [
     VintageProgram {
         set: "turochamp",
         family: "turochamp",
@@ -3878,6 +3878,70 @@ pub static PROGRAMS: [VintageProgram; 482] = [
         author: "D. & K. Spracklen",
         year: 1989,
         elo: Some(2155),
+    },
+    VintageProgram {
+        set: "feagv9",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2160),
+    },
+    VintageProgram {
+        set: "feagv9_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2180),
+    },
+    VintageProgram {
+        set: "feagv9a",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2160),
+    },
+    VintageProgram {
+        set: "feagv9a_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2180),
+    },
+    VintageProgram {
+        set: "feagv9b",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2160),
+    },
+    VintageProgram {
+        set: "feagv9b_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2180),
+    },
+    VintageProgram {
+        set: "feagv9c",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2160),
+    },
+    VintageProgram {
+        set: "feagv9c_oc",
+        family: "feagv4",
+        maker: "Fidelity",
+        author: "D. & K. Spracklen",
+        year: 1989,
+        elo: Some(2180),
     },
 ];
 

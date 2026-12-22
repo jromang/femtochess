@@ -7159,7 +7159,7 @@ pub fn canonical_set(set: &str) -> &str {
 
 /// Machine ID, installed archive and engine name for models sharing a ZIP.
 /// Archive lookup must leave the CPU and RAM selection to the machine ID.
-pub const SHARED_ARCHIVES: [(&str, &str, &str); 21] = [
+pub const SHARED_ARCHIVES: [(&str, &str, &str); 29] = [
     ("feagv2", "feagv4b", "Elite Avant Garde V2 1989"),
     ("feagv3", "feagv4a", "Elite Avant Garde V3 1989"),
     ("feagv6", "feagv7b", "Elite Avant Garde V6 20 MHz 1989"),
@@ -7173,6 +7173,30 @@ pub const SHARED_ARCHIVES: [(&str, &str, &str); 21] = [
         "feagv7c_oc",
         "feagv7c",
         "Elite Avant Garde V7 (4) 28 MHz 1989",
+    ),
+    ("feagv9", "feagv7", "Elite Avant Garde V9 (1) 32 MHz 1989"),
+    (
+        "feagv9_oc",
+        "feagv7",
+        "Elite Avant Garde V9 (1) 40 MHz 1989",
+    ),
+    ("feagv9a", "feagv7a", "Elite Avant Garde V9 (2) 32 MHz 1989"),
+    (
+        "feagv9a_oc",
+        "feagv7a",
+        "Elite Avant Garde V9 (2) 40 MHz 1989",
+    ),
+    ("feagv9b", "feagv7b", "Elite Avant Garde V9 (3) 32 MHz 1989"),
+    (
+        "feagv9b_oc",
+        "feagv7b",
+        "Elite Avant Garde V9 (3) 40 MHz 1989",
+    ),
+    ("feagv9c", "feagv7c", "Elite Avant Garde V9 (4) 32 MHz 1989"),
+    (
+        "feagv9c_oc",
+        "feagv7c",
+        "Elite Avant Garde V9 (4) 40 MHz 1989",
     ),
     ("gen32_oc", "gen32", "Genius 68030 (v4.01, 66 MHz) 1993"),
     ("gen32a_oc", "gen32a", "Genius 68030 (v4.00, 66 MHz) 1993"),

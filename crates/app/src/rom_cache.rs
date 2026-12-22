@@ -192,6 +192,8 @@ mod tests {
                 "feagv3",
                 "feagv6",
                 "feagv6_oc",
+                "feagv9b",
+                "feagv9b_oc",
             ]
         );
         assert_eq!(

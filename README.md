@@ -90,9 +90,9 @@ original programs on emulated hardware. Browse by manufacturer or playing streng
 pick a version and select one of the machine's original levels. The menu shows how
 long a move typically took on the original computer.
 
-There are **482 opponents** to explore, counting different program versions.
+There are **490 opponents** to explore, counting different program versions.
 Alan Turing and David Champernowne's *Turochamp* (1948) and Peter Jennings's
-*MicroChess* (1976) come built in. With your own ROMs you can play **480 more**,
+*MicroChess* (1976) come built in. With your own ROMs you can play **488 more**,
 including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellation
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
@@ -589,8 +589,8 @@ runs a whole update against a server of its own, on a scratch card.
 
 ### Vintage opponents
 
-The *Vintage* menu lists **482 opponents** including versions. Turochamp (1948) and
-MicroChess (1976) are built in. The other 480 use **your own ROMs**.
+The *Vintage* menu lists **490 opponents** including versions. Turochamp (1948) and
+MicroChess (1976) are built in. The other 488 use **your own ROMs**.
 
 The [installer catalogue](tools/installer/roms.json) recognises **753 distinct ROM images**
 across **461 sets**, including two opening modules (HG 440 and HG 550).
@@ -612,6 +612,11 @@ For the [Fidelity Elite Avant Garde 2325](tools/vintage/rv32/corep4x/elite2325.m
 `feagv7b.zip` enables the V6 at 20 and 25 MHz alongside the 1 MiB V7.
 Install `feagv7a.zip` or `feagv7c.zip` for the two V7 programs that
 offer both 20 and 28 MHz.
+
+For the [Elite Avant Garde V9](tools/vintage/rv32/corep4x/elitev9.md),
+use `feagv7.zip`, `feagv7a.zip`, `feagv7b.zip` or `feagv7c.zip` for
+revisions 1 through 4 respectively. Each also enables the 68030 at
+32 MHz and the accelerated 40 MHz setting.
 
 The [Mephisto Genius 68030](tools/vintage/rv32/corep4x/genius66.md)
 offers 33 and 66 MHz profiles for each program. Install `gen32.zip`

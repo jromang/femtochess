@@ -4,6 +4,7 @@ CLAUDE.md
 
 # Rust
 /target/
+/dist/
 **/target/
 
 # ESP-IDF build (sdkconfig.defaults and dependencies.lock are tracked)

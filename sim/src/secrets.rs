@@ -1,8 +1,9 @@
 //! The simulator's secrets: a file only the user can read, in their configuration folder
 //! (`~/.config/femtochess/secrets.toml`), never in the SD folder.
 
-use std::fs::{OpenOptions, Permissions};
+use std::fs::OpenOptions;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
@@ -18,13 +19,17 @@ pub struct FileSecrets {
 
 impl FileSecrets {
     pub fn new() -> FileSecrets {
+        #[cfg(any(windows, target_os = "macos"))]
+        let config = crate::storage::data_dir();
+        #[cfg(not(any(windows, target_os = "macos")))]
         let config = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .unwrap_or_else(|| PathBuf::from("."));
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("femtochess");
         FileSecrets {
-            path: config.join("femtochess").join("secrets.toml"),
+            path: config.join("secrets.toml"),
         }
     }
 
@@ -40,15 +45,20 @@ impl FileSecrets {
             std::fs::create_dir_all(dir)?;
         }
         let temporary = self.path.with_extension("tmp");
-        let mut file = OpenOptions::new()
+        // Windows inherits the private profile directory's ACL.
+        let mut options = OpenOptions::new();
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
             .open(&temporary)?;
-        std::fs::set_permissions(&temporary, Permissions::from_mode(0o600))?;
+        #[cfg(unix)]
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         file.write_all(table.to_string().as_bytes())?;
         file.sync_all()?;
+        drop(file);
         std::fs::rename(&temporary, &self.path)
     }
 }

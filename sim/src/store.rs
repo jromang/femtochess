@@ -14,12 +14,7 @@ pub struct FolderStore {
 
 impl FolderStore {
     pub fn new() -> FolderStore {
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-            .unwrap_or_else(|| PathBuf::from("."));
-        FolderStore::at(data.join("femtochess").join("state"))
+        FolderStore::at(crate::storage::data_dir().join("state"))
     }
 
     pub fn at(dir: PathBuf) -> FolderStore {

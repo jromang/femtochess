@@ -1,6 +1,6 @@
 //! FemtoChess on the desktop: the device's screen in a window, played on an emulated e-board
 //! (a second window) or on a real board plugged into the PC: the e-board, a Certabo or a
-//! Millennium ChessLink on a serial port, a Chessnut on a Linux HID device.
+//! Millennium ChessLink on a serial port, a Chessnut on a USB HID device.
 //!
 //! The application is the boards' (`femtochess-app`); the simulator is one more board: the PC's
 //! parts behind the platform's traits (folders for the SD card, the NVS and the secrets, the sound
@@ -17,8 +17,14 @@
 //! install is pretended: logged, and its version remembered for the next run
 //! (`~/.local/share/femtochess/firmware-version`, which a simulator of another version ignores).
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(target_os = "linux")]
 mod ble;
+#[cfg(feature = "desktop-bundle")]
+mod bundle;
 mod capabilities_demo;
+mod chooser;
 mod clock;
 mod demo;
 mod eboard;
@@ -63,6 +69,7 @@ const WIFI_PORT: u16 = 8646;
 /// Where the pieces come from, and whether to run the scripted demo.
 enum Mode {
     Emulated,
+    Connected(links::PcBoard, Box<dyn femtochess_platform::BoardLink>),
     /// A real board: on this port (else the first known board plugged in), of this kind (else
     /// as its USB IDs say).
     Real {
@@ -226,10 +233,8 @@ fn parts(list: &str) -> Result<Vec<Part>, String> {
 fn maia_dir() -> std::path::PathBuf {
     std::env::var_os("FEMTOCHESS_MAIA3_DIR")
         .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache/femtochess"))
-        })
-        .unwrap_or_default()
+        .or_else(|| std::env::home_dir().map(|h| h.join(".cache/femtochess")))
+        .unwrap_or_else(storage::data_dir)
 }
 
 /// The application's messages and its updates' on the standard error, as they are (the other
@@ -291,6 +296,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         sd
     };
+    #[cfg(not(target_os = "linux"))]
+    let phone: Option<Box<dyn BleUart>> = if ble.is_some() {
+        return Err("--ble requires Linux and BlueZ".into());
+    } else {
+        None
+    };
+    #[cfg(target_os = "linux")]
     let phone = match ble.filter(|_| !lacks(Part::Ble)) {
         Some(name) => {
             let uuids = ble::UartUuids {
@@ -336,6 +348,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         eprintln!("software renderer: {e}; drawing with the default one");
     }
+    let mode = if matches!(mode, Mode::Emulated)
+        && cfg!(any(windows, target_os = "macos"))
+        && std::env::args_os().len() == 1
+    {
+        let Some(choice) = chooser::choose()? else {
+            return Ok(());
+        };
+        choice
+    } else {
+        mode
+    };
+    let default_card = !lacks(Part::Card) && sd == storage::default_root();
+    if default_card {
+        #[cfg(feature = "desktop-bundle")]
+        bundle::install(&sd)?;
+        #[cfg(not(feature = "desktop-bundle"))]
+        if !scripted {
+            std::fs::create_dir_all(&sd)?;
+        }
+    }
     let device = DeviceWindow::new()?;
     if scripted {
         platform::set_size(device.window(), femtochess_ui::WIDTH, femtochess_ui::HEIGHT);
@@ -365,25 +397,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some((_, _, _, app)) => Some(Box::new(app.clone()) as Box<dyn BleUart>),
         None => phone,
     };
-    let mut real = None;
-    let eboard_window = match &mode {
-        Mode::Real { port, kind } => {
+    let mode = match mode {
+        Mode::Real { ref port, kind } => {
             let board = match port {
-                Some(path) => links::PcBoard::at(path, *kind),
-                None => links::PcBoard::find(*kind).ok_or(
+                Some(path) => links::PcBoard::at(path, kind),
+                None => links::PcBoard::find(kind).ok_or(
                     "no known board plugged in: give its port with --port (and its kind with \
                      --board)",
                 )?,
             };
+            let link = board.open()?;
+            Mode::Connected(board, link)
+        }
+        other => other,
+    };
+    // The firmware's version, remembered across the interactive runs (the updates' run keeps it
+    // in its folder, the other scripted runs nowhere); the card's free space.
+    let memory = match &mode {
+        Mode::UpdateDemo(dir) => Some(dir.join("firmware-version")),
+        _ if scripted => None,
+        _ => Some(update::SimUpdate::default_memory()),
+    };
+    let mut real = None;
+    let eboard_window = match mode {
+        Mode::Real { .. } => unreachable!(),
+        Mode::Connected(board, link) => {
             eprintln!("board on {}: {}", board.path, board.how);
             // Unplugged, the board is looked for again until it is back.
             let again = board.clone();
-            reader::spawn_reconnecting(board.open()?, move || again.open(), board_tx, requests)?;
+            reader::spawn_reconnecting(link, move || again.open(), board_tx, requests)?;
             real = Some(board);
             None
         }
         // The script is the board's reader.
-        Mode::TutorDemo(dir) => {
+        Mode::TutorDemo(ref dir) => {
             std::fs::create_dir_all(dir)?;
             tutor_demo = Some(tutor_demo::TutorDemo::new(
                 dir.clone(),
@@ -392,7 +439,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ));
             None
         }
-        Mode::ScreensDemo(dir) => {
+        Mode::ScreensDemo(ref dir) => {
             std::fs::create_dir_all(dir)?;
             if let Some((lichess, network, secrets, app)) = &stand_ins {
                 screens_demo = Some(screens_demo::ScreensDemo::new(
@@ -500,16 +547,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .duration_since(UNIX_EPOCH)
                 .map_or(1, |d| d.as_nanos() as u64)
         },
-        link_status: match (&real, &mode) {
+        link_status: match (&real, &screens_demo) {
             (Some(board), _) => LinkStatus::WaitingOn(board.path.clone()),
             // As a board looking for its e-board on its USB port and over Bluetooth.
-            (None, Mode::ScreensDemo(_)) => LinkStatus::WaitingOnDevice { bluetooth: true },
+            (None, Some(_)) => LinkStatus::WaitingOnDevice { bluetooth: true },
             (None, _) => LinkStatus::Quiet,
         },
         maia_dir: Some(maia_dir()),
-        // Maia as it is named, in f32 by default: the reference's network (`--engine
-        // maia3-5m-int8` for the board's).
-        maia_int8: false,
+        // A custom --sd directory keeps the usual desktop f32 default.
+        maia_int8: cfg!(feature = "desktop-bundle") && default_card,
         rom_directory: None,
         overrides: Overrides {
             engine,
@@ -541,13 +587,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             automatic: !scripted || update_demo.is_some(),
         },
-    };
-    // The firmware's version, remembered across the interactive runs (the updates' run keeps it
-    // in its folder, the other scripted runs nowhere); the card's free space.
-    let memory = match &mode {
-        Mode::UpdateDemo(dir) => Some(dir.join("firmware-version")),
-        _ if scripted => None,
-        _ => Some(update::SimUpdate::default_memory()),
     };
     let update = update::SimUpdate::new(sd.clone(), memory);
     let space_of = sd.clone();

@@ -2501,3 +2501,8 @@ fn a_failed_install_is_said_once() {
     ));
     let _ = std::fs::remove_dir_all(card);
 }
+
+#[test]
+fn final_chesscard_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
+}

@@ -683,3 +683,49 @@ fn star_sapphire_follows_the_corep4x_game() {
         ],
     );
 }
+
+#[test]
+fn final_chesscard_replies_and_resumes_after_takeback() {
+    for set in ["fcc20", "fcc36", "fcc10", "fcc15"] {
+        let Some(data) = load(set) else { continue };
+        let mut engine = machines::engine(set, &data).expect(set);
+        let start = Chess::default();
+        let stopped = Limits::default();
+        stopped.stop.stop();
+        assert!(engine.go(&start, &[], &stopped).is_none());
+        let limits = Limits::default();
+        let first = engine.go(&start, &[], &limits).expect(set).best;
+        assert!(start.is_legal(first));
+        engine.new_game();
+        let mut history = vec![start.clone()];
+        let mut position = start.clone();
+        let replies = if set == "fcc15" {
+            ["d7d5", "d5e4"]
+        } else {
+            ["e7e5", "b8c6"]
+        };
+        for (played, expected) in ["e2e4", "g1f3"].into_iter().zip(replies) {
+            let m = played
+                .parse::<UciMove>()
+                .expect("UCI")
+                .to_move(&position)
+                .expect("legal move");
+            position.play_unchecked(m);
+            history.push(position.clone());
+            let reply = engine.go(&position, &history, &limits).expect(set).best;
+            assert_eq!(UciMove::from_standard(reply).to_string(), expected, "{set}");
+            position.play_unchecked(reply);
+            history.push(position.clone());
+        }
+        history.truncate(3);
+        position = history[2].clone();
+        let m = "d2d4"
+            .parse::<UciMove>()
+            .expect("UCI")
+            .to_move(&position)
+            .expect("legal move");
+        position.play_unchecked(m);
+        let reply = engine.go(&position, &history, &limits).expect(set).best;
+        assert!(position.is_legal(reply));
+    }
+}

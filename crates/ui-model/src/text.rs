@@ -173,6 +173,7 @@ pub fn vintage_level(lang: Language, n: u8, pace: femtochess_core::preferences::
 pub fn vintage_pace(lang: Language, pace: femtochess_core::preferences::Pace) -> String {
     use femtochess_core::preferences::Pace;
     match pace {
+        Pace::Depth(depth) => lang.format("cadence-depth", &[("depth", depth.into())]),
         Pace::Move(s) if s < 60 || s % 60 != 0 => {
             lang.format("vintage-pace-seconds-a-move", &[("seconds", s.into())])
         }
@@ -382,6 +383,10 @@ pub fn vintage_name(set: &str) -> &'static str {
         "feagv9b_oc" => "Elite Avant Garde V9 (3) 40 MHz 1989",
         "feagv9c" => "Elite Avant Garde V9 (4) 32 MHz 1989",
         "feagv9c_oc" => "Elite Avant Garde V9 (4) 40 MHz 1989",
+        "fcc20" => "The Final ChessCard 2.0 1989",
+        "fcc36" => "The Final ChessCard 3.6 1990",
+        "fcc10" => "The Final ChessCard 1.0 1989",
+        "fcc15" => "The Final ChessCard 1.5 1990",
         "feagv7" => "Elite Avant Garde 2325 1989",
         "feagv7a" => "Elite Avant Garde 2325 (2) 1989",
         "feagv7b" => "Elite Avant Garde 2325 (3) 1989",

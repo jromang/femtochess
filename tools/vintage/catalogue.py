@@ -125,6 +125,10 @@ elo['osa_sparc512a'] = elo['osa_sparc']
 elo['osa_maestroa'] = elo.get('maestroa1')
 FAMILY.update(dict.fromkeys('tascr30a tascr30b tascr30g'.split(), 'tascr30'))
 FAMILY.update(risc2500a='risc2500', mrisca='mrisc')
+for card in ('fcc20', 'fcc36', 'fcc10', 'fcc15'):
+    FAMILY[card] = 'fcc20'
+    MAKER[card] = 'Tasc'
+    AUTHOR[card] = 'M. Derksen'
 MAKER.update(dict.fromkeys('risc2500 risc2500a'.split(), 'Saitek & SciSys'))
 MAKER.update(dict.fromkeys('montreux mrisc mrisca mrisc2'.split(), 'Mephisto'))
 MAKER.update(dict.fromkeys('tascr30 tascr30a tascr30b tascr30g'.split(), 'Tasc'))

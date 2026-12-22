@@ -41,7 +41,7 @@ const fn nibble(c: u8) -> u8 {
 }
 
 /// The ROM files FemtoChess knows (`tools/installer/roms.json`).
-pub static KNOWN: [KnownRom; 888] = [
+pub static KNOWN: [KnownRom; 892] = [
     KnownRom {
         set: "rebel5",
         name: "Rebel 5.0 1986",
@@ -7145,6 +7145,38 @@ pub static KNOWN: [KnownRom; 888] = [
         size: 262144,
         crc32: 0x1a1f_2f3e,
         sha256: hex32("b1504004bb19e67d521aeaaf1e12a16d21dcfaeaaf117027116f4f370d2bd080"),
+    },
+    KnownRom {
+        set: "fcc20",
+        name: "The Final ChessCard 2.0 1989",
+        file: "fcc_v20.bin",
+        size: 32768,
+        crc32: 0xc8e7_2dff,
+        sha256: hex32("5bec908c740da13e1fdf6f35165dd9fe2947986ffc6dd166911d8a64af7686f5"),
+    },
+    KnownRom {
+        set: "fcc36",
+        name: "The Final ChessCard 3.6 1990",
+        file: "fcc_v36.bin",
+        size: 32768,
+        crc32: 0x7080_0e6c,
+        sha256: hex32("f619d4c0c844409006ba9ef574cea97dd03802e25befcaaa98f1336e1e501ea2"),
+    },
+    KnownRom {
+        set: "fcc10",
+        name: "The Final ChessCard 1.0 1989",
+        file: "fcc_v10.bin",
+        size: 32768,
+        crc32: 0x2949_836a,
+        sha256: hex32("c557e87ae4d3af64d728d901a7858cc2902650e3d9c9e2b799957d1d5e0b8afb"),
+    },
+    KnownRom {
+        set: "fcc15",
+        name: "The Final ChessCard 1.5 1990",
+        file: "fcc_v15.bin",
+        size: 32768,
+        crc32: 0xa45b_6090,
+        sha256: hex32("d48b6a809ca06e117194eb337001b338d2717206563c045114ceb77eb1a6763c"),
     },
 ];
 

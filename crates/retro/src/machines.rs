@@ -30,6 +30,7 @@ pub fn plays(set: &str) -> bool {
         || roma2::Model::of_set(set).is_some()
         || mondial68k::Model::of_set(set).is_some()
         || eag68k::Model::of_set(set).is_some()
+        || chesscard::model(set).is_some()
         || desdis::Model::of_set(set).is_some()
         || diablo::Model::of_set(set).is_some()
         || sphinx40::Model::of_set(set).is_some()
@@ -166,6 +167,9 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
     }
     if let Some(model) = mondial68k::Model::of_set(set) {
         return Some(Box::new(mondial68k::Mondial68k::new(model, rom, "")));
+    }
+    if let Some(model) = chesscard::model(set) {
+        return chesscard::engine(model, rom);
     }
     if let Some(model) = eag68k::Model::of_set(set) {
         return Some(Box::new(eag68k::Fidelity68k::new(model, rom, "")));

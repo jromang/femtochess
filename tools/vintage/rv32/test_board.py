@@ -113,8 +113,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 976)
-        self.assertEqual(len({name for name, _ in self.refs}), 488)
+        self.assertEqual(len(self.refs), 984)
+        self.assertEqual(len({name for name, _ in self.refs}), 492)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -169,6 +169,13 @@ class BoardTest(unittest.TestCase):
         for name in ("feagv7a", "feagv7c"):
             base, fast = replies[name], replies[name + "_oc"]
             self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
+
+    def test_final_chesscard_references(self):
+        profiles = {"fcc20", "fcc36", "fcc10", "fcc15"}
+        self.check_captures("chesscard", profiles, ("",), MOVES)
+        for name in profiles:
+            replies = self.check_openings(name, MOVES)
+            self.assertEqual(replies["e2e4"], "d7d5" if name == "fcc15" else "e7e5")
 
     def test_elite_v9_references(self):
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3 a2a4 g1h3 c2c3")

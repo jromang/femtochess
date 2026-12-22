@@ -56,6 +56,9 @@ pub enum TraceMode {
     Extend,
     Copies,
     Flow,
+    Counted,
+    LongBudget,
+    LongCounted,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -64,10 +67,18 @@ thread_local! {
 }
 
 impl TraceMode {
-    pub const DEFAULT: Self = Self::Flow;
+    pub const DEFAULT: Self = Self::LongCounted;
 
     fn forward(self) -> bool {
-        matches!(self, Self::Extend | Self::Copies | Self::Flow)
+        matches!(
+            self,
+            Self::Extend
+                | Self::Copies
+                | Self::Flow
+                | Self::Counted
+                | Self::LongBudget
+                | Self::LongCounted
+        )
     }
 
     fn placement(self) -> Self {

@@ -33,8 +33,8 @@ includes boot, input, search and diagnostic output. Reads count
 | 1.g4 | Flow | 0.2275 | 9.672× | -0.78% | 772,006 | 1.7411 |
 
 Flow beat Walk on all nine long searches, saving 29.5 ms after 1.Na3,
-33.5 ms after 1.c3 and 11.0 ms after 1.h3 at the median. Flow is the
-new default. Copies alone reduced RV32 instruction counts but increased
+33.5 ms after 1.c3 and 11.0 ms after 1.h3 at the median. Flow became
+the default until the [counted loop experiment](v11-deadlines.md). Copies alone reduced RV32 instruction counts but increased
 instruction traffic to L2 on all three long openings. The fast 1.g4
 reply varied by a few milliseconds, with Flow faster than Walk on two
 boots. The sample size and fixed order limit the precision of small

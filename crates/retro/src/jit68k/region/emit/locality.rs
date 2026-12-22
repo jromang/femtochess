@@ -42,6 +42,16 @@ impl Builder<'_> {
                 continue;
             }
             covered = 0..0;
+            if matches!(variant, TraceMode::Counted | TraceMode::LongCounted)
+                && let Some((counter, target)) = super::budget::counted(self.text, pc)
+            {
+                self.counted_branch(pc, counter, target, previous.take(), variant)?;
+                ends[usize::from(offset) / 2] = (pc + 4) as u16;
+                if ORDER.get(i + 1).copied() != Some(offset + 4) {
+                    self.continue_at(pc + 4);
+                }
+                continue;
+            }
             if let Some(sequence) = self.sequence(pc, scans) {
                 if let Some(head) = previous.take() {
                     self.finish_run(head, variant);
@@ -60,7 +70,7 @@ impl Builder<'_> {
             ends[usize::from(offset) / 2] = next as u16;
             let following = ORDER.get(i + 1).copied().map(u32::from);
             if threshold <= 100 {
-                let current = self.extend_budget(previous.take(), pc, mode);
+                let current = self.extend_budget(previous.take(), pc, variant);
                 if SHARE[i] >= threshold
                     && current.is_some()
                     && let Some(dest) = following

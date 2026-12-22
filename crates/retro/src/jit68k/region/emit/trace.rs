@@ -172,6 +172,7 @@ impl Builder<'_> {
                     flags: None,
                     rom_probe: None,
                     merge_byte: None,
+                    replay: super::live::Replay::default(),
                 },
             });
         } else if conditional {

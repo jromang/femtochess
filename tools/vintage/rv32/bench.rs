@@ -229,6 +229,9 @@ fn main() {
             "split" => TraceMode::Split,
             "islands" => TraceMode::Islands,
             "cluster" => TraceMode::Cluster,
+            "sink" => TraceMode::Sink,
+            "narrow" => TraceMode::Narrow,
+            "live" => TraceMode::Live,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

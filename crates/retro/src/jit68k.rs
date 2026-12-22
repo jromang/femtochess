@@ -47,6 +47,9 @@ pub enum TraceMode {
     Split,
     Islands,
     Cluster,
+    Sink,
+    Narrow,
+    Live,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -55,7 +58,14 @@ thread_local! {
 }
 
 impl TraceMode {
-    pub const DEFAULT: Self = Self::Cluster;
+    pub const DEFAULT: Self = Self::Sink;
+
+    fn placement(self) -> Self {
+        match self {
+            Self::Sink | Self::Narrow | Self::Live => Self::Cluster,
+            other => other,
+        }
+    }
 
     #[cfg(not(any(test, feature = "board-bench", feature = "rv32-bench")))]
     const fn current() -> Self {

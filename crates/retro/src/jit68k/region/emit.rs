@@ -6,6 +6,7 @@
 mod budget;
 mod bytes;
 mod handoff;
+mod live;
 mod locality;
 mod order;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
@@ -75,6 +76,7 @@ struct Recovery {
     // block pruning, and two probes must never share a return address.
     rom_probe: Option<usize>,
     merge_byte: Option<u8>,
+    replay: live::Replay,
 }
 
 // An immediately following Bcc can test the original operands. NZ and
@@ -120,6 +122,7 @@ struct Builder<'a> {
     split_misses: bool,
     outline: bool,
     deferred: Vec<(usize, Recovery)>,
+    replay_words: Vec<u32>,
 }
 impl SideExits for Builder<'_> {
     type Recovery = Recovery;
@@ -137,6 +140,7 @@ impl SideExits for Builder<'_> {
             flags,
             rom_probe,
             merge_byte,
+            replay,
         } = state;
         if let Some(index) = rom_probe {
             // A RAM miss leaves EA relative to BASE. Only the low 128 KiB
@@ -162,6 +166,7 @@ impl SideExits for Builder<'_> {
             self.emit(0);
             return;
         }
+        replay.emit(&self.replay_words, &mut self.code);
         if let Some(reg) = merge_byte {
             self.merge_clean(u32::from(reg), V, 0);
         }
@@ -249,6 +254,7 @@ impl Builder<'_> {
                 flags: None,
                 rom_probe: None,
                 merge_byte: None,
+                replay: live::Replay::default(),
             },
         );
     }
@@ -277,6 +283,7 @@ impl Builder<'_> {
                 let state = guard.recovery;
                 words += 4 // PC, jump and possible clock refund
                     + 6 * usize::from(state.rom_probe.is_some())
+                    + state.replay.len()
                     + 3 * usize::from(state.flags.is_some())
                     + 3 * usize::from(cfg!(feature = "m68k-jit-check") && state.prior != 0);
                 if words >= Self::FLUSH_AT {
@@ -2715,6 +2722,7 @@ pub(super) fn compile(
         split_misses: false,
         outline: false,
         deferred: Vec::new(),
+        replay_words: Vec::new(),
     };
     let _frame = b.entry();
     let _body = b.code.len();

@@ -10,6 +10,8 @@ impl Builder<'_> {
         let mut ends = Vec::new();
         ends.try_reserve_exact(targets.len()).ok()?;
         ends.resize(targets.len(), 0u16);
+        let variant = mode;
+        let mode = variant.placement();
         let threshold = match mode {
             TraceMode::Budget
             | TraceMode::Reuse
@@ -45,6 +47,9 @@ impl Builder<'_> {
                 {
                     previous = current;
                     continue;
+                }
+                if let Some(head) = current {
+                    self.finish_run(head, variant);
                 }
             }
             if Some(next) == following {

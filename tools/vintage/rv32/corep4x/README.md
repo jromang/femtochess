@@ -1,8 +1,9 @@
 # Physical CoreP4X measurements
 
 The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
-current 256 KiB default and the 68040 search layout. Earlier measurements
-below use the settings documented for each run.
+256 KiB default and the 68040 search layout. The [V11 side exit
+measurements](v11-live.md) cover the subsequent default JIT optimization.
+Earlier measurements below use the settings documented for each run.
 
 The [Novag Star Sapphire measurements](../../h8s.md#corep4x)
 cover all 20 legal first moves and a continuous 15-move game.
@@ -253,6 +254,8 @@ at a single jump increases cache traffic and costs time on the P4.
 The [cache placement experiment](v11-split.md) moves recovery code
 and prediction misses out of the hot blocks. Cluster cuts requests to
 L2 by 5.44% to 5.71% on the three long openings, reaching 1.072× on 1.Na3.
+The [next experiment](v11-live.md) moves calculations needed only on
+failed checks into the corresponding recovery code.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
 still contain only the low 32 bits. Cache misses include other tasks on each

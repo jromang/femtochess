@@ -106,10 +106,17 @@ class BoardTest(unittest.TestCase):
                 (cache_trials.LIVE, ["cluster", "sink", "narrow", "live"]),
                 (cache_trials.LOOPS, ["sink", "scan", "probe", "walk"]),
                 (cache_trials.WIDTH, ["walk", "extend", "copies", "flow"]),
-                (cache_trials.DEADLINES, ["flow", "counted", "longbudget", "longcounted"])):
+                (cache_trials.DEADLINES, ["flow", "counted", "longbudget", "longcounted"]),
+                (cache_trials.MEMORY, ["longcounted", "packed", "paired", "vector"]),
+                (cache_trials.BURSTS, ["longcounted", "stream", "burst", "compactburst"])):
             capture = text
             for old, new in reversed(list(zip(modes, group, strict=True))):
                 capture = capture.replace("TRACE " + old, "TRACE " + new)
+            if group in (cache_trials.MEMORY, cache_trials.BURSTS):
+                log.write_text(capture)
+                with self.assertRaisesRegex(ValueError, "copy verification"):
+                    list(cache_trials.decode(log, Counter(), refs, modes=group))
+                capture = "P4COPY verified\n" + capture
             log.write_text(capture)
             rows = list(cache_trials.decode(log, Counter(), refs, modes=group))
             self.assertEqual([r[0] for r in rows[::6]], expected)

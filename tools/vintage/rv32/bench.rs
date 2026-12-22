@@ -241,6 +241,12 @@ fn main() {
             "counted" => TraceMode::Counted,
             "longbudget" => TraceMode::LongBudget,
             "longcounted" => TraceMode::LongCounted,
+            "packed" => TraceMode::Packed,
+            "paired" => TraceMode::Paired,
+            "vector" => TraceMode::Vector,
+            "stream" => TraceMode::Stream,
+            "burst" => TraceMode::Burst,
+            "compactburst" => TraceMode::CompactBurst,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

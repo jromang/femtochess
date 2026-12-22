@@ -693,6 +693,44 @@ struct Sub {
 /// (`tests/eag68k.rs` checks 16 against 64).
 pub const LINK_SLICE: u32 = 64;
 
+// Leave room for a 16-byte aligned window even when the allocator
+// only guarantees byte alignment. A clone can have different padding.
+pub(crate) struct FastRam(Box<[u8; 0x8000 + 15]>);
+
+impl FastRam {
+    pub(crate) fn new() -> Self {
+        Self(bus68k::zeroed())
+    }
+
+    pub(crate) fn bytes(&mut self) -> &mut [u8] {
+        let start = self.0.as_ptr().align_offset(16);
+        &mut self.0[start..start + 0x8000]
+    }
+}
+
+impl Clone for FastRam {
+    fn clone(&self) -> Self {
+        let mut copy = Self::new();
+        let start = self.0.as_ptr().align_offset(16);
+        copy.bytes().copy_from_slice(&self.0[start..start + 0x8000]);
+        copy
+    }
+}
+
+#[test]
+fn cloned_fast_ram_preserves_the_aligned_guest_window() {
+    let mut ram = FastRam::new();
+    assert!(ram.bytes().as_ptr().addr().is_multiple_of(16));
+    ram.bytes()[0] = 23;
+    ram.bytes()[0x7fff] = 91;
+    let mut snapshot = ram.clone();
+    assert!(snapshot.bytes().as_ptr().addr().is_multiple_of(16));
+    assert_eq!(snapshot.bytes(), ram.bytes());
+    ram.bytes().fill(0);
+    assert_eq!(snapshot.bytes()[0], 23);
+    assert_eq!(snapshot.bytes()[0x7fff], 91);
+}
+
 /// The memories but the hash table.
 #[derive(Clone)]
 struct Memory {
@@ -700,7 +738,7 @@ struct Memory {
     /// The memories a model has: 16 KB for the program, 32 KB more, 16 KB of EEPROM (the
     /// Premiere's battery-backed bank: 32 KB).
     ram: Option<Box<[u8; 0x4000]>>,
-    fast: Option<Box<[u8; 0x8000]>>,
+    fast: Option<FastRam>,
     nvram: Option<Box<[u8; 0x8000]>>,
 }
 
@@ -719,7 +757,7 @@ impl Memory {
         let rom = &self.rom[..m.rom_end as usize];
         let mut bus = Bus68k::new(m.address_mask, pins, io).rom(0, rom, 0);
         if let Some(fast) = &mut self.fast {
-            bus = bus.ram(m.fast_base, &mut fast[..m.fast_len as usize], 0);
+            bus = bus.ram(m.fast_base, &mut fast.bytes()[..m.fast_len as usize], 0);
         }
         if let Some(ram) = &mut self.ram {
             bus = bus.ram(m.ram_base, &mut ram[..m.ram_len as usize], 0);
@@ -976,7 +1014,7 @@ impl Machine {
         let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             ram: (map.ram_len > 0).then(bus68k::zeroed),
-            fast: (map.fast_len > 0).then(bus68k::zeroed),
+            fast: (map.fast_len > 0).then(FastRam::new),
             nvram: (map.nvram_len > 0).then(|| bus68k::filled(0xff)),
         };
         let mut pins = Pins::default();

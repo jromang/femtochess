@@ -65,7 +65,7 @@ impl Builder<'_> {
     }
 
     fn can_extend(&self, head: Budget, extra: u32, mode: TraceMode) -> bool {
-        let limit = if matches!(mode, TraceMode::LongBudget | TraceMode::LongCounted) {
+        let limit = if mode == TraceMode::LongBudget || mode.long_counted() {
             384
         } else {
             128

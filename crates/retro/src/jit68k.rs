@@ -53,6 +53,9 @@ pub enum TraceMode {
     Scan,
     Probe,
     Walk,
+    Extend,
+    Copies,
+    Flow,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -61,10 +64,15 @@ thread_local! {
 }
 
 impl TraceMode {
-    pub const DEFAULT: Self = Self::Walk;
+    pub const DEFAULT: Self = Self::Flow;
+
+    fn forward(self) -> bool {
+        matches!(self, Self::Extend | Self::Copies | Self::Flow)
+    }
 
     fn placement(self) -> Self {
         match self {
+            m if m.forward() => Self::Cluster,
             Self::Sink | Self::Narrow | Self::Live | Self::Scan | Self::Probe | Self::Walk => {
                 Self::Cluster
             }

@@ -34,7 +34,7 @@ output. Reads count [core 1 instruction requests to L2](v11-cache.md#what-the-co
 
 Walk beat Sink in all nine long searches, saving 27.0 ms after
 1.Na3, 32.4 ms after 1.c3 and 8.7 ms after 1.h3 at the median.
-It is the new default. The short 1.g4 reply was slightly slower
+Walk became the default until the [register forwarding experiment](v11-width.md). The short 1.g4 reply was slightly slower
 on two of the three boots. The fixed mode order and small sample
 make sub-millisecond differences hard to interpret.
 

@@ -235,6 +235,9 @@ fn main() {
             "scan" => TraceMode::Scan,
             "probe" => TraceMode::Probe,
             "walk" => TraceMode::Walk,
+            "extend" => TraceMode::Extend,
+            "copies" => TraceMode::Copies,
+            "flow" => TraceMode::Flow,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

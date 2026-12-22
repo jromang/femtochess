@@ -105,7 +105,7 @@ impl Builder<'_> {
             TraceMode::Scan | TraceMode::Probe | TraceMode::Walk => TraceMode::Sink,
             other => other,
         };
-        if matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
+        if mode.forward() || matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
             super::live::optimize(
                 &mut self.code,
                 &mut self.guards[head.guard + 1..],

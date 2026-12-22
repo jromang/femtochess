@@ -207,6 +207,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                     Some("7") => Some([Multi, Split, Islands, Cluster]),
                     Some("8") => Some([Cluster, Sink, Narrow, Live]),
                     Some("9") => Some([Sink, Scan, Probe, Walk]),
+                    Some("10") => Some([Walk, Extend, Copies, Flow]),
                     _ => None,
                 };
                 if let Some(modes) = modes

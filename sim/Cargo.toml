@@ -9,8 +9,12 @@ publish.workspace = true
 # It includes the Maia-3 port (crates/maia3), under the AGPL.
 license = "AGPL-3.0-or-later"
 
+[features]
+# Only the desktop distribution opts in. Run tools/desktop/assets.py first.
+desktop-bundle = ["dep:tempfile"]
+
 [dependencies]
-bluer.workspace = true
+tempfile = { version = "3", optional = true }
 cpal.workspace = true
 # Signing releases (femtochess-pack); its private keys wiped from memory when dropped.
 ed25519-dalek = { workspace = true, features = ["zeroize"] }
@@ -34,12 +38,10 @@ femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.
 flate2.workspace = true
-futures.workspace = true
 # The release keys' randomness (femtochess-pack keygen).
 getrandom.workspace = true
 log.workspace = true
-# The card's free space (statvfs), as the rest of the simulator's crates already use it.
-rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
+fs2 = "0.4"
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.
@@ -59,9 +61,20 @@ slint = { workspace = true, features = [
   "compat-1-2",
   "system-tray",
 ] }
-tokio.workspace = true
 toml.workspace = true
 ureq.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer.workspace = true
+futures.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+hidapi = "2.6"
+
+[dev-dependencies]
+femtochess-gaia.workspace = true
+femtochess-engines.workspace = true
 
 [[bin]]
 name = "femtochess-sim"

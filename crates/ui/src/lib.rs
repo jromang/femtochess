@@ -39,6 +39,11 @@ mod generated {
     slint::include_modules!();
 }
 
+#[cfg(feature = "std")]
+mod chooser;
+#[cfg(feature = "std")]
+pub use chooser::Chooser;
+
 mod boot;
 pub mod platform;
 mod render;

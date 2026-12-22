@@ -1,15 +1,28 @@
-[Install FemtoChess in Chrome or Edge](https://jromang.github.io/femtochess/) · [Source at {{short}}](https://github.com/jromang/femtochess/tree/{{commit}})
+### 0.2.2
 
-### 0.2.1
+**Try FemtoChess on your computer without a CoreP4X or an electronic chessboard.**
 
-- Install on the CoreP4X from GitHub Pages and prepare a FAT32 or exFAT microSD card.
-- Get signed updates over Ethernet or Wi-Fi from GitHub. Earlier development builds need a one-time USB installation.
-- Connect through the IP101GRI Ethernet port with Wi-Fi fallback. The firmware also accepts WPA-Personal networks.
-- Play against 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
+- [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
+- [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-Use the web installer for USB. It writes the full image (`femtochess-corep4x.bin`) from address zero and can erase settings.
-The versioned image below contains only the application for **Settings › Updates**. Do not flash it at address zero.
-Physical installation and network tests are still pending.
+Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. Click a piece
+and its destination, then move the computer's piece when it replies. You can also select
+a compatible USB chessboard. These packages have no publisher signature or Apple notarization.
+Your system may warn you or block launch.
+
+The simulator includes Maia-3 5M INT8, GaiaNet P4-B, Turochamp, MicroChess, opening names,
+the Varied book and ten English, French and German voices. All work offline.
+
+This release also adds vintage machines including the Novag Star Sapphire and Tasc Final
+ChessCard, optional cartridge selection and automatic Saitek OSA Link detection. Vintage
+ROMs are supplied by the user.
+
+**CoreP4X** · [Install in Chrome or Edge](https://jromang.github.io/femtochess/) · [Source at {{short}}](https://github.com/jromang/femtochess/tree/{{commit}})
+
+Use **Settings › Updates** on 0.2.1 or later. The board still loads networks, books and
+voices from its microSD card. The simulator downloads are for computers only.
+The USB installer writes the full image and can erase settings. Never flash the
+versioned OTA application at address zero.
 
 ## Signed update
 
@@ -30,7 +43,8 @@ FemtoChess's own tool checks a release as the boards do, with that key:
 ## Files
 
 Release {{version}}, built on {{date}} from commit `{{short}}` of FemtoChess
-(`{{commit}}`) by `tools/release.sh`; its firmware's URL:
+(`{{commit}}`) using the CoreP4X build and GitHub Actions.
+The signed manifest points to this application image:
 `{{firmware_url}}`.
 
 {{files}}

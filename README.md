@@ -17,6 +17,13 @@
 your first move and listen for the reply. FemtoChess runs on an ESP32-P4 microcontroller.
 You can play an entire game with the Wi-Fi off and your phone in another room.
 
+**Try FemtoChess without any hardware.** Download the desktop simulator for
+[Windows (64-bit)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-Windows-x64.zip)
+or [macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip).
+Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. You can try
+the same touchscreen interface with a mouse, play offline or plug in a compatible USB
+chessboard. [Getting started](#try-it-on-a-pc)
+
 <p align="center">
   <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Online and Settings">
   <img src="docs/screenshots/reply.png" width="31%" alt="Maia replies to e4 with d5 and shows which pawn to move">
@@ -31,7 +38,7 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 
 > **It works on real hardware!** I've already played chess on the CoreP4X.
 > There's still plenty to test, especially across different electronic boards and
-> phone apps. You can also try it on a PC before buying any hardware.
+> phone apps. Feedback from simulator users is welcome too.
 
 ## A little brother for PicoChess
 
@@ -247,7 +254,33 @@ it, and to choose a successor when it goes out of production. I hope that's many
 
 ## Try it on a PC
 
-With Rust and Cargo installed, run this from the repository root for a first game
+Download [FemtoChess for Windows x64](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-Windows-x64.zip)
+or [FemtoChess for macOS](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip)
+(Intel and Apple silicon).
+Extract the archive and open **FemtoChess.exe** or **FemtoChess.app**. No Rust toolchain,
+external engine or board is needed. The downloads have no publisher signature or Apple
+notarization, so your system may warn you or block launch.
+
+Both desktop downloads include **Maia-3 5M INT8** and **GaiaNet P4-B** for offline play,
+analysis and hints, plus opening names and ECO codes, the Varied opening book and ten
+voices (six English, one French and three German). On launch the simulator copies missing
+files to its default virtual SD card (18.4 MB in total). It keeps existing files.
+The CoreP4X still reads these files from its own SD card.
+
+Choose **Play on the virtual board** or connect your chessboard by USB, click **Refresh**,
+select its port and click **Connect USB board**. Generic USB adapters also appear, so only
+select the port that belongs to your chessboard. Leave the protocol on **Automatic** for
+a known board or choose it manually, for example **Saitek OSA** for an OSA cable.
+Chessnut uses HID. A serial adapter may need its manufacturer's driver.
+Restart to change boards. Bluetooth phone emulation needs Linux.
+
+The [Desktop simulator workflow](.github/workflows/desktop.yml) also produces both ZIPs
+for manual runs and relevant pull requests. It attaches them to published releases after
+both packages pass engine, voice, opening and rendering tests. To reproduce the bundled build, run
+`python3 tools/desktop/assets.py` and add `--features desktop-bundle` to the simulator
+build. The script checks the size and SHA-256 of each file against the installer manifest.
+
+To build from source with Rust and Cargo, run this from the repository root for a first game
 with a built-in opponent. No hardware, network weights or ROMs are needed.
 
 ```sh
@@ -258,9 +291,13 @@ One window shows the touchscreen, the other your board. Click a piece to lift it
 and a square to put it down. Try **1. e4**. When the computer replies, move its piece
 on the board too.
 
-To try Maia or Gaia, use the [installer](https://jromang.github.io/femtochess/) to prepare a
+For an ordinary source build or a separate virtual card, use the [installer](https://jromang.github.io/femtochess/) to prepare a
 folder as a virtual card. Include the optional **Maia-3 f32** weights for the simulator.
-Pass the folder with `--sd` or use the default `~/.local/share/femtochess/sd`.
+Pass the folder with `--sd` or use the virtual card folder created on first launch:
+
+- Windows: `%LOCALAPPDATA%\femtochess\sd`
+- macOS: `~/Library/Application Support/femtochess/sd`
+- Linux: `~/.local/share/femtochess/sd` (or under `$XDG_DATA_HOME`)
 
 ```sh
 cargo run -p femtochess-sim -- --sd /path/to/card --engine maia3-5m --elo 1500
@@ -768,7 +805,7 @@ The simulator looks for them on its card, then in `~/.cache/femtochess` (or
 Maia also runs in int8 (#155), for the ESP32-P4's PIE: a quarter of the memory (5.1 MiB of weights
 instead of 19.9), matching the human moves as well as in f32. `femtochess-maia3 quantize` makes its
 weights file (5.4 MB) from the f32 one; `--engine maia3-5m-int8` plays it (that file, else the f32
-one quantized at load). The f32 network stays the default. Its arithmetic, accuracy, memory and
+one quantized at load). The f32 network stays the default for unbundled builds and custom cards. Its arithmetic, accuracy, memory and
 speed: [crates/maia3/README.md](crates/maia3/README.md).
 
 ## License

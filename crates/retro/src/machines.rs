@@ -111,8 +111,7 @@ pub fn plays(set: &str) -> bool {
 
 /// The engine playing the program of MAME's set `set`, from the set's ROMs in order
 /// ([`crate::rom::load_set`]), at its first level (its `Level` option sets another); `None` if
-/// no machine of the crate is this set. MM IV's and MM V's opening library modules are added
-/// apart ([`crate::mephisto::Model::module`], [`crate::mephisto::Mephisto::with_module`]).
+/// no machine of the crate is this set. To insert a cartridge use [`crate::cartridge::engine`].
 ///
 /// Its `RealTime` option ([`crate::follow::REAL_TIME`]) sets how its machine's time goes with
 /// the wall clock's: `off` (as fast as the host allows, the default), `real` or `live`
@@ -232,7 +231,7 @@ pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
         return Some(Box::new(chesster::Chesster::new(model, rom, "")));
     }
     if let Some(module) = leonardo::Module::of_set(set) {
-        return leonardo::module_engine(module, set, rom);
+        return leonardo::module_engine(module, set, rom, None);
     }
     if let Some(model) = leonardo::Model::of_set(set) {
         return Some(Box::new(leonardo::Leonardo::new(model, rom, "")));

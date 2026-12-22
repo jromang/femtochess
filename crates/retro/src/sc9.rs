@@ -552,6 +552,11 @@ pub struct Sensory9 {
 }
 
 impl Sensory9 {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.fresh.m.mem().cartridge(0x2000, data);
+        self
+    }
+
     /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level` (`1` to `9`).
     pub fn new(model: Model, set: &[u8], level: &str) -> Sensory9 {
         Sensory9 {

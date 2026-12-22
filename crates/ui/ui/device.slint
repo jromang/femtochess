@@ -222,6 +222,7 @@ export component DeviceWindow inherits Window {
     in property <VintageItemData> ng-machine;
     in property <string> ng-program-level;
     in property <string> ng-program-pace;
+    in property <string> ng-program-module;
     in property <string> ng-program-note;
     in property <bool> ng-program-missing;
     in property <bool> ng-can-start: true;
@@ -420,6 +421,7 @@ export component DeviceWindow inherits Window {
     callback stronger();
     callback set-elo-fraction(float);
     callback open-vintage-picker();
+    callback next-vintage-module();
     callback close-vintage-picker();
     callback vintage-tab(int);
     callback vintage-weaker();
@@ -1421,7 +1423,7 @@ export component DeviceWindow inherits Window {
             padding-right: 16px;
             padding-top: 8px;
             padding-bottom: 8px;
-            spacing: 12px;
+            spacing: root.ng-program-module != "" ? 5px : 12px;
             alignment: LayoutAlignment.start;
             HorizontalLayout {
                 height: 80px;
@@ -1458,7 +1460,7 @@ export component DeviceWindow inherits Window {
             // A vintage opponent (mockup "New game · Vintage"): its card opens the picker; its
             // level, quicker or slower, is its clock.
             if root.ng-vintage: VerticalLayout {
-                spacing: 12px;
+                spacing: root.ng-program-module != "" ? 5px : 12px;
                 MachineRow {
                     card: true;
                     name: root.ng-machine.name;
@@ -1509,6 +1511,13 @@ export component DeviceWindow inherits Window {
                             root.stronger();
                         }
                     }
+                }
+                if root.ng-program-module != "": FlatButton {
+                    height: 48px;
+                    border-radius: 12px;
+                    text: root.ng-program-module + "  ›";
+                    font-size: 22px;
+                    clicked => { root.next-vintage-module(); }
                 }
                 // No levels (Turochamp), or no ROM: what it is, or how to add it, in the room
                 // left (three lines), cut if longer.

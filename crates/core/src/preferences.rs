@@ -250,6 +250,8 @@ pub struct Preferences {
     pub vintage: String,
     /// Its level: 1 is the first of [`vintage_levels`].
     pub vintage_level: u8,
+    /// Optional cartridge archive, "none", or "auto" for the historical HG defaults.
+    pub vintage_module: String,
     /// Its machine's time against the wall clock's.
     pub vintage_speed: VintageSpeed,
     /// The vintage programs chosen last, the latest first: at most [`VINTAGE_RECENT`].
@@ -2796,6 +2798,7 @@ impl Default for Preferences {
             opponent: Opponent::HumanLike,
             vintage: VINTAGE[0].to_string(),
             vintage_level: 1,
+            vintage_module: "auto".into(),
             vintage_speed: VintageSpeed::Live,
             vintage_recent: Vec::new(),
             vintage_favourites: Vec::new(),
@@ -2962,6 +2965,20 @@ impl Preferences {
             match v.as_integer().and_then(|n| u8::try_from(n).ok()) {
                 Some(n) if n >= 1 => prefs.vintage_level = n,
                 _ => wrong("game", "vintage_level", &v),
+            }
+        }
+        if let Some(v) = value("game", "vintage_module") {
+            match v.as_str() {
+                Some(name)
+                    if !name.is_empty()
+                        && name.len() <= 32
+                        && name
+                            .bytes()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_') =>
+                {
+                    prefs.vintage_module = name.to_string()
+                }
+                _ => wrong("game", "vintage_module", &v),
             }
         }
         if let Some(v) = value("game", "vintage_speed") {
@@ -3172,6 +3189,7 @@ impl Preferences {
              opponent = \"{}\"  # human-like | strong | vintage\n\
              vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
+             vintage_module = \"{}\"  # auto | none | compatible cartridge set (hg170, egr2…)\n\
              vintage_speed = \"{}\"  # live (on during your turn too, as the original) | real (real time) | fast\n\
              vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
              vintage_favourites = {}  # the vintage programs starred in the picker\n\
@@ -3209,6 +3227,7 @@ impl Preferences {
             opponent_name(self.opponent),
             self.vintage,
             self.vintage_level,
+            self.vintage_module,
             self.vintage_speed.name(),
             toml_list(&self.vintage_recent),
             toml_list(&self.vintage_favourites),
@@ -3255,6 +3274,7 @@ mod tests {
             opponent: Opponent::HumanLike,
             vintage: "microchess".into(),
             vintage_level: 2,
+            vintage_module: "hg170".into(),
             vintage_speed: VintageSpeed::Real,
             vintage_recent: vec!["microchess".into(), "mm4".into(), "rebel5".into()],
             vintage_favourites: vec!["sexpertc".into()],

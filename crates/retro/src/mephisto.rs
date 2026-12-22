@@ -15,8 +15,8 @@
 //! - two banks of eight keys read one at a time, the bank chosen by the output latch's bit 7,
 //!   which also drives the LCD's common;
 //! - a 4-digit LCD fed through a 32-bit shift register;
-//! - on MM II, MM IV and MM V, a slot at `$4000` for an opening library module (MM IV's HG 440,
-//!   MM V's HG 550).
+//! - on MM II, MM IV and MM V, a slot at `$4000` for an opening library module (HG 240,
+//!   HG 440 and HG 550 respectively).
 //!
 //! The ROMs are the user's own (`engines/retro/` on the card), never in this repository.
 
@@ -138,7 +138,7 @@ impl Model {
         }
     }
 
-    /// The opening library module its slot takes, if one exists on the card: HG 440 for MM IV,
+    /// The opening library loaded automatically if installed: HG 440 for MM IV,
     /// HG 550 for MM V (MAME's set).
     pub fn module(self) -> Option<&'static str> {
         match self {
@@ -867,7 +867,7 @@ impl Mephisto {
         }
     }
 
-    /// The machine with an opening library module in its slot (MM IV's HG 440, MM V's HG 550).
+    /// The machine with an opening library module in its slot (HG 240, MM V's HG 550).
     pub fn with_module(mut self, module: &[u8]) -> Mephisto {
         self.fresh = self.fresh.clone().with_module(module);
         self

@@ -10,8 +10,8 @@
 //! - the Chess-Master: a U880 at 4 MHz (2.46 MHz on the first model, its program in ten 1 KB
 //!   ROMs), 10 KB of ROM, 2 KB of RAM at `$3400`, no periodic interrupt (the first PIO's
 //!   interrupt is the HALT key's);
-//! - the Diamond: a U880 at 4 MHz, 16 KB of ROM, 3 KB of RAM at `$8000`, a module slot (left
-//!   empty), a 4-digit 16-segment display fed through 4015 shift registers, and a 555 at 500 Hz
+//! - the Diamond: a U880 at 4 MHz, 16 KB of ROM, 3 KB of RAM at `$8000`, a module slot for
+//!   PM10 or PM11, a 4-digit 16-segment display fed through 4015 shift registers, and a 555 at 500 Hz
 //!   on the second PIO's strobe B: its interrupt, through the daisy chain, is the program's time
 //!   base. An access to `$9Cxx` resets the CPU (until the MONITOR key is let go).
 //!
@@ -301,6 +301,7 @@ impl Io80 for CmIo {
 /// The Diamond's board: two PIOs, the digits' shift registers.
 #[derive(Clone)]
 struct DmIo {
+    module: Option<Arc<[u8]>>,
     pio: [Z80Pio; 2],
     /// The files selected (bits 0 to 7), the keys (bit 8).
     matrix: u16,
@@ -357,6 +358,13 @@ impl Io80 for DmIo {
     fn read(&mut self, _memory: &mut Memory<'_>, _pins: &mut Pins80, address: u16) -> u8 {
         if (0x9c00..=0x9fff).contains(&address) {
             self.reset = true;
+        }
+        if let Some(byte) = self
+            .module
+            .as_ref()
+            .and_then(|rom| rom.get(usize::from(address.wrapping_sub(0x4000))))
+        {
+            return *byte;
         }
         0xff
     }
@@ -504,6 +512,7 @@ impl Machine {
             Model::Diamond => Hardware::Diamond(Run::new(
                 Memories::new(DmIo::map(), rom, vec![0; 0xc00]),
                 DmIo {
+                    module: None,
                     pio: [Z80Pio::new(); 2],
                     matrix: 0,
                     led_data: 0,
@@ -827,6 +836,13 @@ pub struct ChessMaster {
 }
 
 impl ChessMaster {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        if let Hardware::Diamond(r) = &mut self.fresh.hw {
+            r.io.module = Some(Arc::from(data));
+        }
+        self
+    }
+
     /// The machine from its set's ROM (`rom::load_set`), at `level`: `0` (the quickest) to `7`
     /// on the Chess-Master, `9` on the Diamond.
     pub fn new(model: Model, set: &[u8], level: &str) -> ChessMaster {

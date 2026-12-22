@@ -127,6 +127,7 @@ pub(crate) fn choose(
     if draft.vintage != program.set {
         draft.vintage = program.set.to_string();
         draft.vintage_level = default_vintage_level(program.set);
+        draft.vintage_module = "auto".into();
     }
     if installed.iter().any(|n| n == program.set) {
         draft.chose_vintage(program.set);

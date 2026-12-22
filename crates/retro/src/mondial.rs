@@ -1057,6 +1057,11 @@ pub struct Mondial {
 }
 
 impl Mondial {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.fresh.cpu.mem().cartridge(0x4000, data);
+        self
+    }
+
     /// The machine from its set's ROMs in order (`rom::load_set`), at `level` as Ronco's
     /// interfaces write it ([`Model::level`]; the level it starts at if it is not one).
     pub fn new(model: Model, set: &[u8], level: &str) -> Mondial {

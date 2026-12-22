@@ -99,6 +99,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             }
             d.set_ng_program_level(n.program_level.as_str().into());
             d.set_ng_program_pace(n.program_pace.as_str().into());
+            d.set_ng_program_module(n.program_module.as_str().into());
             d.set_ng_program_note(n.program_note.as_str().into());
             d.set_ng_program_missing(n.program_missing);
             d.set_ng_can_start(n.can_start);

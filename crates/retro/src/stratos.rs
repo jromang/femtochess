@@ -327,6 +327,7 @@ struct Io {
     ram2_bank: u16,
     /// The 32 KB bank at `$8000`: its offset in the program, or none (the empty slot).
     rom_bank: Option<u16>,
+    egr: Option<Arc<[u8]>>,
     /// The Stratos's select (mux and board LEDs); the Corona's first one (board LEDs' file).
     select: u8,
     /// The Corona's second select: the mux, and the LCD's data.
@@ -370,6 +371,15 @@ impl Io {
     fn rom_byte(&self, rom: &[u8], address: u16) -> u8 {
         match self.rom_bank {
             Some(base) => rom[usize::from(base | (address & 0x7fff))],
+            // Bank 2 is the EGR II socket, bank 3 is open. The
+            // Simultano interchanges the low two bank-select pins.
+            None if (self.board == Board::Simultano && self.control & 3 == 1)
+                || (self.board == Board::Corona && self.control2 & 3 == 2) =>
+            {
+                self.egr
+                    .as_ref()
+                    .map_or(0xff, |rom| rom[usize::from(address & 0x7fff)])
+            }
             None => 0xff,
         }
     }
@@ -445,7 +455,10 @@ impl Io {
             0x2800..=0x37ff => {
                 ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)]
             }
-            0x4000..=0x7fff => 0xff,
+            0x4000..=0x7fff => self.egr.as_ref().map_or(0xff, |rom| {
+                let bank = usize::from(self.control & 2) << 13;
+                rom[bank | usize::from(address & 0x3fff)]
+            }),
             _ => 0,
         }
     }
@@ -727,6 +740,7 @@ impl Machine {
             diodes: model.diodes(),
             ram2_bank: 0,
             rom_bank: Some(0),
+            egr: None,
             select: 0,
             select2: 0,
             control: 0,
@@ -1001,6 +1015,11 @@ pub struct Stratos {
 }
 
 impl Stratos {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.booted.core.io_mut().egr = Some(Arc::from(data));
+        self
+    }
+
     /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (a square, `a1`
     /// to `h8`; `a1` if it is not one).
     pub fn new(model: Model, set: &[u8], level: &str) -> Stratos {
@@ -1093,5 +1112,35 @@ impl Engine for Stratos {
             ponder: None,
             score: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endgame_rom_has_two_halves_on_stratos_and_one_bank_on_corona_and_simultano() {
+        let mut data = vec![0x37; 0x8000];
+        data[0x4000..].fill(0xa6);
+        for model in [Model::Stratos, Model::Corona, Model::Simultano] {
+            let mut machine = Stratos::new(model, &[], "").with_module(&data);
+            let io = machine.booted.core.io_mut();
+            match model {
+                Model::Stratos => {
+                    assert_eq!(io.stratos_read(&[], 0x7fff), 0x37);
+                    io.stratos_write(&mut [], 0x2600, 2);
+                    assert_eq!(io.stratos_read(&[], 0x4000), 0xa6);
+                    continue;
+                }
+                Model::Corona => io.corona_write(0x6600, 2),
+                _ => io.simultano_write(0x2600, 1),
+            }
+            assert_eq!(io.rom_byte(&[], 0x8000), 0x37);
+            assert_eq!(io.rom_byte(&[], 0xffff), 0xa6);
+            io.control = 3;
+            io.control2 = 3;
+            assert_eq!(io.rom_byte(&[], 0x8000), 0xff);
+        }
     }
 }

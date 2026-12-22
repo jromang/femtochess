@@ -1391,7 +1391,7 @@ fn counted_app_fitting(
         std::fs::write(&path, b"a stand-in").expect("written");
     }
     app.engines.makers = census.makers();
-    let kind = (opponent, app.kind.1.clone(), app.kind.2);
+    let kind = (opponent, app.kind.1.clone(), app.kind.2, app.kind.3.clone());
     app.replace_opponent(kind, 1500);
     let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);
     events.send(BoardEvent::Pieces(start)).expect("sent");
@@ -1517,7 +1517,7 @@ fn a_new_opponent_is_built_once_the_old_one_is_gone() {
     app.run(hint);
     tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
     assert_eq!(census.events(), ["Gaia built"], "Gaia gives its own hints");
-    let vintage = (Opponent::Vintage, "turochamp".to_string(), 1);
+    let vintage = (Opponent::Vintage, "turochamp".to_string(), 1, "auto".into());
     app.replace_opponent(vintage, 1500);
     assert_eq!(census.events(), ["Gaia built", "Gaia dropped"]);
     // A hint against Turochamp: Gaia is built for it, Turochamp stays.
@@ -1528,12 +1528,17 @@ fn a_new_opponent_is_built_once_the_old_one_is_gone() {
     assert_eq!(app.opponent, femtochess_retro::turochamp::NAME);
     assert_eq!(census.events()[2..], ["Gaia built"]);
     // Maia now: the analysing Gaia goes first.
-    let maia = (Opponent::HumanLike, "turochamp".to_string(), 1);
+    let maia = (
+        Opponent::HumanLike,
+        "turochamp".to_string(),
+        1,
+        "auto".into(),
+    );
     app.replace_opponent(maia, 1500);
     assert_eq!(census.events()[3..], ["Gaia dropped", "Maia built"]);
     assert_eq!(app.opponent, "Maia");
     // And Gaia again in Maia's place: Maia goes first.
-    let strong = (Opponent::Strong, "turochamp".to_string(), 1);
+    let strong = (Opponent::Strong, "turochamp".to_string(), 1, "auto".into());
     app.replace_opponent(strong, 1500);
     assert_eq!(census.events()[5..], ["Maia dropped", "Gaia built"]);
     assert_eq!(census.most(), 1, "{:?}", census.events());
@@ -1640,12 +1645,17 @@ fn a_new_opponent_where_both_fit() {
     tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
     assert_eq!(census.events(), ["Gaia built"]);
     // Maia now: the analysing Gaia stays beside it.
-    let maia = (Opponent::HumanLike, "turochamp".to_string(), 1);
+    let maia = (
+        Opponent::HumanLike,
+        "turochamp".to_string(),
+        1,
+        "auto".into(),
+    );
     app.replace_opponent(maia, 1500);
     assert_eq!(census.events(), ["Gaia built", "Maia built"]);
     assert!(app.analyst.is_some(), "Gaia stays beside Maia");
     // Gaia in Maia's place: Maia goes, and the analysing Gaia before the new one.
-    let strong = (Opponent::Strong, "turochamp".to_string(), 1);
+    let strong = (Opponent::Strong, "turochamp".to_string(), 1, "auto".into());
     app.replace_opponent(strong, 1500);
     assert_eq!(
         census.events()[2..],
@@ -1870,7 +1880,7 @@ fn tutor_app_pausing(
         std::fs::write(&path, b"a stand-in").expect("written");
     }
     app.engines.makers = tutor_makers(census, pause);
-    let kind = (opponent, app.kind.1.clone(), app.kind.2);
+    let kind = (opponent, app.kind.1.clone(), app.kind.2, app.kind.3.clone());
     app.replace_opponent(kind, 1500);
     // The screens as they would be with these on the card at the start.
     let prefs = Preferences {

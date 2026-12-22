@@ -534,6 +534,11 @@ pub struct Superstar {
 }
 
 impl Superstar {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.fresh.core.mem_mut().cartridge(0x4000, data);
+        self
+    }
+
     /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (a square, `a1`
     /// to `h8`; `a1` if it is not one).
     pub fn new(model: Model, set: &[u8], level: &str) -> Superstar {

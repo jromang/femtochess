@@ -8029,6 +8029,303 @@
       "crc32": "a45b6090",
       "sha1": "a9912f82364bb424df9eced39fb709b3ba8a7f9e",
       "sha256": "d48b6a809ca06e117194eb337001b338d2717206563c045114ceb77eb1a6763c"
+    },
+    {
+      "set": "hg170",
+      "name": "HG 170",
+      "file": "hg170.rom",
+      "size": 16384,
+      "crc32": "eaa77329",
+      "sha1": "7dbf0b4120731f7092940da18cc87253a3eb3164",
+      "sha256": "4a3b429408c2ad21ff998307a0efc38ed46a02bcb0164a0efe97e10a7c5605d6"
+    },
+    {
+      "set": "hg240",
+      "name": "HG 240",
+      "file": "hg240.rom",
+      "size": 16384,
+      "crc32": "38f62597",
+      "sha1": "39ccc0f5d1b895e5334df0944639a886f9300f74",
+      "sha256": "ae50b5815c950c4ce31fd260071eb47b4275a52552f368aa0e2325b501b90db8"
+    },
+    {
+      "set": "l",
+      "name": "Conchess L",
+      "file": "l_book.bin",
+      "size": 8192,
+      "crc32": "a2e2682f",
+      "sha1": "a0cd3297e46943eaff2466c65dde0857828ff929",
+      "sha256": "78286c305b9717564eefd548c110841ad3db95552bd1d8f985cc625988ed65b2"
+    },
+    {
+      "set": "l16",
+      "name": "Conchess L16",
+      "file": "l16_e2_4_6.bin",
+      "size": 8192,
+      "crc32": "adb018c5",
+      "sha1": "a353c0870219aa250d16f6989eeb14b00c491410",
+      "sha256": "e37fb27c7a968d50350dab60afe0463d54c22c4c54663f8a0e5d5b5af8ea2f59"
+    },
+    {
+      "set": "l16",
+      "name": "Conchess L16",
+      "file": "l16_e1_6_8.bin",
+      "size": 8192,
+      "crc32": "b6768444",
+      "sha1": "40a9bc67015235da1c9711937c2b03c6606b1a95",
+      "sha256": "143ee65359b6d958af81df83bbba44edf700aba5ae2146d1bc4a80df31427928"
+    },
+    {
+      "set": "kso",
+      "name": "Kasparov Selected Openings (1)",
+      "file": "y01d-kso",
+      "size": 8192,
+      "crc32": "25fac442",
+      "sha1": "b2886d497e09b3df3a6ece25ee0900c27d092c54",
+      "sha256": "773f5ee754970f95e9538d39fbcef30b040401abdc669be42e98b5f2427fc4d9"
+    },
+    {
+      "set": "ksoa",
+      "name": "Kasparov Selected Openings (2)",
+      "file": "kso_v0.bin",
+      "size": 8192,
+      "crc32": "afcddd0c",
+      "sha1": "0aff44f04bebd8d232e6db05a5ab6cd3d4fe5221",
+      "sha256": "fdf7570da7aad298db84d8259c389281499c780217045997195a2460f992b757"
+    },
+    {
+      "set": "egr",
+      "name": "Endgame ROM I (1)",
+      "file": "egr_c10_u4",
+      "size": 32768,
+      "crc32": "1f9800c8",
+      "sha1": "6147ad3de65b897fa5f6ab06b2f8597403d6e32e",
+      "sha256": "d0f4b56c1809913bec3e42ff39a4237912570c150c0871d11997a4b05e75d475"
+    },
+    {
+      "set": "egra",
+      "name": "Endgame ROM I (2)",
+      "file": "egr_11c_u4",
+      "size": 32768,
+      "crc32": "733fb840",
+      "sha1": "da975f571b4eaaca4626987e8c021d088df63e16",
+      "sha256": "10591871ce4b40973f586ad6264ba6759f954bcf9cc5f7be41e2e227a13e5747"
+    },
+    {
+      "set": "egr2",
+      "name": "Endgame ROM II (1)",
+      "file": "egrii_707_u4",
+      "size": 32768,
+      "crc32": "9f751516",
+      "sha1": "c46053b0af55856f2a6871d4aa65b3bd0e7d865f",
+      "sha256": "d76bbf3d9b67313ca25bad417ed2e40651cffa778f8ae5bb53c29562e3df96ed"
+    },
+    {
+      "set": "egr2a",
+      "name": "Endgame ROM II (2)",
+      "file": "egrii_a20",
+      "size": 32768,
+      "crc32": "502ebf3e",
+      "sha1": "e0662f76f2f3d62fed3087de3c673b37426049bf",
+      "sha256": "92f5dfbd4856ee691c1cd273104ecfd9b47eedad26d87f2facf4e5f39056e656"
+    },
+    {
+      "set": "cb9",
+      "name": "Book Openings 1 (CB9)",
+      "file": "cb9.bin",
+      "size": 8192,
+      "crc32": "421147e8",
+      "sha1": "ccf62f6f218e8992baf30973fe41b35e14a1cc1a",
+      "sha256": "72f4b06431e9eb4db7d3a22440908d7f7449cc8a0c5f7f9bfbb60c21d54c6e7e"
+    },
+    {
+      "set": "cb16",
+      "name": "Book Openings 2 (CB16, 1)",
+      "file": "cb16_b.bin",
+      "size": 8192,
+      "crc32": "591b3e4a",
+      "sha1": "f75ae850f2f70808b5423f847ff12ee890752bf8",
+      "sha256": "2f939f72db24a1112ac3ed5a15d6659e78955b5e514cd45447bb4e310a2c5580"
+    },
+    {
+      "set": "cb16",
+      "name": "Book Openings 2 (CB16, 1)",
+      "file": "cb16_c.bin",
+      "size": 8192,
+      "crc32": "1bdf0a21",
+      "sha1": "1c6f673c0bf846e705d15c802f433ac1dc9b153c",
+      "sha256": "9abeaddea9ac7d21cc00a6712391ec4fe562c5218cf6fe894a64a1720cadacff"
+    },
+    {
+      "set": "cb16a",
+      "name": "Book Openings 2 (CB16, 2)",
+      "file": "101-1042a01",
+      "size": 8192,
+      "crc32": "591b3e4a",
+      "sha1": "f75ae850f2f70808b5423f847ff12ee890752bf8",
+      "sha256": "2f939f72db24a1112ac3ed5a15d6659e78955b5e514cd45447bb4e310a2c5580"
+    },
+    {
+      "set": "cb16a",
+      "name": "Book Openings 2 (CB16, 2)",
+      "file": "101-1042a02",
+      "size": 8192,
+      "crc32": "3c0ad4a9",
+      "sha1": "f651d96778b7109eba73740176da489d90a71271",
+      "sha256": "30480dae2074b54f61badf11d0db3c2e71d65f584b5696106a485446b9117c84"
+    },
+    {
+      "set": "dvc",
+      "name": "Sicilian Variation",
+      "file": "f1.bin",
+      "size": 8192,
+      "crc32": "b7a2ab54",
+      "sha1": "67d22f64b89f8f741eb2135bc537bc959d20dc7f",
+      "sha256": "1ff5d1d6e4fd4e84d9c58fe178ed1a582a2d20406b59885d07a678af8725c3aa"
+    },
+    {
+      "set": "dvc",
+      "name": "Sicilian Variation",
+      "file": "f2.bin",
+      "size": 8192,
+      "crc32": "0b906a0e",
+      "sha1": "686990ff434f050d6cada6c278ab8c2dd24555a3",
+      "sha256": "bc705ca0079dc85c6ba10cae544224ddea678f1198b356fe48972f055577edf4"
+    },
+    {
+      "set": "eoa",
+      "name": "Chess Encyclopedia A",
+      "file": "a1.bin",
+      "size": 8192,
+      "crc32": "680bdcb7",
+      "sha1": "3987f5538687a630464ffba661d425f2a670bae1",
+      "sha256": "28447cc0ec2cbb000b8a0284706cb631b7f4c0cee172aacb3657e2be9f88467b"
+    },
+    {
+      "set": "eoa",
+      "name": "Chess Encyclopedia A",
+      "file": "a2.bin",
+      "size": 8192,
+      "crc32": "5324511a",
+      "sha1": "864919e0b0d315154a5024b31fbec0b41ea8ef00",
+      "sha256": "22299363a925926c675afdcfb022aeaa7c7fb54dced3a44c65709c8dc58bf929"
+    },
+    {
+      "set": "eob",
+      "name": "Chess Encyclopedia B",
+      "file": "b1.bin",
+      "size": 8192,
+      "crc32": "572bbafc",
+      "sha1": "67e326b46607fa8736190bc8fe173e4d182b660b",
+      "sha256": "749569aca13161695b04aecea0c96d5cd122bc1895ed6c49ebd7d19fe082f03e"
+    },
+    {
+      "set": "eob",
+      "name": "Chess Encyclopedia B",
+      "file": "b2.bin",
+      "size": 8192,
+      "crc32": "fecc41e4",
+      "sha1": "287f4a77a21396df88e0998fb73f92b6b671c781",
+      "sha256": "2c5ad6da2844ad6aaef394cbc01c54cc1d555f0814cb17216fb0c31163133b3f"
+    },
+    {
+      "set": "eoc",
+      "name": "Chess Encyclopedia C",
+      "file": "c1.bin",
+      "size": 8192,
+      "crc32": "caab05bd",
+      "sha1": "77b3ea2ecda9a8599c67dddc9bab46f1aa0333c6",
+      "sha256": "9536444d2835fae3f4dd2cb490f3bb5cb7fe394de842408d771e5970683776be"
+    },
+    {
+      "set": "eoc",
+      "name": "Chess Encyclopedia C",
+      "file": "c2.bin",
+      "size": 8192,
+      "crc32": "ed8c39fa",
+      "sha1": "6a623ad8cb82b2542965247b8606abfc69cf1b83",
+      "sha256": "6ac13f32e4c4796e1de0d73845874191066ea46cd3214ad216fee343a1b920c0"
+    },
+    {
+      "set": "eod",
+      "name": "Chess Encyclopedia D",
+      "file": "d1.bin",
+      "size": 8192,
+      "crc32": "44b85f2e",
+      "sha1": "c00c13fb9e3f677f3410af1abc2e4c8f5f262735",
+      "sha256": "b3c14e35ae7e13b85f7826530531eef45ebe77f3bf3ccfa20f56ac3cfeddacb1"
+    },
+    {
+      "set": "eod",
+      "name": "Chess Encyclopedia D",
+      "file": "d2.bin",
+      "size": 8192,
+      "crc32": "75ce4a05",
+      "sha1": "4b6a48822a8b4df675c971a8d243e5fbba3d02a2",
+      "sha256": "0a349448295472589697bf25940125a52e56dd96020724fb25a41403670c4197"
+    },
+    {
+      "set": "eoe",
+      "name": "Chess Encyclopedia E",
+      "file": "e1.bin",
+      "size": 8192,
+      "crc32": "706c4c1f",
+      "sha1": "bdb67ff7b3b0a6669d558fe12c8bab73ac78b51a",
+      "sha256": "92a7366e9d0b5fa0ca62a4b219381775c79499d3ce4a2fb5020febe414a7707d"
+    },
+    {
+      "set": "eoe",
+      "name": "Chess Encyclopedia E",
+      "file": "e2.bin",
+      "size": 8192,
+      "crc32": "8e9ec38f",
+      "sha1": "f6ed89466502f107bc57698858d617cad527eb7f",
+      "sha256": "fa1edb8e8cb1193d22994d55a810d0f50989f9f3a0f042461420cd834b1ded58"
+    },
+    {
+      "set": "pm10",
+      "name": "Diamond PM10",
+      "file": "bm400.d201",
+      "size": 8192,
+      "crc32": "aa784d7a",
+      "sha1": "fd2d6cac9805a5aaf4f51b7c974d0314a402c186",
+      "sha256": "eae99dc7d74ca23dede72c56cf25751fdca5e630d0cc3f93b6383d8abe7821e4"
+    },
+    {
+      "set": "pm11",
+      "name": "Diamond PM11",
+      "file": "bm403.d201",
+      "size": 8192,
+      "crc32": "dd5e0963",
+      "sha1": "65220b289c7f8b68efe686afd81828ed387bd7dc",
+      "sha256": "0d8da2a07e426c91c3e3038309d6d3c31e07bba440a4e6a5296407ffdab32e96"
+    },
+    {
+      "set": "pm11",
+      "name": "Diamond PM11",
+      "file": "bm607.d204",
+      "size": 8192,
+      "crc32": "77b77684",
+      "sha1": "90036ffd91159b2ca600dea81ed2c7dc41d1ea2d",
+      "sha256": "0bd270830873a7a5a8fc7ed161c9bd02391846672a8d6fb68a05047fb0f50482"
+    },
+    {
+      "set": "college",
+      "name": "Mephisto College",
+      "file": "college_7.7.88",
+      "size": 32768,
+      "crc32": "02fbdf33",
+      "sha1": "7d1c87b446ef00f4a533f5193f33b3e05af9ff33",
+      "sha256": "482c2831283a7d5acea0dc9f01136ba4a19bfea351b5dbcbf311b1d3bb5a0700"
+    },
+    {
+      "set": "cbo",
+      "name": "Challenger Book Openings",
+      "file": "mk36a43n-4_101-1043a01",
+      "size": 8192,
+      "crc32": "430d0969",
+      "sha1": "34a436fdf26c5feb503228ffcf6ce5ac2632168e",
+      "sha256": "62950383dcc2cbea87744c41c52174aa13b729ed463ef60aa19d579d9853668e"
     }
   ]
 }

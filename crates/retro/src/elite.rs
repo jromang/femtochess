@@ -891,6 +891,11 @@ pub struct Elite {
 }
 
 impl Elite {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.fresh.m.mem().cartridge(0x2000, data);
+        self
+    }
+
     /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level`: `a1` to
     /// `a8`, `b1` to `b7`, some with their times (`b2 0:05 0:05`).
     pub fn new(model: Model, set: &[u8], level: &str) -> Elite {

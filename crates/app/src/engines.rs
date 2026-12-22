@@ -19,7 +19,8 @@ use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits, StopFlag};
 use femtochess_maia3::{Int8, Maia3, Model};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
-use femtochess_retro::mephisto::{Level as MephistoLevel, Mephisto, Model as Machine};
+use femtochess_retro::{cartridge, machines, rom};
+use femtochess_ui_model::VintageModule;
 use log::{info, warn};
 
 pub(crate) type Error = Box<dyn std::error::Error>;
@@ -240,6 +241,7 @@ impl Engines {
         opponent: Opponent,
         vintage: &str,
         level: u8,
+        module: &str,
         elo: u32,
     ) -> Result<Plan, Error> {
         if opponent == Opponent::Vintage {
@@ -249,22 +251,8 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    // MM IV and MM V with their opening library modules if on the card.
                     Some(rom)
-                        if let Some(model) = Machine::of_set(name)
-                            && model.module().is_some() =>
-                    {
-                        (
-                            Box::new(with_module(
-                                Mephisto::new(model, &rom, MephistoLevel::default()),
-                                model,
-                                &self.sd,
-                            )),
-                            vintage,
-                        )
-                    }
-                    Some(rom)
-                        if let Some(engine) = femtochess_retro::machines::engine(name, &rom) =>
+                        if let Some(engine) = vintage_engine(&self.sd, name, &rom, module) =>
                     {
                         (engine, vintage)
                     }
@@ -475,22 +463,52 @@ fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
     rom
 }
 
-/// MM IV with its HG 440 opening library module, MM V with its HG 550, if on the card
-/// (`engines/retro/hg440.zip`, `hg550.zip`).
-fn with_module(machine: Mephisto, model: Machine, sd: &Path) -> Mephisto {
-    let Some(set) = model.module() else {
-        return machine;
-    };
-    if !sd.join("engines/retro").join(format!("{set}.zip")).exists() {
-        return machine;
-    }
-    match card_set(sd, set) {
-        Some(module) => {
-            info!("{} with its {set} opening library", model.name());
-            machine.with_module(&module)
+/// Only offer a module when its entire archive verifies. Several machines
+/// can share a socket type, so verify each archive just once during discovery.
+pub(crate) fn vintage_modules(sd: &Path, installed: &[String]) -> Vec<VintageModule> {
+    let mut verified = std::collections::BTreeMap::new();
+    let mut modules = Vec::new();
+    for &host in rom_programs() {
+        let options = cartridge::options(host);
+        if options.is_empty() || !installed.iter().any(|s| s == host) {
+            continue;
         }
-        None => machine,
+        for &set in options {
+            if *verified
+                .entry(set)
+                .or_insert_with(|| card_set(sd, set).is_some())
+                && let Some(file) = rom::set_files(set).next()
+            {
+                modules.push(VintageModule {
+                    host,
+                    set,
+                    // Leave room for the localized label on the 480 px display.
+                    name: match set {
+                        "hg440" => "HG 440",
+                        "hg550" => "HG 550",
+                        "kso" => "Kasparov KSO (1)",
+                        "ksoa" => "Kasparov KSO (2)",
+                        _ => file.name,
+                    },
+                    automatic: cartridge::selected(host, "auto") == Some(set),
+                });
+            }
+        }
     }
+    modules
+}
+
+/// Recheck at insertion in case the card changed after startup. A missing
+/// cartridge still leaves the original machine playable.
+fn vintage_engine(sd: &Path, host: &str, program: &[u8], choice: &str) -> Option<Box<dyn Engine>> {
+    if let Some(set) = cartridge::selected(host, choice)
+        && let Some(bytes) = card_set(sd, set)
+        && let Some(engine) = cartridge::engine(host, program, set, &bytes)
+    {
+        info!("{host} with cartridge {set}");
+        return Some(engine);
+    }
+    machines::engine(host, program)
 }
 
 /// The book the engine plays from, which the player can change between moves.
@@ -556,6 +574,62 @@ pub fn engine_limits(limits: SearchLimits) -> Limits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_verified_cartridges_for_installed_hosts_are_offered() {
+        let card = std::env::temp_dir().join(format!("femtochess-modules-{}", std::process::id()));
+        let folder = card.join("engines/retro");
+        std::fs::create_dir_all(&folder).expect("temporary card");
+        let file = folder.join("hg170.zip");
+        let installed = ["mm1".to_string(), "mm2".to_string()];
+        std::fs::write(&file, b"bad archive").expect("corrupt module");
+        assert!(vintage_modules(&card, &installed).is_empty());
+        if let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") {
+            let source = PathBuf::from(dir);
+            if source.join("hg170.zip").exists() {
+                std::fs::copy(source.join("hg170.zip"), &file).expect("copy module");
+                let modules = vintage_modules(&card, &installed);
+                assert_eq!(modules.len(), 1);
+                assert_eq!((modules[0].host, modules[0].set), ("mm1", "hg170"));
+                assert!(!modules[0].automatic);
+                assert!(vintage_modules(&card, &installed[1..]).is_empty());
+                if source.join("mm1.zip").exists() {
+                    use femtochess_core::shakmaty::{Chess, Position, uci::UciMove};
+                    std::fs::copy(source.join("mm1.zip"), folder.join("mm1.zip"))
+                        .expect("copy host");
+                    let engines = engines_on(&card, None, false);
+                    let start = Chess::default();
+                    let mut pos = start.clone();
+                    pos.play_unchecked(
+                        "e2e4"
+                            .parse::<UciMove>()
+                            .expect("e4")
+                            .to_move(&start)
+                            .expect("legal"),
+                    );
+                    let history = [start, pos.clone()];
+                    let reply = |choice| {
+                        let plan = engines
+                            .build(Opponent::Vintage, "mm1", 1, choice, 1500)
+                            .expect("MM I");
+                        let Ready::Built(mut e) = plan.ready else {
+                            panic!("expected a local engine")
+                        };
+                        let best = e
+                            .go(&pos, &history, &Limits::default())
+                            .expect("reply")
+                            .best;
+                        UciMove::from_standard(best).to_string()
+                    };
+                    assert_eq!(reply("none"), "c7c5");
+                    assert_eq!(reply("hg170"), "e7e5");
+                    std::fs::remove_file(&file).expect("remove module");
+                    assert_eq!(reply("hg170"), "c7c5");
+                }
+            }
+        }
+        std::fs::remove_dir_all(&card).expect("temporary card");
+    }
 
     /// Engines on `card`, `choice` asked for, Maia's networks in int8 or not.
     fn engines_on(card: &Path, choice: Option<&str>, int8: bool) -> Engines {

@@ -37,6 +37,15 @@ fn flags(frame: &[u32; 23]) -> u16 {
         | if frame[21] == 0 { 4 } else { 0 }) as u16
 }
 impl Region {
+    // The V9 copies the same search routines as the V7 to the first
+    // 16 KiB of fast RAM. It also calls the same hot ROM pages.
+    fn elite_v9(cpu: &Cpu, bus: &Bus68k<'_>) -> bool {
+        cpu.model == m68k::Model::M68030
+            && bus.ram_base == 0x0080_0000
+            && bus.ram.len() == BANK
+            && bus.rom.len() == 0x20000
+    }
+
     pub(super) fn window(cpu: &Cpu, bus: &Bus68k<'_>) -> Option<std::ops::Range<usize>> {
         if bus.ram_wait != 0 || INSTALL.get().is_none() {
             return None;
@@ -44,6 +53,7 @@ impl Region {
         bus.ram_base.checked_add(bus.ram.len() as u32)?;
         match (cpu.model, bus.ram.len()) {
             (m68k::Model::M68020 | m68k::Model::M68040, BANK) => Some(0..TEXT),
+            _ if Self::elite_v9(cpu, bus) => Some(0..TEXT),
             // The 32-bit modules and Berlin Professional copy the search
             // routines to the same offset in their respective 1 MiB banks.
             // Keep the low work area and stack writable.
@@ -164,15 +174,14 @@ impl Region {
         bus.text_written = false;
         let mut rom_checked = 0u32;
         let mut probed = false;
+        let link_rom = bus.ram.len() == BANK
+            && (cpu.model == m68k::Model::M68020 || self.cycles_only || Self::elite_v9(cpu, bus))
+            && Self::direct_rom(bus);
         while clocks < budget && misses < 1024 && Some(cpu.pc) != trace {
             bus.pins.elapsed = clocks;
             cpu.ipl = bus.pins.ipl;
             let mut active = self;
-            if (cpu.model == m68k::Model::M68020 || self.cycles_only)
-                && bus.ram.len() == BANK
-                && (cpu.pc as usize) < bus.rom.len()
-                && Self::direct_rom(bus)
-            {
+            if link_rom && (cpu.pc as usize) < bus.rom.len() {
                 // Compile busy ROM pages alongside the RAM region. Keep
                 // the same guarded data window, with a different code base.
                 let page = cpu.pc & !4095;
@@ -1309,6 +1318,25 @@ mod tests {
         fn write(&mut self, _: &mut Pins, _: u32, _: Size, _: u32) {
             unreachable!()
         }
+    }
+
+    #[test]
+    fn elite_v9_recognizes_only_the_matching_68030_bank() {
+        let cpu = Cpu::new(Model::M68030);
+        let mut pins = Pins::default();
+        let mut io = Decline;
+        let mut ram = vec![0; BANK];
+        let rom = vec![0; 0x20000];
+        let mut bus = Bus68k::new(0xff_ffff, &mut pins, &mut io)
+            .rom(0, &rom, 0)
+            .ram(0x0080_0000, &mut ram, 0);
+        assert!(Region::elite_v9(&cpu, &bus));
+        assert!(!Region::elite_v9(&Cpu::new(Model::M68040), &bus));
+        bus.ram_base = GENIUS_RAM;
+        assert!(!Region::elite_v9(&cpu, &bus));
+        bus.ram_base = 0x0080_0000;
+        bus.rom = &rom[..0x10000];
+        assert!(!Region::elite_v9(&cpu, &bus));
     }
 
     #[test]

@@ -208,7 +208,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         "Level",
         match set {
             "compan3" => "2",
-            "feagv6" | "feagv6_oc" | "feagv7a_oc" | "feagv7c_oc" => "a1",
+            "feagv6" | "feagv6_oc" | "feagv7a_oc" | "feagv7c_oc" | "feagv9" | "feagv9_oc" => "a1",
             "sdiamond" | "ssapphire" => "b2",
             s if femtochess_retro::leonardo::Module::of_set(s).is_some() => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
@@ -654,6 +654,13 @@ fn elite_2325_clock_changes_the_reply_after_na3_e6_d4() {
     for set in ["feagv6_oc", "feagv7a_oc", "feagv7c_oc"] {
         line(set, "b1a3 d2d4", &["e7e6", "f8a3"]);
     }
+}
+
+#[test]
+fn elite_v9_clock_changes_the_reply_to_e4() {
+    // Both profiles load the same pair of chips from feagv7.zip.
+    line("feagv9", "e2e4", &["e7e5"]);
+    line("feagv9_oc", "e2e4", &["e7e6"]);
 }
 
 #[test]

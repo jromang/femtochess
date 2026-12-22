@@ -113,8 +113,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 960)
-        self.assertEqual(len({name for name, _ in self.refs}), 480)
+        self.assertEqual(len(self.refs), 976)
+        self.assertEqual(len({name for name, _ in self.refs}), 488)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -169,6 +169,30 @@ class BoardTest(unittest.TestCase):
         for name in ("feagv7a", "feagv7c"):
             base, fast = replies[name], replies[name + "_oc"]
             self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
+
+    def test_elite_v9_references(self):
+        moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3 a2a4 g1h3 c2c3")
+        profiles = {"feagv9" + revision + clock for revision in ("", "a", "b", "c")
+                    for clock in ("", "_oc")}
+        self.check_captures("elitev9-before", profiles, ("",), moves)
+        self.check_captures("elitev9", profiles, ("",), MOVES)
+        replies = {name: self.check_openings(name, MOVES) for name in profiles}
+        for revision in ("", "a", "b", "c"):
+            base = replies["feagv9" + revision]
+            fast = replies["feagv9" + revision + "_oc"]
+            self.assertEqual({m: (base[m], fast[m]) for m in base if base[m] != fast[m]},
+                             {"a2a4": ("e7e5", "d7d5"), "d2d4": ("g8f6", "d7d5"),
+                              "e2e4": ("e7e5", "e7e6"), "g2g3": ("e7e5", "d7d5")})
+
+    def test_elite_v9_jit_preserves_guest_time(self):
+        def phases(suffix):
+            with (board.HERE / f"elitev9{suffix}.csv").open() as source:
+                return {(r["set"], r["played"]): (r["reply"], r["boot_s"], r["input_s"], r["search_s"])
+                        for r in csv.DictReader(source)}
+
+        optimized = phases("")
+        for key, expected in phases("-before").items():
+            self.assertEqual(optimized[key], expected, key)
 
     def test_star_sapphire_references(self):
         self.check_captures("ssapphire-openings", {"ssapphire"}, ("", "-2", "-3"), MOVES)

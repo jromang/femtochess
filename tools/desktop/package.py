@@ -10,7 +10,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from networks import networks, verify
+from assets import assets, verify
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist"
@@ -74,7 +74,7 @@ def smoke_test(exe, cwd):
     card = base / "femtochess/sd"
     run(exe, "--capabilities-demo", "screens", "--without", "wifi,ble,audio",
         cwd=cwd, env=env, timeout=90)
-    for entry in networks():
+    for entry in assets():
         verify(card / entry["path"], entry)
     run(exe, "--capabilities-demo", "gaia", "--engine", "gaia", "--without", "wifi,ble,audio",
         cwd=cwd, env=env, timeout=90)

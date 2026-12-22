@@ -254,9 +254,10 @@ external engine or board is needed. The downloads have no publisher signature or
 notarization, so your system may warn you or block launch.
 
 Both desktop downloads include **Maia-3 5M INT8** and **GaiaNet P4-B** for offline play,
-analysis and hints. On launch the simulator copies missing networks to its default virtual
-SD card (8.6 MB in total). It keeps existing files. The CoreP4X still reads both networks
-from its own SD card.
+analysis and hints, plus opening names and ECO codes, the Varied opening book and ten
+voices (six English, one French and three German). On launch the simulator copies missing
+files to its default virtual SD card (18.4 MB in total). It keeps existing files.
+The CoreP4X still reads these files from its own SD card.
 
 Choose **Play on the virtual board** or connect your chessboard by USB, click **Refresh**,
 select its port and click **Connect USB board**. Generic USB adapters also appear, so only
@@ -267,9 +268,9 @@ Restart to change boards. Bluetooth phone emulation needs Linux.
 
 The [Desktop simulator workflow](.github/workflows/desktop.yml) also produces both ZIPs
 for manual runs and relevant pull requests. It attaches them to published releases after
-both packages pass network and rendering tests. To reproduce the bundled build, run
-`python3 tools/desktop/networks.py` and add `--features bundled-networks` to the simulator
-build. The script checks the size and SHA-256 of both downloads against the installer manifest.
+both packages pass engine, voice, opening and rendering tests. To reproduce the bundled build, run
+`python3 tools/desktop/assets.py` and add `--features desktop-bundle` to the simulator
+build. The script checks the size and SHA-256 of each file against the installer manifest.
 
 To build from source with Rust and Cargo, run this from the repository root for a first game
 with a built-in opponent. No hardware, network weights or ROMs are needed.

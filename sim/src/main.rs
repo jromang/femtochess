@@ -21,6 +21,8 @@
 
 #[cfg(target_os = "linux")]
 mod ble;
+#[cfg(feature = "desktop-bundle")]
+mod bundle;
 mod capabilities_demo;
 mod chooser;
 mod clock;
@@ -30,8 +32,6 @@ mod lichess_demo;
 mod links;
 mod localnet;
 mod net;
-#[cfg(feature = "bundled-networks")]
-mod networks;
 mod screens_demo;
 mod secrets;
 mod speaker;
@@ -361,9 +361,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let default_card = !lacks(Part::Card) && sd == storage::default_root();
     if default_card {
-        #[cfg(feature = "bundled-networks")]
-        networks::install(&sd)?;
-        #[cfg(not(feature = "bundled-networks"))]
+        #[cfg(feature = "desktop-bundle")]
+        bundle::install(&sd)?;
+        #[cfg(not(feature = "desktop-bundle"))]
         if !scripted {
             std::fs::create_dir_all(&sd)?;
         }
@@ -555,7 +555,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         maia_dir: Some(maia_dir()),
         // A custom --sd directory keeps the usual desktop f32 default.
-        maia_int8: cfg!(feature = "bundled-networks") && default_card,
+        maia_int8: cfg!(feature = "desktop-bundle") && default_card,
         rom_directory: None,
         overrides: Overrides {
             engine,

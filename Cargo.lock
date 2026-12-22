@@ -1954,6 +1954,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-engines",
  "femtochess-gaia",
  "femtochess-lichess",
  "femtochess-maia3",

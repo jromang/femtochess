@@ -10,11 +10,10 @@ publish.workspace = true
 license = "AGPL-3.0-or-later"
 
 [features]
-# Only the desktop distribution opts in. Run tools/desktop/networks.py first.
-bundled-networks = ["dep:femtochess-gaia", "dep:tempfile"]
+# Only the desktop distribution opts in. Run tools/desktop/assets.py first.
+desktop-bundle = ["dep:tempfile"]
 
 [dependencies]
-femtochess-gaia = { workspace = true, optional = true }
 tempfile = { version = "3", optional = true }
 cpal.workspace = true
 # Signing releases (femtochess-pack); its private keys wiped from memory when dropped.
@@ -72,6 +71,10 @@ tokio.workspace = true
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 hidapi = "2.6"
+
+[dev-dependencies]
+femtochess-gaia.workspace = true
+femtochess-engines.workspace = true
 
 [[bin]]
 name = "femtochess-sim"

@@ -338,6 +338,9 @@ test("the ROM table lists the machines, each set's files together", () => {
     "milano10", "milanoa10", "nshort10", "nshort20", "coronax", "tkingx", "cncchess2x", "cc1x", "berl16_oc", "berl16a_oc",
     "port32_oc", "port32a_oc", "port32b_oc", "lyon32_oc", "van32_oc", "lond32_oc",
     "fcc20", "fcc36", "fcc10", "fcc15",
+    "hg170", "hg240", "hg440", "hg550", "l", "l16", "kso", "ksoa", "egr", "egra",
+    "egr2", "egr2a", "cb9", "cb16", "cb16a", "dvc", "eoa", "eob", "eoc", "eod", "eoe",
+    "pm10", "pm11", "college", "cbo",
     "scpchess", "sdiamond", "ssapphire", "scpchessa", "slegend", "steinitz", "tatrain", "tatraina", "zircon2"]) {
     assert.ok(runs.includes(set), set);
   }

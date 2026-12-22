@@ -34,6 +34,13 @@ pub(crate) struct Memory {
 }
 
 impl Memory {
+    /// Populate a socket in an address-aligned 64 KiB image before boot.
+    pub(crate) fn cartridge(&mut self, start: u16, data: &[u8]) {
+        let end = usize::from(start) + data.len();
+        Arc::make_mut(&mut self.rom)[usize::from(start)..end].copy_from_slice(data);
+        self.map.rom(start, (end - 1) as u16, usize::from);
+    }
+
     /// The ROM and a RAM of `ram` bytes (zeroed), every page to the I/O until mapped.
     pub(crate) fn new(rom: Arc<[u8]>, ram: usize) -> Memory {
         Memory {

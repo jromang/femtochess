@@ -603,8 +603,12 @@ runs a whole update against a server of its own, on a scratch card.
 The *Vintage* menu lists **494 opponents** including versions. Turochamp (1948) and
 MicroChess (1976) are built in. The other 492 use **your own ROMs**.
 
-The [installer catalogue](tools/installer/roms.json) recognises **757 distinct ROM images**
-across **465 sets**, including two opening modules (HG 440 and HG 550).
+The [installer catalogue](tools/installer/roms.json) recognises **787 distinct ROM images**
+across **488 sets**, including [25 optional cartridges](tools/vintage/modules.md).
+In *New game → Vintage*, tap the module button below the level to cycle through
+compatible cartridges installed on the card or play with an empty slot.
+The MM IV and MM V still use their HG 440 and HG 550 automatically when available.
+
 Each of the four Tasc R30 archives also enables its R40 version. The same program
 runs at 30 MHz with 512 KiB on the R30 and at 40 MHz with 1 MiB on the R40.
 The Saitek Maestro and Analyst modules share seven archives. For revisions

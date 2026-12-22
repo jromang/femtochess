@@ -298,7 +298,7 @@ pub struct App {
     maia: bool,
     /// The kind of opponent the engine plays, and the vintage program at its level; another
     /// engine is built when the preferences change.
-    kind: (Opponent, String, u8),
+    kind: (Opponent, String, u8, String),
     /// What builds the engines: the card, the overrides, a seed; and where they answer.
     engines: Engines,
     reply_tx: Sender<Reply>,
@@ -498,6 +498,7 @@ impl App {
             Some(name) if preferences::VINTAGE.contains(&name) => {
                 if prefs.vintage != name {
                     prefs.vintage_level = preferences::default_vintage_level(name);
+                    prefs.vintage_module = "auto".into();
                 }
                 prefs.vintage = name.to_string();
                 (None, Opponent::Vintage)
@@ -577,6 +578,7 @@ impl App {
             },
             &prefs.vintage,
             prefs.vintage_level,
+            &prefs.vintage_module,
             prefs.elo,
         )?;
         let opponent_elo = plan.elo;
@@ -612,7 +614,12 @@ impl App {
         } else {
             prefs.opponent
         };
-        let kind = (plays, prefs.vintage.clone(), prefs.vintage_level);
+        let kind = (
+            plays,
+            prefs.vintage.clone(),
+            prefs.vintage_level,
+            prefs.vintage_module.clone(),
+        );
         let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
         if engines.has_gaia() {
             available.insert(1, Opponent::Strong);
@@ -666,6 +673,7 @@ impl App {
             progress(BootStage::Roms { checked, total }, lang);
         });
         info!("vintage programs: {}", offered.join(", "));
+        ui.set_vintage_modules(engines::vintage_modules(&sd, &offered));
         ui.set_vintages(offered);
         // The firmware's version, and whether this is its first start (a new one, not yet
         // confirmed). Every start is confirmed after a while (a board's rescue counts it as one
@@ -999,11 +1007,11 @@ impl App {
         if let Some(gaia) = self.analyst.take() {
             gaia.close();
         }
-        let (kind, vintage, level) = self.kind.clone();
+        let (kind, vintage, level, module) = self.kind.clone();
         let elo = self.ui.preferences().elo;
         let plan = self
             .engines
-            .build(kind, &vintage, level, elo)
+            .build(kind, &vintage, level, &module, elo)
             .unwrap_or_else(|e| {
                 warn!("engine: {e}; the provisional engine plays");
                 self.engines.provisional()
@@ -1029,7 +1037,7 @@ impl App {
     /// too before Gaia (Gaia's network and stop flag are the process's: one Gaia at a time), or
     /// before Maia where they do not fit together (one big engine at a time); the tutor's own
     /// Maia before Maia. The provisional engine plays if it cannot be built.
-    fn replace_opponent(&mut self, wanted: (Opponent, String, u8), elo: u32) {
+    fn replace_opponent(&mut self, wanted: (Opponent, String, u8, String), elo: u32) {
         let begun = Instant::now();
         if let Some(old) = self.engine.take() {
             old.close();
@@ -1053,7 +1061,10 @@ impl App {
         {
             judge.close();
         }
-        let started = match self.engines.build(wanted.0, &wanted.1, wanted.2, elo) {
+        let started = match self
+            .engines
+            .build(wanted.0, &wanted.1, wanted.2, &wanted.3, elo)
+        {
             Ok(plan) => self.start_opponent(plan),
             Err(e) => Err(e.to_string()),
         };
@@ -1443,6 +1454,7 @@ impl App {
             self.plays(prefs.opponent),
             prefs.vintage.clone(),
             prefs.vintage_level,
+            prefs.vintage_module.clone(),
         );
         if wanted != self.kind || (new_computer && self.kind.0 == Opponent::Strong) {
             self.replace_opponent(wanted, prefs.elo);

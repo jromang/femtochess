@@ -98,6 +98,7 @@ impl Lines {
 
 #[derive(Clone)]
 struct Maestro {
+    extension: Option<Arc<[u8]>>,
     lines: Lines,
     rom: Arc<[u8; 65536]>,
     ram: Box<[u8; 0x2000]>,
@@ -118,6 +119,7 @@ impl Maestro {
         lines.rts(true);
         Self {
             lines,
+            extension: None,
             rom: crate::r65c02::image(&[(0, rom)]),
             ram: Box::new([0; 0x2000]),
             banks: (model != Module::MaestroA).then(|| Box::new([0; 0x2000])),
@@ -203,6 +205,16 @@ impl Maestro {
             0x2400..=0x25ff => self.lines.host_data,
             0x2600..=0x27ff => u8::from(!self.lines.ack) << 7,
             0x2800..=0x37ff => self.banks.as_ref().map_or(255, |ram| ram[self.bank(a)]),
+            // Maestro A has an 8 KiB KSO socket. On Maestro B and later
+            // and the Analyst, control bit 1 selects an EGR half alongside RAM.
+            0x4000..=0x7fff => {
+                let bank = usize::from(self.control & 2) << 13;
+                self.extension
+                    .as_ref()
+                    .and_then(|rom| rom.get(bank | (a & 0x3fff)))
+                    .copied()
+                    .unwrap_or(0xff)
+            }
             0x3800..=0x3fff => self.lcd.as_mut().map_or(255, |lcd| lcd.read(a & 1 != 0)),
             _ => 255,
         }
@@ -344,6 +356,12 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
+    pub(crate) fn insert(&mut self, data: &[u8]) {
+        if let Processor::Rockwell(_, board) = &mut self.processor {
+            board.extension = Some(Arc::from(data));
+        }
+    }
+
     pub(crate) fn new(model: Module, rom: &[u8], host_hz: u64) -> Option<Self> {
         if rom.len() != model.rom_len() {
             return None;
@@ -483,6 +501,25 @@ impl Slot {
 mod tests {
     use super::*;
     use crate::cpu::{h8::Board, m65::Bus};
+
+    #[test]
+    fn opening_and_endgame_sockets_follow_the_control_lines() {
+        let mut a = Maestro::new(Module::MaestroA, &[]);
+        a.extension = Some(vec![0x31; 0x2000].into());
+        a.write(0x2600, 2);
+        assert_eq!(a.read(0x4000), 0x31);
+        assert_eq!(a.read(0x6000), 0xff);
+        for module in [Module::Maestro, Module::Analyst] {
+            let mut board = Maestro::new(module, &[]);
+            assert_eq!(board.read(0x4000), 0xff);
+            let mut data = vec![0x42; 0x8000];
+            data[0x4000..].fill(0x7a);
+            board.extension = Some(data.into());
+            assert_eq!(board.read(0x7fff), 0x42);
+            board.write(0x2600, 2);
+            assert_eq!(board.read(0x4000), 0x7a);
+        }
+    }
 
     #[test]
     fn maestro_revisions_select_the_correct_hardware() {

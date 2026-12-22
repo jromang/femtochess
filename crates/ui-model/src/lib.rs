@@ -55,6 +55,8 @@ pub enum Command {
     /// The picker's Strength tab: the machines near an Elo a step weaker or stronger.
     VintageWeaker,
     VintageStronger,
+    /// Cycle through installed cartridges for the selected machine, including the empty slot.
+    NextVintageModule,
     /// The vintage opponent: a program of [`femtochess_core::vintage::PROGRAMS`], by its place.
     PickVintage(usize),
     /// A program's versions on the card: its family's parent, by its place in `PROGRAMS`.
@@ -242,6 +244,21 @@ mod analysis;
 pub use analysis::{AnalysisLine, AnalysisView};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 
+/// One compatible and verified cartridge for a vintage machine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VintageModule {
+    pub host: &'static str,
+    pub set: &'static str,
+    pub name: &'static str,
+    pub automatic: bool,
+}
+
+impl VintageModule {
+    fn selected(&self, choice: &str) -> bool {
+        choice == self.set || (choice == "auto" && self.automatic)
+    }
+}
+
 mod vintage;
 pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
 
@@ -385,6 +402,7 @@ pub struct Ui {
     books: Books,
     /// The historical programs offered (names of [`VINTAGE`]).
     vintages: Vec<String>,
+    vintage_modules: Vec<VintageModule>,
     /// The vintage machines' picker is open, over the New game screen.
     vintage_picker: Option<vintage::Picker>,
     /// Short news of the screens' own (a book chosen on the board, a release found), and until
@@ -501,6 +519,7 @@ impl Ui {
             voices: Vec::new(),
             books: Books::default(),
             vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
+            vintage_modules: Vec::new(),
             vintage_picker: None,
             notice: None,
             ethernet: None,
@@ -658,6 +677,7 @@ impl Ui {
                     self.prefs.chose_vintage(&vintage);
                     if vintage != self.prefs.vintage {
                         self.prefs.vintage_level = default_vintage_level(&vintage);
+                        self.prefs.vintage_module = "auto".into();
                         self.prefs.vintage = vintage;
                     }
                 }
@@ -691,6 +711,7 @@ impl Ui {
                 p.opponent,
                 p.vintage.clone(),
                 p.vintage_level,
+                p.vintage_module.clone(),
                 p.elo,
                 p.cadence,
             )
@@ -1094,6 +1115,11 @@ impl Ui {
         self.vintages = vintages;
     }
 
+    /// The installed, verified cartridges for the installed machines.
+    pub fn set_vintage_modules(&mut self, modules: Vec<VintageModule>) {
+        self.vintage_modules = modules;
+    }
+
     /// The name of the game's opening, if it has one.
     pub fn opening(&self, session: &Session) -> Option<&Opening> {
         self.openings.of_game(session.game().positions())
@@ -1184,6 +1210,16 @@ impl Ui {
                 self.vintage_picker = None;
             }
             (Command::Opponent(o), Some(d)) if offered.contains(&o) => d.opponent = o,
+            (Command::NextVintageModule, Some(d)) if d.opponent == Opponent::Vintage => {
+                let mut options = self.vintage_modules.iter().filter(|m| m.host == d.vintage);
+                let mut after = options.clone();
+                let next = if after.any(|m| m.selected(&d.vintage_module)) {
+                    after.next()
+                } else {
+                    options.next()
+                };
+                d.vintage_module = next.map_or("none", |m| m.set).into();
+            }
             // The vintage opponent's level, else Maia's Elo.
             (Command::Weaker, Some(d)) if d.opponent == Opponent::Vintage => {
                 d.vintage_level = d.vintage_level.saturating_sub(1).max(1);
@@ -1847,6 +1883,7 @@ pub struct NewGameView {
     /// without levels.
     pub program_level: String,
     pub program_pace: String,
+    pub program_module: String,
     /// In place of the level: what a program without levels is, or how to add a missing ROM.
     pub program_note: String,
     /// The program's ROM is not on the card: greyed, and no game.
@@ -2123,7 +2160,13 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return View::Vintage(vintage::picker_view(lang, picker, draft, &ui.vintages));
     }
     if let Some(draft) = &ui.draft {
-        let mut view = new_game_view(lang, draft, &ui.offered(), &ui.vintages);
+        let mut view = new_game_view(
+            lang,
+            draft,
+            &ui.offered(),
+            &ui.vintages,
+            &ui.vintage_modules,
+        );
         // No way to Lichess without the network.
         if ui.missing(Part::Wifi).is_some() {
             view.online = String::new();
@@ -2303,6 +2346,7 @@ fn new_game_view(
     draft: &Preferences,
     available: &[Opponent],
     vintages: &[String],
+    modules: &[VintageModule],
 ) -> NewGameView {
     let vintage = draft.opponent == Opponent::Vintage;
     let missing = vintage && !vintages.contains(&draft.vintage);
@@ -2346,6 +2390,18 @@ fn new_game_view(
         machine: vintage.then(|| Box::new(vintage::card(draft, vintages))),
         program_level: level.clone().map(|l| l.0).unwrap_or_default(),
         program_pace: level.map(|l| l.1).unwrap_or_default(),
+        program_module: if vintage && !missing && modules.iter().any(|m| m.host == draft.vintage) {
+            if let Some(m) = modules
+                .iter()
+                .find(|m| m.host == draft.vintage && m.selected(&draft.vintage_module))
+            {
+                lang.format("vintage-module", &[("name", m.name.into())])
+            } else {
+                lang.text("vintage-no-module")
+            }
+        } else {
+            String::new()
+        },
         program_note: if missing {
             text::rom_missing(lang)
         } else if vintage && vintage_levels(&draft.vintage).is_empty() {
@@ -3232,6 +3288,49 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no row {name} in {v:?}"))
+    }
+
+    #[test]
+    fn new_game_cycles_verified_modules_and_remembers_an_empty_slot() {
+        let mut s = Session::new(Settings::default());
+        let mut ui = Ui::new(
+            Preferences {
+                opponent: Opponent::Vintage,
+                vintage: "mm4".into(),
+                ..Default::default()
+            },
+            vec![Opponent::Vintage],
+            1,
+        );
+        ui.set_vintages(vec!["mm4".into()]);
+        let t = Duration::ZERO;
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        assert!(new_game(&s, &ui).program_module.is_empty());
+        ui.set_vintage_modules(vec![
+            VintageModule {
+                host: "mm4",
+                set: "hg440",
+                name: "HG 440",
+                automatic: true,
+            },
+            VintageModule {
+                host: "mm5",
+                set: "hg550",
+                name: "HG 550",
+                automatic: true,
+            },
+        ]);
+        assert!(new_game(&s, &ui).program_module.contains("HG 440"));
+        ui.apply(&mut s, Command::NextVintageModule, t);
+        assert_eq!(new_game(&s, &ui).program_module, "No module");
+        assert_eq!(ui.preferences().vintage_module, "auto");
+        ui.apply(&mut s, Command::Start, t);
+        assert_eq!(ui.preferences().vintage_module, "none");
+        ui.apply(&mut s, Command::OpenNewGame, t);
+        ui.apply(&mut s, Command::NextVintageModule, t);
+        assert!(new_game(&s, &ui).program_module.contains("HG 440"));
+        ui.apply(&mut s, Command::Start, t);
+        assert_eq!(ui.preferences().vintage_module, "hg440");
     }
 
     #[test]

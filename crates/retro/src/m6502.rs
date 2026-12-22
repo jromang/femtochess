@@ -66,6 +66,10 @@ impl<H: Hardware> Core<H> {
         &mut self.io
     }
 
+    pub(crate) fn mem_mut(&mut self) -> &mut Memory {
+        &mut self.mem
+    }
+
     /// The memories and the lines.
     pub(crate) fn mem(&self) -> &Memory {
         &self.mem

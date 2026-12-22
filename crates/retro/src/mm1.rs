@@ -4,7 +4,7 @@
 //! hap, thanks to Berger):
 //!
 //! - a CDP1806 at 8 MHz, its program's 32 KB of ROM from `$0000`, 4 KB of RAM at `$D000` (seen
-//!   again at `$F000`); MM I's opening library slot at `$8000`, empty here;
+//!   again at `$F000`); MM I's opening library slot at `$8000` for the HG 170;
 //! - no interrupt from outside: the program's clock is the CDP1806's own timer;
 //! - eighteen keys (sixteen on the Mirage) in two lines of eight, the line's key selected by the
 //!   OUT 2 byte (a low bit each) and read on EF3 and EF4;
@@ -137,6 +137,7 @@ struct Io {
     ram: [u8; 0x1000],
     /// MM I's empty module slot reads high.
     slot: bool,
+    module: Option<Arc<[u8]>>,
     /// The keypad's selection (a high bit each), and the keys held down by line.
     keypad: u8,
     keys: [u8; 2],
@@ -158,7 +159,10 @@ impl cosmac::Bus for Io {
         match address {
             0x0000..=0x7fff => self.rom[usize::from(address & 0x7fff)],
             0xd000..=0xdfff | 0xf000..=0xffff => self.ram[usize::from(address & 0x0fff)],
-            0x8000..=0xbfff if self.slot => 0xff,
+            0x8000..=0xbfff if self.slot => self
+                .module
+                .as_ref()
+                .map_or(0xff, |rom| rom[usize::from(address - 0x8000)]),
             _ => 0,
         }
     }
@@ -251,6 +255,7 @@ impl Machine {
             rom: model.image(set),
             ram: [0; 0x1000],
             slot: model != Model::Mirage,
+            module: None,
             keypad: 0,
             keys: [0; 2],
             mux: 0xff,
@@ -540,6 +545,11 @@ pub struct Mm1 {
 }
 
 impl Mm1 {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        self.fresh.io.module = Some(Arc::from(data));
+        self
+    }
+
     /// The machine from its set's ROM (`rom::load_set`), at `level` (its quickest if `level` is
     /// not one of its own): `0` to `9` for MM I; `a1` to `h8`, or `a8` to `d8` and a time (`b8
     /// 0005`), for the Mirage.

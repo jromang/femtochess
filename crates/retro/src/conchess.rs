@@ -651,6 +651,14 @@ pub struct Conchess {
 }
 
 impl Conchess {
+    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
+        // L occupies the upper half, with zeros below it. L16 fills both halves.
+        let mem = self.fresh.core.mem_mut();
+        mem.cartridge(0x8000 - data.len() as u16, data);
+        mem.map.rom(0x4000, 0x7fff, usize::from);
+        self
+    }
+
     /// The machine from its set's ROMs in order (`rom::load_set`), at `level` ([`Level::parse`];
     /// P2 if it is not one).
     pub fn new(model: Model, set: &[u8], level: &str) -> Conchess {

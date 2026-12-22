@@ -141,6 +141,7 @@ pub mod brikett;
 mod bus65;
 mod bus68k;
 mod bus8;
+pub mod cartridge;
 pub mod cc1;
 pub mod cexpert;
 pub mod challenger;

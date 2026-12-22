@@ -99,6 +99,8 @@ gaia-about = Jean-François Romang and David Rabel's engine, at full strength
 # A machine whose ROM is not on the card, in place of its description.
 rom-missing = Its ROM is not on the card: add yours with the FemtoChess installer
 # A vintage program's level: "Level 3 · 20 s a move".
+vintage-module = Module · { $name }
+vintage-no-module = No module
 vintage-level = Level { $level } · { $pace }
 # How long a vintage program's level thinks, on the original machine.
 vintage-pace-seconds-a-move = { $seconds } s a move

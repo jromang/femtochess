@@ -92,6 +92,7 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     d.on_open_new_game(on(Command::OpenNewGame));
     d.on_close_new_game(on(Command::CloseNewGame));
     d.on_weaker(on(Command::Weaker));
+    d.on_next_vintage_module(on(Command::NextVintageModule));
     d.on_stronger(on(Command::Stronger));
     d.on_pick_opponent(pick(|i| {
         let opponents = [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];

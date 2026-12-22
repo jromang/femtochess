@@ -7159,9 +7159,21 @@ pub fn canonical_set(set: &str) -> &str {
 
 /// Machine ID, installed archive and engine name for models sharing a ZIP.
 /// Archive lookup must leave the CPU and RAM selection to the machine ID.
-pub const SHARED_ARCHIVES: [(&str, &str, &str); 17] = [
+pub const SHARED_ARCHIVES: [(&str, &str, &str); 21] = [
     ("feagv2", "feagv4b", "Elite Avant Garde V2 1989"),
     ("feagv3", "feagv4a", "Elite Avant Garde V3 1989"),
+    ("feagv6", "feagv7b", "Elite Avant Garde V6 20 MHz 1989"),
+    ("feagv6_oc", "feagv7b", "Elite Avant Garde V6 25 MHz 1989"),
+    (
+        "feagv7a_oc",
+        "feagv7a",
+        "Elite Avant Garde V7 (2) 28 MHz 1989",
+    ),
+    (
+        "feagv7c_oc",
+        "feagv7c",
+        "Elite Avant Garde V7 (4) 28 MHz 1989",
+    ),
     ("gen32_oc", "gen32", "Genius 68030 (v4.01, 66 MHz) 1993"),
     ("gen32a_oc", "gen32a", "Genius 68030 (v4.00, 66 MHz) 1993"),
     ("gen32l_oc", "gen32l", "Genius 68030 (London, 66 MHz) 1996"),

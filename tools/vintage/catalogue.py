@@ -174,8 +174,9 @@ for module, rating in [('port32', 2240), ('port32a', 2240), ('port32b', 2240),
     MAKER[variant] = 'Mephisto'
     AUTHOR[variant] = 'R. Lang'
     elo[variant] = rating
-# CB-Emu pairs two 2265 program revisions with smaller hash tables.
-for elite, rating in [('feagv2', 2045), ('feagv3', 2050)]:
+# CB-Emu pairs Elite programs with different RAM sizes and clock rates.
+for elite, rating in [('feagv2', 2045), ('feagv3', 2050), ('feagv6', 2125),
+                      ('feagv6_oc', 2145), ('feagv7a_oc', 2155), ('feagv7c_oc', 2155)]:
     FAMILY[elite] = 'feagv4'
     MAKER[elite] = 'Fidelity'
     AUTHOR[elite] = 'D. & K. Spracklen'

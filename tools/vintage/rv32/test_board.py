@@ -113,8 +113,8 @@ class BoardTest(unittest.TestCase):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
     def test_inventory(self):
-        self.assertEqual(len(self.refs), 952)
-        self.assertEqual(len({name for name, _ in self.refs}), 476)
+        self.assertEqual(len(self.refs), 960)
+        self.assertEqual(len({name for name, _ in self.refs}), 480)
 
     def check_osa_references(self, module, count, suffixes):
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
@@ -157,6 +157,18 @@ class BoardTest(unittest.TestCase):
             small = self.check_openings(name, moves)
             large = self.check_openings(control, moves)
             self.assertEqual({m for m in small if small[m] != large[m]}, different)
+
+    def test_elite_2325_references(self):
+        moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
+        profiles = {"feagv6", "feagv6_oc", "feagv7a_oc", "feagv7c_oc",
+                    "feagv7b", "feagv7a", "feagv7c"}
+        self.check_captures("elite2325", profiles, ("",), moves)
+        replies = {name: self.check_openings(name, moves) for name in profiles}
+        self.assertEqual(replies["feagv6"], replies["feagv7b"])
+        self.assertEqual(replies["feagv6"], replies["feagv6_oc"])
+        for name in ("feagv7a", "feagv7c"):
+            base, fast = replies[name], replies[name + "_oc"]
+            self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
 
     def test_star_sapphire_references(self):
         self.check_captures("ssapphire-openings", {"ssapphire"}, ("", "-2", "-3"), MOVES)

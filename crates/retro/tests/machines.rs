@@ -208,6 +208,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
         "Level",
         match set {
             "compan3" => "2",
+            "feagv6" | "feagv6_oc" | "feagv7a_oc" | "feagv7c_oc" => "a1",
             "sdiamond" | "ssapphire" => "b2",
             s if femtochess_retro::leonardo::Module::of_set(s).is_some() => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
@@ -644,6 +645,15 @@ fn star_diamond_follows_castling() {
         "e2e4 g1f3 f1c4 e1g1 a2a3",
         &["c7c6", "d7d5", "d5c4", "c8g4", "b8d7"],
     );
+}
+
+#[test]
+fn elite_2325_clock_changes_the_reply_after_na3_e6_d4() {
+    // Both V6 profiles use the same ROMs and 512 KiB of hash RAM.
+    line("feagv6", "b1a3 d2d4", &["e7e6", "d7d5"]);
+    for set in ["feagv6_oc", "feagv7a_oc", "feagv7c_oc"] {
+        line(set, "b1a3 d2d4", &["e7e6", "f8a3"]);
+    }
 }
 
 #[test]

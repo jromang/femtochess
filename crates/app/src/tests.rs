@@ -42,6 +42,11 @@ fn elite_2265_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+fn elite_2325_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["feagv6", "feagv6_oc", "feagv7a_oc", "feagv7c_oc"]);
+}
+
+#[test]
 fn genius66_menu_levels_play_from_their_roms() {
     check_menu_levels(&["gen32_oc", "gen32a_oc", "gen32l_oc"]);
 }

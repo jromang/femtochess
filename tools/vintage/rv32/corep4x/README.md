@@ -3,6 +3,9 @@
 The [Novag Star Sapphire measurements](../../h8s.md#corep4x)
 cover all 20 legal first moves and a continuous 15-move game.
 
+The [Fidelity Elite 2325 measurements](elite2325.md) compare V6 and V7
+on the 68020 with 512 KiB or 1 MiB of hash RAM.
+
 The [Fidelity Elite 2265 measurements](elite2265.md) compare the V2
 and V3 with their matching 1 MiB configurations.
 
@@ -217,7 +220,7 @@ python3 tools/vintage/rv32/trials.py --out target/corep4x-bench/baseline \
   target/corep4x-bench/trial-{1,2,3}.log
 ```
 
-The decoder checks the two fresh openings against 952 references for 476
+The decoder checks the two fresh openings against 960 references for 480
 ROM-based opponents. The two built-ins have no RV32 reference. Each trial has its own
 CSV files. The summary gives the minimum, median and maximum guest/wall
 ratio by opening and phase. Decode replays separately with board.py --replay.

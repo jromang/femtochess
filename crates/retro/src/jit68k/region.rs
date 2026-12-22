@@ -387,14 +387,13 @@ impl Region {
     }
 }
 
-/// Exercise the installed RV32 backend on every opcode word with a single
-/// instruction budget. The normal differential checker also verifies that
-/// rejected forms return without changing any state.
-#[cfg(feature = "m68k-jit-check")]
-pub fn check_regions() -> usize {
+#[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
+use copy_test::NoIo;
+#[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
+mod copy_test {
     use crate::bus68k::{Io68k, Pins};
-    use m68k::{Model, Size};
-    struct NoIo;
+    use m68k::Size;
+    pub(super) struct NoIo;
     impl Io68k for NoIo {
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
             unreachable!()
@@ -403,6 +402,95 @@ pub fn check_regions() -> usize {
             unreachable!()
         }
     }
+}
+
+/// Run a synthetic counted copy through the installed backend. This also
+/// exercises the actual Xespv opcodes on a P4 before timing the games.
+#[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
+pub fn check_copy() {
+    const BASE: u32 = 0x101_8000;
+    let mut bank = crate::eag68k::FastRam::new();
+    let ram = bank.bytes();
+    ram[..TEXT].fill(0xff);
+    ram[..2].copy_from_slice(&[0x74, 3]); // MOVEQ #3,D2
+    for op in ram[2..34].as_chunks_mut::<2>().0 {
+        op.copy_from_slice(&[0x22, 0xd8]); // MOVE.L (A0)+,(A1)+
+    }
+    ram[34..38].copy_from_slice(&[0x51, 0xca, 0xff, 0xde]); // DBRA D2
+    let anchor = BASE + 0x4ce0;
+    let rom = vec![0u32; 0x8000];
+    let region = {
+        let mut pins = crate::bus68k::Pins::default();
+        let mut io = NoIo;
+        let bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
+            .rom(0, bytemuck::cast_slice(&rom), 0)
+            .ram(BASE, ram, 0);
+        Region::compile(&bus, 0..TEXT, Some(anchor)).expect("copy region")
+    };
+    for (src, dst, left) in [
+        (0x4400, 0x4600, 796),
+        (0x4400, 0x4600, 797),
+        (0x4410, 0x4600, 804),
+        (0x4500, 0x4400, 804),
+        (0x4400, 0x4500, 804),
+        (0x4400, 0x4400, 804),
+        (0x4400, 0x4410, 804),
+        (0x4410, 0x4400, 804),
+        (0x4400, 0x4404, 804),
+        (0x4404, 0x4400, 804),
+        (0x4400, 0x4408, 804),
+        (0x4400, 0x7f00, 804),
+        (0x4400, 0x7f04, 804),
+    ] {
+        for (i, b) in ram[TEXT..].iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(73) ^ (i >> 8) as u8;
+        }
+        if dst == 0x7f00 {
+            ram[src + 252..src + 256].fill(0);
+        }
+        let mut expected = ram.to_vec();
+        let mut frame = [0; 23];
+        frame[2] = 0xdead_beef;
+        frame[8] = BASE + src as u32;
+        frame[9] = BASE + dst as u32;
+        frame[13] = anchor;
+        pack(&mut frame, 0, left, 0x1f);
+        let mut registers = frame;
+        let mut ccr = 0x1f;
+        if left > 796 && dst + 256 <= BANK {
+            for i in (0..256).step_by(4) {
+                expected.copy_within(src + i..src + i + 4, dst + i);
+            }
+            registers[2] = 65535;
+            registers[8] += 256;
+            registers[9] += 256;
+            registers[16] = 38;
+            registers[17] = left.wrapping_sub(804);
+            let last = &expected[dst + 252..dst + 256];
+            ccr = 16
+                | if last == [0; 4] {
+                    4
+                } else {
+                    u16::from(last[0] >> 7) << 3
+                };
+        }
+        region
+            .native
+            .enter(&mut frame, ram, bytemuck::cast_slice(&rom), None);
+        assert_eq!(frame[..18], registers[..18], "registers {src:x} {dst:x}");
+        assert!(ram == expected, "copy {src:x} {dst:x}");
+        assert_eq!(flags(&frame), ccr, "flags {src:x} {dst:x}");
+    }
+}
+
+/// Exercise the installed RV32 backend on every opcode word with a single
+/// instruction budget. The normal differential checker also verifies that
+/// rejected forms return without changing any state.
+#[cfg(feature = "m68k-jit-check")]
+pub fn check_regions() -> usize {
+    check_copy();
+    use crate::bus68k::Pins;
+    use m68k::Model;
     const BASE: u32 = 0x80000000;
     let mut ram = vec![0x83u8; BANK];
     let mut pins = Pins::default();
@@ -915,7 +1003,7 @@ pub fn check_regions() -> usize {
                 0x1818, 0x672c, 0xd604, 0x7a88, 0xca43, 0x66f4, 0x7ac0, 0xca35, 0x3000, 0x6602,
                 0x524a, 0x1834, 0x30fc, 0x6704, 0xffff, 0xffff, 0x1834, 0x3004, 0x6704,
             ];
-            for (dst, op) in bus.ram[scan..].chunks_exact_mut(2).zip(words) {
+            for (dst, op) in bus.ram[scan..].as_chunks_mut::<2>().0.iter_mut().zip(words) {
                 dst.copy_from_slice(&op.to_be_bytes());
             }
             let region = Region::compile(&bus, 0..TEXT, Some(anchor)).expect("indexed scans");
@@ -978,7 +1066,7 @@ pub fn check_regions() -> usize {
             bus.ram[solo..solo + 4].copy_from_slice(&[0x51, 0xce, 0, 4]);
             // Five consecutive profiled blocks, 37 four-clock instructions.
             // Each branch can leave before the remaining debits apply.
-            for word in bus.ram[0xa52..0xa9c].chunks_exact_mut(2) {
+            for word in bus.ram[0xa52..0xa9c].as_chunks_mut::<2>().0 {
                 word.copy_from_slice(&[0x4a, 0]); // TST.B D0
             }
             for end in [0xa6e, 0xa86, 0xa90, 0xa96, 0xa9c] {
@@ -998,9 +1086,9 @@ pub fn check_regions() -> usize {
                             assert_eq!(cpu.d[6] >> 16, count >> 16);
                             if pc == start && zero && left >= 4 {
                                 assert_eq!(got, (4, 1));
-                            } else if pc == solo && left != 0 {
-                                assert_eq!(got, (8, 1));
-                            } else if pc == start + 2 && (1..=8).contains(&left) {
+                            } else if (pc == solo && left != 0)
+                                || (pc == start + 2 && (1..=8).contains(&left))
+                            {
                                 assert_eq!(got, (8, 1));
                             }
                         }

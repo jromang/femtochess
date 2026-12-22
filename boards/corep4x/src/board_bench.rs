@@ -209,11 +209,20 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
                     Some("9") => Some([Sink, Scan, Probe, Walk]),
                     Some("10") => Some([Walk, Extend, Copies, Flow]),
                     Some("11") => Some([Flow, Counted, LongBudget, LongCounted]),
+                    Some("12") => Some([LongCounted, Packed, Paired, Vector]),
+                    Some("13") => Some([LongCounted, Stream, Burst, CompactBurst]),
                     _ => None,
                 };
                 if let Some(modes) = modes
                     && set == "feagv11"
                 {
+                    if modes.contains(&Vector) || modes.contains(&Burst) {
+                        for mode in &modes[1..] {
+                            mode.select();
+                            retro::jit68k::check_copy();
+                        }
+                        println!("P4COPY verified");
+                    }
                     for mode in modes {
                         println!("BOARDTEST TRACE {mode:?}");
                         mode.select();

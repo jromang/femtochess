@@ -27,6 +27,10 @@ const RESUME_ENTRY: u32 = u32::MAX;
 const P: u32 = 1;
 const SP: u32 = 2;
 const BASE: u32 = 5;
+// ESP32-P4 Xespv post-incrementing 16-byte transfers in dense registers.
+// esp.vld.128.ip q0,a5,16 and esp.vst.128.ip q0,a3,16.
+const LOAD_Q0: u32 = 0x0313_809f;
+const STORE_Q0: u32 = 0x8312_809f;
 const EA: u32 = 6;
 const V: u32 = 7;
 const T: u32 = 8;
@@ -296,8 +300,12 @@ impl Builder<'_> {
     }
     // The order and return hints refer to offsets in this 16 KiB
     // executable bank. Other maps retain their original linear layout.
-    fn layout(&self, targets: &[bool]) -> TraceMode {
-        if self.base == 0x101_8000 && self.anchor == Some(0x101_cce0) && targets.len() == 0x2000 {
+    fn layout(&self) -> TraceMode {
+        if self.rom
+            && self.base == 0x101_8000
+            && self.anchor == Some(0x101_cce0)
+            && self.text.len() == 0x4000
+        {
             TraceMode::current()
         } else {
             TraceMode::Baseline
@@ -1641,22 +1649,142 @@ impl Builder<'_> {
         // load/store order, including for overlapping copies. The last DBRA
         // may cross the deadline, but must start strictly before it.
         self.copy_bounds(src, dst, 4 * n * count, clocks - 8);
-        self.li(D + reg, count);
+        let mode = match self.layout() {
+            mode if mode.vector_loop() && (n != 16 || count != 4) => TraceMode::LongCounted,
+            mode => mode,
+        };
+        let looped = mode.vector_loop();
+        let packed = looped
+            || matches!(
+                mode,
+                TraceMode::Packed | TraceMode::Paired | TraceMode::Vector
+            );
+        let split = looped && mode != TraceMode::CompactBurst;
+        if packed && !split {
+            self.unbias_copy();
+        }
+        let end = self.wide_copy(n * count, mode, D + reg);
+        if split {
+            self.unbias_copy();
+        }
+        // Keep a short scalar fallback in the looped variants. The
+        // guest registers and clocks below use the original trip count.
+        let chunk = if looped { 4 } else { n };
+        self.li(D + reg, if looped { 16 } else { count });
         let top = self.code.len();
-        self.copy_words(n);
-        self.imm(EA, EA, 4 * n);
-        self.imm(V, V, 4 * n);
-        self.imm(D + reg, D + reg, u32::MAX);
-        self.emit(super::compact::branch(
-            0x1063 | (D + reg) << 15,
-            ((top as i32 - self.code.len() as i32) * 4) as u32,
-        ));
+        self.copy_words(chunk, if packed { 0 } else { 2048 });
+        self.imm(EA, EA, 4 * chunk);
+        self.imm(V, V, 4 * chunk);
+        self.copy_back_edge(D + reg, top);
+        if let Some(site) = end {
+            self.code[site] = jal((self.code.len() - site) as i32 * 4);
+        }
         self.li(D + reg, 65535);
         self.copy_result(src, dst, 4 * n * count);
         self.steps(1 + count * (n + 1));
         self.imm(LEFT, LEFT, clocks.wrapping_neg());
         self.next = self.pc + 6 + n * 2;
         true
+    }
+
+    fn unbias_copy(&mut self) {
+        // Make the word offsets encodable by C.LW and C.SW.
+        self.imm(EA, EA, (-2048i32) as u32);
+        self.imm(V, V, (-2048i32) as u32);
+    }
+
+    fn copy_back_edge(&mut self, counter: u32, top: usize) {
+        self.imm(counter, counter, u32::MAX);
+        self.emit(super::compact::branch(
+            0x1063 | counter << 15,
+            ((top as i32 - self.code.len() as i32) * 4) as u32,
+        ));
+    }
+
+    // Two aligned words can only alias at group boundaries. For PIE
+    // require disjoint spans too. Never depend on forwarding between
+    // vector stores and subsequent vector or scalar loads.
+    fn wide_copy(&mut self, words: u32, mode: TraceMode, counter: u32) -> Option<usize> {
+        let group = match mode {
+            TraceMode::Paired => 2,
+            TraceMode::Vector | TraceMode::Stream | TraceMode::Burst | TraceMode::CompactBurst => 4,
+            _ => return None,
+        };
+        if !(16..=64).contains(&words) || !words.is_multiple_of(group) {
+            return None;
+        }
+        self.i(0x6033, T, EA, V);
+        self.i(0x7013, T, T, group * 4 - 1);
+        if group == 4 {
+            // Unsigned (dst - src + span - 1) < 2*span - 1 covers
+            // overlap in either direction, including identical pointers.
+            let span = words * 4;
+            self.sub(NZ, V, EA);
+            self.imm(NZ, NZ, span - 1);
+            self.i(0x3013, NZ, NZ, 2 * span - 1);
+            self.i(0x6033, T, T, NZ);
+        }
+        let branch = self.code.len();
+        self.emit(0);
+        // The common bias is a multiple of 16 and cancels in
+        // the distance check. Stream and Burst defer its removal
+        // to keep the size of the original 256-byte copy body.
+        let looped = mode.vector_loop();
+        if looped && mode != TraceMode::CompactBurst {
+            self.unbias_copy();
+        }
+        let chunk = if looped { 32 } else { words };
+        if looped {
+            self.li(counter, 2);
+        }
+        // Host unit tests inspect the encoded P4 image without executing it.
+        let pie = group == 4
+            && (crate::jit68k::P4_XESPV || cfg!(all(test, not(target_arch = "riscv32"))));
+        if pie {
+            // The final source word is unchanged across this transfer.
+            self.i(0x2003, T, EA, words * 4 - 4);
+        }
+        let top = self.code.len();
+        if pie {
+            let width = if matches!(mode, TraceMode::Burst | TraceMode::CompactBurst) {
+                4
+            } else {
+                1
+            };
+            for _ in 0..chunk / (4 * width) {
+                for q in 0..width {
+                    self.emit(LOAD_Q0 | q << 10);
+                }
+                for q in 0..width {
+                    self.emit(STORE_Q0 | q << 10);
+                }
+            }
+        } else {
+            // Two independent loads on RV32. Model four-word transfers
+            // on machines without Xespv for differential testing.
+            let regs = &[CV, P, NZ, T][4 - group as usize..];
+            for i in 0..chunk / group {
+                let offset = i * group * 4;
+                for (j, &reg) in regs.iter().enumerate() {
+                    self.i(0x2003, reg, EA, offset + 4 * j as u32);
+                }
+                for (j, &reg) in regs.iter().enumerate() {
+                    self.store(reg, V, offset + 4 * j as u32, 2);
+                }
+            }
+            if looped {
+                self.imm(EA, EA, chunk * 4);
+                self.imm(V, V, chunk * 4);
+            }
+        }
+        if looped {
+            self.copy_back_edge(counter, top);
+        }
+        let end = self.code.len();
+        self.emit(0);
+        self.code[branch] =
+            super::compact::branch(0x1063 | T << 15, ((self.code.len() - branch) * 4) as u32);
+        Some(end)
     }
 
     fn copy_bounds(&mut self, src: u32, dst: u32, span: u32, before_last: u32) {
@@ -1676,9 +1804,9 @@ impl Builder<'_> {
         self.add(V, V, RAM);
     }
     // Interleaving preserves the guest's order even for overlapping ranges.
-    fn copy_words(&mut self, n: u32) {
+    fn copy_words(&mut self, n: u32, bias: u32) {
         for at in 0..n {
-            let off = (at * 4).wrapping_sub(if self.anchor.is_some() { 2048 } else { 0 });
+            let off = (at * 4).wrapping_sub(bias);
             self.i(0x2003, T, EA, off);
             self.store(T, V, off, 2);
         }
@@ -1691,7 +1819,7 @@ impl Builder<'_> {
     }
     fn copies(&mut self, src: u32, dst: u32, n: u32) {
         self.copy_bounds(src, dst, 4 * n, 12 * (n - 1));
-        self.copy_words(n);
+        self.copy_words(n, if self.anchor.is_some() { 2048 } else { 0 });
         self.copy_result(src, dst, 4 * n);
         self.steps(n);
         self.imm(LEFT, LEFT, 0u32.wrapping_sub(n * 12));
@@ -2769,7 +2897,7 @@ pub(super) fn compile(
             }
         }
     }
-    let layout = b.layout(&targets);
+    let layout = b.layout();
     let dense = layout == TraceMode::Dense || layout.ordered() && layout != TraceMode::Chains;
     b.linear_pass(&targets, layout)?;
 

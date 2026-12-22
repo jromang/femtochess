@@ -42,7 +42,7 @@ impl Builder<'_> {
                 continue;
             }
             covered = 0..0;
-            if matches!(variant, TraceMode::Counted | TraceMode::LongCounted)
+            if (variant == TraceMode::Counted || variant.long_counted())
                 && let Some((counter, target)) = super::budget::counted(self.text, pc)
             {
                 self.counted_branch(pc, counter, target, previous.take(), variant)?;
@@ -167,6 +167,8 @@ pub(super) fn dense(words: &mut [u32]) -> Option<()> {
             0x03 | 0x13 | 0x67 => field(7) | field(15),
             0x23 | 0x63 => field(15) | field(20),
             0x37 | 0x6f => field(7),
+            // P4 loads and stores for q0..q3 use dense EA (a5) and V (a3).
+            0x1f if matches!(*w & !(3 << 10), super::LOAD_Q0 | super::STORE_Q0) => 0,
             _ => return None,
         };
     }
@@ -244,6 +246,72 @@ mod tests {
             assert!(!*slot);
             *slot = true;
         }
+    }
+
+    #[cfg(not(target_arch = "riscv32"))]
+    #[test]
+    fn p4_copy_loops_preserve_the_scalar_layout() {
+        use TraceMode::{Burst, CompactBurst, LongCounted, Stream};
+        let mut text = vec![0xff; 0x4000];
+        text[..2].copy_from_slice(&[0x74, 3]);
+        text[2..34].as_chunks_mut::<2>().0.fill([0x22, 0xd8]);
+        text[34..38].copy_from_slice(&[0x51, 0xca, 0xff, 0xde]);
+        let base = 0x101_8000;
+        let size = |mode: TraceMode| {
+            let saved = TraceMode::current();
+            mode.select();
+            let (mut code, _) = super::super::compile(
+                &text,
+                base,
+                base,
+                true,
+                Some(base + 0x4ce0),
+                super::super::HASH_BYTES,
+                None,
+            )
+            .unwrap();
+            saved.select();
+            if !cfg!(target_feature = "c") {
+                compact::relax(&mut code, text.len() / 2).unwrap();
+            }
+            let bytes: &[u8] = bytemuck::cast_slice(&code);
+            let block = &bytes[4 + code[1] as usize..4 + code[20] as usize];
+            let transfers: Vec<_> = block
+                .windows(4)
+                .step_by(2)
+                .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+                .filter(|w| matches!(w & !(3 << 10), 0x0313_809f | 0x8312_809f))
+                .collect();
+            let burst = [
+                0x0313_809f,
+                0x0313_849f,
+                0x0313_889f,
+                0x0313_8c9f,
+                0x8312_809f,
+                0x8312_849f,
+                0x8312_889f,
+                0x8312_8c9f,
+            ];
+            match mode {
+                Stream => assert_eq!(transfers, [burst[0], burst[4]].repeat(8)),
+                Burst | CompactBurst => assert_eq!(transfers, burst.repeat(2)),
+                _ => assert!(transfers.is_empty()),
+            }
+            block.len()
+        };
+        let [scalar, stream, burst, compact] = [LongCounted, Stream, Burst, CompactBurst].map(size);
+        assert_eq!([stream, burst, compact + 8], [scalar; 3]);
+    }
+
+    #[test]
+    fn p4_postincrements_use_the_same_pointers_as_scalar_copies() {
+        use super::super::{EA, LOAD_Q0, STORE_Q0, V};
+        let mut code = [0x13 | EA << 15, 0x13 | V << 15, LOAD_Q0, STORE_Q0];
+        dense(&mut code).unwrap();
+        assert_eq!(code[0] >> 15, 15);
+        assert_eq!(code[1] >> 15, 13);
+        assert_eq!(code[2..], [0x0313_809f, 0x8312_809f]);
+        assert_eq!(dense(&mut [LOAD_Q0 ^ (1 << 20)]), None);
     }
 
     #[test]

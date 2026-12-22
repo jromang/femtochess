@@ -6,6 +6,8 @@ pub(super) mod counted;
 mod idle;
 mod region;
 pub use crate::rv32::{Bounds, Image, Native, install_regions};
+#[cfg(feature = "board-bench")]
+pub use region::check_copy;
 #[cfg(feature = "m68k-jit-check")]
 pub use region::check_regions;
 #[cfg(feature = "m68k-jit-check")]
@@ -59,6 +61,12 @@ pub enum TraceMode {
     Counted,
     LongBudget,
     LongCounted,
+    Packed,
+    Paired,
+    Vector,
+    Stream,
+    Burst,
+    CompactBurst,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -66,19 +74,35 @@ thread_local! {
     static TRACE_MODE: std::cell::Cell<TraceMode> = const { std::cell::Cell::new(TraceMode::DEFAULT) };
 }
 
+const P4_XESPV: bool = cfg!(all(
+    feature = "m68k-p4",
+    target_os = "espidf",
+    target_arch = "riscv32"
+));
+
 impl TraceMode {
-    pub const DEFAULT: Self = Self::LongCounted;
+    pub const DEFAULT: Self = if P4_XESPV {
+        Self::Stream
+    } else {
+        Self::LongCounted
+    };
+
+    fn vector_loop(self) -> bool {
+        matches!(self, Self::Stream | Self::Burst | Self::CompactBurst)
+    }
+
+    fn long_counted(self) -> bool {
+        matches!(
+            self,
+            Self::LongCounted | Self::Packed | Self::Paired | Self::Vector
+        ) || self.vector_loop()
+    }
 
     fn forward(self) -> bool {
         matches!(
             self,
-            Self::Extend
-                | Self::Copies
-                | Self::Flow
-                | Self::Counted
-                | Self::LongBudget
-                | Self::LongCounted
-        )
+            Self::Extend | Self::Copies | Self::Flow | Self::Counted | Self::LongBudget
+        ) || self.long_counted()
     }
 
     fn placement(self) -> Self {

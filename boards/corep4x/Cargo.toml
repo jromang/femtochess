@@ -47,7 +47,7 @@ femtochess-engines = { path = "../../crates/engines", optional = true }
 miniz_oxide = "0.9"
 crc32fast = "1"
 ruzstd = { version = "0.9", optional = true }
-femtochess-retro = { path = "../../crates/retro", features = ["m68k-jit", "h8-jit", "avr-jit", "sparc-jit", "arm-jit"] }
+femtochess-retro = { path = "../../crates/retro", features = ["m68k-p4", "h8-jit", "avr-jit", "sparc-jit", "arm-jit"] }
 log = "0.4"
 esp-idf-svc = "0.54.2"
 # The seed of the engines' chance, from the chip's random number generator (MIT OR Apache-2.0).

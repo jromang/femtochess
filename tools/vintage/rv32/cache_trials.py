@@ -13,6 +13,7 @@ BUDGET = ["Combined", "Budget", "Reuse", "WideBudget"]
 BYTES = ["Reuse", "Pairs", "Delayed", "Fused"]
 RETURNS = ["Pairs", "Mono", "Multi", "Fanout"]
 SPLIT = ["Multi", "Split", "Islands", "Cluster"]
+LIVE = ["Cluster", "Sink", "Narrow", "Live"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -131,6 +132,8 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=6")
     group.add_argument("--split", dest="modes", action="store_const", const=SPLIT,
                        help="FEMTOCHESS_BENCH_TRACES=7")
+    group.add_argument("--live", dest="modes", action="store_const", const=LIVE,
+                       help="FEMTOCHESS_BENCH_TRACES=8")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

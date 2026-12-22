@@ -100,6 +100,18 @@ impl Builder<'_> {
         Some(head)
     }
 
+    pub(super) fn finish_run(&mut self, head: Budget, mode: TraceMode) {
+        if matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
+            super::live::optimize(
+                &mut self.code,
+                &mut self.guards[head.guard + 1..],
+                head.site + 2,
+                mode,
+                &mut self.replay_words,
+            );
+        }
+    }
+
     // Only the predicted edge reaches the next body. Preserve side exits
     // with an initially empty refund. Each appended block adds its cost.
     pub(super) fn budget_edge(&mut self, dest: u32, targets: &[bool], mode: TraceMode) -> bool {

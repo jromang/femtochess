@@ -892,7 +892,7 @@ pub fn check_regions() -> usize {
         }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
-            super::TraceMode::current(),
+            super::TraceMode::current().placement(),
             super::TraceMode::Budget
                 | super::TraceMode::Reuse
                 | super::TraceMode::WideBudget
@@ -948,7 +948,7 @@ pub fn check_regions() -> usize {
         }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
-            super::TraceMode::current(),
+            super::TraceMode::current().placement(),
             super::TraceMode::Pairs
                 | super::TraceMode::Mono
                 | super::TraceMode::Multi
@@ -996,7 +996,7 @@ pub fn check_regions() -> usize {
         }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if matches!(
-            super::TraceMode::current(),
+            super::TraceMode::current().placement(),
             super::TraceMode::Mono
                 | super::TraceMode::Multi
                 | super::TraceMode::Split

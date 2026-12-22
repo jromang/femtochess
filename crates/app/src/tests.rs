@@ -1116,6 +1116,15 @@ fn the_engines_move_is_lit_on_the_board() {
         .map(|s| Orientation::BlackBottom.field(s))
         .collect();
     assert_eq!(lights.try_recv(), Ok(BoardRequest::Lights(fields.clone())));
+    assert_eq!(
+        lights.try_recv(),
+        Ok(BoardRequest::EngineMove {
+            mv: m,
+            before: Box::new(codes(&Board::new()))
+        })
+    );
+    app.tick();
+    assert!(matches!(lights.try_recv(), Err(mpsc::TryRecvError::Empty)));
     assert_eq!(app.board_lights(), fields);
     // Played on the board: off.
     let after = app.session().expected_board();

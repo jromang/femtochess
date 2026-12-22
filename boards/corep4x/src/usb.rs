@@ -141,6 +141,7 @@ mod ffi {
             opened: *mut Opened,
             link: *mut u32,
         ) -> esp_err_t;
+        pub fn fc_usb_ftdi_baud(link: u32, baud: u32) -> esp_err_t;
         pub fn fc_usb_write(link: u32, data: *const u8, len: usize, timeout_ms: u32) -> esp_err_t;
         pub fn fc_usb_read(
             link: u32,
@@ -580,6 +581,15 @@ impl Drop for UsbLink {
 }
 
 impl BoardLink for UsbLink {
+    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        // SAFETY: the shim checks the link number and transport under its lock.
+        let code = unsafe { ffi::fc_usb_ftdi_baud(self.link, baud) };
+        if code != ESP_OK {
+            return Err(self.fail(code));
+        }
+        Ok(())
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         if self.link == 0 {
             return Err(LinkError::Disconnected);

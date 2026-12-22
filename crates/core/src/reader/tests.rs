@@ -182,6 +182,7 @@ fn a_board_without_protocol_is_held() {
 /// Both directions of a scripted board's wire.
 #[derive(Clone, Default)]
 struct Wire {
+    rates: Arc<Mutex<Vec<u32>>>,
     /// What the host wrote, each write.
     sent: Arc<Mutex<Vec<Vec<u8>>>>,
     /// What the board sends, a chunk per read.
@@ -210,6 +211,11 @@ struct Scripted {
 }
 
 impl BoardLink for Scripted {
+    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        self.wire.rates.lock().expect("baud history").push(baud);
+        Ok(())
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         self.wire.sent.lock().expect("lock").push(bytes.to_vec());
         for chunk in (self.answer)(bytes) {
@@ -275,7 +281,9 @@ fn a_chesslink_is_probed_then_read() {
     let wire = Wire::default();
     let link = Scripted {
         kind: BoardKind::ChessLink,
-        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
+        probe: femtochess_platform::usb::known(0x0403, 0x6001)
+            .expect("FT232R entry")
+            .probe,
         wire: wire.clone(),
         answer: Box::new(|bytes| {
             let text: String = bytes.iter().map(|&b| char::from(b & 0x7F)).collect();
@@ -547,4 +555,95 @@ fn a_board_that_answers_no_probe_is_said_lost_once() {
         thread::sleep(POLL);
     }
     assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
+    let wire = Wire::default();
+    let rates = wire.rates.clone();
+    let board = femtochess_platform::usb::known(0x0403, 0x6001).expect("FT232R entry");
+    let mut link = Scripted {
+        kind: board.kind,
+        probe: board.probe,
+        wire: wire.clone(),
+        answer: Box::new(move |bytes| {
+            if bytes != b"o\r" {
+                return vec![];
+            }
+            if rates.lock().expect("baud history").last() != Some(&9600) {
+                return vec![b">\x17".to_vec()];
+            }
+            vec![
+                b"- Saitek OSA (9600 baud), Ver".to_vec(),
+                b"sion 1.5 -\r\n>".to_vec(),
+                vec![0x17],
+            ]
+        }),
+    };
+    let (events, _rx) = mpsc::channel();
+    let (_tx, requests) = mpsc::channel();
+    let mut reader = Reader::new(&events, &requests);
+    assert_eq!(
+        reader.identify(&mut link, board.probe).expect("probe"),
+        Some(BoardKind::SaitekOsa)
+    );
+    assert_eq!(*wire.rates.lock().expect("baud history"), [1200, 9600]);
+}
+
+#[test]
+fn lights_do_not_cancel_a_move_and_a_reopened_link_drops_old_moves() {
+    let (events, _rx) = mpsc::channel();
+    let (tx, requests) = mpsc::channel();
+    let mut reader = Reader::new(&events, &requests);
+    let mv = shakmaty::uci::UciMove::from_ascii(b"e2e4")
+        .expect("UCI")
+        .to_move(&shakmaty::Chess::default())
+        .expect("legal opening");
+    tx.send(BoardRequest::EngineMove {
+        mv,
+        before: Box::new(codes(START)),
+    })
+    .expect("move");
+    tx.send(BoardRequest::Lights(vec![field(Square::E4)]))
+        .expect("lights");
+    assert!(reader.take_requests());
+    assert_eq!(reader.engine_move.as_ref().map(|(m, _)| *m), Some(mv));
+    let mut link = TestLink { board: None };
+    let mut osa = femtochess_eboard_proto::saitek_osa::Osa::default();
+    assert!(reader.session(&mut link, &mut osa).is_err());
+    assert!(reader.engine_move.is_none());
+}
+
+/// Only the DIN side failed. The USB handle stays exclusive until dropped.
+#[test]
+fn osa_releases_the_converter_before_reopening() {
+    let wire = Wire::default();
+    let handle = Arc::downgrade(&wire.sent);
+    let link = Scripted {
+        kind: BoardKind::SaitekOsa,
+        probe: &[],
+        wire,
+        // A prompt without identification fails the session with USB still live.
+        answer: Box::new(|_| vec![b">\x17".to_vec()]),
+    };
+    let (events, rx) = mpsc::channel();
+    let (_tx, requests) = mpsc::channel();
+    let (opened, check) = mpsc::channel();
+    let reader = spawn_reconnecting(
+        Box::new(link),
+        move || {
+            opened.send(handle.upgrade().is_none()).expect("report");
+            Ok(Box::new(TestLink { board: None }))
+        },
+        events,
+        requests,
+    )
+    .expect("reader");
+    assert!(matches!(
+        rx.recv_timeout(WAIT),
+        Ok(BoardEvent::Disconnected(Lost::Failed(_)))
+    ));
+    drop(rx);
+    assert!(check.recv_timeout(WAIT).expect("attempt to reopen"));
+    reader.join().expect("reader finished");
 }

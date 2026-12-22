@@ -55,6 +55,7 @@ pub enum BoardKind {
     Certabo,
     /// Millennium's ChessLink module: USB serial, 7 data bits and odd parity added by the host.
     ChessLink,
+    SaitekOsa,
     /// A Chessnut board: USB HID reports, or Bluetooth LE notifications.
     Chessnut,
     /// A USB-serial converter whose IDs do not tell which board is behind it.
@@ -74,6 +75,7 @@ impl fmt::Display for BoardKind {
             BoardKind::EBoard => "e-board",
             BoardKind::Certabo => "Certabo board",
             BoardKind::ChessLink => "Millennium ChessLink",
+            BoardKind::SaitekOsa => "Saitek OSA",
             BoardKind::Chessnut => "Chessnut board",
             BoardKind::Unidentified => "unidentified board",
         })
@@ -83,6 +85,11 @@ impl fmt::Display for BoardKind {
 /// A byte stream to the electronic chessboard: USB serial on a board, a serial port or an
 /// emulated board on the PC.
 pub trait BoardLink: Send {
+    /// Switch speed during multi-rate serial discovery.
+    fn set_baud(&mut self, _baud: u32) -> Result<(), LinkError> {
+        Err(LinkError::Io(std::io::ErrorKind::Unsupported.into()))
+    }
+
     /// Sends bytes to the chessboard.
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError>;
 

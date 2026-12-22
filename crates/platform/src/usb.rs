@@ -123,8 +123,7 @@ impl KnownBoard {
 /// it opens a port), and Linux's CDC-ACM driver raises both on opening.
 const EBOARD_LINE: Serial = line(9600, true, true);
 
-/// Certabo's and ChessLink's line: 38400 baud 8N1, DTR off (PicoChess sets `dtr = 0` after
-/// opening; RTS stays on, as pyserial leaves it).
+/// Certabo and ChessLink use 38400 baud with DTR off and RTS on.
 const LINE_38400: Serial = line(38400, false, true);
 
 /// The e-boards known by their USB IDs, the most certain first.
@@ -179,7 +178,11 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x6001, 0x6001),
         transport: Transport::Ftdi(LINE_38400),
         kind: BoardKind::ChessLink,
-        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
+        probe: &[
+            BoardKind::ChessLink,
+            BoardKind::Certabo,
+            BoardKind::SaitekOsa,
+        ],
     },
     KnownBoard {
         name: "Millennium ChessLink (or another FT-X device)",
@@ -187,7 +190,11 @@ pub const KNOWN: &[KnownBoard] = &[
         pids: (0x6015, 0x6015),
         transport: Transport::Ftdi(LINE_38400),
         kind: BoardKind::ChessLink,
-        probe: &[BoardKind::ChessLink, BoardKind::Certabo],
+        probe: &[
+            BoardKind::ChessLink,
+            BoardKind::Certabo,
+            BoardKind::SaitekOsa,
+        ],
     },
     // WCH's CH340 and CH341 (their own IDs, as Espressif's CH34x driver lists them): no e-board is
     // known to have one; a converter in front of a serial board (an RS-232 e-board, a Novag
@@ -258,7 +265,10 @@ mod tests {
                 BoardKind::Certabo | BoardKind::ChessLink => {
                     assert_eq!(baud, Some(38400), "{}", board.name);
                     assert!(board.probe.contains(&board.kind), "{}", board.name);
-                    assert_eq!(board.probe.len(), 2, "{}", board.name);
+                    assert_eq!(
+                        board.probe.contains(&BoardKind::SaitekOsa),
+                        matches!(board.transport, Transport::Ftdi(_))
+                    );
                 }
                 _ => {
                     assert_eq!(baud, Some(9600), "{}", board.name);

@@ -486,3 +486,114 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
         }
     }
 }
+
+#[test]
+fn osa_renaissance_with_analyst_d() {
+    use femtochess_eboard_proto::{PieceCode, Protocol, Reading, saitek_osa::Osa};
+    use std::time::Duration;
+
+    // Drive the real command queue on the emulated clock. In particular,
+    // a move's ETB can arrive before the following prompt.
+    fn exchange(m: &mut Machine, osa: &mut Osa) -> [PieceCode; 64] {
+        let start = m.seconds();
+        loop {
+            let now = Duration::from_secs_f64(m.seconds());
+            assert!(m.seconds() - start < 15.0, "no diagram: {osa:?}");
+            assert_eq!(osa.failure(now), None, "{osa:?}");
+            for chunk in m.osa_received().chunks(3) {
+                for reading in osa.receive(chunk, now) {
+                    if let Reading::Pieces(p) = reading {
+                        assert!(osa.recognised());
+                        return p;
+                    }
+                }
+            }
+            for cmd in osa.outgoing(now) {
+                m.osa_send(&cmd);
+            }
+            m.run(0.05, &NEVER).expect("serial exchange");
+        }
+    }
+
+    fn assert_position(codes: &[PieceCode; 64], moves: &[&str]) {
+        let mut game = Chess::default();
+        for notation in moves {
+            let mv = UciMove::from_ascii(notation.as_bytes())
+                .expect("UCI")
+                .to_move(&game)
+                .expect("legal move");
+            game.play_unchecked(mv);
+        }
+        let board: String = codes
+            .iter()
+            .map(|piece| piece.fen_char().unwrap_or('.'))
+            .collect();
+        let expected: String = (0..64)
+            .map(|field| {
+                game.board()
+                    .piece_at(Square::new(field ^ 56))
+                    .map_or('.', |piece| piece.char())
+            })
+            .collect();
+        assert_eq!(board, expected, "after {moves:?}");
+    }
+
+    let (Some(host), Some(rom)) = (set_of(Model::Renaissance), load_set("osa_analyst")) else {
+        eprintln!("no Renaissance or Analyst D ROM: skipped");
+        return;
+    };
+    let module = Module::of_set("osa_analyst").expect("Analyst D module");
+    let mut m = Machine::with_module(Model::Renaissance, &host, module, &rom[0x8000..])
+        .expect("supported pair");
+    m.run(8., &NEVER).expect("boot");
+    m.go();
+    m.press(Key::NewGame, 1., &NEVER).expect("new game");
+    m.run(1.5, &NEVER).expect("settle");
+    m.osa_received();
+
+    let booted = m;
+    for baud in [1200, 9600] {
+        let mut m = booted.clone();
+        if baud == 9600 {
+            for key in [Key::SetUp, Key::Function, Key::King] {
+                m.press(key, 1.0, &NEVER).expect("baud rate");
+            }
+            m.run(1.0, &NEVER).expect("baud change");
+            m.osa_received();
+        }
+        let baseline = m.osa_errors();
+        assert!(talk(&mut m, "o\r").contains(&format!("Saitek OSA ({baud} baud)")));
+        let mut osa = Osa::default();
+        osa.start(Duration::ZERO);
+        let start = exchange(&mut m, &mut osa);
+        assert_position(&start, &[]);
+        // If the engine opens, ANALYSIS must also accept the first move.
+        let mut opening = m.clone();
+        let mut other = Osa::default();
+        other.start(Duration::ZERO);
+        exchange(&mut opening, &mut other);
+        other.engine_move("e2e4", &start);
+        assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
+
+        // Fool's mate, moving the pieces on the board between replies.
+        let play = |m: &mut Machine, from, to| {
+            m.set_square(from, false, 1., &NEVER).expect("lift");
+            m.set_square(to, true, 1., &NEVER).expect("place");
+            m.run(1., &NEVER).expect("settle");
+        };
+        play(&mut m, Square::F2, Square::F3);
+        let white = exchange(&mut m, &mut osa);
+        assert_position(&white, &["f2f3"]);
+        osa.engine_move("e7e5", &white);
+        let black = exchange(&mut m, &mut osa);
+        assert_position(&black, &["f2f3", "e7e5"]);
+        play(&mut m, Square::E7, Square::E5);
+        play(&mut m, Square::G2, Square::G4);
+        let next = exchange(&mut m, &mut osa);
+        assert_position(&next, &["f2f3", "e7e5", "g2g4"]);
+        osa.engine_move("d8h4", &next);
+        let mate = exchange(&mut m, &mut osa);
+        assert_position(&mate, &["f2f3", "e7e5", "g2g4", "d8h4"]);
+        assert_eq!(m.osa_errors(), baseline);
+    }
+}

@@ -47,8 +47,7 @@ impl Builder<'_> {
     // A miss must refund the current instruction and retry it without
     // predictions. Nothing has been popped or committed at this point.
     fn miss_guard(&mut self, value: u32) {
-        self.require(0, value, T);
-        self.guards.last_mut().unwrap().recovery.resume = Resume::Cold(self.pc);
+        self.require_or_resume(0, value, T, Resume::Cold(self.pc));
     }
 
     pub(super) fn predict_return(&mut self) -> bool {

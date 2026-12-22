@@ -21,8 +21,8 @@ use std::sync::{Arc, OnceLock};
 /// Primary working memory. Its length and base depend on the board.
 pub type Ram = [u8];
 
-/// Publication policy for the Fidelity 68040 path experiment.
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+/// Code layout for the Fidelity 68040 search region. Only tests and
+/// benchmarks can override the default for a new translation.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TraceMode {
     Baseline,
@@ -49,18 +49,26 @@ pub enum TraceMode {
     Cluster,
 }
 
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+#[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
 thread_local! {
-    static TRACE_MODE: std::cell::Cell<TraceMode> = const { std::cell::Cell::new(TraceMode::Baseline) };
+    static TRACE_MODE: std::cell::Cell<TraceMode> = const { std::cell::Cell::new(TraceMode::DEFAULT) };
 }
 
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 impl TraceMode {
+    pub const DEFAULT: Self = Self::Cluster;
+
+    #[cfg(not(any(test, feature = "board-bench", feature = "rv32-bench")))]
+    const fn current() -> Self {
+        Self::DEFAULT
+    }
+
+    #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
     fn current() -> Self {
         TRACE_MODE.get()
     }
 
     /// Only affects new regions built on the calling benchmark thread.
+    #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
     pub fn select(self) {
         TRACE_MODE.set(self);
     }

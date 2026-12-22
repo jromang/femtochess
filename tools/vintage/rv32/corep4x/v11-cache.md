@@ -1,5 +1,8 @@
 # Fidelity cache traffic on CoreP4X
 
+This experiment predates the [256 KiB default and V11 search layout](v11-r40.md).
+The current firmware also places the main engine stack in PSRAM.
+
 The [trace experiment](v11-traces.md) reduced the number of instructions
 executed under QEMU, but the wider traces slowed down on CoreP4X.
 In the three boots of the in-place comparison on 1.Na3, the median

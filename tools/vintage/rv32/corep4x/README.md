@@ -1,5 +1,9 @@
 # Physical CoreP4X measurements
 
+The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
+current 256 KiB default and the 68040 search layout. Earlier measurements
+below use the settings documented for each run.
+
 The [Novag Star Sapphire measurements](../../h8s.md#corep4x)
 cover all 20 legal first moves and a continuous 15-move game.
 

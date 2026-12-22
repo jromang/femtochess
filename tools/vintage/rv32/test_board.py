@@ -296,6 +296,45 @@ class BoardTest(unittest.TestCase):
             self.assertEqual(replies[move], refs[name, move])
         return replies
 
+    def test_v11_r40_cache_comparison(self):
+        baseline = cache_trials.fidelity_r40_references(128)
+        current = cache_trials.fidelity_r40_references(256)
+        self.assertEqual(len(baseline), 6)
+        self.assertEqual(len(current), 24)
+        self.assertEqual({name for name, _ in current}, {
+            "feagv10", "feagv11", "tascr40", "tascr40a", "tascr40b", "tascr40g"})
+        for key, row in baseline.items():
+            self.assertEqual(current[key], row)
+        with self.assertRaises(ValueError):
+            cache_trials.fidelity_r40_references(512)
+
+    def test_v11_r40_requires_default_layout_and_both_stack_markers(self):
+        log = self.root / "stacks.log"
+        for kib, psram in ((128, "false"), (256, "true")):
+            config = f"P4L2 {kib * 1024}\nP4V5PSRAM {psram}\n"
+            end = "BOARDTEST FINISHED 1\n"
+            log.write_text(config + end)
+            with self.assertRaisesRegex(ValueError, "stack configuration"):
+                list(cache_trials.decode(log, Counter(), None))
+            log.write_text(config + f"P4ENGINEPSRAM {psram}\nBOARDTEST TRACE Baseline\n" + end)
+            with self.assertRaisesRegex(ValueError, "default 68040 layout"):
+                list(cache_trials.decode(log, Counter(), None))
+
+    def test_v11_r40_board_phases_match_qemu(self):
+        refs = {kib: cache_trials.fidelity_r40_references(kib) for kib in (128, 256)}
+        expected = {(kib, trial, key, phase) for kib, games in refs.items()
+                    for trial in range(1, 4) for key in games for phase in board.PHASES}
+        with (board.HERE / "corep4x" / "p4-229-v11-r40.csv").open() as source:
+            for row in csv.DictReader(source):
+                kib, trial = int(row["l2_kib"]), int(row["trial"])
+                key, phase = (row["set"], row["played"]), row["phase"]
+                expected.remove((kib, trial, key, phase))
+                ref = refs[kib][key]
+                self.assertEqual(row["reply"], ref["reply"])
+                self.assertLess(abs(int(row["guest_us"]) - float(ref[phase + "_s"]) * 1e6), 1)
+                self.assertGreater(int(row["wall_us"]), 0)
+        self.assertFalse(expected)
+
     def test_four_opening_references(self):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)
         games.update(cache_trials.references(korchnoi=True))

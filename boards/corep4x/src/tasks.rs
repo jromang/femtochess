@@ -1,5 +1,5 @@
 //! FreeRTOS runs the application on the first core and the engines and voice on the second.
-//! Gaia, voice and update threads use PSRAM stacks. The optional 256 KiB L2 also moves the
+//! Gaia, voice and update threads use PSRAM stacks. The default 256 KiB L2 also moves the
 //! engine's stack to PSRAM. The board reports stack high-water marks and the free heap.
 //!
 //! | Thread | Core | Priority | Stack |

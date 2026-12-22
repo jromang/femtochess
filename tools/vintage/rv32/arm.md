@@ -2,6 +2,10 @@
 
 ## Tasc R40
 
+See the [current CoreP4X measurements](corep4x/v11-r40.md) for all four
+R40 programs with the new 256 KiB default. The experiments below
+predate that change.
+
 The four R40 profiles use the R30 ROM pairs already on the card. CB-Emu's
 `Info_Tasc.txt` specifies the same firmware, a 40 MHz processor and
 1 MiB of RAM. It also notes that the firmware can still identify itself
@@ -21,7 +25,7 @@ final values differ. They do not measure table capacity or playing strength.
 
 ### CoreP4X results at 400 MHz
 
-On the standard 128 KiB L2, all 48 replies over three boots matched the
+On the original 128 KiB L2, all 48 replies over three boots matched the
 host interpreter and QEMU. All [144 phase durations](corep4x/p4-229-r40.csv)
 on the emulated clock matched QEMU within one microsecond. The minimum
 speed was 6.217× during boot and 1.363× during input. Each table shows
@@ -40,13 +44,13 @@ older King versions fell short on 1.Na3 and 1.h3. King 2.23 also fell
 short on 1.c3. Its slowest reply spent 11.331 wall seconds on 11.300
 guest seconds. The R40 retains its full 40 MHz clock in every test.
 
-### Optional 256 KiB L2
+### 256 KiB L2 experiment
 
-The [optional configuration](../../../boards/corep4x/sdkconfig.l2-256)
+The [larger configuration](../../../boards/corep4x/sdkconfig.l2-256)
 gives L2 another 128 KiB of internal memory. It also moves the engine
 stack to PSRAM. This comparison measures both changes together. The
-standard build keeps the smaller L2 and the internal stack. The larger
-configuration has only been tested here in the diagnostic application.
+original build kept the smaller L2 and the internal stack. These tests
+used the diagnostic application.
 
 All four programs exceeded 1.20× on all four openings over three boots.
 The 48 replies matched the first configuration and all 144 emulated
@@ -71,8 +75,9 @@ explain the scope of these measurements.
 Use the [RV32 reference](r40.csv) to check replies and emulated durations
 with fresh games. Build the [board diagnostic](corep4x/README.md#reproduction)
 with `FEMTOCHESS_BENCH_SETS="tascr40 tascr40a tascr40b tascr40g"` and
-`FEMTOCHESS_BENCH_OPENINGS="b1a3 g2g4 h2h3 c2c3"`. Use the default build
-for `margin-r40menu`. For `margin-r40cache`, set
+`FEMTOCHESS_BENCH_OPENINGS="b1a3 g2g4 h2h3 c2c3"`. Set
+`ESP_IDF_SDKCONFIG_DEFAULTS=sdkconfig.defaults` for `margin-r40menu`
+with a fresh ESP-IDF build folder. For `margin-r40cache`, set
 `ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.l2-256'`.
 Capture three separate boots for each build. To reproduce the host
 and QEMU checks from the repository root, set `FEMTOCHESS_ROMS` to the

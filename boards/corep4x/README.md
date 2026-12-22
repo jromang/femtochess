@@ -57,15 +57,14 @@ SPARClite and [ARM2/ARM60](../../tools/vintage/rv32/arm.md). Releases and esp-em
 If you previously set `ESP_IDF_SDKCONFIG_DEFAULTS` to include
 `sdkconfig.jit-sram`, unset it before building.
 
-For the [Fidelity](../../tools/vintage/rv32/corep4x/v11-cache.md)
-and [Tasc R40](../../tools/vintage/rv32/arm.md#tasc-r40) cache experiments,
-use `ESP_IDF_SDKCONFIG_DEFAULTS='sdkconfig.defaults;sdkconfig.l2-256'`
-with the linked benchmark instructions. This reserves another 128 KiB
-of internal RAM for L2. The [instruction placement experiment](../../tools/vintage/rv32/corep4x/v11-icache.md)
-moves both the 64 KiB engine stack and the 16 KiB V5 worker stack to
-PSRAM with this setting to leave room for Ethernet DMA. The standard
-build keeps the 128 KiB L2 and both stacks in internal RAM. The larger
-cache has been tested with the diagnostic firmware only.
+Cargo appends `sdkconfig.l2-256` to `sdkconfig.defaults` for the
+[Fidelity V11 and Tasc R40 speedup](../../tools/vintage/rv32/corep4x/v11-r40.md).
+The 256 KiB L2 cache takes an additional 128 KiB of internal RAM.
+The 64 KiB engine stack and the 16 KiB V5 worker stack run in PSRAM
+to leave room for Ethernet DMA. To use the previous 128 KiB cache
+and internal stacks, build with
+`ESP_IDF_SDKCONFIG_DEFAULTS=sdkconfig.defaults cargo build --release --locked`.
+Start with a fresh ESP-IDF build folder when switching either way.
 
 The first build clones ESP-IDF and installs its tools into `.embuild/`: allow 20 to 30 minutes
 and a few gigabytes. The version is `ESP_IDF_VERSION` in `.cargo/config.toml`: **v6.1.1** (#193),
@@ -265,7 +264,8 @@ Use the detailed report for development only.
 |---|---|---|---|
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
 | `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 96 KB, internal RAM |
-| `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, internal RAM |
+| `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, PSRAM with 256 KiB L2 |
+| `v5-sub`: secondary 68000 for the Fidelity V5 | 0 | 1 | 16 KB, PSRAM with 256 KiB L2 |
 | `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
 | `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 64 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 37 KB deep on the PC with the firmware's optimisation) |

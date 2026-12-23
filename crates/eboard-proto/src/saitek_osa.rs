@@ -6,6 +6,9 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 pub const OPEN: &[u8] = b"o\r";
+/// A previous probe at the wrong speed can leave junk on the command line.
+/// Retry once on a clean line after the board refuses the short form.
+pub const RETRY_OPEN: &[u8] = b"OPEN\r";
 pub const CLOSE: &[u8] = b"CLOSE\r";
 pub const POSITION: &[u8] = b"POSITION\r";
 
@@ -45,10 +48,12 @@ fn move_command(mv: &str) -> Option<String> {
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
     Open,
+    RetryOpen,
     BoardOff,
     Move(String),
     BoardOn,
-    Normal,
+    New,
+    Play,
     Analysis,
     Position,
 }
@@ -57,10 +62,12 @@ impl Command {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Open => OPEN,
+            Self::RetryOpen => RETRY_OPEN,
             Self::BoardOff => b"BOARD OFF\r",
             Self::Move(line) => line.as_bytes(),
             Self::BoardOn => b"BOARD ON\r",
-            Self::Normal => b"NORMAL\r",
+            Self::New => b"NEW\r",
+            Self::Play => b"PLAY\r",
             Self::Analysis => b"ANALYSIS\r",
             Self::Position => POSITION,
         }
@@ -206,6 +213,9 @@ impl Osa {
         let Some((cmd, _)) = self.pending.take() else {
             return;
         };
+        if cmd == Command::Open && self.queue.front() == Some(&Command::RetryOpen) {
+            return;
+        }
         if !self.identified {
             self.fault = Some("OSA prompt without identification");
             return;
@@ -221,12 +231,40 @@ impl Osa {
         if self.position != Some(codes) {
             // A poll can already be in progress when the engine answers.
             // If the player changed the position, discard the stale reply.
-            if self.queue.front() == Some(&Command::BoardOff) {
+            if matches!(self.queue.front(), Some(Command::BoardOff | Command::New)) {
                 self.queue.clear();
             }
             self.position = Some(codes);
             out.push(Reading::Pieces(codes));
         }
+    }
+
+    /// The Saitek already accepted this player move. A full POSITION takes
+    /// several seconds, even at 9600 baud. Only infer a simple move to an
+    /// empty square between commands. The session still checks legality.
+    fn quiet_move(&self, mv: &str) -> Option<[PieceCode; Field::COUNT]> {
+        if self.pending.is_some() || !self.queue.is_empty() {
+            return None;
+        }
+        let mut codes = self.position?;
+        let [a, b, c, d] = *mv.as_bytes() else {
+            return None; // Castling or promotion.
+        };
+        let from = Field::from_file_rank(a.checked_sub(b'a')?, b.checked_sub(b'1')?)?;
+        let to = Field::from_file_rank(c.checked_sub(b'a')?, d.checked_sub(b'1')?)?;
+        let piece = codes[from.index()];
+        if piece.is_empty() || !codes[to.index()].is_empty() {
+            return None;
+        }
+        match piece {
+            PieceCode::WhitePawn | PieceCode::BlackPawn if a != c || matches!(d, b'1' | b'8') => {
+                return None;
+            }
+            PieceCode::WhiteKing | PieceCode::BlackKing if a.abs_diff(c) > 1 => return None,
+            _ => (),
+        }
+        codes.swap(from.index(), to.index());
+        Some(codes)
     }
 
     fn row(&mut self, line: &str) {
@@ -270,7 +308,7 @@ impl Protocol for Osa {
 
     fn lights(&mut self, _: &[Field], _: Duration) {}
 
-    fn engine_move(&mut self, mv: &str, before: &[PieceCode; Field::COUNT]) {
+    fn engine_move(&mut self, mv: &str, before: &[PieceCode; Field::COUNT], flip_opening: bool) {
         if self.position.as_ref() != Some(before)
             || !self.queue.is_empty()
             || matches!(self.awaiting(), Some(cmd) if cmd != &Command::Position)
@@ -278,11 +316,22 @@ impl Protocol for Osa {
             return;
         }
         if let Some(line) = move_command(mv) {
+            // PicoChess's OSA driver flips the sensors with PLAY just after NEW.
+            // Analyst D needs ANALYSIS before the first MOVE to stop its own
+            // engine. NORMAL would undo the flip on the next reply.
+            if flip_opening && crate::certabo::is_start(before) {
+                self.queue.extend([
+                    Command::New,
+                    Command::BoardOff,
+                    Command::Play,
+                    Command::Analysis,
+                ]);
+            } else {
+                self.queue.push_back(Command::BoardOff);
+            }
             self.queue.extend([
-                Command::BoardOff,
                 Command::Move(line),
                 Command::BoardOn,
-                Command::Normal,
                 Command::Analysis,
                 Command::Position,
             ]);
@@ -335,18 +384,27 @@ impl Protocol for Osa {
                 }
                 Event::Ready => self.ready(now, &mut out),
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
-                Event::Move(_) => {
+                Event::Move(mv) => {
                     // During MOVE this is an echo. The queued POSITION will
                     // confirm the result. A move before MOVE supersedes it.
                     if self.queue.iter().any(|cmd| matches!(cmd, Command::Move(_))) {
                         self.synchronise();
+                    } else if let Some(codes) = self.quiet_move(&mv) {
+                        self.position = Some(codes);
+                        self.poll_at = Some(now + IDLE_POLL);
+                        out.push(Reading::Pieces(codes));
                     } else {
                         self.refresh();
                     }
                 }
+                Event::NewGame if self.awaiting() == Some(&Command::New) => (),
                 Event::Takeback | Event::NewGame => self.synchronise(),
                 Event::Refused => {
-                    if let Some(Command::Move(line)) = self.awaiting() {
+                    if self.awaiting() == Some(&Command::Open) {
+                        if self.queue.front() != Some(&Command::RetryOpen) {
+                            self.queue.push_front(Command::RetryOpen);
+                        }
+                    } else if let Some(Command::Move(line)) = self.awaiting() {
                         // Keep BOARD ON and the follow-up POSITION queued.
                         out.push(Reading::Note(format!("OSA refused {}", line.trim())));
                     } else {
@@ -406,6 +464,22 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_open_is_retried_only_once_and_only_after_the_prompt() {
+        let now = Duration::ZERO;
+        let mut osa = Osa::default();
+        osa.start(now);
+        assert_eq!(osa.outgoing(now), [OPEN]);
+        osa.receive(b"\r\n???\r\n>", now);
+        assert!(osa.outgoing(now).is_empty());
+        osa.receive(b"\x17", now);
+        assert_eq!(osa.outgoing(now), [RETRY_OPEN]);
+        osa.receive(b"\r\n???\r\n>\x17", now);
+        assert!(osa.failure(now).is_some());
+        assert!(osa.outgoing(now).is_empty());
+        assert!(!osa.recognised());
+    }
+
+    #[test]
     fn only_a_committed_move_sends_move_and_rejection_restores_the_board() {
         let now = Duration::ZERO;
         let before = [PieceCode::Empty; 64];
@@ -419,13 +493,12 @@ mod tests {
             now,
         );
         assert!(osa.outgoing(now).is_empty());
-        osa.engine_move("e7e8q", &before);
+        osa.engine_move("e7e8q", &before, false);
         let prompt = b">\x17";
         for command in [
             "BOARD OFF\r",
             "MOVE E7-E8/Q\r",
             "BOARD ON\r",
-            "NORMAL\r",
             "ANALYSIS\r",
             "POSITION\r",
         ] {
@@ -469,6 +542,75 @@ mod tests {
     }
 
     #[test]
+    fn a_black_opening_turns_the_sensors_once_and_waits_for_each_prompt() {
+        let now = Duration::ZERO;
+        let mut osa = idle_board();
+        let mut start = [PieceCode::Empty; 64];
+        for (square, c) in "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR"
+            .chars()
+            .enumerate()
+        {
+            start[square] = PieceCode::from_fen_char(c).unwrap_or_default();
+        }
+        osa.position = Some(start);
+        osa.engine_move("e2e4", &start, true);
+        assert_eq!(osa.outgoing(now), [b"NEW\r"]);
+        osa.receive(b"  New Game\r\n", now);
+        assert!(osa.outgoing(now).is_empty());
+        for command in [
+            "BOARD OFF\r",
+            "PLAY\r",
+            "ANALYSIS\r",
+            "MOVE E2-E4\r",
+            "BOARD ON\r",
+            "ANALYSIS\r",
+            "POSITION\r",
+        ] {
+            osa.receive(b">\x17", now);
+            assert_eq!(osa.outgoing(now), [command.as_bytes()]);
+        }
+    }
+
+    #[test]
+    fn quiet_player_moves_are_immediate_and_engine_echoes_wait_for_a_diagram() {
+        let mut osa = idle_board();
+        let now = Duration::ZERO;
+        let mut codes = [PieceCode::Empty; 64];
+        codes[52] = PieceCode::WhitePawn;
+        codes[12] = PieceCode::BlackPawn;
+        osa.position = Some(codes);
+        codes.swap(52, 36);
+        assert!(osa.receive(b"  1. e2-e", now).is_empty());
+        assert_eq!(
+            osa.receive(b"4   00:01  \x17", now),
+            [Reading::Pieces(codes)]
+        );
+        assert!(osa.outgoing(now).is_empty());
+        osa.engine_move("e7e5", &codes, false);
+        assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
+        osa.receive(b">\x17", now);
+        assert_eq!(osa.outgoing(now), [b"MOVE E7-E5\r"]);
+        assert!(osa.receive(b" e7-e5   00:02\r\n>\x17", now).is_empty());
+        assert_eq!(osa.position, Some(codes));
+        assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+    }
+
+    #[test]
+    fn ambiguous_moves_and_captures_request_the_full_position() {
+        for line in ["O-O", "e5xd6ep", "e7-e8/Q", "e5xf6", "a2-a4"] {
+            let mut osa = idle_board();
+            let mut codes = [PieceCode::Empty; 64];
+            codes[28] = PieceCode::WhitePawn; // e5
+            codes[21] = PieceCode::BlackPawn; // f6
+            codes[12] = PieceCode::WhitePawn; // e7
+            osa.position = Some(codes);
+            let now = Duration::ZERO;
+            assert!(osa.receive(format!("{line}\r").as_bytes(), now).is_empty());
+            assert_eq!(osa.outgoing(now), [POSITION], "{line}");
+        }
+    }
+
+    #[test]
     fn idle_poll_detects_a_disconnected_din_cable_without_repeating_snapshots() {
         let mut osa = idle_board();
         assert!(osa.outgoing(Duration::ZERO).is_empty());
@@ -486,11 +628,11 @@ mod tests {
         let mut osa = idle_board();
         let before = [PieceCode::Empty; 64];
         assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
-        osa.engine_move("e2e4", &before);
+        osa.engine_move("e2e4", &before, false);
         let readings = osa.receive(diagram('r').as_bytes(), IDLE_POLL);
         assert!(matches!(readings.as_slice(),[Reading::Pieces(p)] if p[0]==PieceCode::BlackRook));
         assert!(osa.outgoing(IDLE_POLL).is_empty());
-        osa.engine_move("e2e4", &before);
+        osa.engine_move("e2e4", &before, false);
         assert!(osa.outgoing(IDLE_POLL).is_empty());
     }
 
@@ -498,7 +640,7 @@ mod tests {
     fn a_reset_during_board_off_restores_the_board_and_cancels_the_move() {
         let now = Duration::ZERO;
         let mut osa = idle_board();
-        osa.engine_move("e2e4", &[PieceCode::Empty; 64]);
+        osa.engine_move("e2e4", &[PieceCode::Empty; 64], false);
         assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
         osa.receive(b"New Game\r\n>\x17", now);
         assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);

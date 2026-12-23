@@ -7,7 +7,10 @@ use femtochess_platform::{BoardKind, usb};
 use femtochess_ui::Chooser;
 use slint::{ComponentHandle, SharedString};
 
-use crate::{Mode, diagnostics, links::PcBoard};
+use crate::{
+    Mode, diagnostics,
+    links::{OSA_RATES, PcBoard},
+};
 
 type Device = (String, u16, u16);
 
@@ -37,7 +40,7 @@ fn scan(window: &Chooser) -> Vec<Device> {
     ports
 }
 
-fn board((path, vid, pid): &Device, protocol: i32) -> PcBoard {
+fn board((path, vid, pid): &Device, protocol: i32, rate: i32) -> PcBoard {
     let kind = if path.starts_with("hid:") || path.starts_with("/dev/hidraw") {
         None
     } else {
@@ -49,12 +52,22 @@ fn board((path, vid, pid): &Device, protocol: i32) -> PcBoard {
             _ => None,
         }
     };
-    PcBoard::from_ids(path, kind, Some((*vid, *pid)))
+    let board = PcBoard::from_ids(path, kind, Some((*vid, *pid)));
+    match (kind, OSA_RATES.get(rate as usize)) {
+        (Some(BoardKind::SaitekOsa), Some(&baud)) => board.with_osa_baud(baud),
+        _ => board,
+    }
 }
 
 pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
     let window = Chooser::new()?;
     window.set_trace_board(trace);
+    window.set_osa_rates(slint::ModelRc::new(
+        OSA_RATES
+            .iter()
+            .map(|baud| SharedString::from(format!("{baud} baud")))
+            .collect::<slint::VecModel<_>>(),
+    ));
     let weak = window.as_weak();
     window.on_open_logs(move || {
         if let Some(window) = weak.upgrade()
@@ -73,7 +86,7 @@ pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
     let result = Rc::new(RefCell::new(None));
     let selected = result.clone();
     let weak = window.as_weak();
-    window.on_play(move |index: i32, protocol| {
+    window.on_play(move |index: i32, protocol, rate| {
         let Some(window) = weak.upgrade() else { return };
         let trace = index >= 0 && window.get_trace_board();
         if let Err(e) = diagnostics::start(trace) {
@@ -92,7 +105,7 @@ pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
             let Some(port) = ports.get(index as usize) else {
                 return;
             };
-            let board = board(port, protocol);
+            let board = board(port, protocol, rate);
             match board.open() {
                 Ok(link) => Mode::Connected(board, link),
                 Err(error) => {
@@ -115,16 +128,34 @@ mod tests {
     #[test]
     fn serial_choice_preserves_autodetection_or_forces_a_protocol() {
         let adapter = ("COM4".into(), 0x10c4, 0xea60);
-        assert!(board(&adapter, 0).probe.contains(&BoardKind::ChessLink));
-        let osa = board(&adapter, 4);
+        assert!(board(&adapter, 0, 3).probe.contains(&BoardKind::ChessLink));
+        let osa = board(&adapter, 4, 0);
         assert!(osa.probe.is_empty());
         assert_eq!(osa.serial.map(|line| line.baud), Some(1200));
     }
 
     #[test]
+    fn an_ftdi_osa_link_uses_the_selected_speed_only_in_manual_mode() {
+        let adapter = ("COM4".into(), 0x0403, 0x6001);
+        for (index, baud) in [1200, 2400, 4800, 9600].into_iter().enumerate() {
+            let osa = board(&adapter, 4, index as i32);
+            assert!(osa.probe.is_empty());
+            let line = osa.serial.expect("OSA serial port");
+            assert_eq!((line.baud, line.dtr, line.rts), (baud, false, true));
+        }
+        let auto = board(&adapter, 0, 3);
+        assert!(auto.probe.contains(&BoardKind::SaitekOsa));
+        assert_eq!(auto.serial.map(|line| line.baud), Some(38400));
+        assert_eq!(
+            board(&adapter, 3, 3).serial.map(|line| line.baud),
+            Some(38400)
+        );
+    }
+
+    #[test]
     fn chessnut_always_uses_hid_even_after_a_serial_choice() {
         let device = ("hid:test".into(), 0x2d80, 0x8002);
-        let chessnut = board(&device, 2);
+        let chessnut = board(&device, 4, 3);
         assert_eq!(chessnut.kind, BoardKind::Chessnut);
         assert!(chessnut.serial.is_none());
     }

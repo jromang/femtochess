@@ -1153,6 +1153,71 @@ fn a_snapshot_is_logged_as_a_placement() {
     assert_eq!(placement(&codes), "4k3/8/8/8/8/8/8/7?");
 }
 
+#[test]
+fn flipping_an_osa_diagram_plays_black_without_rotating_the_moves() {
+    use femtochess_ui_model::{View, view};
+
+    let card = empty_card("osa-flip");
+    let (events, board) = mpsc::channel();
+    let (requests, sent) = mpsc::channel();
+    let mut app = app_lit(&card, board, requests);
+    let codes = |board: &Board| codes_from_board(board, Orientation::WhiteBottom);
+    let start = codes(&Board::new());
+    events.send(BoardEvent::LogicalPieces(start)).expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    app.command(Command::OpenSetup);
+    app.command(Command::ToggleCastling(0));
+    app.command(Command::FlipBoard);
+    let View::Setup(setup) = view(app.session(), app.ui(), "Maia", app.now()) else {
+        panic!("setup view");
+    };
+    assert!(
+        setup.board.squares[0]
+            .piece
+            .expect("white rook on h1")
+            .white
+    );
+    assert!(
+        !setup.board.squares[63]
+            .piece
+            .expect("black rook on a8")
+            .white
+    );
+    assert!(!setup.castling[0].selected);
+    assert!(setup.castling[1..].iter().all(|c| c.selected));
+    app.command(Command::ToggleCastling(0));
+    app.command(Command::StartFromSetup);
+    assert_eq!(app.session().human(), Color::Black);
+    assert_eq!(app.session().game().current(), &Chess::default());
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    app.tick();
+    let Phase::EngineMoveToPlay(mv) = app.session().phase() else {
+        panic!("white opening");
+    };
+    assert!(sent.try_iter().any(|request| request
+        == BoardRequest::EngineMove {
+            mv,
+            before: Box::new(start),
+            flip_opening: true,
+        }));
+    let after = app.session().expected_board();
+    events
+        .send(BoardEvent::LogicalPieces(codes(&after)))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    let mut position = app.session().game().current().clone();
+    assert_eq!(position.turn(), Color::Black);
+    position.play_unchecked(position.legal_moves()[0]);
+    events
+        .send(BoardEvent::LogicalPieces(codes(position.board())))
+        .expect("sent");
+    tick_until(&mut app, |app| app.session().game().ply_count() == 2);
+    assert_eq!(app.session().game().current(), &position);
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// The engine's move to play is lit on the board, from then to, in the board's numbering (here
 /// the board turned round: the player has Black, the engine opens); once it stands on the board,
 /// the lights go out (PicoChess's `light_squares_on_revelation` and `clear_light_on_revelation`).
@@ -1182,7 +1247,8 @@ fn the_engines_move_is_lit_on_the_board() {
         lights.try_recv(),
         Ok(BoardRequest::EngineMove {
             mv: m,
-            before: Box::new(codes(&Board::new()))
+            before: Box::new(codes(&Board::new())),
+            flip_opening: false,
         })
     );
     app.tick();

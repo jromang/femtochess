@@ -228,7 +228,7 @@ If the PC goes offline, Gaia takes over when installed.
 | Certabo | USB | Set up the starting position for the first calibration. Extra queens go on d3 and d6. |
 | Tabutronic Sentio and compatible occupancy boards | USB | FemtoChess infers moves from occupied squares and legal moves. Promotions default to queens. |
 | Millennium ChessLink | USB | Connect the ChessLink module by cable. |
-| Saitek Renaissance (experimental) | USB via FTDI OSA Link | Tested in emulation with an Analyst D module. Hardware testing is pending. |
+| Saitek Renaissance (experimental) | USB via FTDI OSA Link | Tested in emulation with an Analyst D module. Hardware testing is in progress. |
 | Chessnut | USB or Bluetooth LE | For wireless play, leave the USB host port free and disconnect the board from its app. |
 
 For the **Saitek Renaissance**, set up the starting position, start a new game on
@@ -288,6 +288,16 @@ select the port that belongs to your chessboard. Leave the protocol on **Automat
 a known board or choose it manually, for example **Saitek OSA** for an OSA cable.
 Chessnut uses HID. A serial adapter may need its manufacturer's driver.
 Restart to change boards. Bluetooth phone emulation needs Linux.
+
+For an **OSA Link**, select **Saitek OSA** and match the speed set on the Saitek
+(1200, 2400, 4800 or 9600 baud). The default is 1200. If the board is already
+set to 9600, select **9600 baud** before connecting. This sets the computer's
+serial port only. To play Black from the starting position, open **Set up a
+position**, choose **Flip board**, leave White to move and press **Start**.
+FemtoChess sends the Saitek a new-game command to turn the sensors for this
+opening. Copy the engine's first move onto the Saitek before playing your reply.
+For a custom position, **Flip board** turns the display only, so the Saitek
+keeps its current sensor orientation.
 
 ### Troubleshooting a USB board
 
@@ -410,6 +420,7 @@ cargo run -p femtochess-sim                         # the device's screen and an
 cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real board on a serial port
 cargo run -p femtochess-sim -- --port /dev/ttyUSB0  # auto-detect an FTDI OSA Link cable
 cargo run -p femtochess-sim -- --board osa          # force OSA at 1200 baud
+cargo run -p femtochess-sim -- --board osa --baud 9600  # match a faster OSA Link
 cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through

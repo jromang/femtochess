@@ -601,9 +601,39 @@ fn osa_renaissance_with_analyst_d() {
         );
         play(&mut opening, Square::B8, Square::C6);
         play(&mut opening, Square::G1, Square::F3);
+        let reply = exchange(&mut opening, &mut other);
+        assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6"]);
+
+        // The Renaissance trace: 3.d4 exd4 4.Nxd4 with Black on the
+        // near side. Read the capture directly from the serial move line.
+        other.engine_move("d2d4", &reply, false);
         assert_position(
             &exchange(&mut opening, &mut other),
-            &["e2e4", "e7e5", "g1f3", "b8c6"],
+            &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"],
+        );
+        play(&mut opening, Square::E7, Square::E5);
+        opening
+            .set_square(Square::D4, false, 1., &NEVER)
+            .expect("lift e5");
+        opening
+            .set_square(Square::E5, false, 1., &NEVER)
+            .expect("take d4");
+        opening
+            .set_square(Square::E5, true, 1., &NEVER)
+            .expect("place on d4");
+        opening.run(1., &NEVER).expect("settle");
+        let now = Duration::from_secs_f64(opening.seconds());
+        let reply = exchange(&mut opening, &mut other);
+        assert_eq!(
+            now,
+            Duration::from_secs_f64(opening.seconds()),
+            "capture waited for a diagram at {baud}"
+        );
+        assert_position(&reply, &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]);
+        other.engine_move("f3d4", &reply, false);
+        assert_position(
+            &exchange(&mut opening, &mut other),
+            &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4"],
         );
         assert_eq!(opening.osa_errors(), baseline);
 

@@ -50,7 +50,7 @@ enum Command {
     Open,
     RetryOpen,
     BoardOff,
-    Move(String),
+    Move { line: String, expected: String },
     BoardOn,
     New,
     Play,
@@ -64,7 +64,7 @@ impl Command {
             Self::Open => OPEN,
             Self::RetryOpen => RETRY_OPEN,
             Self::BoardOff => b"BOARD OFF\r",
-            Self::Move(line) => line.as_bytes(),
+            Self::Move { line, .. } => line.as_bytes(),
             Self::BoardOn => b"BOARD ON\r",
             Self::New => b"NEW\r",
             Self::Play => b"PLAY\r",
@@ -75,14 +75,14 @@ impl Command {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Event {
+pub enum Event<M = String> {
     Greeting(String),
     Ready,
     Refused,
     NewGame,
     Takeback,
     /// Lowercase coordinate move including optional promotion, or O-O / O-O-O.
-    Move(String),
+    Move(M),
     /// Includes position rows, clocks and game results.
     Line(String),
     Overflow,
@@ -97,6 +97,11 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn push(&mut self, byte: u8) -> Option<Event> {
+        self.decode(byte, |mv| mv.notation)
+    }
+
+    // The session needs the piece and capture marker as well as coordinates.
+    fn decode<M>(&mut self, byte: u8, report: impl FnOnce(ReportedMove) -> M) -> Option<Event<M>> {
         match byte {
             b'\r' | b'\n' | 0x17 => {
                 let line = std::mem::take(&mut self.line);
@@ -116,9 +121,10 @@ impl Decoder {
                     {
                         Some(Event::Greeting(text.into()))
                     }
-                    _ => Some(
-                        parse_move(text).map_or_else(|| Event::Line(raw.into_owned()), Event::Move),
-                    ),
+                    _ => Some(parse_move(text).map_or_else(
+                        || Event::Line(raw.into_owned()),
+                        |mv| Event::Move(report(mv)),
+                    )),
                 }
             }
             0x11 | 0x13 => None,
@@ -132,18 +138,39 @@ impl Decoder {
     }
 }
 
-fn parse_move(line: &str) -> Option<String> {
+/// Keep the board's capture marker and the side of a castle. Only White's
+/// column has a move number, even with the sensors flipped by PLAY.
+#[derive(Debug, PartialEq, Eq)]
+struct ReportedMove {
+    notation: String,
+    piece: char,
+    capture: bool,
+    en_passant: bool,
+}
+
+fn parse_move(line: &str) -> Option<ReportedMove> {
     let mut fields = line.split_ascii_whitespace();
     let first = fields.next()?;
-    let token = if first
+    let white = first
         .strip_suffix('.')
-        .is_some_and(|s| s.parse::<u16>().is_ok())
-    {
-        fields.next()?
-    } else {
-        first
+        .is_some_and(|s| s.parse::<u16>().is_ok());
+    let token = if white { fields.next()? } else { first };
+    let notation = parse_token(token)?;
+    let role = match token.chars().next()? {
+        'O' => 'K',
+        c if c.is_ascii_uppercase() => c,
+        _ => 'P',
     };
-    parse_token(token)
+    Some(ReportedMove {
+        notation,
+        piece: if white {
+            role
+        } else {
+            role.to_ascii_lowercase()
+        },
+        capture: token.contains('x'),
+        en_passant: token.trim_end_matches('+').ends_with("ep"),
+    })
 }
 
 fn parse_token(token: &str) -> Option<String> {
@@ -175,8 +202,89 @@ fn parse_token(token: &str) -> Option<String> {
     Some(uci)
 }
 
-/// One command in flight. POSITION is authoritative even after a capture,
-/// takeback or an echoed MOVE. Never retry a move after losing its prompt.
+type Pieces = [PieceCode; Field::COUNT];
+
+impl ReportedMove {
+    /// The Saitek already accepted this move. Update its logical diagram
+    /// only when the pieces agree. The session still checks legality.
+    fn apply(&self, mut codes: Pieces) -> Option<Pieces> {
+        let white = self.piece.is_ascii_uppercase();
+        if matches!(self.notation.as_str(), "O-O" | "O-O-O") {
+            let (base, king, rook) = if white {
+                (56, PieceCode::WhiteKing, PieceCode::WhiteRook)
+            } else {
+                (0, PieceCode::BlackKing, PieceCode::BlackRook)
+            };
+            let (from, to, dest) = if self.notation == "O-O" {
+                (7, 5, 6)
+            } else {
+                (0, 3, 2)
+            };
+            if codes[base + 4] != king
+                || codes[base + from] != rook
+                || !codes[base + to].is_empty()
+                || !codes[base + dest].is_empty()
+            {
+                return None;
+            }
+            codes.swap(base + 4, base + dest);
+            codes.swap(base + from, base + to);
+            return Some(codes);
+        }
+        let [a, b, c, d, suffix @ ..] = self.notation.as_bytes() else {
+            return None;
+        };
+        let from = Field::from_file_rank(a - b'a', b - b'1')?;
+        let to = Field::from_file_rank(c - b'a', d - b'1')?;
+        let pawn = self.piece.eq_ignore_ascii_case(&'p');
+        if codes[from.index()].fen_char()? != self.piece
+            || (pawn && (a != c) != self.capture)
+            || (self.piece.eq_ignore_ascii_case(&'k') && a.abs_diff(*c) > 1)
+        {
+            return None;
+        }
+        let target = codes[to.index()];
+        if self.en_passant {
+            let victim = Field::from_file_rank(to.file(), from.rank())?;
+            let (rank, next, enemy) = if white {
+                (4, 5, PieceCode::BlackPawn)
+            } else {
+                (3, 2, PieceCode::WhitePawn)
+            };
+            if !pawn
+                || !self.capture
+                || !target.is_empty()
+                || a.abs_diff(*c) != 1
+                || from.rank() != rank
+                || to.rank() != next
+                || codes[victim.index()] != enemy
+            {
+                return None;
+            }
+            codes[victim.index()] = PieceCode::Empty;
+        } else if self.capture {
+            let taken = target.fen_char()?;
+            if taken.is_ascii_uppercase() == white || taken.eq_ignore_ascii_case(&'k') {
+                return None;
+            }
+        } else if !target.is_empty() {
+            return None;
+        }
+        let promotion_rank = if white { 7 } else { 0 };
+        codes[to.index()] = match suffix {
+            [p] if pawn && to.rank() == promotion_rank => {
+                PieceCode::from_fen_char(if white { p.to_ascii_uppercase() } else { *p } as char)?
+            }
+            [] if !pawn || !matches!(to.rank(), 0 | 7) => codes[from.index()],
+            _ => return None,
+        };
+        codes[from.index()] = PieceCode::Empty;
+        Some(codes)
+    }
+}
+
+/// One command in flight. A diagram is authoritative on connection, on
+/// takeback and when a move is uncertain. Never retry a MOVE.
 #[derive(Debug, Default)]
 pub struct Osa {
     decoder: Decoder,
@@ -184,7 +292,11 @@ pub struct Osa {
     queue: VecDeque<Command>,
     pending: Option<(Command, Duration)>,
     diagram: Vec<PieceCode>,
-    position: Option<[PieceCode; Field::COUNT]>,
+    retrying_position: bool,
+    position: Option<Pieces>,
+    last_move: Option<ReportedMove>,
+    echo: Option<ReportedMove>,
+    poll_move: Option<ReportedMove>,
     poll_at: Option<Duration>,
     fault: Option<&'static str>,
     paused_until: Option<Duration>,
@@ -200,6 +312,9 @@ impl Osa {
     /// Restore the board even if the previous link broke after BOARD OFF.
     fn synchronise(&mut self) {
         self.position = None;
+        self.last_move = None;
+        self.echo = None;
+        self.poll_move = None;
         self.queue.clear();
         self.queue
             .extend([Command::BoardOn, Command::Analysis, Command::Position]);
@@ -220,15 +335,44 @@ impl Osa {
             self.fault = Some("OSA prompt without identification");
             return;
         }
+        // Like PicoChess, finish a confirmed engine move after BOARD ON
+        // and ANALYSIS. Keep the queued diagram if its echo is absent or
+        // inconsistent. Never count the echo itself as a player move.
+        if cmd == Command::Analysis
+            && self.queue.front() == Some(&Command::Position)
+            && let Some(mv) = self.echo.take()
+            && self.apply_move(mv, now, out)
+        {
+            self.queue.pop_front();
+        }
         if cmd != Command::Position {
             return;
         }
         let Ok(codes) = std::mem::take(&mut self.diagram).try_into() else {
-            self.fault = Some("OSA incomplete position");
+            // The FTDI trace occasionally has a stray byte and/or ???
+            // instead of a diagram. Retry this read once after the prompt.
+            if self.retrying_position {
+                self.fault = Some("OSA incomplete position");
+            } else {
+                self.retrying_position = true;
+                self.queue.push_front(Command::Position);
+            }
             return;
         };
+        self.retrying_position = false;
         self.poll_at = Some(now + IDLE_POLL);
+        // The firmware can append a move to an idle diagram before its
+        // prompt. Use it if the diagram still shows the previous position.
+        if let Some(mv) = self.poll_move.take()
+            && self.position == Some(codes)
+        {
+            if !self.apply_move(mv, now, out) {
+                self.refresh();
+            }
+            return;
+        }
         if self.position != Some(codes) {
+            self.last_move = None;
             // A poll can already be in progress when the engine answers.
             // If the player changed the position, discard the stale reply.
             if matches!(self.queue.front(), Some(Command::BoardOff | Command::New)) {
@@ -239,32 +383,39 @@ impl Osa {
         }
     }
 
-    /// The Saitek already accepted this player move. A full POSITION takes
-    /// several seconds, even at 9600 baud. Only infer a simple move to an
-    /// empty square between commands. The session still checks legality.
-    fn quiet_move(&self, mv: &str) -> Option<[PieceCode; Field::COUNT]> {
-        if self.pending.is_some() || !self.queue.is_empty() {
-            return None;
-        }
-        let mut codes = self.position?;
-        let [a, b, c, d] = *mv.as_bytes() else {
-            return None; // Castling or promotion.
+    fn apply_move(&mut self, mv: ReportedMove, now: Duration, out: &mut Vec<Reading>) -> bool {
+        let Some(codes) = self.position.and_then(|before| mv.apply(before)) else {
+            return false;
         };
-        let from = Field::from_file_rank(a.checked_sub(b'a')?, b.checked_sub(b'1')?)?;
-        let to = Field::from_file_rank(c.checked_sub(b'a')?, d.checked_sub(b'1')?)?;
-        let piece = codes[from.index()];
-        if piece.is_empty() || !codes[to.index()].is_empty() {
-            return None;
+        self.position = Some(codes);
+        self.last_move = Some(mv);
+        self.poll_at = Some(now + IDLE_POLL);
+        out.push(Reading::Pieces(codes));
+        true
+    }
+
+    fn reported_move(&mut self, mv: ReportedMove, now: Duration, out: &mut Vec<Reading>) {
+        // A Renaissance can repeat a line within 64 ms. In particular,
+        // sending POSITION here can collide with the repeated Black move
+        // and leave us waiting for a prompt that never comes.
+        if self.last_move.as_ref() == Some(&mv) || self.echo.as_ref() == Some(&mv) {
+            return;
         }
-        match piece {
-            PieceCode::WhitePawn | PieceCode::BlackPawn if a != c || matches!(d, b'1' | b'8') => {
-                return None;
-            }
-            PieceCode::WhiteKing | PieceCode::BlackKing if a.abs_diff(c) > 1 => return None,
-            _ => (),
+        if self
+            .queue
+            .iter()
+            .any(|cmd| matches!(cmd, Command::Move { .. }))
+        {
+            self.synchronise();
+        } else if let Some(Command::Move { expected, .. }) = self.awaiting() {
+            self.echo = (*expected == mv.notation).then_some(mv);
+        } else if self.awaiting() == Some(&Command::Position) && self.queue.is_empty() {
+            self.poll_move = Some(mv);
+        } else if self.pending.is_some() || !self.queue.is_empty() || !self.apply_move(mv, now, out)
+        {
+            self.echo = None;
+            self.refresh();
         }
-        codes.swap(from.index(), to.index());
-        Some(codes)
     }
 
     fn row(&mut self, line: &str) {
@@ -310,6 +461,7 @@ impl Protocol for Osa {
 
     fn engine_move(&mut self, mv: &str, before: &[PieceCode; Field::COUNT], flip_opening: bool) {
         if self.position.as_ref() != Some(before)
+            || self.poll_move.is_some()
             || !self.queue.is_empty()
             || matches!(self.awaiting(), Some(cmd) if cmd != &Command::Position)
         {
@@ -330,7 +482,10 @@ impl Protocol for Osa {
                 self.queue.push_back(Command::BoardOff);
             }
             self.queue.extend([
-                Command::Move(line),
+                Command::Move {
+                    line,
+                    expected: mv.into(),
+                },
                 Command::BoardOn,
                 Command::Analysis,
                 Command::Position,
@@ -374,7 +529,7 @@ impl Protocol for Osa {
                 0x11 => self.paused_until = None,
                 _ => (),
             }
-            let Some(event) = self.decoder.push(byte) else {
+            let Some(event) = self.decoder.decode(byte, std::convert::identity) else {
                 continue;
             };
             match event {
@@ -384,19 +539,7 @@ impl Protocol for Osa {
                 }
                 Event::Ready => self.ready(now, &mut out),
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
-                Event::Move(mv) => {
-                    // During MOVE this is an echo. The queued POSITION will
-                    // confirm the result. A move before MOVE supersedes it.
-                    if self.queue.iter().any(|cmd| matches!(cmd, Command::Move(_))) {
-                        self.synchronise();
-                    } else if let Some(codes) = self.quiet_move(&mv) {
-                        self.position = Some(codes);
-                        self.poll_at = Some(now + IDLE_POLL);
-                        out.push(Reading::Pieces(codes));
-                    } else {
-                        self.refresh();
-                    }
-                }
+                Event::Move(mv) => self.reported_move(mv, now, &mut out),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
                 Event::Takeback | Event::NewGame => self.synchronise(),
                 Event::Refused => {
@@ -404,9 +547,13 @@ impl Protocol for Osa {
                         if self.queue.front() != Some(&Command::RetryOpen) {
                             self.queue.push_front(Command::RetryOpen);
                         }
-                    } else if let Some(Command::Move(line)) = self.awaiting() {
-                        // Keep BOARD ON and the follow-up POSITION queued.
+                    } else if self.awaiting() == Some(&Command::Position) {
+                        self.diagram.clear();
+                    } else if let Some((Command::Move { line, expected }, _)) = &mut self.pending {
+                        // A late echo cannot confirm a refused command.
                         out.push(Reading::Note(format!("OSA refused {}", line.trim())));
+                        expected.clear();
+                        self.echo = None;
                     } else {
                         self.fault = Some("OSA command refused");
                     }
@@ -443,7 +590,7 @@ mod tests {
             ("e7-e8/Q++", "e7e8q"),
             ("O-O-O", "O-O-O"),
         ] {
-            assert_eq!(parse_move(line).as_deref(), Some(uci));
+            assert_eq!(parse_move(line).map(|m| m.notation).as_deref(), Some(uci));
         }
     }
 
@@ -515,8 +662,10 @@ mod tests {
             }
             osa.receive(prompt, now);
         }
-        let incomplete = osa.receive(b"r n b q k b n r\r\n>\x17", now);
-        assert!(incomplete.is_empty());
+        let incomplete = b"r n b q k b n r\r\n>\x17";
+        assert!(osa.receive(incomplete, now).is_empty());
+        assert_eq!(osa.outgoing(now), [POSITION]);
+        assert!(osa.receive(incomplete, now).is_empty());
         assert_eq!(osa.failure(now), Some("OSA incomplete position"));
         osa.start(now);
         assert_eq!(osa.outgoing(now), [OPEN]);
@@ -572,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn quiet_player_moves_are_immediate_and_engine_echoes_wait_for_a_diagram() {
+    fn player_moves_are_immediate_and_engine_echoes_wait_for_analysis() {
         let mut osa = idle_board();
         let now = Duration::ZERO;
         let mut codes = [PieceCode::Empty; 64];
@@ -593,21 +742,158 @@ mod tests {
         assert!(osa.receive(b" e7-e5   00:02\r\n>\x17", now).is_empty());
         assert_eq!(osa.position, Some(codes));
         assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
+        assert!(osa.receive(b">\x17", now).is_empty());
+        assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+        codes.swap(12, 28);
+        assert_eq!(osa.receive(b">\x17", now), [Reading::Pieces(codes)]);
+        assert!(osa.receive(b" e7-e5   00:02\r\n", now).is_empty());
+        assert!(osa.outgoing(now).is_empty());
     }
 
     #[test]
-    fn ambiguous_moves_and_captures_request_the_full_position() {
-        for line in ["O-O", "e5xd6ep", "e7-e8/Q", "e5xf6", "a2-a4"] {
+    fn an_absent_or_mismatched_echo_keeps_the_diagram_check() {
+        for echo in ["", "c7-c5\r\n", "???\r\ne7-e5\r\n"] {
+            let mut osa = idle_board();
+            let now = Duration::ZERO;
+            let mut codes = [PieceCode::Empty; 64];
+            codes[10] = PieceCode::BlackPawn;
+            codes[12] = PieceCode::BlackPawn;
+            osa.position = Some(codes);
+            osa.engine_move("e7e5", &codes, false);
+            for command in ["BOARD OFF\r", "MOVE E7-E5\r", "BOARD ON\r", "ANALYSIS\r"] {
+                assert_eq!(osa.outgoing(now), [command.as_bytes()]);
+                if command.starts_with("MOVE") {
+                    osa.receive(echo.as_bytes(), now);
+                }
+                assert!(osa.receive(b">\x17", now).is_empty());
+            }
+            assert_eq!(osa.position, Some(codes));
+            assert_eq!(osa.outgoing(now), [POSITION]);
+        }
+    }
+
+    #[test]
+    fn renaissance_black_capture_is_reported_once_without_a_position_request() {
+        let mut osa = idle_board();
+        let mut codes = [PieceCode::Empty; 64];
+        codes[28] = PieceCode::BlackPawn; // e5
+        codes[35] = PieceCode::WhitePawn; // d4
+        osa.position = Some(codes);
+        // FT232R, Renaissance 1.5 at 9600 baud, both automatic and manual.
+        let now = Duration::from_millis(35028);
+        assert!(osa.receive(b"                      ", now).is_empty());
+        codes[28] = PieceCode::Empty;
+        codes[35] = PieceCode::BlackPawn;
+        assert_eq!(
+            osa.receive(b"e5xd4    00:06\r\n", now),
+            [Reading::Pieces(codes)]
+        );
+        assert!(osa.outgoing(now).is_empty());
+        let again = now + Duration::from_millis(64);
+        assert!(
+            osa.receive(b"                               e5xd4    00:06\r\n", again)
+                .is_empty()
+        );
+        assert!(osa.outgoing(again).is_empty());
+        assert_eq!(osa.failure(now + TIMEOUT), None);
+    }
+
+    #[test]
+    fn both_sides_can_castle_in_succession() {
+        let now = Duration::ZERO;
+        for (castle, rook, king_dest, rook_dest) in [("O-O", 7, 6, 5), ("O-O-O", 0, 2, 3)] {
+            let mut osa = idle_board();
+            let mut codes = [PieceCode::Empty; 64];
+            codes[4] = PieceCode::BlackKing;
+            codes[rook] = PieceCode::BlackRook;
+            codes[60] = PieceCode::WhiteKing;
+            codes[56 + rook] = PieceCode::WhiteRook;
+            osa.position = Some(codes);
+            for (base, prefix) in [(56, "9. "), (0, "                       ")] {
+                codes.swap(base + 4, base + king_dest);
+                codes.swap(base + rook, base + rook_dest);
+                let line = format!("{prefix}{castle}   00:07\r\n");
+                assert_eq!(osa.receive(line.as_bytes(), now), [Reading::Pieces(codes)]);
+                assert!(osa.receive(line.as_bytes(), now).is_empty());
+                assert!(osa.outgoing(now).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn en_passant_and_promotion_change_all_affected_squares() {
+        use PieceCode::*;
+        for (line, from, pawn, victim, taken, to, result) in [
+            ("4. e5xd6ep", 28, WhitePawn, 27, BlackPawn, 19, WhitePawn),
+            ("d4xe3ep", 35, BlackPawn, 36, WhitePawn, 44, BlackPawn),
+            ("8. e7-e8/Q++", 12, WhitePawn, 4, Empty, 4, WhiteQueen),
+            ("b2xa1/N+", 49, BlackPawn, 56, WhiteRook, 56, BlackKnight),
+        ] {
+            let mut codes = [Empty; 64];
+            codes[from] = pawn;
+            codes[victim] = taken;
+            let mut osa = idle_board();
+            osa.position = Some(codes);
+            codes[from] = Empty;
+            codes[victim] = Empty;
+            codes[to] = result;
+            let now = Duration::ZERO;
+            assert_eq!(
+                osa.receive(format!("{line}\r").as_bytes(), now),
+                [Reading::Pieces(codes)],
+                "{line}"
+            );
+            assert!(osa.outgoing(now).is_empty());
+        }
+    }
+
+    #[test]
+    fn inconsistent_moves_request_the_full_position() {
+        for line in [
+            "O-O",
+            "1. e5xd6ep",
+            "1. e5xd6",
+            "1. e5xf6",
+            "1. e5-f6",
+            "1. e5-e6/Q",
+            "1. Qe5-e6",
+            "1. a2-a4",
+        ] {
             let mut osa = idle_board();
             let mut codes = [PieceCode::Empty; 64];
             codes[28] = PieceCode::WhitePawn; // e5
-            codes[21] = PieceCode::BlackPawn; // f6
-            codes[12] = PieceCode::WhitePawn; // e7
+            codes[21] = PieceCode::WhiteKnight; // f6
             osa.position = Some(codes);
             let now = Duration::ZERO;
             assert!(osa.receive(format!("{line}\r").as_bytes(), now).is_empty());
             assert_eq!(osa.outgoing(now), [POSITION], "{line}");
         }
+    }
+
+    #[test]
+    fn a_move_between_the_last_row_and_prompt_is_included_in_the_poll() {
+        let mut osa = idle_board();
+        let mut codes = [PieceCode::Empty; 64];
+        codes[0] = PieceCode::BlackRook;
+        osa.position = Some(codes);
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+        let rows = diagram('r').replace(">\x17", "    Ra8-d8   00:20\r\n");
+        assert!(osa.receive(rows.as_bytes(), IDLE_POLL).is_empty());
+        codes.swap(0, 3);
+        assert_eq!(osa.receive(b">\x17", IDLE_POLL), [Reading::Pieces(codes)]);
+        assert!(osa.outgoing(IDLE_POLL).is_empty());
+    }
+
+    #[test]
+    fn a_corrupted_position_is_retried_after_the_prompt_without_reconnecting() {
+        let mut osa = idle_board();
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+        osa.receive(b"\x87\r\n???\r\n", IDLE_POLL);
+        assert!(osa.outgoing(IDLE_POLL).is_empty());
+        osa.receive(b">\x17", IDLE_POLL);
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+        assert!(osa.receive(diagram('-').as_bytes(), IDLE_POLL).is_empty());
+        assert_eq!(osa.failure(IDLE_POLL + TIMEOUT), None);
     }
 
     #[test]

@@ -8,6 +8,8 @@
 //! | `engine` (Maia read and playing, a vintage machine, the provisional engine) | 1 | 1 (above the idle task only) | [`ENGINE_STACK`] |
 //! | `gaia` (Gaia built and searching, the opponent's or the analysing one's) | 1 | 1 | [`GAIA_STACK`], in PSRAM |
 //! | `gaia-helper` (started from `gaia`: each search's helper, gaiachess's reporter) | 1 | 1 | theirs: 32 KB and 64 KB, in PSRAM |
+//! | `load` (the openings' names read during the start, then gone) | 1 | 2 | [`LOAD_STACK`], in PSRAM |
+//! | `assets` (the fonts and tables unpacked while the drivers start, then gone) | 1 | 5 | 32 KB |
 //! | `voice` (the voice's clips decoded, `femtochess_audio::player`) | 1 | [`VOICE_PRIORITY`] | [`VOICE_STACK`], in PSRAM |
 //! | `board-reader` (the e-board's link, `usb.rs`; a Bluetooth board's, `ble.rs`) | 0 | 6 | 16 KB |
 //! | `touch` (the touch panel read, its touches queued for `app`, `touch.rs`) | 0 | 6 | 6 KB |
@@ -42,7 +44,7 @@ use esp_idf_svc::sys::{
     heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
     uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
 };
-use femtochess_platform::{GAIA_THREAD, Threads, UPDATE_THREAD, VOICE_THREAD};
+use femtochess_platform::{GAIA_THREAD, LOAD_THREAD, Threads, UPDATE_THREAD, VOICE_THREAD};
 use log::info;
 
 /// The application's stack: Slint's drawing, the session, the small engines built (a machine's
@@ -69,6 +71,8 @@ const GAIA_CHILDREN: &CStr = c"gaia-helper";
 /// card and decodes, never writes the flash (which turns the caches off), as ESP-IDF requires of
 /// a stack there (`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`, on by default).
 pub const VOICE_STACK: usize = 64 * 1024;
+/// The start's reading thread, in PSRAM too: gone once the start is over.
+const LOAD_STACK: usize = 64 * 1024;
 /// The voice's priority on the second core: above the engines and the threads ESP-IDF places on
 /// either core at 5 (Gaia's search, the services'), which it holds up while it decodes a
 /// sentence (some 0.2 s), so that a search does not hold the voice up; the first core, the
@@ -198,6 +202,7 @@ impl Threads for AppThreads {
     fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
         match name {
             VOICE_THREAD => spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run),
+            LOAD_THREAD => spawn_in_psram(c"load", Core::Core1, 2, LOAD_STACK, run),
             UPDATE_THREAD => spawn_in_psram(c"update", Core::Core0, 5, UPDATE_STACK, run),
             GAIA_THREAD => spawn_in(
                 c"gaia",

@@ -7,15 +7,68 @@
 //! the human-like engine, which plays like a person; never in an online game, where the session
 //! asks no engine.
 
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use femtochess_engines::{Analysis, Engine, Limits, Line, Score, SearchResult};
 use shakmaty::{CastlingMode, Chess, Move, Position};
+use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
 use shakmaty_syzygy::{AmbiguousWdl, Dtz, MaybeRounded, Tablebase};
 
 /// Where the tables are on the card.
 pub const DIR: &str = "tablebases/syzygy";
+
+/// What a folder holds, in one walk: `None` when it cannot be read this way.
+pub type ListFolder = fn(&Path) -> Option<Vec<Listed>>;
+
+/// A file or a folder of a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    pub size: u64,
+    pub folder: bool,
+}
+
+/// The files with the sizes their folder gives. The prober asks the size of each table it finds,
+/// and FAT looks a file up by reading its folder again from the start: on the CoreP4X's card, 290
+/// tables took 6 s.
+struct ListedFiles {
+    list: ListFolder,
+    sizes: Mutex<HashMap<PathBuf, u64>>,
+    files: OsFilesystem,
+}
+
+impl Filesystem for ListedFiles {
+    fn regular_file_size(&self, path: &Path) -> io::Result<u64> {
+        let known = self
+            .sizes
+            .lock()
+            .ok()
+            .and_then(|sizes| sizes.get(path).copied());
+        known.map_or_else(|| self.files.regular_file_size(path), Ok)
+    }
+
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        let Some(entries) = (self.list)(path) else {
+            return self.files.read_dir(path);
+        };
+        let files: Vec<(PathBuf, u64)> = entries
+            .into_iter()
+            .filter(|entry| !entry.folder)
+            .map(|entry| (path.join(entry.name), entry.size))
+            .collect();
+        if let Ok(mut sizes) = self.sizes.lock() {
+            sizes.extend(files.iter().cloned());
+        }
+        Ok(files.into_iter().map(|(path, _)| path).collect())
+    }
+
+    fn open(&self, path: &Path) -> io::Result<Box<dyn RandomAccessFile>> {
+        self.files.open(path)
+    }
+}
 
 /// A verdict of the tables, for the side to move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,16 +120,33 @@ fn dtz_value(dtz: MaybeRounded<Dtz>) -> Option<u32> {
 }
 
 impl Tablebases {
-    /// The tables of `dir` and of its folders (`wdl/`, `dtz/`…); `None` without any.
-    pub fn open(dir: &Path) -> Option<Tablebases> {
-        let mut tables = Tablebase::new();
+    /// The tables of `dir` and of its folders (`wdl/`, `dtz/`…); `None` without any. `list`:
+    /// a board's quicker way to walk a folder.
+    pub fn open(dir: &Path, list: Option<ListFolder>) -> Option<Tablebases> {
+        let mut tables = match list {
+            Some(list) => Tablebase::with_filesystem(Arc::new(ListedFiles {
+                list,
+                sizes: Mutex::default(),
+                files: OsFilesystem::new(),
+            })),
+            None => Tablebase::new(),
+        };
+        let folders: Vec<PathBuf> = match list.and_then(|list| list(dir)) {
+            Some(entries) => entries
+                .into_iter()
+                .filter(|entry| entry.folder)
+                .map(|entry| dir.join(entry.name))
+                .collect(),
+            None => std::fs::read_dir(dir)
+                .map(|entries| {
+                    let folder = |e: &std::fs::DirEntry| e.path().is_dir();
+                    entries.flatten().filter(folder).map(|e| e.path()).collect()
+                })
+                .unwrap_or_default(),
+        };
         let mut count = tables.add_directory(dir).unwrap_or(0);
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                if entry.path().is_dir() {
-                    count += tables.add_directory(entry.path()).unwrap_or(0);
-                }
-            }
+        for folder in folders {
+            count += tables.add_directory(folder).unwrap_or(0);
         }
         (count > 0).then_some(Tablebases { tables, count })
     }
@@ -295,11 +365,37 @@ mod tests {
                         .join(DIR)
                 })
             })?;
-        let found = Tablebases::open(&dir);
+        let found = Tablebases::open(&dir, None);
         if found.is_none() {
             eprintln!("no Syzygy tables in {}: skipped", dir.display());
         }
         found
+    }
+
+    /// The folder's own sizes: tables found in it and its folders without asking each file's,
+    /// other files left aside; the usual way when the folder cannot be walked.
+    #[test]
+    fn tables_from_their_folders_list() {
+        fn list(path: &Path) -> Option<Vec<Listed>> {
+            let entry = |name: &str, size, folder| Listed {
+                name: name.into(),
+                size,
+                folder,
+            };
+            match path.file_name()?.to_str()? {
+                "syzygy" => Some(vec![
+                    entry("KRvK.rtbw", 80, false),
+                    entry("dtz", 0, true),
+                    entry("README.txt", 12, false),
+                ]),
+                "dtz" => Some(vec![entry("KRvK.rtbz", 144, false)]),
+                _ => None,
+            }
+        }
+        // None of these files exists: nothing else is asked of the disk.
+        let tables = Tablebases::open(Path::new("/nowhere/syzygy"), Some(list)).expect("tables");
+        assert_eq!((tables.count(), tables.max_pieces()), (2, 3));
+        assert!(Tablebases::open(Path::new("/nowhere/other"), Some(list)).is_none());
     }
 
     fn uci(m: Move) -> String {

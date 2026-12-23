@@ -236,10 +236,15 @@ impl AudioSource for Mixer {
     }
 }
 
+/// Opens a voice, on the voice's thread.
+type OpenVoice = Box<dyn FnOnce() -> std::io::Result<Voice> + Send>;
+
 /// What the voice's thread is asked.
 enum Request {
     /// Say with this voice from now on (`None`: silent).
     Voice(Option<Box<Voice>>),
+    /// Open this voice, and say with it.
+    Open(OpenVoice),
     /// Say these clips as sentence `number`.
     Say { ids: Vec<String>, number: u64 },
 }
@@ -312,6 +317,21 @@ impl Player {
     /// thread starts with the first voice: an error if it cannot.
     pub fn set_voice(&mut self, voice: Option<Voice>) -> std::io::Result<()> {
         let speaks = voice.is_some();
+        self.ask(Request::Voice(voice.map(Box::new)), speaks)
+    }
+
+    /// Says what comes next with the voice `open` gives, after what is queued: opened on the
+    /// voice's thread, without waiting (its pages' positions are hundreds of small reads of the
+    /// card). A voice that cannot be opened says nothing.
+    pub fn open_voice(
+        &mut self,
+        open: impl FnOnce() -> std::io::Result<Voice> + Send + 'static,
+    ) -> std::io::Result<()> {
+        self.ask(Request::Open(Box::new(open)), true)
+    }
+
+    /// Hands `request` to the voice's thread, started if it `speaks`.
+    fn ask(&mut self, request: Request, speaks: bool) -> std::io::Result<()> {
         if self.voice.is_none() && speaks {
             let (requests, received) = mpsc::channel();
             let (mixer, rate) = (self.mixer.clone(), self.rate);
@@ -322,7 +342,7 @@ impl Player {
             self.voice = Some(requests);
         }
         if let Some(thread) = &self.voice
-            && thread.send(Request::Voice(voice.map(Box::new))).is_err()
+            && thread.send(request).is_err()
         {
             return Err(std::io::Error::other("the voice's thread has stopped"));
         }
@@ -360,6 +380,12 @@ fn speak(requests: &Receiver<Request>, mixer: &Mixer, rate: u32) {
     for request in requests {
         match request {
             Request::Voice(new) => voice = new,
+            Request::Open(open) => {
+                voice = open()
+                    .map_err(|e| warn!("the voice not opened: {e}"))
+                    .ok()
+                    .map(Box::new);
+            }
             Request::Say { ids, number } => {
                 let _finish = Finish(mixer, number);
                 if let Some(voice) = voice.as_mut() {
@@ -519,6 +545,32 @@ mod tests {
         decoded(&player);
         assert_played(&take_all(source.as_ref()), &before);
         assert!(!player.busy());
+    }
+
+    /// A voice opened on its thread says what was asked meanwhile; one that cannot be opened
+    /// holds nothing up.
+    #[test]
+    fn a_voice_opens_on_its_thread() {
+        let (mut player, source) = player(&Arc::default());
+        let (file, index, _) = tones();
+        let mut pack = Pack::open(Cursor::new(file.clone()), &index).expect("the voice");
+        let expected = pack.sentence(&ids(&["clip1"]), RATE).expect("read");
+        player
+            .open_voice(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                let source: Box<dyn ReadSeek> = Box::new(Cursor::new(file));
+                Pack::open(source, &index)
+            })
+            .expect("the voice's thread");
+        player.say(ids(&["clip1"]));
+        decoded(&player);
+        assert_played(&take_all(source.as_ref()), &expected.expect("said"));
+        player
+            .open_voice(|| Err(std::io::Error::other("a damaged voice")))
+            .expect("the voice's thread");
+        player.say(ids(&["clip1"]));
+        decoded(&player);
+        assert!(take_all(source.as_ref()).iter().all(|&s| s == 0));
     }
 
     #[test]

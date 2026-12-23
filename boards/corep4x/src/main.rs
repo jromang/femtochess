@@ -84,6 +84,7 @@ use std::time::{Duration, Instant};
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Parts};
+#[cfg(feature = "board-bench")]
 use femtochess_nn::Packed;
 use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
@@ -212,12 +213,28 @@ fn updates() -> femtochess_app::Updates {
 
 /// The application and its loop, on the application's thread.
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
+    // The fonts and the engines' tables, unpacked on the other core while the drivers start.
+    #[cfg(packed_assets)]
+    let assets = tasks::spawn(
+        c"assets",
+        Core::Core1,
+        5,
+        32 * 1024,
+        // SAFETY: called once, here. The data are the fonts' glyphs and the tables of Gaia's and
+        // shakmaty's move generators and of the 68000's decoders (pack.py): no driver reads them,
+        // no engine and no screen starts before this thread is joined, after the bring-up.
+        Box::new(|| unsafe { assets::restore() }),
+    )?;
+    // The kernels' check runs Gaia's own code at once.
+    #[cfg(all(packed_assets, feature = "pie-check"))]
+    let assets = {
+        assets
+            .join()
+            .map_err(|_| "the fonts and tables not unpacked")?;
+        std::thread::spawn(|| ())
+    };
     #[cfg(packed_assets)]
     {
-        // SAFETY: this is the only application thread, just started.
-        // No font, chess engine or move generator has read its tables.
-        unsafe { assets::restore() };
-        tasks::report("assets");
         // Keep room for Maia alongside Gaia, including the 2 MiB JIT arena.
         femtochess_gaia::limit_hash(4);
     }
@@ -282,6 +299,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             radio = net::start();
         }
     });
+    #[cfg(packed_assets)]
+    assets
+        .join()
+        .map_err(|_| "the fonts and tables not unpacked")?;
     tasks::report("bring-up");
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
@@ -303,6 +324,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // on the card; its kernels stay installed whatever the check says.
     #[cfg(feature = "pie-check")]
     pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia);
+    #[cfg(feature = "board-bench")]
     time_matrix_product();
     let store = nvs::NvsStore::open(partition.clone())?;
     // The wall clock: the system's time, the RTC's, and whether it was set by hand (the NVS).
@@ -422,6 +444,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         // it is read; the PIE's kernels compute it.
         maia_int8: true,
         rom_directory: Some(sdcard::rom_directory),
+        list_folder: Some(sdcard::list_folder),
         updates: updates(),
         ..Config::default()
     };
@@ -595,6 +618,8 @@ fn power_off(power: Power, board: &board::Board) -> ! {
 }
 
 /// The blocked product of the network's layers: 64 tokens × 256 inputs × 256 outputs (#52).
+/// It takes 1.3 s: not at a normal start.
+#[cfg(feature = "board-bench")]
 fn time_matrix_product() {
     let (rows, inputs, out) = (64, 256, 256);
     let weights: Vec<f32> = (0..out * inputs).map(|i| (i % 7) as f32 * 0.01).collect();

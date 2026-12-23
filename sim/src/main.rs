@@ -635,6 +635,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // A custom --sd directory keeps the usual desktop f32 default.
         maia_int8: cfg!(feature = "desktop-bundle") && default_card,
         rom_directory: None,
+        list_folder: None,
         overrides: Overrides {
             engine,
             elo,

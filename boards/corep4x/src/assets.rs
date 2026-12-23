@@ -38,7 +38,7 @@ fn word(bytes: &[u8]) -> u32 {
 }
 
 /// # Safety
-/// Call exactly once before the UI and chess engines start.
+/// Call exactly once, and let it end before the UI and chess engines start.
 pub(super) unsafe fn restore() {
     let start = micros();
     // SAFETY: pack.py reserves two disjoint ranges via the IDF linker

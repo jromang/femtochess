@@ -1,7 +1,8 @@
 """Regression checks for the public catalogue. No ROMs or network required."""
+import re
 import unittest
 
-from build import catalogue
+from build import HERE, ROOT, catalogue
 
 
 class CatalogueTest(unittest.TestCase):
@@ -10,12 +11,23 @@ class CatalogueTest(unittest.TestCase):
         cls.data = catalogue()
         cls.profiles = {p["id"]: p for p in cls.data["profiles"]}
 
+    def test_languages(self):
+        languages = {p.stem for p in (ROOT / "crates/i18n/locales").glob("*.ftl")}
+        self.assertEqual(set(self.data["languages"]), languages)
+        keys = set(re.findall(r'data-text="(\w+)"', (HERE / "index.html").read_text()))
+        keys.update(re.findall(r"\bui\.(\w+)", (HERE / "catalogue.js").read_text()))
+        for lang in languages:
+            messages = self.data["messages"][lang]
+            self.assertEqual(set(messages), keys, lang)
+            self.assertIn(messages["knight"], messages["speed"], lang)
+            self.assertIn("ROM", messages["rights"], lang)
+
     def test_histories_and_credits(self):
         for key, p in self.profiles.items():
             self.assertIn(p["family"], self.profiles)
-            for lang in ("fr", "en"):
-                self.assertTrue(p["about"][lang], key)
-                self.assertTrue(self.data["history"][p["family"]][lang], key)
+            for lang in self.data["languages"]:
+                self.assertTrue(p["about"][lang].strip(), (key, lang))
+                self.assertTrue(self.data["history"][p["family"]][lang], (key, lang))
         for key, photo in self.data["photos"].items():
             self.assertIn(key, self.profiles)
             self.assertTrue(photo["url"].startswith("https://upload.wikimedia.org/"))

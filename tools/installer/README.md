@@ -141,7 +141,13 @@ and the firmware's image by `femtochess-pack release` (`sim/src/bin/pack.rs`).
 
 The [collection](https://jromang.github.io/femtochess/vintage/) uses the same release tag
 as the installer for programs, names, descriptions, hashes, archive aliases and cartridges.
-The historical notes in `vintage/history.txt` share a paragraph between related models.
+The language picker follows the firmware language list. A `?lang=fr` link takes priority
+over the saved installer preference and browser languages. Choosing a language in the
+picker saves it for both pages.
+
+Each file in `vintage/locales/` contains interface text and machine histories for one
+language. Each line in `vintage/history.txt` groups models that share a history.
+Use the first ID on that line as the translation key in each locale file.
 A profile-specific entry overrides its family entry. Sources include the machine descriptions
 in [the emulator](../../crates/retro/src) and the [Computer History Museum](https://www.computerhistory.org/chess/early-microcomputer-chess/).
 The browser displays remote Wikimedia Commons thumbnails with credits from

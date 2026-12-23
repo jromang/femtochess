@@ -73,6 +73,7 @@ tbody tr:hover { background-color: #f0f2e9 }
 td.machine button { padding: 2px 6px; margin-left: 8px; font-size: .75rem; background: #e7ecdf; border-radius: 4px }
 .child { background: var(--cream) }
 .child .machine { padding-left: 26px }
+.release-year { white-space: nowrap }
 .num { text-align: right; white-space: nowrap }
 .speed { color: var(--green); font-weight: 650 }
 code { font: .85rem/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
@@ -147,9 +148,14 @@ summary { font-weight: 650 }
 }
 #floating { position: fixed; bottom: 18px; right: 3%; box-shadow: 0 3px 15px #1235; z-index: 2 }
 #floating:disabled { display: none }
-@media (max-width: 360px) {
+@media (max-width: 440px) {
+  #filters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #filters label:nth-child(-n+2) { grid-column: span 2 }
+}
+@media (max-width: 380px) {
   nav, #views { gap: 4px }
-  nav select { max-width: 76px }
+  nav select, nav a { font-size: .79rem }
   #views button:not(.primary), #views .primary { font-size: .79rem }
-  .brand { font-size: .98rem }
+  .brand { font-size: .92rem }
+  .brand img { width: 20px; height: 20px }
 }

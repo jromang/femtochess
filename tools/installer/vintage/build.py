@@ -71,6 +71,22 @@ def modules(source):
     return options
 
 
+def translations():
+    # Keep language names and picker order in sync with the firmware.
+    source = (ROOT / "crates/i18n/src/lib.rs").read_text()
+    languages = dict(re.findall(r'code: "([a-z]+)",\s+name: "([^"]+)"', source))
+    if "en" not in languages:
+        raise ValueError("Missing default language in firmware locale list")
+    locales = {lang: json.loads((HERE / "locales" / f"{lang}.json").read_text())
+               for lang in languages}
+    for lang, locale in locales.items():
+        for section in ("messages", "history"):
+            missing = locale[section].keys() ^ locales["en"][section].keys()
+            if missing or not all(text.strip() for text in locale[section].values()):
+                raise ValueError(f"{lang} has incomplete {section} translations: {missing}")
+    return languages, locales
+
+
 def catalogue(tag=None):
     def read(path):
         if tag:
@@ -87,8 +103,9 @@ def catalogue(tag=None):
     text = read("crates/ui-model/src/text.rs").split("pub fn vintage_name")[1].split("\n}")[0]
     names = dict(re.findall(r'"(\w+)" => "([^"]+)"', text))
     names["turochamp"] = "Turochamp"
+    languages, locales = translations()
     notes = {}
-    for lang in ("fr", "en"):
+    for lang in languages:
         raw = read(f"crates/i18n/locales/{lang}.ftl")
         notes[lang] = dict(re.findall(r"^vintage-about-([\w-]+) = (.+)$", raw, re.M))
 
@@ -101,11 +118,12 @@ def catalogue(tag=None):
     history = {}
     for line in (HERE / "history.txt").read_text().splitlines():
         if line and not line.startswith("#"):
-            keys, fr, en = line.split("|")
-            for key in keys.split():
+            keys = line.split()
+            story = {lang: locale["history"][keys[0]] for lang, locale in locales.items()}
+            for key in keys:
                 if key in history:
                     raise ValueError(f"Duplicate history for {key}")
-                history[key] = {"fr": fr, "en": en}
+                history[key] = story
 
     speeds = benchmarks()
     profiles = []
@@ -113,7 +131,8 @@ def catalogue(tag=None):
         archive = None if key in ("microchess", "turochamp") else aliases.get(key, key)
         if archive and archive not in files:
             raise ValueError(f"Missing archive for {key}")
-        about = {lang: re.sub(r", (?:from your ROM|depuis votre ROM)$", "", entries[key])
+        about = {lang: re.sub(r", (?:from your ROM|depuis votre ROM|aus Ihrem ROM|"
+                              r"uit uw ROM|con su ROM|dalla Sua ROM)$", "", entries[key])
                  for lang, entries in notes.items()}
         name = names[key].removesuffix(" " + year)
         speed = [speeds[key][m] for m in MOVES] if all(m in speeds[key] for m in MOVES) else []
@@ -127,7 +146,9 @@ def catalogue(tag=None):
         raise ValueError("Unknown machine in catalogue metadata")
     if set(files) != {p["archive"] for p in profiles if p["archive"]}.union(*options.values()):
         raise ValueError("Archive and cartridge coverage differs from installer")
-    return dict(version=tag or "main", profiles=profiles, files=files, history=history, photos=photos)
+    messages = {lang: locale["messages"] for lang, locale in locales.items()}
+    return dict(version=tag or "main", profiles=profiles, files=files, history=history,
+                photos=photos, languages=languages, messages=messages)
 
 
 if __name__ == "__main__":
@@ -139,5 +160,8 @@ if __name__ == "__main__":
     args.out.mkdir(parents=True, exist_ok=True)
     for asset in ("index.html", "catalogue.js", "style.css"):
         shutil.copyfile(HERE / asset, args.out / asset)
+    ui = {key: data.pop(key) for key in ("languages", "messages")}
+    (args.out / "messages.js").write_text(
+        "export default " + json.dumps(ui, ensure_ascii=False) + ";\n")
     (args.out / "catalogue.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     print(f"{len(data['profiles'])} profiles, {len(data['files'])} sets, {len(data['photos'])} photos")

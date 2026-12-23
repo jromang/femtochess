@@ -1,103 +1,103 @@
-# Profile or family IDs | French | English
-# Historical notes based on the corresponding machine drivers in crates/retro/src.
-turochamp|En 1952, Alan Turing a joué une partie en exécutant lui-même, sur papier, les règles de calcul conçues quatre ans plus tôt avec David Champernowne.|In 1952 Alan Turing played a game by working through the rules he and David Champernowne had written on paper four years earlier.
-microchess|Les premiers acheteurs recevaient le programme imprimé. Ils devaient le saisir sur le clavier du KIM-1 avant de pouvoir jouer.|Early buyers received a printed listing. They had to key the program into the KIM-1 before they could play.
-chmate|Avec le Chessmate, Peter Jennings a adapté son MicroChess du KIM-1 à un appareil consacré aux échecs. Novag le proposait aussi sous le nom de Chess Champion MK II.|Peter Jennings brought his KIM-1 program to a dedicated machine. Novag also sold it as the Chess Champion MK II.
-cmpchess cmpchess2 cncchess|Le premier CompuChess partageait son programme avec le Novag MK I. Une adaptation de la seconde édition a ensuite équipé le Computer Chess de Conic.|The original CompuChess shared its program with the Novag MK I. A reworking of the second edition later powered Conic’s Computer Chess.
-boris borisdpl|Avant les échiquiers à capteurs, le joueur tapait les coordonnées sur un clavier. Boris et son successeur Diplomat utilisaient tous deux un processeur Fairchild F8.|Before sensory boards, players typed coordinates on a keypad. Both Boris and its successor the Diplomat used a Fairchild F8.
-prodigy|Applied Concepts a repris pour le Destiny Prodigy son programme Morphy, lui-même issu de Sargon 2.5.|Applied Concepts used its Morphy program, a descendant of Sargon 2.5, in the Destiny Prodigy.
-boris25 morphy sandy steinitz|Sur la Great Game Machine, une cartouche suffisait pour changer d’adversaire. Boris, Morphy, Sandy et Steinitz partageaient la même console.|Changing the cartridge in a Great Game Machine changed the opponent. Boris, Morphy, Sandy and Steinitz all ran on the same console.
-cncchess2|Le modèle 7012 de Conic a également circulé sous les marques Hanimex et Westrak et sous le nom de Tracer Chess.|Conic’s model 7012 also appeared under the Hanimex and Westrak brands and the name Tracer Chess.
-cncchess3|Le 7013, surnommé Korchnoi, séparait le calcul des coups sur 6502 de la commande de la machine, confiée à une puce OKI.|The 7013, known as Korchnoi, split the work between a 6502 chess program and a separate OKI controller.
-sc2|En RDA, les ingénieurs d’Erfurt ont adapté le programme du Fidelity Chess Challenger 10 C au processeur local U880.|Engineers in East Germany adapted the Fidelity Chess Challenger 10 C program to the locally made U880 processor.
-chessmsta chessmst|À Erfurt, on a placé un capteur magnétique et une diode sous chaque case. Le premier modèle utilisait dix puces ROM, le suivant seulement deux.|The Erfurt designers put a magnetic sensor and a light under each square. The first model used ten ROM chips, its successor just two.
-chessmstdm|Le Diamond a enrichi le Chess-Master d’un afficheur à quatre caractères et d’un logement pour une bibliothèque d’ouvertures ou de finales.|The Diamond added a four-character display and a slot for an opening or endgame library to the Chess-Master design.
-lc80e poly880s slc1|En RDA, le jeu d’échecs servait aussi à explorer la programmation. Le LC 80 Export et le Poly-Computer 880 côtoyaient le SLC 1 vendu en kit.|In East Germany chess doubled as a way to explore programming. The LC 80 Export and Poly-Computer 880 were contemporaries of the SLC 1 kit.
-regence ch2001|Avant de rejoindre Hegener + Glaser, Richard Lang a développé Cyrus pour Intelligent Software. La Régence et le Chess 2001 en ont reçu des versions sur Z80.|Before joining Hegener + Glaser, Richard Lang developed Cyrus at Intelligent Software. Both La Régence and Chess 2001 ran Z80 versions.
-sargon25 gms30 sargon35 gms40 arbv2|L’Auto Response Board détectait les aimants des pièces dès 1980. Les modules successifs de Sargon ont permis de conserver le même échiquier.|The Auto Response Board sensed magnets in the pieces as early as 1980. Successive Sargon modules let players keep their board as the program evolved.
-mephisto mephisto1x mephisto2 mephistoe2 mephistoj mephisto3|Les premiers Mephisto de Nitsche et Henne ont hérité du surnom « Brikett » à cause de leur boîtier. Leur famille de processeurs RCA a accompagné la série de 1980 à 1983.|The boxy case earned the early Mephistos the nickname “Brikett”. Nitsche and Henne’s programs ran on RCA processors throughout this 1980–83 series.
-mm1 mmirage|Après les premiers Mephisto, Nitsche et Henne ont porté leurs idées sur le RCA 1806 à 8 MHz du MM I puis du Mirage.|After the early Mephistos, Nitsche and Henne moved to an 8 MHz RCA 1806 in the MM I and later the Mirage.
-mm2 bup|En 1985, Ulf Rathsman a signé deux modules Mephisto sur 65C02. Le B&P se spécialisait dans le blitz et la résolution de problèmes.|Ulf Rathsman developed two Mephisto modules for the 65C02 in 1985. The B&P specialised in blitz and solving chess problems.
-mm2nona|Frans Morsch a installé Nona sur le matériel du MM II. Le même module pouvait ainsi faire jouer deux programmes d’auteurs différents.|Frans Morsch put Nona on MM II hardware, giving the same design a second life with a different programmer’s engine.
-rebel5 mm4 mm5 mm4rebel|Ed Schröder a fait évoluer sa lignée de modules 65C02 de Rebel 5.0 en 1986 au MM V en 1990, en passant par le MM IV de 1987.|Ed Schröder’s line of 65C02 modules ran from Rebel 5.0 in 1986 through the MM IV in 1987 to the MM V in 1990.
-mondial mondial2 smondial modena mega4 smondial2|Sur ces Mephisto à pression, deux rangées de voyants indiquaient les coordonnées. Frans Morsch a signé les premiers Mondial, Ed Schröder le Super Mondial II.|Two rows of lights showed coordinates on these pressure boards. Frans Morsch wrote the early Mondial programs and Ed Schröder wrote Super Mondial II.
-montec montec4|Le Monte Carlo de 1987 jouait avec le programme de Frans Morsch. Deux ans plus tard, le Monte Carlo IV adoptait celui d’Ed Schröder.|The 1987 Monte Carlo played Frans Morsch’s program. Two years later the Monte Carlo IV switched to Ed Schröder’s.
-europa|Frans Morsch a logé le programme de l’Europa dans le microcontrôleur lui-même, à une époque où Mephisto proposait aussi des modules interchangeables.|Frans Morsch fitted Europa’s program into the microcontroller itself at a time when Mephisto also offered interchangeable modules.
-academy polgar|Le prototype Academy T+T faisait tourner le programme Polgar sur un échiquier Academy. Les deux modèles utilisaient un afficheur à deux lignes.|The Academy T+T prototype ran the Polgar program on an Academy board. Both designs used a two-line display.
-milano nshort|Le Milano a repris l’afficheur à deux lignes du Polgar avec un échiquier à pression. Le modèle Nigel Short a ensuite reçu le programme Milano 2.00.|Milano paired Polgar’s two-line display with a pressure board. The Nigel Short model later used the Milano 2.00 program.
-excal|La famille Excalibur conserve une version du programme de Nitsche et Henne préparée pour le championnat du monde des ordinateurs de 1983.|The Excalibur family preserves a version of Nitsche and Henne’s program prepared for the 1983 World Computer Chess Championship.
-mm6|Saitek a conservé l’échiquier magnétique modulaire des Mephisto pour le MM VI, mais confié le calcul à un Hitachi H8/325.|Saitek kept Mephisto’s magnetic modular board for the MM VI and moved the chess engine to a Hitachi H8/325.
-glasgow amsterd dallas32 roma32|Après le Glasgow de Nitsche et Henne en 1984, Richard Lang a signé Amsterdam, Dallas et Roma. Dallas et Roma existaient sur 68000 et 68020.|Nitsche and Henne’s Glasgow of 1984 was followed by Richard Lang’s Amsterdam, Dallas and Roma. Dallas and Roma appeared on both the 68000 and 68020.
-mondl68k|Destiné au marché américain, le Mondial 68000XL a repris le programme Dallas de Richard Lang sur un échiquier à pression.|Designed for the American market, the Mondial 68000XL brought Richard Lang’s Dallas program to a pressure board.
-roma2 montreal|Le Roma II a réduit le coût du module Roma. En 1993, le Montreal en a repris le programme dans un échiquier autonome.|Roma II reduced the cost of the Roma module. In 1993 the Montreal brought its program to a self-contained board.
-alm16 port32 lyon32 van32 gen32 lond32 berl16 berlinp|De l’Almeria de 1988 à la mise à jour London de 1996, cette génération de Mephisto associait un processeur Motorola 680x0 à un écran à deux lignes.|From Almeria in 1988 to the London upgrade in 1996, this generation of Mephisto machines paired a Motorola 680x0 processor with a two-line display.
-mrisc mrisc2|La carte ChessMachine calculait les coups sur un ARM2. Un second processeur 65C02 s’occupait des touches et de l’échiquier Mephisto.|An ARM2 on the ChessMachine board calculated moves. A separate 65C02 looked after the keys and the Mephisto board.
-montreux risc2500|Au début des années 1990, le Saitek RISC 2500 et le Mephisto Montreux ont adopté le même type de processeur ARM2 à 14 MHz.|In the early 1990s Saitek’s RISC 2500 and Mephisto’s Montreux both adopted the 14 MHz ARM2 processor.
-tascr30 tascr40|Tasc a décliné ses programmes pour le SmartBoard sur deux machines ARM60. Le R40 portait la fréquence du R30 de 30 à 40 MHz et doublait sa mémoire vive.|Tasc paired its SmartBoard with two ARM60 computers. The R40 raised the R30’s clock from 30 to 40 MHz and doubled its RAM.
-fcc20|Cette carte pour PC et Commodore 64 possédait son propre processeur à 5 MHz. L’ordinateur hôte lui envoyait les coups et la carte calculait la réponse.|This PC and Commodore 64 accessory carried its own 5 MHz processor. The host computer sent moves to the card, which searched for the reply.
-ssensor4 const supercon|Du Super Sensor IV au Super Constellation, David Kittinger a développé pour Novag une série de programmes sur 6502. Le joueur indiquait son coup en pressant les cases.|From the Super Sensor IV to the Super Constellation, David Kittinger developed a series of 6502 programs for Novag. Players pressed the squares to enter moves.
-nmicro|Une pile préservait les 64 octets de mémoire vive du Micro Chess, une solution compacte pour conserver une position.|A battery kept the Micro Chess computer’s 64 bytes of RAM alive, a compact way to preserve a position.
-nmicro2|Après le Micro Chess de 1981, Novag a confié le logiciel du Micro II à Heuristic Software.|After the 1981 Micro Chess, Novag turned to Heuristic Software for the Micro II program.
-savant|Dès 1981, le Savant associait un écran tactile à un Z80. Une seconde puce pilotait l’écran et les touches pendant que MyChess calculait.|As early as 1981 the Savant paired a touch screen with a Z80. A second chip handled the display and keys while MyChess calculated.
-robotadv|L’Adversary déplaçait lui-même ses pièces grâce à un bras articulé. Le programme MyChess de David Kittinger choisissait les coups.|The Adversary moved its own pieces with a robotic arm. David Kittinger’s MyChess chose the moves.
-constjr accord mentor16|Novag a intégré le programme de Kittinger dans une seule puce Hitachi. Sa fréquence est passée d’environ 4 MHz sur le Junior à 8 MHz sur les deux modèles suivants.|Novag put Kittinger’s engine on a single Hitachi chip. Its clock rose from about 4 MHz in the Junior to 8 MHz in the Accord and Mentor 16.
-cexpert cforteb|L’Expert et le Forte ont hérité d’une architecture proche du Super Constellation, avec un processeur 65C02 cadencé à 5 MHz.|The Expert and Forte inherited a design close to the Super Constellation, with a 65C02 running at 5 MHz.
-sexpertc sfortec|Entre 1987 et 1990, Novag a fait évoluer en parallèle les gammes Super Expert et Super Forte, des versions A aux versions C.|Between 1987 and 1990 Novag developed the Super Expert and Super Forte lines in parallel, from the A releases to the C versions.
-nvip nsvip|Le VIP de 1987 et le Super VIP de 1989 tenaient dans la main. Le joueur saisissait les coups au clavier et lisait la réponse sur un écran LCD.|The 1987 VIP and 1989 Super VIP dispensed with the board for portability. Players typed moves on a keypad and read the reply on an LCD.
-nprimo supremo beluga nsnova|Du Primo au Super Nova, Novag a décliné le moteur de Kittinger sur des machines à microcontrôleur Hitachi entre 1987 et 1990.|From Primo to Super Nova, Novag adapted Kittinger’s engine to a series of Hitachi microcontrollers between 1987 and 1990.
-diablo68 scorpio68|En 1991, Novag a porté le travail de Kittinger sur le Motorola 68000 dans les modèles Diablo et Scorpio.|In 1991 Novag brought Kittinger’s work to the Motorola 68000 in the Diablo and Scorpio.
-sapphire sapphire2 diamond diamond2 zircon2 emerclp obsidian|Avec les familles Diamond et Sapphire, Novag a rejoint la génération des ordinateurs d’échecs à microcontrôleur Hitachi H8/300.|With the Diamond and Sapphire families Novag joined the generation of chess computers built around Hitachi H8/300 microcontrollers.
-sdiamond ssapphire|Pour la génération Star, Novag a adopté le Hitachi H8S. Le Star Sapphire disposait en plus d’un contrôleur dédié à son écran tactile.|Novag moved to the Hitachi H8S for the Star generation. The Star Sapphire also had a separate touch screen controller.
-ssystem3 ssystem4|Les Super System III et IV de Mike Johnson se sont succédé en 1979 et 1980. Les deux fonctionnaient sur un 6502 à 2 MHz.|Mike Johnson’s Super Systems III and IV appeared in 1979 and 1980. Both ran on a 2 MHz 6502.
-enterp compan2|Le programme LogiChess de Kaare Danielsen tenait dans les 4 Ko d’un microcontrôleur. Il a servi chez SciSys puis chez CXG.|Kaare Danielsen fitted LogiChess into a microcontroller’s 4 KB of memory. It appeared in SciSys machines and later in the CXG Enterprise S.
-senterp|Newcrest a repris la lignée Enterprise de Danielsen en 1986 sur un Hitachi 6301 à 8 MHz.|Newcrest continued Danielsen’s Enterprise line in 1986 with an 8 MHz Hitachi 6301.
-sphinx40|Mark Taylor a adapté Cyrus au Motorola 68000 pour le Sphinx 40, avec les conseils de David Levy.|Mark Taylor brought Cyrus to the Motorola 68000 for the Sphinx 40 with advice from David Levy.
-sgalaxy sdtor scmder|Les Sphinx Galaxy, Dominator et Commander de 1988 et 1989 partageaient une architecture 65C02 et le travail de Frans Morsch.|The Sphinx Galaxy, Dominator and Commander of 1988–89 shared a 65C02 design and Frans Morsch’s work.
-scprof y416xl|Frans Morsch a signé des programmes pour des marques concurrentes, notamment le Chess Professor de CXG et le 416 XL de Yeno.|Frans Morsch wrote programs for competing brands, including CXG’s Chess Professor and Yeno’s 416 XL.
-scpchess master|Les deux machines illustrent les débuts de deux auteurs britanniques dans les échiquiers dédiés, Mark Taylor pour le Sensor Computachess et Richard Lang pour le Master.|These machines show two British programmers’ early work on dedicated chess computers, Mark Taylor on the Sensor Computachess and Richard Lang on the Master.
-pchess pmicrodx cpchess2 electrio mk12|La famille de puces Hitachi HMCS40 a permis de loger un jeu d’échecs dans de petits appareils à processeur 4 bits.|Hitachi’s HMCS40 family made it possible to fit a chess game into a small device with a four-bit processor.
-ch3008|Pour le Chess 3008, CXG a associé le programme de Danielsen à un afficheur LCD piloté par une liaison série.|CXG paired Danielsen’s program with a serially driven LCD in the Chess 3008.
-sjunior sroyal|Ces Sphinx utilisaient des puces 4 bits Hitachi HMCS400. Le Royal, le Granada et le Supra partageaient même le programme gravé dans leur puce.|These Sphinx models used four-bit Hitachi HMCS400 chips. The Royal, Granada and Supra even shared the same on-chip program.
-slegend prisma chessac|Ces modèles à pression appartenaient à la génération Hitachi H8. Le Chess Academy y ajoutait une interface parlante.|These pressure boards belonged to the Hitachi H8 generation. The Chess Academy added a talking interface.
-y301xl y532xl|Chez Yeno, le 301 XL de 1988 utilisait un Hitachi à 8 MHz. Le 532 XL de 1989 a adopté un 65C02 et le logiciel d’Ulf Rathsman.|Yeno’s 1988 model 301 XL used an 8 MHz Hitachi. The 1989 model 532 XL adopted a 65C02 and Ulf Rathsman’s software.
-chesstrv chesstrvi|Le Traveler de 1980 et son successeur de 1982 se jouaient entièrement au clavier. Novag a aussi commercialisé le premier sous le nom de Pocket Chess.|The 1980 Traveler and its 1982 successor relied entirely on a keypad. Novag also sold the first as Pocket Chess.
-ccdelta1 cp2000|En 1980, SciSys et Novag proposaient le Delta-1 et le Chess Partner 2000, deux interprétations du jeu sur Fairchild F8.|In 1980 SciSys and Novag offered the Delta-1 and Chess Partner 2000, two takes on chess for the Fairchild F8.
-exechess|Cet appareil de poche affichait l’échiquier entier sur un écran à cristaux liquides. Un curseur servait à déplacer les pièces.|This pocket machine showed the entire board on a liquid crystal display. A cursor moved the pieces.
-smchess tschess|Mark Taylor est passé du Mini Chess en forme de calculatrice en 1981 au Travel Sensor Chess à cases sensibles en 1982.|Mark Taylor’s calculator-shaped Mini Chess of 1981 was followed in 1982 by the Travel Sensor Chess with buttons under its squares.
-strong csss hmss schess prschess compan|Kaplan et Barnes ont décliné leur travail pour SciSys sur plusieurs échiquiers. Le Sensor Chess pouvait changer de style grâce à ses cartouches.|Kaplan and Barnes adapted their work to several SciSys boards. The Sensor Chess could change playing styles with a cartridge.
-compan3 tmate|Le Companion III et le Team-Mate ont partagé la lignée de programmes de Kaplan et Barnes sur des puces cadencées à 8 MHz.|The Companion III and Team-Mate shared Kaplan and Barnes’s line of programs on chips clocked at 8 MHz.
-kblitz gk2000 gk2100 centurion tatrain|Dans la gamme Kasparov, Saitek a associé des échiquiers à pression aux microcontrôleurs H8 de Hitachi. Plusieurs révisions portent le même nom commercial.|Saitek paired pressure boards with Hitachi H8 controllers in the Kasparov range. Several revisions kept the same retail name.
-intchess|SciSys a fabriqué cet appareil pour Intelligent Games. Ses concepteurs ont également travaillé sur le Super System III et le Mark V.|SciSys manufactured this machine for Intelligent Games. Its designers also worked on the Super System III and Mark V.
-ccmk5|Mark Taylor a porté le programme de David Broughton sur 6502 pour le Mark V, suivi du Mark VI Philidor en 1982.|Mark Taylor ported David Broughton’s program to the 6502 for the Mark V, followed by the Mark VI Philidor in 1982.
-sstar28k tstar432|Le Turbostar 432 a succédé au Superstar 28K. Une cartouche optionnelle permettait d’y ajouter une sélection d’ouvertures de Kasparov.|The Turbostar 432 followed the Superstar 28K. An optional cartridge added a collection of Kasparov’s selected openings to the Turbostar.
-turbo16k t1850 conquist|Le Turbo 16K, le 1850 de Tandy et le Conquistador embarquaient le programme de Kaplan et Barnes dans les 16 Ko d’une puce Hitachi.|The Turbo 16K, Tandy 1850 and Conquistador carried Kaplan and Barnes’s program in the 16 KB memory of a Hitachi chip.
-leonardo renaissa turbos24k|Le Leonardo de 1986 a ouvert une lignée d’échiquiers modulaires poursuivie par le Galileo et le Renaissance. Le Turbo S-24K utilisait un matériel apparenté.|The 1986 Leonardo began a line of modular boards continued by Galileo and Renaissance. The Turbo S-24K used related hardware.
-stratos simultano corona|À partir du Stratos de 1987, Saitek a associé le processeur 65C02 à son circuit HELIOS. Les séries Corona et Simultano ont repris cette architecture.|Starting with the 1987 Stratos, Saitek paired the 65C02 with its HELIOS chip. Corona and Simultano continued that design.
-osa_maestroa osa_maestro osa_analyst osa_maestrob1 osa_maestroc1 osa_analystb osa_analystc1|Le bus OSA permettait de renouveler le programme en conservant l’échiquier Saitek. Plusieurs révisions Maestro et Analyst partageaient la même ROM.|Saitek’s OSA bus let players upgrade the engine and keep their board. Several Maestro and Analyst revisions shared a ROM.
-osa_bforce osa_sparc|Avec ces modules OSA, Saitek a diversifié les processeurs de ses échiquiers, du Hitachi H8 du Brute Force au SPARClite du Kasparov SPARC.|With these OSA modules Saitek broadened the range of processors in its boards, from Brute Force’s Hitachi H8 to the Kasparov SPARC’s SPARClite.
-mchess|En 1980, Mattel a choisi le programme de Julio Kaplan pour son Computer Chess, construit autour d’un microcontrôleur 8050 à 6 MHz.|In 1980 Mattel chose Julio Kaplan’s program for its Computer Chess, built around a 6 MHz 8050 microcontroller.
-fscc6 cac cbo_z8 miniscc|Fidelity a proposé le Mini Sensory avec deux familles de puces, Z8 et MCS-48. Ses cartouches de jeu permettaient de changer de programme.|Fidelity made Mini Sensory models with two different chip families, Z8 and MCS-48. Players could change the program by inserting a cartridge.
-chess chess2|La console Intellect-02 a reçu deux cartouches d’échecs. La première, issue du Chess Challenger 3, proposait trois niveaux, la seconde quatre.|The Intellect-02 console had two chess cartridges. The first, derived from Chess Challenger 3, offered three levels and the second offered four.
-ivant igor egrandmas|Après les Chess Challenger de Fidelity, Ron Nelson a poursuivi son travail chez Excalibur avec les microcontrôleurs H8 de Hitachi.|After the Fidelity Chess Challengers, Ron Nelson continued his work at Excalibur using Hitachi H8 microcontrollers.
-kchal|Le Challenge et le Regency ont partagé la conception à cases sensibles du Sphinx Legend, avec un microcontrôleur Hitachi H8.|The Challenge and Regency shared the Sphinx Legend’s pressure-sensitive design, built around a Hitachi H8 microcontroller.
-tchess|Le joueur commandait cet appareil de 1981 uniquement au clavier. Une puce Fairchild 3870 exécutait le programme.|Players operated this 1981 machine entirely from the keypad. A Fairchild 3870 chip ran the program.
-conc concgla concglap concams concvicp|Le système modulaire Conchess a accueilli les programmes d’Ulf Rathsman du module standard de 1982 au prototype Victoria de 1990. Des aimants signalaient la présence des pièces.|Conchess hosted Ulf Rathsman’s programs from the 1982 standard module to the 1990 Victoria prototype. Magnets signalled the presence of the pieces.
-triomphe|Le Triomphe de Chess King faisait tenir son programme dans la mémoire interne d’une seule puce Hitachi à 4 MHz.|Chess King’s Triomphe fitted its chess program into the internal memory of a single 4 MHz Hitachi chip.
-cc1 cc3 cc10c|Ron Nelson a développé le Chess Challenger et sa mise à niveau Challenger 3 sur Intel 8080 en 1977. Fidelity a réutilisé ce processeur pour la version C du Challenger 10.|In 1977 Ron Nelson developed the Chess Challenger and its Challenger 3 upgrade on the Intel 8080. Fidelity returned to that processor for version C of the Challenger 10.
-cc10 cc7 vcc|Fidelity a décliné ses premiers modèles à clavier autour du Z80. En 1979, le Voice Chess Challenger pouvait même annoncer ses coups.|Fidelity built several early keypad machines around the Z80. In 1979 the Voice Chess Challenger could even announce its moves.
-fscc8 vsc|En 1980, Fidelity a placé des capteurs sous les cases. On pouvait désormais entrer un coup en appuyant directement sur l’échiquier.|In 1980 Fidelity placed sensors under the squares. Players could now enter a move by pressing directly on the board.
-csc super9cc|Le matériel du Champion Sensory de 1981 a resservi pour le Super 9 de 1983, cette fois avec le programme de l’Elite A/S.|The Champion Sensory hardware of 1981 returned in the 1983 Super 9, this time with the Elite A/S program.
-fpres feas feag|Du Prestige à l’Elite Avant Garde, Fidelity a associé les programmes des Spracklen à un échiquier magnétique hérité de l’Auto Response Board.|From the Prestige to the Elite Avant Garde, Fidelity paired the Spracklens’ programs with a magnetic board derived from the Auto Response Board.
-fscc9|Fidelity a commercialisé plusieurs révisions du Sensory 9. En Allemagne, le Playmatic S en a doublé la fréquence sur un échiquier magnétique.|Fidelity released several revisions of the Sensory 9. In Germany the Playmatic S doubled its clock rate and added a magnetic board.
-classic gambitv feldo|De 1985 à 1990, ces modèles à capteurs ont prolongé la lignée de Ron Nelson chez Fidelity. CXG fabriquait l’Eldorado.|From 1985 to 1990 these sensory models continued Ron Nelson’s Fidelity line. CXG manufactured the Eldorado.
-fexcel fexcelp granits|L’Excellence de 1985 et le Par Excellence de 1986 utilisaient le 65C02. Le Granit S a repris le Par Excellence à 8 MHz.|The 1985 Excellence and 1986 Par Excellence used the 65C02. Granit S brought the Par Excellence program to an 8 MHz machine.
-feleg fscc12|Le Sensory 12 et l’Elegance ont décliné les programmes des Spracklen sur 65C02. L’Elegance reconnaissait les pièces grâce à leurs aimants.|The Sensory 12 and Elegance brought the Spracklens’ programs to the 65C02. The Elegance detected pieces using their magnets.
-fex68k feagv4|Après l’Excel 68000 de 1987, Fidelity a fait évoluer la série Elite Avant Garde sur plusieurs générations de processeurs Motorola.|After the 1987 Excel 68000, Fidelity developed the Elite Avant Garde series across several generations of Motorola processors.
-feagv11|En 2001, Wilfried Bucke a redonné vie au programme du V10 en l’installant sur un 68060 à 72 MHz. FemtoChess modélise ce processeur avec son moteur 68040.|In 2001 Wilfried Bucke gave the V10 program a new home on a 72 MHz 68060. FemtoChess models that processor using its 68040 engine.
-fdes2100d fdes2265|La gamme Designer est passée du 65C02 en 1988 au 68000 du Mach III en 1989, puis au 68020 du Mach IV en 1991.|The Designer line moved from the 65C02 in 1988 to the 68000 in the 1989 Mach III and the 68020 in the 1991 Mach IV.
-chesster|Les Chesster de 1990 et 1991 ont poursuivi la tradition des ordinateurs parlants de Fidelity à l’époque de Hegener + Glaser.|The 1990 and 1991 Chessters carried Fidelity’s tradition of talking chess computers into the Hegener + Glaser era.
-premiere|En 1992, l’Elite Premiere de Fidelity a accueilli Vancouver, le programme de Richard Lang déjà utilisé chez Mephisto.|In 1992 Fidelity’s Elite Premiere adopted Vancouver, Richard Lang’s program previously used by Mephisto.
-im01 im05|Les machines de Svetlana utilisaient un processeur soviétique qui reprenait le jeu d’instructions du PDP-11 sur une seule puce.|Svetlana’s machines used a Soviet processor that brought the PDP-11 instruction set to a single chip.
-debutm|Vladimir Rybinkin a adapté Mirage, écrit à l’origine pour MS-DOS, au processeur compatible 8086 du Debut-M.|Vladimir Rybinkin adapted Mirage, originally written for MS-DOS, to the 8086-compatible processor in the Debut-M.
-chesskng|Cette console de poche taïwanaise intégrait le jeu d’échecs dans sa mémoire d’origine et affichait la position sur un écran de 160 × 160 pixels.|This Taiwanese handheld shipped with chess in its built-in memory and displayed the position on a 160 × 160 pixel screen.
-avrmax atm18mcc|Les projets d’Elektor ont permis aux amateurs d’électronique de faire tourner le moteur compact micro-Max de H. G. Muller sur des microcontrôleurs AVR.|Elektor’s projects let electronics enthusiasts run H. G. Muller’s compact micro-Max engine on AVR microcontrollers.
+# Each line lists the families or profiles sharing a history.
+# The first ID is the translation key in locales/*.json.
+turochamp
+microchess
+chmate
+cmpchess cmpchess2 cncchess
+boris borisdpl
+prodigy
+boris25 morphy sandy steinitz
+cncchess2
+cncchess3
+sc2
+chessmsta chessmst
+chessmstdm
+lc80e poly880s slc1
+regence ch2001
+sargon25 gms30 sargon35 gms40 arbv2
+mephisto mephisto1x mephisto2 mephistoe2 mephistoj mephisto3
+mm1 mmirage
+mm2 bup
+mm2nona
+rebel5 mm4 mm5 mm4rebel
+mondial mondial2 smondial modena mega4 smondial2
+montec montec4
+europa
+academy polgar
+milano nshort
+excal
+mm6
+glasgow amsterd dallas32 roma32
+mondl68k
+roma2 montreal
+alm16 port32 lyon32 van32 gen32 lond32 berl16 berlinp
+mrisc mrisc2
+montreux risc2500
+tascr30 tascr40
+fcc20
+ssensor4 const supercon
+nmicro
+nmicro2
+savant
+robotadv
+constjr accord mentor16
+cexpert cforteb
+sexpertc sfortec
+nvip nsvip
+nprimo supremo beluga nsnova
+diablo68 scorpio68
+sapphire sapphire2 diamond diamond2 zircon2 emerclp obsidian
+sdiamond ssapphire
+ssystem3 ssystem4
+enterp compan2
+senterp
+sphinx40
+sgalaxy sdtor scmder
+scprof y416xl
+scpchess master
+pchess pmicrodx cpchess2 electrio mk12
+ch3008
+sjunior sroyal
+slegend prisma chessac
+y301xl y532xl
+chesstrv chesstrvi
+ccdelta1 cp2000
+exechess
+smchess tschess
+strong csss hmss schess prschess compan
+compan3 tmate
+kblitz gk2000 gk2100 centurion tatrain
+intchess
+ccmk5
+sstar28k tstar432
+turbo16k t1850 conquist
+leonardo renaissa turbos24k
+stratos simultano corona
+osa_maestroa osa_maestro osa_analyst osa_maestrob1 osa_maestroc1 osa_analystb osa_analystc1
+osa_bforce osa_sparc
+mchess
+fscc6 cac cbo_z8 miniscc
+chess chess2
+ivant igor egrandmas
+kchal
+tchess
+conc concgla concglap concams concvicp
+triomphe
+cc1 cc3 cc10c
+cc10 cc7 vcc
+fscc8 vsc
+csc super9cc
+fpres feas feag
+fscc9
+classic gambitv feldo
+fexcel fexcelp granits
+feleg fscc12
+fex68k feagv4
+feagv11
+fdes2100d fdes2265
+chesster
+premiere
+im01 im05
+debutm
+chesskng
+avrmax atm18mcc

@@ -13,54 +13,54 @@
   <header>
     <nav class="wrap">
       <a class="brand" href="../"><img src="../favicon.svg" width="32" height="32" alt="">FemtoChess</a>
-      <a href="../#vintage" data-fr="Installateur">Installer</a>
-      <select aria-label="Language / Langue" id="language">
-        <option value="fr">Français</option><option value="en">English</option>
-      </select>
+      <a href="../#vintage" data-text="installer">Installer</a>
+      <select aria-label="Language" id="language"></select>
     </nav>
   </header>
   <main>
     <section class="intro wrap">
       <div>
         <div class="eyebrow" id="period">FemtoChess</div>
-        <h1 data-fr="Collection vintage">Vintage collection</h1>
+        <h1 data-text="title">Vintage collection</h1>
         <p id="totals"></p>
-        <p id="rights" data-fr="Par respect pour le droit d’auteur, FemtoChess ne fournit aucune ROM. Utilisez uniquement des copies que vous êtes autorisé à utiliser.">To respect copyright, FemtoChess does not supply any ROMs. Only use copies you have permission to use.</p>
+        <p id="rights" data-text="rights">To respect copyright, FemtoChess does not supply any ROMs. Only use copies you have permission to use.</p>
       </div>
       <div id="showcase"></div>
     </section>
     <section class="wrap">
       <div id="views">
-        <button id="list" aria-pressed="true" data-fr="Catalogue">Catalogue</button>
-        <button id="timeline" aria-pressed="false" data-fr="Chronologie">Timeline</button>
-        <button class="primary" id="compare" disabled data-fr="Comparer">Compare</button>
+        <button id="list" aria-pressed="true" data-text="catalogue">Catalogue</button>
+        <button id="timeline" aria-pressed="false" data-text="timeline">Timeline</button>
+        <button class="primary" id="compare" disabled data-text="compare">Compare</button>
       </div>
       <div id="basket" hidden></div>
       <form id="filters" role="search">
-        <label><span data-fr="Recherche">Search</span><input id="query" type="search" autocomplete="off"></label>
-        <label><span data-fr="Marque">Maker</span><select id="maker"><option value="" data-fr="Toutes">All makers</option></select></label>
-        <label><span data-fr="Elo min.">Min Elo</span><input id="low" type="number" min="0" max="9999" placeholder="—"></label>
-        <label><span data-fr="Elo max.">Max Elo</span><input id="high" type="number" min="0" max="9999" placeholder="—"></label>
-        <label><span data-fr="Années">Decade</span><select id="decade"><option value="" data-fr="Toutes">All years</option></select></label>
-        <button type="reset" data-fr="Effacer">Reset</button>
+        <label><span data-text="search">Search</span><input id="query" type="search" autocomplete="off"></label>
+        <label><span data-text="maker">Maker</span><select id="maker"><option value="" data-text="allMakers">All makers</option></select></label>
+        <label><span data-text="minElo">Min Elo</span><input id="low" type="number" min="0" max="9999" placeholder="—"></label>
+        <label><span data-text="maxElo">Max Elo</span><input id="high" type="number" min="0" max="9999" placeholder="—"></label>
+        <label><span data-text="decade">Decade</span><select id="decade"><option value="" data-text="allYears">All years</option></select></label>
+        <button type="reset" data-text="reset">Reset</button>
       </form>
       <div class="summary">
-        <span id="count" role="status" data-fr="Chargement…">Loading…</span>
-        <label><input id="illustrated" type="checkbox"><span data-fr="Avec photo">With photo</span></label>
-        <button id="info" data-fr="Elo et vitesse">Elo and speed</button>
+        <span id="count" role="status" data-text="loading">Loading…</span>
+        <label><input id="illustrated" type="checkbox"><span data-text="withPhoto">With photo</span></label>
+        <button id="info" data-text="info">Elo and speed</button>
       </div>
       <div id="results"></div>
-      <noscript>Enable JavaScript to browse the catalogue. Activez JavaScript pour explorer le catalogue.</noscript>
+      <noscript>Enable JavaScript to browse the catalogue. Activez JavaScript pour explorer le catalogue.
+      Aktivieren Sie JavaScript für den Katalog. Schakel JavaScript in voor de catalogus.
+      Activa JavaScript para ver el catálogo. Attiva JavaScript per consultare il catalogo.</noscript>
     </section>
   </main>
   <button id="floating" class="primary" hidden disabled></button>
   <footer class="wrap">
     <span id="version"></span>
-    <a href="https://github.com/jromang/femtochess/issues/209" data-fr="Suivi de la compatibilité">Compatibility tracker</a>
-    <a href="#" data-fr="Haut de page ↑">Back to top ↑</a>
+    <a href="https://github.com/jromang/femtochess/issues/209" data-text="tracker">Compatibility tracker</a>
+    <a href="#" data-text="top">Back to top ↑</a>
   </footer>
   <dialog aria-labelledby="heading">
-    <div class="toolbar"><strong id="heading"></strong><button id="close" data-fr="Fermer ×">Close ×</button></div>
+    <div class="toolbar"><strong id="heading"></strong><button id="close" data-text="close">Close ×</button></div>
     <div id="panel"></div>
   </dialog>
 </body>

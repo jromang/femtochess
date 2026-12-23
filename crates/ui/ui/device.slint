@@ -189,13 +189,15 @@ export component DeviceWindow inherits Window {
     // tutor's verdict, 27 Settings › Updates, 28 the recorded games' lists, 29 a recorded game.
     in property <int> screen;
     in property <bool> screen-off;
+    // The firmware's version, "0.2.3": the board's own, set before its first frame.
+    in property <string> boot-version;
     in property <string> boot-label;
     in property <int> boot-stage;
     in property <float> boot-progress;
 
     if root.screen == -1: Rectangle {
-        // The first frame precedes the preferences. Only the mark and wordmark need to
-        // be visible until the language and the current operation are known.
+        // The first frame precedes the preferences. Only the mark, the wordmark and the
+        // version need to be visible until the language and the current operation are known.
         Rectangle {
             x: 184px; y: 92px; width: 112px; height: 112px;
             border-radius: 24px;
@@ -217,6 +219,14 @@ export component DeviceWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
             color: Theme.text;
+        }
+        Text {
+            y: 284px; width: parent.width; height: 32px;
+            text: root.boot-version;
+            font-size: 21px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.muted;
         }
         for i in 4: Rectangle {
             x: 76px + i * 84px; y: 344px; width: 76px; height: 6px;

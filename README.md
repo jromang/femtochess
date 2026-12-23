@@ -527,7 +527,9 @@ position takes moves back. Taken over, it becomes a new game in which the player
 facing them, on new clocks. A replay is never saved, nor kept across a power cut; a game taken
 over or analysed is once it has a move of its own.
 
-Puzzles reads `puzzles/lichess.puzzles` (`crates/puzzles`), a selection of the
+Puzzles reads `puzzles/lichess.puzzles` (`crates/puzzles`), which the installer puts on the card
+([jromanghf/femtochess-puzzles](https://huggingface.co/datasets/jromanghf/femtochess-puzzles)), a
+selection of the
 [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0) that `femtochess-puzzles`
 makes: the 1,000 best puzzles of each of 35 themes in every 100 points of rating, 399,729 in
 17 MB.

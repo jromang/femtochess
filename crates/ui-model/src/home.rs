@@ -2,7 +2,7 @@
 //! game a power cut interrupted, if any), after a game, and when the clock at rest wakes. Its top
 //! bar with the time (#170); its Play card, the opponent and clock that New game would start, and
 //! "or set up the pieces" (the set-up screen); its tiles: Analyse (Gaia), Games (the card's, to
-//! replay), Online (Lichess), Puzzles (not yet), Settings.
+//! replay), Online (Lichess), Puzzles (the card's), Settings.
 //!
 //! The board stays the main command: the starting position set up starts a game, which shows; a
 //! move played shows the game; the board's settings apply as anywhere; a game ready whose board
@@ -58,7 +58,6 @@ pub struct HomeTile {
     pub label: String,
     pub detail: String,
     pub enabled: bool,
-    /// None for what is not built yet.
     pub command: Option<Command>,
 }
 
@@ -184,6 +183,7 @@ impl Ui {
             command,
         };
         let no_gaia = (!self.offers(Opponent::Strong)).then(|| text::no_gaia(lang));
+        let puzzles = self.puzzles_tile();
         let no_card = device::missing_short(lang, &self.capabilities, Part::Card);
         let no_network = device::missing_short(lang, &self.capabilities, Part::Wifi);
         HomeView {
@@ -203,7 +203,7 @@ impl Ui {
                 tile(
                     text::games_title(lang),
                     text::games_detail(lang),
-                    no_card,
+                    no_card.clone(),
                     Some(Command::OpenGames),
                 ),
                 tile(
@@ -214,9 +214,9 @@ impl Ui {
                 ),
                 tile(
                     text::puzzles(lang),
-                    text::from_the_card(lang),
-                    Some(text::not_yet(lang)),
-                    None,
+                    puzzles.clone().unwrap_or_default(),
+                    no_card.clone().or(puzzles.err()),
+                    Some(Command::OpenPuzzles),
                 ),
                 // A release there to download or install, said under Settings.
                 tile(
@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(ui.preferences().mode, Mode::Normal);
     }
 
-    /// The tiles: Analyse with Gaia's network, Online with Wi-Fi, Puzzles not yet, Settings; what
+    /// The tiles: Analyse with Gaia's network, Online with Wi-Fi, Puzzles with their file, Settings; what
     /// the device lacks greyed, with the reason, and its touch does nothing.
     #[test]
     fn the_tiles_follow_the_device() {
@@ -622,11 +622,14 @@ mod tests {
                 row("Analyse", "Gaia", true),
                 row("Games", "To replay", true),
                 row("Online", "Lichess", true),
-                row("Puzzles", "Not yet", false),
+                row("Puzzles", "Not on card", false),
                 row("Settings", "Wi-Fi, voice…", true),
             ]
         );
-        assert_eq!(home(&s, &ui, t(0)).tiles[3].command, None);
+        assert_eq!(
+            home(&s, &ui, t(0)).tiles[3].command,
+            Some(Command::OpenPuzzles)
+        );
 
         let mut capabilities: Capabilities = ui.capabilities().clone();
         capabilities.set(Part::Wifi, false);

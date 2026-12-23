@@ -14,6 +14,7 @@ femtochess-i18n.workspace = true
 femtochess-lichess.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
+femtochess-puzzles.workspace = true
 femtochess-remote.workspace = true
 femtochess-update.workspace = true
 femtochess-wifi.workspace = true

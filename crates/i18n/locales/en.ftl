@@ -55,11 +55,8 @@ puzzles = Puzzles
 # Home's tile that opens the settings: shorter than their title if need be. The tiles' names have
 # about 155 px at 28 px, the lines under them 155 px at 24 px.
 settings-tile = Settings
-from-the-card = From the SD card
 # Under Settings.
 settings-detail = Wi-Fi, voice…
-# What is not built yet (the puzzles).
-not-yet = Not yet
 # Analyse, without Gaia's file (its neural network) on the card: short, for a tile of Home.
 no-gaia = Gaia missing
 
@@ -90,6 +87,119 @@ replay-end = End of the game
 take-over = Take over from here
 # A game's date, its month short: "23 Dec 2026".
 game-date = { $day } { $month } { $year }
+
+## The puzzles (Lichess's, from the card)
+
+# Home's tile without the puzzles' file (155 px at 24 px).
+puzzles-missing = Not on card
+puzzle-theme = Theme
+# Every theme.
+puzzle-any = A bit of everything
+puzzle-any-about = All the themes, as they come
+# The headings of the themes.
+puzzle-mates = Mates
+puzzle-tactics = Tactics
+puzzle-stages = Stages of the game
+puzzle-level = Level
+puzzle-easier = Easier
+puzzle-mine = My level
+puzzle-harder = Harder
+puzzle-pieces = Pieces on the board
+puzzle-pieces-any = Any number
+# Ten pieces at most: less to set up.
+puzzle-pieces-few = 10 at most
+puzzle-none = None on the card: change the theme, the level or the pieces.
+puzzle-set-up = Set up the puzzle
+puzzle-another = Another
+# Above the opponent's last move.
+puzzle-white-played = White played
+puzzle-black-played = Black played
+puzzle-find = Find the best move and play it on the board.
+# The first hint: its piece is marked on the board.
+puzzle-look = Look at this piece.
+puzzle-solution = Solution
+puzzle-wrong = Not this move
+puzzle-wrong-text = Take it back and look again.
+# Over the opponent's reply, to play on the board.
+puzzle-right = Right! Play the reply
+puzzle-solved = Solved
+# Finished after a mistake or a hint.
+puzzle-over = Finished
+# $rating: Lichess's rating of the puzzle.
+puzzle-rated = Rated { $rating }
+puzzle-streak = { $count } in a row
+puzzle-next = Next
+# The themes, by Lichess's names for them, and what each is, in a few words (about 375 px at 24 px).
+theme-mate-in-1 = Mate in 1
+theme-mate-in-1-about = One move ends it
+theme-mate-in-2 = Mate in 2
+theme-mate-in-2-about = Two moves, whatever the reply
+theme-mate-in-3 = Mate in 3
+theme-mate-in-3-about = Three moves, all forced
+theme-mate-in-4 = Mate in 4
+theme-mate-in-4-about = Four moves deep
+theme-mate-in-5 = Mate in 5 or more
+theme-mate-in-5-about = A long forced mate
+theme-back-rank-mate = Back-rank mate
+theme-back-rank-mate-about = The king shut in on its first rank
+theme-smothered-mate = Smothered mate
+theme-smothered-mate-about = A knight mates a shut-in king
+theme-fork = Fork
+theme-fork-about = One piece attacks two
+theme-pin = Pin
+theme-pin-about = A piece that cannot move away
+theme-skewer = Skewer
+theme-skewer-about = The better piece stands in front
+theme-discovered-attack = Discovered attack
+theme-discovered-attack-about = A piece steps aside for another
+theme-double-check = Double check
+theme-double-check-about = Two pieces give check at once
+theme-deflection = Deflection
+theme-deflection-about = Draw a defender away
+theme-attraction = Attraction
+theme-attraction-about = Draw a piece to a bad square
+theme-sacrifice = Sacrifice
+theme-sacrifice-about = Give material to win more
+theme-hanging-piece = Hanging piece
+theme-hanging-piece-about = A piece left undefended
+theme-trapped-piece = Trapped piece
+theme-trapped-piece-about = A piece with nowhere to go
+theme-capturing-defender = Capture the defender
+theme-capturing-defender-about = Remove what guards the target
+theme-clearance = Clearance
+theme-clearance-about = Free a square or a line
+theme-intermezzo = In-between move
+theme-intermezzo-about = A stronger move first
+theme-x-ray-attack = X-ray attack
+theme-x-ray-attack-about = Attack through a piece
+theme-advanced-pawn = Advanced pawn
+theme-advanced-pawn-about = A pawn close to promoting
+theme-promotion = Promotion
+theme-promotion-about = A pawn becomes a piece
+theme-kingside-attack = Kingside attack
+theme-kingside-attack-about = Against the castled king
+theme-quiet-move = Quiet move
+theme-quiet-move-about = No check or capture, but decisive
+theme-defensive-move = Defensive move
+theme-defensive-move-about = The move that holds
+theme-zugzwang = Zugzwang
+theme-zugzwang-about = Any move makes it worse
+theme-opening = Opening
+theme-opening-about = The first moves
+theme-middlegame = Middlegame
+theme-middlegame-about = With the queens and pieces on
+theme-endgame = Endgame
+theme-endgame-about = With few pieces left
+theme-pawn-endgame = Pawn endgame
+theme-pawn-endgame-about = Kings and pawns only
+theme-knight-endgame = Knight endgame
+theme-knight-endgame-about = Knights and pawns
+theme-bishop-endgame = Bishop endgame
+theme-bishop-endgame-about = Bishops and pawns
+theme-rook-endgame = Rook endgame
+theme-rook-endgame-about = Rooks and pawns
+theme-queen-endgame = Queen endgame
+theme-queen-endgame-about = Queens and pawns
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

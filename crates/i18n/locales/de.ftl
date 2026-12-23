@@ -54,12 +54,8 @@ online = Online
 puzzles = Puzzles
 # "Einstellungen" (213 px) does not fit the tile (191 px).
 settings-tile = Optionen
-# A tile's line: "Von der SD-Karte" would be elided.
-from-the-card = Von der Karte
 # Under Settings.
 settings-detail = WLAN, Stimme…
-# What is not built yet (the puzzles).
-not-yet = Noch nicht
 # Analyse, without Gaia's file (its neural network) on the card; a tile's line has little room.
 no-gaia = Gaia fehlt
 
@@ -82,6 +78,109 @@ replay-play = Diesen Zug ausführen
 replay-end = Ende der Partie
 take-over = Ab hier weiterspielen
 game-date = { $day }. { $month } { $year }
+
+## The puzzles (Lichess's, from the card)
+
+puzzles-missing = Fehlen
+puzzle-theme = Thema
+puzzle-any = Von allem etwas
+puzzle-any-about = Alle Themen, wie sie kommen
+puzzle-mates = Matts
+puzzle-tactics = Taktik
+puzzle-stages = Partiephasen
+puzzle-level = Niveau
+puzzle-easier = Leichter
+puzzle-mine = Mein Niveau
+puzzle-harder = Schwerer
+puzzle-pieces = Figuren auf dem Brett
+puzzle-pieces-any = Beliebig
+puzzle-pieces-few = Höchstens 10
+puzzle-none = Keines auf der Karte: Ändern Sie Thema, Niveau oder Figuren.
+puzzle-set-up = Puzzle aufbauen
+puzzle-another = Anderes
+puzzle-white-played = Weiß zog
+puzzle-black-played = Schwarz zog
+puzzle-find = Finden Sie den besten Zug und spielen Sie ihn auf dem Brett.
+puzzle-look = Sehen Sie sich diese Figur an.
+puzzle-solution = Lösung
+puzzle-wrong = Nicht dieser Zug
+puzzle-wrong-text = Nehmen Sie ihn zurück.
+puzzle-right = Richtig! Die Antwort
+puzzle-solved = Gelöst
+puzzle-over = Beendet
+puzzle-rated = Wertung { $rating }
+puzzle-streak = { $count } in Folge
+puzzle-next = Weiter
+theme-mate-in-1 = Matt in 1
+theme-mate-in-1-about = Ein Zug genügt
+theme-mate-in-2 = Matt in 2
+theme-mate-in-2-about = Zwei Züge, was auch kommt
+theme-mate-in-3 = Matt in 3
+theme-mate-in-3-about = Drei Züge, was auch kommt
+theme-mate-in-4 = Matt in 4
+theme-mate-in-4-about = Vier Züge tief
+theme-mate-in-5 = Matt in 5 oder mehr
+theme-mate-in-5-about = Ein langes erzwungenes Matt
+theme-back-rank-mate = Grundreihenmatt
+theme-back-rank-mate-about = Der König sitzt hinten fest
+theme-smothered-mate = Ersticktes Matt
+theme-smothered-mate-about = Ein Springer setzt matt
+theme-fork = Gabel
+theme-fork-about = Eine Figur greift zwei an
+theme-pin = Fesselung
+theme-pin-about = Eine Figur darf nicht wegziehen
+theme-skewer = Spieß
+theme-skewer-about = Die bessere Figur steht vorn
+theme-discovered-attack = Abzugsangriff
+theme-discovered-attack-about = Eine Figur gibt die Linie frei
+theme-double-check = Doppelschach
+theme-double-check-about = Zwei Figuren geben Schach
+theme-deflection = Ablenkung
+theme-deflection-about = Locken Sie einen Verteidiger weg
+theme-attraction = Hinlenkung
+theme-attraction-about = Locken Sie eine Figur herbei
+theme-sacrifice = Opfer
+theme-sacrifice-about = Geben Sie Material für mehr
+theme-hanging-piece = Hängende Figur
+theme-hanging-piece-about = Eine ungedeckte Figur
+theme-trapped-piece = Gefangene Figur
+theme-trapped-piece-about = Eine Figur ohne Ausweg
+theme-capturing-defender = Verteidiger schlagen
+theme-capturing-defender-about = Beseitigen Sie die Deckung
+theme-clearance = Räumung
+theme-clearance-about = Machen Sie den Weg frei
+theme-intermezzo = Zwischenzug
+theme-intermezzo-about = Erst ein stärkerer Zug
+theme-x-ray-attack = Röntgenangriff
+theme-x-ray-attack-about = Angriff durch eine Figur hindurch
+theme-advanced-pawn = Vorgerückter Bauer
+theme-advanced-pawn-about = Ein Bauer kurz vor dem Ziel
+theme-promotion = Umwandlung
+theme-promotion-about = Ein Bauer wird zur Figur
+theme-kingside-attack = Königsangriff
+theme-kingside-attack-about = Gegen den rochierten König
+theme-quiet-move = Stiller Zug
+theme-quiet-move-about = Stark ohne Schach und Schlagen
+theme-defensive-move = Verteidigungszug
+theme-defensive-move-about = Der Zug, der hält
+theme-zugzwang = Zugzwang
+theme-zugzwang-about = Jeder Zug verschlechtert die Lage
+theme-opening = Eröffnung
+theme-opening-about = Die ersten Züge
+theme-middlegame = Mittelspiel
+theme-middlegame-about = Mit Damen und Figuren
+theme-endgame = Endspiel
+theme-endgame-about = Mit wenigen Figuren
+theme-pawn-endgame = Bauernendspiel
+theme-pawn-endgame-about = Nur Könige und Bauern
+theme-knight-endgame = Springerendspiel
+theme-knight-endgame-about = Springer und Bauern
+theme-bishop-endgame = Läuferendspiel
+theme-bishop-endgame-about = Läufer und Bauern
+theme-rook-endgame = Turmendspiel
+theme-rook-endgame-about = Türme und Bauern
+theme-queen-endgame = Damenendspiel
+theme-queen-endgame-about = Damen und Bauern
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

@@ -153,6 +153,8 @@ pub enum Announcement {
     GameOver(GameEnd),
     /// The board asked for a setting.
     Command(BoardCommand),
+    /// A puzzle was solved.
+    PuzzleSolved,
 }
 
 /// What the engine may spend on a move: none of these for an engine that does not search.
@@ -185,6 +187,23 @@ pub struct PlayedMove {
     pub capture: bool,
     pub check: bool,
     pub mate: bool,
+}
+
+impl PlayedMove {
+    /// The legal move `m` from `before`.
+    pub fn new(before: &Chess, m: Move, by_engine: bool) -> PlayedMove {
+        let mut after = before.clone();
+        after.play_unchecked(m);
+        PlayedMove {
+            m,
+            before: before.clone(),
+            san: SanPlus::from_move(before.clone(), m),
+            by_engine,
+            capture: m.is_capture(),
+            check: after.is_check(),
+            mate: after.is_checkmate(),
+        }
+    }
 }
 
 /// A game to save.
@@ -1081,6 +1100,7 @@ impl Session {
         }
         self.forget_record();
         self.clock.stop(now);
+        self.setting_up = false;
         self.settings.mode = mode;
         self.remote = false;
         self.phase = Phase::WaitingForStart;
@@ -1622,18 +1642,7 @@ impl Session {
 
     /// A move from the current position, described before it is played.
     fn describe(&self, m: Move, by_engine: bool) -> PlayedMove {
-        let before = self.game.current();
-        let mut after = before.clone();
-        after.play_unchecked(m);
-        PlayedMove {
-            m,
-            before: before.clone(),
-            san: SanPlus::from_move(before.clone(), m),
-            by_engine,
-            capture: m.is_capture(),
-            check: after.is_check(),
-            mate: after.is_checkmate(),
-        }
+        PlayedMove::new(self.game.current(), m, by_engine)
     }
 
     fn set_note(&mut self, note: Note, now: Duration) {

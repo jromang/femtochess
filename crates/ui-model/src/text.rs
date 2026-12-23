@@ -96,11 +96,8 @@ texts! {
     puzzles = "puzzles";
     /// Its tile that opens the settings: shorter than their title, if need be.
     settings_tile = "settings-tile";
-    from_the_card = "from-the-card";
     /// Under Settings.
     settings_detail = "settings-detail";
-    /// What is not built yet (the puzzles, #100).
-    not_yet = "not-yet";
     /// Analyse, without Gaia's network on the card (nor a computer of the network in its place).
     no_gaia = "no-gaia";
 }
@@ -130,6 +127,67 @@ texts! {
     replay_play = "replay-play";
     replay_end = "replay-end";
     take_over = "take-over";
+}
+
+// The puzzles (#100).
+texts! {
+    puzzles_missing = "puzzles-missing";
+    puzzle_theme = "puzzle-theme";
+    puzzle_any = "puzzle-any";
+    puzzle_any_about = "puzzle-any-about";
+    puzzle_level = "puzzle-level";
+    puzzle_easier = "puzzle-easier";
+    puzzle_mine = "puzzle-mine";
+    puzzle_harder = "puzzle-harder";
+    puzzle_pieces = "puzzle-pieces";
+    puzzle_pieces_any = "puzzle-pieces-any";
+    puzzle_pieces_few = "puzzle-pieces-few";
+    puzzle_none = "puzzle-none";
+    puzzle_set_up = "puzzle-set-up";
+    puzzle_another = "puzzle-another";
+    puzzle_white_played = "puzzle-white-played";
+    puzzle_black_played = "puzzle-black-played";
+    puzzle_find = "puzzle-find";
+    puzzle_look = "puzzle-look";
+    puzzle_solution = "puzzle-solution";
+    puzzle_wrong = "puzzle-wrong";
+    puzzle_wrong_text = "puzzle-wrong-text";
+    puzzle_right = "puzzle-right";
+    puzzle_solved = "puzzle-solved";
+    puzzle_over = "puzzle-over";
+    puzzle_next = "puzzle-next";
+}
+
+/// "Rated 1556": a puzzle.
+pub fn puzzle_rated(lang: Language, rating: u32) -> String {
+    lang.format("puzzle-rated", &[("rating", rating.into())])
+}
+
+/// "5 in a row".
+pub fn puzzle_streak(lang: Language, count: u32) -> String {
+    lang.format("puzzle-streak", &[("count", Arg::Count(count.into()))])
+}
+
+/// The message of a theme named as Lichess does: "backRankMate" is `theme-back-rank-mate`.
+fn theme_id(theme: &str) -> String {
+    let mut id = "theme-".to_string();
+    for c in theme.chars() {
+        if c.is_ascii_uppercase() || c.is_ascii_digit() {
+            id.push('-');
+        }
+        id.push(c.to_ascii_lowercase());
+    }
+    id
+}
+
+/// A puzzle's theme: "Back-rank mate".
+pub fn theme(lang: Language, theme: &str) -> String {
+    lang.text(&theme_id(theme))
+}
+
+/// And what it is, in a few words.
+pub fn theme_about(lang: Language, theme: &str) -> String {
+    lang.text(&format!("{}-about", theme_id(theme)))
 }
 
 /// A recorded game's date: "23 Dec 2026".

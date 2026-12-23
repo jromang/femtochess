@@ -340,6 +340,20 @@
       ]
     },
     {
+      "id": "puzzles",
+      "title": "Puzzles",
+      "detail": "399,729 puzzles by theme and level, from the Lichess puzzle database (December 2026)",
+      "default": true,
+      "files": [
+        {
+          "path": "puzzles/lichess.puzzles",
+          "url": "https://huggingface.co/datasets/jromanghf/femtochess-puzzles/resolve/fb36439b9447a0b003a5503c0d00a45d616b0ee8/lichess-2026-12.puzzles",
+          "size": 17077440,
+          "sha256": "6c9270595451c93f58c9951d518c7fb918967f27a99012993b190ec22c735663"
+        }
+      ]
+    },
+    {
       "id": "voice-en",
       "title": "Voice: English",
       "detail": "PicoChess's voices saying the moves: Al, Boris, Christina, Daniel, James and Old Man",

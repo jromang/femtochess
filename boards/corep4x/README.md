@@ -398,9 +398,9 @@ and a stack of 32 KB, or in PSRAM as Gaia's, would give that room back.
 
 **Load times.** On the PC, from the page cache (without the disk): Maia's int8 file read in 5 to
 7.5 ms; Gaia built in 4 to 6 ms with its network read, 1 to 2.5 ms without. On the board the card
-is read in SPI mode at 20 MHz, 2.5 MB/s on the wire at most, by ESP-IDF's SDSPI driver, which
-reads a 512-byte block at a time (its command, its data token polled, its CRC). Until the board
-tells, **these are estimates**, at 1 to 2 MB/s from the card:
+is read in SPI mode by ESP-IDF's SDSPI driver, which reads a 512-byte block at a time (its command,
+its data token polled, its CRC). Until the board tells, **these are estimates**, at 1 to 2 MB/s
+from the card, as at 20 MHz (it is now read at 40 MHz when it can, "The card's clock" below):
 
 | | Estimated on the board | Under esp-emu (not the board's time) |
 |---|---|---|
@@ -1170,8 +1170,8 @@ three temporary cards, checks FAT32 and exFAT with dosfstools and exfatprogs,
 and verifies that a blank card stays byte-for-byte unchanged.
 
 `src/sdcard.rs`, as the factory firmware's `sd_tools` in SPI mode: SPI3 (its default host; CS 50,
-MOSI 7, MISO 8, SCK 10), transfers of 2048 bytes at most, `SDSPI_HOST_DEFAULT()` limited to
-20 MHz, no internal pull-ups; the SPI bus, then `esp_vfs_fat_sdspi_mount` at `/sdcard`, the bus
+MOSI 7, MISO 8, SCK 10), transfers of 2048 bytes at most, no
+internal pull-ups; the SPI bus, then `esp_vfs_fat_sdspi_mount` at `/sdcard`, the bus
 freed if it fails; never formatted (its 64 KB allocation unit only serves a format). One
 difference: 32 files open at most where `sd_tools` allows 5 (the books, the opening tree, a voice,
 the endgame tables, which `shakmaty-syzygy` keeps open once probed, a ROM set, a game being
@@ -1180,6 +1180,16 @@ written). FatFS has long file names (`CONFIG_FATFS_LFN_HEAP`) and takes UTF-8 na
 FatFS VFS (v6.1, v6.1.1) implements `pread` (`vfs_fat_pread`: a seek, a read and a seek back
 under the file system's lock), which std's `FileExt::read_at`, used by the endgame tables (#87),
 calls.
+
+**The card's clock is 40 MHz** where `sd_tools` limits it to 20 MHz (#48). Nothing is run beyond its
+rating: 40 MHz is within the SD standard's High Speed mode (50 MHz), which ESP-IDF turns on only
+when the card says it has it, and is what the P4 allows on pins that go through its GPIO matrix.
+The board's traces are the unknown: the card's answer has half the time to come back. So
+`sdcard::mount` reads the card's first 512 KB, each block's CRC checked by the driver, and mounts
+the card again at 20 MHz after any error, with a warning in the log. The boot log gives the clock
+and the speed measured ("at 40000 kHz, read at … KB/s"). From the driver's own figures (some 95 µs
+between two blocks of 512 bytes, on another chip), about 1.7 MB/s at 20 MHz and 2.6 MB/s at 40 MHz
+are to be expected, **not yet measured on the board**.
 Not handled yet: a card inserted or removed while the board runs.
 
 ### The screen

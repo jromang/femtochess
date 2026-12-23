@@ -27,6 +27,7 @@ femtochess-lichess.workspace = true
 femtochess-maia3.workspace = true
 femtochess-nn.workspace = true
 femtochess-otree.workspace = true
+femtochess-puzzles.workspace = true
 femtochess-platform.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
@@ -96,6 +97,10 @@ path = "src/bin/sounds.rs"
 [[bin]]
 name = "femtochess-roms"
 path = "src/bin/roms.rs"
+
+[[bin]]
+name = "femtochess-puzzles"
+path = "src/bin/puzzles.rs"
 
 [[bin]]
 name = "femtochess-otree"

@@ -1507,6 +1507,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
@@ -1646,6 +1647,14 @@ name = "femtochess-platform"
 version = "0.2.3"
 
 [[package]]
+name = "femtochess-puzzles"
+version = "0.2.3"
+dependencies = [
+ "femtochess-engines",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-remote"
 version = "0.2.3"
 dependencies = [
@@ -1709,6 +1718,7 @@ dependencies = [
  "femtochess-lichess",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-update",
  "femtochess-wifi",

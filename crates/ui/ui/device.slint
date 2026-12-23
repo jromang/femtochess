@@ -186,7 +186,8 @@ export component DeviceWindow inherits Window {
     // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
     // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
-    // tutor's verdict, 27 Settings › Updates, 28 the recorded games' lists, 29 a recorded game.
+    // tutor's verdict, 27 Settings › Updates, 28 the recorded games'
+    // lists or the puzzles' themes, 29 a recorded game or a puzzle, 30 what puzzles to train.
     in property <int> screen;
     in property <bool> screen-off;
     // The firmware's version, "0.2.3": the board's own, set before its first frame.
@@ -455,7 +456,8 @@ export component DeviceWindow inherits Window {
     in property <[VintageItemData]> gm-items;
     in property <string> gm-key;
 
-    // A recorded game: 0 on the screen, 1 a move to play on the board, 2 pieces to put right.
+    // A recorded game: 0 on the screen, 1 a move to play on the board, 2 pieces to put right; 3 a
+    // puzzle solved.
     in property <int> rp-tone;
     in property <string> rp-title;
     in property <string> rp-status;
@@ -469,7 +471,20 @@ export component DeviceWindow inherits Window {
     in property <bool> rp-can-back;
     in property <bool> rp-can-forward;
     in property <[string]> rp-actions;
+    // The one in blue, -1 for none.
+    in property <int> rp-main: -1;
     in property <string> rp-note;
+
+    in property <string> pz-title;
+    in property <string> pz-status;
+    in property <string> pz-theme-label;
+    in property <string> pz-theme;
+    in property <string> pz-level-label;
+    in property <[ChoiceData]> pz-levels;
+    in property <string> pz-pieces-label;
+    in property <[ChoiceData]> pz-pieces;
+    in property <string> pz-start;
+    in property <string> pz-note;
     // The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown").
     in property <StatusData> rs-bar;
     in property <string> rs-time;
@@ -580,6 +595,11 @@ export component DeviceWindow inherits Window {
     callback games-row(int);
     callback replay-step(bool);
     callback replay-action(int);
+    callback close-puzzles();
+    callback open-themes();
+    callback puzzle-level(int);
+    callback puzzle-few(bool);
+    callback next-puzzle();
 
     // Home (mockup "Home with the games"): the top bar; the Play card, which opens New game, its
     // lower part the set-up screen; the tiles, two a row, the settings on a row of their own.
@@ -3475,10 +3495,10 @@ export component DeviceWindow inherits Window {
     // up before the replay"): the board, the move with its mark and comment; under them the
     // arrows and what to do from here.
     if root.screen == 29: replay := VerticalLayout {
-        property <color> tone: root.rp-tone == 1 ? Theme.amber : (root.rp-tone == 2 ? Theme.coral : Theme.text);
+        property <color> tone: root.rp-tone == 1 ? Theme.amber : (root.rp-tone == 2 ? Theme.coral : (root.rp-tone == 3 ? #9FD2F2 : Theme.text));
         Rectangle {
             height: 72px;
-            background: root.rp-tone == 1 ? #2A2214 : (root.rp-tone == 2 ? #2E1A16 : transparent);
+            background: root.rp-tone == 1 ? #2A2214 : (root.rp-tone == 2 ? #2E1A16 : (root.rp-tone == 3 ? #14242E : transparent));
             HorizontalLayout {
                 padding-right: 16px;
                 spacing: 4px;
@@ -3520,7 +3540,7 @@ export component DeviceWindow inherits Window {
             Rectangle {
                 y: parent.height - self.height;
                 height: root.rp-tone == 0 ? 1px : 2px;
-                background: root.rp-tone == 0 ? Theme.line : replay.tone;
+                background: root.rp-tone == 0 ? Theme.line : (root.rp-tone == 3 ? Theme.blue : replay.tone);
             }
         }
         HorizontalLayout {
@@ -3620,7 +3640,7 @@ export component DeviceWindow inherits Window {
             for action[i] in root.rp-actions: ReplayButton {
                 horizontal-stretch: 1;
                 text: action;
-                main: root.rp-steps && i == 0;
+                main: i == root.rp-main;
                 clicked => {
                     root.replay-action(i);
                 }
@@ -3630,6 +3650,107 @@ export component DeviceWindow inherits Window {
                 text: root.rp-note;
                 font-size: 24px;
                 color: Theme.muted;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // The puzzles (mockup "Puzzles"): the theme, the level, how many pieces, Start.
+    if root.screen == 30: VerticalLayout {
+        TitleBar {
+            title: root.pz-title;
+            status: root.pz-status;
+            back => {
+                root.close-puzzles();
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            Rectangle {
+                height: 80px;
+                border-radius: 12px;
+                background: theme-touch.pressed ? Theme.surface-pressed : #171C20;
+                theme-touch := TouchArea {
+                    clicked => {
+                        root.open-themes();
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    VerticalLayout {
+                        alignment: LayoutAlignment.center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.pz-theme-label;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            height: 30px;
+                        }
+                        Text {
+                            text: root.pz-theme;
+                            font-size: 28px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            overflow: elide;
+                            height: 38px;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: LayoutAlignment.center;
+                        Path {
+                            width: 28px;
+                            height: 28px;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: "M9 5 L16 12 L9 19";
+                            stroke: Theme.muted;
+                            stroke-width: 2px;
+                        }
+                    }
+                }
+            }
+            ChoiceRow {
+                label: root.pz-level-label;
+                choices: root.pz-levels;
+                row-height: 56px;
+                picked(i) => {
+                    root.puzzle-level(i);
+                }
+            }
+            ChoiceRow {
+                label: root.pz-pieces-label;
+                choices: root.pz-pieces;
+                row-height: 56px;
+                picked(i) => {
+                    root.puzzle-few(i == 1);
+                }
+            }
+            if root.pz-note == "": FlatButton {
+                vertical-stretch: 1;
+                min-height: 72px;
+                border-radius: 12px;
+                base: Theme.blue;
+                ink: Theme.ground;
+                font-size: 32px;
+                font-weight: 700;
+                text: root.pz-start;
+                clicked => {
+                    root.next-puzzle();
+                }
+            }
+            // No puzzle is as asked: said there until another choice.
+            if root.pz-note != "": Text {
+                vertical-stretch: 1;
+                text: root.pz-note;
+                font-size: 24px;
+                color: Theme.coral;
                 wrap: word-wrap;
                 vertical-alignment: center;
             }

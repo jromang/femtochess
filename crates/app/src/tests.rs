@@ -556,6 +556,63 @@ fn a_saved_game_is_listed_and_replayed() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+/// A puzzle of the card solved on the board: its lights, the progress kept on the card and read
+/// again by the next application; no game saved.
+#[test]
+fn a_puzzle_is_solved_and_the_progress_kept() {
+    let card = empty_card("puzzle");
+    let mut builder = femtochess_puzzles::Builder::new();
+    let added = builder.add(
+        "0000H",
+        "r4rk1/pp3ppp/8/2bqp2b/3N4/P2Bn2P/1PPN1P2/R1BQ1RK1 w - - 1 15",
+        "d1h5 d5g2",
+        916,
+        femtochess_puzzles::themes(["mateIn1"]),
+    );
+    assert!(added.is_some());
+    let path = card.join(femtochess_puzzles::PATH);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("created");
+    let mut file = std::fs::File::create(path).expect("created");
+    builder.write("test", &mut file).expect("written");
+
+    let store = SharedStore::default();
+    let (events, board) = mpsc::channel();
+    let mut first = app(&card, store.clone(), Some(board));
+    let show = |b: &Board| {
+        let codes = codes_from_board(b, Orientation::WhiteBottom);
+        events.send(BoardEvent::Pieces(codes)).expect("sent");
+    };
+    show(&Board::new());
+    tick_until(&mut first, |app| app.session().actual_board().is_some());
+    first.command(Command::OpenPuzzles);
+    first.command(Command::NextPuzzle);
+    let solver = first.ui().puzzle().expect("a puzzle").clone();
+    assert!(first.board_lights().len() > 4, "the squares to set up");
+    show(&solver.expected());
+    tick_until(&mut first, |app| {
+        app.ui().puzzle().is_some_and(|p| p.answer().is_some())
+    });
+    assert!(first.board_lights().is_empty());
+    let mut after = solver.game().current().clone();
+    let answer = first.ui().puzzle().and_then(|p| p.answer());
+    after.play_unchecked(answer.expect("an answer"));
+    show(after.board());
+    tick_until(&mut first, |app| {
+        app.ui().puzzle_progress().is_some_and(|p| p.solved == 1)
+    });
+    first.close();
+    assert!(!card.join("games").exists(), "no game");
+
+    let (_events, board) = mpsc::channel();
+    let second = app(&card, store, Some(board));
+    assert_eq!(
+        second.ui().puzzle_progress(),
+        first.ui().puzzle_progress(),
+        "kept"
+    );
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// A game is named and dated by the local time of the player's zone (Paris by default: 00:30 on
 /// the 16th for 23:30 UTC on the 15th), with UTC's date and time as PGN's `UTCDate` and
 /// `UTCTime`; without a time, numbered, its date unknown and no UTC tags.

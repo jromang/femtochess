@@ -230,6 +230,22 @@ pub enum Command {
     AnalyseFromHere,
     /// The player goes on with the game replayed on the board, against their opponent.
     TakeOver,
+    /// The puzzles (#100).
+    OpenPuzzles,
+    /// Back, from any of their screens.
+    ClosePuzzles,
+    OpenThemes,
+    /// A theme, by its place in the card's; none for all.
+    PickTheme(Option<usize>),
+    /// Easier, the player's level, harder.
+    PuzzleLevel(usize),
+    /// Few pieces on the board only.
+    PuzzleFew(bool),
+    /// The first puzzle, the next one, or another in its place.
+    NextPuzzle,
+    PuzzleHint,
+    PuzzleSolution,
+    AnalysePuzzle,
 }
 
 pub use femtochess_lichess::service::{
@@ -286,6 +302,9 @@ pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView}
 
 mod games;
 pub use games::{Entry, GamesNews, GamesRequest, GamesTab, GamesView, ReplayView, Tone};
+
+mod puzzles;
+pub use puzzles::{PuzzlesView, SharedPuzzles};
 
 mod home;
 use home::HomeAt;
@@ -356,6 +375,8 @@ pub struct Applied {
     pub install: bool,
     /// For the card: its answer goes to [`Ui::on_games`].
     pub games: Option<GamesRequest>,
+    /// The player's progress in the puzzles changed: keep it ([`Ui::puzzle_progress`]).
+    pub puzzles_changed: bool,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -479,6 +500,10 @@ pub struct Ui {
     updates: updates::Updates,
     /// The recorded games' screens, while they are open.
     games: Option<games::Library>,
+    /// The card's puzzles, the player's progress, and their screens while they are open.
+    puzzles: Option<SharedPuzzles>,
+    progress: Option<femtochess_core::puzzle::Progress>,
+    room: Option<puzzles::Room>,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -573,6 +598,9 @@ impl Ui {
             maia: true,
             updates: updates::Updates::default(),
             games: None,
+            puzzles: None,
+            progress: None,
+            room: None,
         }
     }
 
@@ -1161,6 +1189,7 @@ impl Ui {
         self.draft = None;
         self.vintage_picker = None;
         self.setup = None;
+        self.room = None;
         self.phone = Some(Vec::new());
         session.suspend(now)
     }
@@ -1768,6 +1797,19 @@ impl Ui {
                 | Command::TakeOver,
                 _,
             ) => (applied.effects, applied.games) = self.games_command(session, command, now),
+            (
+                Command::OpenPuzzles
+                | Command::ClosePuzzles
+                | Command::OpenThemes
+                | Command::PickTheme(_)
+                | Command::PuzzleLevel(_)
+                | Command::PuzzleFew(_)
+                | Command::NextPuzzle
+                | Command::PuzzleHint
+                | Command::PuzzleSolution
+                | Command::AnalysePuzzle,
+                _,
+            ) => self.puzzle_command(session, command, now, &mut applied),
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -1897,7 +1939,10 @@ pub enum View {
     /// The recorded games' lists.
     Games(GamesView),
     /// A recorded game, on the screen or on the board.
+    /// Or a puzzle.
     Replay(Box<ReplayView>),
+    /// What puzzles to train.
+    Puzzles(PuzzlesView),
 }
 
 /// One option of a choice (a segmented control).
@@ -2200,7 +2245,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if session.replaying() {
         return View::Replay(Box::new(ui.replay_view(session)));
     }
-    if let Some(view) = ui.games_view(session) {
+    if let Some(view) = ui.puzzles_view(session).or_else(|| ui.games_view(session)) {
         return view;
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
@@ -2752,7 +2797,16 @@ fn interrupted_view(lang: Language, kept: &Interrupted) -> InterruptedView {
     }
 }
 
-fn fix_view(lang: Language, session: &Session, corrections: &[Correction]) -> FixView {
+/// Corrections in words, with the squares to mark and the pieces that miss.
+#[allow(clippy::type_complexity)]
+fn correction_lines(
+    lang: Language,
+    corrections: &[Correction],
+) -> (
+    Vec<CorrectionLine>,
+    Vec<(Square, Mark)>,
+    Vec<(Square, Piece)>,
+) {
     let mut marks = Vec::new();
     let mut ghosts = Vec::new();
     let mut lines = Vec::new();
@@ -2775,6 +2829,11 @@ fn fix_view(lang: Language, session: &Session, corrections: &[Correction]) -> Fi
             }
         }
     }
+    (lines, marks, ghosts)
+}
+
+fn fix_view(lang: Language, session: &Session, corrections: &[Correction]) -> FixView {
+    let (lines, marks, ghosts) = correction_lines(lang, corrections);
     let empty = Board::empty();
     let actual = session.actual_board().unwrap_or(&empty);
     FixView {

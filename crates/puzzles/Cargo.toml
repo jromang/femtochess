@@ -1,0 +1,15 @@
+[package]
+name = "femtochess-puzzles"
+description = "The card's puzzles: Lichess's, by rating and theme, the next one chosen close to the pieces on the board"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-engines.workspace = true
+shakmaty.workspace = true
+
+[lints]
+workspace = true

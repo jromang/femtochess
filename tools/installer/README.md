@@ -29,9 +29,11 @@ Open the [web installer](https://jromang.github.io/femtochess/) in Chrome or Edg
 | `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
 | `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
+| `puzzles/lichess.puzzles` | [jromanghf/femtochess-puzzles](https://huggingface.co/datasets/jromanghf/femtochess-puzzles): 399,729 puzzles of the Lichess puzzle database (1 December 2026, CC0), chosen by `femtochess-puzzles` |
 | `voices/<language>-<voice>.{opus,json}` | [jromanghf/femtochess-voices](https://huggingface.co/datasets/jromanghf/femtochess-voices): PicoChess's voices (`talker/voices/`), recorded by its contributors, made into packs by `tools/voices/convert.py`; English, French and German by default, Dutch, Spanish and Italian to choose |
 
-About 166 MB in all (140 MB by default), 84 MB of them books, 40 MB the opening tree, 13 MB the
+About 183 MB in all (157 MB by default), 84 MB of them books, 40 MB the opening tree, 17 MB the
+puzzles, 13 MB the
 voices, 5.4 MB Maia in int8, 3.2 MB Gaia's network and 21 MB Maia in f32 (off by default).
 
 ## Use it

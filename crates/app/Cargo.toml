@@ -23,6 +23,7 @@ femtochess-lichess.workspace = true
 femtochess-maia3.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
+femtochess-puzzles.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-sdpack.workspace = true

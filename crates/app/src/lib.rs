@@ -54,6 +54,7 @@ use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
+use femtochess_core::puzzle;
 use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
 use femtochess_core::shakmaty::san::SanPlus;
@@ -645,6 +646,22 @@ impl App {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => warn!("opening tree: {e}"),
+        }
+        // The puzzles, and the player's progress in them.
+        match files
+            .open(femtochess_puzzles::PATH)
+            .and_then(femtochess_puzzles::Puzzles::open)
+        {
+            Ok(puzzles) => {
+                info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
+                let kept = files
+                    .read(puzzle::PATH)
+                    .ok()
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+                ui.set_puzzles(puzzles, kept.as_deref());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => warn!("puzzles: {e}"),
         }
         let books = files
             .read(books::INI)
@@ -1424,11 +1441,34 @@ impl App {
         if applied.try_voice {
             self.speak(voice::sample());
         }
+        if applied.puzzles_changed {
+            self.save_puzzles();
+        }
         // The card's games, a few files at a time.
         let mut request = applied.games.filter(|_| self.card);
         while let Some(asked) = request {
             let news = games::answer(&self.files, asked);
             request = self.ui.on_games(news);
+        }
+    }
+
+    /// Keeps the player's progress in the puzzles, written beside the old one before it takes its
+    /// place: a power cut loses the last puzzle at most.
+    fn save_puzzles(&mut self) {
+        // The scripted demos leave the card as they found it.
+        if self.scripted || !self.card {
+            return;
+        }
+        let Some(text) = self.ui.puzzle_progress().map(|p| p.to_toml()) else {
+            return;
+        };
+        let part = format!("{}.part", puzzle::PATH);
+        let done = self
+            .files
+            .write(&part, text.as_bytes())
+            .and_then(|()| self.files.rename(&part, puzzle::PATH));
+        if let Err(e) = done {
+            warn!("could not save {}: {e}", puzzle::PATH);
         }
     }
 
@@ -1691,6 +1731,12 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        let now = self.now();
+        let (effects, scored) = self.ui.puzzle_follow(&mut self.session, now);
+        self.run(effects);
+        if scored {
+            self.save_puzzles();
+        }
         self.tutor_tick();
         self.ui.rest(&self.session, self.now());
         self.light_board();
@@ -1803,12 +1849,15 @@ impl App {
 
     /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
     /// them: what a phone app asks (the Pegasus emulation's lights); else the squares to correct
-    /// on a board shown wrong; else the engine's move to play; else the hint. None otherwise.
+    /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, while one
+    /// is on the board. None otherwise.
     pub fn board_lights(&self) -> Vec<Field> {
         let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
             phone.to_vec()
         } else if self.session.board_lost() {
             Vec::new()
+        } else if let Some(squares) = self.ui.puzzle_lights() {
+            squares
         } else if let Some(fixes) = self.session.corrections().filter(|f| !f.is_empty()) {
             fixes
                 .iter()
@@ -2040,6 +2089,7 @@ fn log_announcement(announcement: &Announcement) {
         Announcement::TakenBack(moves) => info!("game: {moves} move(s) taken back"),
         Announcement::GameOver(end) => info!("game: over, {end:?}"),
         Announcement::Command(command) => info!("game: the board's command {command:?}"),
+        Announcement::PuzzleSolved => info!("puzzle: solved"),
     }
 }
 

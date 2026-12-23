@@ -33,8 +33,10 @@ pub enum BoardEvent {
     /// that does not say is named by its protocol as its first position comes. It may come
     /// again, changed (a Certabo calibrates first, and says so).
     Connected { trademark: String },
-    /// A stable snapshot of the pieces.
+    /// A stable snapshot in physical sensor order.
     Pieces([PieceCode; Field::COUNT]),
+    /// A chess computer's diagram, always a8 to h1 regardless of the player's side.
+    LogicalPieces([PieceCode; Field::COUNT]),
     /// Something about the board worth the log: its battery, a calibration done, a probe's
     /// answer.
     Note(String),
@@ -94,6 +96,8 @@ pub enum BoardRequest {
     EngineMove {
         mv: Move,
         before: Box<[PieceCode; Field::COUNT]>,
+        /// Start a standard game with Black facing the player on a chess computer.
+        flip_opening: bool,
     },
 }
 
@@ -198,7 +202,7 @@ struct Reader<'a> {
     origin: Instant,
     /// What the application asked to light.
     lights: Vec<Field>,
-    engine_move: Option<(Move, Box<[PieceCode; Field::COUNT]>)>,
+    engine_move: Option<(Move, Box<[PieceCode; Field::COUNT]>, bool)>,
     /// The board's protocol, kept across links to the same kind of board (what it learnt: a
     /// Certabo's calibration, a Chessnut's model).
     protocol: Option<(BoardKind, Box<dyn Protocol>)>,
@@ -235,8 +239,12 @@ impl<'a> Reader<'a> {
         let mut changed = false;
         while let Ok(request) = self.requests.try_recv() {
             match request {
-                BoardRequest::EngineMove { mv, before } => {
-                    self.engine_move = Some((mv, before));
+                BoardRequest::EngineMove {
+                    mv,
+                    before,
+                    flip_opening,
+                } => {
+                    self.engine_move = Some((mv, before, flip_opening));
                 }
                 BoardRequest::Lights(fields) => {
                     changed |= fields != self.lights;
@@ -281,7 +289,7 @@ impl<'a> Reader<'a> {
                 }
             }
         };
-        let result = self.session(link, protocol.as_mut());
+        let result = self.session(link, kind, protocol.as_mut());
         self.engine_move = None;
         self.protocol = Some((kind, protocol));
         result
@@ -361,20 +369,33 @@ impl<'a> Reader<'a> {
     /// Only FTDI adapters reach this step, after the 38400 baud probes.
     /// Wait for both identification and the prompt before opening a session.
     fn find_osa(&mut self, link: &mut dyn BoardLink) -> Result<Option<u32>, LinkError> {
-        use femtochess_eboard_proto::saitek_osa::{Decoder, Event, OPEN};
+        use femtochess_eboard_proto::saitek_osa::{Decoder, Event, OPEN, RETRY_OPEN};
         let mut buf = [0; 512];
         for baud in [1200, 9600, 4800, 2400] {
             link.set_baud(baud)?;
             link.write(OPEN)?;
             let mut decoder = Decoder::default();
             let mut greeted = false;
-            let deadline = self.now() + Duration::from_secs(1);
+            let mut refused = false;
+            let mut retried = false;
+            let mut deadline = self.now() + Duration::from_secs(1);
             while self.now() < deadline {
                 let n = link.read(&mut buf, POLL)?;
                 for &byte in &buf[..n] {
                     match decoder.push(byte) {
                         Some(Event::Greeting(_)) => greeted = true,
-                        Some(Event::Ready) if greeted => return Ok(Some(baud)),
+                        Some(Event::Refused) => refused = true,
+                        Some(Event::Ready) if refused && !retried => {
+                            // A real Renaissance can reject the first command after
+                            // the baud change. Its prompt gives us a clean line.
+                            link.write(RETRY_OPEN)?;
+                            retried = true;
+                            refused = false;
+                            greeted = false;
+                            // PicoChess allows 3.5 s for OPEN on slower modules.
+                            deadline = self.now() + Duration::from_millis(3500);
+                        }
+                        Some(Event::Ready) if greeted && !refused => return Ok(Some(baud)),
                         _ => (),
                     }
                 }
@@ -388,8 +409,13 @@ impl<'a> Reader<'a> {
     fn session(
         &mut self,
         link: &mut dyn BoardLink,
+        kind: BoardKind,
         protocol: &mut dyn Protocol,
     ) -> Result<(), LinkError> {
+        let snapshot = match kind {
+            BoardKind::SaitekOsa => BoardEvent::LogicalPieces,
+            _ => BoardEvent::Pieces,
+        };
         let now = self.now();
         protocol.start(now);
         // The lights as the application last asked (none: off, whatever an earlier session left).
@@ -409,13 +435,13 @@ impl<'a> Reader<'a> {
             if let Some(reason) = protocol.failure(now) {
                 return Err(LinkError::Io(std::io::Error::other(reason)));
             }
-            if let Some((mv, before)) = self.engine_move.take() {
+            if let Some((mv, before, flip_opening)) = self.engine_move.take() {
                 let notation = match mv.castling_side() {
                     Some(side) if side.is_king_side() => "O-O".into(),
                     Some(_) => "O-O-O".into(),
                     None => mv.to_uci(CastlingMode::Standard).to_string(),
                 };
-                protocol.engine_move(&notation, &before);
+                protocol.engine_move(&notation, &before, flip_opening);
             }
             for message in protocol.outgoing(now) {
                 link.write(&message)?;
@@ -474,14 +500,14 @@ impl<'a> Reader<'a> {
                         }
                     }
                     if let Some(codes) = debouncer.update(codes, now)
-                        && !self.send(BoardEvent::Pieces(codes))
+                        && !self.send(snapshot(codes))
                     {
                         return Ok(());
                     }
                 }
             }
             if let Some(codes) = debouncer.due(now)
-                && !self.send(BoardEvent::Pieces(codes))
+                && !self.send(snapshot(codes))
             {
                 return Ok(());
             }

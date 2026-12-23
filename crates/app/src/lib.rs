@@ -1589,7 +1589,7 @@ impl App {
         self.ui.set_time(self.clock.now(), self.clock.source());
         while let Ok(event) = self.board_events.try_recv() {
             match event {
-                BoardEvent::Pieces(codes) => {
+                BoardEvent::Pieces(codes) | BoardEvent::LogicalPieces(codes) => {
                     if self.log_pieces {
                         self.log_pieces = false;
                         info!("board: its pieces {}", placement(&codes));
@@ -1605,7 +1605,11 @@ impl App {
                     {
                         board.set_pieces(&codes);
                     }
-                    let effects = self.session.on_board(&codes, self.now());
+                    let effects = if matches!(event, BoardEvent::LogicalPieces(_)) {
+                        self.session.on_logical_board(&codes, self.now())
+                    } else {
+                        self.session.on_board(&codes, self.now())
+                    };
                     // Home or the game: a game the board starts shows, but not its first reading's.
                     self.ui.on_board(&self.session);
                     self.run(effects);
@@ -1872,7 +1876,7 @@ impl App {
         } else {
             Vec::new()
         };
-        let orientation = self.session.orientation();
+        let orientation = self.session.field_orientation();
         squares.into_iter().map(|s| orientation.field(s)).collect()
     }
 
@@ -1913,6 +1917,10 @@ impl App {
                 .send(BoardRequest::EngineMove {
                     mv,
                     before: Box::new(before),
+                    flip_opening: session.logical_board()
+                        && session.human() == Color::Black
+                        && session.game().ply_count() == 0
+                        && session.game().current() == &femtochess_core::shakmaty::Chess::default(),
                 })
                 .is_err()
             {
@@ -1948,7 +1956,7 @@ impl App {
                         match event {
                             pegasus::Event::Unlocked => info!("phone app unlocked the board"),
                             pegasus::Event::Leds(leds) => {
-                                let orientation = self.session.orientation();
+                                let orientation = self.session.field_orientation();
                                 let squares =
                                     leds.fields.iter().map(|&f| orientation.square(f)).collect();
                                 self.ui.phone_lights(squares);

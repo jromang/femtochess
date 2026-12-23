@@ -1,13 +1,13 @@
 //! FemtoChess on the desktop: the device's screen in a window, played on an emulated e-board
-//! (a second window) or on a real board plugged into the PC: the e-board, a Certabo or a
-//! Millennium ChessLink on a serial port, a Chessnut on a USB HID device.
+//! (a second window) or on a real board plugged into the PC: the e-board, a Certabo, a
+//! Saitek OSA or a Millennium ChessLink on a serial port, a Chessnut on a USB HID device.
 //!
 //! The application is the boards' (`femtochess-app`); the simulator is one more board: the PC's
 //! parts behind the platform's traits (folders for the SD card, the NVS and the secrets, the sound
 //! card, BlueZ, serial ports and the emulated e-board, the windows), the command line and the
 //! scripted runs.
 //!
-//! Usage: `femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa]
+//! Usage: `femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa] [--baud RATE]
 //! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --update-demo DIR]
 //! [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card] [--failed wifi,…]
 //! [--clock unset] [--language fr] [--update-base URL] [--update-test-key]`
@@ -103,6 +103,7 @@ enum Mode {
 }
 
 struct Args {
+    baud: Option<u32>,
     trace_board: bool,
     chooser: bool,
     mode: Mode,
@@ -134,7 +135,7 @@ struct Args {
     update_test_key: bool,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] \
+const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] [--baud RATE] \
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --update-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|maia3-5m-int8|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
@@ -143,6 +144,7 @@ const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
+        baud: None,
         trace_board: false,
         chooser: false,
         mode: Mode::Emulated,
@@ -166,6 +168,16 @@ fn parse_args() -> Result<Args, String> {
         match flag.as_str() {
             "--chooser" => parsed.chooser = true,
             "--trace-board" => parsed.trace_board = true,
+            "--baud" => {
+                let baud = value()?
+                    .parse()
+                    .ok()
+                    .filter(|v| links::OSA_RATES.contains(v))
+                    .ok_or_else(|| {
+                        format!("expected --baud to be one of {:?}", links::OSA_RATES)
+                    })?;
+                parsed.baud = Some(baud);
+            }
             "--port" | "--board" => {
                 let value = value()?;
                 let (mut port, mut kind) = match std::mem::replace(&mut parsed.mode, Mode::Emulated)
@@ -226,6 +238,17 @@ fn parse_args() -> Result<Args, String> {
             _ => return Err(USAGE.to_string()),
         }
     }
+    if parsed.baud.is_some()
+        && !matches!(
+            parsed.mode,
+            Mode::Real {
+                kind: Some(BoardKind::SaitekOsa),
+                ..
+            }
+        )
+    {
+        return Err("--baud requires --board osa".into());
+    }
     Ok(parsed)
 }
 
@@ -282,6 +305,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         log::set_max_level(log::LevelFilter::Info);
     }
     let Args {
+        baud,
         trace_board,
         chooser,
         mode,
@@ -435,6 +459,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "no known board plugged in: give its port with --port (and its kind with \
                      --board)",
                 )?,
+            };
+            let board = match baud {
+                Some(baud) => board.with_osa_baud(baud),
+                None => board,
             };
             let link = board.open()?;
             Mode::Connected(board, link)

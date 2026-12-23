@@ -96,6 +96,9 @@ pub struct PcBoard {
     pub how: String,
 }
 
+/// Manual OSA speeds, with the Saitek factory setting first.
+pub const OSA_RATES: [u32; 4] = [1200, 2400, 4800, 9600];
+
 /// The kinds `--board` names.
 pub fn parse_kind(name: &str) -> Option<BoardKind> {
     Some(match name {
@@ -113,7 +116,7 @@ pub fn parse_kind(name: &str) -> Option<BoardKind> {
 fn default_line(kind: BoardKind) -> Serial {
     let baud = match kind {
         BoardKind::Certabo | BoardKind::ChessLink => 38400,
-        BoardKind::SaitekOsa => 1200,
+        BoardKind::SaitekOsa => OSA_RATES[0],
         _ => 9600,
     };
     Serial {
@@ -135,6 +138,16 @@ fn is_hid(path: &str) -> bool {
 }
 
 impl PcBoard {
+    /// Keep the OSA control lines unchanged, including at 9600 baud.
+    pub fn with_osa_baud(mut self, baud: u32) -> Self {
+        if self.kind == BoardKind::SaitekOsa
+            && let Some(line) = &mut self.serial
+        {
+            line.baud = baud;
+        }
+        self
+    }
+
     /// The board at `path`: `kind` if given, else what its USB IDs say, else the e-board.
     pub fn at(path: &str, kind: Option<BoardKind>) -> PcBoard {
         let ids = if is_hid(path) {

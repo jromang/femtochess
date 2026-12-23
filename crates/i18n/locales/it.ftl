@@ -60,6 +60,30 @@ settings-detail = Wi-Fi, voce…
 not-yet = In arrivo
 no-gaia = Gaia assente
 
+## The recorded games of the card, replayed on the screen and on the board
+
+games-title = Partite
+games-detail = Da rivedere
+games-played = Giocate qui
+games-files = File PGN
+several-games = Più partite
+unreadable-game = Illeggibile
+more-games = Mostra altre
+no-games-played = Nessuna partita ancora salvata sulla scheda.
+no-games-files = Copi dei file PGN nella cartella «games» della scheda per ritrovarli qui.
+replay = Rigiocare
+replay-cut = Il resto della partita è illeggibile.
+replay-set-up = Disponga i pezzi così
+replay-set-up-note = Si comincia appena i pezzi sono al loro posto.
+replay-play = Giochi questa mossa
+replay-end = Fine della partita
+take-over = Continuare da qui
+game-date =
+    { $day ->
+        [1] 1º
+       *[other] { $day }
+    } { $month } { $year }
+
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 
 set-up-title = Disporre i pezzi
@@ -659,13 +683,13 @@ part-failed-wifi = Il modulo radio non si è avviato
 part-failed-audio-out = Il chip audio non si è avviato
 part-failed-microphone = I microfoni non si sono avviati
 part-absent-short-eboard = Senza scacchiera
-part-absent-short-card = Senza scheda SD
+part-absent-short-card = Senza scheda
 part-absent-short-ble = Senza Bluetooth
 part-absent-short-wifi = Senza Wi-Fi
 part-absent-short-audio-out = Senza audio
 part-absent-short-microphone = Senza microfono
 part-failed-short-eboard = Errore scacchiera
-part-failed-short-card = Errore scheda SD
+part-failed-short-card = Errore SD
 part-failed-short-ble = Errore Bluetooth
 part-failed-short-wifi = Errore Wi-Fi
 part-failed-short-audio-out = Errore audio

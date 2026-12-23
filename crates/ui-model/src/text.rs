@@ -105,6 +105,46 @@ texts! {
     no_gaia = "no-gaia";
 }
 
+// The recorded games (#91).
+texts! {
+    /// The lists' title, and Home's tile.
+    games_title = "games-title";
+    /// Under the tile's name.
+    games_detail = "games-detail";
+    /// The games the board saved.
+    games_played = "games-played";
+    /// The PGN files copied to the card.
+    games_files = "games-files";
+    /// A file that holds a list of games.
+    several_games = "several-games";
+    unreadable_game = "unreadable-game";
+    more_games = "more-games";
+    no_games_played = "no-games-played";
+    no_games_files = "no-games-files";
+    /// The button that replays the game on the board.
+    replay = "replay";
+    /// A game whose moves stop before its end.
+    replay_cut = "replay-cut";
+    replay_set_up = "replay-set-up";
+    replay_set_up_note = "replay-set-up-note";
+    replay_play = "replay-play";
+    replay_end = "replay-end";
+    take_over = "take-over";
+}
+
+/// A recorded game's date: "23 Dec 2026".
+pub fn game_date(lang: Language, year: u16, month: u8, day: u8) -> String {
+    let month = month_short(lang, month);
+    lang.format(
+        "game-date",
+        &[
+            ("day", Arg::Count(day.into())),
+            ("month", Arg::Text(&month)),
+            ("year", year.into()),
+        ],
+    )
+}
+
 /// The Play card's line: the opponent and the clock of the next game, "Maia 1500 · 15+10".
 pub fn next_game(
     lang: Language,

@@ -25,7 +25,7 @@ the same touchscreen interface with a mouse, play offline or plug in a compatibl
 chessboard. [Getting started](#try-it-on-a-pc)
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Online and Settings">
+  <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Games, Online and Settings">
   <img src="docs/screenshots/reply.png" width="31%" alt="Maia replies to e4 with d5 and shows which pawn to move">
   <img src="docs/screenshots/analysis.png" width="31%" alt="Gaia's candidate lines and opening statistics by player rating">
 </p>
@@ -175,6 +175,17 @@ or **Keep it** and try to save the game.
 Turn on **Settings › Tutor** to see how an evaluation changes and how often players
 at your rating choose the same move. The saved PGN includes annotations and better
 lines to replay later. In **Observe** mode the tutor can coach both players.
+
+<p align="center">
+  <img src="docs/screenshots/game.png" width="31%" alt="A saved game stepped through on the screen, with the tutor's comment on 5.Nxe5">
+  <img src="docs/screenshots/replay.png" width="31%" alt="The same game replayed on the board: the knight on c6 takes on e5">
+</p>
+
+**Games** opens the games saved on the card, newest first, and any PGN file you copy into its
+`games/` folder. Step through a game on the screen with the tutor's comments, or tap
+**Replay** and the board guides every move of both sides. Tap **Take over from here** to
+play on against your opponent, or **Analyse** to ask Gaia about the position on the screen
+without touching the pieces.
 
 - **Analysis, Kibitz and Ponder** follow the position as you move the pieces. Explore
   candidate moves and evaluations locally, or consult Lichess cloud analysis when online.
@@ -361,8 +372,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 ### What I'd like to add
 
 - **Training at the board.** Solve [Lichess puzzles](https://github.com/jromang/femtochess/issues/100) by theme and rating, even
-  offline, or [practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN. [Game replay](https://github.com/jromang/femtochess/issues/91)
-  would guide you through a saved game and let you take over at any move.
+  offline, or [practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN.
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
   names a piece and you decide where it goes. In a regular game, you could
   [switch sides or ask the engine to move now](https://github.com/jromang/femtochess/issues/214) and [save custom time controls](https://github.com/jromang/femtochess/issues/219).
@@ -407,6 +417,7 @@ cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a
 cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
 cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
 cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
+cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed, stepped through, replayed on the board, taken over
 cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
@@ -461,7 +472,8 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
-`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
+`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
+`--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -479,7 +491,7 @@ each with its POSIX rule, read in Rust (`femtochess_core::zones`), never from th
 The device starts on Home, its root whenever no game is in progress: after a game, and when the
 clock at rest wakes. Its Play card opens New game (the opponent and the clock it would start are
 written on it), its tiles Gaia's analysis (for once: back on Home, the mode is as it was; the
-board's white queen on c5 and Settings › Mode choose it for good), Lichess, the puzzles (not yet)
+board's white queen on c5 and Settings › Mode choose it for good), the recorded games, Lichess, the puzzles (not yet)
 and the settings, each greyed with the reason when the device lacks what it needs. The board
 stays the main command: the starting position set up starts a game, a move played shows it, the
 board's settings apply from Home too. Home's top bar shows the time and the date ("--:--" until the clock is set: by the
@@ -501,6 +513,16 @@ The game in progress is also kept after each move where a power cut cannot lose 
 NVS; on the PC, `~/.local/share/femtochess/state/`). Switched on again, the game goes on if the
 board shows it; otherwise the screen offers to resume it (the pieces to put back are then shown)
 or to start a new game.
+
+Games lists the card's `games/` (`crates/ui-model/src/games.rs`): the games the board saved, then
+the other PGN files, one of several games opening its own list. A file is read a game at a time
+(`femtochess_core::record`), twelve rows at once, so that neither hundreds of files nor a large
+one is read whole. Variations are left out, and a game stops before a move that is not legal
+(Chess960 is not read). Replayed on the board, a game runs in the same session as the others, both
+sides' moves shown as the engine's are, without a clock: another move is wrong, an earlier
+position takes moves back. Taken over, it becomes a new game in which the player has the side
+facing them, on new clocks. A replay is never saved, nor kept across a power cut; a game taken
+over or analysed is once it has a move of its own.
 
 The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to

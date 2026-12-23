@@ -63,6 +63,26 @@ not-yet = Noch nicht
 # Analyse, without Gaia's file (its neural network) on the card; a tile's line has little room.
 no-gaia = Gaia fehlt
 
+## The recorded games of the card, replayed on the screen and on the board
+
+games-title = Partien
+games-detail = Nachspielen
+games-played = Hier gespielt
+games-files = PGN-Dateien
+several-games = Mehrere Partien
+unreadable-game = Nicht lesbar
+more-games = Mehr anzeigen
+no-games-played = Noch keine Partie auf der Karte gespeichert.
+no-games-files = Kopieren Sie PGN-Dateien in den Ordner „games“ der Karte, um sie hier zu finden.
+replay = Nachspielen
+replay-cut = Der Rest der Partie ist nicht lesbar.
+replay-set-up = Stellung aufbauen
+replay-set-up-note = Das Nachspielen beginnt, sobald die Figuren stehen.
+replay-play = Diesen Zug ausführen
+replay-end = Ende der Partie
+take-over = Ab hier weiterspielen
+game-date = { $day }. { $month } { $year }
+
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 
 set-up-title = Figuren aufstellen
@@ -720,13 +740,13 @@ part-failed-audio-out = Der Audiochip startete nicht
 part-failed-microphone = Die Mikrofone starteten nicht
 # The same, short enough for a tile of Home.
 part-absent-short-eboard = Kein E-Board
-part-absent-short-card = Keine SD-Karte
+part-absent-short-card = Keine Karte
 part-absent-short-ble = Kein Bluetooth
 part-absent-short-wifi = Kein WLAN
 part-absent-short-audio-out = Kein Ton
 part-absent-short-microphone = Kein Mikrofon
 part-failed-short-eboard = E-Board-Fehler
-part-failed-short-card = SD-Kartenfehler
+part-failed-short-card = Kartenfehler
 part-failed-short-ble = Bluetooth-Fehler
 part-failed-short-wifi = WLAN-Fehler
 part-failed-short-audio-out = Audiofehler

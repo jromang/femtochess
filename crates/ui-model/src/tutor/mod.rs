@@ -489,7 +489,8 @@ impl Ui {
     }
 
     /// Whether the tutor works in the session's game: on, against an engine (Normal, Brain) or
-    /// in Observe; never online, nor with a phone app, nor while Gaia shows its own view.
+    /// in Observe; never online, nor with a phone app, nor while Gaia shows its own view, nor on a
+    /// recorded game being replayed.
     pub fn tutor_on(&self, session: &Session) -> bool {
         self.prefs.tutor != TutorLevel::Off
             && !session.remote()
@@ -497,6 +498,7 @@ impl Ui {
             && !self.phone_mode()
             && matches!(session.mode(), Mode::Normal | Mode::Brain | Mode::Observe)
             && !session.suspended()
+            && !session.replaying()
             && session.interrupted_offer().is_none()
             && matches!(
                 session.phase(),
@@ -768,6 +770,8 @@ impl Ui {
             let seen = std::mem::take(&mut self.tutor.seen);
             self.tutor = Tutor {
                 game: session.game_id(),
+                // A recorded game's moves are not the player's.
+                plies: session.recorded_plies(),
                 seen,
                 ..Tutor::default()
             };
@@ -1023,6 +1027,11 @@ impl Ui {
             State::Done(verdict) => Some(verdict),
             _ => None,
         }
+    }
+
+    /// Whether the move at `ply` is judged, or waits for its verdict.
+    pub fn tutor_judging(&self, ply: usize) -> bool {
+        self.tutor.judged(ply).is_some()
     }
 
     /// The players' share of the move at `ply`, if known.

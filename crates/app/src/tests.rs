@@ -513,6 +513,49 @@ fn two_games_never_share_a_file() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+/// A game saved by the board is found again in its list, and replayed on the board; closed in the
+/// middle, the application saves nothing more, and keeps no game in progress.
+#[test]
+fn a_saved_game_is_listed_and_replayed() {
+    use femtochess_ui_model::{View, view};
+    let card = empty_card("replay");
+    let store = SharedStore::default();
+    play_and_close(&card, store.clone(), capabilities(true));
+    // The game played is over for the store: the next application offers none.
+    store.clone().remove(interrupted::KEY).expect("forgotten");
+    let (events, board) = mpsc::channel();
+    let mut app = app(&card, store.clone(), Some(board));
+    let show = |b: &Board| {
+        let codes = codes_from_board(b, Orientation::WhiteBottom);
+        events.send(BoardEvent::Pieces(codes)).expect("sent");
+    };
+    show(&Board::new());
+    tick_until(&mut app, |app| app.session().phase() == Phase::HumanToMove);
+    let shown = |app: &App| view(app.session(), app.ui(), "Maia", app.now());
+    app.command(Command::OpenGames);
+    let View::Games(list) = shown(&app) else {
+        panic!("the games")
+    };
+    assert_eq!(list.items.len(), 1);
+    app.command(Command::PickGame(0));
+    app.command(Command::ReplayOnBoard);
+    assert!(app.session().replaying());
+    assert_eq!(app.board_lights().len(), 2, "e2 and e4 lit");
+    let mut position = Board::new();
+    if let Some(pawn) = position.remove_piece_at(Square::E2) {
+        position.set_piece_at(Square::E4, pawn);
+    }
+    show(&position);
+    tick_until(&mut app, |app| app.session().phase() == Phase::Replayed);
+    app.close();
+    let games = std::fs::read_dir(card.join("games"))
+        .expect("games")
+        .count();
+    assert_eq!(games, 1, "nothing saved of the replay");
+    assert!(store.get(interrupted::KEY).is_none());
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// A game is named and dated by the local time of the player's zone (Paris by default: 00:30 on
 /// the 16th for 23:30 UTC on the 15th), with UTC's date and time as PGN's `UTCDate` and
 /// `UTCTime`; without a time, numbered, its date unknown and no UTC tags.

@@ -52,7 +52,8 @@ or-set-up = or set up the pieces
 analyse = Analyse
 online = Online
 puzzles = Puzzles
-# Home's tile that opens the settings: shorter than their title if need be (about 190 px at 32 px).
+# Home's tile that opens the settings: shorter than their title if need be. The tiles' names have
+# about 155 px at 28 px, the lines under them 155 px at 24 px.
 settings-tile = Settings
 from-the-card = From the SD card
 # Under Settings.
@@ -61,6 +62,34 @@ settings-detail = Wi-Fi, voice…
 not-yet = Not yet
 # Analyse, without Gaia's file (its neural network) on the card: short, for a tile of Home.
 no-gaia = Gaia missing
+
+## The recorded games of the card, replayed on the screen and on the board
+
+# The lists' title, and Home's tile (about 150 px at 28 px).
+games-title = Games
+# Under Home's tile (about 150 px at 24 px).
+games-detail = To replay
+# The two lists: the games the board saved, the PGN files copied to the card.
+games-played = Played here
+games-files = PGN files
+# A file that holds a list of games; one that cannot be read.
+several-games = Several games
+unreadable-game = Cannot be read
+more-games = Show more
+no-games-played = No game saved on the card yet.
+no-games-files = Copy PGN files into the card's “games” folder to find them here.
+# The button that replays the game on the board: short, it shares its bar with "Analyse" and two arrows.
+replay = Replay
+replay-cut = The rest of the game cannot be read.
+replay-set-up = Set up this position
+replay-set-up-note = The replay starts once the pieces are in place.
+# The title over a move to play on the board, during a replay.
+replay-play = Play this move
+replay-end = End of the game
+# The button that goes on with the game replayed, against the engine.
+take-over = Take over from here
+# A game's date, its month short: "23 Dec 2026".
+game-date = { $day } { $month } { $year }
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

@@ -45,7 +45,7 @@ pub(crate) fn missing_short(
 }
 
 /// The part a command needs: the network for Lichess, the Wi-Fi set-up and the computers of the
-/// network; the loudspeaker for the sounds and the voice.
+/// network; the loudspeaker for the sounds and the voice; the card for the recorded games.
 pub(crate) fn needs(command: Command) -> Option<Part> {
     match command {
         Command::OpenLichess
@@ -69,6 +69,7 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
         | Command::SetVoice(_)
         | Command::SetSpeak(_)
         | Command::TryVoice => Some(Part::AudioOut),
+        Command::OpenGames => Some(Part::Card),
         _ => None,
     }
 }

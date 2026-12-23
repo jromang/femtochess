@@ -285,6 +285,10 @@ pub trait Files: Send {
     /// Whether a file is there.
     fn exists(&self, path: &str) -> bool;
 
+    /// The names of the files right in the folder `path`, in no order (its folders may be among
+    /// them); none when there is no such folder.
+    fn list(&self, path: &str) -> std::io::Result<Vec<String>>;
+
     /// The card's free space, in bytes (`Unsupported` when the board cannot tell).
     fn free_space(&self) -> std::io::Result<u64>;
 }

@@ -60,9 +60,29 @@ from-the-card = De la tarjeta SD
 # Under Settings.
 settings-detail = Wi-Fi, voz…
 # What is not built yet (the puzzles).
-not-yet = Próximamente
+not-yet = Muy pronto
 # Analyse, without Gaia's file (its neural network) on the card: short, for a tile of Home.
-no-gaia = Sin Gaia en la SD
+no-gaia = Falta Gaia
+
+## The recorded games of the card, replayed on the screen and on the board
+
+games-title = Partidas
+games-detail = Para repasar
+games-played = Jugadas aquí
+games-files = Archivos PGN
+several-games = Varias partidas
+unreadable-game = Ilegible
+more-games = Mostrar más
+no-games-played = Todavía no hay partidas guardadas en la tarjeta.
+no-games-files = Copie archivos PGN en la carpeta «games» de la tarjeta para encontrarlos aquí.
+replay = Repasar
+replay-cut = El resto de la partida es ilegible.
+replay-set-up = Coloque esta posición
+replay-set-up-note = El repaso empieza cuando las piezas estén en su sitio.
+replay-play = Juegue esta jugada
+replay-end = Fin de la partida
+take-over = Seguir jugando desde aquí
+game-date = { $day } { $month } { $year }
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

@@ -221,6 +221,16 @@ impl Files for MemoryCard {
         lock(&self.files).contains_key(path)
     }
 
+    fn list(&self, path: &str) -> std::io::Result<Vec<String>> {
+        let folder = format!("{path}/");
+        Ok(lock(&self.files)
+            .keys()
+            .filter_map(|file| file.strip_prefix(&folder))
+            .filter(|name| !name.contains('/'))
+            .map(str::to_string)
+            .collect())
+    }
+
     fn free_space(&self) -> std::io::Result<u64> {
         lock(&self.free).ok_or_else(|| std::io::ErrorKind::Unsupported.into())
     }
@@ -1002,7 +1012,10 @@ fn a_boards_hashes_check_the_release_the_downloads_and_the_card() {
     });
     // A card without a record: its files hashed (Maia's and the voices', of the release's sizes).
     let card = MemoryCard::with(&[
-        ("engines/maia3/maia3-5m-int8.safetensors", &[0; MAIA_2.len()]),
+        (
+            "engines/maia3/maia3-5m-int8.safetensors",
+            &[0; MAIA_2.len()],
+        ),
         ("voices/en-al.opus", AL),
     ]);
     let world = World::on(card, Trusted::ReleaseAndTest);

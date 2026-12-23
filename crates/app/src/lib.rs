@@ -1424,6 +1424,12 @@ impl App {
         if applied.try_voice {
             self.speak(voice::sample());
         }
+        // The card's games, a few files at a time.
+        let mut request = applied.games.filter(|_| self.card);
+        while let Some(asked) = request {
+            let news = games::answer(&self.files, asked);
+            request = self.ui.on_games(news);
+        }
     }
 
     /// Engine, level and sounds from the preferences.

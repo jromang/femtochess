@@ -118,6 +118,16 @@ impl Files for FolderFiles {
         self.resolve(path).is_ok_and(|full| full.is_file())
     }
 
+    fn list(&self, path: &str) -> std::io::Result<Vec<String>> {
+        match std::fs::read_dir(self.resolve(path)?) {
+            Ok(entries) => Ok(entries
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .collect()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
     fn free_space(&self) -> std::io::Result<u64> {
         match &self.free_space {
             Some(free_space) => free_space(),
@@ -149,6 +159,9 @@ mod tests {
         assert_eq!(text, "1. e4 *");
         assert!(card.read("../a.pgn").is_err());
         assert!(card.write("/tmp/a.pgn", b"").is_err());
+        assert_eq!(card.list("games").expect("listed"), ["a.pgn"]);
+        assert!(card.list("nowhere").expect("no folder").is_empty());
+        assert!(card.list("..").is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 

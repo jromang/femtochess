@@ -1,8 +1,8 @@
 //! The Home screen (#176): the root when no game is in progress, at start (after the offer of a
 //! game a power cut interrupted, if any), after a game, and when the clock at rest wakes. Its top
 //! bar with the time (#170); its Play card, the opponent and clock that New game would start, and
-//! "or set up the pieces" (the set-up screen); its tiles: Analyse (Gaia), Online (Lichess),
-//! Puzzles (not yet), Settings.
+//! "or set up the pieces" (the set-up screen); its tiles: Analyse (Gaia), Games (the card's, to
+//! replay), Online (Lichess), Puzzles (not yet), Settings.
 //!
 //! The board stays the main command: the starting position set up starts a game, which shows; a
 //! move played shows the game; the board's settings apply as anywhere; a game ready whose board
@@ -48,7 +48,7 @@ pub struct HomeView {
     pub can_set_up: bool,
     /// A setting chosen on the board, for a moment, in place of the card's two lines.
     pub notice: String,
-    /// Analyse, Online, Puzzles, Settings.
+    /// Analyse, Games, Online, Puzzles, Settings.
     pub tiles: Vec<HomeTile>,
 }
 
@@ -99,6 +99,7 @@ impl Ui {
     /// already there makes ready; afterwards, the starting position set up starts a game that
     /// shows.
     pub fn on_board(&mut self, session: &Session) {
+        self.games_on_board(session);
         if std::mem::replace(&mut self.board_read, true) || self.home.is_none() {
             return;
         }
@@ -183,6 +184,7 @@ impl Ui {
             command,
         };
         let no_gaia = (!self.offers(Opponent::Strong)).then(|| text::no_gaia(lang));
+        let no_card = device::missing_short(lang, &self.capabilities, Part::Card);
         let no_network = device::missing_short(lang, &self.capabilities, Part::Wifi);
         HomeView {
             bar: self.status_bar(session),
@@ -197,6 +199,12 @@ impl Ui {
                     text::GAIA.to_string(),
                     no_gaia,
                     Some(Command::Analyse),
+                ),
+                tile(
+                    text::games_title(lang),
+                    text::games_detail(lang),
+                    no_card,
+                    Some(Command::OpenGames),
                 ),
                 tile(
                     text::online(lang),
@@ -432,8 +440,8 @@ mod tests {
         let ways = [
             (Command::OpenNewGame, Command::CloseNewGame),
             (Command::SetUpPieces, Command::Home),
-            (tiles[1].command.expect("Online"), Command::CloseLichess),
-            (tiles[3].command.expect("Settings"), Command::CloseSettings),
+            (tiles[2].command.expect("Online"), Command::CloseLichess),
+            (tiles[4].command.expect("Settings"), Command::CloseSettings),
         ];
         for (open, back) in ways {
             ui.apply(&mut s, open, t(10));
@@ -612,20 +620,21 @@ mod tests {
             tiles(&ui, &s),
             [
                 row("Analyse", "Gaia", true),
+                row("Games", "To replay", true),
                 row("Online", "Lichess", true),
                 row("Puzzles", "Not yet", false),
                 row("Settings", "Wi-Fi, voice…", true),
             ]
         );
-        assert_eq!(home(&s, &ui, t(0)).tiles[2].command, None);
+        assert_eq!(home(&s, &ui, t(0)).tiles[3].command, None);
 
         let mut capabilities: Capabilities = ui.capabilities().clone();
         capabilities.set(Part::Wifi, false);
         ui.set_capabilities(capabilities.clone());
-        assert_eq!(tiles(&ui, &s)[1], row("Online", "No Wi-Fi", false));
+        assert_eq!(tiles(&ui, &s)[2], row("Online", "No Wi-Fi", false));
         capabilities.failed = vec![Part::Wifi];
         ui.set_capabilities(capabilities);
-        assert_eq!(tiles(&ui, &s)[1], row("Online", "Wi-Fi failed", false));
+        assert_eq!(tiles(&ui, &s)[2], row("Online", "Wi-Fi failed", false));
         let applied = ui.apply(&mut s, Command::OpenLichess, t(0));
         assert!(applied.online.is_empty());
         let _ = home(&s, &ui, t(0));

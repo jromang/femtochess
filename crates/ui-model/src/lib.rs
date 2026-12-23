@@ -212,6 +212,24 @@ pub enum Command {
     CancelUpdate,
     /// Downloaded: the board restarts to install the firmware, or to use the card's new files.
     RestartToUpdate,
+    /// The recorded games of the card (#91).
+    OpenGames,
+    /// Back, from any of their screens; from the board to the screen.
+    CloseGames,
+    GamesTab(GamesTab),
+    /// The next rows of the list.
+    MoreGames,
+    /// A row of the list, by its place.
+    PickGame(usize),
+    /// The previous move of the game on the screen, and the next one.
+    StepBack,
+    StepForward,
+    /// The game on the screen replayed on the board, from the position shown.
+    ReplayOnBoard,
+    /// Gaia analyses the position shown.
+    AnalyseFromHere,
+    /// The player goes on with the game replayed on the board, against their opponent.
+    TakeOver,
 }
 
 pub use femtochess_lichess::service::{
@@ -265,6 +283,9 @@ pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, V
 mod time;
 pub use femtochess_core::zones::Region;
 pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
+
+mod games;
+pub use games::{Entry, GamesNews, GamesRequest, GamesTab, GamesView, ReplayView, Tone};
 
 mod home;
 use home::HomeAt;
@@ -333,6 +354,8 @@ pub struct Applied {
     pub update: Vec<UpdateRequest>,
     /// The player said yes to the firmware downloaded: install it, then restart.
     pub install: bool,
+    /// For the card: its answer goes to [`Ui::on_games`].
+    pub games: Option<GamesRequest>,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -454,6 +477,8 @@ pub struct Ui {
     maia: bool,
     /// The firmware's version and its updates.
     updates: updates::Updates,
+    /// The recorded games' screens, while they are open.
+    games: Option<games::Library>,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -547,6 +572,7 @@ impl Ui {
             tutor: tutor::Tutor::default(),
             maia: true,
             updates: updates::Updates::default(),
+            games: None,
         }
     }
 
@@ -720,6 +746,7 @@ impl Ui {
             session.phase(),
             Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
         ) && !session.remote()
+            && !session.replaying()
             && session.game().ply_count() == 0
             && session.game().positions()[0].board() == &Board::new();
         if unplayed && plays(&self.prefs) != plays(&before) {
@@ -1728,6 +1755,19 @@ impl Ui {
                         .push(OnlineRequest::DeclineChallenge(challenge.id));
                 }
             }
+            (
+                Command::OpenGames
+                | Command::CloseGames
+                | Command::GamesTab(_)
+                | Command::MoreGames
+                | Command::PickGame(_)
+                | Command::StepBack
+                | Command::StepForward
+                | Command::ReplayOnBoard
+                | Command::AnalyseFromHere
+                | Command::TakeOver,
+                _,
+            ) => (applied.effects, applied.games) = self.games_command(session, command, now),
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -1854,6 +1894,10 @@ pub enum View {
     Game(GameView),
     EngineMove(EngineMoveView),
     FixBoard(FixView),
+    /// The recorded games' lists.
+    Games(GamesView),
+    /// A recorded game, on the screen or on the board.
+    Replay(Box<ReplayView>),
 }
 
 /// One option of a choice (a segmented control).
@@ -2152,6 +2196,12 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::Sound) => return View::Sound(settings::sound_view(lang, &ui.prefs)),
         Some(SettingsScreen::Updates) => return View::Updates(ui.updates_view(session)),
         None => {}
+    }
+    if session.replaying() {
+        return View::Replay(Box::new(ui.replay_view(session)));
+    }
+    if let Some(view) = ui.games_view(session) {
+        return view;
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
         return View::Clock(cadence::clock_view(lang, mode, draft.cadence));

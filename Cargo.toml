@@ -39,6 +39,7 @@ femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"
+pgn-reader = "0.29"
 shakmaty-syzygy = "0.28"
 serialport = { version = "4.10", default-features = false }
 cpal = "0.18"

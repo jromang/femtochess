@@ -45,7 +45,7 @@ fs2 = "0.4"
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
 # Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.
-pgn-reader = "0.29"
+pgn-reader.workspace = true
 serde_json.workspace = true
 serialport.workspace = true
 # The firmware image's SHA-256 (femtochess-pack release).

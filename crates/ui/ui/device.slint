@@ -59,8 +59,8 @@ component TitleBar inherits Rectangle {
     }
 }
 
-/// A tile of Home (mockup "Home with the time"): its icon, its name and a line under it; greyed,
-/// the line says why, and a touch does nothing.
+/// A tile of Home (mockup "Home with the games"): its icon, then its name and a line under it;
+/// greyed, the line says why, and a touch does nothing.
 component HomeTileButton inherits Rectangle {
     in property <HomeTileData> tile;
     in property <image> icon;
@@ -76,13 +76,12 @@ component HomeTileButton inherits Rectangle {
             root.clicked();
         }
     }
-    VerticalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        HorizontalLayout {
-            alignment: start;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
             Image {
                 width: 36px;
                 height: 36px;
@@ -90,25 +89,88 @@ component HomeTileButton inherits Rectangle {
                 colorize: root.tile.enabled ? Theme.text : Theme.dim;
             }
         }
-        Rectangle {
-            vertical-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                height: 36px;
+                text: root.tile.label;
+                font-size: 28px;
+                font-weight: 600;
+                color: root.tile.enabled ? Theme.text : Theme.dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                height: 32px;
+                text: root.tile.detail;
+                font-size: 24px;
+                color: root.tile.enabled ? Theme.muted : Theme.dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
-        Text {
-            height: 38px;
-            text: root.tile.label;
-            font-size: 32px;
-            font-weight: 600;
-            color: root.tile.enabled ? Theme.text : Theme.dim;
-            vertical-alignment: center;
-            overflow: elide;
+    }
+}
+
+/// A button of the replay's bar: its label, or an arrow to the previous or next move, which goes
+/// on while it is held.
+component ReplayButton inherits Rectangle {
+    in property <string> text;
+    in property <string> arrow;
+    in property <bool> enabled: true;
+    in property <bool> main;
+    callback clicked();
+    // Held long enough: the moves follow one another, and letting go adds none.
+    property <bool> running;
+    border-radius: 12px;
+    background: root.main ? (touch.pressed ? #4E9CCF : Theme.blue) : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    // As a bar's buttons: the label's room, then a share of what is left.
+    min-width: root.text == "" ? 0px : label.min-width + 24px;
+    preferred-width: root.text == "" ? 0px : label.preferred-width + 24px;
+    label := Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.text;
+        font-size: 24px;
+        font-weight: 600;
+        color: root.main ? Theme.ground : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.arrow != "": Path {
+        x: (parent.width - 32px) / 2;
+        y: (parent.height - 32px) / 2;
+        width: 32px;
+        height: 32px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.arrow;
+        stroke: root.enabled ? Theme.text : Theme.dim;
+        stroke-width: 2.5px;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            if !root.running {
+                root.clicked();
+            }
+            root.running = false;
         }
-        Text {
-            height: 30px;
-            text: root.tile.detail;
-            font-size: 24px;
-            color: root.tile.enabled ? Theme.muted : Theme.dim;
-            vertical-alignment: center;
-            overflow: elide;
+        changed pressed => {
+            if self.pressed {
+                root.running = false;
+            }
+        }
+    }
+    Timer {
+        interval: root.running ? 150ms : 600ms;
+        running: root.arrow != "" && root.enabled && touch.pressed;
+        triggered => {
+            root.running = true;
+            root.clicked();
         }
     }
 }
@@ -124,7 +186,7 @@ export component DeviceWindow inherits Window {
     // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
     // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
-    // tutor's verdict, 27 Settings › Updates.
+    // tutor's verdict, 27 Settings › Updates, 28 the recorded games' lists, 29 a recorded game.
     in property <int> screen;
     in property <bool> screen-off;
     in property <string> boot-label;
@@ -377,6 +439,27 @@ export component DeviceWindow inherits Window {
     in property <bool> hm-can-set-up;
     in property <string> hm-notice;
     in property <[HomeTileData]> hm-tiles;
+
+    in property <string> gm-title;
+    in property <[ChoiceData]> gm-tabs;
+    in property <[VintageItemData]> gm-items;
+    in property <string> gm-key;
+
+    // A recorded game: 0 on the screen, 1 a move to play on the board, 2 pieces to put right.
+    in property <int> rp-tone;
+    in property <string> rp-title;
+    in property <string> rp-status;
+    in property <string> rp-caption;
+    in property <string> rp-headline;
+    in property <string> rp-mark;
+    in property <string> rp-from-to;
+    in property <string> rp-text;
+    in property <[FixLine]> rp-fixes;
+    in property <bool> rp-steps;
+    in property <bool> rp-can-back;
+    in property <bool> rp-can-forward;
+    in property <[string]> rp-actions;
+    in property <string> rp-note;
     // The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown").
     in property <StatusData> rs-bar;
     in property <string> rs-time;
@@ -482,9 +565,14 @@ export component DeviceWindow inherits Window {
     callback update-row(int);
     callback update-action(int);
     callback go-home();
+    callback close-games();
+    callback games-tab(int);
+    callback games-row(int);
+    callback replay-step(bool);
+    callback replay-action(int);
 
-    // Home (mockup "Home with the time"): the top bar; the Play card, which opens New game, its
-    // lower part the set-up screen; the four tiles.
+    // Home (mockup "Home with the games"): the top bar; the Play card, which opens New game, its
+    // lower part the set-up screen; the tiles, two a row, the settings on a row of their own.
     if root.screen == 25: VerticalLayout {
         StatusBar {
             status: root.home-bar;
@@ -583,7 +671,7 @@ export component DeviceWindow inherits Window {
                 }
                 HomeTileButton {
                     tile: root.hm-tiles[1];
-                    icon: @image-url("icons/online.svg");
+                    icon: @image-url("icons/games.svg");
                     clicked => {
                         root.home-tile(1);
                     }
@@ -594,16 +682,26 @@ export component DeviceWindow inherits Window {
                 spacing: 10px;
                 HomeTileButton {
                     tile: root.hm-tiles[2];
-                    icon: @image-url("icons/puzzles.svg");
+                    icon: @image-url("icons/online.svg");
                     clicked => {
                         root.home-tile(2);
                     }
                 }
                 HomeTileButton {
                     tile: root.hm-tiles[3];
-                    icon: @image-url("icons/settings.svg");
+                    icon: @image-url("icons/puzzles.svg");
                     clicked => {
                         root.home-tile(3);
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                HomeTileButton {
+                    tile: root.hm-tiles[4];
+                    icon: @image-url("icons/settings.svg");
+                    clicked => {
+                        root.home-tile(4);
                     }
                 }
             }
@@ -3320,6 +3418,214 @@ export component DeviceWindow inherits Window {
 
     // Keep the underlying view in place. Only release the overlay at the end of the
     // waking gesture, so it cannot press a control below it.
+    // The recorded games (mockup "Games"): the two lists, or a file's games.
+    if root.screen == 28: VerticalLayout {
+        property <string> list-key: root.gm-key;
+        changed list-key => {
+            games-list.to-top();
+        }
+        TitleBar {
+            title: root.gm-title;
+            back => {
+                root.close-games();
+            }
+        }
+        if root.gm-tabs.length > 0: Rectangle {
+            height: 72px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                for tab[i] in root.gm-tabs: SegmentButton {
+                    text: tab.label;
+                    selected: tab.selected;
+                    clicked => {
+                        root.games-tab(i);
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        games-list := VintageList {
+            vertical-stretch: 1;
+            items: root.gm-items;
+            row-clicked(i) => {
+                root.games-row(i);
+            }
+        }
+    }
+
+    // A recorded game (mockups "A game step by step", "Replay on the board", "A position to set
+    // up before the replay"): the board, the move with its mark and comment; under them the
+    // arrows and what to do from here.
+    if root.screen == 29: replay := VerticalLayout {
+        property <color> tone: root.rp-tone == 1 ? Theme.amber : (root.rp-tone == 2 ? Theme.coral : Theme.text);
+        Rectangle {
+            height: 72px;
+            background: root.rp-tone == 1 ? #2A2214 : (root.rp-tone == 2 ? #2E1A16 : transparent);
+            HorizontalLayout {
+                padding-right: 16px;
+                spacing: 4px;
+                Rectangle {
+                    width: 72px;
+                    background: back-touch.pressed ? Theme.surface-pressed : transparent;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "‹";
+                        font-size: 48px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    back-touch := TouchArea {
+                        clicked => {
+                            root.close-games();
+                        }
+                    }
+                }
+                Text {
+                    text: root.rp-title;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: replay.tone;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.rp-status;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    color: #D9D5CC;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - self.height;
+                height: root.rp-tone == 0 ? 1px : 2px;
+                background: root.rp-tone == 0 ? Theme.line : replay.tone;
+            }
+        }
+        HorizontalLayout {
+            height: 296px;
+            padding: 16px;
+            spacing: 16px;
+            Board {
+                size: 264px;
+                squares: root.board;
+                has-arrow: root.has-arrow;
+                arrow: root.arrow;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                if root.rp-caption != "": Text {
+                    text: root.rp-caption;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    vertical-stretch: 0;
+                }
+                if root.rp-headline != "": HorizontalLayout {
+                    // The move and its mark on one line: "12.♖axd1+??" is the longest usual one.
+                    property <length> size: root.rp-tone == 1 ? 40px : ((root.rp-headline + root.rp-mark).character-count > 9 ? 24px : 28px);
+                    vertical-stretch: 0;
+                    alignment: LayoutAlignment.start;
+                    Text {
+                        text: root.rp-headline;
+                        font-family: Theme.mono;
+                        font-size: parent.size;
+                        font-weight: 700;
+                        color: replay.tone;
+                    }
+                    if root.rp-mark != "": Text {
+                        text: root.rp-mark;
+                        font-family: Theme.mono;
+                        font-size: parent.size;
+                        font-weight: 700;
+                        color: Theme.coral;
+                    }
+                }
+                if root.rp-from-to != "": Text {
+                    text: root.rp-from-to;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    color: Theme.text;
+                    vertical-stretch: 0;
+                }
+                for line in root.rp-fixes: VerticalLayout {
+                    vertical-stretch: 0;
+                    Text {
+                        text: line.verb;
+                        font-size: 24px;
+                        color: Theme.muted;
+                    }
+                    Text {
+                        text: line.target;
+                        font-family: Theme.mono;
+                        font-size: 32px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                }
+                Text {
+                    text: root.rp-text;
+                    font-size: 24px;
+                    color: root.rp-tone == 1 ? Theme.muted : #D9D5CC;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-stretch: 1;
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 112px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 24px;
+            spacing: 8px;
+            if root.rp-steps: ReplayButton {
+                width: 64px;
+                arrow: "M15 5 L8 12 L15 19";
+                enabled: root.rp-can-back;
+                clicked => {
+                    root.replay-step(false);
+                }
+            }
+            if root.rp-steps: ReplayButton {
+                width: 64px;
+                arrow: "M9 5 L16 12 L9 19";
+                enabled: root.rp-can-forward;
+                clicked => {
+                    root.replay-step(true);
+                }
+            }
+            for action[i] in root.rp-actions: ReplayButton {
+                horizontal-stretch: 1;
+                text: action;
+                main: root.rp-steps && i == 0;
+                clicked => {
+                    root.replay-action(i);
+                }
+            }
+            if root.rp-actions.length == 0: Text {
+                horizontal-stretch: 1;
+                text: root.rp-note;
+                font-size: 24px;
+                color: Theme.muted;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+    }
+
     if root.screen-off: Rectangle {
         background: black;
         TouchArea {

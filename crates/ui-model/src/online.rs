@@ -364,6 +364,7 @@ impl Ui {
         self.lichess_screen = None;
         self.draft = None;
         self.setup = None;
+        self.games = None;
         self.seeking = false;
         self.starting = false;
         self.problem = None;

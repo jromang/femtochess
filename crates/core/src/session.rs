@@ -61,6 +61,8 @@ pub enum Phase {
     EngineThinking,
     /// The engine (online: the opponent) chose this move; it counts once it stands on the board.
     EngineMoveToPlay(Move),
+    /// A recorded game replayed on the board reached its last move.
+    Replayed,
     /// The game is over.
     Over(GameEnd),
 }
@@ -250,6 +252,14 @@ pub struct Session {
     pending: Option<Interrupted>,
     /// What was last said to keep ([`Effect::Persist`]).
     kept: Option<Kept>,
+    /// A recorded game is replayed on the board: all its moves, both sides'.
+    replay: Option<Vec<Move>>,
+    /// The moves the game started with, from a recorded game: nothing to save while there are
+    /// no others.
+    loaded: Vec<Move>,
+    /// A recorded position analysed without its pieces: the board is not wrong, and is followed
+    /// once it shows the position.
+    off_board: bool,
 }
 
 impl Session {
@@ -283,6 +293,9 @@ impl Session {
             cadence: settings_cadence,
             pending: None,
             kept: None,
+            replay: None,
+            loaded: Vec::new(),
+            off_board: false,
         }
     }
 
@@ -478,6 +491,7 @@ impl Session {
         let mut effects = self.cancel_search();
         effects.extend(self.stop_analysis());
         self.remote = false;
+        self.forget_record();
         self.game_id += 1;
         self.game = kept.game;
         self.human = kept.human;
@@ -533,7 +547,7 @@ impl Session {
             Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
         );
         let started = self.game.ply_count() > 0 || self.game.positions()[0] != Chess::default();
-        (playing && started && !self.remote).then(|| {
+        (playing && started && !self.remote && !self.replaying()).then(|| {
             (
                 self.game_id,
                 self.game.ply_count(),
@@ -595,12 +609,29 @@ impl Session {
         );
         if playing
             && !self.remote
+            && !self.replaying()
             && let Some(winner) = commands::declared_result(&seen)
         {
             self.actual = Some(seen);
             return self.declare(winner, now);
         }
-        if let Some(orientation) = board::start_orientation(codes).filter(|_| !remote_game) {
+        let start = board::start_orientation(codes).filter(|_| !remote_game);
+        // A game being replayed from the starting position: the pieces set up are its beginning
+        // (from either side), not a new game; nor while its position is still to be set up.
+        if self.replaying() && self.phase != Phase::Replayed {
+            let from_start = self.game.positions()[0].board() == &Board::new();
+            if let Some(orientation) = start
+                && from_start
+                && !(self.sync && self.game.ply_count() > 0)
+            {
+                self.orientation = orientation;
+                self.human = facing(orientation);
+            }
+            let seen = board::board_from_codes(codes, self.orientation);
+            self.actual = Some(seen.clone());
+            return self.on_actual(&seen, now);
+        }
+        if let Some(orientation) = start {
             let fresh = self.phase != Phase::WaitingForStart
                 && !matches!(self.phase, Phase::Over(_))
                 && self.game.ply_count() == 0
@@ -706,6 +737,119 @@ impl Session {
         self.flush(effects)
     }
 
+    /// Replays `game`, a recorded one, on the board from its position after `plies` moves: each
+    /// move, of both sides, is shown to be played on the board as the engine's are, without a
+    /// clock, up to the last ([`Phase::Replayed`]). The board must show the position first; taking
+    /// moves back on it goes back in the game. The pieces are read from the side closest to the
+    /// position, else `human`'s. Nothing is saved. Not during an online game.
+    pub fn start_replay(
+        &mut self,
+        game: &Game,
+        plies: usize,
+        human: Color,
+        now: Duration,
+    ) -> Vec<Effect> {
+        if self.remote && !matches!(self.phase, Phase::Over(_)) {
+            return Vec::new();
+        }
+        let mut effects = self.load(game, plies, human, now);
+        self.replay = Some(game.moves().to_vec());
+        self.sync = true;
+        effects.extend(self.continue_play(now));
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// Whether a recorded game is replayed on the board.
+    pub fn replaying(&self) -> bool {
+        self.replay.is_some()
+    }
+
+    /// How many of the game's first moves come from a recorded game taken over or analysed.
+    pub fn recorded_plies(&self) -> usize {
+        self.loaded.len()
+    }
+
+    /// The board does not show yet the position the game goes on from.
+    pub fn to_set_up(&self) -> bool {
+        self.sync
+    }
+
+    /// The player takes over the game being replayed, from its position: they play the side
+    /// facing them, the engine the other one, on new clocks, in `mode`. A new game, its first
+    /// moves the recorded one's; saved once a move is played.
+    pub fn take_over(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
+        if !self.replaying() || self.game.end().is_some() {
+            return Vec::new();
+        }
+        let game = self.game.clone();
+        let orientation = self.orientation;
+        let mut effects = self.load(&game, game.ply_count(), self.human, now);
+        self.orientation = orientation;
+        self.human = facing(orientation);
+        self.settings.mode = mode;
+        self.set_note(Note::NewGame, now);
+        self.announce(Announcement::NewGame);
+        effects.extend(self.continue_play(now));
+        // A piece still in the hand, or a wrong board, is put right first.
+        self.sync = true;
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// Analyses `game`, a recorded one, from its position after `plies` moves: at once, whatever
+    /// the board shows, which is followed from when it shows the position. Not during an online
+    /// game.
+    pub fn analyse_from(
+        &mut self,
+        game: &Game,
+        plies: usize,
+        human: Color,
+        now: Duration,
+    ) -> Vec<Effect> {
+        if self.remote && !matches!(self.phase, Phase::Over(_)) {
+            return Vec::new();
+        }
+        let mut effects = self.load(game, plies, human, now);
+        self.settings.mode = Mode::Analysis;
+        self.off_board = true;
+        self.sync = true;
+        effects.extend(self.continue_play(now));
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
+    /// The game in progress left for `game`'s first `plies` moves; what goes on from there is the
+    /// caller's to say.
+    fn load(&mut self, game: &Game, plies: usize, human: Color, now: Duration) -> Vec<Effect> {
+        let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
+        effects.extend(self.leave_interrupted());
+        if self.unsaved() {
+            effects.push(self.finished(None));
+        }
+        self.forget_record();
+        self.setting_up = false;
+        self.remote = false;
+        self.game_id += 1;
+        self.game = game.clone();
+        self.game.undo(game.ply_count().saturating_sub(plies));
+        self.loaded = self.game.moves().to_vec();
+        self.orientation = self.closest_orientation(human);
+        self.human = facing(self.orientation);
+        self.actual = self.board_seen(self.orientation);
+        self.cadence = self.settings.cadence;
+        self.clock.stop(now);
+        self.clock = ChessClock::for_cadence(self.settings.cadence);
+        self.mismatch = None;
+        self.paused = None;
+        self.sync = false;
+        self.command = None;
+        self.note = None;
+        self.hint_id = 0;
+        effects
+    }
+
     /// Whether the game is suspended.
     pub fn suspended(&self) -> bool {
         self.setting_up
@@ -784,10 +928,10 @@ impl Session {
     ) -> Vec<Effect> {
         let mut effects = self.cancel_search();
         effects.extend(self.leave_interrupted());
-        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
-        if unfinished && self.game.ply_count() > 0 {
+        if self.unsaved() {
             effects.push(self.finished(None));
         }
+        self.forget_record();
         self.setting_up = false;
         self.remote = true;
         self.game_id += 1;
@@ -901,6 +1045,10 @@ impl Session {
         }
         let was_watching = self.watching();
         self.settings.mode = mode;
+        // For the game after the one replayed.
+        if self.replaying() {
+            return Vec::new();
+        }
         let playing = matches!(
             self.phase,
             Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
@@ -928,10 +1076,10 @@ impl Session {
         }
         let mut effects = self.cancel_search();
         effects.extend(self.stop_analysis());
-        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
-        if unfinished && self.game.ply_count() > 0 {
+        if self.unsaved() {
             effects.push(self.finished(None));
         }
+        self.forget_record();
         self.clock.stop(now);
         self.settings.mode = mode;
         self.remote = false;
@@ -954,7 +1102,7 @@ impl Session {
     /// The engine watches: the player plays both sides and every position is analysed. Not
     /// online (fair play).
     pub fn watching(&self) -> bool {
-        self.settings.mode.watching() && !self.remote
+        self.settings.mode.watching() && !self.remote && !self.replaying()
     }
 
     /// The analysis running, whose news count: 0 for none.
@@ -981,8 +1129,11 @@ impl Session {
         self.hint_id
     }
 
-    /// The clocks run: not while the engine analyses, but while it observes.
+    /// The clocks run: not while the engine analyses, but while it observes; not in a replay.
     fn timed_play(&self) -> bool {
+        if self.replaying() {
+            return false;
+        }
         !self.watching() || self.settings.mode == Mode::Observe
     }
 
@@ -1037,15 +1188,16 @@ impl Session {
         }
         let plies = match self.phase {
             Phase::WaitingForStart => return Vec::new(),
-            Phase::EngineThinking | Phase::EngineMoveToPlay(_) => 1,
+            Phase::EngineThinking | Phase::EngineMoveToPlay(_) | Phase::Replayed => 1,
             // Both sides are the player's.
             Phase::HumanToMove if self.watching() => 1,
             Phase::HumanToMove => 2,
             Phase::Over(_) if self.game.current().turn() == self.human => 2,
             Phase::Over(_) => 1,
         };
-        let mut effects = self.take_back(plies, now);
+        // Before the game goes on: a replay says its next move once the board is right.
         self.sync = true;
+        let mut effects = self.take_back(plies, now);
         effects.extend(self.recheck(now));
         self.flush(effects)
     }
@@ -1058,10 +1210,10 @@ impl Session {
         let mut effects = self.cancel_search();
         effects.extend(self.leave_interrupted());
         self.remote = false;
-        let unfinished = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
-        if unfinished && self.game.ply_count() > 0 {
+        if self.unsaved() {
             effects.push(self.finished(None));
         }
+        self.forget_record();
         self.game_id += 1;
         self.game = Game::from_position(start);
         self.human = human;
@@ -1094,10 +1246,19 @@ impl Session {
             return Vec::new();
         }
         if self.sync {
-            let expected = self.expected_board();
+            // In a replay, the position its next move is made from.
+            let expected = if self.replaying() {
+                self.game.current().board().clone()
+            } else {
+                self.expected_board()
+            };
             if &expected == actual {
                 self.sync = false;
+                self.off_board = false;
                 self.clear_mismatch(now);
+                self.announce_replayed();
+            } else if self.off_board {
+                return Vec::new();
             } else {
                 self.track_mismatch(movedetect::corrections(&expected, actual), now);
                 if let Some(m) = &mut self.mismatch
@@ -1152,6 +1313,18 @@ impl Session {
                     }
                 }
             }
+            Phase::Replayed => {
+                match movedetect::detect(self.game.positions(), actual) {
+                    Detection::Unchanged | Detection::InProgress => self.clear_mismatch(now),
+                    Detection::Takeback(plies) => {
+                        self.clear_mismatch(now);
+                        return self.take_back(plies, now);
+                    }
+                    // The pieces are put away, or set up for a new game.
+                    Detection::Move(_) | Detection::Mismatch(_) => {}
+                }
+                Vec::new()
+            }
             Phase::Over(_) => match movedetect::detect(self.game.positions(), actual) {
                 Detection::Takeback(plies) if !self.remote => self.take_back(plies, now),
                 _ => Vec::new(),
@@ -1174,7 +1347,9 @@ impl Session {
                 self.clear_mismatch(now);
                 Vec::new()
             }
-            Detection::Move(other) if self.settings.accept_other_engine_move && !self.remote => {
+            Detection::Move(other)
+                if self.settings.accept_other_engine_move && !self.remote && !self.replaying() =>
+            {
                 self.clear_mismatch(now);
                 let played = self.describe(other, true);
                 self.announce(Announcement::Moved(played));
@@ -1215,6 +1390,13 @@ impl Session {
             self.clock.start(mover, now);
             self.clock.complete_move(now);
         }
+        // The end of a game replayed is said, the game neither over nor saved.
+        if self.replaying() {
+            if let Some(end) = self.game.end() {
+                self.announce(Announcement::GameOver(end));
+            }
+            return self.continue_play(now);
+        }
         if let Some(end) = self.game.end() {
             self.clock.stop(now);
             let mut effects = self.cancel_search();
@@ -1232,6 +1414,15 @@ impl Session {
         let turn = self.game.current().turn();
         // A hint asked for in the position before is no longer one.
         self.hint_id = 0;
+        if let Some(moves) = &self.replay {
+            self.clock.stop(now);
+            self.phase = match moves.get(self.game.ply_count()) {
+                Some(&m) => Phase::EngineMoveToPlay(m),
+                None => Phase::Replayed,
+            };
+            self.announce_replayed();
+            return Vec::new();
+        }
         if self.timed_play() {
             self.start_clock(turn, now);
         } else {
@@ -1279,6 +1470,17 @@ impl Session {
         }
     }
 
+    /// The next move of the game replayed, said once the board shows the position before it.
+    fn announce_replayed(&mut self) {
+        if self.replaying()
+            && !self.sync
+            && let Phase::EngineMoveToPlay(m) = self.phase
+        {
+            let next = self.describe(m, true);
+            self.announce(Announcement::EngineMove(next));
+        }
+    }
+
     /// What the engine may spend on its move, from the time control and the clocks.
     fn search_limits(&self, now: Duration) -> SearchLimits {
         let engine = !self.human;
@@ -1320,11 +1522,26 @@ impl Session {
     /// The game in progress, to save when the program stops (`None` without a move, or when
     /// the game is over and already reported).
     pub fn game_in_progress(&self) -> Option<FinishedGame> {
-        let in_progress = !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart);
         match self.finished(None) {
-            Effect::GameFinished(game) if in_progress && self.game.ply_count() > 0 => Some(game),
+            Effect::GameFinished(game) if self.unsaved() => Some(game),
             _ => None,
         }
+    }
+
+    /// The game in progress has moves to save: not one being replayed, nor one from a recorded
+    /// game without a move of its own.
+    fn unsaved(&self) -> bool {
+        !matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart)
+            && !self.replaying()
+            && self.game.ply_count() > 0
+            && !self.loaded.starts_with(self.game.moves())
+    }
+
+    /// The game is no longer, or not, one from a recorded game.
+    fn forget_record(&mut self) {
+        self.replay = None;
+        self.loaded.clear();
+        self.off_board = false;
     }
 
     fn finished(&self, end: Option<GameEnd>) -> Effect {
@@ -1421,6 +1638,14 @@ impl Session {
 
     fn set_note(&mut self, note: Note, now: Duration) {
         self.note = Some((note, now));
+    }
+}
+
+/// The side facing the player on a board read in `orientation`.
+fn facing(orientation: Orientation) -> Color {
+    match orientation {
+        Orientation::WhiteBottom => Color::White,
+        Orientation::BlackBottom => Color::Black,
     }
 }
 
@@ -2550,5 +2775,165 @@ mod tests {
         assert_eq!(s.game().ply_count(), 1);
         assert_eq!(s.phase(), Phase::EngineThinking);
         assert!(s.corrections().is_some());
+    }
+
+    /// 1. e4 e5 2. Nf3 Nc6, recorded.
+    fn recorded() -> Game {
+        let mut game = Game::new();
+        for uci in ["e2e4", "e7e5", "g1f3", "b8c6"] {
+            let m = mv(game.current(), uci);
+            assert!(game.play(m));
+        }
+        game
+    }
+
+    /// The board after the recorded game's first `plies` moves.
+    fn recorded_board(plies: usize) -> Board {
+        recorded().positions()[plies].board().clone()
+    }
+
+    fn to_play(s: &Session) -> Option<String> {
+        match s.phase() {
+            Phase::EngineMoveToPlay(m) => Some(UciMove::from_standard(m).to_string()),
+            _ => None,
+        }
+    }
+
+    /// Each move of both sides is shown, played on the board and said; no engine, no clock, and
+    /// nothing kept nor saved, at the last move nor when a new game replaces it.
+    #[test]
+    fn a_recorded_game_is_replayed_on_the_board() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.start_replay(&recorded(), 0, Color::White, T(10));
+        assert!(s.replaying() && s.corrections().is_none());
+        assert_eq!(to_play(&s).as_deref(), Some("e2e4"));
+        assert_eq!(announced(&effects), ["engine e4"]);
+        for (plies, next) in [
+            (1, Some("e7e5")),
+            (2, Some("g1f3")),
+            (3, Some("b8c6")),
+            (4, None),
+        ] {
+            let effects = s.on_board(&codes(&recorded_board(plies)), T(1000 * plies as u64));
+            assert_eq!(s.game().ply_count(), plies);
+            assert_eq!(to_play(&s).as_deref(), next);
+            assert!(work(effects).is_empty(), "nothing to search, keep or save");
+            assert_eq!(s.clock().running(), None);
+        }
+        assert_eq!(s.phase(), Phase::Replayed);
+        assert!(s.game_in_progress().is_none() && s.interrupted().is_none());
+        // The starting position set up: a new game, nothing saved of the replay.
+        let effects = s.on_board(&codes(&Board::new()), T(9000));
+        assert!(!s.replaying() && finished(&effects).is_empty());
+        assert_eq!((s.phase(), s.game().ply_count()), (Phase::HumanToMove, 0));
+    }
+
+    /// Going back on the board goes back in the game, to its beginning too; another move is
+    /// wrong, never played.
+    #[test]
+    fn a_replay_goes_back_and_refuses_other_moves() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&recorded_board(2)), T(0));
+        s.start_replay(&recorded(), 2, Color::White, T(10));
+        assert_eq!(to_play(&s).as_deref(), Some("g1f3"));
+        s.on_board(&codes(&recorded_board(1)), T(1000));
+        assert_eq!(to_play(&s).as_deref(), Some("e7e5"));
+        s.on_board(&codes(&recorded_board(0)), T(2000));
+        assert!(s.replaying());
+        assert_eq!(to_play(&s).as_deref(), Some("e2e4"));
+
+        let mut other = Chess::default();
+        other.play_unchecked(mv(&other.clone(), "d2d4"));
+        s.on_board(&codes(other.board()), T(3000));
+        s.on_tick(T(6000));
+        assert_eq!(s.game().ply_count(), 0);
+        assert!(s.corrections().is_some_and(|c| !c.is_empty()));
+        s.on_board(&codes(&recorded_board(1)), T(7000));
+        assert_eq!(s.game().ply_count(), 1);
+        assert!(s.corrections().is_none());
+    }
+
+    /// From a later move, the position is set up first, its move said only then; the pieces at
+    /// the start, touched and put back, start no game.
+    #[test]
+    fn a_replay_from_a_later_move_waits_for_its_position() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.start_replay(&recorded(), 3, Color::White, T(10));
+        assert!(s.to_set_up() && s.corrections().is_some());
+        assert!(!announced(&effects).iter().any(|a| a.starts_with("engine")));
+        let mut lifted = Board::new();
+        lifted.discard_piece_at(Square::E2);
+        s.on_board(&codes(&lifted), T(100));
+        s.on_board(&codes(&Board::new()), T(200));
+        assert!(s.replaying() && s.to_set_up());
+        let effects = s.on_board(&codes(&recorded_board(3)), T(300));
+        assert!(!s.to_set_up() && s.corrections().is_none());
+        assert!(announced(&effects).contains(&"engine Nc6".to_string()));
+    }
+
+    /// The board turned round: the same game, seen from Black's side.
+    #[test]
+    fn a_replay_follows_a_board_turned_round() {
+        let turned = |b: &Board| board::codes_from_board(b, Orientation::BlackBottom);
+        let mut s = Session::new(Settings::default());
+        s.start_replay(&recorded(), 0, Color::White, T(0));
+        s.on_board(&turned(&Board::new()), T(10));
+        assert!(s.replaying());
+        assert_eq!(s.human(), Color::Black);
+        s.on_board(&turned(&recorded_board(1)), T(1000));
+        assert_eq!(to_play(&s).as_deref(), Some("e7e5"));
+        // The player takes over Black, the side facing them.
+        s.take_over(Mode::Normal, T(2000));
+        assert_eq!((s.human(), s.phase()), (Color::Black, Phase::HumanToMove));
+    }
+
+    /// Taken over: a game against the engine from there, with its history and new clocks, saved
+    /// once it has a move of its own.
+    #[test]
+    fn a_replay_is_taken_over() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&recorded_board(1)), T(0));
+        s.start_replay(&recorded(), 1, Color::White, T(10));
+        let id = s.game_id();
+        let effects = s.take_over(Mode::Normal, T(1000));
+        assert!(!s.replaying() && s.game_id() != id);
+        let history = effects.iter().find_map(|e| match e {
+            Effect::Search { history, .. } => Some(history.len()),
+            _ => None,
+        });
+        assert_eq!(history, Some(2), "the engine plays Black, knowing 1. e4");
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        assert!(s.game_in_progress().is_none(), "no move of its own yet");
+        let reply = mv(s.game().current(), "c7c5");
+        s.on_engine_move(search_id(&effects), reply, T(2000));
+        s.on_board(&codes(&board_after(&s, "c7c5")), T(3000));
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert_eq!(s.game_in_progress().map(|g| g.game.ply_count()), Some(2));
+    }
+
+    /// A recorded position analysed at once, whatever the board shows; followed once the board
+    /// shows it; never saved without a move of its own.
+    #[test]
+    fn a_recorded_position_is_analysed_without_its_pieces() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let effects = s.analyse_from(&recorded(), 3, Color::White, T(10));
+        assert!(effects.iter().any(
+            |e| matches!(e, Effect::Analyze { position, .. } if position.board() == &recorded_board(3))
+        ));
+        s.on_tick(T(60_000));
+        assert!(s.corrections().is_none(), "the board is not wrong");
+        assert!(s.watching() && s.game_in_progress().is_none());
+        s.on_board(&codes(&recorded_board(3)), T(61_000));
+        s.on_board(&codes(&recorded_board(4)), T(62_000));
+        assert_eq!(s.game().ply_count(), 4, "followed from there");
+        let effects = s.leave(Mode::Normal, T(63_000));
+        assert_eq!(finished(&effects).len(), 1, "a move of its own: saved");
+
+        let mut s = Session::new(Settings::default());
+        s.analyse_from(&recorded(), 3, Color::White, T(0));
+        assert!(finished(&s.leave(Mode::Normal, T(10))).is_empty());
     }
 }

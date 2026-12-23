@@ -12,6 +12,7 @@
 //! - [`session`]: a game against an engine on the physical board.
 //! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`],
 //!   whichever board it is.
+//! - [`record`]: games read back from PGN files, one at a time.
 //! - [`debounce`]: when the reader reports a position (PicoChess's move debouncer).
 //! - [`sentio`]: the game of a board that senses occupancy only, followed from its fields.
 //! - [`zones`]: the time zones offered, and the local time from UTC by their POSIX rules.
@@ -28,6 +29,7 @@ pub mod openings;
 pub mod pgn;
 pub mod preferences;
 pub mod reader;
+pub mod record;
 pub mod sentio;
 pub mod session;
 pub mod vintage;

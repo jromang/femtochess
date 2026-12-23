@@ -54,6 +54,30 @@ not-yet = Pas encore
 # Short for a tile of Home: "Gaia absent de la carte" would be cut off.
 no-gaia = Pas de Gaia
 
+## The recorded games of the card, replayed on the screen and on the board
+
+games-title = Parties
+games-detail = À rejouer
+games-played = Jouées ici
+games-files = Fichiers PGN
+several-games = Plusieurs parties
+unreadable-game = Illisible
+more-games = Afficher la suite
+no-games-played = Aucune partie enregistrée sur la carte pour l'instant.
+no-games-files = Copiez des fichiers PGN dans le dossier « games » de la carte pour les retrouver ici.
+replay = Rejouer
+replay-cut = La suite de la partie est illisible.
+replay-set-up = Placez cette position
+replay-set-up-note = La relecture commence dès que les pièces sont en place.
+replay-play = Jouez ce coup
+replay-end = Fin de la partie
+take-over = Continuer la partie d'ici
+game-date =
+    { $day ->
+        [1] 1er
+       *[other] { $day }
+    } { $month } { $year }
+
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 
 set-up-title = Placez les pièces
@@ -646,15 +670,15 @@ part-failed-wifi = Le module radio n'a pas démarré
 part-failed-audio-out = La puce audio n'a pas démarré
 part-failed-microphone = Les micros n'ont pas démarré
 part-absent-short-eboard = Pas d'échiquier
-part-absent-short-card = Pas de carte SD
+part-absent-short-card = Pas de carte
 part-absent-short-ble = Pas de Bluetooth
 part-absent-short-wifi = Pas de Wi-Fi
 part-absent-short-audio-out = Pas de son
 part-absent-short-microphone = Pas de micro
 part-failed-short-eboard = Port USB en panne
-part-failed-short-card = Carte SD illisible
+part-failed-short-card = Erreur carte
 part-failed-short-ble = Bluetooth en panne
-part-failed-short-wifi = Wi-Fi en panne
+part-failed-short-wifi = Erreur Wi-Fi
 part-failed-short-audio-out = Son en panne
 part-failed-short-microphone = Micros en panne
 

@@ -56,7 +56,27 @@ settings-tile = Instellingen
 from-the-card = Van de SD-kaart
 settings-detail = Wi-Fi, stem…
 not-yet = Nog niet
-no-gaia = Gaia ontbreekt
+no-gaia = Geen Gaia
+
+## The recorded games of the card, replayed on the screen and on the board
+
+games-title = Partijen
+games-detail = Naspelen
+games-played = Hier gespeeld
+games-files = PGN-bestanden
+several-games = Meerdere partijen
+unreadable-game = Onleesbaar
+more-games = Meer tonen
+no-games-played = Nog geen partij op de kaart bewaard.
+no-games-files = Kopieer PGN-bestanden naar de map “games” van de kaart om ze hier te vinden.
+replay = Naspelen
+replay-cut = De rest van de partij is onleesbaar.
+replay-set-up = Zet deze stelling op
+replay-set-up-note = Het naspelen begint zodra de stukken goed staan.
+replay-play = Speel deze zet
+replay-end = Einde van de partij
+take-over = Vanaf hier verder spelen
+game-date = { $day } { $month } { $year }
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 
@@ -637,15 +657,15 @@ part-failed-wifi = De radiomodule is niet gestart
 part-failed-audio-out = De geluidschip is niet gestart
 part-failed-microphone = De microfoons zijn niet gestart
 part-absent-short-eboard = Geen bordaansluiting
-part-absent-short-card = Geen SD-kaart
+part-absent-short-card = Geen kaart
 part-absent-short-ble = Geen Bluetooth
 part-absent-short-wifi = Geen Wi-Fi
 part-absent-short-audio-out = Geen geluid
 part-absent-short-microphone = Geen microfoon
 part-failed-short-eboard = Bordpoort werkt niet
-part-failed-short-card = SD-kaart werkt niet
+part-failed-short-card = Kaartfout
 part-failed-short-ble = Bluetooth werkt niet
-part-failed-short-wifi = Wi-Fi werkt niet
+part-failed-short-wifi = Wi-Fi-fout
 part-failed-short-audio-out = Geluid werkt niet
 part-failed-short-microphone = Microfoons werken niet
 

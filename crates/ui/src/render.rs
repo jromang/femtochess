@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use femtochess_ui_model::{
-    BoardView, ClockTile, Light, Mark, Qr, RowSide, StatusBar, View, VintageItem, VintageRow,
-    VintageScreen,
+    BoardView, ClockTile, CorrectionLine, Light, Mark, Qr, RowSide, StatusBar, Tone, View,
+    VintageItem, VintageRow, VintageScreen,
 };
 use slint::{ModelRc, SharedString, VecModel};
 
@@ -33,6 +33,38 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 })
                 .collect();
             d.set_hm_tiles(ModelRc::from(Rc::new(VecModel::from(tiles))));
+        }
+        View::Games(v) => {
+            d.set_screen(28);
+            d.set_gm_title(v.title.as_str().into());
+            d.set_gm_tabs(choices(&v.tabs));
+            d.set_gm_items(vintage_items(&v.items));
+            d.set_gm_key(v.key.as_str().into());
+        }
+        View::Replay(v) => {
+            d.set_screen(29);
+            d.set_rp_tone(match v.tone {
+                Tone::Step => 0,
+                Tone::Play => 1,
+                Tone::Fix => 2,
+            });
+            d.set_rp_title(v.title.as_str().into());
+            d.set_rp_status(v.status.as_str().into());
+            d.set_rp_caption(v.caption.as_str().into());
+            d.set_rp_headline(v.headline.as_str().into());
+            d.set_rp_mark(v.mark.as_str().into());
+            d.set_rp_from_to(v.from_to.as_str().into());
+            d.set_rp_text(v.text.as_str().into());
+            d.set_rp_fixes(fixes(&v.fixes));
+            let (back, forward) = v.steps.unwrap_or_default();
+            d.set_rp_steps(v.steps.is_some());
+            d.set_rp_can_back(back);
+            d.set_rp_can_forward(forward);
+            let actions: Vec<SharedString> =
+                v.actions.iter().map(|x| x.label.as_str().into()).collect();
+            d.set_rp_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
+            d.set_rp_note(v.note.as_str().into());
+            set_board(d, &v.board);
         }
         View::SetUp(v) => {
             d.set_screen(0);
@@ -369,19 +401,23 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_fix_title(f.title.as_str().into());
             d.set_fix_status(f.status.as_str().into());
             d.set_fix_hint(f.hint.as_str().into());
-            let lines: Vec<FixLine> = f
-                .corrections
-                .iter()
-                .take(3)
-                .map(|c| FixLine {
-                    verb: c.verb.as_str().into(),
-                    target: c.target.as_str().into(),
-                })
-                .collect();
-            d.set_fixes(ModelRc::from(Rc::new(VecModel::from(lines))));
+            d.set_fixes(fixes(&f.corrections));
             set_board(d, &f.board);
         }
     }
+}
+
+/// The first corrections, as many as fit beside the board.
+fn fixes(corrections: &[CorrectionLine]) -> ModelRc<FixLine> {
+    let lines: Vec<FixLine> = corrections
+        .iter()
+        .take(3)
+        .map(|c| FixLine {
+            verb: c.verb.as_str().into(),
+            target: c.target.as_str().into(),
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(lines)))
 }
 
 /// A top bar: its texts, and each icon 0 hidden, 1 off, 2 on.

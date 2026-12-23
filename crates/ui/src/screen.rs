@@ -7,7 +7,7 @@ use std::rc::Rc;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Speak};
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
-    Command, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab,
+    Command, GamesTab, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab,
 };
 
 use crate::DeviceWindow;
@@ -245,6 +245,33 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     d.on_time_down(on(Command::TimeDown));
     d.on_time_up(on(Command::TimeUp));
     d.on_save_time(on(Command::SaveTime));
+
+    d.on_close_games(on(Command::CloseGames));
+    d.on_games_tab(pick(|i| {
+        let tabs = [GamesTab::Played, GamesTab::Files];
+        tabs.get(index(i)?).map(|&t| Command::GamesTab(t))
+    }));
+    d.on_games_row(from_view(|view, i| match view {
+        View::Games(v) => match v.items.get(i)? {
+            VintageItem::Row(row) => Some(row.command),
+            _ => None,
+        },
+        _ => None,
+    }));
+    {
+        let run = run.clone();
+        d.on_replay_step(move |forward| {
+            run(if forward {
+                Command::StepForward
+            } else {
+                Command::StepBack
+            });
+        });
+    }
+    d.on_replay_action(from_view(|view, i| match view {
+        View::Replay(v) => v.actions.get(i).map(|a| a.command),
+        _ => None,
+    }));
 
     d.on_set_up_pieces(on(Command::SetUpPieces));
     d.on_go_home(on(Command::Home));

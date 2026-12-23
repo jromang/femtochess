@@ -3,13 +3,15 @@
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Button, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
+    import { Button, CheckBox, ComboBox, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
     export component Chooser inherits Window {
         title: "FemtoChess";
         preferred-width: 470px;
         in property <[string]> devices;
         in property <string> message;
+        in-out property <bool> trace-board;
+        callback open-logs();
         callback refresh();
         callback play(int, int);
         VerticalBox {
@@ -38,6 +40,20 @@ slint::slint! {
                 text: "Connect USB board";
                 enabled: root.devices.length > 0 && ports.current-index >= 0;
                 clicked => { root.play(ports.current-index, protocol.current-index); }
+            }
+            HorizontalBox {
+                CheckBox {
+                    text: "Log USB traffic";
+                    checked <=> root.trace-board;
+                }
+                Button {
+                    text: "Open logs folder";
+                    clicked => { root.open-logs(); }
+                }
+            }
+            Text {
+                text: "USB logging records board data, including moves.";
+                wrap: word-wrap;
             }
             Text { text: root.message; wrap: word-wrap; min-height: 36px; }
         }

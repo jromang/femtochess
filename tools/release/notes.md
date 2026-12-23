@@ -1,21 +1,31 @@
-### 0.2.2
+### 0.2.3
 
-**Try FemtoChess on your computer without a CoreP4X or an electronic chessboard.**
+**The desktop simulator can now record a USB connection attempt.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. Click a piece
-and its destination, then move the computer's piece when it replies. You can also select
-a compatible USB chessboard. These packages have no publisher signature or Apple notarization.
-Your system may warn you or block launch.
+If your chessboard does not connect, try the following steps.
 
-The simulator includes Maia-3 5M INT8, GaiaNet P4-B, Turochamp, MicroChess, opening names,
-the Varied book and ten English, French and German voices. All work offline.
+1. Extract the ZIP, open FemtoChess and select the port for your chessboard.
+2. Check **Log USB traffic**, click **Connect USB board** and wait at least 20 seconds.
+3. Quit and reopen FemtoChess, then click **Open logs folder**. Review the newest
+   `FemtoChess-*.log` before sharing it. Only share that file.
 
-This release also adds vintage machines including the Novag Star Sapphire and Tasc Final
-ChessCard, optional cartridge selection and automatic Saitek OSA Link detection. Vintage
-ROMs are supplied by the user.
+The simulator keeps five local logs of up to 2 MiB each. Normal logs show connection
+events, serial settings and errors. Optional USB tracing includes bytes exchanged with
+the selected board, which can include moves and device identifiers. It is off by default.
+Nothing is uploaded automatically.
+
+Saitek OSA Link support remains experimental. These logs help diagnose connection
+failures on physical boards. Selecting **Saitek OSA** manually uses 1200 baud.
+
+The packages have no publisher signature or Apple notarization. Your system may warn
+you or block launch. You can also choose **Play on the virtual board** to play offline.
+
+This release includes CoreP4X optimizations for the Fidelity V11 and Tasc R40.
+The [vintage catalogue](https://jromang.github.io/femtochess/vintage/) now includes
+machine histories in six languages. Vintage ROMs are supplied by the user.
 
 **CoreP4X** · [Install in Chrome or Edge](https://jromang.github.io/femtochess/) · [Source at {{short}}](https://github.com/jromang/femtochess/tree/{{commit}})
 

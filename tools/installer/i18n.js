@@ -1,6 +1,7 @@
 // Match the board languages in crates/i18n. Keep the signed SD manifest unchanged.
 export const messages = {
   "en": {
+    "catalogue": "Explore the vintage collection",
     "title": "FemtoChess installer",
     "language": "Language",
     "auto": "Browser language",
@@ -63,6 +64,7 @@ export const messages = {
     "invalid": "not the expected file"
   },
   "fr": {
+    "catalogue": "Explorer la collection vintage",
     "title": "Installation de FemtoChess",
     "language": "Langue",
     "auto": "Langue du navigateur",
@@ -125,6 +127,7 @@ export const messages = {
     "invalid": "Échec de la vérification"
   },
   "de": {
+    "catalogue": "Vintage-Sammlung entdecken",
     "title": "FemtoChess installieren",
     "language": "Sprache",
     "auto": "Browsersprache",
@@ -187,6 +190,7 @@ export const messages = {
     "invalid": "Prüfung fehlgeschlagen"
   },
   "nl": {
+    "catalogue": "Ontdek de vintagecollectie",
     "title": "FemtoChess installeren",
     "language": "Taal",
     "auto": "Browsertaal",
@@ -249,6 +253,7 @@ export const messages = {
     "invalid": "Controle mislukt"
   },
   "es": {
+    "catalogue": "Explorar la colección vintage",
     "title": "Instalar FemtoChess",
     "language": "Idioma",
     "auto": "Idioma del navegador",
@@ -311,6 +316,7 @@ export const messages = {
     "invalid": "Verificación fallida"
   },
   "it": {
+    "catalogue": "Esplora la collezione vintage",
     "title": "Installa FemtoChess",
     "language": "Lingua",
     "auto": "Lingua del browser",

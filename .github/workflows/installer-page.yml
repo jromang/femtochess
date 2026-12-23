@@ -7,6 +7,7 @@ on:
       - tools/installer/index.html
       - tools/installer/*.js
       - tools/installer/favicon.svg
+      - tools/installer/vintage/**
       - .github/workflows/installer-page.yml
 
 # UI changes reuse the signed stable release without access to the release key.
@@ -30,6 +31,8 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - run: node --test tools/installer/test.mjs
+      - run: node --input-type=module --check < tools/installer/vintage/catalogue.js
+      - run: python3 tools/installer/vintage/test_catalogue.py
       - name: Keep the stable firmware and its SD and ROM catalogues
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,6 +44,7 @@ jobs:
           for name in sd-pack.json roms.json; do
             git show "refs/tags/$tag:tools/installer/$name" > "site/$name"
           done
+          python3 tools/installer/vintage/build.py --tag "$tag" --out site/vintage
           gh release download "$tag" -D site/firmware -p manifest.json -p femtochess-corep4x.bin -p SHA256SUMS
           (cd site/firmware && sha256sum --check SHA256SUMS)
           gh release download "$tag" -D site/updates -p latest.json -p latest.json.sig

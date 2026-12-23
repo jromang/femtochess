@@ -136,3 +136,29 @@ Item ids are never renamed: a card's record names its items by them. No file goe
 updates never touch (`config/`, `games/`, `tablebases/`, `engines/retro/`, and the updater's
 `femtochess/` and `update/`). A release's signed manifest, `latest.json`, is made from this file
 and the firmware's image by `femtochess-pack release` (`sim/src/bin/pack.rs`).
+
+## Vintage Collection
+
+The [collection](https://jromang.github.io/femtochess/vintage/) uses the same release tag
+as the installer for programs, names, descriptions, hashes, archive aliases and cartridges.
+The historical notes in `vintage/history.txt` share a paragraph between related models.
+A profile-specific entry overrides its family entry. Sources include the machine descriptions
+in [the emulator](../../crates/retro/src) and the [Computer History Museum](https://www.computerhistory.org/chess/early-microcomputer-chess/).
+The browser displays remote Wikimedia Commons thumbnails with credits from
+`vintage/photos.json`. The output contains no ROMs or local photographs.
+
+The CoreP4X measurements come from the campaigns listed in `vintage/build.py` on the
+publishing branch. They span several builds and cache sizes. Each profile shows the
+median search ratio for each opening from its most recent selected campaign. Add new
+campaigns in chronological order. Missing measurements appear as dashes.
+
+To preview from the repository root, run
+
+```sh
+python3 tools/installer/vintage/test_catalogue.py
+python3 tools/installer/vintage/build.py
+cp tools/installer/favicon.svg target/site/
+python3 -m http.server 8000 --directory target/site
+```
+
+Open <http://localhost:8000/vintage/>. Append `?lang=fr#mm4` for the French MM IV profile.

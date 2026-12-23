@@ -1,0 +1,72 @@
+{
+  "supercon": {
+    "author": "Morn",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/Novag_Super_Constellation.jpg/960px-Novag_Super_Constellation.jpg"
+  },
+  "mm4": {
+    "author": "Rabax63",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/MephistoModularIV.jpg/960px-MephistoModularIV.jpg"
+  },
+  "cc1": {
+    "author": "Jules Vogt / ETH-Bibliothek Zürich",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/39/Chess_Challenger_CC1_-_ETH-BIB_-_Com_L26-0009-0021-0002.jpg/960px-Chess_Challenger_CC1_-_ETH-BIB_-_Com_L26-0009-0021-0002.jpg"
+  },
+  "boris": {
+    "author": "MorganDanaWright",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/BorisChess.jpg/960px-BorisChess.jpg"
+  },
+  "academy": {
+    "author": "Morn",
+    "license": "by-sa/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Mephisto_Academy_1.jpg/960px-Mephisto_Academy_1.jpg"
+  },
+  "ccmk1": {
+    "author": "Tomasz Sienicki (tsca)",
+    "license": "by/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e5/Chess_Champion_MK_I_%28ubt%29.JPG/960px-Chess_Champion_MK_I_%28ubt%29.JPG"
+  },
+  "vcc": {
+    "author": "Tiia Monto & Morn",
+    "license": "by-sa/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Fidelity_Chess_Challenger_Voice.jpg/960px-Fidelity_Chess_Challenger_Voice.jpg"
+  },
+  "smondial": {
+    "author": "© Raimond Spekking",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/Hegener_%2B_Glaser_Mephisto_Super_mondial-4685.jpg/960px-Hegener_%2B_Glaser_Mephisto_Super_mondial-4685.jpg"
+  },
+  "chessmstdm": {
+    "author": "Erdmann Schleinitz",
+    "license": "by-sa/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Schachcomputer-CM-diamond.jpg/960px-Schachcomputer-CM-diamond.jpg"
+  },
+  "chessmst": {
+    "author": "Angie",
+    "license": "by-sa/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Schachcomputer-CM.jpg/960px-Schachcomputer-CM.jpg"
+  },
+  "constjr": {
+    "author": "Morn",
+    "license": "by-sa/4.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/Novag_Constellation_Junior.jpg/960px-Novag_Constellation_Junior.jpg"
+  },
+  "feas": {
+    "author": "GFHund",
+    "license": "by/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/Elite_AS_Challenger_1983.jpg/960px-Elite_AS_Challenger_1983.jpg"
+  },
+  "borisdpl": {
+    "author": "Joe Haupt",
+    "license": "by-sa/2.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Boris_Diplomat_Electronic_Chess_Computer_by_Chafitz%2C_Inc.%2C_Rockville%2C_Maryland%2C_Model_Bd-1%2C_Red_LED_Display%2C_Made_in_U.S.A.%2C_Circa_1979_%28Electronic_Chess_Computer%29.jpg/960px-Boris_Diplomat_Electronic_Chess_Computer_by_Chafitz%2C_Inc.%2C_Rockville%2C_Maryland%2C_Model_Bd-1%2C_Red_LED_Display%2C_Made_in_U.S.A.%2C_Circa_1979_%28Electronic_Chess_Computer%29.jpg"
+  },
+  "sc2": {
+    "author": "Erdmann Schleinitz",
+    "license": "by-sa/3.0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Schachcomputer-SC2.jpg/960px-Schachcomputer-SC2.jpg"
+  }
+}

@@ -95,7 +95,7 @@
   #rom-log.done { color: var(--green); }
   #rom-log.error { color: var(--coral); }
   footer { color: var(--muted); font-size: 14px; }
-  footer a { color: var(--blue); }
+  footer a, .catalogue-link { color: var(--blue); }
   nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
     gap:12px; margin-bottom:24px; }
   .forum-button {
@@ -178,7 +178,8 @@
     <h2><span class="step">2</span><span data-text="card">Prepare the SD card</span></h2>
     <p><span data-text="reader">Insert a FAT32 or exFAT microSD card in your computer. Each download is verified. Current files are kept and the selection is saved for future updates.</span></p>
     <ul id="items"></ul>
-    <h3><span data-text="vintage">Vintage chess computers (optional)</span></h3>
+    <h3 id="vintage"><span data-text="vintage">Vintage chess computers (optional)</span></h3>
+    <p><a class="catalogue-link" href="vintage/" data-text="catalogue">Explore the vintage collection</a></p>
     <p class="muted"><span data-text="rom">Bring your own ROMs for machines such as Rebel 5.0 or MM V. Select a file, folder or link. Nested ZIPs are supported. Only complete sets matching known SHA-256 hashes go on the card.</span></p>
     <div class="actions">
       <label class="file"><input id="rom-file" type="file" accept=".zip,.bin,.rom"><span data-text="file">Choose a file…</span></label>

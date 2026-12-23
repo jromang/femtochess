@@ -34,6 +34,7 @@ mod rom_cache;
 mod secrets;
 mod tutor;
 
+pub use femtochess_tablebase::{ListFolder, Listed};
 pub use rom_cache::RomDirectory;
 
 use std::cell::RefCell;
@@ -69,7 +70,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
+    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -121,6 +122,8 @@ pub struct Config {
     pub maia_int8: bool,
     /// A fast FAT directory listing when the board supplies one.
     pub rom_directory: Option<fn() -> Option<RomDirectory>>,
+    /// The same for any folder: the endgame tables' ([`ListFolder`]).
+    pub list_folder: Option<ListFolder>,
     pub overrides: Overrides,
     pub updates: Updates,
 }
@@ -228,7 +231,8 @@ impl std::fmt::Debug for Network {
 /// How long the start took, for the boards to tell.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Timings {
-    /// The first engine built (Maia's weights read, a machine's ROM…).
+    /// The first engine started (a machine's ROM read…; Maia and Gaia go on being read on their
+    /// thread).
     pub engine: Duration,
     /// The whole of [`App::new`]: the card read (the preferences, the openings, the opening
     /// tree, the books, the voices, the ROMs), the engine built, the services started.
@@ -398,6 +402,7 @@ impl App {
             maia_dir,
             maia_int8,
             rom_directory,
+            list_folder,
             overrides,
             updates: update_config,
         } = config;
@@ -440,7 +445,13 @@ impl App {
         // The voices on the card. A voice named by its language and gender ("en-m", "fr-f"), as
         // rookstudio's packs were, is the card's first pack of that language and gender: its
         // name is kept from now on.
+        let reading = Instant::now();
         let voices = card_voices(&files);
+        info!(
+            "voices: {} in {:.1?}",
+            voices.packs().len(),
+            reading.elapsed()
+        );
         let migrate = |name: &mut String| {
             if let Some(pack) = voices.pack(name).filter(|pack| pack != name) {
                 info!("voice {name}: {pack}");
@@ -514,12 +525,26 @@ impl App {
             info!("no SD card: nothing is saved");
         }
         let lang = language.unwrap_or_else(|| ui_model::language_of(&prefs));
+        // The openings' names, half a second of reading them, on the other core meanwhile.
+        let (named, names) = mpsc::channel();
+        let theirs = files.clone();
+        let naming = Box::new(move || {
+            let _ = named.send(card_openings(&theirs));
+        });
+        if let Err(e) = threads.spawn(LOAD_THREAD, naming) {
+            warn!("no thread for the opening names: {e}");
+        }
         progress(BootStage::Tables, lang);
-        let tables = femtochess_tablebase::Tablebases::open(&sd.join(femtochess_tablebase::DIR));
+        let reading = Instant::now();
+        let tables = femtochess_tablebase::Tablebases::open(
+            &sd.join(femtochess_tablebase::DIR),
+            list_folder,
+        );
         match &tables {
             Some(t) => info!(
-                "endgame tables: {} files, up to {} pieces",
+                "endgame tables: {} files in {:.1?}, up to {} pieces",
                 t.count(),
+                reading.elapsed(),
                 t.max_pieces()
             ),
             None => info!("endgame tables: none on the card"),
@@ -585,8 +610,26 @@ impl App {
         let opponent_elo = plan.elo;
         let maia = opponent_elo.is_some();
         let engine_book = plan.book;
-        let mut engine = launch(threads.as_ref(), plan.ready, reply_tx.clone(), MIN_THINKING)?;
-        let opponent = engine.wait_built()?.to_string();
+        // Maia and the card's Gaia are read on their thread while the start goes on: their names
+        // are known, and a first search waits for them. The provisional engine takes the place of
+        // one that cannot be built.
+        let known = match opponent_elo {
+            _ if !matches!(plan.ready, Ready::Make { .. }) => None,
+            Some(elo) => Some(format!("Maia {elo}")),
+            None if kind == Opponent::Strong && strong && engines.computer.is_none() => {
+                Some(ui_model::text::GAIA.to_string())
+            }
+            None => None,
+        };
+        let ready = match known {
+            Some(_) => or_provisional(plan.ready, seed),
+            None => plan.ready,
+        };
+        let mut engine = launch(threads.as_ref(), ready, reply_tx.clone(), MIN_THINKING)?;
+        let opponent = match known {
+            Some(name) => name,
+            None => engine.wait_built()?.to_string(),
+        };
         let engine_time = building.elapsed();
         // Gaia watches only with its network.
         let session = Session::new(Settings {
@@ -598,16 +641,6 @@ impl App {
             },
             ..Settings::default()
         });
-        progress(BootStage::Openings, lang);
-        let openings = match files.read(openings::PATH) {
-            Ok(bytes) => {
-                let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));
-                problems.iter().take(3).for_each(|p| warn!("{p}"));
-                info!("opening names: {}", openings.len());
-                openings
-            }
-            Err(_) => Openings::default(),
-        };
         // The strong opponent the device cannot offer now stays in the preferences; the
         // human-like one plays in its place.
         let plays = if prefs.opponent == Opponent::Strong && !strong {
@@ -630,7 +663,6 @@ impl App {
         ui.set_maia(engines.has_maia());
         ui.set_rest_after(rest_after);
         ui.set_time(clock.now(), clock.source());
-        ui.set_openings(openings);
         // The opening tree, for the analysis: what players do in each position.
         match files
             .open(femtochess_otree::PATH)
@@ -689,9 +721,17 @@ impl App {
         let offered = rom_cache::vintages(&sd, rom_directory, scripted, |checked, total| {
             progress(BootStage::Roms { checked, total }, lang);
         });
-        info!("vintage programs: {}", offered.join(", "));
-        ui.set_vintage_modules(engines::vintage_modules(&sd, &offered));
-        ui.set_vintages(offered);
+        // Hundreds of names hold a board's serial console, and the start, for 0.4 s.
+        if offered.programs.len() <= 40 {
+            info!("vintage programs: {}", offered.programs.join(", "));
+        } else {
+            info!("vintage programs: {}", offered.programs.len());
+        }
+        ui.set_vintage_modules(engines::vintage_modules(&offered));
+        ui.set_vintages(offered.programs);
+        progress(BootStage::Openings, lang);
+        // Without its thread, read here.
+        ui.set_openings(names.recv().unwrap_or_else(|_| card_openings(&files)));
         // The firmware's version, and whether this is its first start (a new one, not yet
         // confirmed). Every start is confirmed after a while (a board's rescue counts it as one
         // that did not fail), a new firmware's version kept then; the scripted runs confirm
@@ -1506,24 +1546,22 @@ impl App {
             self.replace_opponent(wanted, prefs.elo);
         }
         self.level = self.level_override.unwrap_or(sound_level(prefs.sound));
-        // The voice is opened here (its index and its pages' positions read) and handed to the
-        // loudspeaker, whose thread reads its clips from the card as it says them.
+        // The voice's index is read here, its pages' positions on the loudspeaker's thread, which
+        // then reads its clips from the card as it says them.
         let wanted = self.voice_override.clone().unwrap_or(prefs.voice.clone());
         if let Some(speaker) = self.speaker.as_mut()
             && wanted != self.voice
         {
-            let opened = wanted
-                .as_deref()
-                .and_then(|name| match open_voice(&self.files, name) {
-                    Ok(voice) => Some(voice),
-                    Err(e) => {
-                        warn!("no voice {name}: {e}");
-                        None
-                    }
-                });
-            let found = opened.is_some();
-            self.voice = match speaker.set_voice(opened) {
-                Ok(()) => wanted.filter(|_| found),
+            let opened = match wanted.as_deref().map(|name| open_voice(&self.files, name)) {
+                Some(Ok(open)) => speaker.open_voice(open).map(|()| true),
+                Some(Err(e)) => {
+                    warn!("no voice {}: {e}", wanted.as_deref().unwrap_or_default());
+                    speaker.set_voice(None).map(|()| false)
+                }
+                None => speaker.set_voice(None).map(|()| false),
+            };
+            self.voice = match opened {
+                Ok(found) => wanted.filter(|_| found),
                 Err(e) => {
                     warn!("no voice: {e}");
                     None
@@ -1637,7 +1675,17 @@ impl App {
         // The engines built on their threads meanwhile.
         if let Some(built) = self.engine.as_mut().and_then(EngineWorker::try_built) {
             match built {
-                Ok(took) => info!("engine: {} built in {took:.1?}", self.opponent),
+                Ok(took) => {
+                    // In the place of an engine that could not be built.
+                    if let Some(engine) = &self.engine
+                        && engine.name() == Provisional::NAME
+                    {
+                        self.opponent = Provisional::NAME.to_string();
+                        self.opponent_elo = None;
+                        self.maia = false;
+                    }
+                    info!("engine: {} built in {took:.1?}", self.opponent)
+                }
                 Err(e) => warn!("engine: {e}"),
             }
         }
@@ -2203,6 +2251,17 @@ fn or_provisional(ready: Ready, seed: u64) -> Ready {
     }
 }
 
+/// The openings' names on the card.
+fn card_openings(files: &FolderFiles) -> Openings {
+    let Ok(bytes) = files.read(openings::PATH) else {
+        return Openings::default();
+    };
+    let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));
+    problems.iter().take(3).for_each(|p| warn!("{p}"));
+    info!("opening names: {}", openings.len());
+    openings
+}
+
 /// The voices of the card's `voices/`, as their indexes describe them.
 fn card_voices(files: &FolderFiles) -> voice::Voices {
     let Ok(entries) = std::fs::read_dir(files.root().join(voice::DIR)) else {
@@ -2226,11 +2285,19 @@ fn card_voices(files: &FolderFiles) -> voice::Voices {
     voice::Voices::new(packs)
 }
 
-/// A voice of the card's `voices/`, by its pack's name.
-fn open_voice(files: &FolderFiles, pack: &str) -> std::io::Result<Voice> {
-    let (wav, json) = voice::paths(pack);
+/// A voice of the card's `voices/`, by its pack's name: its index read and its sound's file
+/// opened, and what is left to do to say with it, some hundreds of small reads.
+fn open_voice(
+    files: &FolderFiles,
+    pack: &str,
+) -> std::io::Result<impl FnOnce() -> std::io::Result<Voice> + Send + 'static> {
+    let (sound, json) = voice::paths(pack);
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
-    voice::Pack::open(files.open(&wav)?, &index)
+    // Its pages' headers are read one by one, some 3 KB apart, and a seek empties the buffer: with
+    // the usual 8 KB, that read 2.3 MB of a voice of 0.8 MB. The clips are read a page at a time,
+    // past the buffer.
+    let source = files.open_with(512, &sound)?;
+    Ok(move || voice::Pack::open(source, &index))
 }
 
 fn sound_level(level: SoundLevel) -> Level {

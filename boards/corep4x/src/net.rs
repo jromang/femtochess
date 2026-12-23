@@ -5,9 +5,9 @@
 //! is on), as the factory firmware resets it in a task of its own at the boot, so that its 1.3 s
 //! reset and its link overlap the rest of the bring-up: the module reset (`hosted.rs`), the
 //! default event loop, the link to the module and both sides' versions, the module's Wi-Fi
-//! started in station mode (`wifi.rs`), its MAC, a scan, mDNS (`localnet.rs`), SNTP. After step
-//! 17, [`Pending::finish`] waits for it (until [`LINK_WAIT`] after its start at most) and logs
-//! step 18.
+//! started in station mode (`wifi.rs`), its MAC, mDNS (`localnet.rs`), SNTP; no scan (2 s and
+//! more), which the application asks for when it needs one. After step 17, [`Pending::finish`]
+//! waits for it (until [`LINK_WAIT`] after its start at most) and logs step 18.
 //!
 //! Ethernet starts independently after step 18, even when the C6 failed. Its driver runs
 //! on a separate task, so the boot never waits for the PHY, a cable or DHCP.
@@ -38,11 +38,11 @@ use crate::hosted::{self, Versions};
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
 use crate::tasks;
-use crate::wifi::{Radio, Seen};
+use crate::wifi::Radio;
 
 /// How long after its start the module's bring-up may take, before the boot goes on without it:
 /// the reset (1.3 s), ESP-Hosted's own wait for the module (its card, a second reset if it does
-/// not answer: some 6 s without a module), Wi-Fi's start and a scan (2 to 3 s).
+/// not answer: some 6 s without a module), Wi-Fi's start.
 pub const LINK_WAIT: Duration = Duration::from_secs(12);
 /// How long after the radio's start Bluetooth LE's bring-up may take: after Wi-Fi's, the
 /// controller's two requests (5 s at most each, when the module does not know them) or NimBLE's
@@ -70,7 +70,6 @@ struct Up {
     link: Duration,
     versions: Versions,
     mac: Option<[u8; 6]>,
-    scan: Result<Vec<Seen>, String>,
     took: Duration,
 }
 
@@ -180,7 +179,7 @@ fn link() -> Result<Link, String> {
     })
 }
 
-/// Start Wi-Fi on the radio thread and scan for access points.
+/// Start Wi-Fi on the radio thread.
 fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, String> {
     let Link {
         reset_pin,
@@ -188,21 +187,19 @@ fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, String> {
         versions,
         started,
     } = link;
-    let mut radio = Radio::start(sysloop).map_err(|e| {
+    let radio = Radio::start(sysloop).map_err(|e| {
         format!(
             "the link is up ({versions}), but the module's Wi-Fi did not start: {e} (no Wi-Fi \
              in the module's firmware, or a version mismatch)"
         )
     })?;
     let mac = radio.mac().ok();
-    let scan = radio.scan_raw().map_err(|e| e.to_string());
     Ok(Up {
         radio,
         reset_pin,
         link,
         versions,
         mac,
-        scan,
         took: started.elapsed(),
     })
 }
@@ -332,8 +329,7 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
     )
 }
 
-/// Step 18's line: the module's reset and link, the versions, Wi-Fi, what the scan saw, mDNS and
-/// SNTP. The networks' names are left out of the log.
+/// Step 18's line: the module's reset and link, the versions, Wi-Fi, mDNS and SNTP.
 fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
     let mac = up
         .mac
@@ -344,23 +340,11 @@ fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
                 .join(":")
         })
         .unwrap_or_else(|| "unknown".into());
-    let scan = match &up.scan {
-        Ok(seen) => match seen.iter().max_by_key(|s| s.rssi) {
-            Some(best) => format!(
-                "a scan: {} access points, the strongest at {} dBm on channel {}",
-                seen.len(),
-                best.rssi,
-                best.channel
-            ),
-            None => "a scan: NOTHING in range (the antenna?)".into(),
-        },
-        Err(e) => format!("a scan FAILED: {e}"),
-    };
     let mdns = if mdns { "mDNS" } else { "NO mDNS" };
     let sntp = if sntp { "SNTP" } else { "NO SNTP" };
     format!(
         "reset on GPIO {}, the link up {:.1} s after; {}; Wi-Fi started, station MAC {mac}; \
-         {scan}; {mdns}, {sntp}; {:.1} s in all",
+         {mdns}, {sntp}; {:.1} s in all",
         up.reset_pin,
         up.link.as_secs_f32(),
         up.versions,

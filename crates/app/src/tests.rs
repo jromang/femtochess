@@ -303,14 +303,15 @@ fn empty_card(name: &str) -> PathBuf {
 #[test]
 fn rom_scan_completes_on_an_empty_card() {
     let mut next = 0;
-    let names =
+    let offered =
         crate::rom_cache::vintages(&empty_card("rom-scan"), None, false, |checked, total| {
             assert_eq!(total, rom_programs().len());
             assert_eq!(checked, next);
             next += 1;
         });
     assert_eq!(next, rom_programs().len() + 1);
-    assert_eq!(names, ["turochamp", "microchess"]);
+    assert_eq!(offered.programs, ["turochamp", "microchess"]);
+    assert!(offered.modules.is_empty());
 }
 
 /// The application on `card`, with `store` as its NVS and the e-board's events from `board`.
@@ -1421,7 +1422,9 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     if voiced {
         let files = FolderFiles::new(card.clone());
         let voices = card_voices(&files);
-        let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack")).expect("the voice");
+        let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack"))
+            .and_then(|open| open())
+            .expect("the voice");
         let ids = voice::move_clips(app.session().game().current(), m);
         let said = pack.sentence(&ids, 24_000).expect("read");
         expected.extend(said.expect("said"));

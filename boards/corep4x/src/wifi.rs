@@ -189,7 +189,7 @@ impl Radio {
     }
 
     /// The networks in range, as the module reports them: each access point, its name, its
-    /// signal (dBm), its channel, whether it asks for a password.
+    /// signal (dBm), whether it asks for a password.
     pub fn scan_raw(&mut self) -> Result<Vec<Seen>, EspError> {
         let mut tries = 0;
         loop {
@@ -263,7 +263,6 @@ impl Radio {
 pub struct Seen {
     pub ssid: String,
     pub rssi: i8,
-    pub channel: u8,
     pub secure: bool,
 }
 
@@ -289,7 +288,6 @@ fn scan_once() -> Result<Vec<Seen>, EspError> {
             (!ssid.is_empty()).then(|| Seen {
                 ssid: ssid.to_string(),
                 rssi: record.rssi,
-                channel: record.primary,
                 secure: !matches!(
                     record.authmode,
                     sys::wifi_auth_mode_t_WIFI_AUTH_OPEN | sys::wifi_auth_mode_t_WIFI_AUTH_OWE

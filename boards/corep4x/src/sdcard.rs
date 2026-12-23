@@ -8,8 +8,9 @@
 //! **The clock: 40 MHz**, where `sd_tools` stays at 20 MHz. It is the SD standard's High Speed mode
 //! (50 MHz at most), which ESP-IDF turns on only when the card says it has it, and what the P4
 //! allows on pins that go through its GPIO matrix. Whether the board's traces leave the card's
-//! answer enough time, only the board tells: once mounted, [`CHECKED`] bytes are read, each
-//! block's CRC checked by the driver, and any error mounts the card again at 20 MHz.
+//! answer enough time, only the board tells: once mounted at that speed, [`CHECKED`] bytes are read,
+//! each block's CRC checked by the driver, and any error mounts the card again at 20 MHz. A card
+//! that says it has no High Speed mode stays at 20 MHz, and nothing is read to check it.
 //!
 //! FAT at `/sdcard`, never formatted (`sd_tools`' allocation unit, 64 KB, would only serve a
 //! format), with long file names and UTF-8 names (`sdkconfig.defaults`) and up to [`MAX_FILES`]
@@ -69,8 +70,8 @@ pub struct Card {
     pub name: String,
     pub capacity: u64,
     pub khz: i32,
-    /// What it was read at when it was checked, in KB/s.
-    pub read_kbs: u32,
+    /// What it was read at when it was checked, in KB/s: at its high speed only.
+    pub read_kbs: Option<u32>,
     pub filesystem: &'static str,
     /// The FAT file system's size and free space, in bytes.
     pub total: u64,
@@ -80,17 +81,18 @@ pub struct Card {
 /// FatFs drive number of the one card, mounted for the whole boot.
 static DRIVE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
 
-/// Rust's ESP-IDF read_dir uses readdir_r, which bypasses ESP-IDF's
-/// readdir/stat cache. Take size and FAT modification time directly from
-/// each directory entry. On error the app falls back to individual lookups.
-pub fn rom_directory() -> Option<femtochess_app::RomDirectory> {
-    let path = std::ffi::CString::new(format!("{}:/engines/retro", DRIVE.get()?)).ok()?;
+/// Walks a folder of the card (`path`, under [`MOUNT`]). Rust's ESP-IDF read_dir uses readdir_r,
+/// which bypasses ESP-IDF's readdir/stat cache: each file's size asked afterwards reads the
+/// folder again from its start. Here they come from the directory entries themselves. `None` on
+/// an error: the application falls back to individual lookups.
+fn walk(path: &std::path::Path, mut each: impl FnMut(&str, &sys::FILINFO)) -> Option<()> {
+    let folder = path.to_str()?.strip_prefix(MOUNT.to_str().ok()?)?;
+    let path = std::ffi::CString::new(format!("{}:{folder}", DRIVE.get()?)).ok()?;
     let mut dir = sys::FF_DIR::default();
     // SAFETY: the drive is mounted, the path terminated and dir writable.
     if unsafe { sys::f_opendir(&mut dir, path.as_ptr()) } != sys::FRESULT_FR_OK {
         return None;
     }
-    let mut entries = femtochess_app::RomDirectory::new();
     let mut entry = sys::FILINFO::default();
     let result = loop {
         // SAFETY: dir is open and entry is writable for the call.
@@ -98,28 +100,55 @@ pub fn rom_directory() -> Option<femtochess_app::RomDirectory> {
             break None;
         }
         if entry.fname[0] == 0 {
-            break Some(entries);
-        }
-        if u32::from(entry.fattrib) & sys::AM_DIR != 0 {
-            continue;
+            break Some(());
         }
         // SAFETY: a successful f_readdir terminates the UTF-8 name in fname.
         let name = unsafe { CStr::from_ptr(entry.fname.as_ptr()) };
-        let Ok(name) = name.to_str() else { continue };
-        let Some((set, extension)) = name.rsplit_once('.') else {
-            continue;
-        };
-        if extension.eq_ignore_ascii_case("zip") {
-            let modified = (u64::from(entry.fdate) << 16) | u64::from(entry.ftime);
-            let set = set.to_ascii_lowercase();
-            if femtochess_core::preferences::VINTAGE.contains(&set.as_str()) {
-                entries.insert(set, (entry.fsize, modified));
-            }
+        if let Ok(name) = name.to_str() {
+            each(name, &entry);
         }
     };
     // SAFETY: close the directory exactly once after either loop exit.
     unsafe { sys::f_closedir(&mut dir) };
     result
+}
+
+/// Whether a directory entry is a folder.
+fn is_folder(entry: &sys::FILINFO) -> bool {
+    u32::from(entry.fattrib) & sys::AM_DIR != 0
+}
+
+/// The endgame tables' folders, with their files' sizes.
+pub fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::Listed>> {
+    let mut entries = Vec::new();
+    walk(path, |name, entry| {
+        entries.push(femtochess_app::Listed {
+            name: name.to_string(),
+            size: entry.fsize,
+            folder: is_folder(entry),
+        });
+    })?;
+    Some(entries)
+}
+
+/// The ROMs' archives: their size and FAT modification time.
+pub fn rom_directory() -> Option<femtochess_app::RomDirectory> {
+    let mut entries = femtochess_app::RomDirectory::new();
+    walk(
+        std::path::Path::new("/sdcard/engines/retro"),
+        |name, entry| {
+            let Some((set, extension)) = name.rsplit_once('.') else {
+                return;
+            };
+            if is_folder(entry) || !extension.eq_ignore_ascii_case("zip") {
+                return;
+            }
+            let modified = (u64::from(entry.fdate) << 16) | u64::from(entry.ftime);
+            let set = set.to_ascii_lowercase();
+            entries.insert(set, (entry.fsize, modified));
+        },
+    )?;
+    Some(entries)
 }
 
 /// Read the mounted volume's type from FatFs before sharing it with other tasks.
@@ -256,21 +285,23 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
         }
         return Err(e);
     }
-    let read_kbs = match check(card) {
-        Ok(kbs) => kbs,
-        Err(e) if khz > SDMMC_FREQ_DEFAULT => {
-            log::warn!("SD card: {e} while reading at {khz} kHz, back to {SDMMC_FREQ_DEFAULT} kHz");
-            // SAFETY: the card mounted above, no file open on it yet; then its bus, without a
-            // device any more.
-            esp!(unsafe { esp_vfs_fat_sdcard_unmount(MOUNT.as_ptr(), card) })?;
-            esp!(unsafe { spi_bus_free(host) })?;
-            return mount_once(SDMMC_FREQ_DEFAULT);
+    // SAFETY: the mount succeeded, so `card` points to the driver's card.
+    let read_kbs = if unsafe { (*card).real_freq_khz } > SDMMC_FREQ_DEFAULT as i32 {
+        match check(card) {
+            Ok(kbs) => Some(kbs),
+            Err(e) => {
+                log::warn!(
+                    "SD card: {e} while reading at {khz} kHz, back to {SDMMC_FREQ_DEFAULT} kHz"
+                );
+                // SAFETY: the card mounted above, no file open on it yet; then its bus, without a
+                // device any more.
+                esp!(unsafe { esp_vfs_fat_sdcard_unmount(MOUNT.as_ptr(), card) })?;
+                esp!(unsafe { spi_bus_free(host) })?;
+                return mount_once(SDMMC_FREQ_DEFAULT);
+            }
         }
-        // As before this check: the files that can be read are.
-        Err(e) => {
-            log::warn!("SD card: {e} while reading its first sectors");
-            0
-        }
+    } else {
+        None
     };
     let (mut total, mut free) = (0, 0);
     // SAFETY: the file system is mounted at MOUNT; the call writes the two sizes.

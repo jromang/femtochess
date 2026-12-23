@@ -1084,7 +1084,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 15 | 20 ms, the backlight at 100 %, the screen cleared to black (`lcd_clear(false)`), then LVGL turned by 180° | the first frame drawn (turned by 180°) and shown, then the backlight at 100 %; no clearing (the frame buffers start black) |
 | 16 | (on demand, for its USB stick, mouse or camera) the USB host library on the high-speed controller (`peripheral_map = BIT0`, level 1 interrupt) and its task, then the class driver | the same library and task, then the CDC-ACM, CP210x, CH34x, FTDI and HID drivers, then the e-board's reader on its own thread (below) |
 | 17 | (after step 7, before the LCD) the audio tools' pins; `audio_system_init(bus, I2S_NUM_0, 16 kHz, 32 bits)`: the I2S channels (transmit and receive); `es8311_init(stereo, DAC)`: the transmit channel and the ES8311 through `esp_codec_dev`; `es7210_init(stereo, all microphones, TDM)`; volume 80, record gain 30; the amplifier on 500 ms later (`enable_pa_after_delay(500)`, a task); the microphones' gains | the same for the ES8311, at 24 kHz, the transmit channel alone, after the USB host; no ES7210; the amplifier switched by the sound's thread, before each sound and off after a silence (below) |
-| 18 | (before `app_main()`) ESP-Hosted's constructor: the SDMMC host on slot 1 and its tasks; (after L3B on, in a task) `esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high, 1200 ms; (when its Wi-Fi window opens, `wifi_module_init()`) `esp_netif_init()`, the default event loop, the station's interface, `esp_hosted_init()`, `esp_wifi_init()` with more buffers (48 dynamic receive and send, 16 static receive), station mode, its MAC read; (on demand) a scan of up to 32 access points, the country set to `CN` (channels 1–13) | the same constructor and reset (from step 3, on the `radio` thread); then the default event loop, `esp_hosted_connect_to_slave()` and both sides' versions, `esp_wifi_init()` with ESP-IDF's buffers and without the NVS, the station's and the access point's interfaces, station mode, its MAC, a scan (ESP-IDF's default country), mDNS, SNTP; waited for after step 17 (below) |
+| 18 | (before `app_main()`) ESP-Hosted's constructor: the SDMMC host on slot 1 and its tasks; (after L3B on, in a task) `esp_hosted_manual_reset()`: GPIO 42 low 100 ms, high, 1200 ms; (when its Wi-Fi window opens, `wifi_module_init()`) `esp_netif_init()`, the default event loop, the station's interface, `esp_hosted_init()`, `esp_wifi_init()` with more buffers (48 dynamic receive and send, 16 static receive), station mode, its MAC read; (on demand) a scan of up to 32 access points, the country set to `CN` (channels 1–13) | the same constructor and reset (from step 3, on the `radio` thread); then the default event loop, `esp_hosted_connect_to_slave()` and both sides' versions, `esp_wifi_init()` with ESP-IDF's buffers and without the NVS, the station's and the access point's interfaces, station mode, its MAC, mDNS, SNTP (a scan, with ESP-IDF's default country, only when the application asks); waited for after step 17 (below) |
 | 19 | — (it does not use Bluetooth) | on the `radio` thread after Wi-Fi's start: the module's Bluetooth controller initialised and enabled (`esp_hosted_bt_controller_init()`, `_enable()`), NimBLE's port, the Pegasus's service, NimBLE's host task and its sync with the controller; waited for and logged after step 18, the advertising started then (below) |
 
 The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
@@ -1407,7 +1407,7 @@ and `components/femtochess_net/shim.c`.
   defaults have them on; the factory firmware turns them off too): the board goes on without
   Wi-Fi. After step 17 the boot waits for the outcome until 12 s after the radio's start
   (`net::LINK_WAIT`: the reset, ESP-Hosted's own wait of some 6 s for a module that does not
-  answer, Wi-Fi's start and a scan); a module that answers later is left unused until the next
+  answer, Wi-Fi's start); a module that answers later is left unused until the next
   start.
 - **The versions**: ESP-Hosted's here (2.13.1, built in) and the module's firmware's, which
   ESP-Hosted compares itself when the module first speaks: the same major and minor versions are
@@ -2366,7 +2366,7 @@ build (esp-emu computes the accelerator's hashes at once: its times are not the 
 - The update thread's stack: at most 14.4 KB of its 32 KB used (12.9 KB before).
 
 **What esp-emu does not tell.** Emulated time is not the board's: esp-emu counts about one cycle an
-instruction, without the caches' and the PSRAM's latencies (the GEMM line reads 0.10
+instruction, without the caches' and the PSRAM's latencies (the GEMM line, a `board-bench` build's, reads 0.10
 multiply-adds a cycle; Maia's pass 0.29 s with the PIE, 3.4 s without; Wi-Fi's link 1.8 s after the
 reset): none of these is a measure of the board. Nor the USB host driver, the analog parts (power,
 the 5 V rails' current, the loudspeaker), the radio, or the panel's own behaviour.

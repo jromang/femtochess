@@ -6,11 +6,12 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::{Instant, UNIX_EPOCH};
 
+use femtochess_retro::cartridge;
 use femtochess_retro::rom::{archive_set, set_files};
 use femtochess_sdpack::hash::Sha256;
 use log::{info, warn};
 
-use crate::engines::{machine_rom, rom_programs};
+use crate::engines::{card_set, rom_programs};
 
 /// Set name to archive length and modification stamp, from one FAT directory walk.
 pub type RomDirectory = BTreeMap<String, (u64, u64)>;
@@ -48,14 +49,22 @@ fn stamp(path: &Path) -> Option<(u64, u64)> {
     Some((metadata.len(), time.as_nanos().try_into().ok()?))
 }
 
+/// What the card offers: the programs, and the cartridges of those machines (their sets).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Offered {
+    pub programs: Vec<String>,
+    pub modules: BTreeSet<&'static str>,
+}
+
 pub(crate) fn vintages(
     sd: &Path,
     directory: Option<fn() -> Option<RomDirectory>>,
     scripted: bool,
     progress: impl FnMut(usize, usize),
-) -> Vec<String> {
+) -> Offered {
     scan(sd, directory, scripted, progress, |set| {
-        machine_rom(sd, set).is_some()
+        // A program's archive, or a cartridge's.
+        card_set(sd, archive_set(set)).is_some()
     })
 }
 
@@ -65,7 +74,7 @@ fn scan(
     scripted: bool,
     mut progress: impl FnMut(usize, usize),
     mut verify: impl FnMut(&str) -> bool,
-) -> Vec<String> {
+) -> Offered {
     let start = Instant::now();
     let mut names = vec!["turochamp".to_string(), "microchess".to_string()];
     let programs = rom_programs();
@@ -81,7 +90,8 @@ fn scan(
                 Err(e) => e.kind() == io::ErrorKind::NotFound,
             });
     let old = if cache {
-        read_index(&path, programs.len()).unwrap_or_default()
+        // Its programs and their cartridges.
+        read_index(&path, 2 * programs.len()).unwrap_or_default()
     } else {
         BTreeSet::new()
     };
@@ -89,30 +99,42 @@ fn scan(
     let mut next = BTreeSet::new();
     let mut hits = 0;
     let mut checked = 0;
-    for (index, &set) in programs.iter().enumerate() {
+    let mut on_card = |set: &str| {
         let archive = archive_set(set);
         let metadata = match &files {
             Some(entries) => entries.get(archive).copied(),
             None => stamp(&dir.join(format!("{archive}.zip"))),
         };
         let id = metadata.filter(|_| cache).and_then(|m| key(archive, m));
-        let present = if id.is_some_and(|k| old.contains(&k) || next.contains(&k)) {
+        if let Some(id) = id
+            && (old.contains(&id) || next.contains(&id))
+        {
             hits += 1;
-            true
-        } else if files.is_some() && metadata.is_none() {
-            false
-        } else {
-            checked += 1;
-            verify(set)
-        };
-        if present {
+            next.insert(id);
+            return true;
+        }
+        if files.is_some() && metadata.is_none() {
+            return false;
+        }
+        checked += 1;
+        let present = verify(set);
+        if let Some(id) = id.filter(|_| present) {
+            next.insert(id);
+        }
+        present
+    };
+    for (index, &set) in programs.iter().enumerate() {
+        if on_card(set) {
             names.push(set.to_string());
-            if let Some(id) = id {
-                next.insert(id);
-            }
         }
         progress(index + 1, programs.len());
     }
+    // The cartridges of the machines there: their archives indexed as the programs' are.
+    let sockets: BTreeSet<&str> = names
+        .iter()
+        .flat_map(|host| cartridge::options(host).iter().copied())
+        .collect();
+    let modules = sockets.into_iter().filter(|set| on_card(set)).collect();
     // Only whole keys can match. A short write can cost a rescan, never a
     // wrong program at launch. Leave an unchanged card completely unwritten.
     if cache && old != next {
@@ -125,12 +147,16 @@ fn scan(
         "ROM scan in {:?}, {hits} cached, {checked} checked",
         start.elapsed()
     );
-    names
+    Offered {
+        programs: names,
+        modules,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engines::machine_rom;
     use std::path::PathBuf;
 
     fn card(test: &str) -> PathBuf {
@@ -162,7 +188,7 @@ mod tests {
             ]))
         };
         let mut verified = Vec::new();
-        let names = scan(
+        let offered = scan(
             &sd,
             Some(files),
             false,
@@ -173,7 +199,7 @@ mod tests {
             },
         );
         assert_eq!(
-            names,
+            offered.programs,
             [
                 "turochamp",
                 "microchess",
@@ -209,7 +235,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names,
+            offered,
             scan(&sd, Some(files), false, |_, _| {}, |_| panic!("cache hit"))
         );
         fs::remove_dir_all(sd).expect("cleanup");
@@ -220,7 +246,10 @@ mod tests {
         let sd = card("changes");
         let index = sd.join("engines/retro/femtochess.idx");
         let initial = scan(&sd, Some(two), false, |_, _| {}, |_| true);
-        assert_eq!(initial, ["turochamp", "microchess", "chmate", "rebel5"]);
+        assert_eq!(
+            initial.programs,
+            ["turochamp", "microchess", "chmate", "rebel5"]
+        );
         assert_eq!(fs::metadata(&index).expect("index").len(), 64);
         assert_eq!(
             initial,
@@ -257,8 +286,97 @@ mod tests {
                 true
             },
         );
-        assert_eq!(only, ["turochamp", "microchess", "chmate"]);
+        assert_eq!(only.programs, ["turochamp", "microchess", "chmate"]);
         assert_eq!(fs::metadata(&index).expect("one record").len(), 32);
+        fs::remove_dir_all(sd).expect("cleanup");
+    }
+
+    /// A machine's cartridges are indexed too: verified once, read again only when they change,
+    /// and not looked for without their machine.
+    #[test]
+    fn cartridges_are_verified_once() {
+        let sd = card("cartridges");
+        let files = || {
+            Some(RomDirectory::from([
+                ("mm4".into(), (100, 1)),
+                ("hg440".into(), (200, 2)),
+                ("hg550".into(), (300, 3)),
+            ]))
+        };
+        let mut verified = Vec::new();
+        let offered = scan(
+            &sd,
+            Some(files),
+            false,
+            |_, _| {},
+            |set| {
+                verified.push(set.to_owned());
+                true
+            },
+        );
+        assert!(offered.programs.contains(&"mm4".to_string()));
+        assert_eq!(offered.modules, BTreeSet::from(["hg440"]));
+        assert_eq!(verified, ["mm4", "hg440"]);
+        assert_eq!(
+            offered,
+            scan(&sd, Some(files), false, |_, _| {}, |_| panic!("cache hit"))
+        );
+        let replaced = || {
+            Some(RomDirectory::from([
+                ("mm4".into(), (100, 1)),
+                ("hg440".into(), (200, 9)),
+            ]))
+        };
+        let damaged = scan(
+            &sd,
+            Some(replaced),
+            false,
+            |_, _| {},
+            |set| {
+                assert_eq!(set, "hg440");
+                false
+            },
+        );
+        assert!(damaged.modules.is_empty());
+        fs::remove_dir_all(sd).expect("cleanup");
+    }
+
+    /// With the real archives (`$FEMTOCHESS_ROMS`, else the simulator's card): the cartridge is
+    /// found with its machine, then from the index.
+    #[test]
+    fn a_real_cartridge_is_offered_with_its_machine() {
+        let roms = std::env::var_os("FEMTOCHESS_ROMS")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+                Some(home.join(".local/share/femtochess/sd/engines/retro"))
+            });
+        let Some(roms) =
+            roms.filter(|d| ["mm4.zip", "hg440.zip"].iter().all(|f| d.join(f).exists()))
+        else {
+            eprintln!("no mm4.zip and hg440.zip: skipped");
+            return;
+        };
+        let sd = card("real-cartridge");
+        for file in ["mm4.zip", "hg440.zip"] {
+            fs::copy(roms.join(file), sd.join("engines/retro").join(file)).expect("copy");
+        }
+        let offered = vintages(&sd, None, false, |_, _| {});
+        assert!(offered.programs.contains(&"mm4".to_string()));
+        assert_eq!(offered.modules, BTreeSet::from(["hg440"]));
+        assert_eq!(
+            offered,
+            scan(
+                &sd,
+                None,
+                false,
+                |_, _| {},
+                |set| {
+                    assert!(!["mm4", "hg440"].contains(&set), "cache hit");
+                    false
+                }
+            )
+        );
         fs::remove_dir_all(sd).expect("cleanup");
     }
 
@@ -268,7 +386,7 @@ mod tests {
         let index = sd.join("engines/retro/femtochess.idx");
         fs::write(&index, b"torn write").expect("corrupt index");
         let offered = scan(&sd, Some(two), false, |_, _| {}, |set| set == "rebel5");
-        assert_eq!(offered, ["turochamp", "microchess", "rebel5"]);
+        assert_eq!(offered.programs, ["turochamp", "microchess", "rebel5"]);
         let saved = fs::read(&index).expect("rebuilt");
         assert_eq!(saved.len(), 32);
         let mut verified = 0;
@@ -294,7 +412,7 @@ mod tests {
                 true
             },
         );
-        assert_eq!(offered.len(), 4);
+        assert_eq!(offered.programs.len(), 4);
         fs::remove_dir_all(sd).expect("cleanup");
     }
 
@@ -306,12 +424,12 @@ mod tests {
         let index = sd.join("engines/retro/femtochess.idx");
         let id = key("rebel5", stamp(&zip).expect("metadata")).expect("key");
         fs::write(&index, id).expect("index");
-        let names = vintages(&sd, None, false, |_, _| {});
+        let names = vintages(&sd, None, false, |_, _| {}).programs;
         assert_eq!(names, ["turochamp", "microchess", "rebel5"]);
         assert!(machine_rom(&sd, "rebel5").is_none());
         fs::remove_file(zip).expect("remove");
         assert_eq!(
-            vintages(&sd, None, false, |_, _| {}),
+            vintages(&sd, None, false, |_, _| {}).programs,
             ["turochamp", "microchess"]
         );
         fs::remove_dir_all(sd).expect("cleanup");

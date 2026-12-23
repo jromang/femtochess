@@ -453,7 +453,7 @@ pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
 }
 
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
-fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
+pub(crate) fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
     let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
     let rom =
         femtochess_retro::rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
@@ -463,20 +463,17 @@ fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
     rom
 }
 
-/// Only offer a module when its entire archive verifies. Several machines
-/// can share a socket type, so verify each archive just once during discovery.
-pub(crate) fn vintage_modules(sd: &Path, installed: &[String]) -> Vec<VintageModule> {
-    let mut verified = std::collections::BTreeMap::new();
+/// The cartridges of the machines on the card, among those whose archive verified
+/// (`rom_cache`). Several machines can share a socket type.
+pub(crate) fn vintage_modules(offered: &crate::rom_cache::Offered) -> Vec<VintageModule> {
     let mut modules = Vec::new();
     for &host in rom_programs() {
         let options = cartridge::options(host);
-        if options.is_empty() || !installed.iter().any(|s| s == host) {
+        if options.is_empty() || !offered.programs.iter().any(|s| s == host) {
             continue;
         }
         for &set in options {
-            if *verified
-                .entry(set)
-                .or_insert_with(|| card_set(sd, set).is_some())
+            if offered.modules.contains(set)
                 && let Some(file) = rom::set_files(set).next()
             {
                 modules.push(VintageModule {
@@ -582,21 +579,32 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("temporary card");
         let file = folder.join("hg170.zip");
         let installed = ["mm1".to_string(), "mm2".to_string()];
+        let offered = |installed: &[String]| crate::rom_cache::Offered {
+            programs: installed.to_vec(),
+            modules: ["hg170", "hg240"]
+                .into_iter()
+                .filter(|set| card_set(&card, set).is_some())
+                .collect(),
+        };
         std::fs::write(&file, b"bad archive").expect("corrupt module");
-        assert!(vintage_modules(&card, &installed).is_empty());
+        assert!(vintage_modules(&offered(&installed)).is_empty());
         if let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") {
             let source = PathBuf::from(dir);
             if source.join("hg170.zip").exists() {
                 std::fs::copy(source.join("hg170.zip"), &file).expect("copy module");
-                let modules = vintage_modules(&card, &installed);
+                let modules = vintage_modules(&offered(&installed));
                 assert_eq!(modules.len(), 1);
                 assert_eq!((modules[0].host, modules[0].set), ("mm1", "hg170"));
                 assert!(!modules[0].automatic);
-                assert!(vintage_modules(&card, &installed[1..]).is_empty());
+                assert!(vintage_modules(&offered(&installed[1..])).is_empty());
                 if source.join("mm1.zip").exists() {
                     use femtochess_core::shakmaty::{Chess, Position, uci::UciMove};
                     std::fs::copy(source.join("mm1.zip"), folder.join("mm1.zip"))
                         .expect("copy host");
+                    // The card's own scan finds the cartridge with its machine.
+                    let found = crate::rom_cache::vintages(&card, None, true, |_, _| {});
+                    assert!(found.programs.contains(&"mm1".to_string()));
+                    assert!(found.modules.contains("hg170"));
                     let engines = engines_on(&card, None, false);
                     let start = Chess::default();
                     let mut pos = start.clone();

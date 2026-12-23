@@ -475,12 +475,14 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
                         11,
                         "SD card",
                         format!(
-                            "{detect}, \"{}\" {:.1} GB at {} kHz, read at {} KB/s, {} mounted at \
+                            "{detect}, \"{}\" {:.1} GB at {} kHz{}, {} mounted at \
                              {}: {:.1} GB free of {:.1} GB",
                             card.name,
                             gigabytes(card.capacity),
                             card.khz,
-                            card.read_kbs,
+                            card.read_kbs
+                                .map(|kbs| format!(", read at {kbs} KB/s"))
+                                .unwrap_or_default(),
                             card.filesystem,
                             sdcard::MOUNT.to_string_lossy(),
                             gigabytes(card.free),

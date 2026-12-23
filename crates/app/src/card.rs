@@ -27,6 +27,12 @@ impl std::fmt::Debug for FolderFiles {
 }
 
 impl FolderFiles {
+    /// Opens a file read through a buffer of `buffer` bytes.
+    pub fn open_with(&self, buffer: usize, path: &str) -> std::io::Result<Box<dyn ReadSeek>> {
+        let file = std::fs::File::open(self.resolve(path)?)?;
+        Ok(Box::new(std::io::BufReader::with_capacity(buffer, file)))
+    }
+
     pub fn new(root: PathBuf) -> FolderFiles {
         FolderFiles {
             root,
@@ -82,8 +88,7 @@ impl Files for FolderFiles {
     }
 
     fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>> {
-        let file = std::fs::File::open(self.resolve(path)?)?;
-        Ok(Box::new(std::io::BufReader::new(file)))
+        self.open_with(8 * 1024, path)
     }
 
     fn create(&mut self, path: &str) -> std::io::Result<Box<dyn Write + Send>> {

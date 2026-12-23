@@ -462,10 +462,14 @@ impl<R: Read + Seek> Pack<R> {
             let Some((_, _, segments)) = read_page_header(&mut self.source)? else {
                 break;
             };
+            // The page in one read.
+            let mut body = vec![0u8; segments.iter().map(|&s| usize::from(s)).sum()];
+            self.source.read_exact(&mut body)?;
+            let mut rest = body.as_slice();
             for &size in &segments {
-                let at = packet.len();
-                packet.resize(at + usize::from(size), 0);
-                self.source.read_exact(&mut packet[at..])?;
+                let (part, after) = rest.split_at(usize::from(size));
+                packet.extend_from_slice(part);
+                rest = after;
                 if size == 255 {
                     continue;
                 }

@@ -8,6 +8,8 @@ use crate::Cue;
 const PEAK: f32 = 0.5;
 /// Fade at both ends, against clicks.
 const FADE_SECONDS: f32 = 0.003;
+/// How many samples a tone goes on by rotation before its sines are computed again.
+const EXACT_EVERY: usize = 64;
 
 /// A struck tone: `partials` are (frequency multiple, amplitude); the sound dies with time
 /// constant `decay` seconds.
@@ -105,16 +107,31 @@ pub fn render(cue: Cue, rate: u32) -> Vec<i16> {
     for tone in &tones {
         let first = (tone.start * rate_f) as usize;
         let n = (tone.length * rate_f) as usize;
-        for (i, sample) in out[first..].iter_mut().take(n).enumerate() {
-            let time = i as f32 / rate_f;
-            let envelope = (-time / tone.decay).exp() * fade(i, n, rate_f);
-            let value: f32 = tone
-                .partials
-                .iter()
-                .filter(|(mult, _)| tone.freq * mult < rate_f / 2.0)
-                .map(|(mult, amp)| amp * (TAU * tone.freq * mult * time).sin())
-                .sum();
-            *sample += value * envelope;
+        // A sine for each partial of each sample took 2 s of the CoreP4X's start: each goes on by
+        // rotating the one before, computed again every few samples.
+        let dying = (-1.0 / (rate_f * tone.decay)).exp();
+        let partials = tone
+            .partials
+            .iter()
+            .filter(|(mult, _)| tone.freq * mult < rate_f / 2.0);
+        for (mult, amp) in partials {
+            let pulse = TAU * tone.freq * mult;
+            let (turn_sin, turn_cos) = (pulse / rate_f).sin_cos();
+            let samples = out[first..].iter_mut().take(n).enumerate();
+            let (mut sin, mut cos, mut level) = (0.0f32, 1.0f32, 1.0f32);
+            for (i, sample) in samples {
+                if i % EXACT_EVERY == 0 {
+                    let time = i as f32 / rate_f;
+                    (sin, cos) = (pulse * time).sin_cos();
+                    level = amp * (-time / tone.decay).exp();
+                }
+                *sample += sin * level * fade(i, n, rate_f);
+                (sin, cos) = (
+                    sin * turn_cos + cos * turn_sin,
+                    cos * turn_cos - sin * turn_sin,
+                );
+                level *= dying;
+            }
         }
     }
     // A wooden knock under each piece sound: low-passed noise, very short.
@@ -153,6 +170,39 @@ fn fade(i: usize, n: usize, rate: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tones by rotation sound as each sine computed: within a thousandth of the full scale.
+    #[test]
+    fn tones_by_rotation_are_the_sines() {
+        let rate = 48_000.0f32;
+        for cue in [Cue::EngineMove, Cue::WrongBoard, Cue::GameEnd] {
+            let (tones, knocks) = tones(cue);
+            assert!(knocks.is_empty());
+            let length = tones.iter().map(|t| t.start + t.length).fold(0.0, f32::max);
+            let mut sines = vec![0.0f32; (length * rate).ceil() as usize];
+            for tone in &tones {
+                let n = (tone.length * rate) as usize;
+                let first = (tone.start * rate) as usize;
+                for (i, sample) in sines[first..].iter_mut().take(n).enumerate() {
+                    let time = i as f32 / rate;
+                    let value: f32 = tone
+                        .partials
+                        .iter()
+                        .map(|(mult, amp)| amp * (TAU * tone.freq * mult * time).sin())
+                        .sum();
+                    *sample += value * (-time / tone.decay).exp() * fade(i, n, rate);
+                }
+            }
+            let peak = sines.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let rendered = render(cue, 48_000);
+            assert_eq!(rendered.len(), sines.len());
+            for (i, (r, s)) in rendered.iter().zip(&sines).enumerate() {
+                let expected = s / peak * PEAK * f32::from(i16::MAX);
+                let off = (f32::from(*r) - expected).abs();
+                assert!(off < 33.0, "{cue:?}, sample {i}: {r} for {expected}");
+            }
+        }
+    }
 
     #[test]
     fn every_cue_is_short_loud_enough_and_clean_at_its_ends() {

@@ -16,6 +16,9 @@ pub struct Provisional {
 }
 
 impl Provisional {
+    /// Its name.
+    pub const NAME: &str = "Provisional";
+
     /// An engine whose choices among equal moves follow `seed`.
     pub fn new(seed: u64) -> Provisional {
         Provisional { rng: seed | 1 }
@@ -32,7 +35,7 @@ impl Provisional {
 
 impl Engine for Provisional {
     fn name(&self) -> &str {
-        "Provisional"
+        Provisional::NAME
     }
 
     fn go(

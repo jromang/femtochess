@@ -145,7 +145,8 @@ mod tests {
         }
         let auto = board(&adapter, 0, 3);
         assert!(auto.probe.contains(&BoardKind::SaitekOsa));
-        assert_eq!(auto.serial.map(|line| line.baud), Some(38400));
+        // A DGT board is asked first, at its 9600 baud.
+        assert_eq!(auto.serial.map(|line| line.baud), Some(9600));
         assert_eq!(
             board(&adapter, 3, 3).serial.map(|line| line.baud),
             Some(38400)

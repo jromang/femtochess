@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::diagnostics;
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_platform::usb::{self, Parity, Serial, StopBits, Transport};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
@@ -85,6 +86,7 @@ impl BoardLink for EmulatedLink {
 #[derive(Clone, Debug)]
 pub struct PcBoard {
     pub path: String,
+    ids: Option<(u16, u16)>,
     pub kind: BoardKind,
     /// The boards to probe for, when its IDs do not tell.
     pub probe: &'static [BoardKind],
@@ -168,6 +170,7 @@ impl PcBoard {
         };
         PcBoard {
             path: path.to_string(),
+            ids,
             kind: kind.or(known.map(|b| b.kind)).unwrap_or(BoardKind::EBoard),
             probe: if kind.is_some() {
                 &[]
@@ -183,6 +186,7 @@ impl PcBoard {
     /// might be connected to something other than a chessboard.
     pub fn candidates() -> Vec<(String, u16, u16)> {
         serialport::available_ports()
+            .inspect_err(|e| diagnostics::event(format_args!("USB enumeration failed: {e}")))
             .unwrap_or_default()
             .into_iter()
             .filter_map(|port| match port.port_type {
@@ -207,8 +211,33 @@ impl PcBoard {
             .map(|(path, vid, pid)| PcBoard::from_ids(&path, kind, Some((vid, pid))))
     }
 
-    /// Opens the board.
+    /// Called both for the initial connection and for each reconnect.
     pub fn open(&self) -> Result<Box<dyn BoardLink>, LinkError> {
+        let id = self
+            .ids
+            .map_or_else(|| "unknown".into(), |(v, p)| format!("{v:04x}:{p:04x}"));
+        let protocol = if self.probe.is_empty() {
+            self.kind.to_string()
+        } else {
+            format!("automatic {:?}", self.probe)
+        };
+        let settings = self
+            .serial
+            .map_or_else(|| "HID".into(), |line| format!("{line:?}"));
+        diagnostics::event(format_args!("opening USB {id} | {protocol} | {settings}"));
+        match self.open_link() {
+            Ok(link) => {
+                diagnostics::event("USB opened");
+                Ok(Box::new(LoggedLink(link)))
+            }
+            Err(e) => {
+                diagnostics::event(format_args!("USB open failed: {e}"));
+                Err(e)
+            }
+        }
+    }
+
+    fn open_link(&self) -> Result<Box<dyn BoardLink>, LinkError> {
         match &self.serial {
             Some(line) => Ok(Box::new(
                 SerialLink::open(&self.path, line, self.kind, self.probe)
@@ -219,6 +248,42 @@ impl PcBoard {
             #[cfg(not(any(windows, target_os = "macos")))]
             None => Ok(Box::new(HidrawLink::open(&self.path, self.kind)?)),
         }
+    }
+}
+
+/// Shared by serial ports and HID. A read timeout with no bytes is normal.
+pub(super) struct LoggedLink(pub(super) Box<dyn BoardLink>);
+
+impl BoardLink for LoggedLink {
+    fn kind(&self) -> BoardKind {
+        self.0.kind()
+    }
+
+    fn probe(&self) -> &'static [BoardKind] {
+        self.0.probe()
+    }
+
+    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        diagnostics::event(format_args!("set baud {baud}"));
+        self.0
+            .set_baud(baud)
+            .inspect_err(|e| diagnostics::event(format_args!("baud change failed: {e}")))
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        diagnostics::bytes("TX", bytes);
+        self.0
+            .write(bytes)
+            .inspect_err(|e| diagnostics::event(format_args!("write failed: {e}")))
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+        let n = self
+            .0
+            .read(buf, timeout)
+            .inspect_err(|e| diagnostics::event(format_args!("read failed: {e}")))?;
+        diagnostics::bytes("RX", &buf[..n]);
+        Ok(n)
     }
 }
 

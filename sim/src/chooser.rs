@@ -7,7 +7,7 @@ use femtochess_platform::{BoardKind, usb};
 use femtochess_ui::Chooser;
 use slint::{ComponentHandle, SharedString};
 
-use crate::{Mode, links::PcBoard};
+use crate::{Mode, diagnostics, links::PcBoard};
 
 type Device = (String, u16, u16);
 
@@ -52,8 +52,17 @@ fn board((path, vid, pid): &Device, protocol: i32) -> PcBoard {
     PcBoard::from_ids(path, kind, Some((*vid, *pid)))
 }
 
-pub fn choose() -> Result<Option<Mode>, slint::PlatformError> {
+pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
     let window = Chooser::new()?;
+    window.set_trace_board(trace);
+    let weak = window.as_weak();
+    window.on_open_logs(move || {
+        if let Some(window) = weak.upgrade()
+            && let Err(e) = diagnostics::show_folder()
+        {
+            window.set_message(format!("Cannot open the logs folder. {e}").into());
+        }
+    });
     let ports = Rc::new(RefCell::new(scan(&window)));
     let devices = ports.clone();
     let weak = window.as_weak();
@@ -66,6 +75,16 @@ pub fn choose() -> Result<Option<Mode>, slint::PlatformError> {
     let weak = window.as_weak();
     window.on_play(move |index: i32, protocol| {
         let Some(window) = weak.upgrade() else { return };
+        let trace = index >= 0 && window.get_trace_board();
+        if let Err(e) = diagnostics::start(trace) {
+            if trace {
+                window.set_message(
+                    format!("Cannot log USB traffic. {e}. Uncheck to continue.").into(),
+                );
+                return;
+            }
+            eprintln!("Cannot start diagnostics: {e}");
+        }
         let mode = if index == -1 {
             Mode::Emulated
         } else {

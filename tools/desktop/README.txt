@@ -20,6 +20,17 @@ your board (including Saitek OSA for an OSA cable). Chessnut uses USB HID.
 Close other apps using the board. If your adapter needs a driver, use the
 manufacturer's driver. Restart FemtoChess to switch boards.
 
+Troubleshooting a USB board
+The simulator saves connection events and errors locally. For a detailed trace,
+check "Log USB traffic" before "Connect USB board". Wait at least 20 seconds,
+quit, reopen FemtoChess and click "Open logs folder". Look for the newest
+FemtoChess-*.log. The simulator keeps five logs of up to 2 MiB each.
+Windows   %LOCALAPPDATA%\femtochess\logs
+macOS     ~/Library/Application Support/femtochess/logs
+USB tracing is off by default. It records all bytes exchanged with the selected
+device, including possible identifiers and moves. Review the log before sharing
+it. Nothing is uploaded automatically. Only share the individual log file.
+
 Additional opening books, voices and your own vintage ROMs go on
 the virtual SD card. The simulator creates this folder on first use.
 Windows   %LOCALAPPDATA%\femtochess\sd

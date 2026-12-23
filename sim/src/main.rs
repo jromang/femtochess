@@ -7,7 +7,7 @@
 //! card, BlueZ, serial ports and the emulated e-board, the windows), the command line and the
 //! scripted runs.
 //!
-//! Usage: `femtochess-sim [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa]
+//! Usage: `femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa]
 //! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR]
 //! [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card] [--failed wifi,…]
 //! [--clock unset] [--language fr] [--update-base URL] [--update-test-key]`
@@ -27,6 +27,7 @@ mod capabilities_demo;
 mod chooser;
 mod clock;
 mod demo;
+mod diagnostics;
 mod eboard;
 mod lichess_demo;
 mod links;
@@ -96,6 +97,8 @@ enum Mode {
 }
 
 struct Args {
+    trace_board: bool,
+    chooser: bool,
     mode: Mode,
     /// The folder standing for the SD card.
     sd: std::path::PathBuf,
@@ -125,7 +128,7 @@ struct Args {
     update_test_key: bool,
 }
 
-const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] \
+const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] \
 [--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --update-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|maia3-5m-int8|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
@@ -134,6 +137,8 @@ const USAGE: &str = "usage: femtochess-sim [--port /dev/ttyACM0|/dev/hidraw3] [-
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
+        trace_board: false,
+        chooser: false,
         mode: Mode::Emulated,
         sd: storage::default_root(),
         engine: None,
@@ -153,6 +158,8 @@ fn parse_args() -> Result<Args, String> {
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| USAGE.to_string());
         match flag.as_str() {
+            "--chooser" => parsed.chooser = true,
+            "--trace-board" => parsed.trace_board = true,
             "--port" | "--board" => {
                 let value = value()?;
                 let (mut port, mut kind) = match std::mem::replace(&mut parsed.mode, Mode::Emulated)
@@ -251,6 +258,9 @@ impl log::Log for Stderr {
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
             eprintln!("{}", record.args());
+            if record.target() == "femtochess_app" {
+                diagnostics::app(&record.args().to_string());
+            }
         }
     }
 
@@ -264,6 +274,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         log::set_max_level(log::LevelFilter::Info);
     }
     let Args {
+        trace_board,
+        chooser,
         mode,
         sd,
         engine,
@@ -349,14 +361,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("software renderer: {e}; drawing with the default one");
     }
     let mode = if matches!(mode, Mode::Emulated)
-        && cfg!(any(windows, target_os = "macos"))
-        && std::env::args_os().len() == 1
+        && (chooser || (cfg!(any(windows, target_os = "macos")) && std::env::args_os().len() == 1))
     {
-        let Some(choice) = chooser::choose()? else {
+        let Some(choice) = chooser::choose(trace_board)? else {
             return Ok(());
         };
         choice
     } else {
+        if !scripted && let Err(e) = diagnostics::start(trace_board) {
+            eprintln!("Cannot start diagnostics: {e}");
+        }
         mode
     };
     let default_card = !lacks(Part::Card) && sd == storage::default_root();
@@ -463,6 +477,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         | Mode::CapabilitiesDemo(_)
         | Mode::TimeDemo(_)
         | Mode::UpdateDemo(_) => {
+            diagnostics::event("virtual board");
             let emulator = Arc::new(Mutex::new(BoardEmulator::new()));
             if let Mode::TimeDemo(dir) = &mode {
                 std::fs::create_dir_all(dir)?;
@@ -704,6 +719,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    diagnostics::event("simulator ready");
     device.show()?;
     if let Some(w) = &eboard_window {
         w.show()?;
@@ -711,6 +727,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     slint::run_event_loop()?;
     let mut app = app.borrow_mut();
     app.close();
+    diagnostics::event("simulator closed");
     // Restarted from the board (or for an update): the simulator starts again, with the same
     // arguments; never a scripted run.
     if !scripted && app.power() == Some(Power::Restart) {

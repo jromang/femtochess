@@ -562,16 +562,42 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
     let wire = Wire::default();
     let rates = wire.rates.clone();
     let board = femtochess_platform::usb::known(0x0403, 0x6001).expect("FT232R entry");
-    let mut link = Scripted {
+    let mut first_open = true;
+    let link = Scripted {
         kind: board.kind,
         probe: board.probe,
         wire: wire.clone(),
         answer: Box::new(move |bytes| {
-            if bytes != b"o\r" {
-                return vec![];
+            if bytes == b"BOARD ON\r" || bytes == b"ANALYSIS\r" {
+                return vec![b">\x17".to_vec()];
+            }
+            if bytes == b"POSITION\r" {
+                let mut diagram = String::new();
+                for row in codes(START).chunks(8) {
+                    for piece in row {
+                        diagram.push(piece.fen_char().unwrap_or('-'));
+                        diagram.push(' ');
+                    }
+                    diagram.push_str("\r\n");
+                }
+                diagram.push_str(">\x17");
+                return vec![diagram.into_bytes()];
             }
             if rates.lock().expect("baud history").last() != Some(&9600) {
                 return vec![b">\x17".to_vec()];
+            }
+            if std::mem::take(&mut first_open) {
+                assert_eq!(bytes, b"o\r");
+                // FT232R trace from the Renaissance at 9600 baud.
+                return vec![
+                    b"\r\n".to_vec(),
+                    b"???".to_vec(),
+                    b"\r\n".to_vec(),
+                    b">\x17".to_vec(),
+                ];
+            }
+            if bytes != b"OPEN\r" && bytes != b"o\r" {
+                return vec![];
             }
             vec![
                 b"- Saitek OSA (9600 baud), Ver".to_vec(),
@@ -580,14 +606,21 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
             ]
         }),
     };
-    let (events, _rx) = mpsc::channel();
-    let (_tx, requests) = mpsc::channel();
-    let mut reader = Reader::new(&events, &requests);
+    let (rx, _requests) = start(link);
+    // The earlier probes and the unanswered 1200 baud greeting take ten seconds.
     assert_eq!(
-        reader.identify(&mut link, board.probe).expect("probe"),
-        Some(BoardKind::SaitekOsa)
+        rx.recv_timeout(WAIT * 2),
+        Ok(BoardEvent::Note(
+            "probe: Saitek OSA answers at 9600 baud".into()
+        ))
     );
+    let seen = until(&rx, |e| matches!(e, BoardEvent::LogicalPieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::LogicalPieces(codes(START))));
     assert_eq!(*wire.rates.lock().expect("baud history"), [1200, 9600]);
+    assert_eq!(
+        wire.sent().iter().filter(|cmd| *cmd == b"OPEN\r").count(),
+        1
+    );
 }
 
 #[test]
@@ -602,15 +635,20 @@ fn lights_do_not_cancel_a_move_and_a_reopened_link_drops_old_moves() {
     tx.send(BoardRequest::EngineMove {
         mv,
         before: Box::new(codes(START)),
+        flip_opening: false,
     })
     .expect("move");
     tx.send(BoardRequest::Lights(vec![field(Square::E4)]))
         .expect("lights");
     assert!(reader.take_requests());
-    assert_eq!(reader.engine_move.as_ref().map(|(m, _)| *m), Some(mv));
+    assert_eq!(reader.engine_move.as_ref().map(|(m, ..)| *m), Some(mv));
     let mut link = TestLink { board: None };
     let mut osa = femtochess_eboard_proto::saitek_osa::Osa::default();
-    assert!(reader.session(&mut link, &mut osa).is_err());
+    assert!(
+        reader
+            .session(&mut link, BoardKind::SaitekOsa, &mut osa)
+            .is_err()
+    );
     assert!(reader.engine_move.is_none());
 }
 

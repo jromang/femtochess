@@ -222,6 +222,8 @@ pub struct Session {
     actual: Option<Board>,
     /// The last snapshot as the board sent it.
     codes: Option<[PieceCode; Field::COUNT]>,
+    /// A chess computer reports chess squares, independent of the side facing the player.
+    logical_board: bool,
     /// A position is being set up: the board is read, not interpreted.
     setting_up: bool,
     mismatch: Option<Mismatch>,
@@ -277,6 +279,7 @@ impl Session {
             game_id: 0,
             actual: None,
             codes: None,
+            logical_board: false,
             setting_up: false,
             mismatch: None,
             paused: None,
@@ -336,6 +339,24 @@ impl Session {
         self.orientation
     }
 
+    /// Whether changing the player's side leaves the reported squares unchanged.
+    pub fn logical_board(&self) -> bool {
+        self.logical_board
+    }
+
+    fn fields_for(&self, facing: Orientation) -> Orientation {
+        if self.logical_board {
+            Orientation::WhiteBottom
+        } else {
+            facing
+        }
+    }
+
+    /// Field numbering for lights and external board clients.
+    pub fn field_orientation(&self) -> Orientation {
+        self.fields_for(self.orientation)
+    }
+
     pub fn clock(&self) -> &ChessClock {
         &self.clock
     }
@@ -360,8 +381,23 @@ impl Session {
             .map(|(note, _)| note)
     }
 
-    /// A new snapshot of the pieces.
+    /// A new snapshot in physical sensor order.
     pub fn on_board(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
+        self.logical_board = false;
+        self.on_snapshot(codes, now)
+    }
+
+    /// A chess computer's position in fixed a8 to h1 order.
+    pub fn on_logical_board(
+        &mut self,
+        codes: &[PieceCode; Field::COUNT],
+        now: Duration,
+    ) -> Vec<Effect> {
+        self.logical_board = true;
+        self.on_snapshot(codes, now)
+    }
+
+    fn on_snapshot(&mut self, codes: &[PieceCode; Field::COUNT], now: Duration) -> Vec<Effect> {
         let effects = if std::mem::take(&mut self.lost) {
             self.board_back(codes, now)
         } else {
@@ -563,13 +599,13 @@ impl Session {
         // A board plugged in, or back: its first snapshot.
         let first = self.codes.is_none() || self.back;
         self.codes = Some(*codes);
+        let seen = board::board_from_codes(codes, self.field_orientation());
         if self.setting_up {
-            self.actual = Some(board::board_from_codes(codes, self.orientation));
+            self.actual = Some(seen);
             return Vec::new();
         }
         // A game a power cut interrupted: taken up if the board shows it, else the player chooses.
         if let Some(kept) = &self.pending {
-            let seen = board::board_from_codes(codes, self.orientation);
             let shown = kept.shown_by(&seen);
             self.actual = Some(seen);
             if !shown {
@@ -584,7 +620,6 @@ impl Session {
         }
         let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
-        let seen = board::board_from_codes(codes, self.orientation);
         // Not the switch-off or the restart a board shows when it is plugged in (PicoChess).
         let command = commands::recognize(&seen).filter(|c| {
             !remote_game && !(first && matches!(c, BoardCommand::PowerOff | BoardCommand::Restart))
@@ -615,7 +650,13 @@ impl Session {
             self.actual = Some(seen);
             return self.declare(winner, now);
         }
-        let start = board::start_orientation(codes).filter(|_| !remote_game);
+        let start = if remote_game {
+            None
+        } else if self.logical_board {
+            (seen == Board::new()).then_some(self.orientation)
+        } else {
+            board::start_orientation(codes)
+        };
         // A game being replayed from the starting position: the pieces set up are its beginning
         // (from either side), not a new game; nor while its position is still to be set up.
         if self.replaying() && self.phase != Phase::Replayed {
@@ -627,7 +668,7 @@ impl Session {
                 self.orientation = orientation;
                 self.human = facing(orientation);
             }
-            let seen = board::board_from_codes(codes, self.orientation);
+            let seen = board::board_from_codes(codes, self.field_orientation());
             self.actual = Some(seen.clone());
             return self.on_actual(&seen, now);
         }
@@ -731,6 +772,12 @@ impl Session {
 
     /// Starts a new game from the starting position (the board must then show it).
     pub fn new_game(&mut self, human: Color, now: Duration) -> Vec<Effect> {
+        if self.logical_board {
+            self.orientation = match human {
+                Color::White => Orientation::WhiteBottom,
+                Color::Black => Orientation::BlackBottom,
+            };
+        }
         let mut effects = self.start_game(human, now);
         self.sync = true;
         effects.extend(self.recheck(now));
@@ -855,11 +902,12 @@ impl Session {
         self.setting_up
     }
 
-    /// The pieces last seen, read with `orientation`.
+    /// The pieces last seen. Only physical sensor fields turn with `orientation`.
     pub fn board_seen(&self, orientation: Orientation) -> Option<Board> {
+        let fields = self.fields_for(orientation);
         self.codes
             .as_ref()
-            .map(|codes| board::board_from_codes(codes, orientation))
+            .map(|codes| board::board_from_codes(codes, fields))
     }
 
     /// Suspends the game (to set up a position, or while a phone app uses the board): the search
@@ -880,9 +928,7 @@ impl Session {
             return Vec::new();
         }
         self.setting_up = false;
-        if let Some(codes) = self.codes {
-            self.actual = Some(board::board_from_codes(&codes, self.orientation));
-        }
+        self.actual = self.board_seen(self.orientation);
         let mut effects = match self.phase {
             Phase::EngineThinking => self.continue_play(now),
             Phase::HumanToMove => {
@@ -2020,6 +2066,27 @@ mod tests {
             (Color::Black, Orientation::BlackBottom)
         );
         search_id(&effects);
+    }
+
+    #[test]
+    fn logical_squares_survive_reconnection_until_a_sensor_board_takes_over() {
+        let mut s = Session::new(Settings::default());
+        let start = codes(&Board::new());
+        s.on_logical_board(&start, T(0));
+        s.new_game(Color::Black, T(10));
+        let game_id = s.game_id();
+        s.on_board_lost(T(20));
+        s.on_logical_board(&start, T(30));
+        assert_eq!(s.game_id(), game_id);
+        assert_eq!(s.human(), Color::Black);
+        assert_eq!(s.orientation(), Orientation::BlackBottom);
+        assert_eq!(s.field_orientation(), Orientation::WhiteBottom);
+        assert_eq!(s.actual_board(), Some(&Board::new()));
+        s.on_board_lost(T(40));
+        let reversed = codes_from_board(&Board::new(), Orientation::BlackBottom);
+        s.on_board(&reversed, T(50));
+        assert_eq!(s.field_orientation(), Orientation::BlackBottom);
+        assert_eq!(s.actual_board(), Some(&Board::new()));
     }
 
     #[test]

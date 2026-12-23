@@ -173,7 +173,7 @@ pub const KNOWN: &[KnownBoard] = &[
     // own for the FT232R and the FT-X series, which the module's chip is not known to be: any
     // FTDI converter looks the same.
     KnownBoard {
-        name: "Millennium ChessLink (or another FT232R device)",
+        name: "FTDI FT232R (ChessLink, Certabo, Saitek OSA)",
         vid: 0x0403,
         pids: (0x6001, 0x6001),
         transport: Transport::Ftdi(LINE_38400),
@@ -185,7 +185,7 @@ pub const KNOWN: &[KnownBoard] = &[
         ],
     },
     KnownBoard {
-        name: "Millennium ChessLink (or another FT-X device)",
+        name: "FTDI FT-X (ChessLink, Certabo, Saitek OSA)",
         vid: 0x0403,
         pids: (0x6015, 0x6015),
         transport: Transport::Ftdi(LINE_38400),

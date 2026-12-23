@@ -1396,7 +1396,9 @@ impl Ui {
                         Orientation::WhiteBottom => Orientation::BlackBottom,
                         Orientation::BlackBottom => Orientation::WhiteBottom,
                     };
-                    setup.castling = [None; 4];
+                    if !session.logical_board() {
+                        setup.castling = [None; 4];
+                    }
                     setup.error = None;
                 }
             }

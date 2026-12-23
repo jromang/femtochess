@@ -74,7 +74,9 @@ pub trait Protocol: Send + std::fmt::Debug {
     fn lights(&mut self, fields: &[Field], now: Duration);
 
     /// A committed engine reply, separate from hints and correction lights.
-    fn engine_move(&mut self, _mv: &str, _before: &[PieceCode; Field::COUNT]) {}
+    /// Only a standard opening with the player as Black can request a board flip.
+    fn engine_move(&mut self, _mv: &str, _before: &[PieceCode; Field::COUNT], _flip_opening: bool) {
+    }
 
     /// Why the reader should reopen a failed session, if necessary.
     fn failure(&self, _now: Duration) -> Option<&'static str> {

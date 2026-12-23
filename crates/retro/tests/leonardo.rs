@@ -552,10 +552,15 @@ fn osa_renaissance_with_analyst_d() {
     m.osa_received();
 
     let booted = m;
-    for baud in [1200, 9600] {
+    for (baud, key) in [
+        (1200, None),
+        (2400, Some(Key::Rook)),
+        (4800, Some(Key::Queen)),
+        (9600, Some(Key::King)),
+    ] {
         let mut m = booted.clone();
-        if baud == 9600 {
-            for key in [Key::SetUp, Key::Function, Key::King] {
+        if let Some(key) = key {
+            for key in [Key::SetUp, Key::Function, key] {
                 m.press(key, 1.0, &NEVER).expect("baud rate");
             }
             m.run(1.0, &NEVER).expect("baud change");
@@ -565,6 +570,10 @@ fn osa_renaissance_with_analyst_d() {
         assert!(talk(&mut m, "o\r").contains(&format!("Saitek OSA ({baud} baud)")));
         let mut osa = Osa::default();
         osa.start(Duration::ZERO);
+        if baud == 9600 {
+            // A dirty command line produces the real FTDI trace's "???" and prompt.
+            m.osa_send(b"x");
+        }
         let start = exchange(&mut m, &mut osa);
         assert_position(&start, &[]);
         // If the engine opens, ANALYSIS must also accept the first move.
@@ -572,26 +581,44 @@ fn osa_renaissance_with_analyst_d() {
         let mut other = Osa::default();
         other.start(Duration::ZERO);
         exchange(&mut opening, &mut other);
-        other.engine_move("e2e4", &start);
+        other.engine_move("e2e4", &start, true);
         assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
 
-        // Fool's mate, moving the pieces on the board between replies.
         let play = |m: &mut Machine, from, to| {
             m.set_square(from, false, 1., &NEVER).expect("lift");
             m.set_square(to, true, 1., &NEVER).expect("place");
             m.run(1., &NEVER).expect("settle");
         };
+        // Black on the near side: physical d7-d5 copies e2-e4, d2-d4 replies e7-e5.
+        play(&mut opening, Square::D7, Square::D5);
+        play(&mut opening, Square::D2, Square::D4);
+        let reply = exchange(&mut opening, &mut other);
+        assert_position(&reply, &["e2e4", "e7e5"]);
+        other.engine_move("g1f3", &reply, false);
+        assert_position(
+            &exchange(&mut opening, &mut other),
+            &["e2e4", "e7e5", "g1f3"],
+        );
+        play(&mut opening, Square::B8, Square::C6);
+        play(&mut opening, Square::G1, Square::F3);
+        assert_position(
+            &exchange(&mut opening, &mut other),
+            &["e2e4", "e7e5", "g1f3", "b8c6"],
+        );
+        assert_eq!(opening.osa_errors(), baseline);
+
+        // Fool's mate, moving the pieces on the board between replies.
         play(&mut m, Square::F2, Square::F3);
         let white = exchange(&mut m, &mut osa);
         assert_position(&white, &["f2f3"]);
-        osa.engine_move("e7e5", &white);
+        osa.engine_move("e7e5", &white, false);
         let black = exchange(&mut m, &mut osa);
         assert_position(&black, &["f2f3", "e7e5"]);
         play(&mut m, Square::E7, Square::E5);
         play(&mut m, Square::G2, Square::G4);
         let next = exchange(&mut m, &mut osa);
         assert_position(&next, &["f2f3", "e7e5", "g2g4"]);
-        osa.engine_move("d8h4", &next);
+        osa.engine_move("d8h4", &next, false);
         let mate = exchange(&mut m, &mut osa);
         assert_position(&mate, &["f2f3", "e7e5", "g2g4", "d8h4"]);
         assert_eq!(m.osa_errors(), baseline);

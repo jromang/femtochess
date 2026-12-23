@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sim"
-version = "0.2.4"
+version = "0.2.5-osa.2"
 dependencies = [
  "bluer",
  "cpal",

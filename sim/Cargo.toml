@@ -2,7 +2,7 @@
 name = "femtochess-sim"
 description = "Desktop simulator: the device's screen and an emulated e-board in windows"
 default-run = "femtochess-sim"
-version.workspace = true
+version = "0.2.5-osa.2"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

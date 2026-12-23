@@ -1,47 +1,17 @@
 name: Desktop simulator
 on:
   push:
-    branches: ['feat/desktop-*']
+    branches: ['feat/desktop-osa-mac-2']
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/desktop.yml
-      - tools/desktop/**
-      - tools/installer/sd-pack.json
-      - sim/**
-      - crates/ui/**
-      - Cargo.toml
-      - Cargo.lock
-  release:
-    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    # A release draft can already contain the tested ZIPs built from the same commit.
-    if: >-
-      github.event_name != 'release' ||
-      !contains(github.event.release.assets.*.name, 'FemtoChess-Windows-x64.zip') ||
-      !contains(github.event.release.assets.*.name, 'FemtoChess-macOS-universal.zip')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            python: python
-            platform: Windows-x64
-            target: x86_64-pc-windows-msvc
-          - os: macos-15
-            python: python3
-            platform: macOS-universal
-            target: aarch64-apple-darwin
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     env:
-      # Bundle the MSVC runtime. Apply these flags only to the target, not proc macros.
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/STACK:8388608
-      TARGET: ${{ matrix.target }}
+      TARGET: aarch64-apple-darwin
     defaults:
       run:
         shell: bash
@@ -54,9 +24,10 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup target add --toolchain stable "$TARGET"
       - name: Download and verify desktop assets
-        run: ${{ matrix.python }} tools/desktop/assets.py
+        run: python3 tools/desktop/assets.py
       - name: Test and build the simulator
         run: |
+          cargo +stable test --locked --release --target "$TARGET" -p femtochess-eboard-proto --lib saitek_osa
           cargo +stable test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
           cargo +stable build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Build the Intel half of the Mac application
@@ -65,34 +36,10 @@ jobs:
           rustup target add --toolchain stable x86_64-apple-darwin
           cargo +stable build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Package and test the extracted application
-        run: ${{ matrix.python }} tools/desktop/package.py
+        run: python3 tools/desktop/package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: desktop-${{ matrix.platform }}
-          path: dist/FemtoChess-${{ matrix.platform }}.zip
+          name: desktop-macOS-universal
+          path: dist/FemtoChess-macOS-universal.zip
           if-no-files-found: error
           compression-level: 0
-
-  publish:
-    needs: build
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: desktop-*
-          merge-multiple: true
-      - name: Attach both packages to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
-          for file in FemtoChess-Windows-x64.zip FemtoChess-macOS-universal.zip; do
-            if ! grep -Fxq "$file" "$RUNNER_TEMP/assets"; then
-              gh release upload "$TAG" "$file"
-            fi
-          done

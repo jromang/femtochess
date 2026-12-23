@@ -28,6 +28,7 @@ femtochess-maia3 = { path = "crates/maia3" }
 femtochess-nn = { path = "crates/nn" }
 femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
+femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it

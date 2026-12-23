@@ -47,6 +47,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 Tone::Step => 0,
                 Tone::Play => 1,
                 Tone::Fix => 2,
+                Tone::Good => 3,
             });
             d.set_rp_title(v.title.as_str().into());
             d.set_rp_status(v.status.as_str().into());
@@ -63,8 +64,22 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             let actions: Vec<SharedString> =
                 v.actions.iter().map(|x| x.label.as_str().into()).collect();
             d.set_rp_actions(ModelRc::from(Rc::new(VecModel::from(actions))));
+            d.set_rp_main(v.main.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
             d.set_rp_note(v.note.as_str().into());
             set_board(d, &v.board);
+        }
+        View::Puzzles(v) => {
+            d.set_screen(30);
+            d.set_pz_title(v.title.as_str().into());
+            d.set_pz_status(v.status.as_str().into());
+            d.set_pz_theme_label(v.theme_label.as_str().into());
+            d.set_pz_theme(v.theme.as_str().into());
+            d.set_pz_level_label(v.level_label.as_str().into());
+            d.set_pz_levels(choices(&v.levels));
+            d.set_pz_pieces_label(v.pieces_label.as_str().into());
+            d.set_pz_pieces(choices(&v.pieces));
+            d.set_pz_start(v.start.as_str().into());
+            d.set_pz_note(v.note.as_str().into());
         }
         View::SetUp(v) => {
             d.set_screen(0);

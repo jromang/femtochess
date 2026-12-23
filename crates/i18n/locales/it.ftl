@@ -55,9 +55,7 @@ online = Online
 puzzles = Problemi
 # "Impostazioni" (204 px) does not fit the tile (191 px).
 settings-tile = Opzioni
-from-the-card = Dalla scheda SD
 settings-detail = Wi-Fi, voce…
-not-yet = In arrivo
 no-gaia = Gaia assente
 
 ## The recorded games of the card, replayed on the screen and on the board
@@ -83,6 +81,109 @@ game-date =
         [1] 1º
        *[other] { $day }
     } { $month } { $year }
+
+## The puzzles (Lichess's, from the card)
+
+puzzles-missing = Da installare
+puzzle-theme = Tema
+puzzle-any = Un po' di tutto
+puzzle-any-about = Tutti i temi, come vengono
+puzzle-mates = Matti
+puzzle-tactics = Tattica
+puzzle-stages = Fasi della partita
+puzzle-level = Livello
+puzzle-easier = Più facile
+puzzle-mine = Mio livello
+puzzle-harder = Più difficile
+puzzle-pieces = Pezzi sulla scacchiera
+puzzle-pieces-any = Senza limiti
+puzzle-pieces-few = Al massimo 10
+puzzle-none = Nessuno sulla scheda: cambi tema, livello o pezzi.
+puzzle-set-up = Disponga il problema
+puzzle-another = Un altro
+puzzle-white-played = Mossa bianca
+puzzle-black-played = Mossa nera
+puzzle-find = Trovi la mossa migliore e la giochi sulla scacchiera.
+puzzle-look = Guardi questo pezzo.
+puzzle-solution = Soluzione
+puzzle-wrong = Non questa mossa
+puzzle-wrong-text = La ritiri e cerchi ancora.
+puzzle-right = Giusto! La risposta
+puzzle-solved = Risolto
+puzzle-over = Finito
+puzzle-rated = Livello { $rating }
+puzzle-streak = { $count } di fila
+puzzle-next = Avanti
+theme-mate-in-1 = Matto in 1
+theme-mate-in-1-about = Basta una mossa
+theme-mate-in-2 = Matto in 2
+theme-mate-in-2-about = Due mosse, qualunque risposta
+theme-mate-in-3 = Matto in 3
+theme-mate-in-3-about = Tre mosse, qualunque risposta
+theme-mate-in-4 = Matto in 4
+theme-mate-in-4-about = Quattro mosse da prevedere
+theme-mate-in-5 = Matto in 5 o più
+theme-mate-in-5-about = Un lungo matto forzato
+theme-back-rank-mate = Matto del corridoio
+theme-back-rank-mate-about = Il re chiuso sulla prima traversa
+theme-smothered-mate = Matto affogato
+theme-smothered-mate-about = Un cavallo dà matto al re chiuso
+theme-fork = Forchetta
+theme-fork-about = Un pezzo ne attacca due
+theme-pin = Inchiodatura
+theme-pin-about = Un pezzo che non può spostarsi
+theme-skewer = Infilata
+theme-skewer-about = Il pezzo migliore sta davanti
+theme-discovered-attack = Attacco di scoperta
+theme-discovered-attack-about = Un pezzo si sposta per un altro
+theme-double-check = Scacco doppio
+theme-double-check-about = Due pezzi danno scacco
+theme-deflection = Deviazione
+theme-deflection-about = Allontani un difensore
+theme-attraction = Adescamento
+theme-attraction-about = Attiri un pezzo dove non vuole
+theme-sacrifice = Sacrificio
+theme-sacrifice-about = Dia materiale per vincere di più
+theme-hanging-piece = Pezzo in presa
+theme-hanging-piece-about = Un pezzo senza difesa
+theme-trapped-piece = Pezzo intrappolato
+theme-trapped-piece-about = Un pezzo senza uscita
+theme-capturing-defender = Cattura del difensore
+theme-capturing-defender-about = Elimini ciò che protegge
+theme-clearance = Sgombero
+theme-clearance-about = Liberi una casa o una linea
+theme-intermezzo = Mossa intermedia
+theme-intermezzo-about = Prima una mossa più forte
+theme-x-ray-attack = Attacco ai raggi X
+theme-x-ray-attack-about = Attacco attraverso un pezzo
+theme-advanced-pawn = Pedone avanzato
+theme-advanced-pawn-about = Un pedone quasi a promozione
+theme-promotion = Promozione
+theme-promotion-about = Un pedone diventa un pezzo
+theme-kingside-attack = Attacco al re
+theme-kingside-attack-about = Contro il re arroccato
+theme-quiet-move = Mossa tranquilla
+theme-quiet-move-about = Né scacco né presa, ma decisiva
+theme-defensive-move = Mossa difensiva
+theme-defensive-move-about = La mossa che tiene
+theme-zugzwang = Zugzwang
+theme-zugzwang-about = Ogni mossa peggiora
+theme-opening = Apertura
+theme-opening-about = Le prime mosse
+theme-middlegame = Mediogioco
+theme-middlegame-about = Con donne e pezzi
+theme-endgame = Finale
+theme-endgame-about = Con pochi pezzi
+theme-pawn-endgame = Finale di pedoni
+theme-pawn-endgame-about = Solo re e pedoni
+theme-knight-endgame = Finale di cavalli
+theme-knight-endgame-about = Cavalli e pedoni
+theme-bishop-endgame = Finale di alfieri
+theme-bishop-endgame-about = Alfieri e pedoni
+theme-rook-endgame = Finale di torri
+theme-rook-endgame-about = Torri e pedoni
+theme-queen-endgame = Finale di donne
+theme-queen-endgame-about = Donne e pedoni
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

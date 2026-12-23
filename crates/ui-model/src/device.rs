@@ -69,7 +69,7 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
         | Command::SetVoice(_)
         | Command::SetSpeak(_)
         | Command::TryVoice => Some(Part::AudioOut),
-        Command::OpenGames => Some(Part::Card),
+        Command::OpenGames | Command::OpenPuzzles => Some(Part::Card),
         _ => None,
     }
 }

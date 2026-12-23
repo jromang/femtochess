@@ -246,7 +246,28 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     d.on_time_up(on(Command::TimeUp));
     d.on_save_time(on(Command::SaveTime));
 
-    d.on_close_games(on(Command::CloseGames));
+    {
+        // Back: where the view says.
+        let (run, shown) = (run.clone(), shown.clone());
+        d.on_close_games(move || {
+            let back = match shown.borrow().as_ref() {
+                Some(View::Games(v)) => Some(v.back),
+                Some(View::Replay(v)) => Some(v.back),
+                _ => None,
+            };
+            if let Some(command) = back {
+                run(command);
+            }
+        });
+    }
+    d.on_close_puzzles(on(Command::ClosePuzzles));
+    d.on_open_themes(on(Command::OpenThemes));
+    d.on_puzzle_level(pick(|i| Some(Command::PuzzleLevel(index(i)?))));
+    {
+        let run = run.clone();
+        d.on_puzzle_few(move |few| run(Command::PuzzleFew(few)));
+    }
+    d.on_next_puzzle(on(Command::NextPuzzle));
     d.on_games_tab(pick(|i| {
         let tabs = [GamesTab::Played, GamesTab::Files];
         tabs.get(index(i)?).map(|&t| Command::GamesTab(t))

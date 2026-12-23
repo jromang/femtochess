@@ -9,6 +9,8 @@
 //! - [`openings`]: opening names (ECO), found by position.
 //! - [`pgn`]: games as PGN text.
 //! - [`preferences`]: the player's choices, in `config/settings.toml`.
+//! - [`puzzle`]: a puzzle solved on the board, and the player's progress.
+//! - [`rating`]: a rating and its uncertainty (Glicko-2).
 //! - [`session`]: a game against an engine on the physical board.
 //! - [`reader`]: the thread that reads the chessboard through a [`femtochess_platform::BoardLink`],
 //!   whichever board it is.
@@ -28,6 +30,8 @@ pub mod movedetect;
 pub mod openings;
 pub mod pgn;
 pub mod preferences;
+pub mod puzzle;
+pub mod rating;
 pub mod reader;
 pub mod record;
 pub mod sentio;

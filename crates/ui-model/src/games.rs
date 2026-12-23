@@ -12,11 +12,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use femtochess_core::commands::Mode;
+use femtochess_core::game::Game;
 use femtochess_core::preferences::Opponent;
 use femtochess_core::record::Record;
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{Color, Move, Position, Square};
+use femtochess_core::shakmaty::{Board, Color, Move, Position, Square};
 
 use crate::analysis::line_text;
 use crate::vintage::{RowSide, VintageItem, VintageRow};
@@ -122,6 +123,8 @@ pub struct GamesView {
     pub items: Vec<VintageItem>,
     /// Another list when it changes: shown from its top.
     pub key: String,
+    /// What the title's arrow does.
+    pub back: Command,
 }
 
 /// How a replay's screen looks.
@@ -133,9 +136,11 @@ pub enum Tone {
     Play,
     /// Pieces to put right (coral).
     Fix,
+    /// A puzzle solved (blue).
+    Good,
 }
 
-/// A recorded game, on the screen or on the board.
+/// A recorded game, on the screen or on the board; a puzzle too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReplayView {
     pub tone: Tone,
@@ -159,8 +164,36 @@ pub struct ReplayView {
     /// On the screen: the previous move and the next one, each when there is one.
     pub steps: Option<(bool, bool)>,
     pub actions: Vec<Action>,
+    /// The one that goes on, by its place: in blue.
+    pub main: Option<usize>,
     /// In the buttons' place, without any.
     pub note: String,
+    /// What the title's arrow does.
+    pub back: Command,
+}
+
+impl ReplayView {
+    /// Nothing on it yet, not even the pieces.
+    pub(crate) fn empty(back: Command) -> ReplayView {
+        let board = Board::empty();
+        ReplayView {
+            tone: Tone::Step,
+            title: String::new(),
+            status: String::new(),
+            board: board_view(&board, Color::White, &[], &[], None),
+            caption: String::new(),
+            headline: String::new(),
+            mark: String::new(),
+            from_to: String::new(),
+            text: String::new(),
+            fixes: Vec::new(),
+            steps: None,
+            actions: Vec::new(),
+            main: None,
+            note: String::new(),
+            back,
+        }
+    }
 }
 
 /// A NAG's sign: "?".
@@ -329,11 +362,9 @@ impl Ui {
                         .legal_moves()
                         .is_empty()
                 {
-                    self.analysing_once = session.mode() != Mode::Analysis;
-                    self.show_analysis = false;
-                    self.home = None;
                     self.games = None;
-                    effects = session.analyse_from(&open.record.game, open.ply, open.facing, now);
+                    effects =
+                        self.analyse_game(session, &open.record.game, open.ply, open.facing, now);
                 }
             }
             Command::TakeOver if session.replaying() && session.game().end().is_none() => {
@@ -349,6 +380,21 @@ impl Ui {
             _ => {}
         }
         (effects, request)
+    }
+
+    /// Gaia analyses a position of `game` for once, as Home's Analyse does, without its pieces.
+    pub(crate) fn analyse_game(
+        &mut self,
+        session: &mut Session,
+        game: &Game,
+        ply: usize,
+        facing: Color,
+        now: Duration,
+    ) -> Vec<Effect> {
+        self.analysing_once = session.mode() != Mode::Analysis;
+        self.show_analysis = false;
+        self.home = None;
+        session.analyse_from(game, ply, facing, now)
     }
 
     fn open_game(&mut self) -> Option<&mut Open> {
@@ -505,6 +551,7 @@ impl Ui {
                 library.tab,
                 library.file.as_ref().map_or("", |f| &f.name)
             ),
+            back: Command::CloseGames,
         }
     }
 
@@ -552,7 +599,6 @@ impl Ui {
                 .map(|i| line_text(&game.positions()[i], &game.moves()[i..=i], 1))
                 .unwrap_or_default(),
             mark: sign(annotation.and_then(|a| a.nag)).to_string(),
-            from_to: String::new(),
             // The text's font has no arrow (the tutor's "+0.2 → −2.3").
             text: comment
                 .map(|c| c.replace('→', "›"))
@@ -563,10 +609,10 @@ impl Ui {
                         .map(|o| o.name.clone())
                 })
                 .unwrap_or_default(),
-            fixes: Vec::new(),
             steps: Some((open.ply > 0, !at_end)),
+            main: (!session.board_lost()).then_some(0),
             actions,
-            note: String::new(),
+            ..ReplayView::empty(Command::CloseGames)
         }
     }
 
@@ -582,18 +628,9 @@ impl Ui {
         let take_over = || vec![Action::new(text::take_over(lang), Command::TakeOver)];
         let view = ReplayView {
             tone: Tone::Fix,
-            title: String::new(),
             status: progress(plies, total),
             board: board_view(position.board(), session.human(), &[], &[], None),
-            caption: String::new(),
-            headline: String::new(),
-            mark: String::new(),
-            from_to: String::new(),
-            text: String::new(),
-            fixes: Vec::new(),
-            steps: None,
-            actions: Vec::new(),
-            note: String::new(),
+            ..ReplayView::empty(Command::CloseGames)
         };
         if session.board_lost() {
             return ReplayView {

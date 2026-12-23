@@ -288,6 +288,7 @@ impl Ui {
                 && !self.at_home(session));
         !self.game_in_progress(session)
             && !analysing
+            && !self.puzzle_on_board()
             && self.phone.is_none()
             && self.lichess_screen.is_none()
             && self.pairing.is_none()

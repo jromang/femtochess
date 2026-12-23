@@ -179,6 +179,7 @@ lines to replay later. In **Observe** mode the tutor can coach both players.
 <p align="center">
   <img src="docs/screenshots/game.png" width="31%" alt="A saved game stepped through on the screen, with the tutor's comment on 5.Nxe5">
   <img src="docs/screenshots/replay.png" width="31%" alt="The same game replayed on the board: the knight on c6 takes on e5">
+  <img src="docs/screenshots/puzzle.png" width="31%" alt="A puzzle on the board: Black to move, White has just taken on g7 with the queen">
 </p>
 
 **Games** opens the games saved on the card, newest first, and any PGN file you copy into its
@@ -193,8 +194,10 @@ without touching the pieces.
   Lichess games. Compare the engine's choice with what people in your rating range play.
 - **Endgames** use optional three-, four- and five-piece Syzygy tables in
   `tablebases/syzygy/` on the card. Gaia can play the exact move in covered positions.
-- **Tactics** can be practised by setting up a position and playing it out against an
-  engine. A dedicated puzzle trainer is planned. The **Puzzles** tile is still disabled.
+- **Puzzles** come from Lichess, 400,000 of them on the card, by theme and level, with a rating
+  of your own. Set up the position, find the move and play it on the board. The reply appears
+  for you to play. The next puzzle is chosen close to the pieces already standing there, so
+  there are around eight to move instead of twenty.
 
 ## Connect to Lichess, a phone or a PC
 
@@ -371,8 +374,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 
 ### What I'd like to add
 
-- **Training at the board.** Solve [Lichess puzzles](https://github.com/jromang/femtochess/issues/100) by theme and rating, even
-  offline, or [practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN.
+- **Training at the board.** [Practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN.
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
   names a piece and you decide where it goes. In a regular game, you could
   [switch sides or ask the engine to move now](https://github.com/jromang/femtochess/issues/214) and [save custom time controls](https://github.com/jromang/femtochess/issues/219).
@@ -418,6 +420,7 @@ cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by 
 cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
 cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
 cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed, stepped through, replayed on the board, taken over
+cargo run -p femtochess-sim -- --puzzle-demo DIR    # the puzzles of the card: set up, hinted, failed, solved one after the other
 cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
@@ -473,7 +476,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
-`--update-demo`) draw with no window, at 480 × 480 into a
+`--puzzle-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -491,7 +494,7 @@ each with its POSIX rule, read in Rust (`femtochess_core::zones`), never from th
 The device starts on Home, its root whenever no game is in progress: after a game, and when the
 clock at rest wakes. Its Play card opens New game (the opponent and the clock it would start are
 written on it), its tiles Gaia's analysis (for once: back on Home, the mode is as it was; the
-board's white queen on c5 and Settings › Mode choose it for good), the recorded games, Lichess, the puzzles (not yet)
+board's white queen on c5 and Settings › Mode choose it for good), the recorded games, Lichess, the puzzles
 and the settings, each greyed with the reason when the device lacks what it needs. The board
 stays the main command: the starting position set up starts a game, a move played shows it, the
 board's settings apply from Home too. Home's top bar shows the time and the date ("--:--" until the clock is set: by the
@@ -523,6 +526,22 @@ sides' moves shown as the engine's are, without a clock: another move is wrong, 
 position takes moves back. Taken over, it becomes a new game in which the player has the side
 facing them, on new clocks. A replay is never saved, nor kept across a power cut; a game taken
 over or analysed is once it has a move of its own.
+
+Puzzles reads `puzzles/lichess.puzzles` (`crates/puzzles`), a selection of the
+[Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0) that `femtochess-puzzles`
+makes: the 1,000 best puzzles of each of 35 themes in every 100 points of rating, 399,729 in
+17 MB.
+
+    zstdcat lichess_db_puzzle.csv.zst |
+        cargo run --release -p femtochess-sim --bin femtochess-puzzles -- lichess.puzzles
+
+Setting up a position taken at random takes some 20 pieces. The next puzzle is the closest to the
+board among up to 2,000 within 50 points of the level asked, or as many as 400 KB of the card
+hold (some 0.3 s): 4 to 13 pieces with most themes (`cargo run -p femtochess-puzzles --example picks --
+FILE`). While a puzzle is on the board the game session is suspended, and
+`femtochess_core::puzzle` follows the pieces: another move counts once it has stood a second, a
+hint or the solution counts as a failure, and any mate is right. The rating is Glicko-2's
+(`femtochess_core::rating`), kept with the last 1,000 puzzles in `config/puzzles.toml`.
 
 The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to

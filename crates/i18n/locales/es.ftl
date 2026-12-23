@@ -55,6 +55,8 @@ or-set-up = o coloque las piezas
 analyse = Analizar
 online = En línea
 puzzles = Ejercicios
+openings = Aperturas
+openings-detail = Aprender
 settings-tile = Ajustes
 # Under Settings.
 settings-detail = Wi-Fi, voz…
@@ -183,6 +185,42 @@ theme-rook-endgame = Final de torres
 theme-rook-endgame-about = Torres y peones
 theme-queen-endgame = Final de damas
 theme-queen-endgame-about = Damas y peones
+
+## The openings: a repertoire trained on the board, line by line
+
+repertoire = Repertorio
+repertoire-known =
+    { $count ->
+        [one] { $known } de { $count } línea
+       *[other] { $known } de { $count } líneas
+    }
+repertoire-new = Nuevo
+repertoire-books = Libros
+repertoire-no-files = Copie archivos PGN en la carpeta «repertoires» de la tarjeta, o elija un libro de aperturas.
+repertoire-no-line = No hay jugadas para este bando.
+repertoire-unreadable = No se puede leer: elija otro.
+opening-side = Usted juega
+opening-moves = Sus jugadas
+opening-from-memory = De memoria
+opening-show = Mostrar
+opening-set-up = Coloque las piezas
+opening-next-set-up = Línea siguiente
+opening-from-start = La línea empieza en la primera jugada.
+opening-back-reply = Vuelta a la jugada { $number }: otra respuesta.
+opening-back-move = Vuelta a la jugada { $number }: otra jugada suya.
+opening-your-move = Le toca jugar
+opening-other = Esta vez no es esta: otra jugada.
+opening-wrong = Fuera del repertorio
+opening-leave = Dejar la línea
+opening-done = Línea terminada
+opening-missed =
+    { $count ->
+        [one] { $count } fallada
+       *[other] { $count } falladas
+    }
+opening-again = Esta línea volverá.
+opening-play-on = Seguir
+opening-next = Siguiente
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

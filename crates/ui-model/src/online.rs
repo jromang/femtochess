@@ -366,6 +366,7 @@ impl Ui {
         self.setup = None;
         self.games = None;
         self.room = None;
+        self.study = None;
         self.seeking = false;
         self.starting = false;
         self.problem = None;

@@ -135,8 +135,8 @@ cargo test -p femtochess-sdpack                            # read as the boards 
 ```
 
 Item ids are never renamed: a card's record names its items by them. No file goes in the folders
-updates never touch (`config/`, `games/`, `tablebases/`, `engines/retro/`, and the updater's
-`femtochess/` and `update/`). A release's signed manifest, `latest.json`, is made from this file
+updates never touch (`config/`, `games/`, `repertoires/`, `tablebases/`, `engines/retro/`, and the
+updater's `femtochess/` and `update/`). A release's signed manifest, `latest.json`, is made from this file
 and the firmware's image by `femtochess-pack release` (`sim/src/bin/pack.rs`).
 
 ## Vintage Collection

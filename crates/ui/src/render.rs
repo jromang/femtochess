@@ -55,6 +55,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_rp_headline(v.headline.as_str().into());
             d.set_rp_mark(v.mark.as_str().into());
             d.set_rp_from_to(v.from_to.as_str().into());
+            d.set_rp_about(v.about.as_str().into());
             d.set_rp_text(v.text.as_str().into());
             d.set_rp_fixes(fixes(&v.fixes));
             let (back, forward) = v.steps.unwrap_or_default();
@@ -68,18 +69,19 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_rp_note(v.note.as_str().into());
             set_board(d, &v.board);
         }
-        View::Puzzles(v) => {
+        View::Training(v) => {
             d.set_screen(30);
-            d.set_pz_title(v.title.as_str().into());
-            d.set_pz_status(v.status.as_str().into());
-            d.set_pz_theme_label(v.theme_label.as_str().into());
-            d.set_pz_theme(v.theme.as_str().into());
-            d.set_pz_level_label(v.level_label.as_str().into());
-            d.set_pz_levels(choices(&v.levels));
-            d.set_pz_pieces_label(v.pieces_label.as_str().into());
-            d.set_pz_pieces(choices(&v.pieces));
-            d.set_pz_start(v.start.as_str().into());
-            d.set_pz_note(v.note.as_str().into());
+            d.set_tr_title(v.title.as_str().into());
+            d.set_tr_status(v.status.as_str().into());
+            d.set_tr_subject_label(v.subject_label.as_str().into());
+            d.set_tr_subject(v.subject.as_str().into());
+            let [first, second] = &v.choices;
+            d.set_tr_first_label(first.label.as_str().into());
+            d.set_tr_first(choices(&first.options));
+            d.set_tr_second_label(second.label.as_str().into());
+            d.set_tr_second(choices(&second.options));
+            d.set_tr_start(v.start.as_str().into());
+            d.set_tr_note(v.note.as_str().into());
         }
         View::SetUp(v) => {
             d.set_screen(0);

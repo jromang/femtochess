@@ -106,7 +106,7 @@ impl PuzzleDemo {
             }
             2 if screen == START && settled => {
                 self.save(device, "02-what-to-train");
-                invoke(device, |d| d.invoke_open_themes());
+                invoke(device, |d| d.invoke_training_choose());
                 true
             }
             3 if screen == THEMES && settled => {
@@ -116,7 +116,7 @@ impl PuzzleDemo {
             }
             4 if screen == START && settled => {
                 self.save(device, "04-forks");
-                invoke(device, |d| d.invoke_next_puzzle());
+                invoke(device, |d| d.invoke_training_start());
                 true
             }
             5 if screen == PUZZLE && settled => {

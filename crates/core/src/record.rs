@@ -150,7 +150,7 @@ fn result_of(text: &str) -> Option<&'static str> {
 }
 
 /// A comment's words, without the commands graphic programs leave there (`[%clk 0:05:00]`).
-fn words(comment: &str) -> String {
+pub(crate) fn words(comment: &str) -> String {
     let mut plain = String::with_capacity(comment.len());
     let mut rest = comment;
     while let Some(open) = rest.find("[%") {

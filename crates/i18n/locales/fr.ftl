@@ -47,6 +47,8 @@ or-set-up = ou placez les pièces
 analyse = Analyser
 online = En ligne
 puzzles = Problèmes
+openings = Ouvertures
+openings-detail = À apprendre
 settings-tile = Réglages
 settings-detail = Wi-Fi, voix…
 # Short for a tile of Home: "Gaia absent de la carte" would be cut off.
@@ -178,6 +180,42 @@ theme-rook-endgame = Finale de tours
 theme-rook-endgame-about = Tours et pions
 theme-queen-endgame = Finale de dames
 theme-queen-endgame-about = Dames et pions
+
+## The openings: a repertoire trained on the board, line by line
+
+repertoire = Répertoire
+repertoire-known =
+    { $count ->
+        [one] { $known } ligne sur { $count }
+       *[other] { $known } lignes sur { $count }
+    }
+repertoire-new = Nouveau
+repertoire-books = Livres
+repertoire-no-files = Copiez des fichiers PGN dans le dossier « repertoires » de la carte, ou choisissez un livre d'ouvertures.
+repertoire-no-line = Aucun coup pour ce côté.
+repertoire-unreadable = Illisible : choisissez-en un autre.
+opening-side = Vous jouez
+opening-moves = Vos coups
+opening-from-memory = De mémoire
+opening-show = Montrer
+opening-set-up = Placez les pièces
+opening-next-set-up = Ligne suivante
+opening-from-start = La ligne commence au premier coup.
+opening-back-reply = Retour au coup { $number } : une autre réponse.
+opening-back-move = Retour au coup { $number } : un autre de vos coups.
+opening-your-move = À vous de jouer
+opening-other = Pas celui-ci cette fois : un autre coup.
+opening-wrong = Hors du répertoire
+opening-leave = Quitter la ligne
+opening-done = Ligne terminée
+opening-missed =
+    { $count ->
+        [one] { $count } manqué
+       *[other] { $count } manqués
+    }
+opening-again = Cette ligne reviendra.
+opening-play-on = Continuer
+opening-next = Ligne suivante
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

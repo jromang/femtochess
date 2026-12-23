@@ -200,6 +200,10 @@ without touching the pieces.
   Lichess games. Compare the engine's choice with what people in your rating range play.
 - **Endgames** use optional three-, four- and five-piece Syzygy tables in
   `tablebases/syzygy/` on the card. Gaia can play the exact move in covered positions.
+- **Repertoire training** asks you for your own openings on the board, line by line. Copy PGN
+  files with variations (an exported Lichess study, for example) into the card's `repertoires/`
+  folder, or take one of the opening books. Lines you miss come back first, and the next line
+  starts where it leaves the one you just played, so there are few pieces to move.
 - **Puzzles** come from Lichess, 400,000 of them on the card, by theme and level, with a rating
   of your own. Set up the position, find the move and play it on the board. The reply appears
   for you to play. The next puzzle is chosen close to the pieces already standing there, so
@@ -391,7 +395,6 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 
 ### What I'd like to add
 
-- **Training at the board.** [Practise an opening repertoire](https://github.com/jromang/femtochess/issues/101) from your own PGN.
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
   names a piece and you decide where it goes. In a regular game, you could
   [switch sides or ask the engine to move now](https://github.com/jromang/femtochess/issues/214) and [save custom time controls](https://github.com/jromang/femtochess/issues/219).
@@ -439,6 +442,7 @@ cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the boa
 cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
 cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed, stepped through, replayed on the board, taken over
 cargo run -p femtochess-sim -- --puzzle-demo DIR    # the puzzles of the card: set up, hinted, failed, solved one after the other
+cargo run -p femtochess-sim -- --opening-demo DIR   # an opening repertoire of the card: a line with a mistake, the next one, the moves shown, played on
 cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
@@ -496,7 +500,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
-`--puzzle-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
+`--puzzle-demo`, `--opening-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -514,7 +518,7 @@ each with its POSIX rule, read in Rust (`femtochess_core::zones`), never from th
 The device starts on Home, its root whenever no game is in progress: after a game, and when the
 clock at rest wakes. Its Play card opens New game (the opponent and the clock it would start are
 written on it), its tiles Gaia's analysis (for once: back on Home, the mode is as it was; the
-board's white queen on c5 and Settings › Mode choose it for good), the recorded games, Lichess, the puzzles
+board's white queen on c5 and Settings › Mode choose it for good), the recorded games, Lichess, the puzzles, the openings
 and the settings, each greyed with the reason when the device lacks what it needs. The board
 stays the main command: the starting position set up starts a game, a move played shows it, the
 board's settings apply from Home too. Home's top bar shows the time and the date ("--:--" until the clock is set: by the
@@ -564,6 +568,18 @@ FILE`). While a puzzle is on the board the game session is suspended, and
 `femtochess_core::puzzle` follows the pieces: another move counts once it has stood a second, a
 hint or the solution counts as a failure, and any mate is right. The rating is Glicko-2's
 (`femtochess_core::rating`), kept with the last 1,000 puzzles in `config/puzzles.toml`.
+
+Openings trains a repertoire (`femtochess_core::repertoire`): a PGN file of the card's
+`repertoires/`, all its games and variations merged into one tree (2 MB of text and 20,000 moves
+at most; games from another position are left out), or a book of `books/engine/`. A line is a
+branch up to the player's last move in it. Any move the file has for the player in a position is
+right, transpositions included; another one than the line's leads to a line that has it. Lines
+are asked for in this order: missed, never seen, then the oldest. No date is used, the time not
+being always known. A line is known when all its moves were found, without help nor mistake, the
+last time; `config/repertoires.toml` keeps that by line, so that the file can change. A book's
+lines are drawn as they are played, by the moves' weights, ten moves of the player's at most;
+nothing is kept of them. Puzzles and openings share `femtochess_core::exercise`, which follows
+the pieces.
 
 The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to

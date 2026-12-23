@@ -30,6 +30,7 @@
 mod card;
 mod engines;
 mod games;
+mod repertoires;
 mod rom_cache;
 mod secrets;
 mod tutor;
@@ -57,6 +58,7 @@ use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, SoundLevel, Speak, VintageSpeed};
 use femtochess_core::puzzle;
 use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
+use femtochess_core::repertoire;
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -694,6 +696,10 @@ impl App {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => warn!("puzzles: {e}"),
+        }
+        // What the player knows of their openings.
+        if let Ok(kept) = files.read(repertoire::PATH) {
+            ui.set_repertoires(Some(&String::from_utf8_lossy(&kept)));
         }
         let books = files
             .read(books::INI)
@@ -1490,25 +1496,45 @@ impl App {
             let news = games::answer(&self.files, asked);
             request = self.ui.on_games(news);
         }
+        // Their openings: a file is read whole.
+        let mut request = applied.repertoire.filter(|_| self.card);
+        while let Some(asked) = request {
+            let news = repertoires::answer(&self.files, asked);
+            request = self.ui.on_repertoire(news);
+        }
+        if applied.repertoires_changed {
+            self.save_repertoires();
+        }
     }
 
-    /// Keeps the player's progress in the puzzles, written beside the old one before it takes its
-    /// place: a power cut loses the last puzzle at most.
+    /// Keeps the player's progress in the puzzles.
     fn save_puzzles(&mut self) {
+        if let Some(progress) = self.ui.puzzle_progress() {
+            let text = progress.to_toml();
+            self.save_progress(puzzle::PATH, &text);
+        }
+    }
+
+    /// And in their openings.
+    fn save_repertoires(&mut self) {
+        let text = self.ui.repertoires().to_toml();
+        self.save_progress(repertoire::PATH, &text);
+    }
+
+    /// Keeps a progress, written beside the old one before it takes its place: a power cut loses
+    /// the last puzzle or line at most.
+    fn save_progress(&mut self, path: &str, text: &str) {
         // The scripted demos leave the card as they found it.
         if self.scripted || !self.card {
             return;
         }
-        let Some(text) = self.ui.puzzle_progress().map(|p| p.to_toml()) else {
-            return;
-        };
-        let part = format!("{}.part", puzzle::PATH);
+        let part = format!("{path}.part");
         let done = self
             .files
             .write(&part, text.as_bytes())
-            .and_then(|()| self.files.rename(&part, puzzle::PATH));
+            .and_then(|()| self.files.rename(&part, path));
         if let Err(e) = done {
-            warn!("could not save {}: {e}", puzzle::PATH);
+            warn!("could not save {path}: {e}");
         }
     }
 
@@ -1789,6 +1815,11 @@ impl App {
         if scored {
             self.save_puzzles();
         }
+        let (effects, changed) = self.ui.opening_follow(&mut self.session, now);
+        self.run(effects);
+        if changed {
+            self.save_repertoires();
+        }
         self.tutor_tick();
         self.ui.rest(&self.session, self.now());
         self.light_board();
@@ -1901,14 +1932,14 @@ impl App {
 
     /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
     /// them: what a phone app asks (the Pegasus emulation's lights); else the squares to correct
-    /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, while one
-    /// is on the board. None otherwise.
+    /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, or an
+    /// opening's line's, while one is on the board. None otherwise.
     pub fn board_lights(&self) -> Vec<Field> {
         let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
             phone.to_vec()
         } else if self.session.board_lost() {
             Vec::new()
-        } else if let Some(squares) = self.ui.puzzle_lights() {
+        } else if let Some(squares) = self.ui.puzzle_lights().or_else(|| self.ui.opening_lights()) {
             squares
         } else if let Some(fixes) = self.session.corrections().filter(|f| !f.is_empty()) {
             fixes
@@ -2145,7 +2176,7 @@ fn log_announcement(announcement: &Announcement) {
         Announcement::TakenBack(moves) => info!("game: {moves} move(s) taken back"),
         Announcement::GameOver(end) => info!("game: over, {end:?}"),
         Announcement::Command(command) => info!("game: the board's command {command:?}"),
-        Announcement::PuzzleSolved => info!("puzzle: solved"),
+        Announcement::TrainingDone => info!("training: done"),
     }
 }
 

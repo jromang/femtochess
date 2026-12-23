@@ -52,7 +52,9 @@ or-set-up = of zet de stukken op
 analyse = Analyseren
 online = Online
 puzzles = Puzzels
-settings-tile = Instellingen
+openings = Openingen
+openings-detail = Om te leren
+settings-tile = Opties
 settings-detail = Wi-Fi, stem…
 no-gaia = Geen Gaia
 
@@ -178,6 +180,38 @@ theme-rook-endgame = Toreneindspel
 theme-rook-endgame-about = Torens en pionnen
 theme-queen-endgame = Dame-eindspel
 theme-queen-endgame-about = Dames en pionnen
+
+## The openings: a repertoire trained on the board, line by line
+
+repertoire = Repertoire
+repertoire-known =
+    { $count ->
+        [one] { $known } van { $count } variant
+       *[other] { $known } van { $count } varianten
+    }
+repertoire-new = Nieuw
+repertoire-books = Boeken
+repertoire-no-files = Kopieer PGN-bestanden naar de map ‘repertoires’ op de kaart, of kies een openingsboek.
+repertoire-no-line = Geen zet voor deze kant.
+repertoire-unreadable = Onleesbaar: kies een ander.
+opening-side = U speelt
+opening-moves = Uw zetten
+opening-from-memory = Uit het hoofd
+opening-show = Tonen
+opening-set-up = Zet de stukken op
+opening-next-set-up = Volgende variant
+opening-from-start = De variant begint bij de eerste zet.
+opening-back-reply = Terug naar zet { $number }: een ander antwoord.
+opening-back-move = Terug naar zet { $number }: een andere zet van u.
+opening-your-move = U bent aan zet
+opening-other = Deze keer niet deze: een andere zet.
+opening-wrong = Niet in het repertoire
+opening-leave = Variant verlaten
+opening-done = Variant klaar
+opening-missed = { $count } gemist
+opening-again = Deze variant komt terug.
+opening-play-on = Doorspelen
+opening-next = Volgende
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

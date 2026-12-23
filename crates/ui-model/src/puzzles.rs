@@ -10,17 +10,18 @@ use std::time::Duration;
 
 use femtochess_core::board;
 use femtochess_core::puzzle::{Help, Level, News, Progress, Solver, Stage};
-use femtochess_core::session::{Announcement, Effect, Session};
-use femtochess_core::shakmaty::san::SanPlus;
-use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{Board, Color, Move, Position, Square};
+use femtochess_core::session::{Effect, Session};
+use femtochess_core::shakmaty::{Color, Position, Square};
 use femtochess_puzzles::{Puzzle, Puzzles, THEMES, Wanted, themes};
 
 use crate::analysis::line_text;
+use crate::training::{
+    TrainingChoice, TrainingView, facing, fixing_view, position_view, said, show_last, show_move,
+    show_piece,
+};
 use crate::vintage::{RowSide, VintageItem, VintageRow};
 use crate::{
-    Action, Applied, Choice, Command, GamesView, Mark, Opponent, RatingSource, ReplayView, Tone,
-    Ui, View, board_view, correction_lines, figurine, squares_of, text,
+    Action, Applied, Command, GamesView, Opponent, RatingSource, ReplayView, Tone, Ui, View, text,
 };
 
 /// The card's puzzles, read a few thousand at a time.
@@ -56,23 +57,6 @@ struct Running {
     before: String,
 }
 
-/// The puzzles' first screen: what to train.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PuzzlesView {
-    pub title: String,
-    /// The player's rating: "1512", "1500?" while it is provisional.
-    pub status: String,
-    pub theme_label: String,
-    pub theme: String,
-    pub level_label: String,
-    pub levels: Vec<Choice>,
-    pub pieces_label: String,
-    pub pieces: Vec<Choice>,
-    pub start: String,
-    /// No puzzle is as asked.
-    pub note: String,
-}
-
 fn rating_text(progress: &Progress) -> String {
     let rating = progress.rating.rating.round() as u32;
     let doubt = if progress.rating.provisional() {
@@ -81,12 +65,6 @@ fn rating_text(progress: &Progress) -> String {
         ""
     };
     format!("{rating}{doubt}")
-}
-
-/// A move's squares.
-fn from_to(m: Move) -> Option<(Square, Square)> {
-    let (from, to) = squares_of(&UciMove::from_standard(m).to_string());
-    from.zip(to)
 }
 
 impl Ui {
@@ -293,46 +271,23 @@ impl Ui {
 
     fn puzzle_news(&mut self, news: Vec<News>) -> (Vec<Effect>, bool) {
         let mut scored = false;
-        let mut said = Vec::new();
-        for news in news {
-            said.push(match news {
-                News::Ready | News::Fixed => Announcement::BoardFixed,
-                News::Right(played) => Announcement::Moved(played),
-                News::Wrong | News::Misplaced => Announcement::BoardWrong,
-                News::Reply(played) => Announcement::EngineMove(played),
-                News::Solved => Announcement::PuzzleSolved,
-                News::Replied => continue,
-                News::Scored(solved) => {
-                    let running = self.room.as_ref().and_then(|r| r.running.as_ref());
-                    if let (Some(running), Some(progress)) = (running, self.progress.as_mut()) {
-                        progress.score(&running.puzzle.id, running.puzzle.rating, solved);
-                        scored = true;
-                    }
-                    continue;
+        for news in &news {
+            if let News::Scored(solved) = news {
+                let running = self.room.as_ref().and_then(|r| r.running.as_ref());
+                if let (Some(running), Some(progress)) = (running, self.progress.as_mut()) {
+                    progress.score(&running.puzzle.id, running.puzzle.rating, *solved);
+                    scored = true;
                 }
-            });
+            }
         }
-        (said.into_iter().map(Effect::Announce).collect(), scored)
+        let effects = news.iter().filter_map(said).map(Effect::Announce).collect();
+        (effects, scored)
     }
 
     /// The squares the board's lights show for the puzzle: those to correct, the reply to play,
     /// the help asked.
     pub fn puzzle_lights(&self) -> Option<Vec<Square>> {
-        use femtochess_core::movedetect::Correction;
-        let solver = &self.running()?.solver;
-        if let Some(fixes) = solver.corrections() {
-            let square = |fix: &Correction| match *fix {
-                Correction::Put { square, .. } | Correction::Clear { square } => square,
-            };
-            return Some(fixes.iter().map(square).collect());
-        }
-        let both = |m: Move| from_to(m).map_or(Vec::new(), |(from, to)| vec![from, to]);
-        Some(match (solver.stage(), solver.help(), solver.answer()) {
-            (Stage::Reply(m), _, _) => both(m),
-            (_, Help::Move, Some(m)) => both(m),
-            (_, Help::Piece, Some(m)) => both(m).into_iter().take(1).collect(),
-            _ => Vec::new(),
-        })
+        Some(self.running()?.solver.lights())
     }
 
     /// The puzzles' screen, while one is open.
@@ -342,45 +297,62 @@ impl Ui {
         Some(match &room.running {
             Some(running) => View::Replay(Box::new(self.running_view(session, running, progress))),
             None if room.themes => View::Games(self.themes_view(progress)),
-            None => View::Puzzles(self.start_view(room, progress)),
+            None => View::Training(self.start_view(room, progress)),
         })
     }
 
-    fn start_view(&self, room: &Room, progress: &Progress) -> PuzzlesView {
+    fn start_view(&self, room: &Room, progress: &Progress) -> TrainingView {
         let lang = self.language();
-        let choice = |label, selected| Choice {
-            label,
-            selected,
-            enabled: true,
+        let level = |i: usize, label| {
+            (
+                label,
+                progress.level == Level::ALL[i],
+                Command::PuzzleLevel(i),
+            )
         };
-        PuzzlesView {
+        TrainingView {
             title: text::puzzles(lang),
             status: rating_text(progress),
-            theme_label: text::puzzle_theme(lang),
-            theme: match &progress.theme {
+            subject_label: text::puzzle_theme(lang),
+            subject: match &progress.theme {
                 Some(theme) => text::theme(lang, theme),
                 None => text::puzzle_any(lang),
             },
-            level_label: text::puzzle_level(lang),
-            levels: [
-                (Level::Easier, text::puzzle_easier(lang)),
-                (Level::Mine, text::puzzle_mine(lang)),
-                (Level::Harder, text::puzzle_harder(lang)),
-            ]
-            .into_iter()
-            .map(|(level, label)| choice(label, progress.level == level))
-            .collect(),
-            pieces_label: text::puzzle_pieces(lang),
-            pieces: vec![
-                choice(text::puzzle_pieces_any(lang), !progress.few),
-                choice(text::puzzle_pieces_few(lang), progress.few),
+            choose: Command::OpenThemes,
+            choices: [
+                TrainingChoice::new(
+                    text::puzzle_level(lang),
+                    [
+                        level(0, text::puzzle_easier(lang)),
+                        level(1, text::puzzle_mine(lang)),
+                        level(2, text::puzzle_harder(lang)),
+                    ],
+                ),
+                TrainingChoice::new(
+                    text::puzzle_pieces(lang),
+                    [
+                        (
+                            text::puzzle_pieces_any(lang),
+                            !progress.few,
+                            Command::PuzzleFew(false),
+                        ),
+                        (
+                            text::puzzle_pieces_few(lang),
+                            progress.few,
+                            Command::PuzzleFew(true),
+                        ),
+                    ],
+                ),
             ],
             start: text::start(lang),
+            begin: Command::NextPuzzle,
+            // No puzzle is as asked: said there until another choice.
             note: if room.none {
                 text::puzzle_none(lang)
             } else {
                 String::new()
             },
+            back: Command::ClosePuzzles,
         }
     }
 
@@ -421,6 +393,7 @@ impl Ui {
         GamesView {
             title: text::puzzle_theme(lang),
             tabs: Vec::new(),
+            tab_commands: Vec::new(),
             items,
             key: "themes".into(),
             back: Command::ClosePuzzles,
@@ -437,38 +410,11 @@ impl Ui {
         let solver = &running.solver;
         let game = solver.game();
         let position = game.current();
-        let facing = facing(session);
-        let turn = position.turn();
-        let empty = Board::empty();
         let hint = Action::new(text::hint(lang), Command::PuzzleHint);
         let solution = Action::new(text::puzzle_solution(lang), Command::PuzzleSolution);
-        let last = game.moves().last().copied();
-        let last_marks: Vec<(Square, Mark)> = last
-            .and_then(from_to)
-            .map(|(from, to)| vec![(from, Mark::Last), (to, Mark::Last)])
-            .unwrap_or_default();
-        let mut view = ReplayView {
-            board: board_view(position.board(), facing, &last_marks, &[], None),
-            ..ReplayView::empty(Command::ClosePuzzles)
-        };
-        if session.board_lost() {
-            view.tone = Tone::Fix;
-            view.title = text::board_disconnected(lang);
-            return view;
-        }
-        if let Some(corrections) = solver.corrections() {
-            let seen = session.board_seen(session.orientation());
-            let (lines, marks, ghosts) = correction_lines(lang, &corrections);
-            view.tone = Tone::Fix;
-            view.board = board_view(
-                seen.as_ref().unwrap_or(&empty),
-                facing,
-                &marks,
-                &ghosts,
-                None,
-            );
-            view.fixes = lines;
+        if let Some(mut view) = fixing_view(lang, session, solver, Command::ClosePuzzles) {
             match solver.stage() {
+                _ if session.board_lost() => {}
                 Stage::SetUp => {
                     view.title = text::puzzle_set_up(lang);
                     view.actions =
@@ -482,32 +428,15 @@ impl Ui {
                     }
                     view.actions = vec![hint, solution];
                 }
-                _ => view.title = text::fix_the_board(lang),
+                _ => {}
             }
             return view;
         }
-        let show_move = |view: &mut ReplayView, m: Move| {
-            let squares = from_to(m);
-            let marks: Vec<(Square, Mark)> = squares
-                .into_iter()
-                .flat_map(|(from, to)| [(from, Mark::Target), (to, Mark::Target)])
-                .collect();
-            view.tone = Tone::Play;
-            view.board = board_view(position.board(), facing, &marks, &[], squares);
-            view.caption = match turn {
-                Color::White => text::white(lang),
-                Color::Black => text::black(lang),
-            };
-            view.headline = figurine(&SanPlus::from_move(position.clone(), m).to_string(), turn);
-            view.from_to = squares
-                .map(|(from, to)| format!("{from} → {to}"))
-                .unwrap_or_default();
-            view.text = text::spoken(lang, position, m);
-        };
+        let mut view = position_view(session, solver, Command::ClosePuzzles);
         let (found, all) = solver.found();
         match solver.stage() {
             Stage::Reply(m) => {
-                show_move(&mut view, m);
+                show_move(lang, session, solver, &mut view, m);
                 view.title = text::puzzle_right(lang);
                 view.status = format!("{found} / {all}");
             }
@@ -549,34 +478,21 @@ impl Ui {
                     .push(Action::new(text::puzzle_next(lang), Command::NextPuzzle));
             }
             _ => {
-                let to_move = match turn {
+                let to_move = match position.turn() {
                     Color::White => text::white_to_move(lang),
                     Color::Black => text::black_to_move(lang),
                 };
                 match (solver.help(), solver.answer()) {
                     (Help::Move, Some(m)) => {
-                        show_move(&mut view, m);
+                        show_move(lang, session, solver, &mut view, m);
                         view.title = text::replay_play(lang);
                     }
-                    (help, answer) => {
+                    (help, _) => {
                         view.title = to_move;
-                        view.caption = match turn {
-                            Color::White => text::puzzle_black_played(lang),
-                            Color::Black => text::puzzle_white_played(lang),
-                        };
-                        view.headline = last
-                            .map(|m| {
-                                let before = &game.positions()[game.ply_count() - 1];
-                                let san = SanPlus::from_move(before.clone(), m).to_string();
-                                figurine(&san, before.turn())
-                            })
-                            .unwrap_or_default();
+                        show_last(lang, solver, &mut view);
                         view.text = text::puzzle_find(lang);
-                        if let (Help::Piece, Some((from, _))) = (help, answer.and_then(from_to)) {
-                            view.text = text::puzzle_look(lang);
-                            let mut marks = vec![(from, Mark::Target)];
-                            marks.extend(last_marks);
-                            view.board = board_view(position.board(), facing, &marks, &[], None);
+                        if help == Help::Piece {
+                            show_piece(lang, session, solver, &mut view);
                         }
                         view.actions = vec![hint, solution];
                     }
@@ -590,14 +506,6 @@ impl Ui {
     }
 }
 
-/// The side at the bottom of the board.
-fn facing(session: &Session) -> Color {
-    match session.orientation() {
-        board::Orientation::WhiteBottom => Color::White,
-        board::Orientation::BlackBottom => Color::Black,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,6 +514,8 @@ mod tests {
     use femtochess_core::commands::Mode;
     use femtochess_core::preferences::Preferences;
     use femtochess_core::session::{Phase, Settings};
+    use femtochess_core::shakmaty::Board;
+    use femtochess_core::shakmaty::uci::UciMove;
     use femtochess_puzzles::Builder;
     use std::io::Cursor;
 
@@ -705,14 +615,18 @@ mod tests {
         };
         assert_eq!(list.items.len(), 1 + THEMES.len() + GROUPS.len());
         ui.apply(&mut s, Command::PickTheme(Some(26)), t(0));
-        let View::Puzzles(start) = view(&s, &ui, "Maia", t(0)) else {
+        let View::Training(start) = view(&s, &ui, "Maia", t(0)) else {
             panic!("the first screen")
         };
-        assert_eq!(start.theme, "Zugzwang");
-        assert!(start.levels[2].selected && start.pieces[1].selected && start.note.is_empty());
+        assert_eq!(start.subject, "Zugzwang");
+        assert!(
+            start.choices[0].options[2].selected
+                && start.choices[1].options[1].selected
+                && start.note.is_empty()
+        );
         // None like this on the card: said, until another choice.
         ui.apply(&mut s, Command::NextPuzzle, t(0));
-        let View::Puzzles(start) = view(&s, &ui, "Maia", t(0)) else {
+        let View::Training(start) = view(&s, &ui, "Maia", t(0)) else {
             panic!("the first screen")
         };
         assert!(!start.note.is_empty());
@@ -822,7 +736,7 @@ mod tests {
         // The next one, then back Home: the session as before.
         ui.apply(&mut s, Command::NextPuzzle, t(8000));
         ui.apply(&mut s, Command::ClosePuzzles, t(8000));
-        assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Puzzles(_)));
+        assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Training(_)));
         assert!(!s.suspended());
     }
 

@@ -10,12 +10,13 @@ use crate::{Error, Trusted, Version, keys};
 /// The newest schema this build reads and writes.
 pub const SCHEMA: u32 = 2;
 
-/// The card's folders an update never touches: the user's (settings, games, Syzygy tables, the
+/// The card's folders an update never touches: the user's (settings, games, openings, Syzygy tables, the
 /// vintage machines' ROMs) and the updater's own (the card's record, the firmware's download). A
 /// manifest listing a file there is refused.
-pub const KEPT_OFF: [&str; 6] = [
+pub const KEPT_OFF: [&str; 7] = [
     "config/",
     "games/",
+    "repertoires/",
     "tablebases/",
     "engines/retro/",
     "femtochess/",
@@ -548,6 +549,7 @@ mod tests {
             "Engines/Retro/rebel5.zip",
             "tablebases/syzygy/KQvK.rtbw",
             "games/game-0001.pgn",
+            "repertoires/italian.pgn",
             "config/settings.toml",
             "femtochess/pack.json",
             "update/femtochess.bin",

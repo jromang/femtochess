@@ -187,7 +187,7 @@ export component DeviceWindow inherits Window {
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
     // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
     // tutor's verdict, 27 Settings › Updates, 28 the recorded games'
-    // lists or the puzzles' themes, 29 a recorded game or a puzzle, 30 what puzzles to train.
+    // lists or the puzzles' themes, 29 a recorded game or a puzzle, 30 what puzzles or openings to train.
     in property <int> screen;
     in property <bool> screen-off;
     // The firmware's version, "0.2.3": the board's own, set before its first frame.
@@ -442,7 +442,7 @@ export component DeviceWindow inherits Window {
     in property <[string]> tu-actions;
     // Home (mockup "Home with the time"): its top bar, the Play card (its title, the next game's
     // opponent and clock, the set-up screen's way or why there is none, a setting chosen on the
-    // board in place of the last two), the tiles Analyse, Online, Puzzles, Settings.
+    // board in place of the last two), the tiles Analyse, Games, Online, Puzzles, Openings, Settings.
     in property <StatusData> home-bar;
     in property <string> hm-play;
     in property <string> hm-opponent;
@@ -457,7 +457,7 @@ export component DeviceWindow inherits Window {
     in property <string> gm-key;
 
     // A recorded game: 0 on the screen, 1 a move to play on the board, 2 pieces to put right; 3 a
-    // puzzle solved.
+    // puzzle solved, or an opening's line finished.
     in property <int> rp-tone;
     in property <string> rp-title;
     in property <string> rp-status;
@@ -465,6 +465,8 @@ export component DeviceWindow inherits Window {
     in property <string> rp-headline;
     in property <string> rp-mark;
     in property <string> rp-from-to;
+    // The move the text is about, over it.
+    in property <string> rp-about;
     in property <string> rp-text;
     in property <[FixLine]> rp-fixes;
     in property <bool> rp-steps;
@@ -475,16 +477,16 @@ export component DeviceWindow inherits Window {
     in property <int> rp-main: -1;
     in property <string> rp-note;
 
-    in property <string> pz-title;
-    in property <string> pz-status;
-    in property <string> pz-theme-label;
-    in property <string> pz-theme;
-    in property <string> pz-level-label;
-    in property <[ChoiceData]> pz-levels;
-    in property <string> pz-pieces-label;
-    in property <[ChoiceData]> pz-pieces;
-    in property <string> pz-start;
-    in property <string> pz-note;
+    in property <string> tr-title;
+    in property <string> tr-status;
+    in property <string> tr-subject-label;
+    in property <string> tr-subject;
+    in property <string> tr-first-label;
+    in property <[ChoiceData]> tr-first;
+    in property <string> tr-second-label;
+    in property <[ChoiceData]> tr-second;
+    in property <string> tr-start;
+    in property <string> tr-note;
     // The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown").
     in property <StatusData> rs-bar;
     in property <string> rs-time;
@@ -595,11 +597,11 @@ export component DeviceWindow inherits Window {
     callback games-row(int);
     callback replay-step(bool);
     callback replay-action(int);
-    callback close-puzzles();
-    callback open-themes();
-    callback puzzle-level(int);
-    callback puzzle-few(bool);
-    callback next-puzzle();
+    callback training-back();
+    callback training-choose();
+    callback training-first(int);
+    callback training-second(int);
+    callback training-start();
 
     // Home (mockup "Home with the games"): the top bar; the Play card, which opens New game, its
     // lower part the set-up screen; the tiles, two a row, the settings on a row of their own.
@@ -727,11 +729,19 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 vertical-stretch: 1;
+                spacing: 10px;
                 HomeTileButton {
                     tile: root.hm-tiles[4];
-                    icon: @image-url("icons/settings.svg");
+                    icon: @image-url("icons/openings.svg");
                     clicked => {
                         root.home-tile(4);
+                    }
+                }
+                HomeTileButton {
+                    tile: root.hm-tiles[5];
+                    icon: @image-url("icons/settings.svg");
+                    clicked => {
+                        root.home-tile(5);
                     }
                 }
             }
@@ -3604,6 +3614,14 @@ export component DeviceWindow inherits Window {
                         color: Theme.text;
                     }
                 }
+                if root.rp-about != "": Text {
+                    text: root.rp-about;
+                    font-family: Theme.mono;
+                    font-size: 24px;
+                    font-weight: 700;
+                    color: Theme.muted;
+                    vertical-stretch: 0;
+                }
                 Text {
                     text: root.rp-text;
                     font-size: 24px;
@@ -3656,13 +3674,14 @@ export component DeviceWindow inherits Window {
         }
     }
 
-    // The puzzles (mockup "Puzzles"): the theme, the level, how many pieces, Start.
+    // The puzzles (mockup "Puzzles": the theme, the level, how many pieces) or the openings
+    // (mockup "Openings": the repertoire, the side, the moves asked for or shown), Start.
     if root.screen == 30: VerticalLayout {
         TitleBar {
-            title: root.pz-title;
-            status: root.pz-status;
+            title: root.tr-title;
+            status: root.tr-status;
             back => {
-                root.close-puzzles();
+                root.training-back();
             }
         }
         VerticalLayout {
@@ -3675,10 +3694,10 @@ export component DeviceWindow inherits Window {
             Rectangle {
                 height: 80px;
                 border-radius: 12px;
-                background: theme-touch.pressed ? Theme.surface-pressed : #171C20;
-                theme-touch := TouchArea {
+                background: subject-touch.pressed ? Theme.surface-pressed : #171C20;
+                subject-touch := TouchArea {
                     clicked => {
-                        root.open-themes();
+                        root.training-choose();
                     }
                 }
                 HorizontalLayout {
@@ -3688,13 +3707,13 @@ export component DeviceWindow inherits Window {
                         alignment: LayoutAlignment.center;
                         horizontal-stretch: 1;
                         Text {
-                            text: root.pz-theme-label;
+                            text: root.tr-subject-label;
                             font-size: 24px;
                             color: Theme.muted;
                             height: 30px;
                         }
                         Text {
-                            text: root.pz-theme;
+                            text: root.tr-subject;
                             font-size: 28px;
                             font-weight: 600;
                             color: Theme.text;
@@ -3717,22 +3736,22 @@ export component DeviceWindow inherits Window {
                 }
             }
             ChoiceRow {
-                label: root.pz-level-label;
-                choices: root.pz-levels;
+                label: root.tr-first-label;
+                choices: root.tr-first;
                 row-height: 56px;
                 picked(i) => {
-                    root.puzzle-level(i);
+                    root.training-first(i);
                 }
             }
             ChoiceRow {
-                label: root.pz-pieces-label;
-                choices: root.pz-pieces;
+                label: root.tr-second-label;
+                choices: root.tr-second;
                 row-height: 56px;
                 picked(i) => {
-                    root.puzzle-few(i == 1);
+                    root.training-second(i);
                 }
             }
-            if root.pz-note == "": FlatButton {
+            if root.tr-note == "": FlatButton {
                 vertical-stretch: 1;
                 min-height: 72px;
                 border-radius: 12px;
@@ -3740,15 +3759,15 @@ export component DeviceWindow inherits Window {
                 ink: Theme.ground;
                 font-size: 32px;
                 font-weight: 700;
-                text: root.pz-start;
+                text: root.tr-start;
                 clicked => {
-                    root.next-puzzle();
+                    root.training-start();
                 }
             }
-            // No puzzle is as asked: said there until another choice.
-            if root.pz-note != "": Text {
+            // Nothing to train: said there until another choice.
+            if root.tr-note != "": Text {
                 vertical-stretch: 1;
-                text: root.pz-note;
+                text: root.tr-note;
                 font-size: 24px;
                 color: Theme.coral;
                 wrap: word-wrap;

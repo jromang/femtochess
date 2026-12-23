@@ -2,89 +2,46 @@
 //! compared with the solution, the replies played for the opponent. And the player's progress,
 //! kept on the card.
 //!
-//! [`Solver`] is fed with the board and the time, as the session is; it answers with [`News`].
+//! The board is followed by an [`Exercise`], whose script is the puzzle's solution.
 
-use std::time::Duration;
+use shakmaty::{Chess, Move, Position};
 
-use shakmaty::{Board, Chess, Move, Position};
-
+use crate::exercise::{Exercise, Script};
 use crate::game::Game;
-use crate::movedetect::{self, Correction, Detection};
 use crate::rating::{Outcome, Rating};
-use crate::session::PlayedMove;
 
-/// How long another move than the solution's must stand before it counts as wrong: a piece on its
-/// way, or castling begun with the rook, is none.
-const SETTLED: Duration = Duration::from_millis(1000);
-/// How long a board that shows no move must last before its corrections are shown.
-const MISPLACED: Duration = Duration::from_secs(2);
+pub use crate::exercise::{Help, News, Stage};
+
 /// The deviation of the puzzles' ratings: those kept are sure (90 at most).
 const PUZZLE_DEVIATION: f64 = 80.0;
 /// The puzzles done last, which do not come again while there are others.
 const RECENT: usize = 1000;
 
-/// Where the player is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stage {
-    /// The position is to be set up.
-    SetUp,
-    /// The player looks for the move.
-    Find,
-    /// Another move stands on the board: to take back.
-    Wrong,
-    /// The opponent's reply is to be played on the board.
-    Reply(Move),
-    Solved,
-}
-
-/// The help asked for the move to find.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Help {
-    #[default]
-    None,
-    /// The piece that moves.
-    Piece,
-    /// The move itself.
-    Move,
-}
-
-/// What happened.
+/// A puzzle's moves: the opponent's first one, then the solution.
 #[derive(Clone, Debug)]
-pub enum News {
-    /// The position is set up.
-    Ready,
-    /// The player's move, the right one.
-    Right(PlayedMove),
-    Wrong,
-    /// The board shows neither the position nor a move.
-    Misplaced,
-    /// The board is right again.
-    Fixed,
-    /// The opponent's reply, to play on the board.
-    Reply(PlayedMove),
-    /// The reply stands on the board.
-    Replied,
-    Solved,
-    /// The puzzle counts now: solved without help nor mistake, or failed.
-    Scored(bool),
+pub struct Solution(Vec<Move>);
+
+impl Script for Solution {
+    fn answer(&self, game: &Game) -> Option<Move> {
+        self.0.get(game.ply_count()).copied()
+    }
+
+    /// The solution's move, or any that mates.
+    fn right(&self, game: &Game, m: Move) -> bool {
+        let mut after = game.current().clone();
+        after.play_unchecked(m);
+        self.answer(game) == Some(m) || after.is_checkmate()
+    }
+
+    fn reply(&mut self, game: &Game) -> Option<Move> {
+        self.answer(game).filter(|_| !game.current().is_checkmate())
+    }
 }
 
 /// A puzzle being solved.
-#[derive(Clone, Debug)]
-pub struct Solver {
-    /// The opponent's first move, and those played since.
-    game: Game,
-    line: Vec<Move>,
-    stage: Stage,
-    help: Help,
-    failed: bool,
-    /// The board seen last, and since when.
-    seen: Option<(Board, Duration)>,
-    /// The board has been wrong long enough: its corrections show.
-    misplaced: bool,
-}
+pub type Solver = Exercise<Solution>;
 
-impl Solver {
+impl Exercise<Solution> {
     /// The puzzle that `line` solves from `start`: the opponent's move, then the solution. `None`
     /// when its moves are not legal, or it has none to find.
     pub fn new(start: Chess, line: Vec<Move>) -> Option<Solver> {
@@ -93,183 +50,13 @@ impl Solver {
             return None;
         }
         game.undo(line.len() - 1);
-        Some(Solver {
-            game,
-            line,
-            stage: Stage::SetUp,
-            help: Help::None,
-            failed: false,
-            seen: None,
-            misplaced: false,
-        })
-    }
-
-    pub fn stage(&self) -> Stage {
-        self.stage
-    }
-
-    /// The puzzle's moves so far, the opponent's first one among them.
-    pub fn game(&self) -> &Game {
-        &self.game
-    }
-
-    pub fn failed(&self) -> bool {
-        self.failed
-    }
-
-    pub fn help(&self) -> Help {
-        self.help
+        let player = game.current().turn();
+        Some(Exercise::start(game, player, Solution(line), false))
     }
 
     /// The player's moves: those found, and all.
     pub fn found(&self) -> (usize, usize) {
-        (self.game.ply_count() / 2, self.line.len() / 2)
-    }
-
-    /// The solution's next move, while the player looks for it.
-    pub fn answer(&self) -> Option<Move> {
-        match self.stage {
-            Stage::Find | Stage::Wrong => self.line.get(self.game.ply_count()).copied(),
-            _ => None,
-        }
-    }
-
-    /// The board the player should have in front of them.
-    pub fn expected(&self) -> Board {
-        let mut position = self.game.current().clone();
-        if let Stage::Reply(m) = self.stage {
-            position.play_unchecked(m);
-        }
-        position.board().clone()
-    }
-
-    /// What to change on the board, when it is to be set up, a move taken back, or it is wrong.
-    pub fn corrections(&self) -> Option<Vec<Correction>> {
-        let shown = self.misplaced || matches!(self.stage, Stage::SetUp | Stage::Wrong);
-        let empty = Board::empty();
-        let seen = self.seen.as_ref().map_or(&empty, |(board, _)| board);
-        shown.then(|| movedetect::corrections(&self.expected(), seen))
-    }
-
-    /// Help with the move to find: its piece, then the move. The puzzle counts as failed.
-    pub fn hint(&mut self) -> Vec<News> {
-        self.help_with(if self.help == Help::None {
-            Help::Piece
-        } else {
-            Help::Move
-        })
-    }
-
-    /// The move to find, to be played on the board. The puzzle counts as failed.
-    pub fn solution(&mut self) -> Vec<News> {
-        self.help_with(Help::Move)
-    }
-
-    fn help_with(&mut self, help: Help) -> Vec<News> {
-        if self.answer().is_none() {
-            return Vec::new();
-        }
-        self.help = help;
-        self.fail().into_iter().collect()
-    }
-
-    fn fail(&mut self) -> Option<News> {
-        (!std::mem::replace(&mut self.failed, true)).then_some(News::Scored(false))
-    }
-
-    /// The board shows `actual` at `now`: to call when it changes, and as time passes.
-    pub fn follow(&mut self, actual: &Board, now: Duration) -> Vec<News> {
-        let since = match &self.seen {
-            Some((board, since)) if board == actual => *since,
-            _ => {
-                self.seen = Some((actual.clone(), now));
-                now
-            }
-        };
-        let stood = now.saturating_sub(since);
-        if self.stage == Stage::Solved {
-            return Vec::new();
-        }
-        if self.expected() == *actual {
-            return self.as_expected();
-        }
-        // On the way to it, or to a move.
-        let current = std::slice::from_ref(self.game.current());
-        match (self.stage, movedetect::detect(current, actual)) {
-            (Stage::Find | Stage::Wrong, Detection::Move(m)) if self.right(m) => self.found_move(m),
-            (Stage::Find, Detection::Move(_)) => {
-                if stood < SETTLED {
-                    return Vec::new();
-                }
-                self.stage = Stage::Wrong;
-                self.misplaced = false;
-                let mut news = vec![News::Wrong];
-                news.extend(self.fail());
-                news
-            }
-            (Stage::Find | Stage::Reply(_), Detection::InProgress | Detection::Unchanged) => {
-                let fixed = std::mem::take(&mut self.misplaced);
-                fixed.then_some(News::Fixed).into_iter().collect()
-            }
-            (Stage::Find | Stage::Reply(_), _) if stood >= MISPLACED && !self.misplaced => {
-                self.misplaced = true;
-                vec![News::Misplaced]
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    /// The board shows what it should.
-    fn as_expected(&mut self) -> Vec<News> {
-        let misplaced = std::mem::take(&mut self.misplaced);
-        match self.stage {
-            Stage::SetUp => {
-                self.stage = Stage::Find;
-                vec![News::Ready]
-            }
-            Stage::Wrong => {
-                self.stage = Stage::Find;
-                vec![News::Fixed]
-            }
-            Stage::Reply(m) => {
-                self.game.play(m);
-                self.stage = Stage::Find;
-                vec![News::Replied]
-            }
-            Stage::Find if misplaced => vec![News::Fixed],
-            Stage::Find | Stage::Solved => Vec::new(),
-        }
-    }
-
-    /// The solution's move, or any that mates.
-    fn right(&self, m: Move) -> bool {
-        let mut after = self.game.current().clone();
-        after.play_unchecked(m);
-        self.line.get(self.game.ply_count()) == Some(&m) || after.is_checkmate()
-    }
-
-    fn found_move(&mut self, m: Move) -> Vec<News> {
-        self.misplaced = false;
-        self.help = Help::None;
-        let played = PlayedMove::new(self.game.current(), m, false);
-        self.game.play(m);
-        let mut news = vec![News::Right(played)];
-        let over = self.game.current().is_checkmate();
-        match self.line.get(self.game.ply_count()) {
-            Some(&reply) if !over => {
-                self.stage = Stage::Reply(reply);
-                let reply = PlayedMove::new(self.game.current(), reply, true);
-                news.push(News::Reply(reply));
-            }
-            _ => {
-                self.stage = Stage::Solved;
-                news.push(News::Solved);
-                if !self.failed {
-                    news.push(News::Scored(true));
-                }
-            }
-        }
-        news
+        (self.game().ply_count() / 2, self.script().0.len() / 2)
     }
 }
 
@@ -437,7 +224,8 @@ mod tests {
     use super::*;
     use shakmaty::fen::Fen;
     use shakmaty::uci::UciMove;
-    use shakmaty::{CastlingMode, Role, Square};
+    use shakmaty::{Board, CastlingMode, Role, Square};
+    use std::time::Duration;
 
     fn t(ms: u64) -> Duration {
         Duration::from_millis(ms)

@@ -94,6 +94,9 @@ texts! {
     analyse = "analyse";
     online = "online";
     puzzles = "puzzles";
+    openings = "openings";
+    /// Under Openings, before one is chosen.
+    openings_detail = "openings-detail";
     /// Its tile that opens the settings: shorter than their title, if need be.
     settings_tile = "settings-tile";
     /// Under Settings.
@@ -156,6 +159,60 @@ texts! {
     puzzle_solved = "puzzle-solved";
     puzzle_over = "puzzle-over";
     puzzle_next = "puzzle-next";
+}
+
+// The openings (#101).
+texts! {
+    repertoire = "repertoire";
+    /// A file never trained.
+    repertoire_new = "repertoire-new";
+    repertoire_books = "repertoire-books";
+    repertoire_no_files = "repertoire-no-files";
+    repertoire_no_line = "repertoire-no-line";
+    repertoire_unreadable = "repertoire-unreadable";
+    opening_side = "opening-side";
+    opening_moves = "opening-moves";
+    opening_from_memory = "opening-from-memory";
+    /// The moves shown; and the button that shows the one to find.
+    opening_show = "opening-show";
+    opening_set_up = "opening-set-up";
+    opening_from_start = "opening-from-start";
+    opening_next_set_up = "opening-next-set-up";
+    opening_your_move = "opening-your-move";
+    /// Under the repertoire's first move, when another one is asked for.
+    opening_other = "opening-other";
+    opening_wrong = "opening-wrong";
+    opening_leave = "opening-leave";
+    opening_done = "opening-done";
+    opening_again = "opening-again";
+    opening_play_on = "opening-play-on";
+    opening_next = "opening-next";
+}
+
+/// "31 of 42 lines": those the player knows.
+pub fn repertoire_known(lang: Language, known: u32, all: u32) -> String {
+    lang.format(
+        "repertoire-known",
+        &[
+            ("known", Arg::Count(known.into())),
+            ("count", Arg::Count(all.into())),
+        ],
+    )
+}
+
+/// The next line starts at this move, from another reply of the opponent.
+pub fn opening_back_reply(lang: Language, number: u32) -> String {
+    lang.format("opening-back-reply", &[("number", number.into())])
+}
+
+/// Or where the player has another move.
+pub fn opening_back_move(lang: Language, number: u32) -> String {
+    lang.format("opening-back-move", &[("number", number.into())])
+}
+
+/// "2 missed": the moves of a line that took help or a mistake.
+pub fn opening_missed(lang: Language, count: usize) -> String {
+    lang.format("opening-missed", &[("count", Arg::Count(count as u64))])
 }
 
 /// "Rated 1556": a puzzle.

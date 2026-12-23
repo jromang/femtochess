@@ -29,14 +29,15 @@ def macos(folder, extracted):
     contents = app / "Contents"
     executable = contents / "MacOS" / "FemtoChess"
     executable.parent.mkdir(parents=True)
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    version = tomllib.loads((ROOT / "sim/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     info = {
         "CFBundleIdentifier": "io.github.jromang.femtochess",
         "CFBundleName": "FemtoChess",
         "CFBundleExecutable": executable.name,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
+        "CFBundleShortVersionString": version.split("-")[0],
+        "CFBundleVersion": version.replace("-osa.", "b"),
+        "CFBundleGetInfoString": f"FemtoChess {version}",
         "NSHighResolutionCapable": True,
         "NSLocalNetworkUsageDescription": "Find chess engines on your local network.",
     }

@@ -1,31 +1,34 @@
-### 0.2.3
+### 0.2.4
 
-**The desktop simulator can now record a USB connection attempt.**
+**Solve puzzles on your board, and replay your games.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-If your chessboard does not connect, try the following steps.
+**Puzzles.** 399,729 Lichess puzzles, offline, by theme and level, with a rating of your own.
+Set up the position, find the move and play it on the board, then play the reply FemtoChess
+shows. The next puzzle is chosen close to the pieces already standing there, so there is less to
+set up. On the CoreP4X the puzzles are a new 17 MB file for the microSD card: tick **Puzzles**
+in **Settings › Updates**, or add it with the web installer. The desktop simulator includes them.
 
-1. Extract the ZIP, open FemtoChess and select the port for your chessboard.
-2. Check **Log USB traffic**, click **Connect USB board** and wait at least 20 seconds.
-3. Quit and reopen FemtoChess, then click **Open logs folder**. Review the newest
-   `FemtoChess-*.log` before sharing it. Only share that file.
+**Games.** The new tile on Home lists the games saved on the card and the PGN files you copy into
+its `games/` folder. Step through a game with the tutor's comments, replay it on the board move
+by move, take over from any position, or ask Gaia about it without touching the pieces.
 
-The simulator keeps five local logs of up to 2 MiB each. Normal logs show connection
-events, serial settings and errors. Optional USB tracing includes bytes exchanged with
-the selected board, which can include moves and device identifiers. It is off by default.
-Nothing is uploaded automatically.
+**Boards.**
 
-Saitek OSA Link support remains experimental. These logs help diagnose connection
-failures on physical boards. Selecting **Saitek OSA** manually uses 1200 baud.
+- A DGT board that shows up as a plain FTDI adapter is now detected automatically.
+- **Saitek OSA Link:** choose the speed set on the board (1200, 2400, 4800 or 9600 baud), and
+  play Black on the Renaissance. Still experimental.
 
-The packages have no publisher signature or Apple notarization. Your system may warn
-you or block launch. You can also choose **Play on the virtual board** to play offline.
+**CoreP4X.** The microSD card is read at 40 MHz when the card allows it, for faster loading, and
+at 20 MHz if a check at startup finds any error. This was tested in Espressif's emulator, **not
+yet on a physical board**: if you see card errors, please
+[tell us](https://github.com/jromang/femtochess/issues/48). The startup screen now shows the
+firmware's version.
 
-This release includes CoreP4X optimizations for the Fidelity V11 and Tasc R40.
-The [vintage catalogue](https://jromang.github.io/femtochess/vintage/) now includes
-machine histories in six languages. Vintage ROMs are supplied by the user.
+The desktop packages have no publisher signature or Apple notarization. Your system may warn
+you or block launch. Vintage ROMs are supplied by the user.
 
 **CoreP4X** · [Install in Chrome or Edge](https://jromang.github.io/femtochess/) · [Source at {{short}}](https://github.com/jromang/femtochess/tree/{{commit}})
 

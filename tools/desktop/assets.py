@@ -12,7 +12,8 @@ DEST = ROOT / "sim/target/desktop"
 def assets():
     manifest = json.loads((ROOT / "tools/installer/sd-pack.json").read_text(encoding="utf-8"))
     items = {item["id"]: item for item in manifest["items"]}
-    for name in ("gaia", "maia3-5m-int8", "openings", "books", "voice-en", "voice-fr", "voice-de"):
+    for name in ("gaia", "maia3-5m-int8", "openings", "books", "puzzles",
+                 "voice-en", "voice-fr", "voice-de"):
         for entry in items[name]["files"]:
             if name != "books" or entry["path"] == "books/engine/h-varied.bin":
                 yield entry

@@ -7,7 +7,8 @@ may warn you or prevent launch. Check the source of the download.
 Choose "Play on the virtual board" to try the touchscreen and a second window
 with the pieces. Click a piece and then its destination. Play the computer's
 reply on the board too. You can play offline with Maia-3 5M (INT8), Gaia (P4-B),
-Turochamp and MicroChess. Both downloads include opening names and ECO codes,
+Turochamp and MicroChess, and solve the 399,729 puzzles. Both downloads include
+opening names and ECO codes,
 the Varied opening book and ten voices (six English, one French, three German).
 Choose the screen language, then select a speaker in Settings > Voice.
 On launch the simulator installs missing files into its default virtual SD
@@ -46,7 +47,8 @@ macOS     ~/Library/Application Support/femtochess/sd
 
 Prepare the folder at https://jromang.github.io/femtochess/
 The included Maia-3 network is from CSSLab, University of Toronto.
-The Gaia network is from gaiachess. The opening names come from Lichess (CC0).
+The Gaia network is from gaiachess. The opening names
+and the puzzles come from Lichess (CC0).
 The Varied book and voices come from PicoChess and its contributors. Versions
 and checksums are listed in tools/installer/sd-pack.json in the source tree.
 Keep the parent folder private. It can contain your account credentials.

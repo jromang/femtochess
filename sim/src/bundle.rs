@@ -23,6 +23,7 @@ pub fn install(card: &Path) -> io::Result<()> {
     copy!("engines/maia3/maia3-5m-int8.safetensors");
     copy!("books/openings.tsv");
     copy!("books/engine/h-varied.bin");
+    copy!("puzzles/lichess.puzzles");
     // The full installer lists books the desktop download does not ship.
     install_file(&card.join(books::INI), b"[h-varied.bin]\nlarge = Varied\n")?;
 
@@ -122,6 +123,24 @@ mod tests {
         let path = root.join(books::DIR).join(preferences::DEFAULT_BOOK);
         let mut book = Book::new(File::open(path)?)?;
         assert!(!book.moves(&Chess::default())?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn puzzles_are_usable() -> io::Result<()> {
+        let card = tempfile::tempdir()?;
+        install(card.path())?;
+        let file = std::fs::File::open(card.path().join(femtochess_puzzles::PATH))?;
+        let mut puzzles = femtochess_puzzles::Puzzles::open(file)?;
+        assert!(puzzles.len() > 300_000);
+        let wanted = femtochess_puzzles::Wanted {
+            rating: 1500,
+            themes: femtochess_puzzles::themes(["fork"]),
+            pieces: None,
+        };
+        let board = femtochess_core::shakmaty::Board::new();
+        let puzzle = puzzles.pick(&wanted, &board, &|_| false, &mut 7)?;
+        assert!(puzzle.is_some_and(|p| p.rating.abs_diff(1500) < 100));
         Ok(())
     }
 

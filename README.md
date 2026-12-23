@@ -281,9 +281,9 @@ external engine or board is needed. The downloads have no publisher signature or
 notarization, so your system may warn you or block launch.
 
 Both desktop downloads include **Maia-3 5M INT8** and **GaiaNet P4-B** for offline play,
-analysis and hints, plus opening names and ECO codes, the Varied opening book and ten
-voices (six English, one French and three German). On launch the simulator copies missing
-files to its default virtual SD card (18.4 MB in total). It keeps existing files.
+analysis and hints, plus the 399,729 puzzles, opening names and ECO codes, the Varied opening
+book and ten voices (six English, one French and three German). On launch the simulator copies
+missing files to its default virtual SD card (35.5 MB in total). It keeps existing files.
 The CoreP4X still reads these files from its own SD card.
 
 Choose **Play on the virtual board** or connect your chessboard by USB, click **Refresh**,

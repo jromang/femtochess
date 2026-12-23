@@ -82,6 +82,7 @@ impl Display {
         let window = DeviceWindow::new()?;
         platform::set_size(window.window(), WIDTH, HEIGHT);
         window.show()?;
+        window.set_boot_version(crate::update::VERSION.into());
         window.show_boot(BootStage::Hardware, Default::default());
 
         let start = Instant::now();

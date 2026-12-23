@@ -40,6 +40,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             RenderingRotation::Rotate180,
         );
     }
+    // The board's firmware has the workspace's version.
+    window.set_boot_version(env!("CARGO_PKG_VERSION").into());
     window.show_boot(BootStage::Hardware, Default::default());
     let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
 

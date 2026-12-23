@@ -173,6 +173,11 @@ impl Builder<'_> {
             other => other,
         };
         if mode.forward() || matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
+            // Unlike Delayed and Fused, run once after pairing all reads.
+            #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+            if matches!(mode, TraceMode::LateByte | TraceMode::LateTest) {
+                self.defer_bytes(head.site + 2, head.guard + 1);
+            }
             super::live::optimize(
                 &mut self.code,
                 &mut self.guards[head.guard + 1..],

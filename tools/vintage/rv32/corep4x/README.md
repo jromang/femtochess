@@ -6,7 +6,10 @@ measurements](v11-live.md), [indexed board scans](v11-loops.md),
 [register forwarding](v11-width.md), [counted loop clock checks](v11-deadlines.md),
 [longword copies](v11-memory.md), [P4 vector loops](v11-bursts.md) and
 [instruction scheduling](v11-schedule.md)
-cover the subsequent JIT optimizations.
+cover the subsequent JIT optimizations. The [byte write and zero test
+experiment](v11-byte-test.md) compares three more variants.
+The [relative address experiment](v11-relative.md) measures the cost
+of keeping 68040 address registers relative to guest RAM.
 Earlier measurements below use the settings documented for each run.
 
 The [Novag Star Sapphire measurements](../../h8s.md#corep4x)

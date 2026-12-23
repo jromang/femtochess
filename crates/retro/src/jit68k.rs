@@ -70,6 +70,12 @@ pub enum TraceMode {
     Latency,
     Stagger,
     Ahead,
+    LateByte,
+    ByteTest,
+    LateTest,
+    RelBoard,
+    RelStack,
+    RelSet,
 }
 
 #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
@@ -91,7 +97,18 @@ impl TraceMode {
     };
 
     fn scheduled(self) -> bool {
-        matches!(self, Self::Latency | Self::Stagger | Self::Ahead)
+        matches!(
+            self,
+            Self::Latency
+                | Self::Stagger
+                | Self::Ahead
+                | Self::LateByte
+                | Self::ByteTest
+                | Self::LateTest
+                | Self::RelBoard
+                | Self::RelStack
+                | Self::RelSet
+        )
     }
 
     fn vector_loop(self) -> bool {

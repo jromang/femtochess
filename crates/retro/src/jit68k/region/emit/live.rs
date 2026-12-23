@@ -1,5 +1,7 @@
 //! Only a prepaid run has a single entry across guest branches. A failed
 //! guard must still see the state just before its original instruction.
+#[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+mod byte_test;
 mod width;
 
 use super::{Guard, Recovery, TraceMode};
@@ -146,6 +148,10 @@ pub(super) fn optimize(
         narrow(&mut code[start..]);
     }
     if mode.forward() {
+        #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+        if matches!(mode, TraceMode::ByteTest | TraceMode::LateTest) {
+            byte_test::run(code, guards, start);
+        }
         width::forward(&mut code[start..], guards, mode);
     }
     if mode.forward() || matches!(mode, TraceMode::Sink | TraceMode::Live) {
@@ -260,6 +266,59 @@ mod tests {
         li(dst) | src << 15
     }
     const CHECK: u32 = 0x63 | NZ << 15;
+
+    #[test]
+    fn zero_test_uses_the_byte_and_recovers_signed_flags_on_exit() {
+        use super::super::Flags;
+        let load = 0x4003 | V << 7 | D << 15;
+        let sign = copy(NZ, V) | 0x6040_1000;
+        for branch in [CHECK, CHECK | 0x1000] {
+            for clear in [true, false] {
+                let mut code = [
+                    load,
+                    sign,
+                    if clear { li(CV) } else { NOP },
+                    branch,
+                    0x63,
+                    li(NZ),
+                ];
+                let mut guards = [guard(3), guard(4)];
+                if !clear {
+                    for g in &mut guards {
+                        g.recovery.flags = Some(Flags::Logical(NZ, 2));
+                    }
+                }
+                byte_test::run(&mut code, &mut guards, 0);
+                assert_eq!(code[1], NOP);
+                assert_eq!(code[3], branch ^ ((NZ ^ V) << 15));
+                assert_eq!(code[4], 0x63);
+                for g in guards {
+                    assert!(matches!(g.recovery.flags, Some(Flags::Logical(V, 0))));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sign_tests_live_flags_and_clobbered_bytes_keep_the_extension() {
+        let load = 0x4003 | V << 7 | D << 15;
+        let sign = copy(NZ, V) | 0x6040_1000;
+        for words in [
+            [load, sign, li(CV), CHECK | 0x4000, li(NZ)],
+            [load, sign, li(CV), CHECK, copy(T, NZ)],
+            [load, sign, li(V), CHECK, li(NZ)],
+            [load, sign, NOP, CHECK, li(NZ)],
+            [load | 0x1000, sign, li(CV), CHECK, li(NZ)],
+        ] {
+            let mut code = words;
+            byte_test::run(&mut code, &mut [guard(3)], 0);
+            assert_eq!(code, words);
+        }
+        let mut code = [load, sign, li(CV), CHECK, li(V), 0x63, li(NZ)];
+        let saved = code;
+        byte_test::run(&mut code, &mut [guard(3), guard(5)], 0);
+        assert_eq!(code, saved);
+    }
 
     #[test]
     fn reuses_signed_words_after_a_partial_register_write() {

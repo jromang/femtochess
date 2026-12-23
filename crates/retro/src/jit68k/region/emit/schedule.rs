@@ -99,7 +99,7 @@ pub(super) fn run(code: &mut [u32], labels: &[u32], mode: TraceMode) {
         // Leave two slots after a load, one after other producers in
         // Stagger and Ahead. Never insert an instruction to fill a gap.
         load = if previous & 1 != 0 { previous } else { 0 };
-        previous = if code[i] & 127 == 3 || mode != TraceMode::Latency {
+        previous = if code[i] & 127 == 3 || matches!(mode, TraceMode::Stagger | TraceMode::Ahead) {
             op.write
         } else {
             0

@@ -20,6 +20,8 @@ DEADLINES = ["Flow", "Counted", "LongBudget", "LongCounted"]
 MEMORY = ["LongCounted", "Packed", "Paired", "Vector"]
 BURSTS = ["LongCounted", "Stream", "Burst", "CompactBurst"]
 SCHEDULE = ["Stream", "Latency", "Stagger", "Ahead"]
+BYTE_TEST = ["Latency", "LateByte", "ByteTest", "LateTest"]
+RELATIVE = ["Latency", "RelBoard", "RelStack", "RelSet"]
 
 HEADER = [
     "l2_kib", "trial", "set", "played", "reply", "go_us", "phase", "guest_us", "wall_us",
@@ -92,7 +94,7 @@ def decode(log, trials, refs, *, modes=None):
             raise ValueError(f"{log}: unexpected cache, engine stack or trace modes")
         if "BOARDTEST BEGIN" in parts[0]:
             raise ValueError(f"{log}: unexpected games before the first mode")
-        if modes in (MEMORY, BURSTS, SCHEDULE) and parts[0].count("P4COPY verified") != 1:
+        if modes in (MEMORY, BURSTS, SCHEDULE, BYTE_TEST, RELATIVE) and parts[0].count("P4COPY verified") != 1:
             raise ValueError(f"{log}: missing or repeated P4 copy verification")
         for mode, section in zip(parts[1::2], parts[2::2], strict=True):
             for row in samples(log, section, refs, kib, trials[kib]):
@@ -154,6 +156,10 @@ def main():
                        help="FEMTOCHESS_BENCH_TRACES=13")
     group.add_argument("--schedule", dest="modes", action="store_const", const=SCHEDULE,
                        help="FEMTOCHESS_BENCH_TRACES=14")
+    group.add_argument("--byte-test", dest="modes", action="store_const", const=BYTE_TEST,
+                       help="FEMTOCHESS_BENCH_TRACES=15")
+    group.add_argument("--relative", dest="modes", action="store_const", const=RELATIVE,
+                       help="FEMTOCHESS_BENCH_TRACES=16")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()

@@ -295,17 +295,33 @@ impl<'a> Reader<'a> {
         result
     }
 
-    /// Finds which of the `candidates` the board is: listens, then probes each in turn, every
-    /// candidate hearing every answer; again and again until one answers (said lost once
-    /// meanwhile). `None` once the receiver is gone.
+    /// Repeat discovery until a board answers, reporting the loss once. Only candidates
+    /// on the same line hear each other's answers. Returns `None` if the receiver is gone.
     fn identify(
         &mut self,
         link: &mut dyn BoardLink,
         candidates: &[BoardKind],
     ) -> Result<Option<BoardKind>, LinkError> {
+        // The FT232 opens on the e-board line. Only the protocols at 38400
+        // should hear each other's replies. CH34x probes just the e-board.
+        let (probe_dump, standard) = match candidates {
+            [BoardKind::EBoard, rest @ ..] if !rest.is_empty() => (true, rest),
+            _ => (false, candidates),
+        };
         let mut buf = [0u8; 512];
         loop {
-            let mut tried: Vec<(BoardKind, Box<dyn Protocol>)> = candidates
+            if probe_dump {
+                if self.find_eboard(link)? {
+                    self.unanswered = false;
+                    return Ok(self
+                        .send(BoardEvent::Note(
+                            "probe: e-board answers at 9600 baud".into(),
+                        ))
+                        .then_some(BoardKind::EBoard));
+                }
+                link.set_serial(38400, false)?;
+            }
+            let mut tried: Vec<(BoardKind, Box<dyn Protocol>)> = standard
                 .iter()
                 .filter(|&&kind| kind != BoardKind::SaitekOsa)
                 .filter_map(|&kind| protocol_for(kind).map(|p| (kind, p)))
@@ -344,17 +360,19 @@ impl<'a> Reader<'a> {
                     }
                 }
             }
-            if candidates.contains(&BoardKind::SaitekOsa) {
-                if let Some(baud) = self.find_osa(link)? {
-                    self.unanswered = false;
-                    return Ok(self
-                        .send(BoardEvent::Note(format!(
-                            "probe: Saitek OSA answers at {baud} baud"
-                        )))
-                        .then_some(BoardKind::SaitekOsa));
-                }
-                // Restore the FTDI line for the next ChessLink/Certabo pass.
-                link.set_baud(38400)?;
+            let osa = candidates.contains(&BoardKind::SaitekOsa);
+            if osa && let Some(baud) = self.find_osa(link)? {
+                self.unanswered = false;
+                return Ok(self
+                    .send(BoardEvent::Note(format!(
+                        "probe: Saitek OSA answers at {baud} baud"
+                    )))
+                    .then_some(BoardKind::SaitekOsa));
+            }
+            if probe_dump {
+                link.set_serial(9600, true)?;
+            } else if osa {
+                link.set_serial(38400, false)?;
             }
             if !self.unanswered {
                 self.unanswered = true;
@@ -366,13 +384,35 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// A complete dump identifies a DGT even without a trademark. Ignore noise,
+    /// partial frames and replies from other protocols on the same converter.
+    fn find_eboard(&mut self, link: &mut dyn BoardLink) -> Result<bool, LinkError> {
+        use femtochess_eboard_proto::{Command, Decoder, Message};
+        let mut decoder = Decoder::new();
+        let mut buf = [0; 128];
+        link.write(&[Command::SendBoard.byte()])?;
+        let deadline = self.now() + Duration::from_secs(1);
+        while self.now() < deadline {
+            self.take_requests();
+            let n = link.read(&mut buf, POLL)?;
+            if decoder
+                .feed(&buf[..n])
+                .iter()
+                .any(|m| matches!(m, Message::BoardDump(_)))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Only FTDI adapters reach this step, after the 38400 baud probes.
     /// Wait for both identification and the prompt before opening a session.
     fn find_osa(&mut self, link: &mut dyn BoardLink) -> Result<Option<u32>, LinkError> {
         use femtochess_eboard_proto::saitek_osa::{Decoder, Event, OPEN, RETRY_OPEN};
         let mut buf = [0; 512];
         for baud in [1200, 9600, 4800, 2400] {
-            link.set_baud(baud)?;
+            link.set_serial(baud, false)?;
             link.write(OPEN)?;
             let mut decoder = Decoder::default();
             let mut greeted = false;

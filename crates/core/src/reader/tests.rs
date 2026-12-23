@@ -182,7 +182,7 @@ fn a_board_without_protocol_is_held() {
 /// Both directions of a scripted board's wire.
 #[derive(Clone, Default)]
 struct Wire {
-    rates: Arc<Mutex<Vec<u32>>>,
+    lines: Arc<Mutex<Vec<(u32, bool)>>>,
     /// What the host wrote, each write.
     sent: Arc<Mutex<Vec<Vec<u8>>>>,
     /// What the board sends, a chunk per read.
@@ -211,8 +211,12 @@ struct Scripted {
 }
 
 impl BoardLink for Scripted {
-    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
-        self.wire.rates.lock().expect("baud history").push(baud);
+    fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
+        self.wire
+            .lines
+            .lock()
+            .expect("line history")
+            .push((baud, dtr));
         Ok(())
     }
 
@@ -273,6 +277,59 @@ fn chesslink_status(placement: &str) -> Vec<u8> {
     chesslink_says(&format!("s{letters}"))
 }
 
+#[test]
+fn an_ft232_dgt_answers_with_a_split_dump_and_reports_moves() {
+    use femtochess_eboard_proto::{Command, Message};
+    let board = femtochess_platform::usb::known(0x0403, 0x6001).expect("FT232");
+    let line = board.transport.serial().expect("serial");
+    assert_eq!((line.baud, line.dtr, line.rts), (9600, true, true));
+    let wire = Wire::default();
+    let link = Scripted {
+        kind: board.kind,
+        probe: board.probe,
+        wire: wire.clone(),
+        answer: Box::new(|bytes| {
+            if bytes == [Command::SendBoard.byte()] {
+                return Message::BoardDump(codes(START))
+                    .encode()
+                    .chunks(16)
+                    .map(Vec::from)
+                    .collect();
+            }
+            vec![
+                Message::Trademark("DGT".into()).encode(),
+                Message::BoardDump(codes(START)).encode(),
+            ]
+        }),
+    };
+    let (rx, _requests) = start(link);
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(
+        seen[0],
+        BoardEvent::Note("probe: e-board answers at 9600 baud".into())
+    );
+    assert!(seen.contains(&BoardEvent::Connected {
+        trademark: "DGT".into()
+    }));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
+    assert_eq!(wire.sent(), [vec![0x42], vec![0x47, 0x40, 0x42, 0x44]]);
+    assert!(wire.lines.lock().expect("line history").is_empty());
+    for (square, piece) in [
+        (Square::E2, PieceCode::Empty),
+        (Square::E4, PieceCode::WhitePawn),
+    ] {
+        wire.push(
+            Message::FieldUpdate {
+                field: field(square),
+                piece,
+            }
+            .encode(),
+        );
+    }
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(E4))));
+}
+
 /// A Millennium ChessLink behind an FTDI converter's IDs (which may be a Certabo's too): the
 /// reader listens, asks for the version, and reads it as a ChessLink: its version, its position,
 /// the lights asked for in its way.
@@ -288,6 +345,7 @@ fn a_chesslink_is_probed_then_read() {
         answer: Box::new(|bytes| {
             let text: String = bytes.iter().map(|&b| char::from(b & 0x7F)).collect();
             match text.chars().next() {
+                Some('B') => vec![vec![0x86, 0, 4, 0]], // Short dump is not a DGT.
                 Some('V') => vec![chesslink_says("v0110")],
                 Some('S') => vec![chesslink_status(START)],
                 Some('W') => vec![chesslink_says(&format!("w{}", &text[1..5]))],
@@ -307,8 +365,10 @@ fn a_chesslink_is_probed_then_read() {
     assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
     // Listening first: the version asked for once the 2 s are over, then the start-up.
     let sent = wire.sent();
-    assert_eq!(sent[0], chesslink::encode("V"));
-    assert_eq!(&sent[1..7], &chesslink::ChessLink::start_commands()[..]);
+    assert_eq!(sent[0], [0x42]);
+    assert_eq!(*wire.lines.lock().expect("line history"), [(38400, false)]);
+    assert_eq!(sent[1], chesslink::encode("V"));
+    assert_eq!(&sent[2..8], &chesslink::ChessLink::start_commands()[..]);
     // The board moves; the lights asked for.
     wire.push(chesslink_status(E4));
     let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
@@ -558,9 +618,51 @@ fn a_board_that_answers_no_probe_is_said_lost_once() {
 }
 
 #[test]
+fn a_silent_ft232_retries_on_the_eboard_line() {
+    use femtochess_eboard_proto::Message;
+    let board = femtochess_platform::usb::known(0x0403, 0x6001).expect("FT232");
+    let wire = Wire::default();
+    let lines = wire.lines.clone();
+    let link = Scripted {
+        kind: board.kind,
+        probe: board.probe,
+        wire: wire.clone(),
+        answer: Box::new(move |bytes| {
+            if bytes.contains(&0x42)
+                && lines.lock().expect("line history").last() == Some(&(9600, true))
+            {
+                vec![Message::BoardDump(codes(START)).encode()]
+            } else {
+                Vec::new()
+            }
+        }),
+    };
+    let (rx, _requests) = start(link);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(22)),
+        Ok(BoardEvent::Disconnected(Lost::Unanswered(
+            board.probe.to_vec()
+        )))
+    );
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(START))));
+    assert_eq!(
+        *wire.lines.lock().expect("line history"),
+        [
+            (38400, false),
+            (1200, false),
+            (9600, false),
+            (4800, false),
+            (2400, false),
+            (9600, true)
+        ]
+    );
+}
+
+#[test]
 fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
     let wire = Wire::default();
-    let rates = wire.rates.clone();
+    let lines = wire.lines.clone();
     let board = femtochess_platform::usb::known(0x0403, 0x6001).expect("FT232R entry");
     let mut first_open = true;
     let link = Scripted {
@@ -583,7 +685,7 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
                 diagram.push_str(">\x17");
                 return vec![diagram.into_bytes()];
             }
-            if rates.lock().expect("baud history").last() != Some(&9600) {
+            if lines.lock().expect("line history").last() != Some(&(9600, false)) {
                 return vec![b">\x17".to_vec()];
             }
             if std::mem::take(&mut first_open) {
@@ -607,7 +709,7 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
         }),
     };
     let (rx, _requests) = start(link);
-    // The earlier probes and the unanswered 1200 baud greeting take ten seconds.
+    // The earlier probes and the unanswered 1200 baud greeting take about eleven seconds.
     assert_eq!(
         rx.recv_timeout(WAIT * 2),
         Ok(BoardEvent::Note(
@@ -616,10 +718,13 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
     );
     let seen = until(&rx, |e| matches!(e, BoardEvent::LogicalPieces(_)));
     assert_eq!(seen.last(), Some(&BoardEvent::LogicalPieces(codes(START))));
-    assert_eq!(*wire.rates.lock().expect("baud history"), [1200, 9600]);
     assert_eq!(
         wire.sent().iter().filter(|cmd| *cmd == b"OPEN\r").count(),
         1
+    );
+    assert_eq!(
+        *wire.lines.lock().expect("line history"),
+        [(38400, false), (1200, false), (9600, false)]
     );
 }
 

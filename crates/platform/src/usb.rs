@@ -171,14 +171,16 @@ pub const KNOWN: &[KnownBoard] = &[
     // driver). PicoChess (`eboard/chesslink/chess_link_usb.py`): 38400 baud, DTR off, the
     // protocol's 7 data bits and odd parity added by the host to 8-bit bytes. The PIDs are FTDI's
     // own for the FT232R and the FT-X series, which the module's chip is not known to be: any
-    // FTDI converter looks the same.
+    // FTDI converter looks the same. A DGT USB board also reports 0403:6001, with
+    // "FTDI" / "USB <-> Serial" as its only identification. Ask for a dump at 9600 first.
     KnownBoard {
-        name: "FTDI FT232R (ChessLink, Certabo, Saitek OSA)",
+        name: "FTDI FT232 (DGT, ChessLink, Certabo or Saitek OSA)",
         vid: 0x0403,
         pids: (0x6001, 0x6001),
-        transport: Transport::Ftdi(LINE_38400),
-        kind: BoardKind::ChessLink,
+        transport: Transport::Ftdi(EBOARD_LINE),
+        kind: BoardKind::Unidentified,
         probe: &[
+            BoardKind::EBoard,
             BoardKind::ChessLink,
             BoardKind::Certabo,
             BoardKind::SaitekOsa,
@@ -268,6 +270,18 @@ mod tests {
                     assert_eq!(
                         board.probe.contains(&BoardKind::SaitekOsa),
                         matches!(board.transport, Transport::Ftdi(_))
+                    );
+                }
+                BoardKind::Unidentified if matches!(board.transport, Transport::Ftdi(_)) => {
+                    assert_eq!(board.transport, Transport::Ftdi(EBOARD_LINE));
+                    assert_eq!(
+                        board.probe,
+                        &[
+                            BoardKind::EBoard,
+                            BoardKind::ChessLink,
+                            BoardKind::Certabo,
+                            BoardKind::SaitekOsa
+                        ]
                     );
                 }
                 _ => {

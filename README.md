@@ -224,7 +224,7 @@ If the PC goes offline, Gaia takes over when installed.
 
 | Board or interface | Connection | Notes |
 | --- | --- | --- |
-| DGT e-Board | USB | A Bluetooth e-Board can also be used via its USB cable. Classic Bluetooth is unsupported. |
+| DGT e-Board | USB | Native USB and FTDI FT232 (`0403:6001`) boards use 9600 baud. A Bluetooth e-Board also works via its USB cable. Classic Bluetooth is unsupported. |
 | Certabo | USB | Set up the starting position for the first calibration. Extra queens go on d3 and d6. |
 | Tabutronic Sentio and compatible occupancy boards | USB | FemtoChess infers moves from occupied squares and legal moves. Promotions default to queens. |
 | Millennium ChessLink | USB | Connect the ChessLink module by cable. |
@@ -233,8 +233,9 @@ If the PC goes offline, Gaia takes over when installed.
 
 For the **Saitek Renaissance**, set up the starting position, start a new game on
 the Saitek and plug the OSA Link cable into the CoreP4X USB-A port. The standard
-firmware tries ChessLink and Certabo first, then listens for the Saitek greeting at
-1200, 9600, 4800 and 2400 baud. Allow about 15 seconds for discovery. Play White
+firmware checks for a DGT on FT232 adapters, tries ChessLink and Certabo, then
+listens for the Saitek greeting at 1200, 9600, 4800 and 2400 baud. Allow about
+15 seconds for discovery. Play White
 for the first test. Move the black pieces on the board as FemtoChess replies.
 The position comes from the Saitek computer, so FemtoChess cannot check that you
 have physically moved each piece into place.
@@ -450,9 +451,11 @@ boards. Their protocols are ported from PicoChess (`crates/eboard-proto`: `certa
 `chessnut`), each behind one interface: the application gets the same whole positions from all,
 and asks for the same lights. A board is recognised by its USB IDs (`crates/platform/src/usb.rs`);
 when they are a USB-serial chip's own (Silicon Labs' CP210x, FTDI's, WCH's CH34x), the reader
-probes it as PicoChess does: it listens (a Certabo talks by itself), then asks a ChessLink for
-its version and an e-board for its trademark. A Certabo first learns its pieces' RFID chips on the
-starting position (its lights show where the pieces go; extra queens on d3 and d6 if you have
+checks the board's responses. On an FT232 it first requests a DGT position at 9600 baud.
+If no complete position arrives within a second, it switches to 38400 baud to listen for a
+Certabo and ask a ChessLink for its version, then tries Saitek OSA.
+
+A Certabo first learns its pieces' RFID chips on the starting position (its lights show where the pieces go; extra queens on d3 and d6 if you have
 them), then reports positions once the starting position is seen. A board that senses occupancy
 only has its game followed from the occupied squares and the legal moves, as PicoChess does (its
 pawns promote to a queen). The boards' lights show the engine's move to play, the squares of a

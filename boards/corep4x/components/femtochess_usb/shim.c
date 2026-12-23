@@ -718,8 +718,8 @@ static esp_err_t link_state(uint32_t link)
     return ESP_OK;
 }
 
-/* FTDI adapters can carry ChessLink or Saitek OSA at different rates. */
-esp_err_t fc_usb_ftdi_baud(uint32_t link, uint32_t baud)
+/* FTDI boards share a USB ID but use different rates and DTR settings. */
+esp_err_t fc_usb_ftdi_serial(uint32_t link, uint32_t baud, bool dtr)
 {
     if (s_link_lock == NULL || link == 0) {
         return ESP_ERR_INVALID_ARG;
@@ -730,6 +730,9 @@ esp_err_t fc_usb_ftdi_baud(uint32_t link, uint32_t baud)
     if (err == ESP_OK) {
         cdc_acm_line_coding_t coding = { .dwDTERate = baud, .bDataBits = 8 };
         err = cdc_acm_host_line_coding_set(s_cdc, &coding);
+        if (err == ESP_OK) {
+            err = cdc_acm_host_set_control_line_state(s_cdc, dtr, true);
+        }
     }
     xSemaphoreGive(s_link_lock);
     return err;

@@ -85,8 +85,8 @@ impl fmt::Display for BoardKind {
 /// A byte stream to the electronic chessboard: USB serial on a board, a serial port or an
 /// emulated board on the PC.
 pub trait BoardLink: Send {
-    /// Switch speed during multi-rate serial discovery.
-    fn set_baud(&mut self, _baud: u32) -> Result<(), LinkError> {
+    /// Switch speed and DTR during serial discovery. Keep 8N1 and RTS asserted.
+    fn set_serial(&mut self, _baud: u32, _dtr: bool) -> Result<(), LinkError> {
         Err(LinkError::Io(std::io::ErrorKind::Unsupported.into()))
     }
 

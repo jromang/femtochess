@@ -37,6 +37,8 @@ pub enum BoardEvent {
     Pieces([PieceCode; Field::COUNT]),
     /// A chess computer's diagram, always a8 to h1 regardless of the player's side.
     LogicalPieces([PieceCode; Field::COUNT]),
+    /// A chess computer ended the game after the preceding position.
+    Draw,
     /// Something about the board worth the log: its battery, a calibration done, a probe's
     /// answer.
     Note(String),
@@ -524,6 +526,7 @@ impl<'a> Reader<'a> {
                         protocol.name(),
                         if charging { ", charging" } else { "" }
                     ))),
+                    Reading::Draw => Some(BoardEvent::Draw),
                     Reading::Note(note) => Some(BoardEvent::Note(note)),
                 };
                 if let Some(event) = event

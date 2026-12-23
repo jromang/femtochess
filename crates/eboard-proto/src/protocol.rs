@@ -24,6 +24,8 @@ pub enum Reading {
     Pieces([PieceCode; Field::COUNT]),
     /// Which fields hold a piece, from a board that does not tell the pieces apart.
     Occupancy([bool; Field::COUNT]),
+    /// A chess computer declared a draw, after reporting the final position.
+    Draw,
     /// Its battery.
     Battery { percent: u8, charging: bool },
     /// Something worth the log (a calibration done, a setting read back).

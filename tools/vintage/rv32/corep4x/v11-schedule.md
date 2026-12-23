@@ -122,10 +122,9 @@ same block. This pair updates a low byte while preserving the upper
 These shares include required updates and say nothing about their
 individual latency.
 
-A possible experiment is to keep the new low byte separately while
-the high bits remain untouched. Repeated byte writes could then share
-a single merge. This needs a spare register and a way to restore the
-full value before any wider read, side exit or join with another path.
+The [next experiment](v11-byte-test.md) reuses the register holding
+the new byte when a second write overwrites the first one. Each side
+exit can still restore the complete value before resuming execution.
 The earlier [bit analysis](v11-live.md) required a complete register
 at every guard and found no reduction in search instructions by itself.
 

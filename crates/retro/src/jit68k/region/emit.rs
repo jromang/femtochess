@@ -11,6 +11,8 @@ mod locality;
 mod order;
 #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
 mod profile;
+#[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+mod relative;
 mod returns;
 mod scan;
 mod schedule;
@@ -2851,8 +2853,8 @@ pub(super) fn compile(
         deferred: Vec::new(),
         replay_words: Vec::new(),
     };
-    let _frame = b.entry();
-    let _body = b.code.len();
+    let frame = b.entry();
+    let body_start = b.code.len();
     let mut targets = Vec::new();
     if rom && text.len() == 0x4000 || b.genius() {
         targets.resize(text.len() / 2, false);
@@ -2901,7 +2903,7 @@ pub(super) fn compile(
         b.ordered_pass(&targets, variant)?
     } else {
         b.linear_pass(&targets, variant)?;
-        _body
+        body_start
     };
 
     // Data intermixed with instructions can cause the linear pass to
@@ -2960,9 +2962,28 @@ pub(super) fn compile(
             b.code[site] = jal(delta);
         }
     }
+    #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+    let (frame, body_start, ordered_end) = if let Some(mask) = relative::registers(variant)
+        && let Some(map) = relative::rewrite(
+            &mut b.code,
+            text.len() / 2,
+            frame.start,
+            frame.end..body_start,
+            mask,
+        ) {
+        b.dispatch = map[b.dispatch] as usize;
+        b.exit = map[b.exit] as usize;
+        (
+            frame.start..map[frame.end] as usize,
+            map[body_start] as usize,
+            map[ordered_end] as usize,
+        )
+    } else {
+        (frame, body_start, ordered_end)
+    };
     if dense {
-        locality::dense(&mut b.code[_frame])?;
-        locality::dense(&mut b.code[_body..])?;
+        locality::dense(&mut b.code[frame])?;
+        locality::dense(&mut b.code[body_start..])?;
     }
     let layout = crate::rv32::hot::Layout {
         table: 1..1 + text.len() / 2,
@@ -2984,7 +3005,7 @@ pub(super) fn compile(
         let table = text.len() / 2;
         if variant.scheduled() {
             let first = table + 1;
-            let range = _body - first..ordered_end - first;
+            let range = body_start - first..ordered_end - first;
             super::compact::pack_with(&mut b.code, table, 1, table as u32 * 4, |words, labels| {
                 schedule::run(&mut words[range.clone()], &labels[range], variant);
             })?;

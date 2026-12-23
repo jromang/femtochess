@@ -109,11 +109,13 @@ class BoardTest(unittest.TestCase):
                 (cache_trials.DEADLINES, ["flow", "counted", "longbudget", "longcounted"]),
                 (cache_trials.MEMORY, ["longcounted", "packed", "paired", "vector"]),
                 (cache_trials.BURSTS, ["longcounted", "stream", "burst", "compactburst"]),
-                (cache_trials.SCHEDULE, ["stream", "latency", "stagger", "ahead"])):
+                (cache_trials.SCHEDULE, ["stream", "latency", "stagger", "ahead"]),
+                (cache_trials.BYTE_TEST, ["latency", "latebyte", "bytetest", "latetest"]),
+                (cache_trials.RELATIVE, ["latency", "relboard", "relstack", "relset"])):
             capture = text
             for old, new in reversed(list(zip(modes, group, strict=True))):
                 capture = capture.replace("TRACE " + old, "TRACE " + new)
-            if group in (cache_trials.MEMORY, cache_trials.BURSTS, cache_trials.SCHEDULE):
+            if group in (cache_trials.MEMORY, cache_trials.BURSTS, cache_trials.SCHEDULE, cache_trials.BYTE_TEST, cache_trials.RELATIVE):
                 log.write_text(capture)
                 with self.assertRaisesRegex(ValueError, "copy verification"):
                     list(cache_trials.decode(log, Counter(), refs, modes=group))

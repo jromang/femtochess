@@ -250,6 +250,12 @@ fn main() {
             "latency" => TraceMode::Latency,
             "stagger" => TraceMode::Stagger,
             "ahead" => TraceMode::Ahead,
+            "latebyte" => TraceMode::LateByte,
+            "bytetest" => TraceMode::ByteTest,
+            "latetest" => TraceMode::LateTest,
+            "relboard" => TraceMode::RelBoard,
+            "relstack" => TraceMode::RelStack,
+            "relset" => TraceMode::RelSet,
             _ => panic!("unknown V11_TRACES setting {mode}"),
         }
         .select();

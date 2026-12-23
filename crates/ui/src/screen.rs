@@ -7,7 +7,7 @@ use std::rc::Rc;
 use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Speak};
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
-    Command, GamesTab, Region, RowSide, TimeField, View, VintageItem, VintageRow, VintageTab,
+    Command, Region, RowSide, TimeField, TrainingView, View, VintageItem, VintageRow, VintageTab,
 };
 
 use crate::DeviceWindow;
@@ -260,17 +260,35 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
             }
         });
     }
-    d.on_close_puzzles(on(Command::ClosePuzzles));
-    d.on_open_themes(on(Command::OpenThemes));
-    d.on_puzzle_level(pick(|i| Some(Command::PuzzleLevel(index(i)?))));
+    // A training's first screen: the puzzles', the openings'.
     {
-        let run = run.clone();
-        d.on_puzzle_few(move |few| run(Command::PuzzleFew(few)));
+        let training = |command: fn(&TrainingView) -> Command| {
+            let (run, shown) = (run.clone(), shown.clone());
+            move || {
+                let command = match shown.borrow().as_ref() {
+                    Some(View::Training(v)) => Some(command(v)),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    run(command);
+                }
+            }
+        };
+        d.on_training_back(training(|v| v.back));
+        d.on_training_choose(training(|v| v.choose));
+        d.on_training_start(training(|v| v.begin));
     }
-    d.on_next_puzzle(on(Command::NextPuzzle));
-    d.on_games_tab(pick(|i| {
-        let tabs = [GamesTab::Played, GamesTab::Files];
-        tabs.get(index(i)?).map(|&t| Command::GamesTab(t))
+    d.on_training_first(from_view(|view, i| match view {
+        View::Training(v) => v.choices[0].commands.get(i).copied(),
+        _ => None,
+    }));
+    d.on_training_second(from_view(|view, i| match view {
+        View::Training(v) => v.choices[1].commands.get(i).copied(),
+        _ => None,
+    }));
+    d.on_games_tab(from_view(|view, i| match view {
+        View::Games(v) => v.tab_commands.get(i).copied(),
+        _ => None,
     }));
     d.on_games_row(from_view(|view, i| match view {
         View::Games(v) => match v.items.get(i)? {

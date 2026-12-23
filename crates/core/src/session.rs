@@ -153,8 +153,8 @@ pub enum Announcement {
     GameOver(GameEnd),
     /// The board asked for a setting.
     Command(BoardCommand),
-    /// A puzzle was solved.
-    PuzzleSolved,
+    /// A puzzle was solved, or an opening's line finished.
+    TrainingDone,
 }
 
 /// What the engine may spend on a move: none of these for an engine that does not search.
@@ -850,9 +850,27 @@ impl Session {
         }
         let game = self.game.clone();
         let orientation = self.orientation;
-        let mut effects = self.load(&game, game.ply_count(), self.human, now);
+        self.play_on(&game, facing(orientation), orientation, mode, now)
+    }
+
+    /// The player goes on with `game` against the engine, from its last position: a new game in
+    /// `mode`, its first moves the ones already there, on new clocks; saved once a move is
+    /// played. `orientation` is how the pieces stand. Not during an online game.
+    pub fn play_on(
+        &mut self,
+        game: &Game,
+        human: Color,
+        orientation: Orientation,
+        mode: Mode,
+        now: Duration,
+    ) -> Vec<Effect> {
+        if game.end().is_some() || (self.remote && !matches!(self.phase, Phase::Over(_))) {
+            return Vec::new();
+        }
+        let mut effects = self.load(game, game.ply_count(), human, now);
         self.orientation = orientation;
-        self.human = facing(orientation);
+        self.actual = self.board_seen(orientation);
+        self.human = human;
         self.settings.mode = mode;
         self.set_note(Note::NewGame, now);
         self.announce(Announcement::NewGame);
@@ -901,7 +919,7 @@ impl Session {
         self.game = game.clone();
         self.game.undo(game.ply_count().saturating_sub(plies));
         self.loaded = self.game.moves().to_vec();
-        self.orientation = self.closest_orientation(human);
+        self.orientation = self.closest_orientation(self.game.current().board(), human);
         self.human = facing(self.orientation);
         self.actual = self.board_seen(self.orientation);
         self.cadence = self.settings.cadence;
@@ -927,6 +945,15 @@ impl Session {
         self.codes
             .as_ref()
             .map(|codes| board::board_from_codes(codes, fields))
+    }
+
+    /// While the game is suspended: the board is read in the orientation closest to `expected`,
+    /// `human`'s side facing them when it is a tie.
+    pub fn turn_to(&mut self, expected: &Board, human: Color) {
+        if self.setting_up {
+            self.orientation = self.closest_orientation(expected, human);
+            self.actual = self.board_seen(self.orientation);
+        }
     }
 
     /// Suspends the game (to set up a position, or while a phone app uses the board): the search
@@ -1013,7 +1040,7 @@ impl Session {
         self.clock = ChessClock::new(control);
         self.mismatch = None;
         self.paused = None;
-        self.orientation = self.closest_orientation(human);
+        self.orientation = self.closest_orientation(self.game.current().board(), human);
         self.actual = self.board_seen(self.orientation);
         self.sync = true;
         self.set_note(Note::NewGame, now);
@@ -1023,9 +1050,9 @@ impl Session {
         self.flush(effects)
     }
 
-    /// The orientation in which the board seen is closest to the game's position; the human's
-    /// side facing them when it is a tie, or nothing was seen.
-    fn closest_orientation(&self, human: Color) -> Orientation {
+    /// The orientation in which the board seen is closest to `expected`; the human's side facing
+    /// them when it is a tie, or nothing was seen.
+    fn closest_orientation(&self, expected: &Board, human: Color) -> Orientation {
         let facing = match human {
             Color::White => Orientation::WhiteBottom,
             Color::Black => Orientation::BlackBottom,
@@ -1034,7 +1061,6 @@ impl Session {
             Orientation::WhiteBottom => Orientation::BlackBottom,
             Orientation::BlackBottom => Orientation::WhiteBottom,
         };
-        let expected = self.game.current().board();
         let errors = |o| {
             self.board_seen(o).map_or(usize::MAX, |seen| {
                 movedetect::corrections(expected, &seen).len()

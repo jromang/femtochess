@@ -246,6 +246,26 @@ pub enum Command {
     PuzzleHint,
     PuzzleSolution,
     AnalysePuzzle,
+    /// The openings (#101).
+    OpenOpenings,
+    /// Back, from any of their screens.
+    CloseOpenings,
+    /// The list of repertoires.
+    ChooseRepertoire,
+    RepertoireTab(RepertoireTab),
+    /// A row of the list, by its place in the card's.
+    PickRepertoire(usize),
+    /// The side the player trains.
+    OpeningSide(Color),
+    /// The player's moves are shown, not asked for.
+    OpeningShown(bool),
+    /// The first line, or the next one.
+    NextLine,
+    OpeningHint,
+    /// The move to find, shown.
+    OpeningMove,
+    /// The game goes on from the line's end, against the player's opponent.
+    PlayOn,
 }
 
 pub use femtochess_lichess::service::{
@@ -304,7 +324,13 @@ mod games;
 pub use games::{Entry, GamesNews, GamesRequest, GamesTab, GamesView, ReplayView, Tone};
 
 mod puzzles;
-pub use puzzles::{PuzzlesView, SharedPuzzles};
+pub use puzzles::SharedPuzzles;
+
+mod repertoire;
+pub use repertoire::{Opened, RepertoireNews, RepertoireRequest, RepertoireTab};
+
+mod training;
+pub use training::{TrainingChoice, TrainingView};
 
 mod home;
 use home::HomeAt;
@@ -377,6 +403,10 @@ pub struct Applied {
     pub games: Option<GamesRequest>,
     /// The player's progress in the puzzles changed: keep it ([`Ui::puzzle_progress`]).
     pub puzzles_changed: bool,
+    /// For the card: its answer goes to [`Ui::on_repertoire`].
+    pub repertoire: Option<RepertoireRequest>,
+    /// The player's progress in their openings changed: keep it ([`Ui::repertoires`]).
+    pub repertoires_changed: bool,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -504,6 +534,9 @@ pub struct Ui {
     puzzles: Option<SharedPuzzles>,
     progress: Option<femtochess_core::puzzle::Progress>,
     room: Option<puzzles::Room>,
+    /// The player's progress in their openings, and their screens while they are open.
+    repertoires: femtochess_core::repertoire::Progress,
+    study: Option<repertoire::Study>,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -601,6 +634,8 @@ impl Ui {
             puzzles: None,
             progress: None,
             room: None,
+            repertoires: Default::default(),
+            study: None,
         }
     }
 
@@ -1190,6 +1225,7 @@ impl Ui {
         self.vintage_picker = None;
         self.setup = None;
         self.room = None;
+        self.study = None;
         self.phone = Some(Vec::new());
         session.suspend(now)
     }
@@ -1812,6 +1848,20 @@ impl Ui {
                 | Command::AnalysePuzzle,
                 _,
             ) => self.puzzle_command(session, command, now, &mut applied),
+            (
+                Command::OpenOpenings
+                | Command::CloseOpenings
+                | Command::ChooseRepertoire
+                | Command::RepertoireTab(_)
+                | Command::PickRepertoire(_)
+                | Command::OpeningSide(_)
+                | Command::OpeningShown(_)
+                | Command::NextLine
+                | Command::OpeningHint
+                | Command::OpeningMove
+                | Command::PlayOn,
+                _,
+            ) => self.opening_command(session, command, now, &mut applied),
             (Command::StartFromSetup, _) => {
                 let Some(setup) = self.setup.as_mut() else {
                     return applied;
@@ -1941,10 +1991,10 @@ pub enum View {
     /// The recorded games' lists.
     Games(GamesView),
     /// A recorded game, on the screen or on the board.
-    /// Or a puzzle.
+    /// Or a puzzle, or an opening's line.
     Replay(Box<ReplayView>),
-    /// What puzzles to train.
-    Puzzles(PuzzlesView),
+    /// What puzzles to train, or what openings.
+    Training(TrainingView),
 }
 
 /// One option of a choice (a segmented control).
@@ -2247,7 +2297,11 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     if session.replaying() {
         return View::Replay(Box::new(ui.replay_view(session)));
     }
-    if let Some(view) = ui.puzzles_view(session).or_else(|| ui.games_view(session)) {
+    if let Some(view) = ui
+        .puzzles_view(session)
+        .or_else(|| ui.openings_view(session))
+        .or_else(|| ui.games_view(session))
+    {
         return view;
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {

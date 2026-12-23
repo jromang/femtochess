@@ -52,6 +52,9 @@ or-set-up = or set up the pieces
 analyse = Analyse
 online = Online
 puzzles = Puzzles
+openings = Openings
+# Under Openings, before one is chosen (155 px at 24 px).
+openings-detail = To learn
 # Home's tile that opens the settings: shorter than their title if need be. The tiles' names have
 # about 155 px at 28 px, the lines under them 155 px at 24 px.
 settings-tile = Settings
@@ -200,6 +203,56 @@ theme-rook-endgame = Rook endgame
 theme-rook-endgame-about = Rooks and pawns
 theme-queen-endgame = Queen endgame
 theme-queen-endgame-about = Queens and pawns
+
+## The openings: a repertoire trained on the board, line by line
+
+# The list's title, and the label over what is trained.
+repertoire = Repertoire
+# After "Repertoire · " or "White · " (400 px at 24 px): $known the lines known, $count all of them. A line is a branch of the repertoire.
+repertoire-known =
+    { $count ->
+        [one] { $known } of { $count } line
+       *[other] { $known } of { $count } lines
+    }
+# Under a file never trained.
+repertoire-new = New
+# The list's second tab, beside "PGN files" (200 px at 24 px).
+repertoire-books = Opening books
+repertoire-no-files = Copy PGN files into the card's “repertoires” folder, or choose an opening book.
+# In Start's place: the repertoire has nothing for the side chosen; it cannot be read.
+repertoire-no-line = It has no move for this side.
+repertoire-unreadable = It cannot be read: choose another one.
+# Over the choice White or Black.
+opening-side = You play
+# Over the choice between the next two (200 px each at 24 px).
+opening-moves = Your moves
+opening-from-memory = From memory
+# The moves shown, not asked for; also the button that shows the move to find.
+opening-show = Show me
+# Titles (270 px at 24 px): the starting position to set up; the next line's position.
+opening-set-up = Set up the pieces
+opening-next-set-up = Next line: set this up
+# Under them: where the line starts.
+opening-from-start = The line starts from its first move.
+# The opponent has another reply at this move.
+opening-back-reply = Back to move { $number }: another reply.
+# The player has another move there.
+opening-back-move = Back to move { $number }: another move of yours.
+opening-your-move = Your move
+# Under the repertoire's first move here, when its other one is asked for.
+opening-other = Not this one this time: another move.
+# Title: a move the repertoire has not.
+opening-wrong = Not in the repertoire
+# A button: back to what to train.
+opening-leave = Leave the line
+opening-done = Line finished
+# The moves found with help or after a mistake (165 px at 24 px).
+opening-missed = { $count } missed
+# After the opening's name, when a move was missed.
+opening-again = This line will come back.
+# The button that goes on with the game against the engine, and the one for the next line (about 215 px each at 24 px).
+opening-play-on = Play on
+opening-next = Next line
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

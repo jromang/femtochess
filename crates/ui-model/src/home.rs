@@ -2,7 +2,7 @@
 //! game a power cut interrupted, if any), after a game, and when the clock at rest wakes. Its top
 //! bar with the time (#170); its Play card, the opponent and clock that New game would start, and
 //! "or set up the pieces" (the set-up screen); its tiles: Analyse (Gaia), Games (the card's, to
-//! replay), Online (Lichess), Puzzles (the card's), Settings.
+//! replay), Online (Lichess), Puzzles (the card's), Openings (the player's), Settings.
 //!
 //! The board stays the main command: the starting position set up starts a game, which shows; a
 //! move played shows the game; the board's settings apply as anywhere; a game ready whose board
@@ -48,7 +48,7 @@ pub struct HomeView {
     pub can_set_up: bool,
     /// A setting chosen on the board, for a moment, in place of the card's two lines.
     pub notice: String,
-    /// Analyse, Games, Online, Puzzles, Settings.
+    /// Analyse, Games, Online, Puzzles, Openings, Settings.
     pub tiles: Vec<HomeTile>,
 }
 
@@ -217,6 +217,12 @@ impl Ui {
                     puzzles.clone().unwrap_or_default(),
                     no_card.clone().or(puzzles.err()),
                     Some(Command::OpenPuzzles),
+                ),
+                tile(
+                    text::openings(lang),
+                    self.openings_tile(),
+                    no_card,
+                    Some(Command::OpenOpenings),
                 ),
                 // A release there to download or install, said under Settings.
                 tile(
@@ -441,7 +447,8 @@ mod tests {
             (Command::OpenNewGame, Command::CloseNewGame),
             (Command::SetUpPieces, Command::Home),
             (tiles[2].command.expect("Online"), Command::CloseLichess),
-            (tiles[4].command.expect("Settings"), Command::CloseSettings),
+            (tiles[4].command.expect("Openings"), Command::CloseOpenings),
+            (tiles[5].command.expect("Settings"), Command::CloseSettings),
         ];
         for (open, back) in ways {
             ui.apply(&mut s, open, t(10));
@@ -451,6 +458,7 @@ mod tests {
                     Command::OpenNewGame => matches!(screen, View::NewGame(_)),
                     Command::SetUpPieces => matches!(screen, View::SetUp(_)),
                     Command::OpenLichess => matches!(screen, View::Lichess(_)),
+                    Command::OpenOpenings => matches!(screen, View::Training(_)),
                     _ => matches!(screen, View::Settings(_)),
                 },
                 "{open:?}: {screen:?}"
@@ -623,6 +631,7 @@ mod tests {
                 row("Games", "To replay", true),
                 row("Online", "Lichess", true),
                 row("Puzzles", "Not on card", false),
+                row("Openings", "To learn", true),
                 row("Settings", "Wi-Fi, voice…", true),
             ]
         );

@@ -120,6 +120,7 @@ pub struct GamesView {
     pub title: String,
     /// The two lists; none over a file's games.
     pub tabs: Vec<Choice>,
+    pub tab_commands: Vec<Command>,
     pub items: Vec<VintageItem>,
     /// Another list when it changes: shown from its top.
     pub key: String,
@@ -136,11 +137,11 @@ pub enum Tone {
     Play,
     /// Pieces to put right (coral).
     Fix,
-    /// A puzzle solved (blue).
+    /// A puzzle solved, an opening's line finished (blue).
     Good,
 }
 
-/// A recorded game, on the screen or on the board; a puzzle too.
+/// A recorded game, on the screen or on the board; a puzzle or an opening's line too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReplayView {
     pub tone: Tone,
@@ -157,6 +158,8 @@ pub struct ReplayView {
     pub mark: String,
     /// "c6 → e5", on the board.
     pub from_to: String,
+    /// The move that the text is about, when it is not the one above: "4.♘g5".
+    pub about: String,
     /// The move's comment, else the opening; on the board, the move in words.
     pub text: String,
     /// What to change on the board.
@@ -185,6 +188,7 @@ impl ReplayView {
             headline: String::new(),
             mark: String::new(),
             from_to: String::new(),
+            about: String::new(),
             text: String::new(),
             fixes: Vec::new(),
             steps: None,
@@ -210,7 +214,7 @@ fn sign(nag: Option<u8>) -> &'static str {
 }
 
 /// A file's name without its folder and extension.
-fn stem(file: &str) -> &str {
+pub(crate) fn stem(file: &str) -> &str {
     let name = file.rsplit('/').next().unwrap_or(file);
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
@@ -545,6 +549,10 @@ impl Ui {
                     tab(GamesTab::Files, text::games_files(lang)),
                 ]
             },
+            tab_commands: vec![
+                Command::GamesTab(GamesTab::Played),
+                Command::GamesTab(GamesTab::Files),
+            ],
             items,
             key: format!(
                 "{:?} {}",

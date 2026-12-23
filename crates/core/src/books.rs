@@ -9,6 +9,9 @@ pub const DIR: &str = "books/engine";
 /// The list of the books, on the card.
 pub const INI: &str = "books/engine/books.ini";
 
+/// PicoChess's book without a move, "No book" in the list.
+pub const EMPTY: &str = "a-nobook.bin";
+
 /// A book of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookInfo {

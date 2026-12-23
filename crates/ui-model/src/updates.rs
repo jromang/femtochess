@@ -583,7 +583,7 @@ mod tests {
         let View::Home(home) = view(&s, &ui, "Maia", T) else {
             panic!("Home")
         };
-        assert_eq!(home.tiles[4].detail, "0.2.0 available");
+        assert_eq!(home.tiles[5].detail, "0.2.0 available");
         // The same release again: no news.
         ui.on_update(
             State::Available(Box::new(release())),
@@ -812,7 +812,7 @@ mod tests {
             panic!("Home")
         };
         assert_eq!(home.notice, "Updated to FemtoChess 0.2.0");
-        assert_eq!(home.tiles[4].detail, "Wi-Fi, voice…");
+        assert_eq!(home.tiles[5].detail, "Wi-Fi, voice…");
     }
 
     /// The board's own screen while it writes a new firmware: in the preferences' language,

@@ -52,10 +52,12 @@ or-set-up = oder Figuren aufstellen
 analyse = Analyse
 online = Online
 puzzles = Puzzles
+openings = Eröffnung
+openings-detail = Zum Lernen
 # "Einstellungen" (213 px) does not fit the tile (191 px).
 settings-tile = Optionen
 # Under Settings.
-settings-detail = WLAN, Stimme…
+settings-detail = WLAN, Ton…
 # Analyse, without Gaia's file (its neural network) on the card; a tile's line has little room.
 no-gaia = Gaia fehlt
 
@@ -181,6 +183,38 @@ theme-rook-endgame = Turmendspiel
 theme-rook-endgame-about = Türme und Bauern
 theme-queen-endgame = Damenendspiel
 theme-queen-endgame-about = Damen und Bauern
+
+## The openings: a repertoire trained on the board, line by line
+
+repertoire = Repertoire
+repertoire-known =
+    { $count ->
+        [one] { $known } von { $count } Variante
+       *[other] { $known } von { $count } Varianten
+    }
+repertoire-new = Neu
+repertoire-books = Bücher
+repertoire-no-files = Kopieren Sie PGN-Dateien in den Ordner „repertoires“ der Karte oder wählen Sie ein Eröffnungsbuch.
+repertoire-no-line = Kein Zug für diese Seite.
+repertoire-unreadable = Nicht lesbar: Wählen Sie ein anderes.
+opening-side = Sie spielen
+opening-moves = Ihre Züge
+opening-from-memory = Auswendig
+opening-show = Zeigen
+opening-set-up = Figuren aufstellen
+opening-next-set-up = Nächste Variante
+opening-from-start = Die Variante beginnt mit dem ersten Zug.
+opening-back-reply = Zurück zu Zug { $number }: eine andere Antwort.
+opening-back-move = Zurück zu Zug { $number }: ein anderer Zug von Ihnen.
+opening-your-move = Sie sind am Zug
+opening-other = Diesmal nicht dieser: ein anderer Zug.
+opening-wrong = Nicht im Repertoire
+opening-leave = Variante verlassen
+opening-done = Variante beendet
+opening-missed = { $count } verfehlt
+opening-again = Diese Variante kommt wieder.
+opening-play-on = Weiterspielen
+opening-next = Nächste
 
 ## The set-up screen (no game in progress), and a game a power cut interrupted
 

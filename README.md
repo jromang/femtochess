@@ -1,8 +1,14 @@
 <p align="center">
   <a href="https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4">
-    <img src="docs/hardware/corep4x.jpg" width="360" alt="M5Stack CoreP4X with its square touchscreen, USB ports and Ethernet socket">
+    <img src="docs/hardware/corep4x.jpg" width="48%" alt="M5Stack CoreP4X showing the factory demo on its square touchscreen">
+  </a>
+  &nbsp;
+  <a href="https://www.youtube.com/shorts/fAQnfTDdm6k">
+    <img src="docs/hardware/femtochess-demo.jpg" width="27%" alt="Watch FemtoChess running on the CoreP4X on YouTube">
   </a><br>
-  <em>CoreP4X with its factory demo on screen. Photo © M5Stack.</em>
+  <em>CoreP4X photo © M5Stack</em>
+  &nbsp;
+  <a href="https://www.youtube.com/shorts/fAQnfTDdm6k"><strong>▶&nbsp;Watch&nbsp;the&nbsp;demo&nbsp;on&nbsp;YouTube</strong></a>
 </p>
 
 # FemtoChess

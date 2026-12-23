@@ -190,7 +190,8 @@ mod tests {
         fn probe(&self) -> &'static [BoardKind] {
             &[BoardKind::ChessLink, BoardKind::SaitekOsa]
         }
-        fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
+            assert!(!dtr);
             assert_eq!(baud, 1200);
             Ok(())
         }
@@ -221,7 +222,7 @@ mod tests {
             let mut link = LoggedLink(Box::new(Adapter(false)));
             assert_eq!(link.kind(), BoardKind::ChessLink);
             assert!(link.probe().contains(&BoardKind::SaitekOsa));
-            link.set_baud(1200).expect("baud");
+            link.set_serial(1200, false).expect("baud");
             link.write(b"o\r").expect("write");
             let mut buf = [0; 32];
             assert_eq!(link.read(&mut buf, Duration::ZERO).expect("read"), 5);

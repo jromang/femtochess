@@ -174,9 +174,7 @@ impl PcBoard {
             None
         } else {
             Some(match (kind, known.and_then(|b| b.transport.serial())) {
-                (Some(BoardKind::SaitekOsa), _) => default_line(BoardKind::SaitekOsa),
                 (None, Some(line)) => *line,
-                (Some(kind), Some(line)) if known.is_some_and(|b| b.probe.contains(&kind)) => *line,
                 (Some(kind), _) => default_line(kind),
                 (None, None) => default_line(BoardKind::EBoard),
             })
@@ -276,11 +274,11 @@ impl BoardLink for LoggedLink {
         self.0.probe()
     }
 
-    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
-        diagnostics::event(format_args!("set baud {baud}"));
+    fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
+        diagnostics::event(format_args!("set baud {baud}, DTR {dtr}"));
         self.0
-            .set_baud(baud)
-            .inspect_err(|e| diagnostics::event(format_args!("baud change failed: {e}")))
+            .set_serial(baud, dtr)
+            .inspect_err(|e| diagnostics::event(format_args!("serial change failed: {e}")))
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
@@ -452,9 +450,10 @@ impl SerialLink {
 }
 
 impl BoardLink for SerialLink {
-    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+    fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
         self.port
             .set_baud_rate(baud)
+            .and_then(|_| self.port.write_data_terminal_ready(dtr))
             .map_err(|e| LinkError::Io(e.into()))
     }
 
@@ -573,6 +572,23 @@ mod tests {
         assert_eq!(parse_kind("certabo"), Some(BoardKind::Certabo));
         assert_eq!(parse_kind("millennium"), Some(BoardKind::ChessLink));
         assert_eq!(parse_kind("dgt"), None);
+    }
+
+    #[test]
+    fn ft232_manual_protocol_uses_its_own_settings() {
+        for (kind, baud, dtr) in [
+            (BoardKind::EBoard, 9600, true),
+            (BoardKind::ChessLink, 38400, false),
+            (BoardKind::Certabo, 38400, false),
+            (BoardKind::SaitekOsa, 1200, false),
+        ] {
+            let board = PcBoard::from_ids("COM7", Some(kind), Some((0x0403, 0x6001)));
+            assert!(board.probe.is_empty());
+            assert_eq!(board.serial.map(|s| (s.baud, s.dtr)), Some((baud, dtr)));
+        }
+        let osa = PcBoard::from_ids("COM7", Some(BoardKind::SaitekOsa), Some((0x0403, 0x6001)))
+            .with_osa_baud(9600);
+        assert_eq!(osa.serial.map(|s| (s.baud, s.dtr)), Some((9600, false)));
     }
 
     /// A port of unknown IDs is an e-board at 9600 baud; `--board` sets its line.

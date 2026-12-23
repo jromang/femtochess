@@ -1277,11 +1277,14 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
 - **The table** (`crates/platform/src/usb.rs`, each entry with its source): the USB e-board
   `04d8:000a` (CDC-ACM, 9600 8N1, DTR and RTS on, as PicoChess and Linux open it); Chessnut boards
   `2d80:8000`–`86ff` (HID, the interface of usage page 0xFF00, Chessnut's SDK); Certabo
-  `10c4:ea60` (CP210x, 38400 8N1, DTR off); Millennium's ChessLink `0403:6001` and `0403:6015`
-  (FTDI, 38400 8N1, DTR off); CH340/CH341 converters `1a86:7522`, `7523`, `5523` (the e-board's
-  line, board unknown). The CP210x's, FTDI's and CH34x's IDs are the chips' own: any converter on
-  those chips looks the same, and the board behind one is probed: Certabo then ChessLink for the
-  CP210x, ChessLink then Certabo for FTDI's chips, the e-board for a CH34x.
+  `10c4:ea60` (CP210x, 38400 8N1, DTR off). CH340/CH341 converters `1a86:7522`, `7523` and
+  `5523` use the e-board's line. These USB IDs identify the converter. The reader probes for
+  Certabo and ChessLink on CP210x and for the e-board on CH34x.
+- **FTDI discovery**. The FT232 (`0403:6001`) opens at 9600 8N1 with DTR and RTS on.
+  The reader sends `0x42` and waits up to one second for a complete 64-square DGT board dump.
+  On timeout it switches to 38400 8N1 with DTR off and RTS on. The FT-X (`0403:6015`)
+  starts at this step. Both then try ChessLink and Certabo, followed by Saitek OSA at
+  1200, 9600, 4800 and 2400 baud. An unanswered round restores the original line before retrying.
 - **The link** (`UsbLink`, the platform's `BoardLink`): what a device sends is copied by the
   drivers' callbacks into a message buffer (a USB transfer or a HID report each, 2 KB in all), the
   only work done in the drivers' tasks; the reader reads it, 20 ms at a time. Writes: a serial
@@ -1737,9 +1740,11 @@ each pin set and read back).
       stands. A board that acknowledges lights with `L` has single lights, with `D` RGB ones;
       until it has said, each lights' command goes both ways, 0.4 s apart. A board of 8 numbers
       a line senses occupancy only (`Certabo-compatible board without piece recognition`).
-    - **Millennium ChessLink** (`0403:6001` or `0403:6015`, FTDI): `FTDI: line 38400 8N1 done,
-      DTR off, RTS on done, read back: not supported by its driver`; it says nothing until asked:
-      after 2 s of listening the reader sends `V` (`d6 b5 b6`, odd parity), the board answers
+    - **DGT via FT232** (`0403:6001`). Look for `FTDI: line 9600 8N1 done`, then
+      `board: probe: e-board answers at 9600 baud`, `board: connected` and `board: its pieces`.
+    - **Millennium ChessLink** (`0403:6001` or `0403:6015`, FTDI). At 38400 8N1 with
+      DTR off and RTS on, the module says nothing until asked. After 2 s of listening
+      the reader sends `V` (`d6 b5 b6`, odd parity). The board answers
       `v…` (`board: probe: Millennium ChessLink answers`), then `board: connected, "Millennium
       ChessLink 01.10"` (its version), its settings read back (`setting 01 is 30`: a scan every
       100 ms), the pieces. Its 81 lights blink around the engine's move's fields.

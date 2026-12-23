@@ -44,7 +44,7 @@
     "another": "Select another machine.",
     "ratings": "Elo estimates come from Randy’s PicoChess catalogue. A dash means unknown. Elo bounds exclude unrated machines.",
     "speed": "P4 shows the lower of two search speeds after 1.Na3 and 1.g4. The maximum is the faster of these two searches. At 2×, two seconds are emulated in one second of wall time.",
-    "measurements": "CoreP4X at 400 MHz in Fast mode, across several test builds and cache sizes. Each move starts a fresh game. Repeated trials use the median. Book moves can inflate speeds. These two samples cannot predict speed over an entire game.",
+    "measurements": "On 23 December 2026, all 494 programs ran on one 400 MHz CoreP4X with 256 KiB of L2 cache and the same test firmware. Each move started a fresh game in Fast mode at the default level without a cartridge. Book moves can inflate ratios. Two replies cannot predict speed over an entire game.",
     "raw": "Raw measurements",
     "docs": "Machine documentation",
     "bytes": "bytes",
@@ -73,7 +73,10 @@
     "early": "early",
     "modified": "modified",
     "board": "ESB II board",
-    "revision": "rev."
+    "revision": "rev.",
+    "survey": "All 492 ROM profiles reached at least 1× on both searches on the CoreP4X.",
+    "findings": "The median of the slower search for each ROM profile was 3.63×. Of 492 profiles, 484 reached at least 1.20× and 407 reached at least 2×. All 984 replies matched the reference moves. Including startup and move entry, 490 profiles kept pace at every stage. Only Genius v4.00 at 66 MHz and MM IV TurboKit fell below 1× at startup.",
+    "elapsed": "Turochamp has no reference processor clock. The times in milliseconds cover the entire call for each reply."
   },
   "history": {
     "turochamp": "In 1952 Alan Turing played a game by working through the rules he and David Champernowne had written on paper four years earlier.",

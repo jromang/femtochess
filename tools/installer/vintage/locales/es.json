@@ -44,7 +44,7 @@
     "another": "Selecciona otra máquina.",
     "ratings": "Las estimaciones Elo proceden del catálogo de Randy para PicoChess. Un guion indica un valor desconocido. Los filtros Elo excluyen las máquinas sin puntuación.",
     "speed": "La columna P4 muestra la menor de las velocidades de búsqueda tras 1.Ca3 y 1.g4. El máximo es la mayor de las dos. A 2×, la máquina emula dos segundos en un segundo real.",
-    "measurements": "Mediciones en CoreP4X a 400 MHz en modo rápido, con varias versiones de prueba y tamaños de caché. Cada jugada inicia una partida nueva. Si se repite la prueba, se usa la mediana. Las jugadas de libro pueden inflar la velocidad. Estas dos mediciones no predicen la velocidad de una partida completa.",
+    "measurements": "El 23 de diciembre de 2026 se probaron los 494 programas en el mismo CoreP4X a 400 MHz con 256 KiB de caché L2 y el mismo firmware de prueba. Cada jugada inició una partida nueva en modo rápido, en el nivel predeterminado y sin cartucho. Las jugadas de libro pueden dar valores muy altos. Dos respuestas no permiten predecir la velocidad durante toda la partida.",
     "raw": "Mediciones originales",
     "docs": "Documentación de las máquinas",
     "bytes": "bytes",
@@ -73,7 +73,10 @@
     "early": "primera versión",
     "modified": "modificado",
     "board": "tablero ESB II",
-    "revision": "rev."
+    "revision": "rev.",
+    "survey": "En el CoreP4X, los 492 perfiles con ROM alcanzaron al menos 1× en ambas búsquedas.",
+    "findings": "Se tomó la búsqueda más lenta de cada perfil con ROM. La mediana fue de 3,63×. De los 492 perfiles, 484 alcanzaron al menos 1,20× y 407 al menos 2×. Las 984 respuestas coincidieron con las jugadas de referencia. Si se incluyen el arranque y la introducción de jugadas, 490 perfiles mantuvieron el ritmo en todas las fases. Solo Genius v4.00 a 66 MHz y MM IV TurboKit bajaron de 1× durante el arranque.",
+    "elapsed": "Turochamp no tiene una frecuencia de reloj de referencia. Los tiempos en milisegundos indican la duración total de cada llamada hasta obtener la respuesta."
   },
   "history": {
     "turochamp": "En 1952, Alan Turing jugó una partida aplicando a mano las reglas de cálculo que había escrito con David Champernowne cuatro años antes.",

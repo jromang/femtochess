@@ -44,7 +44,7 @@
     "another": "Selecteer nog een apparaat.",
     "ratings": "De geschatte Elo-waarden komen uit Randy’s PicoChess-catalogus. Een streepje betekent dat de waarde onbekend is. Elo-filters sluiten apparaten zonder rating uit.",
     "speed": "P4 toont de laagste van de twee zoeksnelheden na 1.Pa3 en 1.g4. Het maximum is de hoogste van de twee. Bij 2× emuleert het apparaat twee seconden in één werkelijke seconde.",
-    "measurements": "Gemeten op de CoreP4X op 400 MHz in de snelle modus, met verschillende testversies en cachegroottes. Elke zet begint een nieuwe partij. Bij herhalingen telt de mediaan. Boekzetten kunnen de snelheid vertekenen. Deze twee metingen voorspellen de snelheid over een hele partij niet.",
+    "measurements": "Op 23 december 2026 draaiden alle 494 programma’s op dezelfde CoreP4X van 400 MHz met 256 KiB L2-cache en dezelfde testfirmware. Elke zet begon een nieuwe partij in de snelle modus op het standaardniveau zonder cartridge. Boekzetten kunnen zeer hoge waarden opleveren. Twee antwoorden voorspellen de snelheid over een hele partij niet.",
     "raw": "Meetgegevens",
     "docs": "Documentatie van de apparaten",
     "bytes": "bytes",
@@ -73,7 +73,10 @@
     "early": "vroege versie",
     "modified": "aangepast",
     "board": "ESB II-bord",
-    "revision": "rev."
+    "revision": "rev.",
+    "survey": "Op de CoreP4X haalden alle 492 ROM-profielen bij beide zoekopdrachten minstens 1×.",
+    "findings": "Per ROM-profiel telt de traagste zoekopdracht. De mediaan was 3,63×. Van de 492 profielen haalden er 484 minstens 1,20× en 407 minstens 2×. Alle 984 antwoorden kwamen overeen met de referentiezetten. Tellen we ook het opstarten en de zetinvoer mee, dan haalden 490 profielen in elke fase minstens 1×. Alleen Genius v4.00 op 66 MHz en MM IV TurboKit bleven bij het opstarten onder 1×.",
+    "elapsed": "Turochamp heeft geen referentieklokfrequentie. De tijden in milliseconden geven de totale duur van elke aanroep tot aan het antwoord."
   },
   "history": {
     "turochamp": "In 1952 speelde Alan Turing een partij door zelf de rekenregels uit te voeren die hij vier jaar eerder met David Champernowne op papier had gezet.",

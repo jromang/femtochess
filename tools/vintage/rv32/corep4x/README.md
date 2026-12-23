@@ -87,6 +87,41 @@ The best move and node count matched a separate PC run in all 28 cases.
 
 ## Vintage
 
+### Full survey on 23 December 2026
+
+The [complete measurements](survey-2026-12-23.csv) cover 494 opponents in one
+boot of a 400 MHz CoreP4X with 256 KiB L2. Each opening started a fresh game
+in Fast mode at the default level without an optional cartridge. The
+[catalogue](https://jromang.github.io/femtochess/vintage/) uses this run for both
+searches. See [issue #209](https://github.com/jromang/femtochess/issues/209) for
+the comparison with earlier builds.
+
+For each ROM profile, divide guest search time by wall time for each opening
+and take the lower ratio. The median was 3.63×. Counts use the unrounded times.
+
+| Slower search after 1.Na3 and 1.g4 | ROM profiles |
+|---|---:|
+| At least 2× | 407 |
+| 1.20× to below 2× | 77 |
+| 1× to below 1.20× | 8 |
+| Below 1× | 0 |
+
+All 984 replies matched the RV32 references. With boot and move entry included,
+490 of 492 profiles kept pace in every phase. Only startup fell short for
+`gen32a_oc` (0.976×) and `mm4tk` (0.992×). A book reply can inflate the search
+ratio. These opening samples do not predict performance across a whole game.
+
+The two built-ins are separate. MicroChess reached 14.13× and 14.15×.
+Turochamp has no reference clock, so use `go_us` for its full calls
+(13.56 ms and 11.98 ms).
+
+To repeat this survey, follow [Reproduction](#reproduction) at
+[2e70115](https://github.com/jromang/femtochess/commit/2e70115dc308ba9bc720388b15d81efb7276e052)
+with ESP-IDF 6.1.1. Set `FEMTOCHESS_BENCH_SETS` to all 494 registry IDs in order
+and pass that list to `board.py --sets`. Use the default openings and traces.
+
+### Earlier measurements
+
 The [ARB V2 and Fidelity V4 trials](margin.md) compare RAM scans and
 display writes on the same board before and after batching.
 

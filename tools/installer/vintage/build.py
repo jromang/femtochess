@@ -7,55 +7,31 @@ import shutil
 import subprocess
 from collections import defaultdict
 from pathlib import Path
-from statistics import median
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 RESULTS = ROOT / "tools/vintage/rv32/corep4x"
 MOVES = ("b1a3", "g2g4")
+SURVEY = RESULTS / "survey-2026-12-23.csv"
 
 
 def benchmarks():
-    """Update each opening with its median in the next applicable campaign."""
-    speeds = defaultdict(dict)
-
-    def update(name, *, prefix="p4-229-", **filters):
-        trials = defaultdict(list)
-        for suffix in ("", "-2", "-3"):
-            path = RESULTS / f"{prefix}{name}{suffix}.csv"
-            if suffix and not path.exists():
-                continue
-            with path.open(newline="") as stream:
-                for r in csv.DictReader(stream):
-                    if r["played"] not in MOVES or r.get("phase", "search") != "search":
-                        continue
-                    if any(r[k] not in choices for k, choices in filters.items()):
-                        continue
-                    guest = r.get("search_guest_us", r.get("guest_us"))
-                    wall = r.get("search_wall_us", r.get("wall_us"))
-                    if guest:
-                        trials[r["set"], r["played"]].append(int(guest) / int(wall))
-        if not trials:
-            raise ValueError(f"No matching measurements in {name}")
-        for (key, move), values in trials.items():
-            speeds[key][move] = round(median(values), 4)
-
-    for name in ("vintage", "jit68k", "linked-cpus", "classic", "chains"):
-        update(name, prefix="")
-    update("vintage", build={"armtest", "baseline"})
-    update("tasc")
-    update("cache", l2_kib={"128"})
-    update("margin", build={"compare"})
-    for name in ("z8", "u880", "korchnoi", "r40"):
-        update(name, l2_kib={"128"})
-    for name in ("maestro", "analyst", "sparc", "conchess", "milano", "saitek-dpp",
-                 "conic", "cc1", "berlin24", "modular24", "genius66", "elite2265",
-                 "ssapphire-openings", "elite2325", "elitev9", "chesscard"):
-        update(name)
-    update("cache", l2_kib={"256"})
-    update("v11-r40", l2_kib={"256"})
-    update("relative", mode={"latency"})
-    return speeds
+    """Use a single CoreP4X run for both openings. Keep full precision for sorting."""
+    trials = defaultdict(dict)
+    with SURVEY.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            key, move = row["set"], row["played"]
+            if move not in MOVES or move in trials[key]:
+                raise ValueError(f"Unexpected or duplicate opening for {key}: {move}")
+            if key == "turochamp":
+                # No guest clock. The only comparable quantity here is elapsed time.
+                trials[key][move] = int(row["go_us"]) / 1000
+            else:
+                trials[key][move] = int(row["search_guest_us"]) / int(row["search_wall_us"])
+    for key, moves in trials.items():
+        if set(moves) != set(MOVES) or min(moves.values()) <= 0:
+            raise ValueError(f"Invalid or incomplete measurements for {key}")
+    return {key: [moves[m] for m in MOVES] for key, moves in trials.items()}
 
 
 def modules(source):
@@ -125,7 +101,7 @@ def catalogue(tag=None):
                     raise ValueError(f"Duplicate history for {key}")
                 history[key] = story
 
-    speeds = benchmarks()
+    timings = benchmarks()
     profiles = []
     for key, family, maker, author, year, elo in programs:
         archive = None if key in ("microchess", "turochamp") else aliases.get(key, key)
@@ -135,10 +111,12 @@ def catalogue(tag=None):
                               r"uit uw ROM|con su ROM|dalla Sua ROM)$", "", entries[key])
                  for lang, entries in notes.items()}
         name = names[key].removesuffix(" " + year)
-        speed = [speeds[key][m] for m in MOVES] if all(m in speeds[key] for m in MOVES) else []
-        profiles.append(dict(id=key, family=family, maker=maker, author=author, year=int(year),
-                             name=name, elo=int(elo) if elo else None, archive=archive,
-                             modules=options.get(key, []), speed=speed, about=about))
+        profile = dict(id=key, family=family, maker=maker, author=author, year=int(year),
+                       name=name, elo=int(elo) if elo else None, archive=archive,
+                       modules=options.get(key, []), speed=[], about=about)
+        if key in timings:
+            profile["callMs" if key == "turochamp" else "speed"] = timings[key]
+        profiles.append(profile)
 
     ids = {p["id"] for p in profiles}
     photos = json.loads((HERE / "photos.json").read_text())
@@ -160,6 +138,7 @@ if __name__ == "__main__":
     args.out.mkdir(parents=True, exist_ok=True)
     for asset in ("index.html", "catalogue.js", "style.css"):
         shutil.copyfile(HERE / asset, args.out / asset)
+    shutil.copyfile(SURVEY, args.out / "measurements.csv")
     ui = {key: data.pop(key) for key in ("languages", "messages")}
     (args.out / "messages.js").write_text(
         "export default " + json.dumps(ui, ensure_ascii=False) + ";\n")

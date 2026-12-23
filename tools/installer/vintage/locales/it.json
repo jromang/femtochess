@@ -44,7 +44,7 @@
     "another": "Seleziona un altro modello.",
     "ratings": "Le stime Elo provengono dal catalogo di Randy per PicoChess. Un trattino indica un valore sconosciuto. I filtri Elo escludono i modelli senza valutazione.",
     "speed": "La colonna P4 mostra la più bassa delle due velocità di ricerca dopo 1.Ca3 e 1.g4. Il massimo è la più alta delle due. A 2×, la macchina emula due secondi in un secondo reale.",
-    "measurements": "Misure su CoreP4X a 400 MHz in modalità veloce, con diverse versioni di prova e dimensioni della cache. Ogni mossa apre una nuova partita. Per le prove ripetute si usa la mediana. Le mosse di libro possono gonfiare la velocità. Queste due misure non prevedono la velocità durante un’intera partita.",
+    "measurements": "Il 23 dicembre 2026 tutti i 494 programmi sono stati provati sullo stesso CoreP4X a 400 MHz con 256 KiB di cache L2 e lo stesso firmware di prova. Ogni mossa ha avviato una nuova partita in modalità veloce, al livello predefinito e senza cartuccia. Le mosse del libro di aperture possono dare valori molto alti. Due risposte non permettono di prevedere la velocità per tutta la partita.",
     "raw": "Misure originali",
     "docs": "Documentazione dei modelli",
     "bytes": "byte",
@@ -73,7 +73,10 @@
     "early": "prima versione",
     "modified": "modificato",
     "board": "scacchiera ESB II",
-    "revision": "rev."
+    "revision": "rev.",
+    "survey": "Sul CoreP4X tutti i 492 profili con ROM hanno raggiunto almeno 1× in entrambe le ricerche.",
+    "findings": "Per ogni profilo con ROM si è considerata la ricerca più lenta. La mediana è stata di 3,63×. Su 492 profili, 484 hanno raggiunto almeno 1,20× e 407 almeno 2×. Tutte le 984 risposte hanno coinciso con le mosse di riferimento. Includendo anche l’avvio e l’inserimento delle mosse, 490 profili hanno mantenuto il ritmo in ogni fase. Solo Genius v4.00 a 66 MHz e MM IV TurboKit sono scesi sotto 1× all’avvio.",
+    "elapsed": "Turochamp non ha una frequenza di clock di riferimento. I tempi in millisecondi indicano la durata totale di ogni chiamata fino alla risposta."
   },
   "history": {
     "turochamp": "Nel 1952 Alan Turing giocò una partita eseguendo a mano le regole di calcolo che aveva scritto con David Champernowne quattro anni prima.",

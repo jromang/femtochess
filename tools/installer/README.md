@@ -153,10 +153,11 @@ in [the emulator](../../crates/retro/src) and the [Computer History Museum](http
 The browser displays remote Wikimedia Commons thumbnails with credits from
 `vintage/photos.json`. The output contains no ROMs or local photographs.
 
-The CoreP4X measurements come from the campaigns listed in `vintage/build.py` on the
-publishing branch. They span several builds and cache sizes. Each profile shows the
-median search ratio for each opening from its most recent selected campaign. Add new
-campaigns in chronological order. Missing measurements appear as dashes.
+The [23 December 2026 survey](../vintage/rv32/corep4x/README.md#vintage) supplies both
+opening searches for all 494 profiles. The catalogue divides emulated search time by
+wall time before rounding for display. Turochamp has no reference processor clock,
+so its profile gives the elapsed call times in milliseconds. The build copies the
+survey CSV to `vintage/measurements.csv` for download alongside the catalogue.
 
 To preview from the repository root, run
 

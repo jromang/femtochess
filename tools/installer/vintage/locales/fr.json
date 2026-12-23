@@ -44,7 +44,7 @@
     "another": "Cochez une autre machine.",
     "ratings": "Les Elo sont des estimations issues du catalogue de Randy pour PicoChess. Un tiret indique une valeur inconnue. Les filtres Elo excluent ces valeurs.",
     "speed": "La colonne P4 indique la plus basse des deux vitesses de recherche mesurées après 1.Ca3 et 1.g4. La valeur maximale correspond à la plus rapide des deux recherches. À 2×, la machine émule deux secondes en une seconde réelle.",
-    "measurements": "Mesures sur CoreP4X à 400 MHz, en mode rapide, sur plusieurs versions de test et tailles de cache. Chaque coup ouvre une nouvelle partie. On retient la médiane des essais répétés. Une réponse du livre d’ouvertures peut gonfler la vitesse. Ces deux mesures ne prédisent pas la vitesse sur une partie entière.",
+    "measurements": "Le 23 décembre 2026, les 494 programmes ont tourné sur le même CoreP4X à 400 MHz avec 256 Kio de cache L2 et le même firmware de test. Chaque coup a ouvert une nouvelle partie en mode rapide, au niveau par défaut, sans cartouche. Une réponse du livre d’ouvertures peut donner un rapport très élevé. Ces deux coups ne prédisent pas la vitesse sur une partie entière.",
     "raw": "Mesures brutes",
     "docs": "Documentation des machines",
     "bytes": "octets",
@@ -73,7 +73,10 @@
     "early": "première version",
     "modified": "modifié",
     "board": "échiquier ESB II",
-    "revision": "rév."
+    "revision": "rév.",
+    "survey": "Sur CoreP4X, les 492 profils sur ROM ont atteint au moins 1× sur les deux recherches.",
+    "findings": "Pour chaque profil sur ROM, on retient la recherche la plus lente. La médiane est de 3,63×. Sur 492 profils, 484 atteignent au moins 1,20× et 407 atteignent au moins 2×. Les 984 réponses correspondent aux coups de référence. Si l’on inclut le démarrage et la saisie des coups, 490 profils tiennent le temps réel à chaque étape. Seuls Genius v4.00 à 66 MHz et MM IV TurboKit passent sous 1× au démarrage.",
+    "elapsed": "Turochamp n’a pas de fréquence de référence. Les durées en millisecondes indiquent le temps total pour obtenir chaque réponse."
   },
   "history": {
     "turochamp": "En 1952, Alan Turing a joué une partie en exécutant lui-même, sur papier, les règles de calcul conçues quatre ans plus tôt avec David Champernowne.",

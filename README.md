@@ -126,15 +126,16 @@ native RISC-V code and caches them. When the chess program returns to the same
 search loop thousands of times, the P4 can jump straight from one translated
 block to the next.
 
-How close are we? In a [benchmark on a physical 400 MHz CoreP4X](tools/vintage/rv32/corep4x/README.md#vintage),
-**398 of the 413 ROM sets tested** kept pace through startup, move entry and
-the first reply to both 1.Na3 and 1.g4. All 826 replies matched the reference
-moves. That test covered two openings, and the position can make a big difference.
+How close are we? In the [23 December 2026 test on a physical CoreP4X](tools/vintage/rv32/corep4x/README.md#vintage),
+**all 492 ROM profiles** kept pace with the original machines while searching
+for a reply to both 1.Na3 and 1.g4. All 984 replies matched the reference moves.
+Even counting startup and move entry, 490 profiles kept pace at every stage.
+Genius v4.00 at 66 MHz and MM IV TurboKit fell slightly behind at startup.
 
-Take the [Fidelity V5 in a later test](tools/vintage/rv32/corep4x/block-flow.md).
-It kept up after **1.g4**, but after **1.Na3** the P4 needed **15.8 seconds**
-to do 7.7 seconds of the original machine's thinking. That's the part of the
-challenge I'm still working on.
+For example, after **1.Na3** the P4 took **3.78 seconds** to emulate 7.70 seconds
+of the [Fidelity V5](https://jromang.github.io/femtochess/vintage/#feagv5) thinking.
+The [catalogue](https://jromang.github.io/femtochess/vintage/) shows both searches
+for each machine. These opening moves tell us little about the speed of a full game.
 
 ## At the board
 

@@ -44,7 +44,7 @@
     "another": "Wählen Sie ein weiteres Gerät aus.",
     "ratings": "Die Elo-Schätzwerte stammen aus Randys PicoChess-Katalog. Ein Strich steht für einen unbekannten Wert. Elo-Filter schließen Geräte ohne Wertung aus.",
     "speed": "P4 zeigt die niedrigere der beiden Suchgeschwindigkeiten nach 1.Sa3 und 1.g4. Das Maximum ist der höhere Wert. Bei 2× emuliert das Gerät zwei Sekunden in einer Sekunde Echtzeit.",
-    "measurements": "Gemessen auf dem CoreP4X mit 400 MHz im Schnellmodus, mit verschiedenen Testversionen und Cache-Größen. Jeder Zug eröffnet eine neue Partie. Bei mehreren Durchläufen zählt der Median. Buchzüge können die Werte erhöhen. Die beiden Messungen sagen das Tempo einer ganzen Partie nicht voraus.",
+    "measurements": "Am 23. Dezember 2026 liefen alle 494 Programme auf demselben CoreP4X mit 400 MHz, 256 KiB L2-Cache und derselben Testfirmware. Jeder Zug eröffnete eine neue Partie im Schnellmodus auf der Standardstufe ohne Zusatzmodul. Buchzüge können sehr hohe Werte ergeben. Zwei Antworten erlauben keine Vorhersage für eine ganze Partie.",
     "raw": "Messdaten",
     "docs": "Gerätedokumentation",
     "bytes": "Byte",
@@ -73,7 +73,10 @@
     "early": "frühe Version",
     "modified": "modifiziert",
     "board": "ESB-II-Brett",
-    "revision": "Rev."
+    "revision": "Rev.",
+    "survey": "Auf dem CoreP4X erreichten alle 492 ROM-Profile bei beiden Suchläufen mindestens 1×.",
+    "findings": "Für jedes ROM-Profil zählt der langsamere Suchlauf. Der Median lag bei 3,63×. Von 492 Profilen erreichten 484 mindestens 1,20× und 407 mindestens 2×. Alle 984 Antworten stimmten mit den Referenzzügen überein. Einschließlich Start und Zugeingabe schafften 490 Profile in jeder Phase Echtzeit. Nur Genius v4.00 mit 66 MHz und MM IV TurboKit blieben beim Start unter 1×.",
+    "elapsed": "Für Turochamp gibt es keine Referenztaktfrequenz. Die Zeit in Millisekunden umfasst jeweils den gesamten Aufruf bis zur Antwort."
   },
   "history": {
     "turochamp": "1952 spielte Alan Turing eine Partie, indem er die vier Jahre zuvor mit David Champernowne entworfenen Rechenregeln von Hand ausführte.",

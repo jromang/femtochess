@@ -34,8 +34,10 @@ const esc = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const fold = text => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const join = values => values.filter(Boolean).join(" · ");
-const speedFormat = new Intl.NumberFormat(lang, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const speedFormat = new Intl.NumberFormat(lang, {minimumFractionDigits: 3, maximumFractionDigits: 3});
+const timeFormat = new Intl.NumberFormat(lang, {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const rate = x => x ? speedFormat.format(x) + "×" : "—";
+const sample = (p, i) => p.callMs ? timeFormat.format(p.callMs[i]) + " ms" : rate(p.speed[i]);
 const counts = (groups, programs) => join([
   groups + " " + (groups === 1 ? ui.family : ui.families),
   programs + " " + (programs === 1 ? ui.program : ui.programs),
@@ -238,7 +240,9 @@ function methodology() {
     <a href="https://github.com/RandyR99/mame_for_picochess">PicoChess ↗</a></p>
     <p>${ui.speed}</p>
     <p>${ui.measurements}</p>
-    <p><a href="${source}/tree/main/tools/vintage/rv32/corep4x">${ui.raw}</a> ·
+    <p>${ui.findings}</p>
+    <p><a href="measurements.csv" download="corep4x-2026-12-23.csv">${ui.raw} (CSV)</a> ·
+    <a href="${source}/issues/209">#209</a> ·
     <a href="${source}/tree/${data.version}/crates/retro/src">${ui.docs}</a></p>`;
 }
 
@@ -266,8 +270,8 @@ function profile(p) {
   const opts = variants.map(v => `<option value="${v.id}" ${v===p ? "selected" : ""}>${esc(v.name)} · ${v.year} (${v.id})</option>`);
   const version = opts.length === 1 ? "" :
     `<select id="variants" aria-label="${ui.version}">${opts.join("")}</select>`;
-  const facts = [[ui.year,p.year],["Elo",p.elo || "—"],[sampleA,rate(p.speed[0])],
-    ["1.g4",rate(p.speed[1])],[maximum,rate(fast(p))]];
+  const facts = [[ui.year,p.year],["Elo",p.elo || "—"],[sampleA,sample(p,0)],
+    ["1.g4",sample(p,1)],[maximum,rate(fast(p))]];
   const roms = p.archive ? `<h3>${ui.required} · ${esc(p.archive)}.zip</h3>
     <p class="rights">${esc($("rights").textContent)}</p>
     <p>${ui.hash}</p>
@@ -282,6 +286,7 @@ function profile(p) {
     <div class="tray">${version}<label>${pick(p)} ${ui.compare}</label>
     <button data-share>${ui.share}</button></div>
     <dl>${facts.map(([k,v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    ${p.callMs ? `<p>${ui.elapsed}</p>` : ""}
     <details><summary>${ui.details}</summary>${methodology()}</details>
     ${roms}`);
 }
@@ -289,13 +294,15 @@ function comparison() {
   const group = [...selected].map(k => index.get(k));
   const fields = [[ui.machine,p => title(p)], [ui.maker,p => esc(p.maker || ui.builtin)],
     [ui.year,p => p.year], [ui.author,p => esc(p.author || "—")],["Elo",p => p.elo ?? "—"],
-    [sampleA,p => rate(p.speed[0])],["1.g4",p => rate(p.speed[1])],[maximum,p => rate(fast(p))],
+    [sampleA,p => sample(p,0)],["1.g4",p => sample(p,1)],[maximum,p => rate(fast(p))],
     ["ROM",p => p.archive ? esc(p.archive)+".zip" : ui.builtin],
     [ui.modules,p => esc(p.modules.join(", ") || "—")],
     [ui.history,p => esc(story(p))]];
   show(ui.compare, `<div class="compare"><table style="--width:${group.length*142+84}px"><tbody>
     ${fields.map(([name,cell]) => `<tr><th scope="row">${name}</th>${group.map(p => `<td>${cell(p)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table></div><details><summary>${ui.info}</summary>${methodology()}</details>`);
+    </tbody></table></div>
+    ${group.some(p => p.callMs) ? `<p>${ui.elapsed}</p>` : ""}
+    <details><summary>${ui.info}</summary>${methodology()}</details>`);
 }
 function route() {
   const p = index.get(location.hash.slice(1));

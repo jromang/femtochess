@@ -83,7 +83,8 @@ pub enum Event<M = String> {
     Takeback,
     /// Lowercase coordinate move including optional promotion, or O-O / O-O-O.
     Move(M),
-    /// Includes position rows, clocks and game results.
+    Draw,
+    /// Includes position rows, clocks and decisive results.
     Line(String),
     Overflow,
 }
@@ -115,6 +116,7 @@ impl Decoder {
                     ">" if byte == 0x17 => Some(Event::Ready),
                     "New Game" => Some(Event::NewGame),
                     "Takeback" => Some(Event::Takeback),
+                    ".5-.5" | "1/2-1/2" => Some(Event::Draw),
                     _ if text.ends_with("???") => Some(Event::Refused),
                     _ if text.starts_with("- Saitek OSA (")
                         || text.starts_with("- Leonardo Chess System -") =>
@@ -297,6 +299,7 @@ pub struct Osa {
     last_move: Option<ReportedMove>,
     echo: Option<ReportedMove>,
     poll_move: Option<ReportedMove>,
+    draw_pending: bool,
     poll_at: Option<Duration>,
     fault: Option<&'static str>,
     paused_until: Option<Duration>,
@@ -315,6 +318,7 @@ impl Osa {
         self.last_move = None;
         self.echo = None;
         self.poll_move = None;
+        self.draw_pending = false;
         self.queue.clear();
         self.queue
             .extend([Command::BoardOn, Command::Analysis, Command::Position]);
@@ -540,6 +544,7 @@ impl Protocol for Osa {
                 Event::Ready => self.ready(now, &mut out),
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
                 Event::Move(mv) => self.reported_move(mv, now, &mut out),
+                Event::Draw => self.draw_pending = self.position.is_some(),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
                 Event::Takeback | Event::NewGame => self.synchronise(),
                 Event::Refused => {
@@ -560,6 +565,12 @@ impl Protocol for Osa {
                 }
                 Event::Overflow => self.fault = Some("OSA response too long"),
                 Event::Line(_) => (),
+            }
+            // Analyst D sends ".5-.5" between the MOVE echo and its prompt.
+            // Commit the last ply first, including any fallback diagram.
+            if self.draw_pending && self.pending.is_none() && self.queue.is_empty() {
+                self.draw_pending = false;
+                out.push(Reading::Draw);
             }
         }
         out
@@ -894,6 +905,31 @@ mod tests {
         assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
         assert!(osa.receive(diagram('-').as_bytes(), IDLE_POLL).is_empty());
         assert_eq!(osa.failure(IDLE_POLL + TIMEOUT), None);
+    }
+
+    #[test]
+    fn a_draw_follows_a_player_move_but_does_not_survive_a_reset() {
+        let now = Duration::ZERO;
+        let mut osa = idle_board();
+        let mut codes = [PieceCode::Empty; 64];
+        codes[28] = PieceCode::BlackKing;
+        osa.position = Some(codes);
+        codes.swap(28, 29);
+        assert_eq!(
+            osa.receive(b"  Ke5-f5   00:10\r\n 1/2-1/2\r\n", now),
+            [Reading::Pieces(codes), Reading::Draw]
+        );
+        let now = now + IDLE_POLL;
+        assert_eq!(osa.outgoing(now), [POSITION]);
+        assert!(osa.receive(b" .5-.5\r\nNew Game\r\n", now).is_empty());
+        osa.receive(diagram('-').as_bytes(), now);
+        for command in ["BOARD ON\r", "ANALYSIS\r", "POSITION\r"] {
+            assert_eq!(osa.outgoing(now), [command.as_bytes()]);
+            if command != "POSITION\r" {
+                assert!(osa.receive(b">\x17", now).is_empty());
+            }
+        }
+        assert!(osa.receive(diagram('-').as_bytes(), now).is_empty());
     }
 
     #[test]

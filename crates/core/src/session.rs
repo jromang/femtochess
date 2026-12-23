@@ -1237,6 +1237,28 @@ impl Session {
         vec![Effect::StopAnalysis]
     }
 
+    /// A chess computer ended its game. Only accept its result for the
+    /// active local game, once the final position agrees with ours.
+    pub fn on_board_draw(&mut self, now: Duration) -> Vec<Effect> {
+        if !self.logical_board
+            || self.remote
+            || self.replaying()
+            || self.setting_up
+            || self.lost
+            || self.pending.is_some()
+            || self.game.ply_count() == 0
+            || self.actual.as_ref() != Some(self.game.current().board())
+            || !matches!(
+                self.phase,
+                Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+            )
+        {
+            return Vec::new();
+        }
+        let effects = self.declare(None, now);
+        self.flush(effects)
+    }
+
     /// The player declared the result on the board: `Some(winner)`, or a draw.
     fn declare(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
@@ -2101,6 +2123,32 @@ mod tests {
             (Color::Black, Orientation::BlackBottom)
         );
         search_id(&effects);
+    }
+
+    #[test]
+    fn only_a_live_local_game_accepts_the_chess_computers_draw() {
+        let mut s = Session::new(Settings::default());
+        let start = codes(&Board::new());
+        s.on_logical_board(&start, T(0));
+        assert!(s.on_board_draw(T(1)).is_empty());
+        let after = codes(&board_after(&s, "e2e4"));
+        s.on_logical_board(&after, T(2));
+        let effects = s.on_board_draw(T(3));
+        assert_eq!(s.phase(), Phase::Over(GameEnd::Draw));
+        assert!(effects.iter().any(|e| matches!(e, Effect::CancelSearch)));
+        assert_eq!(finished(&effects).len(), 1);
+        assert!(s.on_board_draw(T(4)).is_empty());
+
+        s.start_remote(
+            Chess::default(),
+            &ucis("e2e4"),
+            Color::Black,
+            TimeControl::fischer(10, 5),
+            T(5),
+        );
+        s.on_logical_board(&after, T(6));
+        assert!(s.on_board_draw(T(7)).is_empty());
+        assert_eq!(s.phase(), Phase::HumanToMove);
     }
 
     #[test]

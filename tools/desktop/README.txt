@@ -21,6 +21,13 @@ your board (including Saitek OSA for an OSA cable). Chessnut uses USB HID.
 Close other apps using the board. If your adapter needs a driver, use the
 manufacturer's driver. Restart FemtoChess to switch boards.
 
+Tabutronic Bauerino
+In Settings > Board, set Input to v1. Open eBoard and disconnect any
+Bluetooth app. Select the board's USB port and choose Automatic or Certabo.
+Set up the starting position with White nearest you. Wait for it to appear
+in FemtoChess before playing. Use eBoard for classic lights. eBoard Pro
+uses the extended protocol.
+
 Saitek OSA Link
 Choose "Saitek OSA", then select the speed set on the Saitek (1200, 2400,
 4800 or 9600 baud) before connecting. The default is 1200. To play Black

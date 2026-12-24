@@ -121,6 +121,7 @@ pub fn protocol_for(kind: BoardKind) -> Option<Box<dyn Protocol>> {
     match kind {
         BoardKind::EBoard => Some(Box::new(EBoardHost::new())),
         BoardKind::Certabo => Some(Box::new(Certabo::default())),
+        BoardKind::Bauerino => Some(Box::new(Certabo::bauerino())),
         BoardKind::ChessLink => Some(Box::new(ChessLink::new())),
         BoardKind::SaitekOsa => Some(Box::new(femtochess_eboard_proto::saitek_osa::Osa::default())),
         BoardKind::Chessnut => Some(Box::new(Chessnut::new())),
@@ -351,6 +352,12 @@ impl<'a> Reader<'a> {
                 let wait = match turn {
                     0 => LISTEN,
                     _ => {
+                        // The Bauerino manual specifies 38400, but the Windows
+                        // captures also show reports at 9600 with DTR high.
+                        // Listen at both speeds without sending any commands.
+                        if candidates == [BoardKind::Bauerino] {
+                            link.set_serial(9600, true)?;
+                        }
                         let probe = &mut tried[turn - 1].1;
                         probe.probe(begun);
                         for message in probe.outgoing(begun) {
@@ -387,6 +394,8 @@ impl<'a> Reader<'a> {
             }
             if probe_dump {
                 link.set_serial(9600, true)?;
+            } else if candidates == [BoardKind::Bauerino] {
+                link.set_serial(38400, true)?;
             } else if osa {
                 link.set_serial(38400, false)?;
             }

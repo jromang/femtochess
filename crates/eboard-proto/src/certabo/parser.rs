@@ -57,6 +57,27 @@ impl Parser {
         self.buffer.clear();
     }
 
+    /// The USB IDs also match ESP32 consoles. Require a framed v1 report
+    /// before writing to one. Boot messages must never start RFID calibration.
+    pub(super) fn parse_bauerino(&mut self, msg: &[u8]) -> Vec<Event> {
+        let mut events = Vec::new();
+        for &byte in msg {
+            // A new colon always wins over a partial frame. A full report
+            // needs at most 35 bytes, including spaces and CR LF.
+            if byte == b':' || self.buffer.len() == 64 {
+                self.buffer.clear();
+            }
+            self.buffer.push(byte);
+            if byte == b'\n' {
+                if let Some(ranks) = bauerino_ranks(&self.buffer) {
+                    events.push(occupancy(ranks));
+                }
+                self.buffer.clear();
+            }
+        }
+        events
+    }
+
     /// The events in `msg`, after what was kept of the previous bytes (`Parser.parse`).
     pub fn parse(&mut self, msg: &[u8]) -> Vec<Event> {
         let mut data = std::mem::take(&mut self.buffer);
@@ -138,23 +159,38 @@ fn parse_with_piece_info(numbers: &[&str], events: &mut Vec<Event>) -> bool {
     true
 }
 
-/// Eight bytes, one per rank from the eighth, file a in the high bit
-/// (`Parser._parse_without_piece_info`).
+/// A complete Bauerino v1 report with exactly eight unsigned rank masks.
+fn bauerino_ranks(line: &[u8]) -> Option<[u8; 8]> {
+    let line = line.strip_prefix(b":")?.strip_suffix(b"\r\n")?;
+    let mut numbers = std::str::from_utf8(line).ok()?.split_ascii_whitespace();
+    let mut ranks = [0; 8];
+    for rank in &mut ranks {
+        *rank = numbers.next()?.parse().ok()?;
+    }
+    numbers.next().is_none().then_some(ranks)
+}
+
+/// PicoChess also accepts signed rank masks (`Parser._parse_without_piece_info`).
 fn parse_without_piece_info(numbers: &[&str], events: &mut Vec<Event>) -> bool {
     if numbers.len() < 8 {
         return false;
     }
-    let mut board = [false; Field::COUNT];
-    for (row, number) in numbers.iter().take(8).enumerate() {
+    let mut ranks = [0; 8];
+    for (rank, number) in ranks.iter_mut().zip(numbers) {
         let Ok(byte) = number.parse::<i64>() else {
             return false;
         };
-        for col in 0..8 {
-            board[row * 8 + col] = byte & (1 << (7 - col)) != 0;
-        }
+        *rank = byte as u8;
     }
-    events.push(Event::Occupancy(board));
+    events.push(occupancy(ranks));
     true
+}
+
+/// Eight bytes, one per rank from the eighth, file a in the high bit.
+fn occupancy(ranks: [u8; 8]) -> Event {
+    Event::Occupancy(std::array::from_fn(|i| {
+        ranks[i / 8] & (0x80 >> (i % 8)) != 0
+    }))
 }
 
 /// One field of the calibration (`CalibrationSquare`).

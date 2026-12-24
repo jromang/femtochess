@@ -452,6 +452,40 @@ fn a_certabo_is_heard_calibrated_then_read() {
     assert_eq!(wire.sent()[0], certabo::CALIBRATE);
 }
 
+/// The Windows Bauerino traces split the colon from the eight rank masks.
+#[test]
+fn bauerino_follows_e2_e4_after_passive_discovery() {
+    let wire = Wire::default();
+    let (rx, _requests) = start(Scripted {
+        kind: BoardKind::Bauerino,
+        probe: &[BoardKind::Bauerino],
+        wire: wire.clone(),
+        answer: Box::new(|_| Vec::new()),
+    });
+    // Simulate silence at the manual's 38400 baud, then the captured line.
+    let deadline = Instant::now() + WAIT;
+    while wire.lines.lock().expect("line history").is_empty() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(POLL);
+    }
+    assert_eq!(*wire.lines.lock().expect("line history"), [(9600, true)]);
+    assert!(wire.sent().is_empty());
+    for masks in [
+        "255 255 0 0 0 0 255 255",
+        "255 255 0 0 0 0 255 255",
+        "255 255 0 0 0 0 247 255",
+        "255 255 0 0 8 0 247 255",
+    ] {
+        wire.push(vec![b':']);
+        wire.push(format!("{masks} \r\n").into_bytes());
+    }
+    let events = until(&rx, |e| *e == BoardEvent::Pieces(codes(E4)));
+    assert!(events.contains(&BoardEvent::Connected {
+        trademark: "Tabutronic Bauerino".into(),
+    }));
+    assert!(events.contains(&BoardEvent::Pieces(codes(START))));
+}
+
 /// The occupancy of a placement, as a Sentio reports it: a byte per rank, a8 in the high bit.
 fn sentio_report(placement: &str) -> Vec<u8> {
     let codes = codes(placement);

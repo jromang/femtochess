@@ -389,6 +389,35 @@ fn occupancy_only_boards_report_their_changes() {
     assert!(!occupied[field("e2").index()]);
 }
 
+#[test]
+fn bauerino_requires_framed_rank_masks_and_sends_only_classic_lights() {
+    let mut board = Certabo::bauerino();
+    for junk in [
+        "ESP32 boot: this console prints more than eight words at startup\r\n",
+        "255 255 0 0 0 0 255 255 \r\n",
+        ":255 255 0 0 0 0 255 256 \r\n",
+        ":255 255 0 0 0 0 255 255 1\r\n",
+        ":255 255 0 0 0 0 255 25",
+    ] {
+        assert!(board.receive(junk.as_bytes(), MS(0)).is_empty());
+        assert!(!board.recognised());
+    }
+    board.receive(b"5 \r\n", MS(50));
+    assert!(board.recognised());
+    assert!(board.outgoing(MS(2000)).is_empty());
+    board.start(MS(2000));
+    let combined = b"boot:255 255 0 0 0 0 255 255 \r\n:255 255 0 0 8 0 247 255 \r\n";
+    let readings = board.receive(combined, MS(2100));
+    let [Reading::Occupancy(start), Reading::Occupancy(moved)] = readings.as_slice() else {
+        panic!("expected both positions, got {readings:?}");
+    };
+    assert!(start[field("e2").index()] && !start[field("e4").index()]);
+    assert!(!moved[field("e2").index()] && moved[field("e4").index()]);
+    board.lights(&[field("e2"), field("e4")], MS(2000));
+    assert_eq!(board.outgoing(MS(2600)), [vec![0, 0, 0, 0, 16, 0, 16, 0]]);
+    assert!(board.outgoing(MS(3100)).is_empty());
+}
+
 /// A probe listens: the board's first report is the answer, and nothing is sent meanwhile.
 #[test]
 fn a_probe_recognises_a_report_and_sends_nothing() {

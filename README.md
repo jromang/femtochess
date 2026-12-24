@@ -319,6 +319,14 @@ a known board or choose it manually, for example **Saitek OSA** for an OSA cable
 Chessnut uses HID. A serial adapter may need its manufacturer's driver.
 Restart to change boards. Bluetooth phone emulation needs Linux.
 
+For a **Tabutronic Bauerino**, set **Settings → Board → Input** to **v1**,
+open **eBoard** and disconnect any Bluetooth app. Select the Bauerino USB
+port and leave **Automatic** selected. **Certabo** works on that port too.
+Set up the starting position with White nearest you and wait for FemtoChess
+to show it before moving. This mode uses the classic lights and tracks moves
+from occupied squares. **eBoard Pro** requires a different protocol.
+See the [Bauerino manual, pages 40 and 46](https://tabutronic.com/bauerino/manual/bauerino-manual-en.pdf#page=40).
+
 For an **OSA Link**, select **Saitek OSA** and match the speed set on the Saitek
 (1200, 2400, 4800 or 9600 baud). The default is 1200. If the board is already
 set to 9600, select **9600 baud** before connecting. This sets the computer's
@@ -498,6 +506,9 @@ In the simulator, `--port` opens a serial port at the line its USB IDs call for 
 IDs is taken for an e-board at 9600 baud), and `--board KIND` names the board instead; `--board`
 alone opens the first one plugged in. A Chessnut is a HID device: on Linux its `/dev/hidrawN`,
 readable by the user (Chessnut's EasyLinkSDK gives a udev rule in `fix_permissions_linux`).
+For a Bauerino, specify the port explicitly. Its USB ID (`303a:1001`) is shared
+with other ESP32 devices. FemtoChess listens at 38400 baud with DTR asserted,
+then tries 9600 with DTR still asserted if no v1 report arrives.
 
 ### Application and display
 

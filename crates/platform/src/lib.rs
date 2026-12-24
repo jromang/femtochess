@@ -53,6 +53,8 @@ pub enum BoardKind {
     EBoard,
     /// A Certabo board: text lines over USB serial.
     Certabo,
+    /// Tabutronic Bauerino in eBoard mode with classic v1 lights.
+    Bauerino,
     /// Millennium's ChessLink module: USB serial, 7 data bits and odd parity added by the host.
     ChessLink,
     SaitekOsa,
@@ -74,6 +76,7 @@ impl fmt::Display for BoardKind {
         f.write_str(match self {
             BoardKind::EBoard => "e-board",
             BoardKind::Certabo => "Certabo board",
+            BoardKind::Bauerino => "Tabutronic Bauerino",
             BoardKind::ChessLink => "Millennium ChessLink",
             BoardKind::SaitekOsa => "Saitek OSA",
             BoardKind::Chessnut => "Chessnut board",

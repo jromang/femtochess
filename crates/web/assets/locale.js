@@ -76,6 +76,19 @@ Time zone|Fuseau horaire|Zeitzone|Fuso orario|Zona horaria|Tijdzone
 Setup|Placer les pièces|Aufstellung|Posiziona pezzi|Colocar piezas|Opstelling
 Castling|Roque|Rochade|Arrocco|Enroque|Rokade
 En passant|En passant|En passant|En passant|Al paso|En passant
+Collection|Collection|Sammlung|Raccolta|Colección|Collectie
+Backup|Sauvegarde|Sicherung|Backup|Copia de seguridad|Back-up
+Download ZIP|Télécharger le ZIP|ZIP herunterladen|Scarica ZIP|Descargar ZIP|ZIP downloaden
+Preview|Aperçu|Vorschau|Anteprima|Vista previa|Voorbeeld
+Restore|Restaurer|Wiederherstellen|Ripristina|Restaurar|Herstellen
+Restored|Restaurés|Wiederhergestellt|Ripristinati|Restaurados|Hersteld
+Not restored|Non restaurés|Nicht wiederhergestellt|Non ripristinati|No restaurados|Niet hersteld
+New files|Nouveaux fichiers|Neue Dateien|Nuovi file|Archivos nuevos|Nieuwe bestanden
+Identical|Identiques|Identisch|Identici|Idénticos|Identiek
+Conflicts|Conflits|Konflikte|Conflitti|Conflictos|Conflicten
+Contents|Contenu|Inhalt|Contenuto|Contenido|Inhoud
+Existing files and browser edits are kept.|Les fichiers et les modifications locales existants sont conservés.|Vorhandene Dateien und lokale Änderungen bleiben erhalten.|I file e le modifiche locali esistenti vengono conservati.|Se conservan los archivos y cambios locales existentes.|Bestaande bestanden en lokale wijzigingen blijven behouden.
+Games, repertoires, profiles, tags and header edits.|Parties, répertoires, profils, étiquettes et modifications des en-têtes.|Partien, Repertoires, Profile, Schlagwörter und geänderte Kopfdaten.|Partite, repertori, profili, etichette e modifiche alle intestazioni.|Partidas, repertorios, perfiles, etiquetas y cambios de cabeceras.|Partijen, repertoires, profielen, labels en gewijzigde kopteksten.
 Tags|Étiquettes|Schlagwörter|Etichette|Etiquetas|Labels
 Results|Résultats|Ergebnisse|Risultati|Resultados|Resultaten
 Main line|Sans annotations|Hauptvariante|Linea principale|Línea principal|Hoofdlijn

@@ -172,11 +172,110 @@ def manual_pin_vintage(page, address):
             page.screenshot(path=Path(folder) / f"fr-{width}.png", full_page=True)
 
 
+def transfer(browser):
+    """Move two collections to a new board with an independent browser."""
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    def button(page, name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    with TemporaryDirectory() as folder:
+        backup = Path(folder) / "backup.zip"
+        game = '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Notes} (1. d4) e5 *'
+        study = '[White "Study"]\n[Black "London"]\n\n1. d4 d5 *'
+        with fixture() as address:
+            context = browser.new_context(locale="en-US")
+            try:
+                page = context.new_page()
+                page.goto(address)
+                button(page, "Games").click()
+                for collection, text, player in [
+                    ("games", game, "Alice"), ("repertoires", study, "Study")
+                ]:
+                    button(page, "Import").click()
+                    page.locator("dialog textarea").fill(text)
+                    page.locator("dialog select").select_option(collection)
+                    page.locator("#sheet button").first.click()
+                    expect(page.locator("article")).to_contain_text(player)
+                    page.get_by_placeholder("Tags").fill("★ " + collection)
+                    page.get_by_placeholder("Tags").blur()
+                button(page, "Play").click()
+                button(page, "New game").click()
+                page.locator("dialog select:has(option[value=Black])").select_option("Black")
+                page.once("dialog", lambda dialog: dialog.accept("blitz"))
+                button(page, "Save").click()
+                expect(button(page, "blitz")).to_be_visible()
+                button(page, "Close").click()
+                button(page, "Settings").click()
+                button(page, "Backup").click()
+                with page.expect_download() as downloaded:
+                    button(page, "Download ZIP").click()
+                downloaded.value.save_as(backup)
+                with ZipFile(backup) as z:
+                    assert len(z.namelist()) == 3
+                    for collection, text in [("games", game), ("repertoires", study)]:
+                        name = next(n for n in z.namelist() if n.startswith(collection + "/"))
+                        assert z.read(name).decode() == text
+                    assert b"access" not in z.read("femtochess.json")
+                    # An older copy under the same name must leave Alice's game alone.
+                    other = Path(folder) / "other.zip"
+                    files = {path: z.read(path) for path in z.namelist()}
+                    path = next(n for n in files if n.startswith("games/"))
+                    files[path] = game.replace("Alice", "Carol").encode()
+                    meta = json.loads(files["femtochess.json"])
+                    meta["files"][path]["sha256"] = sha256(files[path]).hexdigest()
+                    files["femtochess.json"] = json.dumps(meta).encode()
+                    with ZipFile(other, "w") as modified:
+                        for name, data in files.items():
+                            modified.writestr(name, data)
+            finally:
+                context.close()
+        with fixture() as address:
+            context = browser.new_context(locale="en-US", viewport={"width":390, "height":844})
+            try:
+                page = context.new_page()
+                page.goto(address)
+                button(page, "Games").click()
+                for step, preview in enumerate(["New files 2", "New files 2", "Identical 2"]):
+                    button(page, "Backup").click()
+                    page.locator("dialog input[type=file]").set_input_files(backup)
+                    button(page, "Preview").click()
+                    expect(page.locator("dialog")).to_contain_text(preview)
+                    if step == 0 and (images := os.environ.get("WEB_SCREENSHOTS")):
+                        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                        page.screenshot(path=Path(images) / "restore.png", full_page=True)
+                    if preview.startswith("Identical"):
+                        break
+                    if step == 1:
+                        button(page, "Restore").click()
+                        expect(page.locator("dialog")).to_contain_text("Restored 2 / 2")
+                    button(page, "Close").click()
+                page.locator("dialog input[type=file]").set_input_files(other)
+                button(page, "Preview").click()
+                expect(page.locator("dialog")).to_contain_text("Conflicts 1")
+                button(page, "Restore").click()
+                expect(page.locator("dialog")).to_contain_text("Restored 0 / 0")
+                button(page, "Close").click()
+                expect(page.locator("article")).to_contain_text("Alice")
+                expect(page.get_by_placeholder("Tags")).to_have_value("★ games")
+                page.locator("#page select").select_option("repertoires")
+                expect(page.locator("article")).to_contain_text("Study")
+                expect(page.get_by_placeholder("Tags")).to_have_value("★ repertoires")
+                button(page, "Play").click()
+                button(page, "New game").click()
+                button(page, "blitz").click()
+                expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
+            finally:
+                context.close()
+
+
 if __name__ == "__main__":
     binary()
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            transfer(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:
                 with fixture() as address:
                     context = browser.new_context(locale=locale)

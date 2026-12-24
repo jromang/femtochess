@@ -1,6 +1,7 @@
 //! One local HTTP worker and a bounded set of read-only WebSocket streams.
 //! Only the application thread owns the game. It services at most one command per tick.
 mod library;
+use library::{Collection, Upload};
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
@@ -326,6 +327,7 @@ impl Worker {
                 "/hash.LICENSE" => asset!("hash.LICENSE", "text/plain"),
                 "/theme.css" => asset!("theme.css", "text/css"),
                 "/simple.min.css" => asset!("simple.min.css", "text/css"),
+                "/backup.js" => asset!("backup.js", "text/javascript"),
                 "/app.js" => asset!("app.js", "text/javascript"),
                 "/locale.js" => asset!("locale.js", "text/javascript"),
                 "/chess.js" => asset!("chess.js", "text/javascript"),
@@ -401,14 +403,25 @@ impl Worker {
             ("GET", "/api/v1/pgn") => self.ask(json!({"op":"pgn"}), false),
             ("GET", "/api/v1/state") => self.ask(json!({"op":"state"}), false),
             ("GET", "/api/v1/settings") => self.ask(json!({"op":"settings"}), false),
-            ("GET", "/api/v1/games") => library::list(
+            ("GET", "/api/v1/games" | "/api/v1/repertoires") => library::list(
                 self.card.as_deref(),
+                if h.path.ends_with("games") {
+                    Collection::Games
+                } else {
+                    Collection::Repertoires
+                },
                 h.get("x-offset").parse().unwrap_or_default(),
-            ),
+            )
+            .unwrap_or_default(),
             ("POST", "/api/v1/file") if length <= 512 => {
+                let collection = match h.get("x-collection") {
+                    "" | "games" => Collection::Games,
+                    "repertoires" => Collection::Repertoires,
+                    _ => return deny(&mut s),
+                };
                 let mut name = String::new();
                 body.read_to_string(&mut name)?;
-                return library::download(self.card.as_deref(), &name, &mut s);
+                return library::download(self.card.as_deref(), collection, &name, &mut s);
             }
             ("POST", "/api/v1/rom") => {
                 let name = h.get("x-name");
@@ -432,14 +445,35 @@ impl Worker {
             }
             ("POST", "/api/v1/games" | "/api/v1/repertoires") => {
                 let dest = if h.path.ends_with("games") {
-                    "games"
+                    Collection::Games
                 } else {
-                    "repertoires"
+                    Collection::Repertoires
+                };
+                // A restore keeps the original UTF-8 filename so browser notes
+                // stay attached. Only imports use randomised filenames.
+                let restored;
+                let target = match h.get("x-restore-name") {
+                    "" => Upload::Import(h.get("x-name")),
+                    encoded => {
+                        if encoded.len() > 510
+                            || !encoded.len().is_multiple_of(2)
+                            || !encoded.bytes().all(|b| b.is_ascii_hexdigit())
+                        {
+                            return deny(&mut s);
+                        }
+                        let bytes = (0..encoded.len())
+                            .step_by(2)
+                            .map(|i| u8::from_str_radix(&encoded[i..i + 2], 16))
+                            .collect::<Result<Vec<_>, _>>()
+                            .map_err(|_| invalid())?;
+                        restored = String::from_utf8(bytes).map_err(|_| invalid())?;
+                        Upload::Restore(&restored)
+                    }
                 };
                 library::upload(
                     self.card.as_deref(),
                     dest,
-                    h.get("x-name"),
+                    target,
                     length,
                     &mut body,
                     &self.stop,
@@ -541,7 +575,7 @@ mod tests {
         }
         let mut names = vec![];
         for (start, count) in [(0, 64), (64, 3), (128, 0)] {
-            let page = library::list(Some(&root), start);
+            let page = library::list(Some(&root), Collection::Games, start).expect("list");
             let page = page.as_array().expect("page");
             assert_eq!(page.len(), count);
             names.extend(
@@ -589,12 +623,22 @@ mod tests {
         let dir = std::env::temp_dir().join(key().expect("folder"));
         let stop = AtomicBool::new(false);
         let upload = |name: &str, n: usize, mut data: &[u8]| {
-            library::upload(Some(&dir), "games", name, n, &mut data, &stop)
+            library::upload(
+                Some(&dir),
+                Collection::Games,
+                Upload::Import(name),
+                n,
+                &mut data,
+                &stop,
+            )
         };
         let data = b"[White \"Alice\"]\n\n1. e4 e5 *\n\n[White \"Bob\"]\n\n1. d4 *\n";
         assert!(upload("../x", data.len(), data).is_err());
         assert!(upload("x", data.len() + 1, data).is_err());
-        assert_eq!(library::list(Some(&dir), 0), json!([]));
+        assert_eq!(
+            library::list(Some(&dir), Collection::Games, 0).expect("list"),
+            json!([])
+        );
         assert_eq!(upload("abc", data.len(), data).expect("ok")["games"], 2);
         assert_eq!(
             std::fs::read_dir(dir.join("games")).expect("dir").count(),

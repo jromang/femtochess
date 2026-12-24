@@ -55,6 +55,7 @@ enum Command {
     New,
     Play,
     Analysis,
+    Game { empty: bool },
     Position,
 }
 
@@ -69,6 +70,7 @@ impl Command {
             Self::New => b"NEW\r",
             Self::Play => b"PLAY\r",
             Self::Analysis => b"ANALYSIS\r",
+            Self::Game { .. } => b"GAME\r",
             Self::Position => POSITION,
         }
     }
@@ -295,6 +297,7 @@ pub struct Osa {
     pending: Option<(Command, Duration)>,
     diagram: Vec<PieceCode>,
     retrying_position: bool,
+    check_orientation: bool,
     position: Option<Pieces>,
     last_move: Option<ReportedMove>,
     echo: Option<ReportedMove>,
@@ -313,7 +316,8 @@ impl Osa {
     }
 
     /// Restore the board even if the previous link broke after BOARD OFF.
-    fn synchronise(&mut self) {
+    fn synchronise(&mut self, check_orientation: bool) {
+        self.check_orientation = check_orientation;
         self.position = None;
         self.last_move = None;
         self.echo = None;
@@ -349,6 +353,18 @@ impl Osa {
         {
             self.queue.pop_front();
         }
+        if let Command::Game { empty } = cmd {
+            // GAME lists the moves up to the current ply. A repetition of
+            // the starting position must not erase the game on reconnect.
+            if self.queue.is_empty() {
+                if empty {
+                    self.queue
+                        .extend([Command::New, Command::Analysis, Command::BoardOn]);
+                }
+                self.refresh();
+            }
+            return;
+        }
         if cmd != Command::Position {
             return;
         }
@@ -364,6 +380,21 @@ impl Osa {
             return;
         };
         self.retrying_position = false;
+        // A takeback can interrupt a poll. Wait for the new diagram.
+        if self.position.is_none() && !self.queue.is_empty() {
+            return;
+        }
+        // PLAY can leave the sensors reversed even after undoing ply one.
+        // POSITION is always logical, so check the history before NEW.
+        if std::mem::take(&mut self.check_orientation) && codes == crate::certabo::start_position()
+        {
+            if self.poll_move.take().is_some() {
+                self.refresh();
+            } else {
+                self.queue.push_back(Command::Game { empty: true });
+            }
+            return;
+        }
         self.poll_at = Some(now + IDLE_POLL);
         // The firmware can append a move to an idle diagram before its
         // prompt. Use it if the diagram still shows the previous position.
@@ -405,12 +436,13 @@ impl Osa {
         if self.last_move.as_ref() == Some(&mv) || self.echo.as_ref() == Some(&mv) {
             return;
         }
-        if self
-            .queue
-            .iter()
-            .any(|cmd| matches!(cmd, Command::Move { .. }))
-        {
-            self.synchronise();
+        if self.queue.iter().any(|cmd| {
+            matches!(
+                cmd,
+                Command::Move { .. } | Command::Game { .. } | Command::New
+            )
+        }) {
+            self.synchronise(false);
         } else if let Some(Command::Move { expected, .. }) = self.awaiting() {
             self.echo = (*expected == mv.notation).then_some(mv);
         } else if self.awaiting() == Some(&Command::Position) && self.queue.is_empty() {
@@ -449,7 +481,7 @@ impl Protocol for Osa {
     }
     fn start(&mut self, _: Duration) {
         *self = Self::default();
-        self.synchronise();
+        self.synchronise(true);
         self.queue.push_front(Command::Open);
     }
 
@@ -542,11 +574,22 @@ impl Protocol for Osa {
                     out.push(Reading::Identified(name));
                 }
                 Event::Ready => self.ready(now, &mut out),
+                // History lines look like live moves. Any non-empty reply,
+                // including a refusal, rules out a safe reset.
+                Event::Move(_) | Event::Line(_) | Event::Draw | Event::Refused
+                    if let Some((Command::Game { empty }, _)) = &mut self.pending =>
+                {
+                    *empty = false;
+                }
                 Event::Line(line) if self.awaiting() == Some(&Command::Position) => self.row(&line),
                 Event::Move(mv) => self.reported_move(mv, now, &mut out),
                 Event::Draw => self.draw_pending = self.position.is_some(),
+                // Buffered notifications must not displace a queued OPEN.
+                Event::Takeback | Event::NewGame if !self.identified => (),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
-                Event::Takeback | Event::NewGame => self.synchronise(),
+                Event::Takeback | Event::NewGame => {
+                    self.synchronise(matches!(event, Event::Takeback));
+                }
                 Event::Refused => {
                     if self.awaiting() == Some(&Command::Open) {
                         if self.queue.front() != Some(&Command::RetryOpen) {
@@ -701,17 +744,84 @@ mod tests {
         rows
     }
 
+    const START: &[u8] = b"r n b q k b n r\r\np p p p p p p p\r\n\
+        - - - - - - - -\r\n- - - - - - - -\r\n- - - - - - - -\r\n- - - - - - - -\r\n\
+        P P P P P P P P\r\nR N B Q K B N R\r\n>\x17";
+
+    #[test]
+    fn takeback_during_open_restores_white_once_before_reporting_the_start() {
+        let now = Duration::ZERO;
+        let mut osa = Osa::default();
+        osa.start(now);
+        assert_eq!(osa.outgoing(now), [OPEN]);
+        // Renaissance 1.5, 9600 baud: Takeback arrives before the prompt.
+        osa.receive(
+            b"- Saitek OSA (9600 baud), Version 1.5 -\r\n  Takeback\r\n>\x17",
+            now,
+        );
+        for cmd in [
+            "BOARD ON\r",
+            "ANALYSIS\r",
+            "POSITION\r",
+            "GAME\r",
+            "NEW\r",
+            "ANALYSIS\r",
+            "BOARD ON\r",
+        ] {
+            assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+            let reply: &[u8] = match cmd {
+                "POSITION\r" => START,
+                "NEW\r" => b" New Game\r\n>\x17",
+                _ => b"\r\n>\x17",
+            };
+            assert!(osa.receive(reply, now).is_empty());
+        }
+        assert_eq!(osa.outgoing(now), [POSITION]);
+        assert_eq!(
+            osa.receive(START, now),
+            [Reading::Pieces(crate::certabo::start_position())]
+        );
+        assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+        assert!(osa.receive(START, IDLE_POLL).is_empty());
+        assert!(osa.outgoing(IDLE_POLL).is_empty());
+    }
+
+    #[test]
+    fn a_repetition_or_an_uncertain_history_never_resets_the_game() {
+        let now = Duration::ZERO;
+        for history in [
+            " 1. Ng1-f3  \x17 Ng8-f6\r\n 2. Nf3-g1  \x17 Nf6-g8\r\n",
+            "???\r\n",
+            "\u{fffd}\r\n",
+        ] {
+            let mut osa = idle_board();
+            osa.receive(b"Takeback\r\n", now);
+            for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
+                assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+                osa.receive(b">\x17", now);
+            }
+            assert_eq!(osa.outgoing(now), [POSITION]);
+            assert!(osa.receive(START, now).is_empty());
+            assert_eq!(osa.outgoing(now), [b"GAME\r"]);
+            for chunk in history.as_bytes().chunks(3) {
+                assert!(osa.receive(chunk, now).is_empty());
+                assert!(osa.outgoing(now).is_empty());
+            }
+            assert!(osa.receive(b">\x17", now).is_empty());
+            assert_eq!(osa.outgoing(now), [POSITION]);
+            assert_eq!(
+                osa.receive(START, now),
+                [Reading::Pieces(crate::certabo::start_position())]
+            );
+            assert!(osa.outgoing(now).is_empty());
+        }
+    }
+
     #[test]
     fn a_black_opening_turns_the_sensors_once_and_waits_for_each_prompt() {
         let now = Duration::ZERO;
         let mut osa = idle_board();
-        let mut start = [PieceCode::Empty; 64];
-        for (square, c) in "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR"
-            .chars()
-            .enumerate()
-        {
-            start[square] = PieceCode::from_fen_char(c).unwrap_or_default();
-        }
+        let start = crate::certabo::start_position();
         osa.position = Some(start);
         osa.engine_move("e2e4", &start, true);
         assert_eq!(osa.outgoing(now), [b"NEW\r"]);
@@ -922,14 +1032,17 @@ mod tests {
         let now = now + IDLE_POLL;
         assert_eq!(osa.outgoing(now), [POSITION]);
         assert!(osa.receive(b" .5-.5\r\nNew Game\r\n", now).is_empty());
-        osa.receive(diagram('-').as_bytes(), now);
+        assert!(osa.receive(diagram('-').as_bytes(), now).is_empty());
         for command in ["BOARD ON\r", "ANALYSIS\r", "POSITION\r"] {
             assert_eq!(osa.outgoing(now), [command.as_bytes()]);
             if command != "POSITION\r" {
                 assert!(osa.receive(b">\x17", now).is_empty());
             }
         }
-        assert!(osa.receive(diagram('-').as_bytes(), now).is_empty());
+        assert_eq!(
+            osa.receive(diagram('-').as_bytes(), now),
+            [Reading::Pieces([PieceCode::Empty; 64])]
+        );
     }
 
     #[test]

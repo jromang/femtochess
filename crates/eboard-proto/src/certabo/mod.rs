@@ -36,7 +36,7 @@ pub const DEBOUNCE: Duration = Duration::from_millis(350);
 pub const NAME: &str = "Certabo board";
 
 /// The starting position, in the board's numbering, with White on the board's ranks 1 and 2.
-fn start_position() -> [PieceCode; Field::COUNT] {
+pub(crate) fn start_position() -> [PieceCode; Field::COUNT] {
     let mut codes = [PieceCode::Empty; Field::COUNT];
     for (i, c) in "rnbqkbnrpppppppp"
         .chars()

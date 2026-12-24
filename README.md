@@ -322,7 +322,11 @@ Restart to change boards. Bluetooth phone emulation needs Linux.
 For an **OSA Link**, select **Saitek OSA** and match the speed set on the Saitek
 (1200, 2400, 4800 or 9600 baud). The default is 1200. If the board is already
 set to 9600, select **9600 baud** before connecting. This sets the computer's
-serial port only. To play Black from the starting position, open **Set up a
+serial port only. When connecting or taking back the first move, FemtoChess
+restores White on the near side if the Saitek reports the starting position
+and an empty move list. Wait for the position to appear before playing.
+
+To play Black from the starting position, open **Set up a
 position** in the game's **…** menu, choose **Flip board**, leave White to move and press **Start**.
 FemtoChess sends the Saitek a new-game command to turn the sensors for this
 opening. Copy the engine's first move onto the Saitek before playing your reply.

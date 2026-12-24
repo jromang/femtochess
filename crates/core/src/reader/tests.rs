@@ -787,7 +787,7 @@ fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
         probe: board.probe,
         wire: wire.clone(),
         answer: Box::new(move |bytes| {
-            if bytes == b"BOARD ON\r" || bytes == b"ANALYSIS\r" {
+            if matches!(bytes, b"BOARD ON\r" | b"ANALYSIS\r" | b"GAME\r" | b"NEW\r") {
                 return vec![b">\x17".to_vec()];
             }
             if bytes == b"POSITION\r" {

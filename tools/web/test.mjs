@@ -796,3 +796,90 @@ test("comparison aligns sources by move and keeps the full game denominator", ()
     [],
   );
 });
+
+import {
+  savedGame,
+  atPosition,
+  repertoireReplies,
+  firstDeparture,
+} from "../../crates/web/assets/personal.js";
+
+test("personal openings count each game once across transpositions and include final positions", () => {
+  const games = [
+    savedGame("1. Nf3 d5 2. d4 Nf6 3. c4 1-0"),
+    savedGame("1. d4 Nf6 2. Nf3 d5 3. c4 *"),
+    savedGame("1. d4 d5 2. Nf3 Nf6 1/2-1/2"),
+  ];
+  const fen = games[0].line[4].fen;
+  const { moves, matches } = atPosition(games, fen);
+  assert.deepEqual(
+    matches.map((m) => m.ply),
+    [4, 4, 4],
+  );
+  assert.deepEqual(moves, [
+    { uci: "c2c4", games: 2, wins: 1, draws: 0, losses: 0, unknown: 1 },
+  ]);
+  const repeated = savedGame("1. Nf3 Nf6 2. Ng1 Ng8 3. e4 *");
+  const early = atPosition([repeated], repeated.line[4].fen);
+  assert.equal(early.matches.length, 1);
+  assert.equal(early.matches[0].ply, 0);
+  assert.deepEqual(
+    early.moves.map((m) => m.uci),
+    ["g1f3"],
+  );
+});
+
+test("personal position identity preserves side, castling and legal en passant", () => {
+  const game = savedGame("1. e4 a6 2. e5 d5 3. exd6 *");
+  const found = (fen) => atPosition([game], fen).matches.length;
+  const ep = game.line[4].fen;
+  assert.equal(found(ep), 1);
+  assert.equal(found(ep.replace(" d6 ", " - ")), 0);
+  assert.equal(found(ep.replace(" KQkq ", " Kkq ")), 0);
+  assert.equal(found(game.line[0].fen.replace(" w ", " b ")), 0);
+  const after = game.line[1].fen;
+  assert.equal(found(after.replace(" - ", " e3 ")), 1);
+});
+
+test("personal results use the mover's side, honor player edits and separate draws from missing results", () => {
+  const games = ["0-1", "1-0", "1/2-1/2", "*", ""].map((score, i) =>
+    savedGame("1. e4 e5 " + score, {
+      White: i === 0 ? "Ada" : "Bob",
+      Black: i === 1 ? "Ada" : "Leo",
+    }),
+  );
+  const fen = games[0].line[1].fen;
+  assert.deepEqual(atPosition(games, fen).moves, [
+    { uci: "e7e5", games: 5, wins: 1, draws: 1, losses: 1, unknown: 2 },
+  ]);
+  assert.equal(atPosition(games, fen, "ADA").matches.length, 2);
+  assert.equal(atPosition(games, fen, "ada", "black").moves[0].losses, 1);
+  assert.equal(atPosition(games, fen, "ada", "white").moves[0].wins, 1);
+});
+
+test("first departure follows the selected colour, accepts alternatives across chapters and ignores gaps", () => {
+  const book = readStudy(
+    '[Event "A"]\n\n1. Nf3 d5 2. d4 Nf6 3. c4 (3. g3) *\n\n[Event "B"]\n\n1. d4 Nf6 2. Nf3 d5 3. Bf4 *',
+  );
+  const white = repertoireReplies(book, "white");
+  const black = repertoireReplies(book, "black");
+  for (const reply of ["Bf4", "g3", "c4"]) {
+    assert.equal(
+      firstDeparture(
+        savedGame("1. d4 Nf6 2. Nf3 d5 3. " + reply + " e6 4. e3 *"),
+        white,
+      ),
+      undefined,
+    );
+  }
+  const game = savedGame("1. d4 Nf6 2. Nf3 d5 3. e4 c5 4. e5 *");
+  const miss = firstDeparture(game, white);
+  assert.equal(miss.ply, 4);
+  assert.deepEqual([...miss.choices.keys()].sort(), ["c1f4", "c2c4", "g2g3"]);
+  assert.equal(firstDeparture(game, black), undefined);
+  const other = savedGame("1. d4 d5 2. Nf3 Nf6 3. e4 *");
+  assert.equal(firstDeparture(other, black).ply, 1);
+  assert.equal(firstDeparture(other, white).ply, 4);
+  assert.equal(firstDeparture(savedGame("1. e4 e5 *"), white).ply, 0);
+  assert.equal(firstDeparture(savedGame("1. d4 d5 *"), white), undefined);
+});

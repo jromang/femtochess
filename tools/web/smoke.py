@@ -544,6 +544,71 @@ def game_analysis(browser):
                 page.close()
 
 
+def personal_openings(browser):
+    with fixture(variation=True) as address:
+        page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+        page.set_default_timeout(12000)
+        page.on("dialog", lambda dialog: dialog.accept())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(address)
+        panel = page.locator("#panel")
+        box = panel.locator(".personal")
+
+        def click(name):
+            page.get_by_role("button", name=name, exact=True).click()
+
+        def upload(folder, pgn):
+            assert page.evaluate("""async ([folder,pgn]) => (await fetch('/api/v1/'+folder, {
+                method:'POST', body:pgn, headers:{'X-Name':'study',
+                Authorization:'Bearer '+sessionStorage.getItem('access')}
+            })).ok""", [folder,pgn])
+
+        try:
+            expect(panel.get_by_role("button", name="Pause")).to_be_visible()
+            click("Explore variations")
+            click("My games")
+            expect(box).to_contain_text("Position · 0 / 0")
+            expect(box).to_contain_text("No games")
+            click("Return to game")
+            expect(panel.get_by_role("button", name="Pause")).to_be_visible()
+            upload("games", '[White "Ada"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. d4 exd4 1-0\n\n[White "Leo"]\n[Black "Ada"]\n\n1. e4 e5 2. Nf3 *')
+            upload("repertoires", '[Event "King pawn"]\n[Orientation "white"]\n\n1. e4 e5 2. Nf3 (2. Bc4) *')
+            click("Games")
+            click("Personal opening explorer")
+            expect(box).to_contain_text("Position · 2 / 2")
+            expect(box).to_contain_text("Small sample")
+            e4 = box.get_by_role("row").filter(has_text="e4")
+            expect(e4.locator("td").nth(1)).to_contain_text("+ 1 ?")
+            expect(e4.locator("td").nth(2)).to_have_text("1 / 0 / 0")
+            box.get_by_label("Repertoire").select_option(index=1)
+            expect(box).to_contain_text("First departure · 2. d4 → Nf3, Bc4")
+            box.get_by_label("Search by player").fill("ada")
+            expect(box).to_contain_text("Position · 1 / 2")
+            box.get_by_label("Side").select_option("black")
+            expect(box.locator(".match")).to_contain_text("Leo – Ada")
+            expect(box).not_to_contain_text("First departure")
+            box.get_by_label("Side").select_option("white")
+            e4.get_by_role("button").click()
+            expect(box).to_contain_text("Wins / draws / losses · Black")
+            expect(box.get_by_role("row").filter(has_text="e5")).to_contain_text("0 / 0 / 1")
+            expect(box).to_contain_text("No games")
+            box.locator(".match select").select_option("f1c4")
+            box.get_by_role("button",name="Add to training").click()
+            expect(page.locator("#notice")).to_contain_text("Changes saved")
+            assert page.evaluate("JSON.parse(localStorage['femto.practiceReviews'])[0].answer") == "f1c4"
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / "personal.png", full_page=True)
+            box.get_by_role("button",name="2. d4",exact=True).click()
+            expect(panel).to_contain_text("2 / 4")
+            click("Train")
+            expect(page.locator("#page")).to_contain_text("Ada · White · 2.")
+            assert not errors, errors
+        finally:
+            page.close()
+
+
 def variations(browser):
     with fixture(variation=True) as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
@@ -928,6 +993,7 @@ if __name__ == "__main__":
             practice(browser)
             game_analysis(browser)
             variations(browser)
+            personal_openings(browser)
             diagrams(browser)
             updates(browser)
             playing_profiles(browser)

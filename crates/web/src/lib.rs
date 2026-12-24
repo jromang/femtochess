@@ -350,6 +350,7 @@ impl Worker {
                 "/stats.js" => asset!("stats.js", "text/javascript"),
                 "/training.js" => asset!("training.js", "text/javascript"),
                 "/review.js" => asset!("review.js", "text/javascript"),
+                "/personal.js" => asset!("personal.js", "text/javascript"),
                 "/variations.js" => asset!("variations.js", "text/javascript"),
                 "/position.js" => asset!("position.js", "text/javascript"),
                 "/app.js" => asset!("app.js", "text/javascript"),

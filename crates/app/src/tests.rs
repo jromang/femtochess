@@ -1212,6 +1212,78 @@ fn a_snapshot_is_logged_as_a_placement() {
 }
 
 #[test]
+fn the_osa_draw_shows_and_saves_the_last_move_of_the_repetition() {
+    use femtochess_core::{commands::Mode, game::Game, shakmaty::fen::Fen};
+
+    let card = empty_card("osa-draw");
+    let store = SharedStore::default();
+    let (events, board) = mpsc::channel();
+    let mut app = app(&card, store.clone(), Some(board));
+    app.ui.set_language(ui_model::Language::It);
+    // The Renaissance position after 50.a4. Maia plays White.
+    let start = "8/8/1p6/p1p1k2p/P1P4P/1P2K3/8/8 b - - 0 50"
+        .parse::<Fen>()
+        .expect("FEN")
+        .into_position(CastlingMode::Standard)
+        .expect("position");
+    let mut game = Game::from_position(start);
+    for uci in ["e5f5", "e3f3", "f5e5", "f3e3", "e5f5", "e3f3", "f5e5"] {
+        let mv = uci
+            .parse::<UciMove>()
+            .expect("uci")
+            .to_move(game.current())
+            .expect("legal");
+        assert!(game.play(mv));
+    }
+    let codes = |board: &Board| codes_from_board(board, Orientation::WhiteBottom);
+    events
+        .send(BoardEvent::LogicalPieces(codes(game.current().board())))
+        .expect("initial position");
+    app.tick();
+    let effects = app.session.play_on(
+        &game,
+        Color::Black,
+        Orientation::BlackBottom,
+        Mode::Normal,
+        app.now(),
+    );
+    let id = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Search { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("White to move");
+    let mv = "f3e3"
+        .parse::<UciMove>()
+        .expect("uci")
+        .to_move(game.current())
+        .expect("54.Ke3");
+    app.session.on_engine_move(id, mv, app.now());
+    events
+        .send(BoardEvent::LogicalPieces(codes(
+            &app.session.expected_board(),
+        )))
+        .expect("final position");
+    events.send(BoardEvent::Draw).expect("result");
+    app.tick();
+    assert_eq!(app.session.phase(), Phase::Over(GameEnd::Draw));
+    assert!(app.session.clock().running().is_none());
+    assert!(store.get(interrupted::KEY).is_none());
+    let ui_model::View::Game(view) = ui_model::view(app.session(), app.ui(), "Maia", app.now())
+    else {
+        panic!("game screen");
+    };
+    assert!(view.game_over);
+    assert_eq!(view.detail, "Patta");
+    let path = &app.saved[&app.session.game_id()];
+    let pgn = std::fs::read_to_string(card.join(path)).expect("saved game");
+    assert!(pgn.contains("[Result \"1/2-1/2\"]"), "{pgn}");
+    assert!(pgn.trim_end().ends_with("54. Ke3 1/2-1/2"), "{pgn}");
+    let _ = std::fs::remove_dir_all(card);
+}
+
+#[test]
 fn flipping_an_osa_diagram_plays_black_without_rotating_the_moves() {
     use femtochess_ui_model::{View, view};
 

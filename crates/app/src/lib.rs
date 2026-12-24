@@ -1691,6 +1691,11 @@ impl App {
                     self.log_pieces = true;
                     self.link_status = LinkStatus::Connected(trademark)
                 }
+                BoardEvent::Draw => {
+                    info!("board: draw declared");
+                    let effects = self.session.on_board_draw(self.now());
+                    self.run(effects);
+                }
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
                     self.sent_move = None;

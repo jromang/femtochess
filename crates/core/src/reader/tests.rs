@@ -660,6 +660,55 @@ fn a_silent_ft232_retries_on_the_eboard_line() {
 }
 
 #[test]
+fn osa_reports_the_last_engine_move_before_the_draw() {
+    // Analyst D, 9600 baud: White plays 54.Ke3, repeating the position
+    // after 50.a4 and 52.Ke3. The result arrives before the MOVE prompt.
+    let link = Scripted {
+        kind: BoardKind::SaitekOsa,
+        probe: &[],
+        wire: Wire::default(),
+        answer: Box::new(|cmd| match cmd {
+            b"o\r" => vec![b"- Saitek OSA (9600 baud), Version 1.5 -\r\n>\x17".to_vec()],
+            b"POSITION\r" => vec![
+                b"- - - - - - - -\r\n- - - - - - - -\r\n\
+                - p - - - - - -\r\np - p - k - - p\r\nP - P - - - - P\r\n\
+                - P - - - K - -\r\n- - - - - - - -\r\n- - - - - - - -\r\n>\x17"
+                    .to_vec(),
+            ],
+            b"MOVE F3-E3\r" => vec![
+                b" 54. Kf3-e3   00:02  \r\n".to_vec(),
+                b"       .5-".to_vec(),
+                b".5\r\n>\x17".to_vec(),
+            ],
+            _ => vec![b">\x17".to_vec()],
+        }),
+    };
+    let (rx, requests) = start(link);
+    let before = codes("8/8/1p6/p1p1k2p/P1P4P/1P3K2/8/8");
+    until(&rx, |e| *e == BoardEvent::LogicalPieces(before));
+    requests
+        .send(BoardRequest::EngineMove {
+            mv: shakmaty::Move::Normal {
+                role: shakmaty::Role::King,
+                from: Square::F3,
+                to: Square::E3,
+                capture: None,
+                promotion: None,
+            },
+            before: Box::new(before),
+            flip_opening: false,
+        })
+        .expect("engine move");
+    assert_eq!(
+        until(&rx, |e| *e == BoardEvent::Draw),
+        [
+            BoardEvent::LogicalPieces(codes("8/8/1p6/p1p1k2p/P1P4P/1P2K3/8/8")),
+            BoardEvent::Draw
+        ]
+    );
+}
+
+#[test]
 fn osa_ftdi_discovery_requires_a_greeting_and_a_prompt() {
     let wire = Wire::default();
     let lines = wire.lines.clone();

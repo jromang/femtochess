@@ -37,7 +37,7 @@ Una parola alla volta, con una breve pausa a ogni punto.
 
 ## Parte 2: mosse speciali e comandi
 
-Le ultime due, le dica come Le vengono.
+Una riga alla volta, come a qualcuno seduto di fronte.
 
 1. arrocco corto
 2. arrocco lungo
@@ -57,8 +57,8 @@ Le ultime due, le dica come Le vengono.
 16. dov'è la donna?
 17. qual era l'ultima mossa?
 18. nuova partita
-19. chieda un suggerimento, con parole Sue
-20. chieda di annullare una mossa, con parole Sue
+19. dammi un suggerimento
+20. vorrei annullare la mia mossa
 
 ## Parte 3: mosse
 

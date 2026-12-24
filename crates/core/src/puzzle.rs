@@ -16,6 +16,7 @@ pub use crate::exercise::{Help, News, Stage};
 const PUZZLE_DEVIATION: f64 = 80.0;
 /// The puzzles done last, which do not come again while there are others.
 const RECENT: usize = 1000;
+const HISTORY: usize = 32;
 
 /// A puzzle's moves: the opponent's first one, then the solution.
 #[derive(Clone, Debug)]
@@ -108,6 +109,8 @@ pub struct Progress {
     pub few: bool,
     /// The ids of the last ones, the latest last.
     recent: Vec<String>,
+    /// Ratings after the most recent attempts, oldest first.
+    pub history: Vec<u16>,
 }
 
 impl Progress {
@@ -122,6 +125,7 @@ impl Progress {
             level: Level::Mine,
             few: false,
             recent: Vec::new(),
+            history: Vec::new(),
         }
     }
 
@@ -141,6 +145,10 @@ impl Progress {
             deviation: PUZZLE_DEVIATION,
             score: f64::from(solved),
         }]);
+        self.history.push(self.rating.rating.round() as u16);
+        if self.history.len() > HISTORY {
+            self.history.remove(0);
+        }
         if solved {
             self.solved += 1;
             self.streak += 1;
@@ -168,6 +176,10 @@ impl Progress {
         t.insert("level".into(), self.level.name().into());
         t.insert("few_pieces".into(), self.few.into());
         t.insert("recent".into(), self.recent.join(" ").into());
+        t.insert(
+            "history".into(),
+            toml::Value::Array(self.history.iter().map(|n| i64::from(*n).into()).collect()),
+        );
         t.to_string()
     }
 
@@ -210,6 +222,17 @@ impl Progress {
             .find(|l| Some(l.name()) == text("level"))
             .unwrap_or_default();
         progress.few = t.get("few_pieces").and_then(toml::Value::as_bool) == Some(true);
+        progress.history = t
+            .get("history")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter_map(|v| u16::try_from(v.as_integer()?).ok())
+            .filter(|&n| (LOWEST as u16..=4000).contains(&n))
+            .take(HISTORY)
+            .collect();
+        progress.history.reverse();
         progress.recent = text("recent")
             .unwrap_or_default()
             .split_whitespace()
@@ -408,6 +431,10 @@ mod tests {
             p.score(&format!("{i:05}"), 1500, i % 2 == 0);
         }
         assert!(!p.done(b"00100") && p.done(b"00200") && p.done(b"01199"));
+        assert_eq!(p.history.len(), HISTORY);
+        assert_eq!(p.history.last(), Some(&(p.rating.rating.round() as u16)));
+        assert_eq!(Progress::from_toml(&p.to_toml(), 900), p);
+        assert!(Progress::from_toml("solved = 100", 900).history.is_empty());
         // Something else in the file: as at the beginning.
         assert_eq!(Progress::from_toml("rating = 'x'", 900), Progress::new(900));
         assert_eq!(Progress::from_toml("no toml", 900), Progress::new(900));

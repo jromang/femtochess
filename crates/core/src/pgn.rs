@@ -29,6 +29,10 @@ pub struct Tags {
     pub eco: Option<String>,
     /// "Ruy Lopez: Morphy Defense".
     pub opening: Option<String>,
+    /// Program side in a local game.
+    pub engine: Option<Color>,
+    /// Explicit "none" distinguishes unassisted play from an older, unmarked record.
+    pub aids: Option<String>,
 }
 
 /// What the tutor adds to a move (#90).
@@ -100,6 +104,19 @@ pub fn write_annotated(
     }
     if let Some(opening) = &tags.opening {
         tag("Opening", opening);
+    }
+    if let Some(engine) = tags.engine {
+        tag(
+            if engine == Color::White {
+                "WhiteType"
+            } else {
+                "BlackType"
+            },
+            "program",
+        );
+    }
+    if let Some(aids) = &tags.aids {
+        tag("FemtoAids", aids);
     }
     match end {
         Some(GameEnd::Timeout { .. }) => tag("Termination", "time forfeit"),

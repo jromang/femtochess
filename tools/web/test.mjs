@@ -576,3 +576,107 @@ test("named profiles retain clock, tutor and stable book and voice identifiers",
     ),
   );
 });
+
+import {
+  addRecord,
+  mainLine,
+  summarize,
+  totals,
+} from "../../crates/web/assets/stats.js";
+
+test("player statistics keep guests, unmarked games, unfinished results and missing dates distinct", () => {
+  const players = new Map();
+  function add(raw, headers) {
+    const game = new Chess();
+    game.loadPgn(raw);
+    addRecord(players, { h: { ...game.getHeaders(), ...headers }, raw });
+  }
+  add("1. e4? $2 {Better: d4.} (1. d4??) e5! 1-0", {
+    White: "Player",
+    Black: "Maia",
+    BlackType: "program",
+    FemtoAids: "none",
+    WhiteElo: "1510",
+    Date: "2024.02.29",
+    Opening: "Open Game",
+    ECO: "C20",
+  });
+  add("1. d4 d5?? 1/2-1/2", {
+    Black: "Player",
+    White: "Maia",
+    WhiteType: "program",
+    FemtoAids: "hint undo",
+    Date: "2025.02.29",
+    BlackElo: "1511",
+  });
+  add("1. d4 d5 *", { White: "Player", Black: "Bob" });
+  add("1. c4 {Mieux : e4.} e5 0-1", {
+    White: "Player",
+    Black: "Bob",
+    WhiteElo: "1490",
+    UTCDate: "2023.12.31",
+  });
+  add("1. e4 *", { White: "Guest", Black: "Maia" });
+  add("1. e4 *", { White: "?", Black: "?" });
+  addRecord(players, { unknown: true, raw: "unreadable" });
+  assert.deepEqual([...players.keys()], ["Player", "Maia", "Bob", "Guest"]);
+  const rows = players.get("Player");
+  const all = summarize(rows, "All");
+  assert.deepEqual(
+    all.history.map((r) => r.rating),
+    [1490, 1510],
+  );
+  assert.equal(all.undated, 2);
+  assert.equal(all.errors, 3);
+  assert.equal(all.annotated, 3);
+  assert.equal(rows[2].errors, null);
+  assert.deepEqual(totals(rows, (r) => r.side).get("White"), [1, 0, 1, 1]);
+  assert.deepEqual(totals(rows, (r) => r.engine).get(true), [1, 1, 0, 0]);
+  assert.deepEqual(
+    totals(rows, (r) => r.opening).get("C20 · Open Game"),
+    [1, 0, 0, 0],
+  );
+  assert.deepEqual(totals(rows, (r) => r.opening).get("?"), [0, 1, 1, 1]);
+  assert.deepEqual(summarize(rows, "Assisted").games, [rows[1]]);
+  assert.deepEqual(summarize(rows, "Unassisted").games, [rows[0]]);
+  assert.equal(summarize(rows, "Unknown").games.length, 2);
+  assert.equal(players.get("Guest").length, 1);
+});
+
+test("move annotations follow the main line by ply including black starts, repeated positions and clocks", () => {
+  const line = [
+    ...mainLine(
+      '[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"]\n\n1... Nf6?! {[%emt 0:00:02.5] [%clk 0:05:01] Note} (1... a5??) 2. Nf3!? Ng8 3. Ng1 Nf6 {[%clk 00:04:59]} *',
+    ),
+  ];
+  assert.equal(line.length, 5);
+  assert.equal(line[0].side, "Black");
+  assert.equal(line[0].comment, "Note");
+  assert.equal(line[0].mistake, true);
+  assert.equal(line[1].mistake, false);
+  assert.equal(line[0].emt, "0:00:02.5");
+  assert.equal(line[0].clk, "0:05:01");
+  assert.equal(line[4].clk, "00:04:59");
+  assert.equal(line[4].emt, undefined);
+  assert.equal(line[2].clk, undefined);
+});
+
+test("sort ratings using UTC times and ignore missing ratings without losing results", () => {
+  const players = new Map();
+  for (const [UTCTime, WhiteElo] of [
+    ["14:00:00", "1555"],
+    ["13:00:00", "?"],
+    ["11:00:00", "1500"],
+  ]) {
+    addRecord(players, {
+      raw: "1. e4 *",
+      h: { White: "Alice", UTCDate: "2026.01.01", UTCTime, WhiteElo },
+    });
+  }
+  const stats = summarize(players.get("Alice"), "All");
+  assert.equal(stats.games.length, 3);
+  assert.deepEqual(
+    stats.history.map((r) => r.rating),
+    [1500, 1555],
+  );
+});

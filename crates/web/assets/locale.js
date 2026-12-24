@@ -156,6 +156,22 @@ Contents|Contenu|Inhalt|Contenuto|Contenido|Inhoud
 Existing files and browser edits are kept.|Les fichiers et les modifications locales existants sont conservés.|Vorhandene Dateien und lokale Änderungen bleiben erhalten.|I file e le modifiche locali esistenti vengono conservati.|Se conservan los archivos y cambios locales existentes.|Bestaande bestanden en lokale wijzigingen blijven behouden.
 Games, repertoires, profiles, tags and header edits.|Parties, répertoires, profils, étiquettes et modifications des en-têtes.|Partien, Repertoires, Profile, Schlagwörter und geänderte Kopfdaten.|Partite, repertori, profili, etichette e modifiche alle intestazioni.|Partidas, repertorios, perfiles, etiquetas y cambios de cabeceras.|Partijen, repertoires, profielen, labels en gewijzigde kopteksten.
 Tags|Étiquettes|Schlagwörter|Etichette|Etiquetas|Labels
+Rated games|Parties comptabilisées|Gewertete Partien|Partite valutate|Partidas puntuadas|Getelde partijen
+Rating|Classement|Wertung|Punteggio|Puntuación|Rating
+Provisional|Provisoire|Vorläufig|Provvisorio|Provisional|Voorlopig
+Puzzles|Exercices|Aufgaben|Esercizi|Ejercicios|Opgaven
+Failed|Échoués|Fehlgeschlagen|Falliti|Fallidos|Mislukt
+Streak|Série en cours|Serie|Serie|Racha|Reeks
+Unknown date|Date inconnue|Datum unbekannt|Data sconosciuta|Fecha desconocida|Datum onbekend
+Assistance|Aides|Hilfen|Aiuti|Ayudas|Hulp
+Assisted|Avec aide|Mit Hilfe|Con aiuto|Con ayuda|Met hulp
+Unassisted|Sans aide|Ohne Hilfe|Senza aiuto|Sin ayuda|Zonder hulp
+Unknown|Non renseigné|Unbekannt|Sconosciuto|Desconocido|Onbekend
+Engine|Moteur|Engine|Motore|Motor|Engine
+Unfinished|Inachevées|Unbeendet|Incompiute|Sin terminar|Onvoltooid
+Marked errors per game|Erreurs signalées par partie|Markierte Fehler pro Partie|Errori segnalati per partita|Errores señalados por partida|Gemarkeerde fouten per partij
+Annotated games|Parties annotées|Kommentierte Partien|Partite annotate|Partidas anotadas|Geannoteerde partijen
+Move time|Temps du coup|Zugzeit|Tempo della mossa|Tiempo de jugada|Zettijd
 Results|Résultats|Ergebnisse|Risultati|Resultados|Resultaten
 Main line|Sans annotations|Hauptvariante|Linea principale|Línea principal|Hoofdlijn
 Edit|Modifier|Bearbeiten|Modifica|Editar|Bewerken

@@ -612,6 +612,8 @@ fn the_players_rating_is_kept_and_a_guests_game_renamed() {
     first.command(Command::WhoPlayed(true));
     assert_eq!(kept().games, 0);
     assert!(game().contains("[White \"Guest\"]"));
+    assert!(game().contains("[BlackType \"program\"]"));
+    assert!(game().contains("[FemtoAids \"none\"]"));
     first.command(Command::WhoPlayed(false));
     assert!(game().contains("[White \"Player\"]"));
     let rating = kept();
@@ -623,11 +625,7 @@ fn the_players_rating_is_kept_and_a_guests_game_renamed() {
     let _ = std::fs::remove_dir_all(card);
 }
 
-/// A puzzle of the card solved on the board: its lights, the progress kept on the card and read
-/// again by the next application; no game saved.
-#[test]
-fn a_puzzle_is_solved_and_the_progress_kept() {
-    let card = empty_card("puzzle");
+fn install_test_puzzle(card: &Path) {
     let mut builder = femtochess_puzzles::Builder::new();
     let added = builder.add(
         "0000H",
@@ -641,6 +639,14 @@ fn a_puzzle_is_solved_and_the_progress_kept() {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("created");
     let mut file = std::fs::File::create(path).expect("created");
     builder.write("test", &mut file).expect("written");
+}
+
+/// A puzzle of the card solved on the board: its lights, the progress kept on the card and read
+/// again by the next application; no game saved.
+#[test]
+fn a_puzzle_is_solved_and_the_progress_kept() {
+    let card = empty_card("puzzle");
+    install_test_puzzle(&card);
 
     let store = SharedStore::default();
     let (events, board) = mpsc::channel();
@@ -1731,6 +1737,7 @@ fn a_hint_against_maia_puts_maia_away_for_gaia() {
     let (mut app, card) = counted_app("hint", &census, Opponent::HumanLike, board, &events);
     assert_eq!(census.events(), ["Maia built"]);
     let hint = app.session.hint();
+    assert!(app.game_pgn().contains("[FemtoAids \"hint\"]"));
     assert!(!hint.is_empty());
     app.run(hint);
     tick_until(&mut app, |app| app.ui().hint_move(app.session()).is_some());
@@ -3265,6 +3272,23 @@ fn web_reads_piece_sensors_in_the_sessions_orientation() {
 #[ignore = "use tools/web/smoke.py"]
 fn web_browser_fixture() {
     let dir = empty_card("web-browser");
+    if std::env::var_os("WEB_PROGRESS_FIXTURE").is_some() {
+        install_test_puzzle(&dir);
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        let mut training = puzzle::Progress::new(1500);
+        let mut rating = estimate::Estimate::default();
+        for solved in [true, false, true] {
+            training.score("0000H", 916, solved);
+            rating.count(&estimate::Result {
+                opponent: "Maia".into(),
+                rating: 1500,
+                deviation: 80.,
+                score: f64::from(solved),
+            });
+        }
+        std::fs::write(dir.join(puzzle::PATH), training.to_toml()).unwrap();
+        std::fs::write(dir.join(estimate::PATH), rating.to_toml()).unwrap();
+    }
     if std::env::var_os("WEB_PERSONAL_FIXTURE").is_some() {
         std::fs::create_dir_all(dir.join("config")).expect("config");
         let p = Preferences {
@@ -3363,6 +3387,33 @@ fn variation_device(
         .ui
         .set_tree(femtochess_otree::Tree::open(source).unwrap());
     (device, card)
+}
+
+#[test]
+fn web_progress_follows_counted_games_in_order() {
+    use femtochess_core::estimate::{Estimate, Result};
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-stats", board, &events);
+    let request = json!({"op":"progress"});
+    assert!(device.browser_action(&request, true).is_none());
+    let mut estimate = Estimate::default();
+    let mut history = Vec::new();
+    for i in 0..12 {
+        estimate.count(&Result {
+            opponent: "Maia".into(),
+            rating: 1500,
+            deviation: 80.,
+            score: f64::from(i % 2),
+        });
+        history.push(estimate.elo().unwrap());
+    }
+    device.ui.set_estimate(&estimate.to_toml());
+    let progress = device.browser_action(&request, false).unwrap();
+    assert_eq!(progress["history"], json!(&history[2..]));
+    assert_eq!(progress["games"], 12);
+    assert!(progress["puzzles"].is_null());
+    std::fs::remove_dir_all(card).unwrap();
 }
 
 #[test]
@@ -3558,6 +3609,11 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     );
     let online = device.browser_action(&status, false).expect("live");
     assert_eq!(online["online"], true);
+    assert!(
+        device
+            .browser_action(&json!({"op":"progress"}), false)
+            .is_none()
+    );
     assert!(online.get("lines").is_none());
     assert!(device.browser_action(&change(&online), false).is_none());
     let mut trial = change(&online);

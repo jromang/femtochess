@@ -1,23 +1,25 @@
-### 0.2.6
+### 0.2.7
 
-**Chessnut Air USB fix, custom clocks and a personal rating.**
+**Saitek Renaissance first-move fix, FemtoChess Web and a voice recorder for CoreP4X.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-**Chessnut Air.** This fixes the repeated “Board disconnected” error reported on Windows 11.
-FemtoChess now reads the USB interface's supported commands and skips the Bluetooth model
-query over USB. On Bluetooth, the CoreP4X asks for the model in a single message after three
-seconds. We tested the change with simulated Air and Move boards. Physical board feedback
-is welcome in the [forum thread](https://femtochess.discourse.group/t/chessnut-air-does-not-connect-via-usb/23).
+**Saitek Renaissance.** After taking back the first move of a game as Black, the board
+could still read the sensors from Black’s side. Your first move as White would then leave
+the LEDs flashing. FemtoChess now checks the position and move list before restoring
+White on your side. Wait for the starting position to appear before playing. We reproduced
+and tested the fix on an emulated Renaissance with the Analyst D module at 9600 baud.
+Thanks to Luigi for the [reports and logs](https://femtochess.discourse.group/t/17).
 
-**Custom clocks.** Choose **Custom** on the clock screen when starting a game. FemtoChess
-remembers one setting per type, including tournament controls, seconds per move, search
-depth and node limits. You can also give the engine an average time per move.
+**FemtoChess Web.** Open **Settings › FemtoChess Web** on the simulator or CoreP4X,
+enable it and scan the QR code. Follow a game from your phone, share a spectator clock,
+edit a position, save playing profiles and back up your games and repertoires.
+Use a trusted private network because the connection uses unencrypted HTTP.
+[Read the pairing and setup guide](https://github.com/jromang/femtochess/blob/v{{version}}/crates/web/README.md).
 
-**Your rating.** Games against Maia and rated vintage opponents can now update a personal
-Glicko-2 rating stored on your card. Maia can follow your rating. Mark a game as a guest
-game to leave it out, even after the game ends.
+**Lend your voice.** The CoreP4X can now record spoken samples using its built-in
+microphones to help develop voice commands.
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.

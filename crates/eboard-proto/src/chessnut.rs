@@ -43,9 +43,8 @@ pub const REALTIME: [u8; 3] = [0x21, 0x01, 0x00];
 pub const BATTERY: [u8; 3] = [0x29, 0x01, 0x00];
 pub const BATTERY_MOVE: [u8; 3] = [0x41, 0x01, 0x0C];
 
-/// The number of files stored, asked of the Move then of the others: the Move answers both, the
-/// others the second only, which tells the model (`query_files_count`, sent by PicoChess as one
-/// message, here as two: over USB, each is a report of its own).
+/// PicoChess's Bluetooth model check (`query_files_count`). A Move answers both
+/// requests in this single write. Other boards answer the second one only.
 pub const FILES_MOVE: [u8; 3] = [0x41, 0x01, 0x15];
 pub const FILES: [u8; 3] = [0x31, 0x01, 0x00];
 
@@ -254,6 +253,8 @@ enum Out {
 pub struct Chessnut {
     parser: Parser,
     model: Option<Model>,
+    /// None on Bluetooth. A HID board declares the commands it can receive.
+    hid_outputs: Option<Vec<u8>>,
     queue: VecDeque<Out>,
     last_write: Option<Duration>,
     next_poll: Duration,
@@ -266,11 +267,28 @@ pub struct Chessnut {
 }
 
 impl Chessnut {
+    /// Bluetooth LE, where PicoChess identifies the model through its replies.
     pub fn new() -> Chessnut {
         Chessnut::default()
     }
 
-    /// Which Chessnut it is, once it said.
+    /// USB HID. The Move uses report 0x43 for lights. Never send the Bluetooth
+    /// model check here: Windows rejects report 0x41 on a Chessnut Air (error 87).
+    /// Without a descriptor, use EasyLinkSDK's regular board commands.
+    pub fn usb(outputs: &[u8]) -> Chessnut {
+        let model = if outputs.contains(&0x43) {
+            Model::Move
+        } else {
+            Model::Regular
+        };
+        Chessnut {
+            model: Some(model),
+            hid_outputs: Some(outputs.to_vec()),
+            ..Self::default()
+        }
+    }
+
+    /// Which Chessnut it is, once known.
     pub fn model(&self) -> Option<Model> {
         self.model
     }
@@ -292,18 +310,15 @@ impl Protocol for Chessnut {
         NAME
     }
 
-    /// Real-time mode, then the model asked for (PicoChess asks for it with the battery, after
-    /// 3 s).
+    /// Start reporting positions immediately. On Bluetooth the first battery
+    /// poll asks for the model, as in PicoChess.
     fn start(&mut self, now: Duration) {
         self.parser = Parser::new();
         self.last = None;
         self.queue.clear();
         self.last_write = None;
         self.queue.push_back(Out::Other(REALTIME.to_vec()));
-        if self.model.is_none() {
-            self.queue.push_back(Out::Other(FILES_MOVE.to_vec()));
-            self.queue.push_back(Out::Other(FILES.to_vec()));
-        } else {
+        if self.model.is_some() {
             self.queue_lights();
         }
         self.next_poll = now + POLL;
@@ -336,8 +351,9 @@ impl Protocol for Chessnut {
                 }
                 // A Move answers both requests: it stays a Move (`board_type`).
                 Report::Model(model) => {
-                    if self.model.is_none()
-                        || (self.model == Some(Model::Regular) && model == Model::Move)
+                    if self.hid_outputs.is_none()
+                        && (self.model.is_none()
+                            || (self.model == Some(Model::Regular) && model == Model::Move))
                     {
                         self.model = Some(model);
                         readings.push(Reading::Note(format!(
@@ -369,10 +385,9 @@ impl Protocol for Chessnut {
         if now >= self.next_poll {
             self.next_poll = now + POLL;
             match self.model {
-                None => {
-                    self.queue.push_back(Out::Other(FILES_MOVE.to_vec()));
-                    self.queue.push_back(Out::Other(FILES.to_vec()));
-                }
+                None => self
+                    .queue
+                    .push_back(Out::Other([FILES_MOVE, FILES].concat())),
                 Some(Model::Regular) => self.queue.push_back(Out::Other(BATTERY.to_vec())),
                 Some(Model::Move) => self.queue.push_back(Out::Other(BATTERY_MOVE.to_vec())),
             }
@@ -382,6 +397,14 @@ impl Protocol for Chessnut {
         }
         match self.queue.pop_front() {
             Some(Out::Lights(m) | Out::Other(m)) => {
+                // Optional lights and battery reports vary by firmware.
+                if m != REALTIME
+                    && let Some(ids) = &self.hid_outputs
+                    && !ids.is_empty()
+                    && !ids.contains(&m[0])
+                {
+                    return Vec::new();
+                }
                 self.last_write = Some(now);
                 vec![m]
             }
@@ -571,38 +594,68 @@ mod tests {
         );
     }
 
-    /// The model is asked for at once; the lights wait for it, then go out in the model's form;
-    /// a Move answering both requests stays a Move.
     #[test]
-    fn lights_wait_for_the_model() {
+    fn usb_air_never_sends_a_move_probe_even_after_reconnect() {
+        for outputs in [&[0x21, 0x0a, 0x29, 0x31][..], &[]] {
+            let mut board = Chessnut::usb(outputs);
+            let lights = [field("e2"), field("e4")];
+            for t in [Duration::ZERO, POLL * 3] {
+                board.start(t);
+                board.lights(&lights, t);
+                assert_eq!(board.outgoing(t), [REALTIME]);
+                assert_eq!(board.outgoing(t + WRITE_INTERVAL), [leds(&lights)]);
+                assert!(board.outgoing(t + WRITE_INTERVAL * 2).is_empty());
+                assert_eq!(board.outgoing(t + POLL), [BATTERY]);
+                assert_eq!(board.outgoing(t + POLL * 2), [BATTERY]);
+            }
+        }
+    }
+
+    #[test]
+    fn usb_move_uses_its_own_lights_and_battery() {
+        let mut board = Chessnut::usb(&[0x21, 0x41, 0x43]);
+        board.start(Duration::ZERO);
+        board.lights(&[field("e4")], Duration::ZERO);
+        assert_eq!(board.outgoing(Duration::ZERO), [REALTIME]);
+        assert_eq!(board.outgoing(WRITE_INTERVAL), [leds_move(&[field("e4")])]);
+        assert_eq!(board.outgoing(POLL), [BATTERY_MOVE]);
+    }
+
+    #[test]
+    fn usb_omits_unsupported_optional_reports() {
+        let mut board = Chessnut::usb(&[0x21]);
+        board.start(Duration::ZERO);
+        assert_eq!(board.outgoing(Duration::ZERO), [REALTIME]);
+        assert!(board.outgoing(WRITE_INTERVAL).is_empty());
+        assert!(board.outgoing(POLL).is_empty());
+    }
+
+    #[test]
+    fn bluetooth_lights_wait_for_the_combined_model_query() {
         let mut board = Chessnut::new();
         let ms = Duration::from_millis;
         board.start(ms(0));
         board.lights(&[field("e2"), field("e4")], ms(0));
-        let mut sent = Vec::new();
-        for t in (0..1000).step_by(50) {
-            sent.extend(board.outgoing(ms(t)));
-        }
-        assert_eq!(
-            sent,
-            vec![REALTIME.to_vec(), FILES_MOVE.to_vec(), FILES.to_vec()]
-        );
-        let readings = board.receive(&hex("320100"), ms(1000));
+        assert_eq!(board.outgoing(ms(0)), [REALTIME]);
+        assert!(board.outgoing(ms(2999)).is_empty());
+        assert_eq!(board.outgoing(ms(3000)), [hex("410115310100")]);
+        assert_eq!(board.outgoing(ms(6000)), [hex("410115310100")]);
+        let readings = board.receive(&hex("320100"), ms(6100));
         assert!(matches!(readings[..], [Reading::Note(_)]));
         assert_eq!(
-            board.outgoing(ms(1000)),
+            board.outgoing(ms(6200)),
             vec![leds(&[field("e2"), field("e4")])]
         );
-        board.receive(&hex("41051500000000"), ms(1100));
+        board.receive(&hex("41051500000000"), ms(6300));
         assert_eq!(board.model(), Some(Model::Move));
-        board.receive(&hex("320100"), ms(1100));
+        board.receive(&hex("320100"), ms(6300));
         assert_eq!(board.model(), Some(Model::Move));
-        // The Move's lights, 200 ms after the last message at the soonest.
-        assert!(board.outgoing(ms(1100)).is_empty());
+        assert!(board.outgoing(ms(6300)).is_empty());
         assert_eq!(
-            board.outgoing(ms(1200)),
+            board.outgoing(ms(6400)),
             vec![leds_move(&[field("e2"), field("e4")])]
         );
+        assert_eq!(board.outgoing(ms(9000)), [BATTERY_MOVE]);
     }
 
     /// Every 3 s: the battery of the model.

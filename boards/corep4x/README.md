@@ -1572,7 +1572,9 @@ and `components/femtochess_net/shim.c`.
   (the value's handle + 1, as PicoChess does). The link is then a `BoardLink` of kind Chessnut,
   read with the same protocol as over USB (`femtochess-eboard-proto`'s `chessnut`): its messages
   written to `1b7e8272-…` with a response (as PicoChess writes them), a message longer than the MTU
-  as a long write; its notifications read as they come (the parser joins a message cut in two).
+  as a long write. After 3 s the reader asks for the model with one Bluetooth write
+  (`41 01 15 31 01 00`) and repeats it every 3 s until the board answers. The parser joins
+  notifications cut in two.
   The board's first 64 notifications are logged in hexadecimal, as a USB board's first chunks. A
   disconnection (the board switched off, out of range) is the link's loss: the reader looks for a
   board again, the USB port first. A board connected to its own app does not advertise, and is not
@@ -1727,13 +1729,13 @@ each pin set and read back).
     - **Chessnut** (`2d80:80xx`–`86xx`): `HID interface n of address …` for each of its HID
       interfaces, `e-board: Chessnut board opened: … HID interface n (subclass 0, protocol 0),
       report descriptor … bytes, usage page 0xff00`; an interface of another page is logged and
-      left. The reader asks for real-time reporting (`21 01 00`) and for the model (`41 01 15`,
-      `31 01 00`), 200 ms apart: `sent` lines of `01 24 …` (its position), `32 01 …` (not a Move),
-      then `board: connected, "Chessnut board"`, `board: Chessnut board: not a Move (one light
-      per field)`, the pieces; every 3 s, its battery (`2a 02 …`, `board: Chessnut board: battery
-      … %`). The engine's move lights its two fields. "no HID interface of usage page 0xff00
-      announced yet", lasting: the HID driver found no such interface (its interfaces' lines say
-      which it found).
+      left. The reader logs the HID output report IDs and asks for real-time reporting
+      (`21 01 00`). Report `43` selects Move lights. Other boards use regular lights (`0a`).
+      This avoids the Bluetooth model query that the Air rejects over USB. Look for `sent`
+      lines of `01 24 …` (its position), then `board: connected, "Chessnut board"` and the
+      pieces. A board supporting battery queries is polled every 3 s (`2a 02 …` on an Air).
+      The engine's move lights its two fields. If "no HID interface of usage page 0xff00
+      announced yet" persists, check the interface lines for the usage pages the driver found.
     - **Certabo** (`10c4:ea60`, a CP210x): `CP210x: line 38400 8N1 done, DTR off, RTS on done,
       read back 38400 8N1`, `the reader probes for Certabo board, then Millennium ChessLink`, then
       its text lines (`:… \r\n`, readable in the log's text column), `board: probe: Certabo board

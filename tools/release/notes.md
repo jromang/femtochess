@@ -1,31 +1,23 @@
-### 0.2.5
+### 0.2.6
 
-**Learn your openings on the board, hurry the engine, and switch sides.**
+**Chessnut Air USB fix, custom clocks and a personal rating.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-**Openings.** A new tile on Home asks you for your own repertoire, line by line. Copy a PGN file
-with its variations (an exported Lichess study, for example) into a `repertoires/` folder on the
-microSD card, or train with one of the opening books. FemtoChess plays the other side. The lines
-you miss come back first, and the next one starts where it leaves the line you just played, so
-there is little to set up. You can also have the moves shown to learn them, and play on against
-the engine from a line's end.
+**Chessnut Air.** This fixes the repeated “Board disconnected” error reported on Windows 11.
+FemtoChess now reads the USB interface's supported commands and skips the Bluetooth model
+query over USB. On Bluetooth, the CoreP4X asks for the model in a single message after three
+seconds. We tested the change with simulated Air and Move boards. Physical board feedback
+is welcome in the [forum thread](https://femtochess.discourse.group/t/chessnut-air-does-not-connect-via-usb/23).
 
-**Move now, and switch sides.** While your opponent thinks, **Move now** makes it play the best
-move it has found. In the game's new **…** menu, **Switch sides** gives it your side and you the
-other; the pieces stay where they are. Both work with Gaia, with Maia and with most vintage
-programs: we played all 492 on their ROMs, 380 of them switch sides and 294 move at once. The
-others do not show the buttons. **Set up a position** is in the same menu now.
+**Custom clocks.** Choose **Custom** on the clock screen when starting a game. FemtoChess
+remembers one setting per type, including tournament controls, seconds per move, search
+depth and node limits. You can also give the engine an average time per move.
 
-**CoreP4X.** The first screen comes in about 7.5 seconds, instead of 22.
-
-**Saitek OSA Link** (still experimental). Captures and castling no longer wait several seconds on
-the Renaissance, and a draw it declares ends the game.
-
-This version starts on a physical CoreP4X. The openings and the new buttons were tested in the
-simulator, **not yet with a chessboard on the CoreP4X**: please
-[tell us](https://github.com/jromang/femtochess/issues) if something goes wrong.
+**Your rating.** Games against Maia and rated vintage opponents can now update a personal
+Glicko-2 rating stored on your card. Maia can follow your rating. Mark a game as a guest
+game to leave it out, even after the game ends.
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.

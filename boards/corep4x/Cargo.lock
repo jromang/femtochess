@@ -1496,7 +1496,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-app"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-audio",
  "femtochess-core",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-audio"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-core",
  "femtochess-platform",
@@ -1533,7 +1533,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-corep4x"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "crc32fast",
  "embuild",
@@ -1576,18 +1576,18 @@ dependencies = [
 
 [[package]]
 name = "femtochess-eboard-proto"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "femtochess-engines"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "shakmaty",
 ]
 
 [[package]]
 name = "femtochess-gaia"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "gaiachess",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-i18n"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1604,7 +1604,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-lichess"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
@@ -1620,7 +1620,7 @@ version = "0.4.2"
 
 [[package]]
 name = "femtochess-maia3"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "femtochess-nn",
@@ -1630,14 +1630,14 @@ dependencies = [
 
 [[package]]
 name = "femtochess-nn"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "femtochess-otree"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "shakmaty",
@@ -1645,11 +1645,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-platform"
-version = "0.2.5"
+version = "0.2.6"
 
 [[package]]
 name = "femtochess-puzzles"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "shakmaty",
@@ -1657,7 +1657,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-remote"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
@@ -1668,7 +1668,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "bytemuck",
  "femtochess-engines",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sdpack"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "digest",
  "ed25519-dalek",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-tablebase"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-engines",
  "shakmaty",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-ui"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-core",
  "femtochess-ui-model",
@@ -1711,7 +1711,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-ui-model"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-core",
  "femtochess-engines",
@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-update"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-platform",
  "femtochess-sdpack",
@@ -1748,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-wifi"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",

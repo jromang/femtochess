@@ -239,6 +239,9 @@ impl PcBoard {
         match self.open_link() {
             Ok(link) => {
                 diagnostics::event("USB opened");
+                if let Some(ids) = link.hid_output_reports() {
+                    diagnostics::event(format_args!("HID output reports: {ids:02x?}"));
+                }
                 Ok(Box::new(LoggedLink(link)))
             }
             Err(e) => {
@@ -268,6 +271,10 @@ pub(super) struct LoggedLink(pub(super) Box<dyn BoardLink>);
 impl BoardLink for LoggedLink {
     fn kind(&self) -> BoardKind {
         self.0.kind()
+    }
+
+    fn hid_output_reports(&self) -> Option<&[u8]> {
+        self.0.hid_output_reports()
     }
 
     fn probe(&self) -> &'static [BoardKind] {
@@ -492,6 +499,7 @@ const O_NONBLOCK: i32 = 0o4000;
 #[derive(Debug)]
 pub struct HidrawLink {
     file: std::fs::File,
+    outputs: Vec<u8>,
     kind: BoardKind,
 }
 
@@ -505,7 +513,19 @@ impl HidrawLink {
             .write(true)
             .custom_flags(O_NONBLOCK)
             .open(path)?;
-        Ok(HidrawLink { file, kind })
+        let outputs = std::fs::canonicalize(path)
+            .ok()
+            .and_then(|path| {
+                let device = Path::new("/sys/class/hidraw").join(path.file_name()?);
+                std::fs::read(device.join("device/report_descriptor")).ok()
+            })
+            .map(|descriptor| usb::hid_output_reports(&descriptor))
+            .unwrap_or_default();
+        Ok(HidrawLink {
+            file,
+            kind,
+            outputs,
+        })
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -518,6 +538,10 @@ impl HidrawLink {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 impl BoardLink for HidrawLink {
+    fn hid_output_reports(&self) -> Option<&[u8]> {
+        Some(&self.outputs)
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         let n = self.file.write(bytes)?;
         if n != bytes.len() {

@@ -497,37 +497,105 @@ fn an_occupancy_only_board_is_followed() {
     assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(E4))));
 }
 
-/// A Chessnut: real-time mode and the model asked for, its position, the lights in the model's
-/// way once it said which it is.
-#[test]
-fn a_chessnut_is_read_and_lit() {
-    let wire = Wire::default();
-    let position = |placement: &str| {
-        let codes = codes(placement);
-        // The report's 32 bytes: each rank from the eighth, h and g first.
-        let nibble = |c: PieceCode| -> u8 {
-            match c.fen_char() {
-                None => 0,
-                Some(c) => "-qkbpnRPrBNQK".find(c).expect("a piece") as u8,
-            }
-        };
-        let mut report = vec![0x01, 0x24];
-        for rank in codes.chunks(8) {
-            for pair in (0..4).rev() {
-                report.push(nibble(rank[pair * 2]) << 4 | nibble(rank[pair * 2 + 1]));
-            }
+fn chessnut_position(placement: &str) -> Vec<u8> {
+    let codes = codes(placement);
+    // The report's 32 bytes: each rank from the eighth, h and g first.
+    let nibble = |c: PieceCode| -> u8 {
+        match c.fen_char() {
+            None => 0,
+            Some(c) => "-qkbpnRPrBNQK".find(c).expect("a piece") as u8,
         }
-        report.extend([0xFF; 4]);
-        report
     };
-    let start_report = position(START);
+    let mut report = vec![0x01, 0x24];
+    for rank in codes.chunks(8) {
+        for pair in (0..4).rev() {
+            report.push(nibble(rank[pair * 2]) << 4 | nibble(rank[pair * 2 + 1]));
+        }
+    }
+    report.extend([0xFF; 4]);
+    report
+}
+
+/// A Chessnut Air rejects the Move report on Windows. The same reader can
+/// reopen a different HID board and must retain only the requested lights.
+#[test]
+fn chessnut_usb_rechecks_reports_when_switching_from_move_to_air() {
+    struct Hid {
+        outputs: &'static [u8],
+        sent: Vec<Vec<u8>>,
+        position: Option<Vec<u8>>,
+        deadline: Instant,
+    }
+
+    impl BoardLink for Hid {
+        fn kind(&self) -> BoardKind {
+            BoardKind::Chessnut
+        }
+
+        fn hid_output_reports(&self) -> Option<&[u8]> {
+            Some(self.outputs)
+        }
+
+        fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+            self.sent.push(bytes.to_vec());
+            if !self.outputs.contains(&bytes[0]) {
+                return Err(std::io::Error::from_raw_os_error(87).into());
+            }
+            Ok(())
+        }
+
+        fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+            assert!(Instant::now() < self.deadline, "missing HID writes");
+            if self.sent.len() >= 2 {
+                let position = self.position.take().ok_or(LinkError::Disconnected)?;
+                buf[..position.len()].copy_from_slice(&position);
+                return Ok(position.len());
+            }
+            thread::sleep(timeout);
+            Ok(0)
+        }
+    }
+
+    let (tx, rx) = mpsc::channel();
+    let (requests, requests_rx) = mpsc::channel();
+    let mut reader = Reader::new(&tx, &requests_rx);
+    let lights = vec![field(Square::E4)];
+    requests
+        .send(BoardRequest::Lights(lights.clone()))
+        .expect("reader");
+    for (outputs, leds) in [
+        (&[0x21, 0x41, 0x43][..], chessnut::leds_move(&lights)),
+        (&[0x21, 0x0a, 0x29, 0x31][..], chessnut::leds(&lights)),
+    ] {
+        let mut link = Hid {
+            outputs,
+            sent: vec![],
+            position: Some(chessnut_position(START)),
+            deadline: Instant::now() + WAIT,
+        };
+        assert!(matches!(
+            reader.run(&mut link),
+            Err(LinkError::Disconnected)
+        ));
+        assert_eq!(link.sent, [chessnut::REALTIME.to_vec(), leds]);
+        assert!(matches!(rx.try_recv(), Ok(BoardEvent::Connected { .. })));
+        assert_eq!(rx.try_recv(), Ok(BoardEvent::Pieces(codes(START))));
+    }
+}
+
+/// A Bluetooth Chessnut reports positions before the model is known. Its
+/// lights wait for the reply to PicoChess's combined model request.
+#[test]
+fn a_bluetooth_chessnut_is_read_and_lit() {
+    let wire = Wire::default();
+    let start_report = chessnut_position(START);
     let link = Scripted {
         kind: BoardKind::Chessnut,
         probe: &[],
         wire: wire.clone(),
         answer: Box::new(move |bytes| match bytes {
             [0x21, 0x01, 0x00] => vec![start_report.clone()],
-            [0x31, 0x01, 0x00] => vec![vec![0x32, 0x01, 0x00]],
+            [0x41, 0x01, 0x15, 0x31, 0x01, 0x00] => vec![vec![0x32, 0x01, 0x00]],
             _ => Vec::new(),
         }),
     };

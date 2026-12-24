@@ -934,6 +934,80 @@ pub fn cadence(lang: Language, cadence: &femtochess_core::clock::Cadence) -> Str
     }
 }
 
+// The player's own time controls (#219).
+texts! {
+    /// On the clock screen, the way to set one.
+    custom = "custom";
+    custom_clock = "custom-clock";
+    field_minutes = "field-minutes";
+    field_increment = "field-increment";
+    field_moves = "field-moves";
+    /// The time after a tournament's first moves.
+    field_then = "field-then";
+    unit_minutes = "unit-minutes";
+    unit_seconds = "unit-seconds";
+    custom_exactly = "custom-exactly";
+    custom_on_average = "custom-on-average";
+}
+
+/// What a game's clocks give, in words.
+pub fn custom_game(lang: Language, minutes: u32, increment: u32) -> String {
+    if increment == 0 {
+        return lang.format("custom-sudden", &[("minutes", minutes.into())]);
+    }
+    lang.format(
+        "custom-game",
+        &[("minutes", minutes.into()), ("increment", increment.into())],
+    )
+}
+
+/// And a tournament's.
+pub fn custom_tournament(
+    lang: Language,
+    moves: u32,
+    minutes: u32,
+    then: u32,
+    increment: u32,
+) -> String {
+    let id = if increment == 0 {
+        "custom-tournament"
+    } else {
+        "custom-tournament-increment"
+    };
+    lang.format(
+        id,
+        &[
+            ("moves", Arg::Count(moves.into())),
+            ("minutes", minutes.into()),
+            ("then", then.into()),
+            ("increment", increment.into()),
+        ],
+    )
+}
+
+/// A time a move the opponent never overruns.
+pub fn custom_exact(lang: Language, seconds: u32) -> String {
+    lang.format("custom-exact", &[("seconds", seconds.into())])
+}
+
+/// Or keeps to on average.
+pub fn custom_average(lang: Language, seconds: u32) -> String {
+    lang.format("custom-average", &[("seconds", seconds.into())])
+}
+
+pub fn custom_depth(lang: Language, depth: u32) -> String {
+    lang.format("custom-depth", &[("depth", Arg::Count(depth.into()))])
+}
+
+pub fn custom_nodes(lang: Language, nodes: u32) -> String {
+    lang.format("custom-nodes", &[("nodes", Arg::Count(nodes.into()))])
+}
+
+/// The button that keeps it and chooses it: "Use 25+10".
+pub fn custom_use(lang: Language, clock: &str) -> String {
+    lang.format("custom-use", &[("clock", clock.into())])
+}
+
 // The vintage machines' picker.
 texts! {
     recent = "recent";

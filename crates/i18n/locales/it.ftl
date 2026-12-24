@@ -291,6 +291,28 @@ clock-mode-nodes = Nodi
 cadence-depth = profondità { $depth }
 cadence-nodes = nodi { $nodes }
 
+## The player's own time controls
+
+custom = Altro
+custom-clock = Il Suo tempo
+field-minutes = Minuti
+field-increment = Incremento
+field-moves = Mosse
+field-then = Poi
+unit-minutes = min
+unit-seconds = s
+custom-exactly = Esatto
+custom-on-average = In media
+custom-game = { $minutes } min ciascuno, più { $increment } s per mossa
+custom-sudden = { $minutes } min ciascuno per tutta la partita
+custom-tournament = { $moves } mosse in { $minutes } min, poi { $then } min
+custom-tournament-increment = { $moves } mosse in { $minutes } min, poi { $then } min, più { $increment } s per mossa
+custom-exact = { $seconds } s per mossa, mai di più
+custom-average = Circa { $seconds } s per mossa: di più se è difficile, meno se è facile
+custom-depth = L'avversario calcola { $depth } semimosse, senza orologio
+custom-nodes = L'avversario esamina { $nodes } posizioni per mossa, senza orologio
+custom-use = Usa { $clock }
+
 ## The vintage machines' picker
 
 recent = Recenti

@@ -260,6 +260,8 @@ pub struct Preferences {
     pub vintage_favourites: Vec<String>,
     pub elo: u32,
     pub color: ColorChoice,
+    /// The player's own time controls, one a mode ([`Cadence::mode`]).
+    pub custom_times: [Option<Cadence>; 5],
     /// The time control of games against the engine.
     pub cadence: Cadence,
     pub sound: SoundLevel,
@@ -2800,6 +2802,7 @@ impl Default for Preferences {
             vintage_level: 1,
             vintage_module: "auto".into(),
             vintage_speed: VintageSpeed::Live,
+            custom_times: [None; 5],
             vintage_recent: Vec::new(),
             vintage_favourites: Vec::new(),
             elo: 1500,
@@ -3025,6 +3028,21 @@ impl Preferences {
                 _ => wrong("game", "time", &v),
             }
         }
+        if let Some(v) = value("game", "custom_times") {
+            let times: Option<Vec<Cadence>> = v.as_array().and_then(|list| {
+                list.iter()
+                    .map(|time| time.as_str().and_then(Cadence::parse))
+                    .collect()
+            });
+            match times {
+                Some(times) => {
+                    for time in times {
+                        prefs.custom_times[time.mode()] = Some(time);
+                    }
+                }
+                None => wrong("game", "custom_times", &v),
+            }
+        }
         if let Some(v) = value("game", "mode") {
             match SAVED_MODES
                 .iter()
@@ -3196,7 +3214,8 @@ impl Preferences {
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
              player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\
              color = \"{}\"  # white | black | random\n\
-             time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500\n\
+             time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500\n\
+             custom_times = {}  # your own, one of each kind\n\
              book = \"{}\"  # a file of books/engine/, or none\n\
              human_time = {}  # Maia takes a human's time over its moves\n\
              mode = \"{}\"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)\n\
@@ -3236,6 +3255,14 @@ impl Preferences {
                 .map_or("\"auto\"".to_string(), |e| e.to_string()),
             color_name(self.color),
             self.cadence.text(),
+            toml_list(
+                &self
+                    .custom_times
+                    .iter()
+                    .flatten()
+                    .map(Cadence::text)
+                    .collect::<Vec<_>>()
+            ),
             self.book.as_deref().unwrap_or("none"),
             self.human_time,
             mode_name(self.mode),
@@ -3281,6 +3308,13 @@ mod tests {
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),
+            custom_times: [
+                Some(Cadence::Game(TimeControl::fischer(25, 10))),
+                Some(Cadence::tournament(40, 75, 15, 30)),
+                Some(Cadence::MoveAverage(Duration::from_secs(45))),
+                None,
+                Some(Cadence::Nodes(5000)),
+            ],
             sound: SoundLevel::All,
             voice: Some("fr-f".into()),
             speak: Speak::Both,

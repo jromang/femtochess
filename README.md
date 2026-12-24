@@ -150,7 +150,8 @@ around to play Black. To start from a diagram in a book, put the pieces on the b
 select the side to move and set castling rights on the touchscreen.
 
 - **Clocks** cover sudden death, Fischer increment, tournament stages and fixed time
-  per move. You can also limit an engine by search depth or node count. In Brain mode
+  per move. Set your own of each kind with **Custom**, or have a time per move kept on
+  average: more for the hard moves, less for the easy ones. You can also limit an engine by search depth or node count. In Brain mode
   the engine thinks on your time too.
 - **Board controls** let you change settings with extra queens, just as in PicoChess.
   For example, add a black queen on a3 through h3 to choose among the first eight books.
@@ -400,8 +401,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 ### What I'd like to add
 
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
-  names a piece and you decide where it goes. In a regular game, you could
-  [save custom time controls](https://github.com/jromang/femtochess/issues/219).
+  names a piece and you decide where it goes.
 - **More personal opponents.** [Estimate your rating from games against Maia](https://github.com/jromang/femtochess/issues/137).
   For vintage machines, [adjust the emulation speed](https://github.com/jromang/femtochess/issues/221) and use the original
   [display and keypad](https://github.com/jromang/femtochess/issues/216) on the touchscreen.
@@ -448,6 +448,7 @@ cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed
 cargo run -p femtochess-sim -- --puzzle-demo DIR    # the puzzles of the card: set up, hinted, failed, solved one after the other
 cargo run -p femtochess-sim -- --opening-demo DIR   # an opening repertoire of the card: a line with a mistake, the next one, the moves shown, played on
 cargo run -p femtochess-sim -- --switch-demo DIR    # a game against the card's opponent: its menu, the sides switched, "move now"
+cargo run -p femtochess-sim -- --clock-demo DIR     # a time control of one's own, for each kind; a short game at three seconds a move on average
 cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
@@ -505,7 +506,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
-`--puzzle-demo`, `--opening-demo`, `--switch-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
+`--puzzle-demo`, `--opening-demo`, `--switch-demo`, `--clock-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -601,6 +602,12 @@ the pieces.
 The New game button opens the choices (opponent, Elo, colour, time control); they are kept in
 `config/settings.toml` on the card, which can also be edited by hand (a wrong value falls back to
 its default).
+
+A time control of the player's own (`crates/ui-model/src/custom.rs`) is kept for each kind, in
+`custom_times`; `time` takes the same forms: `"25+10"`, `"40/75/15+30"`, `"45s"`, `"~45s"`,
+`"depth 12"`, `"nodes 5000"`. A time a move on average (`~`) gives the engine a clock of ten moves'
+time, and what it saved or overdrew until then: its own time management does the rest, Maia's
+human-like one too. Neither side can lose on time.
 
 Maia plays its own openings. The other engines play theirs from a Polyglot book in
 `books/engine/` of the card, where the installer puts PicoChess's 40 books and their list,

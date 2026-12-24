@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
+import { Theme, SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -185,7 +185,7 @@ export component DeviceWindow inherits Window {
     // -1 startup, 0 the set-up screen (waiting for the start position), 1 game, 2 engine move to play,
     // 3 board to fix, 4 new game, 5 position setup, 6 phone app, … 17 Gaia's analysis, 18 the
     // vintage picker's tabs, 19 a maker's programs, 20 a program's versions, 21 an interrupted
-    // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand, 25 Home, 26 the
+    // game, 22 the clock at rest, 23 the time zones, 24 the time set by hand or the player's own clock, 25 Home, 26 the
     // tutor's verdict, 27 Settings › Updates, 28 the recorded games'
     // lists or the puzzles' themes, 29 a recorded game or a puzzle, 30 what puzzles or openings to train.
     in property <int> screen;
@@ -367,6 +367,8 @@ export component DeviceWindow inherits Window {
     in property <[ChoiceData]> ck-modes;
     in property <[ClockRowData]> ck-rows;
     in property <int> ck-columns;
+    // The player's own: its value, or the way to set one.
+    in property <ChoiceData> ck-custom;
 
     in property <string> wf-title;
     in property <image> wf-qr;
@@ -513,6 +515,7 @@ export component DeviceWindow inherits Window {
     in property <string> sh-date;
     in property <[ChoiceData]> sh-fields;
     in property <string> sh-value;
+    in property <string> sh-unit;
     in property <string> sh-save;
     // Settings › Updates: where they stand (a problem in coral), a download's progress (from 0 to
     // 1; none below 0), what a release brings, the buttons.
@@ -549,6 +552,8 @@ export component DeviceWindow inherits Window {
     callback close-clock();
     callback clock-mode(int);
     callback pick-clock(int);
+    callback open-custom();
+    callback set-back();
     callback start();
     callback open-setup();
     callback close-setup();
@@ -935,11 +940,13 @@ export component DeviceWindow inherits Window {
 
     // The time set by hand: the date and time as they will be set; a field chosen, then − and +
     // as the Elo's.
+    // A value set field by field: the time (mockup "Set the time"), the player's own clock
+    // (mockup "Custom clock").
     if root.screen == 24: VerticalLayout {
         TitleBar {
             title: root.sh-title;
             back => {
-                root.close-settings();
+                root.set-back();
             }
         }
         VerticalLayout {
@@ -949,12 +956,12 @@ export component DeviceWindow inherits Window {
             padding-bottom: 16px;
             spacing: 12px;
             VerticalLayout {
-                height: 112px;
+                height: 128px;
                 alignment: center;
                 Text {
                     text: root.sh-time;
                     font-family: Theme.mono;
-                    font-size: 64px;
+                    font-size: 56px;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -964,9 +971,14 @@ export component DeviceWindow inherits Window {
                     font-size: 24px;
                     color: Theme.muted;
                     horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
             }
-            HorizontalLayout {
+            // None for a value alone: their room stays.
+            if root.sh-fields.length == 0: Rectangle {
+                height: 64px;
+            }
+            if root.sh-fields.length > 0: HorizontalLayout {
                 height: 64px;
                 spacing: 8px;
                 for field[i] in root.sh-fields: SegmentButton {
@@ -980,37 +992,41 @@ export component DeviceWindow inherits Window {
             HorizontalLayout {
                 height: 80px;
                 spacing: 12px;
-                FlatButton {
-                    width: 88px;
-                    border-radius: 12px;
+                StepButton {
                     text: "−";
-                    font-size: 48px;
                     clicked => {
                         root.time-down();
                     }
                 }
-                Text {
-                    text: root.sh-value;
-                    font-family: Theme.mono;
-                    font-size: 48px;
-                    font-weight: 700;
-                    color: Theme.text;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                HorizontalLayout {
                     horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 10px;
+                    Text {
+                        text: root.sh-value;
+                        font-family: Theme.mono;
+                        font-size: 48px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    if root.sh-unit != "": Text {
+                        text: root.sh-unit;
+                        font-size: 24px;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
                 }
-                FlatButton {
-                    width: 88px;
-                    border-radius: 12px;
+                StepButton {
                     text: "+";
-                    font-size: 48px;
                     clicked => {
                         root.time-up();
                     }
                 }
             }
             FlatButton {
-                height: 80px;
+                vertical-stretch: 1;
+                min-height: 76px;
                 border-radius: 12px;
                 base: Theme.blue;
                 ink: Theme.ground;
@@ -3045,6 +3061,40 @@ export component DeviceWindow inherits Window {
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    padding-right: 16px;
+                    Rectangle {
+                        height: 56px;
+                        border-radius: 12px;
+                        border-width: 2px;
+                        border-color: root.ck-custom.selected ? Theme.blue : transparent;
+                        background: custom-touch.pressed ? Theme.surface-pressed : (root.ck-custom.selected ? #1A2E3B : transparent);
+                        custom-touch := TouchArea {
+                            clicked => {
+                                root.open-custom();
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            Text {
+                                text: root.ck-custom.label;
+                                font-size: 24px;
+                                font-weight: root.ck-custom.selected ? 700 : 400;
+                                color: root.ck-custom.selected ? Theme.text : Theme.blue;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "›";
+                                font-size: 28px;
+                                color: Theme.blue;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
                 }
             }
             Rectangle {

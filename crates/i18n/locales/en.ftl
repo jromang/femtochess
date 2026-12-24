@@ -330,6 +330,35 @@ clock-mode-nodes = Nodes
 cadence-depth = depth { $depth }
 cadence-nodes = nodes { $nodes }
 
+## The player's own time controls
+
+# On the clock screen, at the title's right (130 px at 24 px).
+custom = Custom
+custom-clock = Custom clock
+# What − and + change: two side by side (220 px at 24 px), or four in a tournament (moves, minutes, then, + seconds: 105 px).
+field-minutes = Minutes
+field-increment = Increment
+field-moves = Moves
+# The minutes after the first moves.
+field-then = Then
+# After a value: "25 min", "10 s".
+unit-minutes = min
+unit-seconds = s
+# How the opponent keeps to a time a move (220 px at 24 px).
+custom-exactly = Exactly
+custom-on-average = On average
+# What the clock gives, in words (440 px at 24 px, two lines).
+custom-game = { $minutes } min each, then { $increment } s more a move
+custom-sudden = { $minutes } min each for the whole game
+custom-tournament = { $moves } moves in { $minutes } min, then { $then } min
+custom-tournament-increment = { $moves } moves in { $minutes } min, then { $then } min, and { $increment } s more a move
+custom-exact = { $seconds } s for each move, never more
+custom-average = About { $seconds } s a move: more when it is hard, less when it is easy
+custom-depth = Your opponent looks { $depth } half-moves ahead, without a clock
+custom-nodes = Your opponent looks at { $nodes } positions a move, without a clock
+# The button (440 px at 32 px): "Use 25+10".
+custom-use = Use { $clock }
+
 ## The vintage machines' picker
 
 recent = Recent

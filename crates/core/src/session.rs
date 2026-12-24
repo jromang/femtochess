@@ -1699,6 +1699,19 @@ impl Session {
                 movetime: Some(time),
                 ..SearchLimits::default()
             },
+            // As a tournament's clock: the engine spends more on the moves that need it.
+            Cadence::MoveAverage(_) => SearchLimits {
+                clock: self
+                    .clock
+                    .on_average(engine)
+                    .map(|(left, moves)| ClockLimits {
+                        white: left,
+                        black: left,
+                        increment: Duration::ZERO,
+                        moves_to_go: Some(moves),
+                    }),
+                ..SearchLimits::default()
+            },
             Cadence::Depth(depth) => SearchLimits {
                 depth: Some(depth),
                 ..SearchLimits::default()

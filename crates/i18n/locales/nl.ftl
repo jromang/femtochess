@@ -280,6 +280,28 @@ clock-mode-nodes = Knopen
 cadence-depth = diepte { $depth }
 cadence-nodes = knopen { $nodes }
 
+## The player's own time controls
+
+custom = Eigen
+custom-clock = Eigen speeltempo
+field-minutes = Minuten
+field-increment = Toeslag
+field-moves = Zetten
+field-then = Dan
+unit-minutes = min
+unit-seconds = s
+custom-exactly = Precies
+custom-on-average = Gemiddeld
+custom-game = Elk { $minutes } min, plus { $increment } s per zet
+custom-sudden = Elk { $minutes } min voor de hele partij
+custom-tournament = { $moves } zetten in { $minutes } min, dan { $then } min
+custom-tournament-increment = { $moves } zetten in { $minutes } min, dan { $then } min, plus { $increment } s per zet
+custom-exact = { $seconds } s per zet, nooit meer
+custom-average = Ongeveer { $seconds } s per zet: meer als het moeilijk is, anders minder
+custom-depth = De tegenstander kijkt { $depth } halve zetten vooruit, zonder klok
+custom-nodes = De tegenstander bekijkt { $nodes } stellingen per zet, zonder klok
+custom-use = Kies { $clock }
+
 ## The vintage machines' picker
 
 recent = Recent

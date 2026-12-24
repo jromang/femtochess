@@ -614,7 +614,8 @@ static void close_hid(hid_host_device_handle_t handle, uint32_t number)
  * descriptor's first usage page is `usage_page` (any when 0), started. What was taken is in
  * `opened`, the link's number in `link`. ESP_ERR_NOT_FOUND: no such interface (yet).
  */
-esp_err_t fc_usb_open_hid(uint16_t vid, uint16_t pid, uint16_t usage_page, fc_usb_opened_t *opened, uint32_t *link)
+esp_err_t fc_usb_open_hid(uint16_t vid, uint16_t pid, uint16_t usage_page, fc_usb_opened_t *opened,
+                          uint32_t *link, uint8_t *descriptor, size_t capacity)
 {
     if (s_link_lock == NULL) {
         return ESP_ERR_INVALID_STATE;
@@ -688,6 +689,9 @@ esp_err_t fc_usb_open_hid(uint16_t vid, uint16_t pid, uint16_t usage_page, fc_us
         opened->hid_protocol = hid->protocol;
         opened->usage_page = page;
         opened->report_descriptor = (uint16_t)length;
+        if (desc != NULL && length <= capacity) {
+            memcpy(descriptor, desc, length);
+        }
         opened->line_coding = ESP_ERR_NOT_SUPPORTED;
         opened->control_lines = ESP_ERR_NOT_SUPPORTED;
         opened->line_coding_read = ESP_ERR_NOT_SUPPORTED;

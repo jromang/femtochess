@@ -54,6 +54,38 @@ impl Transport {
     }
 }
 
+/// Numbered Output reports in a HID descriptor. Report ID is global, so an Input
+/// or Feature with the same ID does not by itself permit a write. Ignore long items
+/// and discard incomplete descriptors instead of guessing at their capabilities.
+pub fn hid_output_reports(mut descriptor: &[u8]) -> Vec<u8> {
+    let mut ids = Vec::new();
+    let mut stack = Vec::new();
+    let mut id = 0;
+    while let Some((&prefix, rest)) = descriptor.split_first() {
+        let size = match prefix {
+            0xfe => 2 + usize::from(rest.first().copied().unwrap_or(0)),
+            _ if prefix & 3 == 3 => 4,
+            _ => usize::from(prefix & 3),
+        };
+        let Some((data, tail)) = rest.split_at_checked(size) else {
+            return Vec::new();
+        };
+        match prefix {
+            0x85 => id = data[0],   // Report ID
+            0xa4 => stack.push(id), // Push
+            0xb4 => match stack.pop() {
+                // Pop
+                Some(saved) => id = saved,
+                None => return Vec::new(),
+            },
+            _ if prefix & 0xfc == 0x90 && id != 0 && !ids.contains(&id) => ids.push(id),
+            _ => {}
+        }
+        descriptor = tail;
+    }
+    ids
+}
+
 /// A serial line's settings, and the modem lines the host sets once it is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Serial {
@@ -229,6 +261,20 @@ pub fn known(vid: u16, pid: u16) -> Option<&'static KnownBoard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_output_items_declare_writable_report_ids() {
+        let descriptor = [
+            0x85, 0x21, 0x91, 0x02, 0xa4, // Output 21, push
+            0x85, 0x41, 0x81, 0x02, 0xb1, 0x02, // Input and Feature 41
+            0xfe, 2, 0, 0x91, 0x02, // long item containing a fake Output
+            0xb4, 0x91, 0x02, // pop, another Output 21
+            0x85, 0x0a, 0x92, 0x02, 0x01,
+        ];
+        assert_eq!(hid_output_reports(&descriptor), [0x21, 0x0a]);
+        assert!(hid_output_reports(&descriptor[..descriptor.len() - 1]).is_empty());
+        assert!(hid_output_reports(&[0x85, 0x41, 0x91, 2, 0xfe]).is_empty());
+    }
 
     #[test]
     fn the_usb_eboard_is_known_and_spoken_to() {

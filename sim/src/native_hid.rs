@@ -24,6 +24,7 @@ pub(super) fn hid_devices() -> Vec<(String, u16, u16)> {
 
 pub(super) struct Link {
     device: HidDevice,
+    outputs: Vec<u8>,
     kind: BoardKind,
 }
 
@@ -34,11 +35,27 @@ impl Link {
         let device = HidApi::new()
             .and_then(|api| api.open_path(&path))
             .map_err(io::Error::other)?;
-        Ok(Self { device, kind })
+        let mut descriptor = [0; 4096];
+        let outputs = match device.get_report_descriptor(&mut descriptor) {
+            Ok(n) => usb::hid_output_reports(&descriptor[..n]),
+            Err(e) => {
+                super::diagnostics::event(format_args!("HID descriptor unavailable: {e}"));
+                Vec::new()
+            }
+        };
+        Ok(Self {
+            device,
+            kind,
+            outputs,
+        })
     }
 }
 
 impl BoardLink for Link {
+    fn hid_output_reports(&self) -> Option<&[u8]> {
+        Some(&self.outputs)
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
         // Windows pads a short report to the device’s output report length.
         if self.device.write(bytes).map_err(io::Error::other)? < bytes.len() {

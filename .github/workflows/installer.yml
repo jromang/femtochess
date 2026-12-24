@@ -60,7 +60,7 @@ jobs:
       - name: Validate the USB image and extract the OTA application
         run: |
           mkdir -p site/updates
-          cp tools/installer/{index.html,favicon.svg,installer.js,i18n.js,sources.js,webtorrent.js,sd-pack.json,roms.json} site/
+          cp tools/installer/{index.html,favicon.svg,installer.js,roms.js,i18n.js,sources.js,webtorrent.js,sd-pack.json,roms.json} site/
           python3 tools/installer/vintage/build.py --tag "$TAG" --out site/vintage
           mkdir site/voice
           cp tools/installer/voice/{index.html,style.css,voice.js,worklet.js,audio.js,session.js,texts.js,lines.json} site/voice/

@@ -34,6 +34,7 @@ mod repertoires;
 mod rom_cache;
 mod secrets;
 mod tutor;
+mod web;
 
 pub use femtochess_tablebase::{ListFolder, Listed};
 pub use rom_cache::RomDirectory;
@@ -337,6 +338,10 @@ pub struct App {
     wifi: Option<femtochess_wifi::service::Service>,
     /// The computers of the network, off the screen's thread.
     computers: Option<femtochess_remote::service::Service>,
+    /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
+    web: Option<femtochess_web::Server>,
+    web_lights: Duration,
+    cartridges: std::collections::BTreeSet<&'static str>,
     /// Read the wired lease independently of station scans and phone setup.
     local_network: Option<Arc<dyn LocalNetwork>>,
     /// Network services deferred until the device enables networking.
@@ -834,6 +839,9 @@ impl App {
             lichess,
             computers,
             wifi,
+            web: None,
+            web_lights: Duration::ZERO,
+            cartridges: offered.modules,
             local_network,
             waiting_network,
             capabilities,
@@ -1422,6 +1430,10 @@ impl App {
     /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
     /// on the clock at rest only wakes it: [`Command::Wake`]).
     pub fn command(&mut self, command: Command) {
+        if command == Command::ToggleWeb {
+            self.toggle_web();
+            return;
+        }
         let now = self.now();
         self.ui.activity(now);
         let applied = self.ui.apply(&mut self.session, command, now);
@@ -1812,6 +1824,7 @@ impl App {
             self.run(effects);
         }
         self.serve_phone();
+        self.poll_web();
         let wired = self.local_network.as_ref().and_then(|n| n.ethernet_ip());
         // With no station driver there is no Wi-Fi setup to keep available
         // offline. Expose network services only while Ethernet has a lease.
@@ -1972,6 +1985,11 @@ impl App {
             phone.to_vec()
         } else if self.session.board_lost() {
             Vec::new()
+        } else if self.web_lights > self.now()
+            && !self.session.remote()
+            && !self.ui.game_in_progress(&self.session)
+        {
+            vec![Square::A1, Square::A8, Square::H1, Square::H8]
         } else if let Some(squares) = self.ui.puzzle_lights().or_else(|| self.ui.opening_lights()) {
             squares
         } else if let Some(fixes) = self.session.corrections().filter(|f| !f.is_empty()) {

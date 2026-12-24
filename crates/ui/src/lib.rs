@@ -39,9 +39,9 @@ mod generated {
     slint::include_modules!();
 }
 
-#[cfg(feature = "std")]
+#[cfg(feature = "desktop-chooser")]
 mod chooser;
-#[cfg(feature = "std")]
+#[cfg(feature = "desktop-chooser")]
 pub use chooser::Chooser;
 
 mod boot;

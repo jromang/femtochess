@@ -23,6 +23,7 @@ pub(crate) enum SettingsScreen {
     /// The opening books, on this page.
     Books(usize),
     Wifi,
+    Web,
     /// The computers of the network, for their engines.
     Computers,
     /// The date and time.
@@ -267,6 +268,15 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::wifi(lang),
                 crate::wifi::summary(lang, ui),
                 Command::OpenWifi,
+            )
+            .unless(no_network.clone()),
+            SettingsRow::new(
+                "FemtoChess Web",
+                ui.web
+                    .as_ref()
+                    .map(|w| w.headline.clone())
+                    .unwrap_or_default(),
+                Command::OpenWeb,
             )
             .unless(no_network.clone()),
             SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount)

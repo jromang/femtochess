@@ -80,6 +80,90 @@ pub(crate) fn wifi_view(lang: Language, ui: &crate::Ui) -> WifiView {
     page
 }
 
+pub(crate) fn web_view(
+    lang: Language,
+    url: Option<&str>,
+    code: Option<&str>,
+    error: bool,
+) -> WifiView {
+    let (enable, disable, hint, paired, expired) = match lang {
+        Language::En => (
+            "Enable",
+            "Disable",
+            "Trusted local network only",
+            "Paired",
+            "Restart to pair",
+        ),
+        Language::Fr => (
+            "Activer",
+            "Désactiver",
+            "Réseau local de confiance uniquement",
+            "Associé",
+            "Relancer pour associer",
+        ),
+        Language::De => (
+            "Aktivieren",
+            "Deaktivieren",
+            "Nur im vertrauten lokalen Netz",
+            "Verbunden",
+            "Zum Koppeln neu starten",
+        ),
+        Language::It => (
+            "Attiva",
+            "Disattiva",
+            "Solo su una rete locale fidata",
+            "Associato",
+            "Riavvia per associare",
+        ),
+        Language::Es => (
+            "Activar",
+            "Desactivar",
+            "Solo en una red local de confianza",
+            "Vinculado",
+            "Reinicia para vincular",
+        ),
+        Language::Nl => (
+            "Aan",
+            "Uit",
+            "Alleen op een vertrouwd lokaal netwerk",
+            "Gekoppeld",
+            "Herstart om te koppelen",
+        ),
+    };
+    let mut page = view(
+        lang,
+        if url.is_some() {
+            match code {
+                Some("") => paired,
+                Some(_) => "QR / PIN",
+                None => expired,
+            }
+        } else {
+            "FemtoChess Web"
+        },
+        url.map(str::to_owned).unwrap_or_else(|| {
+            if error {
+                text::offline(lang)
+            } else {
+                hint.into()
+            }
+        }),
+        vec![Action::new(
+            if url.is_some() { disable } else { enable },
+            Command::ToggleWeb,
+        )],
+    );
+    page.title = "FemtoChess Web".into();
+    page.problem = error;
+    if let (Some(url), Some(pin)) = (url, code)
+        && !pin.is_empty()
+    {
+        page.qr = Qr::new(&format!("{url}#pair={pin}"));
+        page.detail = format!("PIN  {pin}");
+    }
+    page
+}
+
 fn station_view(lang: Language, state: &State) -> WifiView {
     let set_up = Action::new(text::set_up_a_network(lang), Command::WifiSetup);
     match state {

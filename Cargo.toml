@@ -38,6 +38,7 @@ femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
+femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 shakmaty = "0.30"
 pgn-reader = "0.29"

@@ -31,6 +31,8 @@ femtochess-tablebase.workspace = true
 femtochess-ui = { path = "../ui", default-features = false }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
+femtochess-web.workspace = true
+serde_json.workspace = true
 femtochess-wifi.workspace = true
 log.workspace = true
 

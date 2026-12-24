@@ -32,12 +32,12 @@ impl Ui {
     }
 
     /// Whether the opponent can play at once.
-    pub(crate) fn moves_now(&self) -> bool {
+    pub fn moves_now(&self) -> bool {
         self.vintage_keys().is_none_or(|keys| keys.move_now)
     }
 
     /// Whether the opponent can take the player's side.
-    pub(crate) fn switches_sides(&self) -> bool {
+    pub fn switches_sides(&self) -> bool {
         self.vintage_keys().is_none_or(|keys| keys.sides)
     }
 

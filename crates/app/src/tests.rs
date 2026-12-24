@@ -2823,3 +2823,101 @@ fn a_failed_install_is_said_once() {
 fn final_chesscard_menu_levels_play_from_their_roms() {
     check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
 }
+
+/// Live application harness for the headless browser smoke test.
+#[test]
+#[ignore = "use tools/web/smoke.py"]
+fn web_browser_fixture() {
+    let dir = empty_card("web-browser");
+    let (events, board) = mpsc::channel();
+    let mut device = app(&dir, SharedStore::default(), Some(board));
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &Board::new(),
+            Orientation::WhiteBottom,
+        )))
+        .expect("start");
+    let server =
+        femtochess_web::Server::start([127, 0, 0, 1].into(), 0, Some(dir.clone())).expect("listen");
+    println!(
+        "WEB_FIXTURE {}#pair={}",
+        server.address,
+        server.pairing_code().expect("pin")
+    );
+    device.web = Some(server);
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(180) {
+        device.tick();
+        std::thread::sleep(TICK);
+    }
+}
+
+#[test]
+fn web_observers_stale_commands_and_online_games_are_read_only() {
+    use femtochess_core::clock::TimeControl;
+    use serde_json::json;
+    let card = empty_card("web-safety");
+    let mut device = app(&card, SharedStore::default(), None);
+    let status = json!({"op":"state"});
+    let guest = device.browser_action(&status, true).expect("guest view");
+    for key in ["actual", "lines", "expected", "pending", "switchSides"] {
+        assert!(guest.get(key).is_none());
+    }
+    let change = |state: &serde_json::Value| {
+        json!({"op":"language","value":"fr",
+        "id":state["id"],"ply":state["ply"],"position":state["fen"]})
+    };
+    let valid = change(&guest);
+    assert!(device.browser_action(&valid, true).is_none());
+    let mut stale = valid.clone();
+    stale["ply"] = json!(30);
+    assert!(device.browser_action(&stale, false).is_none());
+    assert_eq!(device.ui.language(), ui_model::Language::En);
+    assert!(device.browser_action(&valid, false).is_some());
+    assert_eq!(device.ui.language(), ui_model::Language::Fr);
+    device.session.start_remote(
+        Chess::default(),
+        &[],
+        Color::White,
+        TimeControl::fischer(5, 0),
+        Duration::ZERO,
+    );
+    let online = device.browser_action(&status, false).expect("live");
+    assert_eq!(online["online"], true);
+    assert!(online.get("lines").is_none());
+    assert!(device.browser_action(&change(&online), false).is_none());
+    assert!(device.browser_action(&json!({"op":"pgn"}), false).is_none());
+}
+
+#[test]
+fn web_settings_open_pair_and_revoke() {
+    let dir = empty_card("web-settings");
+    let mut parts = capabilities(true);
+    parts.wifi = true;
+    let mut device = app_on_network(&dir, &SharedSecrets::default(), parts);
+    let server = femtochess_web::Server::start([127, 0, 0, 1].into(), 0, None).expect("loopback");
+    let url = server.address.clone();
+    device.command(Command::OpenSettings);
+    device.command(Command::OpenWeb);
+    let page = |app: &App| {
+        let ui_model::View::Wifi(view) = ui_model::view(&app.session, &app.ui, "Maia", app.now())
+        else {
+            panic!("expected pairing screen")
+        };
+        view
+    };
+    assert_eq!(page(&device).actions[0].command, Command::ToggleWeb);
+    assert!(page(&device).qr.is_none());
+    device
+        .ui
+        .web_status(Some(&url), server.pairing_code(), false);
+    assert!(page(&device).qr.is_some());
+    assert_eq!(page(&device).text, url);
+    device.ui.web_status(Some(&url), Some(""), false);
+    assert!(page(&device).qr.is_none());
+    assert!(page(&device).detail.is_empty());
+    device.web = Some(server);
+    device.command(Command::ToggleWeb);
+    assert!(device.web.is_none());
+    assert_ne!(page(&device).text, url);
+}

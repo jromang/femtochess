@@ -1,7 +1,9 @@
 //! One local HTTP worker and a bounded set of read-only WebSocket streams.
 //! Only the application thread owns the game. It services at most one command per tick.
 mod library;
+mod personal;
 use library::{Collection, Upload};
+pub use personal::{RecordData, StagedRecord};
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
@@ -28,6 +30,7 @@ const MAX_COMMAND: usize = 8192;
 #[derive(Debug)]
 pub struct Request {
     pub action: Value,
+    pub restore: Option<StagedRecord>,
     pub spectator: bool,
     reply: SyncSender<Value>,
     deadline: Instant,
@@ -198,6 +201,9 @@ impl Head<'_> {
 }
 impl Worker {
     fn ask(&self, action: Value, spectator: bool) -> Value {
+        self.send(action, spectator, None)
+    }
+    fn send(&self, action: Value, spectator: bool, restore: Option<StagedRecord>) -> Value {
         let (reply, rx) = mpsc::sync_channel(1);
         let wait = Duration::from_secs(1);
         if self
@@ -205,6 +211,7 @@ impl Worker {
             .try_send(Request {
                 action,
                 spectator,
+                restore,
                 reply,
                 deadline: Instant::now() + wait,
             })
@@ -422,6 +429,32 @@ impl Worker {
                 let mut name = String::new();
                 body.read_to_string(&mut name)?;
                 return library::download(self.card.as_deref(), collection, &name, &mut s);
+            }
+            ("GET", "/api/v1/personal") => {
+                personal::list(self.card.as_deref(), h.get("x-collection")).unwrap_or_default()
+            }
+            ("GET", "/api/v1/record") => {
+                let kind = h.get("x-collection");
+                if kind == "roms" && self.ask(json!({"op":"idle"}), false) != true {
+                    return result(&mut s, Value::Null);
+                }
+                match personal::export(self.card.as_deref(), kind, h.get("x-name")) {
+                    Ok(bytes) => {
+                        return reply(&mut s, "200 OK", "application/octet-stream", &bytes, false);
+                    }
+                    Err(_) => Value::Null,
+                }
+            }
+            ("POST", "/api/v1/record") if (1..=personal::MAX_RECORD).contains(&length) => {
+                let mut text = String::new();
+                body.read_to_string(&mut text)?;
+                if text.len() != length || self.stop.load(Ordering::Acquire) {
+                    return deny(&mut s);
+                }
+                match StagedRecord::prepare(self.card.as_deref(), h.get("x-name"), &text) {
+                    Ok(staged) => self.send(Value::Null, false, Some(staged)),
+                    Err(_) => Value::Null,
+                }
             }
             ("POST", "/api/v1/rom") => {
                 let name = h.get("x-name");

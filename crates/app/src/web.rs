@@ -55,12 +55,37 @@ impl App {
             self.ui
                 .web_status(Some(&server.address), server.paired().then_some(""), false);
         }
-        if let Some(request) = server.next_request() {
+        if let Some(mut request) = server.next_request() {
+            if let Some(record) = request.restore.take() {
+                request.respond(self.restore_record(record).unwrap_or_default());
+                return;
+            }
             let value = self
                 .browser_action(&request.action, request.spectator)
                 .unwrap_or_default();
             request.respond(value);
         }
+    }
+
+    fn restore_record(&mut self, staged: femtochess_web::StagedRecord) -> Option<Value> {
+        use femtochess_web::RecordData;
+        if !self.card
+            || self.scripted
+            || self.session.remote()
+            || !self.ui.can_restore(&self.session)
+        {
+            return None;
+        }
+        match staged.commit().ok()? {
+            RecordData::Settings(prefs) => {
+                self.ui.restore_preferences(*prefs);
+                self.apply_preferences();
+            }
+            RecordData::Rating(rating) => self.ui.restore_rating(rating),
+            RecordData::Puzzles(progress) => self.ui.restore_puzzles(progress),
+            RecordData::Openings(progress) => self.ui.restore_openings(progress),
+        }
+        Some(json!(true))
     }
 
     fn web_state(&self, guest: bool) -> Value {

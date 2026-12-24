@@ -3036,7 +3036,9 @@ impl Preferences {
             let over = v.as_integer().and_then(|n| i32::try_from(n).ok());
             match (v.as_str(), over) {
                 (Some("no"), _) => prefs.maia_follows = None,
-                (_, Some(over)) if over.abs() <= FARTHEST => prefs.maia_follows = Some(over),
+                (_, Some(over)) if (-FARTHEST..=FARTHEST).contains(&over) => {
+                    prefs.maia_follows = Some(over)
+                }
                 _ => wrong("game", "maia_follows", &v),
             }
         }

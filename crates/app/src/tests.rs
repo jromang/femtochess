@@ -2829,6 +2829,25 @@ fn final_chesscard_menu_levels_play_from_their_roms() {
 #[ignore = "use tools/web/smoke.py"]
 fn web_browser_fixture() {
     let dir = empty_card("web-browser");
+    if std::env::var_os("WEB_PERSONAL_FIXTURE").is_some() {
+        std::fs::create_dir_all(dir.join("config")).expect("config");
+        let p = Preferences {
+            language: "fr".into(),
+            computer: Some(("private-bridge".into(), "Private study".into())),
+            ..Preferences::default()
+        };
+        let mut training = puzzle::Progress::new(1520);
+        training.solved = 12;
+        for (path, text) in [
+            (preferences::PATH, p.to_toml()),
+            (estimate::PATH, estimate::Estimate::default().to_toml()),
+            (puzzle::PATH, training.to_toml()),
+            (repertoire::PATH, repertoire::Progress::default().to_toml()),
+            ("config/private.toml", "never-export".into()),
+        ] {
+            std::fs::write(dir.join(path), text).expect("fixture");
+        }
+    }
     let (events, board) = mpsc::channel();
     let mut device = app(&dir, SharedStore::default(), Some(board));
     events

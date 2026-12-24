@@ -497,6 +497,52 @@ fn an_occupancy_only_board_is_followed() {
     assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(E4))));
 }
 
+#[test]
+fn occupancy_follows_a_confirmed_diagram_then_legal_moves() {
+    const DIAGRAM: &str = "4k3/8/8/8/8/8/4P3/4K3";
+    const AFTER: &str = "4k3/8/8/8/4P3/8/8/4K3";
+    let wire = Wire::default();
+    let (rx, requests) = start(Scripted {
+        kind: BoardKind::Certabo,
+        probe: &[],
+        wire: wire.clone(),
+        answer: Box::new(|_| Vec::new()),
+    });
+    wire.push(sentio_report(START));
+    wire.push(sentio_report(START));
+    until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    let position = |placement: &str| {
+        format!("{placement} w - - 0 1")
+            .parse::<shakmaty::fen::Fen>()
+            .expect("FEN")
+            .into_position::<shakmaty::Chess>(CastlingMode::Standard)
+            .expect("legal diagram")
+    };
+    requests
+        .send(BoardRequest::Follow(Box::new(position(DIAGRAM))))
+        .expect("reader");
+    // A plausible e4 while setting up must not become a move.
+    wire.push(sentio_report(AFTER));
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Occupancy(_)));
+    assert_eq!(
+        seen.last(),
+        Some(&BoardEvent::Occupancy(codes(AFTER).map(|p| !p.is_empty())))
+    );
+    wire.push(sentio_report(DIAGRAM));
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(DIAGRAM))));
+    wire.push(sentio_report(AFTER));
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(AFTER))));
+    // Same fields, different piece, without another reading.
+    let knight = "4k3/8/8/8/4N3/8/8/4K3";
+    requests
+        .send(BoardRequest::Follow(Box::new(position(knight))))
+        .expect("reader");
+    let seen = until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
+    assert_eq!(seen.last(), Some(&BoardEvent::Pieces(codes(knight))));
+}
+
 fn chessnut_position(placement: &str) -> Vec<u8> {
     let codes = codes(placement);
     // The report's 32 bytes: each rank from the eighth, h and g first.

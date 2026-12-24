@@ -811,6 +811,7 @@ impl Ui {
     }
 
     pub fn show_web_game(&mut self) {
+        self.setup = None;
         self.home = None;
         self.settings = None;
         self.games = None;

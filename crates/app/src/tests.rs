@@ -3095,6 +3095,125 @@ fn web_update_progress_is_cancellable_and_a_game_blocks_changes() {
     );
 }
 
+#[test]
+fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
+    use serde_json::json;
+    let card = empty_card("web-diagram");
+    let (events, board) = mpsc::channel();
+    let (tx, requests) = mpsc::channel();
+    let mut device = app_lit(&card, board, tx);
+    let status = json!({"op":"state"});
+    let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+    events
+        .send(BoardEvent::Occupancy(codes.map(|p| !p.is_empty())))
+        .expect("fields");
+    events.send(BoardEvent::Pieces(codes)).expect("position");
+    device.tick();
+    let state = device.browser_action(&status, false).expect("state");
+    assert!(state.get("actual").is_none());
+    assert_eq!(
+        state["occupied"],
+        format!("{}{}{}", "1".repeat(16), "0".repeat(32), "1".repeat(16))
+    );
+    assert!(
+        device
+            .browser_action(&status, true)
+            .expect("spectator")
+            .get("occupied")
+            .is_none()
+    );
+    let id = device.session.game_id();
+    let legal = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
+    let mut play = json!({"op":"position","id":id,"position":state["fen"],"ply":0,"value":legal,"paused":false});
+    assert!(device.browser_action(&play, false).is_none());
+    play["confirmed"] = json!(true);
+    assert!(device.browser_action(&play, true).is_none());
+    for bad in [
+        "4k3/8/8/8/8/8/8/8 w - - 0 1",
+        "4k3/4K3/8/8/8/8/8/8 w - - 0 1",
+        "4k3/8/8/8/8/8/4P3/4K3 w K - 0 1",
+        "4k3/8/8/8/8/8/4P3/4K3 w - e6 0 1",
+        "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1",
+    ] {
+        play["value"] = json!(bad);
+        assert_eq!(
+            device.browser_action(&json!({"op":"validatePosition","value":bad}), false),
+            Some(json!(false)),
+            "{bad}"
+        );
+        assert!(device.browser_action(&play, false).is_none());
+    }
+    assert_eq!(device.session.game_id(), id);
+    assert!(
+        !requests
+            .try_iter()
+            .any(|r| matches!(r, BoardRequest::Follow(_)))
+    );
+    assert_eq!(
+        device.browser_action(&json!({"op":"validatePosition","value":legal}), false),
+        Some(json!(true))
+    );
+    device.command(Command::OpenSetup);
+    play["value"] = json!(legal);
+    assert!(
+        device.browser_action(&play, false).is_none(),
+        "changed pause state"
+    );
+    play["paused"] = json!(true);
+    assert_eq!(device.browser_action(&play, false), Some(json!(true)));
+    assert!(!device.session.suspended());
+    assert!(device.browser_action(&play, false).is_none(), "stale game");
+    assert_eq!(
+        device.browser_action(&status, false).expect("live")["fen"],
+        legal
+    );
+    assert!(
+        requests.try_iter().any(
+            |r| matches!(r,BoardRequest::Follow(pos) if *pos==*device.session.game().current())
+        )
+    );
+    events
+        .send(BoardEvent::Disconnected(Lost::Unplugged))
+        .expect("offline");
+    device.tick();
+    let lost = device.browser_action(&status, false).expect("offline");
+    assert!(lost.get("occupied").is_none() && lost.get("actual").is_none());
+    let _ = std::fs::remove_dir_all(card);
+}
+
+#[test]
+fn web_reads_piece_sensors_in_the_sessions_orientation() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let mut device = app(
+        &empty_card("web-flipped"),
+        SharedStore::default(),
+        Some(board),
+    );
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &Board::new(),
+            Orientation::BlackBottom,
+        )))
+        .expect("start");
+    device.tick();
+    assert_eq!(device.session.orientation(), Orientation::BlackBottom);
+    device.command(Command::OpenSetup);
+    let placement = "4k3/8/8/8/4P3/8/8/4K3";
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &placement.parse().expect("diagram"),
+            Orientation::BlackBottom,
+        )))
+        .expect("sensors");
+    device.tick();
+    let live = device
+        .browser_action(&json!({"op":"state"}), false)
+        .expect("live");
+    assert_eq!(live["actual"], placement);
+    assert!(live.get("occupied").is_none());
+}
+
 /// Live application harness for the headless browser smoke test.
 #[test]
 #[ignore = "use tools/web/smoke.py"]
@@ -3120,7 +3239,16 @@ fn web_browser_fixture() {
         }
     }
     let (events, board) = mpsc::channel();
-    let mut device = if std::env::var_os("WEB_UPDATES_FIXTURE").is_some() {
+    let (requests, _receiver) = mpsc::channel();
+    let mut device = if std::env::var_os("WEB_OCCUPANCY_FIXTURE").is_some() {
+        let device = app_lit(&dir, board, requests);
+        let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
+        events
+            .send(BoardEvent::Occupancy(codes.map(|p| !p.is_empty())))
+            .expect("fields");
+        events.send(BoardEvent::Pieces(codes)).expect("start");
+        device
+    } else if std::env::var_os("WEB_UPDATES_FIXTURE").is_some() {
         web_updater(&dir, &Releases::publish(), &Arc::default())
     } else {
         let device = app(&dir, SharedStore::default(), Some(board));

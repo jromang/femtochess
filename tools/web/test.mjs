@@ -10,6 +10,72 @@ import {
 } from "../../crates/web/assets/locale.js";
 import { scanFiles, zip, crc32 } from "../installer/roms.js";
 
+import {
+  squares,
+  corrections,
+  fullFen,
+  castlingOptions,
+  enPassantOptions,
+  paint,
+} from "../../crates/web/assets/position.js";
+
+test("incomplete diagrams, king relocation and castling rights", () => {
+  const start = new Chess().fen();
+  assert.deepEqual(castlingOptions(start), [..."KQkq"]);
+  const removed = paint(start, "a1", " ");
+  assert.equal(removed.split(" ")[2], "Kkq");
+  const restored = paint(removed, "a1", "R");
+  assert.equal(restored.split(" ")[2], "Kkq");
+  assert.deepEqual(castlingOptions(restored), [..."KQkq"]);
+  assert.equal(paint(start, "e1", " ").split(" ")[2], "kq");
+  let draft = "8/8/8/8/8/8/8/8 w - - 0 1";
+  for (const [sq, piece] of [
+    ["a1", "K"],
+    ["e1", "K"],
+    ["e8", "k"],
+    ["e2", "P"],
+  ])
+    draft = paint(draft, sq, piece);
+  assert.equal(draft, "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
+  assert.equal(new Chess(draft).fen(), draft);
+});
+
+test("en passant targets follow the last double step and side to move", () => {
+  const white = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
+  assert.deepEqual(enPassantOptions(white, "w"), ["d6"]);
+  assert.deepEqual(enPassantOptions(white, "b"), []);
+  assert.deepEqual(enPassantOptions(paint(white, "d7", "r"), "w"), []);
+  assert.deepEqual(enPassantOptions(paint(white, "d6", "r"), "w"), []);
+  const game = new Chess();
+  const fen = fullFen(game, game.move("e4"));
+  assert.equal(fen.split(" ")[3], "e3");
+  assert.deepEqual(enPassantOptions(fen, "b"), ["e3"]);
+  assert.equal(fullFen(new Chess(fen)), fen);
+  assert.equal(fullFen(game, game.move("d5")).split(" ")[3], "d6");
+  assert.equal(fullFen(game, game.move("exd5")).split(" ")[3], "-");
+  assert.equal(paint(white, "e5", " ").split(" ")[3], "-");
+});
+
+test("placement compares pieces or occupancy in fixed FEN order", () => {
+  const target = "r7/8/8/8/4P3/8/8/7K";
+  const actual = "R7/8/8/8/8/8/4P3/7K";
+  const occupied = [...squares(actual)]
+    .map((p) => (p === " " ? "0" : "1"))
+    .join("");
+  assert.equal(occupied.length, 64);
+  const move = [
+    { square: "e4", piece: "P" },
+    { square: "e2", piece: " " },
+  ];
+  assert.deepEqual(corrections(target, { actual }), [
+    { square: "a8", piece: "r" },
+    ...move,
+  ]);
+  assert.deepEqual(corrections(target, { occupied }), move);
+  assert.deepEqual(corrections(actual, { occupied }), []);
+  assert.deepEqual(corrections(target, {}), []);
+});
+
 test("the browser recognises a nested archive without Web Crypto", async () => {
   const bytes = new TextEncoder().encode("a test chip");
   const rom = {

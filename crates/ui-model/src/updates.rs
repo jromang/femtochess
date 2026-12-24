@@ -19,6 +19,8 @@ const NEWS: Duration = Duration::from_secs(10);
 /// Where the updates stand, as the screens show them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Updates {
+    /// Changes when a previously displayed action or selection may be stale.
+    revision: u32,
     /// The firmware's version.
     pub(crate) version: String,
     /// The updates' service's latest news.
@@ -215,8 +217,39 @@ impl Ui {
         self.updates.version = version.into();
     }
 
+    /// Identifies a choice shared by the touchscreen and paired browsers.
+    /// Progress alone leaves the same download cancellable.
+    pub fn update_revision(&self) -> u32 {
+        self.updates.revision
+    }
+
+    /// Mark queued work immediately, before the worker reports its first event.
+    pub fn update_requested(&mut self, request: &Request) {
+        let state = match request {
+            Request::Check => State::Checking,
+            Request::Download { .. } => State::Downloading {
+                done: 0,
+                total: self.updates.bytes(),
+                file: String::new(),
+            },
+            Request::Cancel => return,
+        };
+        self.on_update(state, Duration::ZERO);
+    }
+
     /// News from the updates' service. A release found says so on Home for a while.
     pub fn on_update(&mut self, state: State, now: Duration) {
+        if !matches!(
+            (&self.updates.state, &state),
+            (State::Downloading { .. }, State::Downloading { .. })
+        ) {
+            self.updates.revision = self.updates.revision.wrapping_add(1);
+        }
+        // Only a failed download can be retried against the previous plan.
+        if matches!(self.updates.state, State::Checking) && matches!(state, State::Failed(_)) {
+            self.updates.found = None;
+            self.updates.accepted.clear();
+        }
         if let State::Available(found) = &state {
             let news = found.changes()
                 && self
@@ -255,7 +288,7 @@ impl Ui {
     pub fn install_failed(&mut self, now: Duration) {
         let failure = Failure::Install;
         self.notice = Some((failed(self.language(), &failure), now + NEWS));
-        self.updates.state = State::Failed(failure);
+        self.on_update(State::Failed(failure), now);
     }
 
     /// Takes the item offered at `at`, or leaves it, before the download.
@@ -266,6 +299,7 @@ impl Ui {
         let Some(offer) = self.updates.found.as_ref().and_then(|f| f.offered.get(at)) else {
             return;
         };
+        self.updates.revision = self.updates.revision.wrapping_add(1);
         let id = offer.id.clone();
         match self.updates.accepted.iter().position(|taken| *taken == id) {
             Some(i) => {
@@ -311,12 +345,16 @@ impl Ui {
 
     /// The updates' page.
     pub(crate) fn updates_view(&self, session: &Session) -> UpdatesView {
-        let lang = self.language();
+        self.updates_view_in(session, self.language())
+    }
+
+    /// Share the device's choices and explanations without changing its language.
+    pub fn updates_view_in(&self, session: &Session, lang: Language) -> UpdatesView {
         let updates = &self.updates;
         let version = updates.version.as_str();
         let in_game = self.game_in_progress(session);
-        let no_wifi = self.missing(Part::Wifi);
-        let no_card = self.missing(Part::Card);
+        let no_wifi = crate::device::missing(lang, &self.capabilities, Part::Wifi);
+        let no_card = crate::device::missing(lang, &self.capabilities, Part::Card);
         let check = Action::new(text::updates_check_now(lang), Command::CheckUpdates);
         let bytes = updates.bytes();
         let download = Action::new(
@@ -330,7 +368,13 @@ impl Ui {
             text: String::new(),
             problem: false,
             progress: None,
-            rows: rows(lang, updates),
+            // The chosen items remain visible (read only) during the transfer.
+            rows: match updates.state {
+                State::Available(_) | State::Failed(_) | State::Downloading { .. } => {
+                    rows(lang, updates)
+                }
+                _ => Vec::new(),
+            },
             actions: Vec::new(),
         };
         match &updates.state {
@@ -340,7 +384,6 @@ impl Ui {
             }
             State::Checking => {
                 view.text = text::updates_text_checking(lang);
-                view.rows.clear();
             }
             State::UpToDate { version: release } => {
                 view.text = text::updates_text_up_to_date(lang, &release.to_string());
@@ -364,11 +407,11 @@ impl Ui {
                 let release = updates.found.as_ref().map(|f| f.release.to_string());
                 view.headline =
                     text::updates_downloading_release(lang, release.as_deref().unwrap_or(version));
-                view.text = format!(
-                    "{} · {}",
-                    text::updates_progress(lang, &size(lang, *done), &size(lang, *total)),
-                    file_name(file)
-                );
+                view.text = text::updates_progress(lang, &size(lang, *done), &size(lang, *total));
+                if !file.is_empty() {
+                    view.text.push_str(" · ");
+                    view.text.push_str(file_name(file));
+                }
                 view.progress = Some(((*done as f64) / (*total).max(1) as f64).min(1.0) as f32);
                 view.actions = vec![Action::new(text::cancel(lang), Command::CancelUpdate)];
             }
@@ -377,7 +420,6 @@ impl Ui {
                 view.headline =
                     text::updates_ready_headline(lang, release.as_deref().unwrap_or(version));
                 view.text = text::updates_text_ready(lang);
-                view.rows.clear();
                 view.actions = vec![Action::new(
                     text::updates_restart_to_install(lang),
                     Command::RestartToUpdate,
@@ -386,7 +428,6 @@ impl Ui {
             State::Ready { firmware: false } => {
                 view.headline = text::updates_ready_files_headline(lang);
                 view.text = text::updates_text_ready_files(lang);
-                view.rows.clear();
                 view.actions = vec![Action::new(
                     text::updates_restart_to_use(lang),
                     Command::RestartToUpdate,
@@ -397,13 +438,12 @@ impl Ui {
                 view.headline =
                     text::updates_installing(lang, release.as_deref().unwrap_or(version));
                 view.text = text::updates_text_installing(lang);
-                view.rows.clear();
             }
             State::Failed(failure) => {
                 view.text = failed(lang, failure);
                 view.problem = true;
                 // A download that failed is tried again; else the check.
-                view.actions = if updates.found.is_some() {
+                view.actions = if updates.release().is_some() || !updates.taken().is_empty() {
                     vec![
                         Action::new(text::try_again(lang), Command::DownloadUpdate),
                         check,

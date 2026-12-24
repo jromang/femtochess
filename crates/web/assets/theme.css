@@ -268,6 +268,33 @@ dialog label,
 article label {
   margin-bottom: 0.75rem;
 }
+.update-list {
+  border-block: 1px solid var(--border);
+  padding-block: 0.6rem;
+  margin-bottom: 1rem;
+}
+.update-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  cursor: pointer;
+}
+.update-list span {
+  display: grid;
+  padding-block: 0.4rem;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 1rem;
+}
+.update-error {
+  border-inline-start: 3px solid #d39c5b;
+  padding-inline-start: 0.65rem;
+}
+dialog progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
 dialog::backdrop {
   background: #0b211f90;
 }

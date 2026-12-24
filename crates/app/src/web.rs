@@ -179,6 +179,82 @@ impl App {
         data
     }
 
+    /// Share the touchscreen's release plan. Only the device can confirm a restart.
+    fn web_updates(&mut self, op: &str, a: &Value) -> Option<Value> {
+        if self.session.remote() || self.ui.phone_mode() {
+            return None;
+        }
+        let lang = a["lang"]
+            .as_str()
+            .and_then(ui_model::Language::from_code)
+            .unwrap_or_else(|| self.ui.language());
+        let view = self.ui.updates_view_in(&self.session, lang);
+        let enabled = self.capabilities.wifi && self.updates.is_some();
+        let change = enabled && self.ui.update_idle() && !self.ui.game_in_progress(&self.session);
+        let open = !self.ui.game_in_progress(&self.session)
+            && !matches!(self.ui.update_state(), UpdateState::Installing);
+        let action = |command| {
+            view.actions
+                .iter()
+                .find(|act| enabled && act.command == command)
+                .map(|act| &act.label)
+        };
+        let revision = self.ui.update_revision();
+        if op == "updateStatus" {
+            // Keep the response small even for a release with many optional items.
+            const PAGE: usize = 12;
+            let page = usize::try_from(a["value"].as_u64().unwrap_or_default())
+                .ok()?
+                .min(view.rows.len().saturating_sub(1) / PAGE);
+            let rows = view
+                .rows
+                .iter()
+                .skip(page * PAGE)
+                .take(PAGE)
+                .map(|row| {
+                    let offer = match row.command {
+                        Some(Command::ToggleOffer(i)) => Some(i),
+                        _ => None,
+                    };
+                    json!({"label":row.label,"value":row.value,"offer":offer,"selected":row.ticked})
+                })
+                .collect::<Vec<_>>();
+            return Some(json!({
+                "revision":revision, "version":self.version(), "enabled":enabled,
+                "headline":view.headline, "text":view.text, "problem":view.problem,
+                "progress":view.progress, "checking":matches!(self.ui.update_state(),UpdateState::Checking),
+                "ready":matches!(self.ui.update_state(),UpdateState::Ready { .. }),
+                "page":page,"pages":view.rows.len().div_ceil(PAGE), "rows":rows,
+                "choose":change, "open":open, "check":action(Command::CheckUpdates),
+                "download":action(Command::DownloadUpdate),"cancel":action(Command::CancelUpdate),
+            }));
+        }
+        // A recheck or a choice on another screen invalidates even the same row number.
+        if a["revision"].as_u64() != Some(u64::from(revision)) {
+            return None;
+        }
+        let command = match op {
+            "updates" if open => Command::OpenUpdates,
+            "check" if action(Command::CheckUpdates).is_some() => Command::CheckUpdates,
+            "downloadUpdate" if action(Command::DownloadUpdate).is_some() => {
+                Command::DownloadUpdate
+            }
+            "cancelUpdate" if action(Command::CancelUpdate).is_some() => Command::CancelUpdate,
+            "updateChoice" if change => {
+                let index = usize::try_from(a["value"].as_u64()?).ok()?;
+                let toggle = Command::ToggleOffer(index);
+                let row = view.rows.iter().find(|row| row.command == Some(toggle))?;
+                if row.ticked? == a["selected"].as_bool()? {
+                    return Some(json!(true));
+                }
+                toggle
+            }
+            _ => return None,
+        };
+        self.command(command);
+        Some(json!(true))
+    }
+
     pub(super) fn browser_action(&mut self, a: &Value, guest: bool) -> Option<Value> {
         let op = a["op"].as_str()?;
         if op == "state" {
@@ -225,6 +301,7 @@ impl App {
                 return Some(json!(true));
             }
             "settings" => return Some(self.web_settings()),
+            "updateStatus" => return self.web_updates(op, a),
             "pgn" => return (!self.session.remote()).then(|| json!(self.game_pgn())),
             "levels" => {
                 let set = val()?;
@@ -327,8 +404,9 @@ impl App {
             "wifi" if self.wifi.is_some() => Command::OpenWifi,
             "lichess" if self.lichess.is_some() => Command::OpenLichessAccount,
             "computers" if self.computers.is_some() => Command::OpenComputers,
-            "updates" => Command::OpenUpdates,
-            "check" => Command::CheckUpdates,
+            "updates" | "check" | "downloadUpdate" | "cancelUpdate" | "updateChoice" => {
+                return self.web_updates(op, a);
+            }
             "saveProfile" | "deleteProfile" => return self.edit_profile(a),
             "start" if !self.session.suspended() => {
                 let profile = self.web_profile(a, "Play")?;

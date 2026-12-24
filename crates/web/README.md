@@ -22,6 +22,15 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Update the firmware and SD card
+
+Open **Settings → Updates** in a paired browser. The panel shows the installed version and the result of the last check. Finish the game before checking for updates or starting a download.
+
+1. Select **Check now**. The device checks its configured release source and verifies the signed manifest. Only firmware for this board and newer than the running version is offered.
+2. Review the files, removals and optional items. Tick the items you want. The selection is shared with the touchscreen. If it changes elsewhere, review it again before confirming the download.
+3. Select **Download** and confirm the size. The device downloads to the SD card. The panel shows the current file, progress and any error. You can cancel during the transfer or retry a failed download once the connection is back. Closing the panel leaves the transfer running.
+4. Select **Open on device** to display the update screen. Confirm the restart on the touchscreen to install the firmware or start using the new content. The browser has no install or restart command.
+
 ## Use a playing profile
 
 In **Play → New game**, set up a game or tap a saved name to load it. Check the opponent, colour and clock. **Start** commits the choices. Close the dialog to return to the current game without applying them.
@@ -64,10 +73,10 @@ Cargo compresses the static assets at build time with flate2. No JavaScript tool
 From the repository root, with Chromium available to Playwright, run
 
 ```sh
-cargo test -p femtochess-app -p femtochess-web -p femtochess-ui-model
+cargo test -p femtochess-app -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
 node --test tools/installer/test.mjs tools/web/test.mjs
 uv run --with playwright python tools/web/smoke.py
 ```
 
-The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).
+The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. It also checks reconnecting to the update panel, selecting content, downloading a signed test release and handing off to the touchscreen. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).

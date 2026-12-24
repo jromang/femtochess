@@ -1513,10 +1513,8 @@ impl App {
                 computers.send(request);
             }
         }
-        if let Some(updates) = self.updates.as_ref().filter(|_| self.capabilities.wifi) {
-            for request in applied.update {
-                updates.send(request);
-            }
+        for request in applied.update {
+            self.request_update(request);
         }
         // The install the player said yes to: its screen drawn first, then the install.
         if applied.install {
@@ -1886,6 +1884,18 @@ impl App {
         self.light_board();
     }
 
+    fn request_update(&mut self, request: femtochess_update::Request) {
+        let Some(updates) = self.updates.as_ref().filter(|_| self.capabilities.wifi) else {
+            return;
+        };
+        self.ui.update_requested(&request);
+        if !updates.send(request) {
+            self.updates = None;
+            self.ui
+                .on_update(UpdateState::Failed(UpdateFailure::Offline), self.now());
+        }
+    }
+
     /// The updates: their news for the screens; a new firmware confirmed once it has run a
     /// while; the install the player said yes to; the check made by itself.
     fn updates_tick(&mut self) {
@@ -1903,10 +1913,8 @@ impl App {
             None => {}
         }
         if self.check_due(now) {
-            if let Some(updates) = &self.updates {
-                info!("updates: the day's check");
-                updates.send(femtochess_update::Request::Check);
-            }
+            info!("updates: the day's check");
+            self.request_update(femtochess_update::Request::Check);
             self.checked = Some(now);
             if let Some(utc) = self.clock.now().filter(|&s| s >= KNOWN_FROM) {
                 self.checked_utc = Some(utc);

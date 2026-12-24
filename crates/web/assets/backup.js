@@ -34,6 +34,10 @@ const profileKeys = [
   "elo",
   "level",
   "cadence",
+  "clock",
+  "voicePack",
+  "bookFile",
+  "tutor",
 ];
 
 export const records = [
@@ -96,7 +100,14 @@ function profilesForTransfer(profiles) {
     );
     for (const k of ["elo", "level", "cadence"])
       valid(p[k] == null || Number.isSafeInteger(p[k]));
-    for (const k of ["vintage", "module"])
+    for (const k of [
+      "vintage",
+      "module",
+      "clock",
+      "voicePack",
+      "bookFile",
+      "tutor",
+    ])
       valid(p[k] == null || typeof p[k] === "string");
     result[key] = Object.fromEntries(
       profileKeys.filter((k) => Object.hasOwn(p, k)).map((k) => [k, p[k]]),

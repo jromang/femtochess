@@ -11,6 +11,7 @@ use crate::{Choice, Command, Language, device, text};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsScreen {
     List,
+    Profiles,
     /// The languages of the screens.
     Languages,
     /// The tutor's levels.
@@ -300,6 +301,12 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::vintage_speed(lang, prefs.vintage_speed),
                 Command::NextVintageSpeed,
             ),
+            SettingsRow::new(
+                lang.text("playing-profiles"),
+                format!("{} / {}", ui.profiles().len(), crate::MAX_PROFILES),
+                Command::OpenProfiles,
+            )
+            .unless(missing(Part::Card)),
             // The last: the firmware's version, and its updates.
             SettingsRow::new(
                 text::updates(lang),

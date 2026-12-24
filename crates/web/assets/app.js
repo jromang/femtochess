@@ -401,43 +401,88 @@ function stored(name) {
 function save(name, value) {
   localStorage.setItem("femto." + name, JSON.stringify(value));
 }
-async function setup(machine, profile) {
-  const p = { ...(await api("settings")), ...profile };
+async function setup(machine, profile, source, selectedName = "") {
+  const base = await api("settings");
+  const p = { ...base, ...profile };
+  const shared = base.profiles;
+  const local = stored("profiles");
   const fields = {};
-  const option = (name, label, values, defaultValue, change) => {
-    const widget = choose(label, values, defaultValue, change);
-    fields[name] = widget.lastChild;
+  const message = node("p", "", "muted");
+  const startButton = button("Start", () => launch(), "");
+  const saveLocal = button("Save", () => saveAs("local"));
+  const saveShared = button("Save on device", () => saveAs("device"));
+  const duplicate = button("Duplicate", () => saveAs(source, true));
+  const controls = [startButton, saveLocal, saveShared, duplicate];
+  let pending = false;
+  function validate() {
+    const missing = Object.values(fields).find(
+      (f) => !f.parentElement.hidden && f.selectedOptions[0]?.disabled,
+    );
+    message.textContent = missing ? missing.selectedOptions[0].textContent : "";
+    for (const control of controls) control.disabled = !!missing || pending;
+    if (
+      shared.revision == null ||
+      (source !== "device" && shared.items.length >= shared.limit)
+    )
+      saveShared.disabled = true;
+    if (source === "device" && shared.items.length >= shared.limit)
+      duplicate.disabled = true;
+  }
+  function option(name, label, values, current, change = validate) {
+    const widget = choose(label, values, current, change);
+    const select = widget.lastChild;
+    fields[name] = select;
+    if (
+      current != null &&
+      !values.some(([id]) => String(id) === String(current))
+    ) {
+      const absent = new Option(
+        t("Unavailable") + " · " + current,
+        current,
+        false,
+        true,
+      );
+      select.add(absent);
+      absent.disabled = true;
+    }
     return widget;
-  };
+  }
   const rating = input("Elo", p.elo);
   rating.type = "number";
   rating.min = 600;
   rating.max = 2600;
+  rating.required = true;
   const vintageBox = node("div");
-  const startButton = button("Start", () => launch(), "");
-  const update = async () => {
+  let generation = 0;
+  async function update() {
+    const id = ++generation;
     const vintage = fields.engine.value === "Vintage";
     rating.parentElement.hidden = fields.engine.value !== "HumanLike";
-    startButton.disabled = vintage;
     vintageBox.hidden = !vintage;
-    fields.cadence.parentElement.hidden = vintage;
-    if (vintage) {
-      const list = (await catalogue()).filter((m) => m.installed);
-      const slot = node("div");
-      const levelsBox = node("div");
-      const setLevel = async () => {
-        startButton.disabled = true;
-        const chosen = fields.vintage.value;
-        const levels = await act("levels", chosen);
-        if (
-          fields.vintage.value !== chosen ||
-          fields.engine.value !== "Vintage"
-        )
-          return;
-        startButton.disabled = false;
-        fields.cadence.parentElement.hidden = levels.length > 0;
-        levelsBox.hidden = !levels.length;
-        levelsBox.replaceChildren(
+    fields.clock.parentElement.hidden = vintage;
+    for (const key of ["level", "module", "vintage"]) delete fields[key];
+    pending = vintage;
+    validate();
+    if (!vintage) return;
+    const list = (await catalogue()).filter((m) => m.installed);
+    if (id !== generation) return;
+    const slot = node("div"),
+      levelsBox = node("div");
+    async function setLevel() {
+      const chosen = fields.vintage.value;
+      const item = list.find((m) => m.id === chosen);
+      delete fields.level;
+      delete fields.module;
+      slot.replaceChildren();
+      levelsBox.replaceChildren();
+      pending = true;
+      validate();
+      if (!item) return;
+      const levels = await act("levels", chosen);
+      if (id !== generation || fields.vintage.value !== chosen) return;
+      fields.clock.parentElement.hidden = levels.length > 0;
+      if (levels.length)
+        levelsBox.append(
           option(
             "level",
             "Level",
@@ -445,54 +490,151 @@ async function setup(machine, profile) {
             chosen === p.vintage ? p.level : 1,
           ),
         );
-        const modules =
-          list.find((m) => m.id === fields.vintage.value)?.modules || [];
-        slot.hidden = modules.length === 0;
-        slot.replaceChildren(
+      const module = chosen === p.vintage ? p.module : "auto";
+      if (item.modules.length || !["auto", "none"].includes(module))
+        slot.append(
           option(
             "module",
             "Module",
-            [["auto", "Auto"], ["none", "Off"], ...modules.map((m) => [m, m])],
-            fields.vintage.value === p.vintage ? p.module : "auto",
+            [
+              ["auto", "Auto"],
+              ["none", "Off"],
+              ...item.modules.map((m) => [m, m]),
+            ],
+            module,
           ),
         );
-      };
-      vintageBox.replaceChildren(
-        option(
-          "vintage",
-          "Vintage",
-          list.map((m) => [m.id, m.name]),
-          machine || p.vintage,
-          setLevel,
-        ),
-        levelsBox,
-        slot,
-      );
-      await setLevel();
+      pending = false;
+      validate();
     }
-  };
-  const profiles = stored("profiles");
-  const values = () => ({
-    ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value])),
-    elo: +rating.value,
-    level: Number(fields.level?.value) || 1,
-    cadence:
-      fields.cadence.parentElement.hidden || fields.cadence.value === ""
-        ? null
-        : +fields.cadence.value,
-  });
-  const launch = async () => {
-    if (state.ply && !confirm(t("Replace the current game?"))) return;
+    vintageBox.replaceChildren(
+      option(
+        "vintage",
+        "Vintage",
+        list.map((m) => [m.id, m.name]),
+        machine || p.vintage,
+        setLevel,
+      ),
+      levelsBox,
+      slot,
+    );
+    await setLevel();
+  }
+  function values() {
+    return {
+      ...Object.fromEntries(
+        Object.entries(fields).map(([k, v]) => [k, v.value]),
+      ),
+      elo: fields.engine.value === "HumanLike" ? +rating.value : base.elo,
+      level: Number(fields.level?.value) || 1,
+      module: fields.module?.value || "auto",
+    };
+  }
+  function ready() {
+    return fields.engine.value !== "HumanLike" || rating.reportValidity();
+  }
+  async function launch() {
+    if (!ready() || (state.ply && !confirm(t("Replace the current game?"))))
+      return;
     await act("start", null, values());
     $("modal").close();
     await navigate("Play");
-  };
+  }
+  async function saveAs(target, copy = false) {
+    if (!ready()) return;
+    const previous = !copy && source === target ? selectedName : "";
+    const name = prompt(
+      t("Profiles") +
+        " · " +
+        t(target === "device" ? "On device" : "This browser"),
+      previous,
+    )?.trim();
+    if (!name) return;
+    if (
+      Array.from(name).length > 24 ||
+      /[\p{Cc}\[{]/u.test(name) ||
+      Object.hasOwn(Object.prototype, name) ||
+      name === "prototype"
+    ) {
+      message.textContent = t("Invalid profile name");
+      return;
+    }
+    const names =
+      target === "device"
+        ? shared.items.map((p) => p.name)
+        : Object.keys(local);
+    if (name !== previous && names.includes(name)) {
+      message.textContent = t("Name already used");
+      return;
+    }
+    const next = values();
+    if (target === "device") {
+      try {
+        await act("saveProfile", name, {
+          ...next,
+          previous,
+          revision: shared.revision,
+        });
+      } catch {
+        message.textContent = t("Could not save profile");
+        return;
+      }
+    } else {
+      if (previous && previous !== name) delete local[previous];
+      local[name] = next;
+      save("profiles", local);
+    }
+    notice("Changes saved");
+    await setup(null, next, target, name);
+  }
+  function saved(target, name, data) {
+    const pick = button("", () => setup(null, data, target, name));
+    pick.textContent = name;
+    const remove = button("Delete", async () => {
+      if (!confirm(t("Delete") + " · " + name + "?")) return;
+      if (target === "device")
+        await act("deleteProfile", name, { revision: shared.revision });
+      else {
+        delete local[name];
+        save("profiles", local);
+      }
+      await setup();
+    });
+    return row(
+      pick,
+      remove,
+      ...(data.missing
+        ? [node("small", t("Unavailable") + " · " + data.missing)]
+        : []),
+    );
+  }
+  const clocks = base.clockKeys.map((key, i) => [key, base.cadences[i]]);
+  for (const key of [base.clock, ...shared.items.map((item) => item.clock)]) {
+    if (!clocks.some(([v]) => v === key)) clocks.push([key, key]);
+  }
+  const selectedClock =
+    profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
+  const choices = (ids, labels) => [
+    ["", "Off"],
+    ...ids.map((id, i) => [id, labels[i]]),
+  ];
+  const packs = base.audio ? base.voicePacks : [];
   modal(
     title("New game"),
+    ...(selectedName
+      ? [
+          node(
+            "strong",
+            selectedName +
+              " · " +
+              t(source === "device" ? "On device" : "This browser"),
+          ),
+        ]
+      : []),
     option(
       "engine",
       "Opponent",
-      p.engines.map((k) => [
+      base.engines.map((k) => [
         k,
         { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k],
       ]),
@@ -507,36 +649,64 @@ async function setup(machine, profile) {
       ["White", "Black", "Random"].map((k) => [k, k]),
       p.color,
     ),
+    option("clock", "Time control", clocks, selectedClock),
     option(
-      "cadence",
-      "Time control",
-      p.cadence === null
-        ? [["", "—"], ...indexed(p.cadences)]
-        : indexed(p.cadences),
-      p.cadence,
+      "tutor",
+      "Tutor",
+      [
+        ["off", "Off"],
+        ["mistakes", "Mistakes"],
+        ["players", "Players"],
+      ],
+      p.tutor,
     ),
+    ...(packs.length || profile?.voicePack
+      ? [
+          option(
+            "voicePack",
+            "Voice",
+            choices(packs, base.voices),
+            profile?.voicePack ?? packs[base.voice - 1] ?? "",
+          ),
+        ]
+      : []),
+    ...(base.books.length || profile?.bookFile
+      ? [
+          option(
+            "bookFile",
+            "Book",
+            choices(base.bookFiles, base.books),
+            profile?.bookFile ?? base.bookFiles[base.book] ?? "",
+          ),
+        ]
+      : []),
+    message,
     row(
       startButton,
-      button("Save", () => {
-        const name = prompt(t("Profiles") + " · " + t("This browser"));
-        if (name) {
-          profiles[name] = values();
-          save("profiles", profiles);
-          notice("Changes saved");
-          return setup(machine, values());
-        }
-      }),
+      saveLocal,
+      ...(base.card ? [saveShared] : []),
+      ...(selectedName ? [duplicate] : []),
     ),
-    ...Object.keys(profiles).map((name) =>
-      row(
-        button(name, () => setup(null, profiles[name])),
-        button("Delete", () => {
-          delete profiles[name];
-          save("profiles", profiles);
-          return setup();
-        }),
-      ),
-    ),
+    ...(base.card
+      ? [
+          node(
+            "h3",
+            t("On device") + " · " + shared.items.length + " / " + shared.limit,
+          ),
+          ...(shared.revision == null
+            ? [node("small", t("Could not save profile"))]
+            : []),
+          ...shared.items.map((item) => saved("device", item.name, item)),
+        ]
+      : []),
+    ...(Object.keys(local).length
+      ? [
+          node("h3", t("This browser")),
+          ...Object.entries(local).map(([name, data]) =>
+            saved("local", name, data),
+          ),
+        ]
+      : []),
   );
   await update();
 }

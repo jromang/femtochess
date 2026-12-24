@@ -49,4 +49,13 @@ summary { color: var(--blue); cursor: pointer; }
 .bar > div { height: 6px; border-radius: 3px; background: var(--blue); }
 .meter { height: 72px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .meter span { width: 6px; height: 6px; border-radius: 3px; background: var(--blue); }
+.list { flex: 1; min-height: 200px; max-height: 60vh; overflow-y: auto; border: solid var(--line); border-width: 1px 0; padding: 6px 0; }
+button.heard { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: none; color: var(--muted); font-size: 18px; font-weight: 400; text-align: left; }
+button.heard .wide { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.heard .mark { width: 20px; flex: none; text-align: center; color: var(--green); }
+button.heard .why { font-size: 16px; }
+button.heard.bad { color: var(--text); }
+button.heard.bad .mark, button.heard.bad .why { color: var(--coral); }
+button.heard.now { background: var(--chosen); color: var(--text); font-weight: 600; }
+button.heard.now .mark { color: var(--blue); }
 .count { font-family: ui-monospace, monospace; }

@@ -153,6 +153,7 @@ impl App {
             if !s.remote() {
                 data["lines"] = json!(self.ui.engine_lines(s));
                 data["reviewReady"] = json!(self.review_ready());
+                data["practiceReady"] = json!(self.practice_ready());
             }
         }
         data
@@ -393,6 +394,20 @@ impl App {
             }
             "now" if self.ui.moves_now() && self.session.phase() == Phase::EngineThinking => {
                 Command::MoveNow
+            }
+            "practice"
+                if self.practice_ready()
+                    && a["confirmed"] == true
+                    && a["paused"].as_bool() == Some(self.session.suspended()) =>
+            {
+                if !self.session.suspended() {
+                    self.command(Command::OpenSetup);
+                }
+                if !self.session.suspended() {
+                    return None;
+                }
+                self.session.require_position_on_resume();
+                return Some(json!(true));
             }
             "pause"
                 if !self.session.suspended()

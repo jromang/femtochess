@@ -31,15 +31,17 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False, updates=False, occupancy=False, variation=False):
+def fixture(personal=False, updates=False, occupancy=False, variation=False, practice=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
             stdout=subprocess.PIPE,
+            stdin=subprocess.PIPE if practice else None,
             text=True,
             env={
                 **os.environ,
                 "TMPDIR": temp,
+                **({"WEB_PRACTICE_FIXTURE": "1"} if practice else {}),
                 **({"WEB_VARIATION_FIXTURE": "1"} if variation else {}),
                 **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
                 **({"WEB_UPDATES_FIXTURE": "1"} if updates else {}),
@@ -49,7 +51,8 @@ def fixture(personal=False, updates=False, occupancy=False, variation=False):
         try:
             for line in proc.stdout:
                 if "WEB_FIXTURE " in line:
-                    yield line.split("WEB_FIXTURE ")[1].strip()
+                    url = line.split("WEB_FIXTURE ")[1].strip()
+                    yield (url, proc.stdin) if practice else url
                     return
             raise RuntimeError("The test server did not start")
         finally:
@@ -285,6 +288,68 @@ def transfer(browser):
                 context.close()
 
 
+def practice(browser):
+    with fixture(practice=True) as (address, moves):
+        page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("dialog", lambda dialog: dialog.accept("Léo") if dialog.type == "prompt" else dialog.accept())
+        page.set_default_timeout(12000)
+        panel = page.locator("#panel")
+
+        def click(name):
+            page.get_by_role("button", name=name, exact=True).first.click()
+
+        try:
+            page.goto(address)
+            click("Parties")
+            click("Importer")
+            page.locator("textarea").fill(
+                '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Mieux : d4 (+0.2).} *\n\n'
+                '[White "Alice"]\n[Black "Bob"]\n\n1. f3 {Better: d4.} *')
+            page.locator("dialog button").first.click()
+            expect(page.locator("article")).to_have_count(2)
+            click("Entraînement")
+            expect(page.locator("article")).to_have_count(1)
+            click("Commencer")
+            expect(panel).not_to_contain_text("d4")
+            page.locator('[aria-label="e2 P"]').click()
+            page.locator('[aria-label="e4  "]').click()
+            expect(panel).to_contain_text("Réessayer")
+            click("Voir la solution")
+            expect(panel).to_contain_text("d4")
+            expect(panel).to_contain_text("0 / 1")
+            click("Suivant")
+            expect(panel).not_to_contain_text("d4")
+            click("Retour")
+            click("Nouveau joueur")
+            expect(page.locator("#page")).to_contain_text("À revoir 0")
+            page.reload()
+            click("Entraînement")
+            expect(page.locator("#page select")).to_have_value("Léo")
+            expect(page.locator("article")).to_have_count(1)
+            page.locator("#page select").select_option("Player")
+            expect(page.locator("#page")).to_contain_text("À revoir 1")
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / "training.png", full_page=True)
+            click("Revoir les erreurs")
+            click("Échiquier physique")
+            expect(panel).to_contain_text("Jouez votre coup")
+            moves.write("d2d4\n")
+            moves.flush()
+            click("Vérifier le coup")
+            expect(panel).to_contain_text("Correct")
+            expect(panel).to_contain_text("1 / 2")
+            click("Retour")
+            expect(page.locator("article")).to_contain_text("Résolus")
+            click("Jouer")
+            expect(panel).to_contain_text("Reprendre")
+            assert not errors, errors
+        finally:
+            page.close()
+
+
 def game_analysis(browser):
     raw = ('[White "Alice"]\n[Black "Bob"]\n[Result "0-1"]\n\n'
            '1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1')
@@ -338,6 +403,14 @@ def game_analysis(browser):
                 with page.expect_download() as downloaded:
                     click("PGN")
                 assert downloaded.value.path().read_text().strip() == raw
+                click("Add to training")
+                panel.get_by_role("button", name="Train", exact=True).click()
+                expect(page.locator("article")).to_have_count(1)
+                page.locator("article button").click()
+                # Before g4, after f3 e5.
+                expect(page.locator('[aria-label="g2 P"]')).to_be_visible()
+                expect(page.locator('[aria-label="f3 P"]')).to_be_visible()
+                expect(page.locator('[aria-label="e5 p"]')).to_be_visible()
                 click("Play")
                 expect(panel).to_contain_text("Pause")
                 expect(page.locator('[aria-label="f2 P"]')).to_be_visible()
@@ -700,6 +773,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            practice(browser)
             game_analysis(browser)
             variations(browser)
             diagrams(browser)

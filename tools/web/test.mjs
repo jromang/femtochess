@@ -32,6 +32,120 @@ import {
   turningPoints,
 } from "../../crates/web/assets/review.js";
 
+import {
+  exercise,
+  tutorExercises,
+  reviewExercises,
+  mergeReviews,
+  record,
+  practiceOrder,
+  boardMoves,
+} from "../../crates/web/assets/training.js";
+
+test("the six tutor labels point to the position before the error", () => {
+  for (const name of [
+    "Better",
+    "Mieux ",
+    "Besser",
+    "Beter",
+    "Mejor",
+    "Meglio",
+  ]) {
+    const game = new Chess();
+    game.loadPgn(
+      '[White "Alice"]\n[Black "Bob"]\n\n1. e4 e5 $4 { −1.2. ' +
+        name +
+        ": c5 (+0.3). } (1... c5) 2. Nf3 *",
+    );
+    const [item] = [...tutorExercises(game, game.getHeaders())];
+    const moves = game.history({ verbose: true });
+    assert.equal(item.fen, moves[1].before);
+    assert.equal(item.player, "Bob");
+    assert.equal(item.answer, "c7c5");
+    assert.equal(item.san, "c5");
+  }
+});
+
+test("training rejects illegal and unchanged moves and accepts SAN punctuation, castling and underpromotion", () => {
+  const game = new Chess();
+  game.loadPgn("1. e4 {Better: e4.} e5 {Better: Ba5.} 2. Nf3 {Better: Bc4.} *");
+  const items = [...tutorExercises(game, {})];
+  assert.deepEqual(
+    items.map((i) => i.answer),
+    ["f1c4"],
+  );
+  assert.equal(
+    exercise("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "0-0.", "Al").answer,
+    "e1g1",
+  );
+  assert.equal(
+    exercise("7k/P7/8/8/8/8/8/K7 w - - 0 40", "a8=N", "Al").answer,
+    "a7a8n",
+  );
+});
+
+test("review exercises and tutor notes share position identities, including legal rights", () => {
+  const game = new Chess();
+  game.loadPgn("1. f3 {Better: d4.} e5 *");
+  const moves = game.history({ verbose: true });
+  const [item] = reviewExercises(
+    moves,
+    [{ share: 0.5, best: "d2d4" }, { share: 0.25 }, { share: 0.23 }],
+    { White: "Alice" },
+  );
+  assert.equal(item.fen, moves[0].before);
+  assert.equal(item.player, "Alice");
+  const [tutor] = [...tutorExercises(game, { White: "Alice" })];
+  const later = exercise(item.fen.replace("0 1", "9 40"), "d4", "Alice");
+  assert.equal(tutor.key, item.key);
+  assert.equal(later.key, item.key);
+  assert.equal(
+    mergeReviews([item, null, { fen: "bad", answer: "e4" }], [tutor, later])
+      .length,
+    1,
+  );
+  assert.notEqual(
+    exercise(item.fen.replace("KQkq", "-"), "d4", "Alice").key,
+    item.key,
+  );
+  const ep = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
+  assert.notEqual(
+    exercise(ep, "e6", "Alice").key,
+    exercise(ep.replace("d6", "-"), "e6", "Alice").key,
+  );
+});
+
+test("missed exercises precede new positions, then solved ones, with bounded progress", () => {
+  const items = [{ key: "a" }, { key: "b" }, { key: "c" }];
+  let scores = record({}, "a", true);
+  scores = record(scores, "c", false);
+  assert.deepEqual(
+    practiceOrder(items, scores).map((i) => i.key),
+    ["c", "b", "a"],
+  );
+  assert.deepEqual(practiceOrder(items, scores, true), [items[2]]);
+  scores = record(scores, "c", true);
+  assert.deepEqual(scores.c, { tries: 2, correct: 1, missed: false });
+  assert.deepEqual(practiceOrder(items, scores, true), []);
+  for (let i = 0; i < 515; i++) scores = record(scores, "pos" + i, true);
+  assert.equal(Object.keys(scores).length, 512);
+});
+
+test("piece sensors identify a capture, occupancy alone can be ambiguous", () => {
+  const fen = "4k3/8/8/2p1p3/3P4/8/8/4K3 w - - 0 1";
+  const game = new Chess(fen);
+  game.move("dxc5");
+  assert.deepEqual(boardMoves(fen, { actual: game.fen().split(" ")[0] }), [
+    "d4c5",
+  ]);
+  const occupied = [...squares(game.fen())]
+    .map((p) => (p === " " ? "0" : "1"))
+    .join("");
+  assert.deepEqual(boardMoves(fen, { occupied }).sort(), ["d4c5", "d4e5"]);
+  assert.deepEqual(boardMoves(fen, {}), []);
+  assert.deepEqual(boardMoves(fen, { actual: fen }), []);
+});
+
 test("the evaluation graph spans every ply and counts losses for the mover", () => {
   assert.equal(plyAt(-1, 15), 0);
   assert.equal(plyAt(0.5, 15), 8);

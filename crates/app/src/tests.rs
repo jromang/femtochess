@@ -3182,6 +3182,52 @@ fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
 }
 
 #[test]
+fn web_practice_never_plays_a_trial_move_or_stops_a_live_game() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-practice", board, &events);
+    let status = json!({"op":"state"});
+    let request = |state: &serde_json::Value| {
+        json!({"op":"practice","id":state["id"],
+         "position":state["fen"],"ply":state["ply"],"paused":state["paused"],"confirmed":true})
+    };
+    let original = device.game_pgn();
+    let state = device.browser_action(&status, false).unwrap();
+    assert_eq!(state["practiceReady"], true);
+    let mut req = request(&state);
+    assert!(device.browser_action(&req, true).is_none());
+    req["confirmed"] = json!(false);
+    assert!(device.browser_action(&req, false).is_none());
+    req["confirmed"] = json!(true);
+    device.browser_action(&req, false).unwrap();
+    assert!(device.session.suspended());
+    assert!(device.browser_action(&req, false).is_none());
+    play_on_board(&events, &device, "d2d4");
+    device.tick();
+    let reading = device.browser_action(&status, false).unwrap();
+    assert_ne!(reading["actual"], state["actual"]);
+    assert_eq!(reading["fen"], state["fen"]);
+    assert_eq!(reading["practiceReady"], true);
+    assert_eq!(original, device.game_pgn());
+    device.command(Command::CloseSetup);
+    assert_eq!(original, device.game_pgn());
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &Board::new(),
+            Orientation::WhiteBottom,
+        )))
+        .unwrap();
+    device.tick();
+    play_on_board(&events, &device, "e2e4");
+    device.tick();
+    let live = device.browser_action(&status, false).unwrap();
+    assert_eq!(live["practiceReady"], false);
+    assert!(device.browser_action(&request(&live), false).is_none());
+    assert!(!device.session.suspended());
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+#[test]
 fn web_reads_piece_sensors_in_the_sessions_orientation() {
     use serde_json::json;
     let (events, board) = mpsc::channel();
@@ -3270,8 +3316,21 @@ fn web_browser_fixture() {
         server.pairing_code().expect("pin")
     );
     device.web = Some(server);
+    // The browser test can send one physical move after the setup matches.
+    let (tx, physical) = mpsc::sync_channel(1);
+    if std::env::var_os("WEB_PRACTICE_FIXTURE").is_some() {
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            if std::io::stdin().read_line(&mut line).unwrap() > 0 {
+                tx.send(line).unwrap();
+            }
+        });
+    }
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(180) {
+        if let Ok(uci) = physical.try_recv() {
+            play_on_board(&events, &device, uci.trim());
+        }
         device.tick();
         std::thread::sleep(TICK);
     }
@@ -3508,6 +3567,8 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     trial["value"] = online["fen"].clone();
     assert!(device.browser_action(&trial, false).is_none());
     trial["op"] = json!("reviewPosition");
+    assert!(device.browser_action(&trial, false).is_none());
+    trial["op"] = json!("practice");
     assert!(device.browser_action(&trial, false).is_none());
     assert!(device.browser_action(&json!({"op":"pgn"}), false).is_none());
 }

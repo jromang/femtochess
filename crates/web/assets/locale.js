@@ -24,6 +24,23 @@ Evaluation for White|Évaluation pour les Blancs|Bewertung für Weiß|Valutazion
 Play|Jouer|Spielen|Gioca|Jugar|Spelen
 Games|Parties|Partien|Partite|Partidas|Partijen
 Analyse|Analyser|Analyse|Analisi|Análisis|Analyse
+Add to training|Ajouter à l’entraînement|Zum Training hinzufügen|Aggiungi all’allenamento|Añadir al entrenamiento|Aan training toevoegen
+New player|Nouveau joueur|Neuer Spieler|Nuovo giocatore|Nuevo jugador|Nieuwe speler
+Player|Joueur|Spieler|Giocatore|Jugador|Speler
+Guest|Invité|Gast|Ospite|Invitado|Gast
+To review|À revoir|Wiederholen|Da ripassare|Por repasar|Te herhalen
+Search by player|Rechercher par joueur|Nach Spieler suchen|Cerca per giocatore|Buscar por jugador|Speler zoeken
+Import a game with tutor notes or add turning points from a replay.|Importez une partie commentée par le tuteur ou ajoutez les tournants d’une partie analysée.|Partie mit Trainerkommentaren importieren oder Wendepunkte aus einer Analyse hinzufügen.|Importa una partita con note del tutor o aggiungi momenti decisivi da una partita analizzata.|Importa una partida con notas del tutor o añade momentos clave de una partida analizada.|Importeer een partij met tutorcommentaar of voeg keerpunten uit de analyse toe.
+Solved|Résolus|Gelöst|Risolti|Resueltos|Opgelost
+Repeat missed|Revoir les erreurs|Fehler wiederholen|Ripeti gli errori|Repetir errores|Fouten herhalen
+Could not save progress|Enregistrement de la progression impossible|Fortschritt konnte nicht gespeichert werden|Impossibile salvare i progressi|No se pudo guardar el progreso|Voortgang opslaan mislukt
+Player limit reached|Limite de joueurs atteinte|Spielerlimit erreicht|Limite giocatori raggiunto|Límite de jugadores alcanzado|Spelerslimiet bereikt
+Exercise limit reached|Limite d’exercices atteinte|Aufgabenlimit erreicht|Limite esercizi raggiunto|Límite de ejercicios alcanzado|Oefenlimiet bereikt
+No exercises|Aucun exercice|Keine Aufgaben|Nessun esercizio|Sin ejercicios|Geen oefeningen
+Check move|Vérifier le coup|Zug prüfen|Verifica mossa|Comprobar jugada|Zet controleren
+Play your move, then check it.|Jouez votre coup, puis vérifiez-le.|Zug ausführen, dann prüfen.|Gioca la mossa e verificala.|Haz tu jugada y compruébala.|Speel je zet en controleer die.
+Enter the move on screen|Saisissez le coup à l’écran|Zug am Bildschirm eingeben|Inserisci la mossa sullo schermo|Introduce la jugada en pantalla|Voer de zet in op het scherm
+Restore the board before resuming play.|Rétablissez la position avant de reprendre la partie.|Stellung vor dem Weiterspielen wiederherstellen.|Ripristina la posizione prima di riprendere la partita.|Restablece la posición antes de reanudar la partida.|Herstel de stelling voor je verder speelt.
 Train|Entraînement|Training|Allenamento|Entrenamiento|Trainen
 Vintage|Vintage|Vintage|Vintage|Vintage|Vintage
 Settings|Réglages|Einstellungen|Impostazioni|Ajustes|Instellingen

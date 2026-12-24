@@ -19,6 +19,14 @@ import {
 } from "./position.js";
 import { root, branch, notation, drawArrows } from "./variations.js";
 import { analyseGame, maxPlies, plot, plyAt, turningPoints } from "./review.js";
+import {
+  tutorExercises,
+  reviewExercises,
+  mergeReviews,
+  practiceOrder,
+  record,
+  boardMoves,
+} from "./training.js";
 import { Chess } from "./chess.js";
 import { languages, translate } from "./locale.js";
 const $ = (id) => document.getElementById(id);
@@ -188,10 +196,14 @@ function connect(key) {
         await navigate("Play");
       }
       if (tab === "Play") await live();
-      else if (tab === "Analyse") refreshGuide?.();
+      else if (tab === "Analyse" || tab === "Practice") refreshGuide?.();
     });
   stream.onclose = () => {
     if (stream !== socket) return;
+    if (tab === "Practice") {
+      refreshGuide = null;
+      $("workspace").hidden = true;
+    }
     exitReview?.();
     exitTrial?.(false);
     $("status").textContent = t("Offline");
@@ -728,7 +740,7 @@ async function setup(machine, profile, source, selectedName = "") {
 
 let exitReview;
 
-function reviewAnalysis(moves, initial, go) {
+function reviewAnalysis(moves, initial, go, headers) {
   const block = node("div", "", "game-analysis");
   if (moves.length > maxPlies) {
     block.append(node("small", t("Analysis limited to 512 half-moves")));
@@ -785,7 +797,17 @@ function reviewAnalysis(moves, initial, go) {
     const m = moves[i - 1];
     return m.before.split(" ")[5] + (m.color === "w" ? ". " : "… ") + m.san;
   };
-  block.append(row(action, status), chart, detail, turns);
+  let savedCount = 0;
+  const add = button("Add to training", () => {
+    if (savedCount === points.length) return navigate("Train");
+    const additions = reviewExercises(moves, points, headers);
+    if (!additions.length) return notice("No exercises");
+    save("practiceReviews", mergeReviews(stored("practiceReviews"), additions));
+    savedCount = points.length;
+    notice("Changes saved");
+    paint();
+  });
+  block.append(row(action, status), chart, detail, turns, add);
   function paint() {
     action.textContent = t(
       controller
@@ -802,9 +824,19 @@ function reviewAnalysis(moves, initial, go) {
     ]
       .filter(Boolean)
       .join(" · ");
+    add.hidden = true;
     chart.hidden = detail.hidden = points.length === 0;
     if (!points.length) return;
     const changes = turningPoints(moves, points);
+    add.hidden =
+      !!controller ||
+      !changes.some(
+        ({ ply }) =>
+          points[ply - 1].best && points[ply - 1].best !== moves[ply - 1].lan,
+      );
+    add.textContent = t(
+      savedCount === points.length ? "Train" : "Add to training",
+    );
     plot(chart, points, moves.length, selected, changes);
     const value = points[selected]?.score || "…";
     chart.setAttribute("aria-valuenow", selected);
@@ -880,7 +912,7 @@ function reviewAnalysis(moves, initial, go) {
   };
 }
 
-function startReview(pgn, ply = 0, training = false) {
+function startReview(pgn, ply = 0) {
   const game = new Chess();
   game.loadPgn(pgn);
   const moves = game.history({ verbose: true });
@@ -890,8 +922,8 @@ function startReview(pgn, ply = 0, training = false) {
     ["1-0", "0-1", "1/2-1/2"].includes(game.getHeaders().Result) ||
     game.isGameOver();
   const analysis =
-    !training && finished && moves.length
-      ? reviewAnalysis(moves, initial, go)
+    finished && moves.length
+      ? reviewAnalysis(moves, initial, go, game.getHeaders())
       : null;
   tab = "Review";
   revision = null;
@@ -900,7 +932,6 @@ function startReview(pgn, ply = 0, training = false) {
   $("topSide").hidden = $("bottomSide").hidden = true;
   function go(i) {
     const fen = i ? moves[i - 1].after : initial;
-    const next = moves[i];
     const list = moveList(game, go, i);
     draw(fen);
     const headers = game.getHeaders();
@@ -952,51 +983,6 @@ function startReview(pgn, ply = 0, training = false) {
         active.getBoundingClientRect().top -
         list.getBoundingClientRect().top -
         list.clientHeight / 2;
-    if (training && next) {
-      const answer = notes.get(next.after) || next.san;
-      const best = answer.match(/Better: (\S+)/)?.[1] || next.san;
-      const puzzle = new Chess(fen);
-      panel.replaceChildren(
-        title("Train"),
-        node("p", t(puzzle.turn() === "w" ? "White" : "Black")),
-        row(
-          button("Show solution", () => {
-            panel.append(title(best), node("p", answer));
-            draw(fen);
-          }),
-          button("Back", () => navigate("Train")),
-        ),
-      );
-      const play = (square) => {
-        if (!selected) {
-          selected = square;
-          draw(fen, play, null, [square]);
-          return;
-        }
-        let move;
-        try {
-          const promote =
-            puzzle.get(selected)?.type === "p" && /[18]$/.test(square);
-          move = puzzle.move({
-            from: selected,
-            to: square,
-            promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
-          });
-        } catch {}
-        selected = null;
-        if (move?.san === best) {
-          draw(puzzle.fen());
-          panel.append(title("Correct"), node("p", answer));
-          board.querySelectorAll("button").forEach((b) => (b.disabled = true));
-        } else {
-          if (move) puzzle.undo();
-          notice("Try again");
-          draw(fen, play);
-        }
-      };
-      selected = null;
-      draw(fen, play);
-    }
   }
   go(ply);
 }
@@ -1974,10 +1960,287 @@ function gameText(item, plain = false) {
   game.removeComments();
   return game.pgn();
 }
+// A session repeats mistakes at the end of the queue. An exercise gets
+// a single grade, even if the player tries several moves before solving it.
+function playExercises(queue, player, history, back) {
+  tab = "Practice";
+  page.hidden = true;
+  $("workspace").hidden = false;
+  $("topSide").hidden = $("bottomSide").hidden = true;
+  const displayName =
+    player === "Player" || player === "Guest" ? t(player) : player;
+  let physical = false;
+  function show() {
+    const item = queue.shift(),
+      puzzle = new Chess(item.fen);
+    let pick,
+      graded = false,
+      finished = false,
+      armed = false,
+      last;
+    const message = node("p");
+    message.setAttribute("role", "status");
+    const sensor = node("p", "", "muted");
+    const status = node("p", "", "muted");
+    function grade(solved) {
+      if (graded) return;
+      graded = true;
+      history = record(history, item.key, solved);
+      if (!solved) queue.push(item);
+      try {
+        save("practice." + player, history);
+      } catch {
+        notice("Could not save progress");
+      }
+    }
+    function finish(solved) {
+      if (finished) return;
+      finished = true;
+      grade(solved);
+      const move = puzzle.move(item.san);
+      draw(puzzle.fen(), null, null, [move.from, move.to]);
+      message.textContent =
+        (solved ? t("Correct") : t("Show solution")) + " · " + item.san;
+      const score = history[item.key];
+      status.textContent =
+        displayName +
+        " · " +
+        score.correct +
+        " / " +
+        score.tries +
+        (score.missed ? " · " + t("To review") : "");
+      buttons.replaceChildren(
+        ...(queue.length ? [button("Next", show, "")] : []),
+        button("Back", back),
+      );
+      sensor.textContent = physical
+        ? t("Restore the board before resuming play.")
+        : "";
+    }
+    function submit(lan) {
+      pick = null;
+      if (lan === item.answer) return finish(true);
+      grade(false);
+      message.textContent = t("Try again");
+      draw(item.fen, click);
+      armed = false;
+      last = null;
+      refresh();
+    }
+    function click(sq) {
+      if (finished) return;
+      if (!pick) {
+        pick = sq;
+        draw(item.fen, click, null, [sq]);
+        return;
+      }
+      const from = pick;
+      pick = null;
+      const choices = puzzle
+        .moves({ square: from, verbose: true })
+        .filter((m) => m.to === sq);
+      const promotion =
+        choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
+      const selected = choices.find((m) => m.promotion === promotion);
+      if (selected) submit(selected.lan);
+      else {
+        draw(item.fen, click);
+        if (from !== sq) message.textContent = t("Try again");
+      }
+    }
+    const connect = button("Physical board", async () => {
+      if (!state.paused && !confirm(t("Pause the game to set up the board?")))
+        return;
+      connect.disabled = true;
+      try {
+        await act("practice", undefined, {
+          paused: state.paused,
+          confirmed: true,
+        });
+        if (!connect.isConnected) return;
+        physical = true;
+        last = null;
+        refresh();
+      } finally {
+        connect.disabled = false;
+      }
+    });
+    const check = button("Check move", () => {
+      if (!physical || !armed || !state.paused || !state.connected) return;
+      const moves = boardMoves(item.fen, state);
+      if (moves.length === 1) return submit(moves[0]);
+      message.textContent = t(
+        moves.length ? "Enter the move on screen" : "Try again",
+      );
+    });
+    const buttons = row(
+      button("Show solution", () => finish(false)),
+      connect,
+      check,
+      button("Back", back),
+    );
+    function refresh() {
+      if (finished) return;
+      const snapshot = JSON.stringify([
+        state.actual,
+        state.occupied,
+        state.paused,
+        state.connected,
+        state.practiceReady,
+        physical,
+      ]);
+      if (last === snapshot) return;
+      last = snapshot;
+      const available = state.connected && (state.actual || state.occupied);
+      if (physical && (!available || !state.practiceReady || !state.paused))
+        armed = false;
+      connect.hidden = !!physical || !available || !state.practiceReady;
+      check.hidden = !physical;
+      check.disabled = true;
+      if (!physical) return;
+      if (!state.paused || !available || !state.practiceReady) {
+        sensor.textContent = t(
+          !available ? "Board disconnected" : "Wait until the board is idle",
+        );
+        return;
+      }
+      const changes = corrections(item.fen, state);
+      if (!changes.length) armed = true;
+      check.disabled = !armed || !changes.length;
+      sensor.textContent =
+        (state.occupied
+          ? t("Occupancy only. Check each piece and colour.") + " "
+          : "") +
+        (armed ? t("Play your move, then check it.") : correctionText(changes));
+      if (!pick) draw(item.fen, click, armed ? null : changes);
+    }
+    refreshGuide = refresh;
+    panel.replaceChildren(
+      node("small", displayName + " · " + t("Train")),
+      title(puzzle.turn() === "w" ? "White" : "Black"),
+      message,
+      status,
+      sensor,
+      buttons,
+    );
+    draw(item.fen, click);
+    refresh();
+  }
+  show();
+}
+
+function trainingTools(refresh, collect) {
+  const saved = stored("trainees");
+  const names = new Set(["Player", "Guest"]);
+  if (Array.isArray(saved.names))
+    for (const name of saved.names.slice(0, 16))
+      if (typeof name === "string" && name.length <= 32) names.add(name);
+  const player = node("select");
+  function option(name) {
+    player.add(
+      new Option(name === "Player" || name === "Guest" ? t(name) : name, name),
+    );
+  }
+  names.forEach(option);
+  if (names.has(saved.current)) player.value = saved.current;
+  let history;
+  function select() {
+    history = stored("practice." + player.value);
+    refresh();
+    save("trainees", { names: [...names], current: player.value });
+  }
+  player.onchange = () => run(select);
+  history = stored("practice." + player.value);
+  const add = button("New player", () => {
+    if (names.size >= 16) return notice("Player limit reached");
+    const name = prompt(t("Player"))?.trim();
+    if (!name || name.length > 32) return;
+    if (!names.has(name)) {
+      names.add(name);
+      option(name);
+    }
+    player.value = name;
+    select();
+  });
+  const start = button("Start", () => begin(false), "");
+  const repeat = button("Repeat missed", () => begin(true));
+  start.disabled = repeat.disabled = true;
+  const summary = node("small");
+  const controls = wrap(
+    "div",
+    "",
+    row(wrap("label", "", t("Player"), player), add),
+    row(start, repeat),
+    summary,
+  );
+  async function begin(onlyMissed) {
+    const items = await collect();
+    if (!items) return;
+    const queue = practiceOrder(items, history, onlyMissed);
+    if (!queue.length) return notice("No exercises");
+    play(queue);
+  }
+  function play(queue) {
+    playExercises(queue, player.value, history, () => navigate("Train"));
+  }
+  return {
+    controls,
+    update(items, busy) {
+      const solved = items.filter(
+        (i) => history[i.key]?.missed === false,
+      ).length;
+      const missed = items.filter((i) => history[i.key]?.missed).length;
+      summary.textContent =
+        t("Solved") +
+        " " +
+        solved +
+        " / " +
+        items.length +
+        " · " +
+        t("To review") +
+        " " +
+        missed +
+        " · " +
+        t("This browser");
+      start.disabled = repeat.disabled = busy;
+    },
+    card(item) {
+      const score = history[item.key];
+      const fields = item.fen.split(" ");
+      const side = t(fields[1] === "w" ? "White" : "Black");
+      return wrap(
+        "article",
+        "",
+        node(
+          "small",
+          item.player +
+            " · " +
+            side +
+            " · " +
+            fields[5] +
+            (fields[1] === "w" ? "." : "…"),
+        ),
+        ...(score
+          ? [
+              node(
+                "p",
+                t(score.missed ? "To review" : "Solved") +
+                  " · " +
+                  score.correct +
+                  " / " +
+                  score.tries,
+              ),
+            ]
+          : []),
+        button("Train", () => play([item]), ""),
+      );
+    },
+  };
+}
 async function games(mode) {
   const training = mode === "Train";
   const folder = training ? "games" : gameFolder;
-  const search = input("Search"),
+  const search = input(training ? "Search by player" : "Search"),
     cards = node("div", "", "grid"),
     progress = node("p", "…", "muted");
   const names = [],
@@ -1992,8 +2255,24 @@ async function games(mode) {
   const current = () => tab === mode && page.contains(cards);
   const filtered = () =>
     results.filter((item) =>
-      item.key.includes(search.value.toLocaleLowerCase()),
+      (training ? item.player.toLocaleLowerCase() : item.key).includes(
+        search.value.toLocaleLowerCase(),
+      ),
     );
+  function addExercise(item) {
+    if (exercises.size >= 512 || exercises.has(item.key)) return;
+    exercises.add(item.key);
+    results.push(item);
+  }
+  const trainer = training
+    ? trainingTools(filter, async () => {
+        if (busy) return;
+        await load(true);
+        if (current()) return filtered();
+      })
+    : null;
+  if (training)
+    mergeReviews(stored("practiceReviews"), []).forEach(addExercise);
   function stats() {
     const players = new Map();
     for (const { h } of filtered()) {
@@ -2059,6 +2338,7 @@ async function games(mode) {
       .toLocaleLowerCase();
   }
   function makeCard(item) {
+    if (trainer) return trainer.card(item);
     const { name, h, id } = item;
     if (item.unknown) return button(name, () => download(name, item.raw));
     const details = [h.Date, h.Result, h.ECO, h.Opening, h.TimeControl]
@@ -2071,16 +2351,6 @@ async function games(mode) {
       node("h3", h.White + " – " + h.Black),
       node("p", details),
     );
-    if (training) {
-      card.append(
-        button(
-          t("Train") + " · " + (item.ply + 1),
-          () => startReview(item.raw, item.ply, true),
-          "",
-        ),
-      );
-      return card;
-    }
     const tag = input("Tags", notes[id] || "");
     tag.onchange = () => {
       notes[id] = tag.value;
@@ -2114,25 +2384,34 @@ async function games(mode) {
   function filter() {
     const items = filtered();
     cards.replaceChildren(...items.slice(0, shown).map(makeCard));
-    progress.textContent = names.length
-      ? read +
-        " / " +
-        names.length +
-        " · " +
-        items.length +
-        " " +
-        t(training ? "Mistakes" : "Games")
-      : t("No games");
-    more.hidden = shown >= items.length && read >= names.length;
+    trainer?.update(items, busy);
+    progress.textContent = training
+      ? read < names.length
+        ? read + " / " + names.length
+        : ""
+      : names.length
+        ? read + " / " + names.length + " · " + items.length + " " + t("Games")
+        : t("No games");
+    const capped = training && exercises.size >= 512;
+    if (capped) progress.textContent = t("Exercise limit reached");
+    else if (training && !items.length && read === names.length)
+      progress.textContent = t(
+        results.length
+          ? "No exercises"
+          : "Import a game with tutor notes or add turning points from a replay.",
+      );
+    more.hidden = shown >= items.length && (read >= names.length || capped);
     more.disabled = busy;
   }
   async function load(all = false) {
     if (busy) return;
     busy = true;
+    trainer?.update(filtered(), true);
     more.disabled = true;
     try {
       while (
         read < names.length &&
+        (!training || exercises.size < 512) &&
         current() &&
         (all || filtered().length < shown)
       ) {
@@ -2144,6 +2423,7 @@ async function games(mode) {
           .trim()
           .split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/)
           .entries()) {
+          if (training && exercises.size >= 512) break;
           const game = new Chess();
           try {
             game.loadPgn(raw);
@@ -2168,17 +2448,13 @@ async function games(mode) {
             edits,
             h: { ...game.getHeaders(), ...edits },
           };
-          index(item);
-          if (!training) results.push(item);
-          else {
-            const moves = game.history({ verbose: true });
-            for (const note of game.getComments()) {
-              const i = moves.findIndex((m) => m.after === note.fen);
-              if (i < 0 || !/Better: /.test(note.comment)) continue;
-              const key = moves[i].before.split(" ").slice(0, 4).join(" ");
-              if (exercises.has(key)) continue;
-              exercises.add(key);
-              results.push({ ...item, ply: i });
+          if (!training) {
+            index(item);
+            results.push(item);
+          } else {
+            for (const exercise of tutorExercises(game, item.h)) {
+              addExercise(exercise);
+              if (exercises.size >= 512) break;
             }
           }
         }
@@ -2247,6 +2523,7 @@ async function games(mode) {
             }),
           ]),
     ),
+    ...(trainer ? [trainer.controls] : []),
     progress,
     cards,
     more,

@@ -129,6 +129,20 @@ impl Trial {
 }
 
 impl App {
+    /// Physical exercises reuse setup so the game never consumes a practice move.
+    pub(super) fn practice_ready(&self) -> bool {
+        let s = &self.session;
+        self.variations.active.is_none()
+            && !s.remote()
+            && !self.ui.phone_mode()
+            && self.ui.update_idle()
+            && !self.ui.game_in_progress(s)
+            && !s.replaying()
+            && !s.watching()
+            && self.hinting.is_none()
+            && (!s.board_lost() || self.occupancy.is_some())
+    }
+
     /// A replay analysis may borrow the analyst only while live play is idle.
     /// Check again each tick, even if the browser has stopped polling.
     pub(super) fn review_ready(&self) -> bool {

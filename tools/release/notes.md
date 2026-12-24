@@ -1,31 +1,31 @@
-### 0.2.4
+### 0.2.5
 
-**Solve puzzles on your board, and replay your games.**
+**Learn your openings on the board, hurry the engine, and switch sides.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-**Puzzles.** 399,729 Lichess puzzles, offline, by theme and level, with a rating of your own.
-Set up the position, find the move and play it on the board, then play the reply FemtoChess
-shows. The next puzzle is chosen close to the pieces already standing there, so there is less to
-set up. On the CoreP4X the puzzles are a new 17 MB file for the microSD card: tick **Puzzles**
-in **Settings › Updates**, or add it with the web installer. The desktop simulator includes them.
+**Openings.** A new tile on Home asks you for your own repertoire, line by line. Copy a PGN file
+with its variations (an exported Lichess study, for example) into a `repertoires/` folder on the
+microSD card, or train with one of the opening books. FemtoChess plays the other side. The lines
+you miss come back first, and the next one starts where it leaves the line you just played, so
+there is little to set up. You can also have the moves shown to learn them, and play on against
+the engine from a line's end.
 
-**Games.** The new tile on Home lists the games saved on the card and the PGN files you copy into
-its `games/` folder. Step through a game with the tutor's comments, replay it on the board move
-by move, take over from any position, or ask Gaia about it without touching the pieces.
+**Move now, and switch sides.** While your opponent thinks, **Move now** makes it play the best
+move it has found. In the game's new **…** menu, **Switch sides** gives it your side and you the
+other; the pieces stay where they are. Both work with Gaia, with Maia and with most vintage
+programs: we played all 492 on their ROMs, 380 of them switch sides and 294 move at once. The
+others do not show the buttons. **Set up a position** is in the same menu now.
 
-**Boards.**
+**CoreP4X.** The first screen comes in about 7.5 seconds, instead of 22.
 
-- A DGT board that shows up as a plain FTDI adapter is now detected automatically.
-- **Saitek OSA Link:** choose the speed set on the board (1200, 2400, 4800 or 9600 baud), and
-  play Black on the Renaissance. Still experimental.
+**Saitek OSA Link** (still experimental). Captures and castling no longer wait several seconds on
+the Renaissance, and a draw it declares ends the game.
 
-**CoreP4X.** The microSD card is read at 40 MHz when the card allows it, for faster loading, and
-at 20 MHz if a check at startup finds any error. This was tested in Espressif's emulator, **not
-yet on a physical board**: if you see card errors, please
-[tell us](https://github.com/jromang/femtochess/issues/48). The startup screen now shows the
-firmware's version.
+This version starts on a physical CoreP4X. The openings and the new buttons were tested in the
+simulator, **not yet with a chessboard on the CoreP4X**: please
+[tell us](https://github.com/jromang/femtochess/issues) if something goes wrong.
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.

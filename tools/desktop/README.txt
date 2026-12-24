@@ -24,8 +24,8 @@ manufacturer's driver. Restart FemtoChess to switch boards.
 Saitek OSA Link
 Choose "Saitek OSA", then select the speed set on the Saitek (1200, 2400,
 4800 or 9600 baud) before connecting. The default is 1200. To play Black
-from the starting position, open "Set up a position", tap "Flip board",
-leave White to move and press "Start". Copy the engine's opening move
+from the starting position, open "Set up a position" in the game's "..."
+menu, tap "Flip board", leave White to move and press "Start". Copy the engine's opening move
 onto the Saitek, then play your reply. For a custom position, Flip board
 turns the display only.
 

@@ -1,5 +1,17 @@
 export const languages = ["en", "fr", "de", "it", "es", "nl"];
 const rows = `
+Explore variations|Explorer les variantes|Varianten erkunden|Esplora varianti|Explorar variantes|Varianten verkennen
+Analyse on device|Analyser sur l’appareil|Am Gerät analysieren|Analizza sul dispositivo|Analizar en el dispositivo|Op apparaat analyseren
+Pause the game to explore variations?|Suspendre la partie pour explorer les variantes ?|Partie für die Variantenanalyse pausieren?|Sospendere la partita per esplorare le varianti?|¿Pausar la partida para explorar variantes?|Partij pauzeren om varianten te verkennen?
+Return to game|Retour à la partie|Zurück zur Partie|Torna alla partita|Volver a la partida|Terug naar partij
+Arrows|Flèches|Pfeile|Frecce|Flechas|Pijlen
+Clear arrows|Effacer les flèches|Pfeile löschen|Cancella frecce|Borrar flechas|Pijlen wissen
+Analysing…|Analyse en cours…|Analyse läuft…|Analisi in corso…|Analizando…|Bezig met analyseren…
+No analysis available|Analyse indisponible|Keine Analyse verfügbar|Analisi non disponibile|Análisis no disponible|Geen analyse beschikbaar
+Depth|Profondeur|Tiefe|Profondità|Profundidad|Diepte
+Wins / draws / losses|Victoires / nulles / défaites|Siege / Remis / Niederlagen|Vittorie / patte / sconfitte|Victorias / tablas / derrotas|Winst / remise / verlies
+Variation limit reached|Limite de variantes atteinte|Variantenlimit erreicht|Limite di varianti raggiunto|Límite de variantes alcanzado|Variantenlimiet bereikt
+Evaluation for White|Évaluation pour les Blancs|Bewertung für Weiß|Valutazione per il Bianco|Evaluación para blancas|Evaluatie voor wit
 Play|Jouer|Spielen|Gioca|Jugar|Spelen
 Games|Parties|Partien|Partite|Partidas|Partijen
 Analyse|Analyser|Analyse|Analisi|Análisis|Analyse

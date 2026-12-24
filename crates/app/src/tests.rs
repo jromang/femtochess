@@ -3240,7 +3240,9 @@ fn web_browser_fixture() {
     }
     let (events, board) = mpsc::channel();
     let (requests, _receiver) = mpsc::channel();
-    let mut device = if std::env::var_os("WEB_OCCUPANCY_FIXTURE").is_some() {
+    let mut device = if std::env::var_os("WEB_VARIATION_FIXTURE").is_some() {
+        variation_device("web-variation-fixture", board, &events).0
+    } else if std::env::var_os("WEB_OCCUPANCY_FIXTURE").is_some() {
         let device = app_lit(&dir, board, requests);
         let codes = codes_from_board(&Board::new(), Orientation::WhiteBottom);
         events
@@ -3273,6 +3275,111 @@ fn web_browser_fixture() {
         device.tick();
         std::thread::sleep(TICK);
     }
+}
+
+fn variation_device(
+    name: &str,
+    board: Receiver<BoardEvent>,
+    events: &Sender<BoardEvent>,
+) -> (App, PathBuf) {
+    use femtochess_core::shakmaty::uci::UciMove;
+    let (mut device, card) = counted_app_fitting(
+        name,
+        &Census::default(),
+        Opponent::HumanLike,
+        true,
+        board,
+        events,
+    );
+    let mut builder = femtochess_otree::Builder::new(8, 64);
+    let mv = UciMove::from_ascii(b"e2e4")
+        .unwrap()
+        .to_move(&Chess::default())
+        .unwrap();
+    builder.add_game(&[mv], 1600, 1650, Some(Color::White));
+    let mut bytes = Vec::new();
+    builder.write(&mut bytes, 1, "fixture").unwrap();
+    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(bytes));
+    device
+        .ui
+        .set_tree(femtochess_otree::Tree::open(source).unwrap());
+    (device, card)
+}
+
+#[test]
+fn web_variations_keep_the_game_and_reject_late_results() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-variation", board, &events);
+    let pgn = device.game_pgn();
+    let state = json!({"op":"state"});
+    let before = device.browser_action(&state, false).unwrap();
+    let mut req = json!({"id":before["id"],"ply":before["ply"],"position":before["fen"],
+        "op":"explore","paused":false,"confirmed":true,"value":"bad"});
+    assert!(device.browser_action(&req, false).is_none());
+    assert!(!device.session.suspended());
+    req["value"] = before["fen"].clone();
+    assert!(device.browser_action(&req, true).is_none());
+    let first = device.browser_action(&req, false).unwrap();
+    assert!(device.session.suspended());
+    assert!(device.browser_action(&req, false).is_none());
+    device.tick();
+    req["revision"] = first.clone();
+    let second = device.browser_action(&req, false).unwrap();
+    req["op"] = json!("endExplore");
+    assert!(device.browser_action(&req, false).is_none());
+    req["revision"] = second;
+    req["op"] = json!("exploreStatus");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let data = loop {
+        device.tick();
+        let data = device.browser_action(&req, false).unwrap();
+        if data["busy"] == false {
+            break data;
+        }
+        assert!(Instant::now() < deadline, "{data}");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(data["moves"][0]["uci"], "e2e4");
+    assert_eq!(data["moves"][0]["wins"], 1);
+    assert!(data["lines"][0]["moves"][0].is_string(), "{data}");
+    assert_eq!(device.game_pgn(), pgn);
+    req["op"] = json!("endExplore");
+    device.browser_action(&req, false).unwrap();
+    let after = device.browser_action(&state, false).unwrap();
+    for field in ["id", "ply", "fen", "phase", "paused"] {
+        assert_eq!(before[field], after[field], "{field}");
+    }
+    assert_eq!(device.game_pgn(), pgn);
+    req["op"] = json!("explore");
+    req["revision"] = json!(null);
+    req["revision"] = device.browser_action(&req, false).unwrap();
+    play_on_board(&events, &device, "e2e4");
+    device.tick();
+    req["op"] = json!("endExplore");
+    device.browser_action(&req, false).unwrap();
+    assert!(device.session.suspended());
+    device.command(Command::CloseSetup);
+    assert_eq!(device.game_pgn(), pgn);
+    assert!(device.session.to_set_up());
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &Board::new(),
+            Orientation::WhiteBottom,
+        )))
+        .unwrap();
+    device.tick();
+    assert!(!device.session.to_set_up());
+
+    device.command(Command::OpenSetup);
+    req["op"] = json!("explore");
+    req["paused"] = json!(true);
+    req["revision"] = json!(null);
+    req["revision"] = device.browser_action(&req, false).unwrap();
+    req["op"] = json!("endExplore");
+    device.browser_action(&req, false).unwrap();
+    assert!(device.session.suspended());
+    std::fs::remove_dir_all(card).unwrap();
 }
 
 #[test]
@@ -3309,6 +3416,12 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     assert_eq!(online["online"], true);
     assert!(online.get("lines").is_none());
     assert!(device.browser_action(&change(&online), false).is_none());
+    let mut trial = change(&online);
+    trial["op"] = json!("explore");
+    trial["confirmed"] = json!(true);
+    trial["paused"] = online["paused"].clone();
+    trial["value"] = online["fen"].clone();
+    assert!(device.browser_action(&trial, false).is_none());
     assert!(device.browser_action(&json!({"op":"pgn"}), false).is_none());
 }
 

@@ -21,6 +21,7 @@ ed25519-dalek = { workspace = true, features = ["zeroize"] }
 # The application, the boards' (on the PC with Slint's std).
 femtochess-app.workspace = true
 femtochess-audio.workspace = true
+femtochess-voice.workspace = true
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
 femtochess-lichess.workspace = true
@@ -81,6 +82,10 @@ femtochess-engines.workspace = true
 [[bin]]
 name = "femtochess-sim"
 path = "src/main.rs"
+
+[[bin]]
+name = "femtochess-voice"
+path = "src/bin/voice.rs"
 
 [[bin]]
 name = "femtochess-probe"

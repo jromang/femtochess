@@ -101,6 +101,8 @@ const HINT_TIME: Duration = Duration::from_millis(1500);
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The least time between two checks for a release that the application makes by itself.
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// The store's key that makes the next start the voice recorder's (`crates/voice`, #104).
+pub const VOICE_KEY: &str = "voice";
 /// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
 const RAN_KEY: &str = "update-ran";
 /// The store's key of the time of the last check made by itself: seconds since 1970, UTC.
@@ -1477,6 +1479,11 @@ impl App {
 
     /// What a command or a board command changed.
     fn applied(&mut self, applied: Applied) {
+        if applied.voice_recorder
+            && let Err(e) = self.store.set(VOICE_KEY, b"1")
+        {
+            warn!("the voice recorder not asked for: {e}");
+        }
         if let Some(power) = applied.power {
             self.power = Some((power, self.now()));
         }

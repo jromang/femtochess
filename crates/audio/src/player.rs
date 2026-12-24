@@ -141,6 +141,11 @@ impl Mixer {
         self.handed.notify_all();
     }
 
+    /// Stops what sounds, and forgets what is queued.
+    pub fn clear(&self) {
+        self.lock().queue.clear();
+    }
+
     /// Something is queued or sounding.
     pub fn busy(&self) -> bool {
         let mut state = self.lock();

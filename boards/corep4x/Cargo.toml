@@ -26,7 +26,7 @@ bench-waits = ["board-bench", "femtochess-retro/bench-waits"]
 assets-zstd = ["dep:ruzstd"]
 # A test sound at the boot (an A, 440 Hz, 600 ms: src/audio.rs), to check the loudspeaker; off by
 # default, so that a normal boot is silent.
-test-sound = ["dep:femtochess-audio"]
+test-sound = []
 # The board's diagnostic of the PIE's int8 kernels for Maia (#155), which every boot installs:
 # checked at the boot against the pure-Rust ones, bit for bit, and timed; with Maia's int8 weights
 # on the card, whole forward passes too (src/pie_check.rs). Off by default: the check holds the
@@ -56,8 +56,8 @@ getrandom = "0.4"
 # fonts, memory-mapped (memmap2), which ESP-IDF cannot build. It links every engine: Maia, Gaia
 # and the vintage machines' registry.
 femtochess-app = { path = "../../crates/app", default-features = false }
-# The test sound (the `test-sound` feature), played through the application's mixer.
-femtochess-audio = { path = "../../crates/audio", optional = true }
+# The recordings heard again (src/recorder.rs) and the test sound, through the application's mixer.
+femtochess-audio = { path = "../../crates/audio" }
 femtochess-core = { path = "../../crates/core" }
 # Gaia's stack, which its thread gets (src/tasks.rs).
 femtochess-gaia = { path = "../../crates/gaia" }
@@ -82,6 +82,8 @@ slint = { version = "1.19", default-features = false, features = [
 femtochess-ui-model = { path = "../../crates/ui-model" }
 # Where the releases come from (#58).
 femtochess-update = { path = "../../crates/update" }
+# "Lend your voice" (src/recorder.rs, #104).
+femtochess-voice = { path = "../../crates/voice" }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 shakmaty = { version = "0.30", optional = true }

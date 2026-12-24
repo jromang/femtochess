@@ -75,6 +75,19 @@ export struct MenuRowData {
     on: int,
 }
 
+// A line of a part heard again: `mark` 0 nothing, 1 heard, 2 it sounds, 3 something seems wrong.
+export struct HeardLineData {
+    text: string,
+    mark: int,
+    why: string,
+}
+
+// A row of the voice recorder's questions.
+export struct VoiceChoiceData {
+    label: string,
+    options: [ChoiceData],
+}
+
 // A game counted in the player's rating: against whom, its result, the points.
 export struct RatedGameData {
     opponent: string,

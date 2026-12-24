@@ -792,6 +792,64 @@ month-short-october = okt
 month-short-november = nov
 month-short-december = dec
 
+## Settings › Lend your voice, and the voice recorder's screens
+
+voice-title = Uw stem uitlenen
+voice-summary = Help FemtoChess spraak te begrijpen
+voice-intro = FemtoChess leert gesproken zetten te begrijpen. Lees 89 korte regels voor: het duurt ongeveer tien minuten.
+voice-restarts = Het apparaat herstart om op te nemen. De bestanden blijven op de SD-kaart: u stuurt ze zelf op.
+voice-go-on = Doorgaan
+voice-you = U
+voice-native = Nederlands is uw moedertaal
+voice-yes = Ja
+voice-no = Nee
+voice-age = Uw leeftijd
+voice-age-1 = < 13
+voice-age-2 = 13-17
+voice-age-3 = 18-59
+voice-age-4 = 60+
+voice-gender = U bent (niet verplicht)
+voice-woman = Vrouw
+voice-man = Man
+voice-skip = Overslaan
+voice-next = Volgende
+voice-agreement = Uw toestemming
+voice-agree = Mijn opnamen worden gebruikt om de spraakherkenning van FemtoChess te trainen en te testen. Ik kan me bedenken: dan worden ze gewist.
+voice-parent = Als ouder van wie voorleest ga ik akkoord dat deze opnamen worden gebruikt om de spraakherkenning van FemtoChess te trainen en te testen. Ik kan me bedenken.
+voice-publish = Ze mogen ook worden gepubliceerd (CC BY 4.0)
+voice-accept = Akkoord
+voice-table = Het apparaat op tafel
+voice-distance = Op 30 tot 50 cm afstand. Niet praten: het luistert naar de kamer.
+voice-quiet = Niet praten, niet bewegen
+voice-hint-1 = Eén woord tegelijk.
+voice-hint-2 = Bijzondere zetten, dan opdrachten, zoals tegen iemand tegenover u.
+voice-hint-3 = Zetten. "Foxtrot 3" is "foxtrot drie".
+voice-hint-4 = Met "Femto" wordt het apparaat wakker.
+voice-hint-5 = Lees deze tekst alsof u hem aan een vriend vertelt. Raak het scherm aan voor een pauze.
+voice-hint-6 = Twintig seconden de kamer, zonder te praten of te bewegen.
+voice-redo = Overdoen
+voice-pause = Pauze
+voice-paused = Pauze
+voice-paused-text = U kunt het apparaat uitzetten en later verdergaan, via de instellingen.
+voice-play = Schaken
+voice-erase = Wissen
+voice-erase-sure = Wissen?
+voice-carry-on = Verder
+voice-listen = Luisteren
+voice-reviewing = Tik op een mislukte
+voice-asked = Alles goed?
+voice-stop = Stoppen
+voice-again = Opnieuw
+voice-all-good = Alles goed
+voice-redo-red = Overdoen ({ $n })
+voice-faint = te zacht
+voice-too-loud = te hard
+voice-short = erg kort
+voice-thanks = Bedankt!
+voice-on-card = { $size } MB, op de SD-kaart
+voice-send = Zeg hallo op het forum. U krijgt een privébericht: antwoord met dit bestand, vanaf een computer.
+voice-problem = De SD-kaart kon niet worden beschreven.
+
 ## Settings › Updates: the firmware's version, a new release, its download and its install
 
 updates = Updates

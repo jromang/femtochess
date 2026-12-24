@@ -24,8 +24,9 @@
 //! `pie-check` feature, they are first checked against their references and timed, before the
 //! bring-up, and Maia's forward passes, Gaia's evaluations and searches after it (`pie_check.rs`).
 //!
-//! What the board has no driver for yet is declared absent ([`capabilities`]), and the application
-//! does without: no microphones (#104). What it has but did not start is declared failed, and the
+//! What the board lacks is declared absent ([`capabilities`]), and the application does without.
+//! The microphones serve the voice recorder (`recorder.rs`, #104), which runs in the application's
+//! place when the settings asked for it, the board restarted. What it has but did not start is declared failed, and the
 //! screens grey what needs it with the reason (the radio module or the sound chip that did not
 //! start…); the preferences that need it are kept for the next start. Without the C6 module (its
 //! link or Wi-Fi failed), Ethernet still serves the network. Without Bluetooth (its
@@ -67,6 +68,7 @@ mod nvs;
 mod pie;
 #[cfg(feature = "pie-check")]
 mod pie_check;
+mod recorder;
 mod sdcard;
 mod sha;
 mod tasks;
@@ -146,7 +148,7 @@ fn main() {
 /// loudspeaker when the codec answered and its I2S started, the card when it is mounted, networking
 /// through the C6 station or the P4 Ethernet port,
 /// Bluetooth LE when NimBLE is in sync with the module's controller, two cores, the PSRAM left,
-/// Maia and Gaia together; no driver yet for the microphones. Of these, the e-board's link, Wi-Fi,
+/// Maia and Gaia together, the microphones with the loudspeaker. Of these, the e-board's link, Wi-Fi,
 /// Bluetooth and the loudspeaker are on the board (the C6 module with it): missing, they failed at
 /// the start (the card is not: an empty slot is no failure).
 fn capabilities(
@@ -170,8 +172,9 @@ fn capabilities(
         ble,
         wifi,
         audio_out,
-        // The ES7210 and the microphones: #104.
-        microphone: false,
+        // The ES7210 on the ES8311's I2S port (#104): used by the voice recorder alone, which finds
+        // out whether it answers.
+        microphone: audio_out,
         engine_memory: tasks::free_psram(),
         // Maia in int8 on the PIE (#155: 5.1 MiB of weights, 0.9 MiB of workspace) and Gaia (its
         // 8 MB table, its search's data, its network and its stack: some 16.4 MiB) fit in the
@@ -326,7 +329,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia);
     #[cfg(feature = "board-bench")]
     time_matrix_product();
-    let store = nvs::NvsStore::open(partition.clone())?;
+    let mut store = nvs::NvsStore::open(partition.clone())?;
+    let recorder = board.card() && recorder::asked(&mut store);
     // The wall clock: the system's time, the RTC's, and whether it was set by hand (the NVS).
     let wall = clock::BoardClock::new(
         board.clock(),
@@ -374,7 +378,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     };
     // 17. The sound's codec and its I2S; the loudspeaker's thread when the application opens it
     // (when its sounds are on).
-    let speaker = audio::bring_up(&board).map(|codec| {
+    let codec = audio::bring_up(&board, recorder);
+    if recorder {
+        // The voice recorder in the application's place (#104), which starts again after it.
+        let touches = touch.and_then(|touch| touch.read_on_thread().ok());
+        let language = card_language();
+        if let (Some(codec), Some(touches)) = (codec, &touches)
+            && let Err(e) = recorder::run(codec, &board, touches, &mut display, &window, language)
+        {
+            error!("the voice recorder: {e}");
+        }
+        power_off(Power::Restart, &board);
+    }
+    let speaker = codec.map(|codec| {
         let amplifier = board.amplifier();
         Box::new(move || {
             audio::Speaker::start(codec, amplifier)
@@ -562,6 +578,13 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         }
         std::thread::sleep(femtochess_app::TICK.saturating_sub(tick.elapsed()));
     }
+}
+
+/// The language of the card's preferences: the voice recorder's.
+fn card_language() -> femtochess_ui_model::Language {
+    let path = PathBuf::from(SD).join(femtochess_core::preferences::PATH);
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    femtochess_ui_model::language_of(&femtochess_core::preferences::Preferences::from_toml(&text).0)
 }
 
 /// Opens the loudspeaker at the boot and plays the test sound (`audio::test_tone`), waiting for

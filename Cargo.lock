@@ -1997,6 +1997,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
+ "femtochess-voice",
  "flate2",
  "fs2",
  "futures",
@@ -2062,6 +2063,17 @@ dependencies = [
  "femtochess-sdpack",
  "log",
  "sha2",
+]
+
+[[package]]
+name = "femtochess-voice"
+version = "0.2.6"
+dependencies = [
+ "crc32fast",
+ "femtochess-audio",
+ "femtochess-i18n",
+ "femtochess-ui-model",
+ "serde_json",
 ]
 
 [[package]]

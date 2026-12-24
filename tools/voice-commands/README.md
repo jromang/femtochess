@@ -34,5 +34,22 @@ nothing: the volunteer attaches the ZIP to a private message.
 - **Never commit a recording** to this repository, and keep the names of the volunteers apart from
   the files, which only bear their nickname.
 
-The page and the guides are for phones. The board's own microphone needs recordings of its own
-(step 1 of the issue), with the same lists.
+## Checking the sound
+
+```sh
+uv run tools/voice-commands/check.py fr-nickname-A.zip      # a ZIP of the page
+uv run tools/voice-commands/check.py /media/card/voice/001  # a reading of the board's recorder
+```
+
+It gives the voice's level over the room's, the tones in the silence, and the lines to look at:
+clipped, quiet, noisy, or cut at an end.
+
+## With the board's own microphones
+
+On the CoreP4X, **Settings › Lend your voice** (`crates/voice`) does as the web page, in the device's
+language: the same lines, the same questions, and the same ZIP, in `voice/` on the SD card. The
+board restarts for it (`boards/corep4x/src/recorder.rs`): its microphones need the internal RAM
+that the application takes. No keyboard, so a number stands for the nickname: "board-3F7A".
+
+`cargo run -p femtochess-sim --bin femtochess-voice -- OUT fr [FOLDER]` runs it without a board, on
+a folder of WAV files or on a tone, and saves its screens.

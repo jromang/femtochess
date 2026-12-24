@@ -809,6 +809,64 @@ month-short-october = oct.
 month-short-november = nov.
 month-short-december = déc.
 
+## Settings › Lend your voice, and the voice recorder's screens
+
+voice-title = Prêter ma voix
+voice-summary = Aidez FemtoChess à comprendre la voix
+voice-intro = FemtoChess apprend à comprendre les coups dits à voix haute. Lisez 89 lignes courtes : il faut une dizaine de minutes.
+voice-restarts = L'appareil redémarre pour enregistrer. Les fichiers restent sur la carte SD : c'est vous qui les envoyez.
+voice-go-on = Continuer
+voice-you = Vous
+voice-native = Le français est votre langue maternelle
+voice-yes = Oui
+voice-no = Non
+voice-age = Votre âge
+voice-age-1 = < 13
+voice-age-2 = 13-17
+voice-age-3 = 18-59
+voice-age-4 = 60 et +
+voice-gender = Vous êtes (facultatif)
+voice-woman = Femme
+voice-man = Homme
+voice-skip = Je passe
+voice-next = Suivant
+voice-agreement = Votre accord
+voice-agree = Mes enregistrements servent à entraîner et à tester la reconnaissance vocale de FemtoChess. Je peux changer d'avis : ils sont alors effacés.
+voice-parent = Parent de la personne qui lit, j'accepte que ces enregistrements servent à entraîner et à tester la reconnaissance vocale de FemtoChess. Je peux changer d'avis.
+voice-publish = Ils peuvent aussi être publiés (CC BY 4.0)
+voice-accept = J'accepte
+voice-table = L'appareil sur la table
+voice-distance = À 30 à 50 cm de vous. Ne parlez pas : il écoute la pièce.
+voice-quiet = Ne parlez pas, ne bougez pas
+voice-hint-1 = Un mot à la fois.
+voice-hint-2 = Des coups spéciaux, puis des ordres, comme à quelqu'un en face de vous.
+voice-hint-3 = Des coups. « Foxtrot 3 » se dit « foxtrot trois ».
+voice-hint-4 = « Femto » servira à réveiller l'appareil.
+voice-hint-5 = Lisez ce texte comme si vous le racontiez à un ami. Touchez l'écran pour faire une pause.
+voice-hint-6 = Vingt secondes de la pièce, sans parler ni bouger.
+voice-redo = Refaire
+voice-pause = Pause
+voice-paused = En pause
+voice-paused-text = Vous pouvez éteindre l'appareil et reprendre plus tard, depuis les réglages.
+voice-play = Jouer
+voice-erase = Effacer
+voice-erase-sure = Effacer ?
+voice-carry-on = Reprendre
+voice-listen = Écouter
+voice-reviewing = Touchez une ratée
+voice-asked = Tout est bon ?
+voice-stop = Arrêter
+voice-again = Réécouter
+voice-all-good = Tout est bon
+voice-redo-red = Refaire ({ $n })
+voice-faint = trop faible
+voice-too-loud = trop fort
+voice-short = très court
+voice-thanks = Merci !
+voice-on-card = { $size } Mo, sur la carte SD
+voice-send = Dites bonjour sur le forum. Vous recevez un message privé : répondez-y avec ce fichier, depuis un ordinateur.
+voice-problem = La carte SD n'a pas pu être écrite.
+
 ## Settings › Updates: the firmware's version, a new release, its download and its install
 
 updates = Mises à jour

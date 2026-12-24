@@ -3,15 +3,15 @@
 use std::rc::Rc;
 
 use femtochess_ui_model::{
-    BoardView, ClockTile, CorrectionLine, Light, Mark, MenuIcon, Qr, RowSide, StatusBar, Tone,
-    View, VintageItem, VintageRow, VintageScreen,
+    BoardView, ClockTile, CorrectionLine, HeardMark, Light, Mark, MenuIcon, Qr, RowSide, StatusBar,
+    Tone, View, VintageItem, VintageRow, VintageScreen,
 };
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, HomeTileData,
-    LichessRowData, MenuRowData, RatedGameData, RowData, SquareData, StatusData, TileData,
-    UpdateRowData, VintageItemData,
+    AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine,
+    HeardLineData, HomeTileData, LichessRowData, MenuRowData, RatedGameData, RowData, SquareData,
+    StatusData, TileData, UpdateRowData, VintageItemData, VoiceChoiceData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
@@ -252,6 +252,68 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                 d.set_who_me(who.me.as_str().into());
                 d.set_who_guest(who.guest.as_str().into());
             }
+        }
+        View::Voice(v) => {
+            d.set_screen(32);
+            d.set_vo_title(v.title.as_str().into());
+            let (part, place, done) = match &v.progress {
+                Some((part, place, done)) => (part.as_str(), place.as_str(), *done),
+                None => ("", "", 0.0),
+            };
+            d.set_vo_part(part.into());
+            d.set_vo_place(place.into());
+            d.set_vo_done(done);
+            d.set_vo_line(v.line.as_str().into());
+            d.set_vo_said(v.said.as_str().into());
+            d.set_vo_talk(v.talk.as_str().into());
+            d.set_vo_level(v.level.unwrap_or(-1.0));
+            d.set_vo_headline(v.headline.as_str().into());
+            d.set_vo_text(v.text.as_str().into());
+            d.set_vo_note(v.note.as_str().into());
+            d.set_vo_problem(v.problem);
+            let rows: Vec<VoiceChoiceData> = v
+                .choices
+                .iter()
+                .map(|(label, options)| VoiceChoiceData {
+                    label: label.as_str().into(),
+                    options: choices(options),
+                })
+                .collect();
+            d.set_vo_choices(ModelRc::from(Rc::new(VecModel::from(rows))));
+            let (switch, on) = v.switch.as_ref().map_or(("", false), |(s, on)| (s, *on));
+            d.set_vo_switch(switch.into());
+            d.set_vo_switch_on(on);
+            let strings = |list: &[String]| {
+                let list: Vec<SharedString> = list.iter().map(|s| s.as_str().into()).collect();
+                ModelRc::from(Rc::new(VecModel::from(list)))
+            };
+            let heard: Vec<HeardLineData> = v
+                .heard
+                .iter()
+                .map(|line| HeardLineData {
+                    text: line.text.as_str().into(),
+                    mark: match line.mark {
+                        HeardMark::None => 0,
+                        HeardMark::Heard => 1,
+                        HeardMark::Now => 2,
+                        HeardMark::Bad => 3,
+                    },
+                    why: line.why.as_str().into(),
+                })
+                .collect();
+            d.set_vo_heard(ModelRc::from(Rc::new(VecModel::from(heard))));
+            d.set_vo_heard_at(v.heard_at as i32);
+            d.set_vo_recordings(strings(&v.recordings));
+            d.set_vo_listen(v.listen.as_str().into());
+            let (file, detail) = v.file.as_ref().map_or(("", ""), |(f, d)| (f, d));
+            d.set_vo_file(file.into());
+            d.set_vo_file_detail(detail.into());
+            d.set_vo_has_qr(v.qr.is_some());
+            if let Some(qr) = &v.qr {
+                d.set_vo_qr(qr_image(qr, 164));
+            }
+            d.set_vo_main(v.main.as_str().into());
+            d.set_vo_bar(strings(&v.bar));
         }
         View::Rating(v) => {
             d.set_screen(31);

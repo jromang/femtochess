@@ -955,6 +955,70 @@ month-short-october = Oct
 month-short-november = Nov
 month-short-december = Dec
 
+## Settings › Lend your voice, and the voice recorder's screens (the lines read are in
+## tools/installer/voice/lines.json)
+
+voice-title = Lend your voice
+voice-summary = Help FemtoChess understand speech
+voice-intro = FemtoChess is learning to understand spoken moves. Read 89 short lines aloud: it takes about ten minutes.
+voice-restarts = The device restarts to record. The files stay on the SD card: you send them yourself.
+voice-go-on = Go on
+voice-you = You
+voice-native = English is your mother tongue
+voice-yes = Yes
+voice-no = No
+voice-age = Your age
+# The buttons of the age: some 100 px each.
+voice-age-1 = < 13
+voice-age-2 = 13-17
+voice-age-3 = 18-59
+voice-age-4 = 60+
+voice-gender = You are (optional)
+voice-woman = A woman
+voice-man = A man
+voice-skip = Skip
+voice-next = Next
+voice-agreement = Your agreement
+voice-agree = My recordings are used to train and test FemtoChess's speech recognition. I can change my mind: they are then deleted.
+# In place of the one above, for a reader under 18.
+voice-parent = As the reader's parent, I agree that these recordings are used to train and test FemtoChess's speech recognition. I can change my mind.
+voice-publish = They may also be published (CC BY 4.0)
+voice-accept = I agree
+voice-table = The device on the table
+voice-distance = 30 to 50 cm from you. Do not speak: it listens to the room.
+voice-quiet = Do not speak or move
+# Under each part's name, before it is read.
+voice-hint-1 = One word at a time.
+voice-hint-2 = Special moves, then commands, as to someone across the board.
+voice-hint-3 = Moves. "Foxtrot 3" is said "foxtrot three".
+voice-hint-4 = "Femto" will wake the device up.
+voice-hint-5 = Read this text as if you were telling it to a friend. Touch the screen to pause.
+voice-hint-6 = Twenty seconds of the room, without speaking or moving.
+# The buttons at the bottom; "erase-sure" is the same button touched once.
+voice-redo = Redo
+voice-pause = Pause
+voice-paused = Paused
+voice-paused-text = You can switch the device off and carry on later, from the settings.
+voice-play = Play chess
+voice-erase = Erase
+voice-erase-sure = Erase?
+voice-carry-on = Carry on
+voice-listen = Listen
+# A part heard again: the title while it plays, then once it did; the buttons; what seems wrong.
+voice-reviewing = Touch a bad one
+voice-asked = Is it all good?
+voice-stop = Stop
+voice-again = Again
+voice-all-good = All good
+voice-redo-red = Redo the red ({ $n })
+voice-faint = too faint
+voice-too-loud = too loud
+voice-short = very short
+voice-thanks = Thank you!
+voice-on-card = { $size } MB, on the SD card
+voice-send = Say hello on the forum. You get a private message: answer it with this file, from a computer.
+voice-problem = The SD card could not be written.
+
 ## Settings › Updates: the firmware's version, a new release, its download and its install
 
 # The settings' row, and its page's title.

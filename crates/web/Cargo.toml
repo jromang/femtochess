@@ -1,0 +1,22 @@
+[package]
+name = "femtochess-web"
+description = "Local browser companion for the simulator and CoreP4X"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+serde_json.workspace = true
+httparse = "1.10"
+tungstenite = "0.30"
+femtochess-core.workspace = true
+femtochess-retro.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+
+[lints]
+workspace = true

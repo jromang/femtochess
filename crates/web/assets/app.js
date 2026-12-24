@@ -1,0 +1,1494 @@
+import { Chess } from "./chess.js";
+import { languages, translate } from "./locale.js";
+const $ = (id) => document.getElementById(id);
+const locale = languages.includes(navigator.language.slice(0, 2))
+  ? navigator.language.slice(0, 2)
+  : "en";
+const t = (key) => translate(locale, key);
+document.documentElement.lang = locale;
+const node = (tag, text = "", cls = "") => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  return el;
+};
+const wrap = (kind, cls, ...kids) => {
+  const el = node(kind, "", cls);
+  el.append(...kids);
+  return el;
+};
+const row = (...kids) => wrap("div", "row", ...kids);
+const panel = $("panel"),
+  page = $("page"),
+  sheet = $("sheet"),
+  board = $("board");
+function button(text, action, cls = "quiet") {
+  const el = node("button", t(text), cls);
+  el.type = "button";
+  el.onclick = () => run(action);
+  return el;
+}
+const title = (text) => node("h2", t(text));
+const input = (placeholder = "", value = "") => {
+  const el = node("input");
+  el.placeholder = t(placeholder);
+  el.value = value;
+  el.setAttribute("aria-label", el.placeholder);
+  return el;
+};
+function choose(label, entries, value, change) {
+  const select = node("select");
+  for (const [id, name] of entries)
+    select.add(new Option(t(name), id, false, String(value) === String(id)));
+  if (change) select.onchange = () => run(() => change(select.value));
+  return wrap("label", "", t(label), select);
+}
+const indexed = (list) => list.map((name, i) => [i, name]);
+let timer;
+function notice(msg) {
+  clearTimeout(timer);
+  $("notice").hidden = false;
+  $("notice").textContent = t(msg);
+  timer = setTimeout(() => ($("notice").hidden = true), 3800);
+}
+async function run(action) {
+  try {
+    await action();
+  } catch (error) {
+    console.warn(error);
+    $("modal").close();
+    notice("Invalid file or request");
+  }
+}
+function modal(...kids) {
+  sheet.replaceChildren(...kids);
+  $("modal").showModal();
+}
+function download(name, data, type = "application/x-chess-pgn") {
+  const link = node("a");
+  link.download = name;
+  link.href = URL.createObjectURL(new Blob([data], { type }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+let state,
+  token = sessionStorage.getItem("access"),
+  socket,
+  retry = 0,
+  tab = "Play",
+  reversed = false,
+  revision,
+  historyGame,
+  playedAt = 0,
+  selected,
+  collection;
+const hash = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, "", location.pathname);
+async function api(path, body, extra = {}) {
+  const response = await fetch("/api/v1/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: "Bearer " + token, ...extra },
+    body,
+  });
+  if (!response.ok) throw Error(response.status);
+  return path === "file" ? response.text() : response.json();
+}
+const act = (op, value, more = {}) =>
+  api(
+    "action",
+    JSON.stringify({
+      op,
+      value,
+      id: state.id,
+      ply: state.ply,
+      position: state.fen,
+      ...more,
+    }),
+  );
+$("connect").textContent = t("Connect");
+$("close").textContent = t("Close");
+$("instructions").textContent = t(
+  "Enter the PIN shown in Settings › FemtoChess Web.",
+);
+$("pair").onsubmit = (e) => {
+  e.preventDefault();
+  run(() => pair($("code").value));
+};
+function login() {
+  sessionStorage.removeItem("access");
+  token = null;
+  $("pair").hidden = false;
+  for (const id of ["workspace", "page", "nav"]) $(id).hidden = true;
+  $("modal").close();
+  document.body.classList.remove("clock");
+}
+async function pair(pin) {
+  login();
+  const result = await api("pair", pin.toLowerCase(), { "X-Femto": "pair" });
+  $("code").value = "";
+  connect(result.token);
+}
+function connect(key) {
+  if (!/^[a-f0-9]{32}$/.test(key)) return login();
+  sessionStorage.setItem("access", key);
+  token = key;
+  const stream = new WebSocket("ws://" + location.host + "/api/v1/live", token);
+  socket = stream;
+  stream.onmessage = (event) =>
+    run(async () => {
+      if (stream !== socket) return;
+      const initial = !state || retry > 0;
+      retry = 0;
+      $("pair").hidden = true;
+      $("status").className = "live";
+      $("status").textContent = t("Connected");
+      const prev = state;
+      state = JSON.parse(event.data);
+      playedAt = performance.now();
+      if (
+        initial ||
+        state.online !== prev.online ||
+        state.guest !== prev.guest
+      ) {
+        revision = null;
+        $("nav").hidden = false;
+        $("nav").replaceChildren(
+          ...(state.guest || state.online
+            ? ["Play"]
+            : ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"]
+          ).map((name) => button(name, () => navigate(name), "nav")),
+        );
+        $("modal").close();
+        await navigate("Play");
+      }
+      if (tab === "Play") await live();
+    });
+  stream.onclose = () => {
+    if (stream !== socket) return;
+    $("status").textContent = t("Offline");
+    $("status").className = "";
+    if (++retry <= 4) setTimeout(() => connect(key), 1500);
+    else {
+      state = null;
+      retry = 0;
+      login();
+    }
+  };
+}
+const pieces = "KQRBNPkqrbnp";
+function squares(fen) {
+  return fen
+    .split(" ")[0]
+    .replaceAll("/", "")
+    .replace(/[1-8]/g, (n) => " ".repeat(+n));
+}
+const glyph = (p) =>
+  p === " " ? "" : String.fromCodePoint(0x265a + (pieces.indexOf(p) % 6));
+function draw(fen, click, actual, highlight = []) {
+  const pos = squares(fen),
+    seen = actual && squares(actual);
+  board.replaceChildren();
+  for (let i = 0; i < 64; i++) {
+    const j = reversed ? 63 - i : i,
+      x = j % 8,
+      y = Math.floor(j / 8),
+      sq = "abcdefgh"[x] + (8 - y),
+      p = pos[j];
+    const el = node(click ? "button" : "div", glyph(p), "square");
+    el.classList.toggle("dark", Boolean((x + y) % 2));
+    el.classList.toggle("white", p === p.toUpperCase());
+    el.classList.toggle("changed", !!seen && seen[j] !== p);
+    el.classList.toggle("selected", highlight.includes(sq));
+    el.setAttribute("aria-label", sq + " " + p);
+    if (click) el.onclick = () => run(() => click(sq));
+    if (i % 8 === 0) el.append(node("small", sq[1]));
+    if (i > 55) el.append(node("small", sq[0], "file"));
+    board.append(el);
+  }
+}
+function clock() {
+  if (!state || tab !== "Play" || !playedAt) return;
+  for (let i = 0; i < 2; i++) {
+    const el = $(i === Number(reversed) ? "bottomSide" : "topSide");
+    const active = i === state.running;
+    el.classList.toggle("running", active);
+    const left = Math.max(
+      0,
+      Math.ceil(
+        (state.clock[i] - (active ? performance.now() - playedAt : 0)) / 1000,
+      ),
+    );
+    el.lastChild.textContent = state.timed
+      ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
+      : "—";
+    el.firstChild.textContent =
+      t(i ? "Black" : "White") +
+      (i === state.human || state.online ? "" : " · " + state.opponent);
+  }
+}
+setInterval(clock, 200);
+function exitClock() {
+  document.body.classList.remove("clock");
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+$("table").addEventListener("click", () => {
+  if (document.body.classList.contains("clock")) exitClock();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") exitClock();
+});
+async function navigate(name) {
+  tab = name;
+  selected = null;
+  revision = null;
+  for (const b of $("nav").children)
+    b.classList.toggle("active", b.textContent === t(name));
+  $("workspace").hidden = !["Play", "Analyse"].includes(name);
+  page.hidden = !$("workspace").hidden;
+  page.replaceChildren(title(name));
+  panel.replaceChildren();
+  $("topSide").hidden = $("bottomSide").hidden = name !== "Play";
+  if (name === "Play") return live();
+  if (name === "Games" || name === "Train") return games(name);
+  if (name === "Settings") return preferences();
+  if (name === "Vintage") return vintage();
+  if (name === "Analyse") return explore(new Chess(state.fen));
+}
+function moveList(game, go, ply) {
+  const list = node("div", "", "moves");
+  const moves = game.history({ verbose: true });
+  moves.forEach((move, i) => {
+    if (move.color === "w" || i === 0)
+      list.append(node("small", move.before.split(" ")[5] + "."));
+    if (i === 0 && move.color === "b") list.append(node("span"));
+    list.append(
+      button(
+        move.san,
+        () => go(i + 1),
+        i + 1 === ply ? "quiet active" : "quiet",
+      ),
+    );
+  });
+  return list;
+}
+async function live() {
+  clock();
+  const rev = JSON.stringify([
+    state.id,
+    state.fen,
+    state.expected,
+    state.actual,
+    state.pending,
+    state.phase,
+    state.paused,
+    state.connected,
+    state.lines,
+    state.opening,
+    state.opponent,
+    reversed,
+  ]);
+  if (revision === rev) return;
+  revision = rev;
+  const s = state;
+  draw(s.expected || s.fen, null, s.actual, s.highlight || []);
+  panel.replaceChildren(
+    node("small", t("Live game")),
+    title(s.paused ? "Pause" : s.phase === "end" ? s.result : s.phase),
+    node("p", [s.last, s.opening].filter(Boolean).join(" · ")),
+  );
+  if (s.expected && s.actual && s.expected !== s.actual) {
+    const corrected = squares(s.expected),
+      actual = squares(s.actual);
+    const changes = [...corrected].flatMap((p, i) =>
+      p === actual[i]
+        ? []
+        : [
+            (p === " " ? "×" : p) +
+              " " +
+              "abcdefgh"[i % 8] +
+              (8 - Math.floor(i / 8)),
+          ],
+    );
+    panel.append(node("p", changes.join(" · "), "corrections"));
+  }
+  if (s.pending) panel.append(title(s.pending));
+  if (s.connected === false) panel.append(node("p", t("Board disconnected")));
+  const actions = row(
+    button("Flip", () => {
+      reversed = !reversed;
+      return live();
+    }),
+    button("Clock", () => {
+      document.body.classList.add("clock");
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }),
+  );
+  panel.append(actions);
+  if (s.guest || s.online) return;
+  const controls = row();
+  const command = (name, op) => button(name, () => act(op));
+  if (s.paused) controls.append(command("Resume", "resume"));
+  else {
+    controls.append(
+      button("New game", () => setup(), ""),
+      ...(!s.connected || s.phase === "end" ? [] : [command("Pause", "pause")]),
+    );
+    if (s.ply) controls.append(command("Take back", "undo"));
+    if (s.moveNow) controls.append(command("Move now", "now"));
+    if (s.switchSides) controls.append(command("Switch sides", "switch"));
+  }
+  panel.append(controls);
+  for (const line of s.lines || []) panel.append(node("p", line));
+  const pgn = await api("pgn");
+  if (revision !== rev || tab !== "Play") return;
+  historyGame = new Chess();
+  historyGame.loadPgn(pgn);
+  if (s.ply) {
+    const list = moveList(historyGame, (i) => startReview(pgn, i), s.ply);
+    panel.append(list);
+    list.scrollTop = list.scrollHeight;
+  }
+  panel.append(
+    row(
+      button("PGN", () => download("FemtoChess.pgn", pgn)),
+      button("Spectator link", async () => {
+        const link = input(
+          "Spectator link",
+          location.origin + "/#watch=" + (await api("guest")).token,
+        );
+        link.readOnly = true;
+        modal(title("Spectator link"), link);
+        link.select();
+      }),
+    ),
+  );
+}
+async function catalogue() {
+  if (!collection) {
+    const programs = [];
+    for (let i = 0; ; i += 32) {
+      const batch = await act("vintage", i);
+      programs.push(...batch);
+      if (batch.length < 32) break;
+    }
+    collection = programs;
+  }
+  return collection;
+}
+function stored(name) {
+  try {
+    return JSON.parse(localStorage.getItem("femto." + name)) || {};
+  } catch {
+    return {};
+  }
+}
+function save(name, value) {
+  localStorage.setItem("femto." + name, JSON.stringify(value));
+}
+async function setup(machine, profile) {
+  const p = { ...(await api("settings")), ...profile };
+  const fields = {};
+  const option = (name, label, values, defaultValue, change) => {
+    const widget = choose(label, values, defaultValue, change);
+    fields[name] = widget.lastChild;
+    return widget;
+  };
+  const rating = input("Elo", p.elo);
+  rating.type = "number";
+  rating.min = 600;
+  rating.max = 2600;
+  const vintageBox = node("div");
+  const startButton = button("Start", () => launch(), "");
+  const update = async () => {
+    const vintage = fields.engine.value === "Vintage";
+    rating.parentElement.hidden = fields.engine.value !== "HumanLike";
+    startButton.disabled = vintage;
+    vintageBox.hidden = !vintage;
+    fields.cadence.parentElement.hidden = vintage;
+    if (vintage) {
+      const list = (await catalogue()).filter((m) => m.installed);
+      const slot = node("div");
+      const levelsBox = node("div");
+      const setLevel = async () => {
+        startButton.disabled = true;
+        const chosen = fields.vintage.value;
+        const levels = await act("levels", chosen);
+        if (
+          fields.vintage.value !== chosen ||
+          fields.engine.value !== "Vintage"
+        )
+          return;
+        startButton.disabled = false;
+        fields.cadence.parentElement.hidden = levels.length > 0;
+        levelsBox.hidden = !levels.length;
+        levelsBox.replaceChildren(
+          option(
+            "level",
+            "Level",
+            levels.map((text, i) => [i + 1, text]),
+            chosen === p.vintage ? p.level : 1,
+          ),
+        );
+        const modules =
+          list.find((m) => m.id === fields.vintage.value)?.modules || [];
+        slot.hidden = modules.length === 0;
+        slot.replaceChildren(
+          option(
+            "module",
+            "Module",
+            [["auto", "Auto"], ["none", "Off"], ...modules.map((m) => [m, m])],
+            fields.vintage.value === p.vintage ? p.module : "auto",
+          ),
+        );
+      };
+      vintageBox.replaceChildren(
+        option(
+          "vintage",
+          "Vintage",
+          list.map((m) => [m.id, m.name]),
+          machine || p.vintage,
+          setLevel,
+        ),
+        levelsBox,
+        slot,
+      );
+      await setLevel();
+    }
+  };
+  const profiles = stored("profiles");
+  const values = () => ({
+    ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value])),
+    elo: +rating.value,
+    level: Number(fields.level?.value) || 1,
+    cadence:
+      fields.cadence.parentElement.hidden || fields.cadence.value === ""
+        ? null
+        : +fields.cadence.value,
+  });
+  const launch = async () => {
+    if (state.ply && !confirm(t("Replace the current game?"))) return;
+    await act("start", null, values());
+    $("modal").close();
+    await navigate("Play");
+  };
+  modal(
+    title("New game"),
+    option(
+      "engine",
+      "Opponent",
+      p.engines.map((k) => [
+        k,
+        { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k],
+      ]),
+      machine ? "Vintage" : p.engine,
+      update,
+    ),
+    wrap("label", "", "Elo", rating),
+    vintageBox,
+    option(
+      "color",
+      "Side",
+      ["White", "Black", "Random"].map((k) => [k, k]),
+      p.color,
+    ),
+    option(
+      "cadence",
+      "Time control",
+      p.cadence === null
+        ? [["", "—"], ...indexed(p.cadences)]
+        : indexed(p.cadences),
+      p.cadence,
+    ),
+    row(
+      startButton,
+      button("Save", () => {
+        const name = prompt(t("Profiles") + " · " + t("This browser"));
+        if (name) {
+          profiles[name] = values();
+          save("profiles", profiles);
+          notice("Changes saved");
+          return setup(machine, values());
+        }
+      }),
+    ),
+    ...Object.keys(profiles).map((name) =>
+      row(
+        button(name, () => setup(null, profiles[name])),
+        button("Delete", () => {
+          delete profiles[name];
+          save("profiles", profiles);
+          return setup();
+        }),
+      ),
+    ),
+  );
+  await update();
+}
+
+function startReview(pgn, ply = 0, training = false) {
+  const game = new Chess();
+  game.loadPgn(pgn);
+  const moves = game.history({ verbose: true });
+  const initial = moves[0]?.before || game.fen();
+  const notes = new Map(game.getComments().map((c) => [c.fen, c.comment]));
+  tab = "Review";
+  revision = null;
+  page.hidden = true;
+  $("workspace").hidden = false;
+  $("topSide").hidden = $("bottomSide").hidden = true;
+  function go(i) {
+    const fen = i ? moves[i - 1].after : initial;
+    const next = moves[i];
+    const list = moveList(game, go, i);
+    draw(fen);
+    const headers = game.getHeaders();
+    panel.replaceChildren(
+      node("small", t("Replay")),
+      title([headers.White, headers.Black].join(" · ")),
+      row(
+        button("⏮", () => go(0)),
+        button("◀", () => go(Math.max(0, i - 1))),
+        node("span", i + " / " + moves.length),
+        button("▶", () => go(Math.min(moves.length, i + 1))),
+        button("⏭", () => go(moves.length)),
+      ),
+      list,
+      node("p", notes.get(fen) || ""),
+      row(
+        button("Analyse", () => explore(new Chess(fen))),
+        button(
+          "Play from here",
+          () =>
+            sendPosition(
+              initial,
+              "position",
+              moves
+                .slice(0, i)
+                .map((m) => m.lan)
+                .join(" "),
+            ),
+          "",
+        ),
+      ),
+      row(
+        button("PGN", () => download("game.pgn", pgn)),
+        button("Back", () => navigate("Games")),
+      ),
+    );
+    list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+    if (training && next) {
+      const answer = notes.get(next.after) || next.san;
+      const best = answer.match(/Better: (\S+)/)?.[1] || next.san;
+      const puzzle = new Chess(fen);
+      panel.replaceChildren(
+        title("Train"),
+        node("p", t(puzzle.turn() === "w" ? "White" : "Black")),
+        row(
+          button("Show solution", () => {
+            panel.append(title(best), node("p", answer));
+            draw(fen);
+          }),
+          button("Back", () => navigate("Train")),
+        ),
+      );
+      const play = (square) => {
+        if (!selected) {
+          selected = square;
+          draw(fen, play, null, [square]);
+          return;
+        }
+        let move;
+        try {
+          const promote =
+            puzzle.get(selected)?.type === "p" && /[18]$/.test(square);
+          move = puzzle.move({
+            from: selected,
+            to: square,
+            promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
+          });
+        } catch {}
+        selected = null;
+        if (move?.san === best) {
+          draw(puzzle.fen());
+          panel.append(title("Correct"), node("p", answer));
+          board.querySelectorAll("button").forEach((b) => (b.disabled = true));
+        } else {
+          if (move) puzzle.undo();
+          notice("Try again");
+          draw(fen, play);
+        }
+      };
+      selected = null;
+      draw(fen, play);
+    }
+  }
+  go(ply);
+}
+async function sendPosition(fen, op, moves = "") {
+  if (!confirm(t("Replace the current game?"))) return;
+  await act(op, fen, { moves });
+  await navigate("Play");
+}
+async function diagram(fen) {
+  const pos = squares(fen);
+  await document.fonts.load("82px Pieces");
+  const canvas = node("canvas");
+  canvas.width = canvas.height = 800;
+  const ctx = canvas.getContext("2d");
+  ctx.font = "82px Pieces";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 64; i++) {
+    const x = i % 8,
+      y = Math.floor(i / 8),
+      p = pos[reversed ? 63 - i : i];
+    ctx.fillStyle = (x + y) % 2 ? "#739889" : "#f2ecd9";
+    ctx.fillRect(x * 100, y * 100, 100, 100);
+    if (p === " ") continue;
+    const white = p === p.toUpperCase();
+    ctx.fillStyle = white ? "white" : "#182522";
+    ctx.strokeStyle = "#182522";
+    ctx.fillText(glyph(p), x * 100 + 50, y * 100 + 52);
+    if (white) ctx.strokeText(glyph(p), x * 100 + 50, y * 100 + 52);
+  }
+  canvas.toBlob((blob) => download("FemtoChess.png", blob, "image/png"));
+}
+function explore(game) {
+  tab = "Analyse";
+  page.hidden = true;
+  $("workspace").hidden = false;
+  revision = null;
+  $("topSide").hidden = $("bottomSide").hidden = true;
+  let pick, brush;
+  function render() {
+    const fen = input("FEN", game.fen());
+    const click = (sq) => {
+      if (brush) {
+        if (brush === "×") game.remove(sq);
+        else
+          game.put(
+            {
+              type: brush.toLowerCase(),
+              color: brush === brush.toUpperCase() ? "w" : "b",
+            },
+            sq,
+          );
+      } else if (!pick) {
+        pick = sq;
+        draw(game.fen(), click, null, [sq]);
+        return;
+      } else {
+        const from = pick;
+        pick = null;
+        if (from !== sq) {
+          const promote = game.get(from)?.type === "p" && /[18]$/.test(sq);
+          try {
+            game.move({
+              from,
+              to: sq,
+              promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
+            });
+          } catch {
+            notice("Try again");
+          }
+        }
+      }
+      render();
+    };
+    draw(game.fen(), click, null, pick ? [pick] : []);
+    const editor = wrap("details", "", node("summary", t("Setup")));
+    for (const group of ["KQRBNP", "kqrbnp"])
+      editor.append(
+        row(
+          ...[...group].map((p) =>
+            button(
+              p,
+              () => {
+                brush = p;
+                render();
+              },
+              p === brush ? "" : "quiet",
+            ),
+          ),
+        ),
+      );
+    editor.append(
+      row(
+        button("×", () => {
+          brush = "×";
+          render();
+        }),
+        button("Play", () => {
+          brush = null;
+          render();
+        }),
+        button("↺", () => explore(new Chess())),
+      ),
+    );
+    const parts = game.fen().split(" ");
+    const updateFen = () => {
+      const next = new Chess(parts.join(" "));
+      game = next;
+      render();
+      panel.querySelector("details").open = true;
+    };
+    const castling = row();
+    const flags = [..."KQkq"].map((p) => {
+      const checkbox = input(p);
+      checkbox.type = "checkbox";
+      checkbox.checked = parts[2].includes(p);
+      checkbox.onchange = () =>
+        run(() => {
+          parts[2] =
+            [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
+          updateFen();
+        });
+      castling.append(wrap("label", "row", checkbox, p));
+      return checkbox;
+    });
+    editor.append(
+      choose(
+        "Side",
+        [
+          ["w", "White"],
+          ["b", "Black"],
+        ],
+        parts[1],
+        (v) => {
+          parts[1] = v;
+          parts[3] = "-";
+          updateFen();
+        },
+      ),
+      node("small", t("Castling")),
+      castling,
+      choose(
+        "En passant",
+        [
+          "-",
+          ...[..."abcdefgh"].map((f) => f + (parts[1] === "w" ? "6" : "3")),
+        ].map((k) => [k, k]),
+        parts[3],
+        (v) => {
+          parts[3] = v;
+          updateFen();
+        },
+      ),
+    );
+    editor.open = !!brush;
+    const load = () => explore(new Chess(fen.value));
+    const tools = row(
+      button("Import", load),
+      button("PNG", () => diagram(game.fen())),
+      button("Flip", () => {
+        reversed = !reversed;
+        render();
+      }),
+      button("Take back", () => {
+        game.undo();
+        render();
+      }),
+    );
+    if (state.actual)
+      tools.append(
+        button("Physical board", () => {
+          fen.value = state.actual + " w - - 0 1";
+          load();
+        }),
+      );
+    panel.replaceChildren(
+      title("Analyse"),
+      node("p", game.history().join(" ")),
+      fen,
+      tools,
+      editor,
+      row(
+        button(
+          "Play from here",
+          () => sendPosition(new Chess(fen.value).fen(), "position"),
+          "",
+        ),
+        button("Gaia", () =>
+          sendPosition(new Chess(fen.value).fen(), "analyse"),
+        ),
+      ),
+      button("Live", () => navigate("Play")),
+    );
+  }
+  render();
+}
+function importer() {
+  const files = input("PGN");
+  files.type = "file";
+  files.accept = ".pgn";
+  files.multiple = true;
+  const pasted = node("textarea");
+  pasted.placeholder = "PGN";
+  pasted.rows = 5;
+  const destination = choose(
+    "Import",
+    [
+      ["games", "Games"],
+      ["repertoires", "Repertoire"],
+    ],
+    "games",
+  );
+  modal(
+    title("Import"),
+    files,
+    pasted,
+    destination,
+    row(
+      button(
+        "Import",
+        async () => {
+          const items = [...files.files];
+          if (pasted.value) items.push(new File([pasted.value], "game.pgn"));
+          if (!items.length) throw Error("PGN");
+          for (const file of items)
+            await api(destination.lastChild.value, file, {
+              "X-Name":
+                file.name
+                  .replace(/\.pgn$/i, "")
+                  .replace(/[^a-zA-Z0-9_-]/g, "_")
+                  .slice(0, 80) || "game",
+            });
+          $("modal").close();
+          notice("Changes saved");
+          await navigate("Games");
+        },
+        "",
+      ),
+    ),
+  );
+}
+// Keep original PGN (including variations, NAGs and comments) until a plain
+// main line is explicitly requested. Local header edits never replace the SD file.
+function gameText(item, plain = false) {
+  let raw = item.raw;
+  for (const [key, value] of Object.entries(item.edits)) {
+    if (
+      !["White", "Black", "Date", "Event", "Site", "Round", "Opening"].includes(
+        key,
+      )
+    )
+      continue;
+    const tag = "[" + key + ' "' + value.replace(/["\\\r\n]/g, " ") + '"]';
+    const match = new RegExp("^\\[" + key + "\\s+.*\\]", "m");
+    raw = match.test(raw) ? raw.replace(match, () => tag) : tag + "\n" + raw;
+  }
+  if (!plain || item.unknown) return raw;
+  const game = new Chess();
+  game.loadPgn(raw);
+  game.removeComments();
+  return game.pgn();
+}
+async function games(mode) {
+  const training = mode === "Train";
+  const search = input("Search"),
+    cards = node("div", "", "grid"),
+    progress = node("p", "…", "muted");
+  const names = [],
+    results = [];
+  const selected = new Set();
+  const notes = stored("notes"),
+    headers = stored("headers"),
+    exercises = new Set();
+  let read = 0,
+    shown = 24,
+    busy = false;
+  const current = () => tab === mode && page.contains(cards);
+  const filtered = () =>
+    results.filter((item) =>
+      item.key.includes(search.value.toLocaleLowerCase()),
+    );
+  function stats() {
+    const players = new Map();
+    for (const { h } of filtered()) {
+      for (const [side, win] of [
+        ["White", "1-0"],
+        ["Black", "0-1"],
+      ]) {
+        const player = h[side];
+        if (!player || player === "?") continue;
+        if (!players.has(player)) players.set(player, [0, 0, 0, 0]);
+        const out = players.get(player);
+        out[
+          h.Result === win
+            ? 0
+            : h.Result === "1/2-1/2"
+              ? 1
+              : ["0-1", "1-0"].includes(h.Result)
+                ? 2
+                : 3
+        ]++;
+      }
+    }
+    const table = node("table");
+    table.append(
+      wrap(
+        "tr",
+        "",
+        ...["Players", "+", "=", "−", "*"].map((c) => node("th", t(c))),
+      ),
+    );
+    for (const [player, counts] of players)
+      table.append(
+        wrap("tr", "", ...[player, ...counts].map((c) => node("td", c))),
+      );
+    modal(title("Results"), table);
+  }
+  function edit(item) {
+    const fields = [
+      "White",
+      "Black",
+      "Event",
+      "Date",
+      "Site",
+      "Round",
+      "Opening",
+    ].map((key) => [key, input(key, item.h[key] || "")]);
+    modal(
+      title("Edit"),
+      node("small", t("This browser")),
+      ...fields.map(([key, field]) => wrap("label", "", t(key), field)),
+      button(
+        "Save",
+        () => {
+          headers[item.id] = Object.fromEntries(
+            fields.map(([k, f]) => [k, f.value]),
+          );
+          save("headers", headers);
+          item.edits = headers[item.id];
+          Object.assign(item.h, item.edits);
+          index(item);
+          $("modal").close();
+          filter();
+        },
+        "",
+      ),
+    );
+  }
+  function index(item) {
+    item.key = [item.name, ...Object.values(item.h), notes[item.id]]
+      .join(" ")
+      .toLocaleLowerCase();
+  }
+  function makeCard(item) {
+    const { name, h, id } = item;
+    if (item.unknown) return button(name, () => download(name, item.raw));
+    const details = [h.Date, h.Result, h.ECO, h.Opening, h.TimeControl]
+      .filter(Boolean)
+      .join(" · ");
+    const card = wrap(
+      "article",
+      "",
+      node("small", name),
+      node("h3", h.White + " – " + h.Black),
+      node("p", details),
+    );
+    if (training) {
+      card.append(
+        button(
+          t("Train") + " · " + (item.ply + 1),
+          () => startReview(item.raw, item.ply, true),
+          "",
+        ),
+      );
+      return card;
+    }
+    const tag = input("Tags", notes[id] || "");
+    tag.onchange = () => {
+      notes[id] = tag.value;
+      save("notes", notes);
+      index(item);
+    };
+    const check = input("Select");
+    check.type = "checkbox";
+    check.checked = selected.has(id);
+    check.onchange = () => {
+      if (check.checked) selected.add(id);
+      else selected.delete(id);
+    };
+    card.append(
+      row(
+        check,
+        button("Replay", () => startReview(gameText(item)), ""),
+        button("PGN", () => download(name, gameText(item))),
+        button("Edit", () => edit(item)),
+        button("★", () => {
+          tag.value = tag.value.includes("★")
+            ? tag.value.replace("★", "")
+            : "★ " + tag.value;
+          tag.onchange();
+        }),
+      ),
+      tag,
+    );
+    return card;
+  }
+  function filter() {
+    const items = filtered();
+    cards.replaceChildren(...items.slice(0, shown).map(makeCard));
+    progress.textContent = names.length
+      ? read +
+        " / " +
+        names.length +
+        " · " +
+        items.length +
+        " " +
+        t(training ? "Mistakes" : "Games")
+      : t("No games");
+    more.hidden = shown >= items.length && read >= names.length;
+    more.disabled = busy;
+  }
+  async function load(all = false) {
+    if (busy) return;
+    busy = true;
+    more.disabled = true;
+    try {
+      while (
+        read < names.length &&
+        current() &&
+        (all || filtered().length < shown)
+      ) {
+        const name = names[read];
+        const text = await api("file", name);
+        read++;
+        if (!current()) return;
+        for (const [part, raw] of text
+          .trim()
+          .split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/)
+          .entries()) {
+          const game = new Chess();
+          try {
+            game.loadPgn(raw);
+          } catch {
+            if (!training)
+              results.push({
+                name,
+                raw,
+                edits: {},
+                h: {},
+                key: name.toLocaleLowerCase(),
+                unknown: true,
+              });
+            continue;
+          }
+          const id = name + "-" + part,
+            edits = headers[id] || {};
+          const item = {
+            id,
+            raw,
+            name,
+            edits,
+            h: { ...game.getHeaders(), ...edits },
+          };
+          index(item);
+          if (!training) results.push(item);
+          else {
+            const moves = game.history({ verbose: true });
+            for (const note of game.getComments()) {
+              const i = moves.findIndex((m) => m.after === note.fen);
+              if (i < 0 || !/Better: /.test(note.comment)) continue;
+              const key = moves[i].before.split(" ").slice(0, 4).join(" ");
+              if (exercises.has(key)) continue;
+              exercises.add(key);
+              results.push({ ...item, ply: i });
+            }
+          }
+        }
+        progress.textContent = read + " / " + names.length;
+      }
+    } finally {
+      busy = false;
+      if (current()) filter();
+    }
+  }
+  const more = button("Next", async () => {
+    shown += 24;
+    filter();
+    await load();
+  });
+  const plain = input("Main line");
+  plain.type = "checkbox";
+  search.oninput = () => {
+    shown = 24;
+    filter();
+    run(() => load());
+  };
+  const exportGames = async () => {
+    if (busy) return notice("Try again");
+    if (!selected.size) await load(true);
+    if (!current()) return;
+    const items = selected.size
+      ? results.filter((item) => selected.has(item.id))
+      : filtered();
+    if (items.length)
+      download(
+        "FemtoChess.pgn",
+        items.map((item) => gameText(item, plain.checked)).join("\n\n"),
+      );
+  };
+  page.append(
+    row(
+      search,
+      button("Import", importer, ""),
+      ...(training
+        ? []
+        : [
+            button("Download", exportGames),
+            wrap("label", "row", plain, t("Main line")),
+            button("Results", async () => {
+              if (busy) return notice("Try again");
+              await load(true);
+              if (current()) stats();
+            }),
+          ]),
+    ),
+    progress,
+    cards,
+    more,
+  );
+  more.hidden = true;
+  while (current()) {
+    const batch = await api("games", undefined, {
+      "X-Offset": String(names.length),
+    });
+    names.push(...batch);
+    if (batch.length < 64) break;
+  }
+  names.sort().reverse();
+  await load();
+}
+async function vintage() {
+  const p = await api("settings");
+  const search = input("Search"),
+    list = node("div", "", "grid");
+  const subset = choose(
+    "Vintage",
+    [
+      ["installed", "Installed"],
+      ["favorites", "Favourites"],
+      ["all", "All"],
+    ],
+    "installed",
+    () => render(),
+  );
+  let machines = [];
+  function render() {
+    const mode = subset.lastChild.value;
+    const found = machines.filter(
+      (m) =>
+        (mode === "all" ||
+          (mode === "installed" ? m.installed : p.favorites.includes(m.id))) &&
+        Object.values(m)
+          .join(" ")
+          .toLowerCase()
+          .includes(search.value.toLowerCase()),
+    );
+    list.replaceChildren(
+      ...found.map((m) => {
+        const star = button(
+          p.favorites.includes(m.id) ? "★" : "☆",
+          async () => {
+            await act("favorite", m.index);
+            p.favorites = (await api("settings")).favorites;
+            render();
+          },
+        );
+        const link = node("a", m.name);
+        link.href =
+          "https://jromang.github.io/femtochess/vintage/?lang=" +
+          locale +
+          "#" +
+          encodeURIComponent(m.id);
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        const controls = row(star);
+        if (m.installed) controls.append(button("Play", () => setup(m.id), ""));
+        return wrap(
+          "article",
+          "",
+          node(
+            "small",
+            [m.maker, m.year, m.elo ? m.elo + " Elo" : ""]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+          wrap("h3", "", link),
+          node("p", m.author),
+          controls,
+        );
+      }),
+    );
+  }
+  search.oninput = render;
+  page.append(
+    row(
+      search,
+      subset,
+      button("Import", romImporter, ""),
+      button("Random", () => {
+        const list = machines.filter((m) => m.installed);
+        if (list.length)
+          return setup(list[Math.floor(Math.random() * list.length)].id);
+      }),
+    ),
+    list,
+  );
+  machines = await catalogue();
+  render();
+}
+async function preferences() {
+  const p = await api("settings");
+  if (tab !== "Settings") return;
+  const field = (label, op, list, selected) =>
+    choose(label, indexed(list), selected, async (v) => {
+      await act(op, +v);
+      notice("Changes saved");
+    });
+  const shortcut = (text, op) =>
+    button(text, async () => {
+      await act(op);
+      notice("On device");
+    });
+  const action = (text, op) =>
+    button(text, async () => {
+      await act(op);
+      await navigate("Settings");
+    });
+  const group = (name, ...kids) =>
+    wrap("article", "", node("h3", t(name)), ...kids);
+  const audio = group("Sound");
+  if (p.audio)
+    audio.append(
+      field(
+        "Sound",
+        "sound",
+        ["Off", "Essential", "All"],
+        ["Off", "Essential", "All"].indexOf(p.sound),
+      ),
+      field("Voice", "voice", ["Off", ...p.voices], p.voice),
+      field("Voice", "speak", ["Opponent", "All"], p.talk === "Both" ? 1 : 0),
+      button("▶", () => act("sample")),
+    );
+  const report = {
+    version: p.version,
+    card: p.card,
+    free: p.free,
+    audio: p.audio,
+    connected: state.connected,
+    engines: p.engines,
+  };
+  const general = group(
+    "On device",
+    choose(
+      "Language",
+      languages.map((l, i) => [
+        l,
+        ["English", "Français", "Deutsch", "Italiano", "Español", "Nederlands"][
+          i
+        ],
+      ]),
+      p.language,
+      (v) => act("language", v),
+    ),
+    choose(
+      "Time zone",
+      p.zones.map((z) => [z, z]),
+      p.zone,
+      (v) => act("zone", v),
+    ),
+    row(
+      action("◷ " + (p.display[0] || "—"), "rest"),
+      action("☾ " + (p.display[1] || "—"), "screen"),
+    ),
+  );
+  const game = group(
+    "Play",
+    field(
+      "Tutor",
+      "tutor",
+      ["Off", "Mistakes", "Players"],
+      ["off", "mistakes", "players"].indexOf(p.tutor),
+    ),
+    row(
+      action("Maia · " + (p.humanTime ? "◷" : "⚡"), "time"),
+      action("Vintage · " + p.speed, "speed"),
+    ),
+  );
+  if (p.books.length) game.append(field("Book", "book", p.books, p.book));
+  const system = group(
+    "FemtoChess " + p.version,
+    node("p", p.network),
+    node("p", p.updates),
+    row(
+      ...(p.wifi ? [shortcut("Wi-Fi", "wifi")] : []),
+      ...(p.lichess ? [shortcut("Lichess", "lichess")] : []),
+      ...(p.uci ? [shortcut("UCI", "computers")] : []),
+      shortcut("Updates", "updates"),
+      action("↻", "check"),
+    ),
+  );
+  const info = group(
+    "Diagnostics",
+    node("p", state.connected ? t("Connected") : t("Board disconnected")),
+    node(
+      "p",
+      "SD · " +
+        (p.free == null ? "—" : (p.free / 1073741824).toFixed(2) + " GiB"),
+    ),
+    node("small", state.actual || "—"),
+    ...(p.lights ? [button("LED · 3 s", () => act("lights"))] : []),
+    row(
+      button("Download", () =>
+        download(
+          "diagnostics.json",
+          JSON.stringify(report, null, 2),
+          "application/json",
+        ),
+      ),
+    ),
+  );
+  page.append(
+    wrap(
+      "div",
+      "grid",
+      general,
+      game,
+      ...(p.audio ? [audio] : []),
+      system,
+      info,
+    ),
+  );
+}
+if (hash.has("pair")) run(() => pair(hash.get("pair")));
+else if (hash.has("watch")) connect(hash.get("watch"));
+else if (token) connect(token);
+else login();
+
+async function romImporter() {
+  const { scanFiles } = await import("./roms.js");
+  const { sha256 } = await import("./hash.min.js");
+  const digest = async (bytes) =>
+    Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  const file = input("ROM / ZIP");
+  file.type = "file";
+  file.multiple = true;
+  const folder = input("ROM");
+  folder.type = "file";
+  folder.webkitdirectory = true;
+  const url = input("https://… · ipfs://…");
+  const link = node("a", "HTTPS · IPFS · WebTorrent ↗");
+  link.href = "https://jromang.github.io/femtochess/#rom-link";
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  const progress = node("p"),
+    results = node("div");
+  const controller = new AbortController();
+  $("modal").addEventListener("close", () => controller.abort(), {
+    once: true,
+  });
+  async function scan() {
+    progress.textContent = "…";
+    const { roms } = await (await fetch("/roms.json")).json();
+    const files = [...file.files, ...folder.files];
+    if (url.value) {
+      const { downloadSource, sourceKind } = await import("./sources.js");
+      let source = url.value.trim();
+      if (sourceKind(source) === "ipfs") {
+        const path = source.replace(/^(ipfs:\/\/|\/ipfs\/)/i, "");
+        if (
+          !/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(\/[^?#\\]*)?$/.test(
+            path,
+          ) ||
+          path.includes("..")
+        )
+          throw Error("IPFS");
+        if (!confirm(t("Share this CID and path with gateway.pinata.cloud?")))
+          return;
+        source = "https://gateway.pinata.cloud/ipfs/" + path;
+      }
+      if (new URL(source).protocol !== "https:") throw Error("HTTPS");
+      const blob = await downloadSource(source, {
+        signal: controller.signal,
+        onProgress: (i) =>
+          (progress.textContent = Math.floor(i / 1024) + " KiB"),
+      });
+      files.push(new File([blob], "download.zip"));
+    }
+    const found = await scanFiles(
+      files,
+      roms,
+      (i, total) => (progress.textContent = i + " / " + total),
+      digest,
+    );
+    const chips = new Map(found.map((f) => [f.rom.sha256, f.bytes]));
+    const sets = new Set(
+      roms.filter((r) => chips.has(r.sha256)).map((r) => r.set),
+    );
+    results.replaceChildren();
+    progress.textContent = chips.size + " ROMs";
+    const installed = new Set(
+      (await catalogue()).filter((m) => m.installed).map((m) => m.archive),
+    );
+    const installs = [];
+    for (const name of sets) {
+      const members = roms.filter((r) => r.set === name);
+      const parts = members.map((r) => chips.get(r.sha256)).filter(Boolean);
+      const label = row(
+        node(
+          "span",
+          members[0].name + " · " + parts.length + "/" + members.length,
+        ),
+      );
+      if (installed.has(name)) label.append(node("small", t("Installed")));
+      else if (parts.length === members.length) {
+        const install = async () => {
+          await api("rom", new Blob(parts), { "X-Name": name });
+          collection = null;
+          control.disabled = true;
+          control.textContent = "✓";
+        };
+        const control = button("Import", install);
+        label.append(control);
+        installs.push({ install, control });
+      }
+      results.append(label);
+    }
+    if (installs.length > 1)
+      results.prepend(
+        button("All", async () => {
+          for (const [i, item] of installs.entries()) {
+            if (controller.signal.aborted) break;
+            progress.textContent = i + 1 + " / " + installs.length;
+            if (!item.control.disabled) await item.install();
+          }
+        }),
+      );
+  }
+  modal(
+    title("Vintage"),
+    file,
+    folder,
+    url,
+    row(button("Search", scan, ""), link),
+    node(
+      "p",
+      t(
+        "For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here.",
+      ),
+    ),
+    progress,
+    results,
+  );
+  $("modal").addEventListener(
+    "close",
+    () => {
+      if (tab === "Vintage" && !collection) run(() => navigate("Vintage"));
+    },
+    { once: true },
+  );
+}

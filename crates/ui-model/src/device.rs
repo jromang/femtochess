@@ -55,6 +55,8 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
         | Command::OpenAi
         | Command::StartAi
         | Command::AcceptChallenge
+        | Command::OpenWeb
+        | Command::ToggleWeb
         | Command::OpenWifi
         | Command::WifiSetup
         | Command::WifiForget

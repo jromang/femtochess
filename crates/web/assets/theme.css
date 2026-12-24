@@ -76,6 +76,10 @@ nav button {
   border: 0;
   color: var(--text-light);
 }
+button.quiet:enabled:hover,
+nav button:enabled:hover {
+  color: var(--accent-text);
+}
 nav button.active,
 .quiet.active {
   background: var(--accent-bg);
@@ -256,6 +260,27 @@ dialog {
 #panel {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.game-analysis {
+  margin-bottom: 0.8rem;
+}
+.game-analysis canvas {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  cursor: crosshair;
+}
+.game-analysis canvas:focus-visible {
+  outline: 3px solid var(--accent);
+}
+.game-analysis .turns {
+  display: grid;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.turns button {
+  text-align: left;
 }
 .moves {
   max-height: 34vh;

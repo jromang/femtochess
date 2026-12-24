@@ -26,6 +26,95 @@ import {
   center,
 } from "../../crates/web/assets/variations.js";
 
+import {
+  analyseGame,
+  plyAt,
+  turningPoints,
+} from "../../crates/web/assets/review.js";
+
+test("the evaluation graph spans every ply and counts losses for the mover", () => {
+  assert.equal(plyAt(-1, 15), 0);
+  assert.equal(plyAt(0.5, 15), 8);
+  assert.equal(plyAt(1.2, 15), 15);
+  const moves = [..."bwbw"].map((color) => ({ color }));
+  const points = [0.5, 0.9, 0.7, 0.5, 0.49].map((share) => ({ share }));
+  assert.deepEqual(
+    turningPoints(moves, points).map((t) => t.ply),
+    [1, 2],
+  );
+  assert.deepEqual(
+    turningPoints(moves, points.slice(0, 2)).map((t) => t.ply),
+    [1],
+  );
+  assert.equal(
+    turningPoints(
+      Array(8).fill({ color: "w" }),
+      Array.from({ length: 9 }, (_, i) => ({ share: 1 - i / 8 })),
+    ).length,
+    5,
+  );
+});
+
+test("cancel while awaiting a revision, release that exact job and resume from the last sample", async () => {
+  const controller = new AbortController();
+  const calls = [],
+    points = [];
+  let rev = 0;
+  async function send(op, value, { revision }) {
+    calls.push([op, value, revision]);
+    if (op === "reviewPosition") {
+      if (value === "b") controller.abort();
+      return ++rev;
+    }
+    return { busy: false, share: 0.6, score: "+1" };
+  }
+  assert.equal(
+    await analyseGame(["a", "b"], points, send, controller.signal, () => {}),
+    "Analysis stopped",
+  );
+  assert.deepEqual(calls, [
+    ["reviewPosition", "a", undefined],
+    ["exploreStatus", undefined, 1],
+    ["reviewPosition", "b", 1],
+    ["endExplore", undefined, 2],
+  ]);
+  assert.equal(points.length, 1);
+  calls.length = 0;
+  assert.equal(
+    await analyseGame(
+      ["a", "b"],
+      points,
+      send,
+      new AbortController().signal,
+      () => {},
+    ),
+    "Analysis complete",
+  );
+  assert.equal(points.length, 2);
+  assert.deepEqual(calls[0], ["reviewPosition", "b", undefined]);
+});
+
+test("an absent score is never graphed as a draw", async () => {
+  const points = [],
+    ops = [];
+  const send = async (op) => {
+    ops.push(op);
+    return op === "reviewPosition" ? 12 : { busy: false, share: null };
+  };
+  assert.equal(
+    await analyseGame(
+      ["a"],
+      points,
+      send,
+      new AbortController().signal,
+      () => {},
+    ),
+    "No analysis available",
+  );
+  assert.deepEqual(points, []);
+  assert.equal(ops.at(-1), "endExplore");
+});
+
 test("variation siblings, transcribed lines and special moves", () => {
   const tree = root(new Chess().fen());
   const e4 = branch(tree, tree, "e2e4");

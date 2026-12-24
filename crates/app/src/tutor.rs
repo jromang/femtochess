@@ -181,7 +181,6 @@ impl App {
     }
 
     /// Whether none of the tutor's jobs is running (its judge's, Maia's policy).
-    #[cfg(test)]
     pub(crate) fn tutor_idle(&self) -> bool {
         let running = |job: &Option<Job>| job.as_ref().is_some_and(|j| self.tutor_running(j));
         !running(&self.tutor.judge) && !running(&self.tutor.share)

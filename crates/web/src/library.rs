@@ -2,6 +2,9 @@
 //! exposes a partial game. The worker serialises transfers and never replaces a game.
 use super::*;
 use femtochess_core::record::{Record, next_game};
+use femtochess_core::repertoire::{self, Tree};
+use sha2::{Digest, Sha256};
+use std::io::Seek;
 use std::{fs, io::BufReader, path::Path};
 
 pub(super) fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf> {
@@ -104,6 +107,79 @@ pub fn download(
 pub enum Upload<'a> {
     Import(&'a str),
     Restore(&'a str),
+    Edit(&'a str, &'a str),
+}
+
+// Compare against exactly the bytes opened by this editor. HTTP transfers
+// are serialised, but two tabs may be editing different revisions.
+fn original(path: &Path, expected: &str) -> io::Result<fs::File> {
+    if path.is_symlink() || !path.is_file() || expected.len() != 64 {
+        return Err(invalid());
+    }
+    let mut file = fs::File::open(path)?;
+    if file.metadata()?.len() >= repertoire::LONGEST {
+        return Err(invalid());
+    }
+    let mut digest = Sha256::new();
+    let mut block = vec![0; 8192];
+    loop {
+        let n = file.read(&mut block)?;
+        if n == 0 {
+            break;
+        }
+        digest.update(&block[..n]);
+    }
+    let actual: String = digest
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if actual != expected {
+        return Err(invalid());
+    }
+    file.rewind()?;
+    Ok(file)
+}
+
+fn complete_tree(file: fs::File) -> io::Result<Tree> {
+    let tree = Tree::read(BufReader::new(file))?;
+    if tree.is_empty() || tree.cut() || tree.others() != 0 {
+        return Err(invalid());
+    }
+    Ok(tree)
+}
+
+pub(super) fn opening(root: Option<&Path>, action: &Value) -> io::Result<Tree> {
+    let name = action["value"]
+        .as_str()
+        .filter(|n| allowed(n))
+        .ok_or_else(invalid)?;
+    let path = Collection::Repertoires.dir(root)?.join(name);
+    complete_tree(original(
+        &path,
+        action["digest"].as_str().ok_or_else(invalid)?,
+    )?)
+}
+
+fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
+    // FatFs cannot rename over an existing entry. Keep the old PGN
+    // beside the staged file until the new name is in place.
+    #[cfg(target_os = "espidf")]
+    {
+        let backup = dest.with_extension("pgn.bak");
+        if backup.try_exists()? {
+            return Err(invalid());
+        }
+        fs::rename(dest, &backup)?;
+        if let Err(e) = fs::rename(temp, dest) {
+            fs::rename(backup, dest)?;
+            return Err(e);
+        }
+        let _ = fs::remove_file(backup);
+        Ok(())
+    }
+    #[cfg(not(target_os = "espidf"))]
+    fs::rename(temp, dest)
 }
 
 pub fn upload(
@@ -119,6 +195,7 @@ pub fn upload(
         return Err(invalid());
     }
     let id = key()?;
+    let edit = matches!(target, Upload::Edit(..));
     let name = match target {
         Upload::Import(stem)
             if !stem.is_empty()
@@ -130,12 +207,19 @@ pub fn upload(
             format!("{}-{}.pgn", stem, &id[..8])
         }
         Upload::Restore(name) if allowed(name) => name.to_owned(),
+        Upload::Edit(name, _)
+            if matches!(collection, Collection::Repertoires)
+                && allowed(name)
+                && (length as u64) < repertoire::LONGEST =>
+        {
+            name.to_owned()
+        }
         _ => return Err(invalid()),
     };
     fs::create_dir_all(&dir)?;
     let temp = dir.join(format!(".{id}.part"));
     let dest = dir.join(&name);
-    if dest.is_symlink() || dest.try_exists()? {
+    if dest.is_symlink() || dest.try_exists()? != edit {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     let mut file = fs::OpenOptions::new()
@@ -169,10 +253,22 @@ pub fn upload(
             count += 1;
         }
         drop(reader);
-        if count == 0 || dest.is_symlink() || dest.try_exists()? || stop.load(Ordering::Acquire) {
+        if count == 0 || dest.is_symlink() || stop.load(Ordering::Acquire) {
             return Err(invalid());
         }
-        fs::rename(&temp, dest)?;
+        if let Upload::Edit(_, digest) = target {
+            complete_tree(fs::File::open(&temp)?)?;
+            original(&dest, digest)?;
+            if stop.load(Ordering::Acquire) {
+                return Err(invalid());
+            }
+            replace(&temp, &dest)?;
+        } else {
+            if dest.try_exists()? {
+                return Err(invalid());
+            }
+            fs::rename(&temp, dest)?;
+        }
         Ok(json!({"name":name,"games":count}))
     };
     let res = install();
@@ -226,6 +322,50 @@ pub fn install_rom(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn editing_checks_the_exact_revision_and_the_entire_tree() {
+        let root = std::env::temp_dir().join(key().unwrap());
+        let dir = root.join("repertoires");
+        fs::create_dir_all(&dir).unwrap();
+        let name = "Écossaise.pgn";
+        let path = dir.join(name);
+        let source = b"1. e4 e5 *";
+        fs::write(&path, source).unwrap();
+        let digest = Sha256::digest(source)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        let stop = AtomicBool::new(false);
+        let edit = |folder, mut body: &[u8]| {
+            upload(
+                Some(&root),
+                folder,
+                Upload::Edit(name, &digest),
+                body.len(),
+                &mut body,
+                &stop,
+            )
+        };
+        let valid = b"1. e4 e5 (1... c5 { Sicilian }) 2. Nf3 *";
+        assert!(edit(Collection::Games, valid).is_err());
+        assert!(edit(Collection::Repertoires, b"1. e4 (1. Ke3) *").is_err());
+        assert!(
+            edit(
+                Collection::Repertoires,
+                b"[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *"
+            )
+            .is_err()
+        );
+        let action = json!({"value":name,"digest":digest});
+        assert_eq!(opening(Some(&root), &action).unwrap().len(), 2);
+        assert_eq!(edit(Collection::Repertoires, valid).unwrap()["name"], name);
+        assert!(opening(Some(&root), &action).is_err());
+        assert!(edit(Collection::Repertoires, source).is_err());
+        assert_eq!(fs::read(path).unwrap(), valid);
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn restore_keeps_names_and_rejects_conflicts_and_unsafe_paths() {
         let root = std::env::temp_dir().join(key().expect("folder"));

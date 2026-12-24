@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 getrandom.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 httparse = "1.10"
 tungstenite = "0.30"
 femtochess-core.workspace = true

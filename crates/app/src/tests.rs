@@ -3390,6 +3390,50 @@ fn variation_device(
 }
 
 #[test]
+fn web_opening_uses_the_physical_training_session_and_keeps_the_game() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-opening", board, &events);
+    let status = device
+        .browser_action(&json!({"op":"state"}), false)
+        .unwrap();
+    let tree = || repertoire::Tree::read(&b"1. e4 e5 (1... c5) 2. Nf3 *"[..]).unwrap();
+    let mut req = json!({"op":"trainOpening","value":"study.pgn","side":"white","confirmed":true,
+       "paused":status["paused"],"id":status["id"],"position":status["fen"],"ply":55});
+    assert!(device.start_web_opening(&req, tree()).is_none());
+    req["ply"] = status["ply"].clone();
+    assert!(device.browser_action(&req, true).is_none());
+    assert!(device.browser_action(&req, false).is_none());
+    let original = device.game_pgn();
+    assert_eq!(device.start_web_opening(&req, tree()), Some(json!(true)));
+    assert!(device.session.suspended());
+    assert!(device.ui.opening_line().is_some());
+    assert_eq!(
+        device.ui.repertoires().of_file("study.pgn"),
+        Some((Color::White, 0, 1))
+    );
+    assert!(device.start_web_opening(&req, tree()).is_none());
+    assert_eq!(
+        device.browser_action(&json!({"op":"editOpening"}), false),
+        Some(json!(false))
+    );
+    tick_until(&mut device, |app| {
+        app.ui
+            .opening_line()
+            .is_some_and(|line| line.stage() == femtochess_core::exercise::Stage::Find)
+    });
+    play_on_board(&events, &device, "e2e4");
+    tick_until(&mut device, |app| {
+        app.ui
+            .opening_line()
+            .is_some_and(|line| line.game().ply_count() > 0)
+    });
+    assert_eq!(original, device.game_pgn());
+    assert!(card.join(repertoire::PATH).is_file());
+    let _ = std::fs::remove_dir_all(card);
+}
+
+#[test]
 fn web_progress_follows_counted_games_in_order() {
     use femtochess_core::estimate::{Estimate, Result};
     use serde_json::json;

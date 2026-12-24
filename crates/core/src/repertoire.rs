@@ -28,7 +28,7 @@ pub const DIR: &str = "repertoires";
 pub const PATH: &str = "config/repertoires.toml";
 
 /// The most read of a file: a few seconds on the board.
-const LONGEST: u64 = 2 * 1024 * 1024;
+pub const LONGEST: u64 = 2 * 1024 * 1024;
 /// The most moves kept of a file, about 1 MB in memory.
 const MOST: usize = 20_000;
 /// Variations within variations: deeper ones are left out.
@@ -372,7 +372,10 @@ impl Visitor for Reading {
         });
         match node {
             Some(node) => now.at = node,
-            None => now.lost = true,
+            None => {
+                now.lost = true;
+                self.tree.cut = true;
+            }
         }
         ControlFlow::Continue(())
     }
@@ -399,6 +402,7 @@ impl Visitor for Reading {
                 ControlFlow::Continue(Skip(false))
             }
             _ => {
+                self.tree.cut = true;
                 moves.passing = true;
                 ControlFlow::Continue(Skip(true))
             }
@@ -856,12 +860,24 @@ impl Progress {
     /// The file was read: its lines counted, those it no longer has forgotten. Its lines for
     /// the side played.
     pub fn opened(&mut self, name: &str, tree: &Tree) -> Vec<Line> {
+        let side = self
+            .files
+            .get(name)
+            .map(|k| k.side)
+            .or(tree.side())
+            .unwrap_or(Color::White);
+        self.opened_for(name, tree, side)
+    }
+
+    /// Open a file with an explicit training colour, retaining scores on both sides.
+    pub fn opened_for(&mut self, name: &str, tree: &Tree, side: Color) -> Vec<Line> {
         let kept = self.files.entry(name.to_string()).or_insert_with(|| Kept {
-            side: tree.side().unwrap_or(Color::White),
+            side,
             lines: 0,
             known: 0,
             done: BTreeMap::new(),
         });
+        kept.side = side;
         let lines = tree.lines(kept.side);
         let others = tree.lines(!kept.side);
         let ids: std::collections::BTreeSet<u64> =
@@ -1129,6 +1145,7 @@ mod tests {
         let broken = tree(
             "[Orientation \"black\"]\n\n1. e4 e5 ( 1... c5 2. Ke3 { no } Nc6 ) ) 2. Nf3 ( 2. -- d5 ) Nc6 *",
         );
+        assert!(broken.cut());
         assert_eq!(broken.side(), Some(Color::Black));
         assert_eq!(texts(&broken, Color::Black), ["e4 e5 Nf3 Nc6", "e4 c5"]);
         // An unfinished comment: what came before it.
@@ -1138,7 +1155,7 @@ mod tests {
         assert!(Tree::read(&b""[..]).is_err());
         assert!(Tree::read(&b"no moves here"[..]).is_err());
         let deep = format!("1. e4 {} e5 *", "( 1. d4 ".repeat(5000));
-        assert!(!tree(&deep).is_empty());
+        assert!(tree(&deep).cut());
         // Too long: cut there.
         let long = format!("1. e4 e5 *\n\n{}", "; nothing\n".repeat(300_000));
         assert!(tree(&long).cut());

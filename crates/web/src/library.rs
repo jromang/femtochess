@@ -11,31 +11,84 @@ fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf> {
     }
     Ok(dir)
 }
+// Network input can select one of two collections, never a path.
+#[derive(Clone, Copy, Debug)]
+pub enum Collection {
+    Games,
+    Repertoires,
+}
+impl Collection {
+    fn dir(self, root: Option<&Path>) -> io::Result<PathBuf> {
+        directory(
+            root,
+            match self {
+                Self::Games => "games",
+                Self::Repertoires => "repertoires",
+            },
+        )
+    }
+}
+
 fn allowed(name: &str) -> bool {
-    name.len() <= 255
-        && !name.starts_with('.')
-        && !name.contains(['/', '\\', ':', '\0'])
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    !stem.is_empty()
+        && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit())
+        && name.len() <= 255
+        && !name.chars().any(char::is_control)
+        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         && name.to_ascii_lowercase().ends_with(".pgn")
 }
-pub fn list(root: Option<&Path>, offset: usize) -> Value {
-    let Ok(dir) = directory(root, "games") else {
-        return json!([]);
+
+pub fn list(root: Option<&Path>, collection: Collection, offset: usize) -> io::Result<Value> {
+    let Some(root) = root else {
+        return Ok(json!([]));
     };
-    let names: Vec<_> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|file| file.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|file| file.file_name().into_string().ok())
-        .filter(|name| allowed(name))
-        .skip(offset)
-        .take(64)
-        .collect();
-    json!(names)
+    let entries = match fs::read_dir(collection.dir(Some(root))?) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(json!([])),
+        Err(e) => return Err(e),
+    };
+    let mut names = Vec::new();
+    let mut skip = offset;
+    for entry in entries {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if !allowed(&name) || !entry.file_type()?.is_file() {
+            continue;
+        }
+        if skip > 0 {
+            skip -= 1;
+            continue;
+        }
+        names.push(name);
+        if names.len() == 64 {
+            break;
+        }
+    }
+    Ok(json!(names))
 }
-pub fn download(root: Option<&Path>, name: &str, s: &mut TcpStream) -> io::Result<()> {
-    let path = directory(root, "games")?.join(name);
-    if !allowed(name) || path.is_symlink() || !path.is_file() {
+
+pub fn download(
+    root: Option<&Path>,
+    collection: Collection,
+    name: &str,
+    s: &mut TcpStream,
+) -> io::Result<()> {
+    if !allowed(name) {
+        return deny(s);
+    }
+    let path = collection.dir(root)?.join(name);
+    if path.is_symlink() || !path.is_file() {
         return deny(s);
     }
     let mut file = fs::File::open(path)?;
@@ -47,29 +100,44 @@ pub fn download(root: Option<&Path>, name: &str, s: &mut TcpStream) -> io::Resul
     io::copy(&mut file, s)?;
     Ok(())
 }
+#[derive(Debug)]
+pub enum Upload<'a> {
+    Import(&'a str),
+    Restore(&'a str),
+}
+
 pub fn upload(
     root: Option<&Path>,
-    folder: &str,
-    name: &str,
+    collection: Collection,
+    target: Upload<'_>,
     length: usize,
     input: &mut impl Read,
     stop: &AtomicBool,
 ) -> io::Result<Value> {
-    let dir = directory(root, folder)?;
-    if !(1..=16 * 1024 * 1024).contains(&length)
-        || name.is_empty()
-        || name.len() > 96
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"_- ".contains(&c))
-    {
+    let dir = collection.dir(root)?;
+    if !(1..=16 * 1024 * 1024).contains(&length) {
         return Err(invalid());
     }
-    fs::create_dir_all(&dir)?;
     let id = key()?;
-    let name = format!("{}-{}.pgn", name, &id[..8]);
+    let name = match target {
+        Upload::Import(stem)
+            if !stem.is_empty()
+                && stem.len() <= 96
+                && stem
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_- ".contains(&c)) =>
+        {
+            format!("{}-{}.pgn", stem, &id[..8])
+        }
+        Upload::Restore(name) if allowed(name) => name.to_owned(),
+        _ => return Err(invalid()),
+    };
+    fs::create_dir_all(&dir)?;
     let temp = dir.join(format!(".{id}.part"));
     let dest = dir.join(&name);
+    if dest.is_symlink() || dest.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -101,7 +169,7 @@ pub fn upload(
             count += 1;
         }
         drop(reader);
-        if count == 0 || dest.exists() || stop.load(Ordering::Acquire) {
+        if count == 0 || dest.is_symlink() || dest.try_exists()? || stop.load(Ordering::Acquire) {
             return Err(invalid());
         }
         fs::rename(&temp, dest)?;
@@ -153,4 +221,88 @@ pub fn install_rom(
         let _ = fs::remove_file(temp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restore_keeps_names_and_rejects_conflicts_and_unsafe_paths() {
+        let root = std::env::temp_dir().join(key().expect("folder"));
+        let stop = AtomicBool::new(false);
+        let restore = |folder, name, mut body: &[u8]| {
+            upload(
+                Some(&root),
+                folder,
+                Upload::Restore(name),
+                body.len(),
+                &mut body,
+                &stop,
+            )
+        };
+        let first = b"[White \"Alice\"]\n\n1. e4 {notes} (1. d4) e5 *";
+        let other = b"[White \"Bob\"]\n\n1. d4 *";
+        for bad in [
+            "../bad.pgn",
+            "..\\bad.pgn",
+            "/bad.pgn",
+            "bad.pgn:extra.pgn",
+            "AUX.pgn",
+            "con.pgn",
+            ".pgn",
+            "file.txt",
+            "file.pgn\nheader.pgn",
+        ] {
+            assert!(restore(Collection::Games, bad, first).is_err());
+        }
+        let name = "Écossaise 1.pgn";
+        assert_eq!(
+            restore(Collection::Repertoires, name, first).expect("new")["name"],
+            name
+        );
+        assert!(restore(Collection::Repertoires, name, other).is_err());
+        assert_eq!(
+            fs::read(root.join("repertoires").join(name)).expect("original"),
+            first
+        );
+        assert_eq!(
+            list(Some(&root), Collection::Games, 0).expect("empty"),
+            json!([])
+        );
+        assert_eq!(
+            list(Some(&root), Collection::Repertoires, 0).expect("repertoires"),
+            json!([name])
+        );
+        restore(Collection::Games, name, other).expect("separate game");
+        stop.store(true, Ordering::Release);
+        assert!(restore(Collection::Games, "cancel.pgn", first).is_err());
+        assert_eq!(fs::read_dir(root.join("games")).expect("clean").count(), 1);
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_cannot_follow_a_symlink_to_another_folder() {
+        let root = std::env::temp_dir().join(key().expect("folder"));
+        fs::create_dir_all(root.join("config")).expect("folder");
+        std::os::unix::fs::symlink(root.join("config"), root.join("games")).expect("link");
+        let mut data = b"1. e4 *".as_slice();
+        assert!(
+            upload(
+                Some(&root),
+                Collection::Games,
+                Upload::Restore("new.pgn"),
+                data.len(),
+                &mut data,
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
+        assert!(list(Some(&root), Collection::Games, 0).is_err());
+        assert_eq!(
+            fs::read_dir(root.join("config")).expect("intact").count(),
+            0
+        );
+        fs::remove_dir_all(root).expect("cleanup");
+    }
 }

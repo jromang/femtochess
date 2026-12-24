@@ -48,7 +48,8 @@ chessboard. [Getting started](#try-it-on-a-pc)
 
 **Use a phone or tablet on your local network.** Open **Settings → FemtoChess Web**
 on the device or simulator, enable the service and scan its QR code. Follow play,
-share a spectator clock, replay or exchange PGNs and import your vintage ROMs.
+share a spectator clock, replay PGNs, back up games and repertoires, or import
+your vintage ROMs.
 Use only a trusted LAN. [Pairing, features and limits](crates/web/README.md).
 
 ## A little brother for PicoChess

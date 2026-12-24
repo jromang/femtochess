@@ -253,14 +253,25 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         },
         _ => None,
     }));
-    d.on_time_field(pick(|i| {
-        TimeField::ALL
-            .get(index(i)?)
-            .map(|&f| Command::TimeField(f))
+    // A value set field by field: the time, or the player's own clock.
+    d.on_time_field(from_view(|view, i| match view {
+        View::Custom(v) => v.commands.get(i).copied(),
+        _ => TimeField::ALL.get(i).map(|&f| Command::TimeField(f)),
     }));
-    d.on_time_down(on(Command::TimeDown));
-    d.on_time_up(on(Command::TimeUp));
-    d.on_save_time(on(Command::SaveTime));
+    {
+        let either = |time: Command, custom: Command| {
+            let (run, shown) = (run.clone(), shown.clone());
+            move || {
+                let own = matches!(shown.borrow().as_ref(), Some(View::Custom(_)));
+                run(if own { custom } else { time });
+            }
+        };
+        d.on_time_down(either(Command::TimeDown, Command::CustomDown));
+        d.on_time_up(either(Command::TimeUp, Command::CustomUp));
+        d.on_save_time(either(Command::SaveTime, Command::UseCustom));
+        d.on_set_back(either(Command::CloseSettings, Command::CloseCustom));
+    }
+    d.on_open_custom(on(Command::OpenCustom));
 
     {
         // Back: where the view says.

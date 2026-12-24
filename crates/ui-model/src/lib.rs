@@ -73,6 +73,17 @@ pub enum Command {
     ClockMode(usize),
     /// A value of the clock screen's mode.
     PickClock(usize),
+    /// The player's own time control of the mode shown.
+    OpenCustom,
+    CloseCustom,
+    /// The field that − and + change.
+    CustomField(usize),
+    /// A time a move on average, or never overrun.
+    CustomAverage(bool),
+    CustomDown,
+    CustomUp,
+    /// Kept, and chosen for the new game.
+    UseCustom,
     /// Maia takes a human's time, or answers at once.
     ToggleHumanTime,
     /// The vintage machines' next speed: live, real time, as fast as possible.
@@ -288,6 +299,9 @@ use online::{LichessScreen, OnlineGame};
 mod cadence;
 pub use cadence::{ClockTile, ClockView};
 
+mod custom;
+pub use custom::CustomView;
+
 mod books;
 pub use books::BooksView;
 
@@ -481,6 +495,8 @@ pub struct Ui {
     settings: Option<SettingsScreen>,
     /// The clock screen is open, on this mode.
     clock_mode: Option<usize>,
+    /// The player's own time control being set, over the clock screen.
+    custom: Option<custom::Custom>,
     /// The voices on the card, by their packs' names.
     voices: Vec<CardVoice>,
     /// The engines' opening books on the card.
@@ -612,6 +628,7 @@ impl Ui {
             connection_lost: false,
             settings: None,
             clock_mode: None,
+            custom: None,
             voices: Vec::new(),
             books: Books::default(),
             vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
@@ -1325,6 +1342,7 @@ impl Ui {
             (Command::CloseNewGame, _) => {
                 self.draft = None;
                 self.clock_mode = None;
+                self.custom = None;
                 self.vintage_picker = None;
             }
             (Command::Opponent(o), Some(d)) if offered.contains(&o) => d.opponent = o,
@@ -1400,11 +1418,28 @@ impl Ui {
                     applied.preferences_changed = true;
                 }
             }
-            (Command::OpenClock, Some(d)) => self.clock_mode = Some(d.cadence.mode()),
+            (Command::OpenClock, Some(d)) => {
+                self.clock_mode = Some(d.cadence.mode());
+                self.custom = None;
+            }
             (Command::CloseClock, _) => self.clock_mode = None,
             (Command::ClockMode(mode), Some(_)) if mode < CADENCES.len() => {
                 self.clock_mode = Some(mode);
             }
+            (Command::OpenCustom, _) => self.open_custom(),
+            (Command::CloseCustom, _) => self.custom = None,
+            (Command::CustomField(_), _)
+            | (Command::CustomAverage(_), _)
+            | (Command::CustomDown | Command::CustomUp, _) => {
+                if let Some(custom) = self.custom.as_mut() {
+                    match command {
+                        Command::CustomField(field) => custom.pick(field),
+                        Command::CustomAverage(average) => custom.average(average),
+                        _ => custom.step(command == Command::CustomUp),
+                    }
+                }
+            }
+            (Command::UseCustom, _) => applied.preferences_changed = self.use_custom(),
             (Command::PickClock(i), Some(d)) => {
                 if let Some(&cadence) = self
                     .clock_mode
@@ -1992,6 +2027,8 @@ pub enum View {
     Books(BooksView),
     Wifi(WifiView),
     Clock(ClockView),
+    /// The player's own time control.
+    Custom(CustomView),
     /// The vintage machines' picker, from the New game screen.
     Vintage(VintageView),
     PhoneApp(PhoneView),
@@ -2355,7 +2392,11 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         return view;
     }
     if let (Some(draft), Some(mode)) = (&ui.draft, ui.clock_mode) {
-        return View::Clock(cadence::clock_view(lang, mode, draft.cadence));
+        if let Some(custom) = ui.custom_view() {
+            return View::Custom(custom);
+        }
+        let custom = &ui.prefs.custom_times;
+        return View::Clock(cadence::clock_view(lang, mode, draft.cadence, custom));
     }
     if let (Some(draft), Some(picker)) = (&ui.draft, &ui.vintage_picker) {
         return View::Vintage(vintage::picker_view(lang, picker, draft, &ui.vintages));

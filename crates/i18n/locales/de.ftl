@@ -293,6 +293,28 @@ clock-mode-nodes = Knoten
 cadence-depth = Tiefe { $depth }
 cadence-nodes = { $nodes } Knoten
 
+## The player's own time controls
+
+custom = Eigene
+custom-clock = Eigene Bedenkzeit
+field-minutes = Minuten
+field-increment = Zugabe
+field-moves = Züge
+field-then = Dann
+unit-minutes = Min
+unit-seconds = s
+custom-exactly = Genau
+custom-on-average = Im Schnitt
+custom-game = Je { $minutes } Min, dazu { $increment } s pro Zug
+custom-sudden = Je { $minutes } Min für die ganze Partie
+custom-tournament = { $moves } Züge in { $minutes } Min, dann { $then } Min
+custom-tournament-increment = { $moves } Züge in { $minutes } Min, dann { $then } Min, dazu { $increment } s pro Zug
+custom-exact = { $seconds } s pro Zug, nie mehr
+custom-average = Etwa { $seconds } s pro Zug: mehr, wenn es schwer ist, sonst weniger
+custom-depth = Der Gegner rechnet { $depth } Halbzüge voraus, ohne Uhr
+custom-nodes = Der Gegner prüft { $nodes } Stellungen pro Zug, ohne Uhr
+custom-use = { $clock } wählen
+
 ## The vintage machines' picker
 
 recent = Zuletzt

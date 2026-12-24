@@ -117,6 +117,7 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_sh_date(v.date.as_str().into());
             d.set_sh_fields(choices(&v.fields));
             d.set_sh_value(v.value.as_str().into());
+            d.set_sh_unit("".into());
             d.set_sh_save(v.save.as_str().into());
         }
         View::Lichess(v) => {
@@ -268,6 +269,17 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_ck_modes(choices(&v.modes));
             d.set_ck_columns(v.columns as i32);
             d.set_ck_rows(tile_rows(&v.tiles, v.columns));
+            d.set_ck_custom(choice(&v.custom));
+        }
+        View::Custom(v) => {
+            d.set_screen(24);
+            d.set_sh_title(v.title.as_str().into());
+            d.set_sh_time(v.headline.as_str().into());
+            d.set_sh_date(v.words.as_str().into());
+            d.set_sh_fields(choices(&v.choices));
+            d.set_sh_value(v.value.as_str().into());
+            d.set_sh_unit(v.unit.as_str().into());
+            d.set_sh_save(v.save.as_str().into());
         }
         View::Books(v) => {
             d.set_screen(15);
@@ -527,15 +539,16 @@ fn vintage_items(items: &[VintageItem]) -> ModelRc<VintageItemData> {
     ModelRc::from(Rc::new(VecModel::from(data)))
 }
 
+fn choice(c: &femtochess_ui_model::Choice) -> ChoiceData {
+    ChoiceData {
+        label: c.label.as_str().into(),
+        selected: c.selected,
+        enabled: c.enabled,
+    }
+}
+
 fn choices(list: &[femtochess_ui_model::Choice]) -> ModelRc<ChoiceData> {
-    let data: Vec<ChoiceData> = list
-        .iter()
-        .map(|c| ChoiceData {
-            label: c.label.as_str().into(),
-            selected: c.selected,
-            enabled: c.enabled,
-        })
-        .collect();
+    let data: Vec<ChoiceData> = list.iter().map(choice).collect();
     ModelRc::from(Rc::new(VecModel::from(data)))
 }
 

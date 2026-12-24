@@ -52,6 +52,9 @@ pub enum Cadence {
     /// The engine has this long for each move; both clocks start each move from it, and never
     /// flag.
     MoveTime(Duration),
+    /// The same on average: the engine may take longer over a hard move, and gives the time
+    /// back over the next ones.
+    MoveAverage(Duration),
     /// The engine searches to this depth; no clocks.
     Depth(u32),
     /// The engine searches this many nodes; no clocks.
@@ -78,7 +81,7 @@ impl Cadence {
         match self {
             Cadence::Game(_) => 0,
             Cadence::Tournament { .. } => 1,
-            Cadence::MoveTime(_) => 2,
+            Cadence::MoveTime(_) | Cadence::MoveAverage(_) => 2,
             Cadence::Depth(_) => 3,
             Cadence::Nodes(_) => 4,
         }
@@ -89,7 +92,7 @@ impl Cadence {
         !matches!(self, Cadence::Depth(_) | Cadence::Nodes(_))
     }
 
-    /// As written in the settings: "15+10", "40/90/30+30", "10s", "depth 10", "nodes 500".
+    /// As written in the settings: "15+10", "40/90/30+30", "10s" (on average: "~10s"), "depth 10", "nodes 500".
     pub fn text(&self) -> String {
         match *self {
             Cadence::Game(tc) => tc.label(),
@@ -106,6 +109,7 @@ impl Cadence {
                 text
             }
             Cadence::MoveTime(time) => format!("{}s", time.as_secs()),
+            Cadence::MoveAverage(time) => format!("~{}s", time.as_secs()),
             Cadence::Depth(depth) => format!("depth {depth}"),
             Cadence::Nodes(nodes) => format!("nodes {nodes}"),
         }
@@ -131,8 +135,17 @@ impl Cadence {
                 .map(Cadence::Nodes);
         }
         if let Some(seconds) = text.strip_suffix('s') {
+            let (average, seconds) = match seconds.strip_prefix('~') {
+                Some(seconds) => (true, seconds),
+                None => (false, seconds),
+            };
             let seconds: u64 = seconds.trim().parse().ok().filter(|&s| s > 0)?;
-            return Some(Cadence::MoveTime(Duration::from_secs(seconds)));
+            let time = Duration::from_secs(seconds);
+            return Some(if average {
+                Cadence::MoveAverage(time)
+            } else {
+                Cadence::MoveTime(time)
+            });
         }
         if text.contains('/') {
             let (periods, increment) = text.split_once('+').unwrap_or((text, "0"));
@@ -173,10 +186,17 @@ impl Cadence {
                 period(base, increment),
                 period(then, increment)
             )),
-            Cadence::MoveTime(_) | Cadence::Depth(_) | Cadence::Nodes(_) => None,
+            Cadence::MoveTime(_)
+            | Cadence::MoveAverage(_)
+            | Cadence::Depth(_)
+            | Cadence::Nodes(_) => None,
         }
     }
 }
+
+/// The moves over which a time a move is an average: what the engine saved or overdrew is spread
+/// over as many.
+const SPREAD: u32 = 10;
 
 /// Two clocks, at most one running.
 #[derive(Clone, Debug)]
@@ -189,6 +209,8 @@ pub struct ChessClock {
     moves: ByColor<u32>,
     /// Each move starts from this time, and the clock never flags.
     per_move: Option<Duration>,
+    /// The time each side has spent on its moves.
+    spent: ByColor<Duration>,
     timed: bool,
 }
 
@@ -206,7 +228,9 @@ impl ChessClock {
                 then,
                 increment,
             } => (base, increment, Some((moves, then)), None),
-            Cadence::MoveTime(time) => (time, Duration::ZERO, None, Some(time)),
+            Cadence::MoveTime(time) | Cadence::MoveAverage(time) => {
+                (time, Duration::ZERO, None, Some(time))
+            }
             Cadence::Depth(_) | Cadence::Nodes(_) => (Duration::ZERO, Duration::ZERO, None, None),
         };
         ChessClock {
@@ -219,6 +243,7 @@ impl ChessClock {
             period,
             moves: ByColor { white: 0, black: 0 },
             per_move,
+            spent: ByColor::default(),
             timed: cadence.timed(),
         }
     }
@@ -266,6 +291,20 @@ impl ChessClock {
         self.running = None;
         self.remaining = time;
         self.moves = moves;
+        // What was saved or overdrawn is forgotten.
+        if let Some(time) = self.per_move {
+            self.spent = moves.map(|made| time * made);
+        }
+    }
+
+    /// With a time a move on average: what `color` may count on for its next moves, and how many
+    /// these are. The time a move, for each, and what it saved until now or overdrew; never less
+    /// than one move's, nor more than twice them all.
+    pub fn on_average(&self, color: Color) -> Option<(Duration, u32)> {
+        let time = self.per_move?;
+        let due = time * (*self.moves.get(color) + SPREAD);
+        let left = due.saturating_sub(*self.spent.get(color));
+        Some((left.clamp(time, time * SPREAD * 2), SPREAD))
     }
 
     /// The side whose clock runs.
@@ -281,7 +320,8 @@ impl ChessClock {
 
     /// Stops the running clock without increment.
     pub fn stop(&mut self, now: Duration) {
-        if let Some((color, _)) = self.running {
+        if let Some((color, since)) = self.running {
+            *self.spent.get_mut(color) += now.saturating_sub(since);
             *self.remaining.get_mut(color) = self.remaining(color, now);
             self.running = None;
         }
@@ -400,5 +440,54 @@ mod tests {
         for wrong in ["", "fast", "0+5", "0s", "depth 0", "40/90", "40/0/30"] {
             assert_eq!(Cadence::parse(wrong), None, "{wrong}");
         }
+    }
+
+    /// On average: ten moves' time to begin with; what a long move took is missing for the next
+    /// ones, what quick ones saved is there; within limits, and forgotten over a power cut.
+    #[test]
+    fn a_time_a_move_on_average() {
+        let cadence = Cadence::parse("~20s").expect("a time control");
+        assert_eq!(cadence, Cadence::MoveAverage(S(20)));
+        assert_eq!((cadence.text().as_str(), cadence.mode()), ("~20s", 2));
+        assert_eq!(cadence.pgn(), None);
+        assert!(Cadence::parse("~0s").is_none() && Cadence::parse("~s").is_none());
+        let mut clock = ChessClock::for_cadence(cadence);
+        let white = |clock: &ChessClock| clock.on_average(Color::White);
+        assert_eq!(white(&clock), Some((S(200), 10)));
+        let mut now = 0;
+        let mut play = |clock: &mut ChessClock, seconds: u64| {
+            clock.start(Color::White, S(now));
+            now += seconds;
+            assert_eq!(clock.flagged(S(now)), None);
+            clock.complete_move(S(now));
+        };
+        play(&mut clock, 50);
+        assert_eq!(white(&clock), Some((S(170), 10)));
+        assert_eq!(clock.on_average(Color::Black), Some((S(200), 10)));
+        assert_eq!(
+            clock.remaining(Color::White, S(50)),
+            S(20),
+            "each move from it"
+        );
+        play(&mut clock, 2);
+        assert_eq!(white(&clock), Some((S(188), 10)));
+        play(&mut clock, 1000);
+        assert_eq!(white(&clock), Some((S(20), 10)), "never nothing");
+        let made = ByColor {
+            white: 30,
+            black: 30,
+        };
+        clock.restore(
+            ByColor {
+                white: S(20),
+                black: S(20),
+            },
+            made,
+        );
+        assert_eq!(white(&clock), Some((S(200), 10)));
+        for _ in 0..40 {
+            play(&mut clock, 0);
+        }
+        assert_eq!(white(&clock), Some((S(400), 10)), "nor without end");
     }
 }

@@ -22,6 +22,8 @@ pub struct ClockView {
     pub tiles: Vec<ClockTile>,
     /// Tiles in a row.
     pub columns: usize,
+    /// The player's own of this mode, or the way to set one.
+    pub custom: Choice,
 }
 
 /// A value as its tile shows it.
@@ -41,6 +43,7 @@ fn tile(lang: Language, cadence: Cadence, chosen: Cadence) -> ClockTile {
             (format!("{moves}/{}'", base.as_secs() / 60), sub)
         }
         Cadence::MoveTime(time) => (format!("{} s", time.as_secs()), text::a_move(lang)),
+        Cadence::MoveAverage(time) => (format!("~{} s", time.as_secs()), text::a_move(lang)),
         Cadence::Depth(depth) => (depth.to_string(), text::depth_unit(lang)),
         Cadence::Nodes(nodes) => (nodes.to_string(), text::nodes_unit(lang)),
     };
@@ -69,13 +72,21 @@ pub(crate) fn summary(lang: Language, cadence: Cadence) -> (String, String) {
             (name, value)
         }
         Cadence::MoveTime(time) => (text::per_move(lang), format!("{} s", time.as_secs())),
+        Cadence::MoveAverage(time) => (text::per_move(lang), format!("~{} s", time.as_secs())),
         Cadence::Depth(depth) => (text::depth(lang), depth.to_string()),
         Cadence::Nodes(nodes) => (text::nodes(lang), nodes.to_string()),
     }
 }
 
-pub(crate) fn clock_view(lang: Language, mode: usize, chosen: Cadence) -> ClockView {
+pub(crate) fn clock_view(
+    lang: Language,
+    mode: usize,
+    chosen: Cadence,
+    custom: &[Option<Cadence>; 5],
+) -> ClockView {
     let mode = mode.min(CADENCES.len() - 1);
+    // One written by hand in the preferences shows there too.
+    let own = Some(chosen).filter(|c| c.mode() == mode && !CADENCES[mode].contains(c));
     ClockView {
         title: text::clock(lang),
         modes: text::clock_modes(lang)
@@ -92,5 +103,12 @@ pub(crate) fn clock_view(lang: Language, mode: usize, chosen: Cadence) -> ClockV
             .map(|&c| tile(lang, c, chosen))
             .collect(),
         columns: if mode == 1 { 3 } else { 4 },
+        custom: Choice {
+            label: own
+                .or(custom[mode])
+                .map_or_else(|| text::custom(lang), |c| summary(lang, c).1),
+            selected: own.is_some(),
+            enabled: true,
+        },
     }
 }

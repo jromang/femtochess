@@ -320,6 +320,48 @@ export component FlatButton inherits Rectangle {
     }
 }
 
+// A button that steps a value, − or +: held, the steps follow one another, and letting go adds
+// none.
+export component StepButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    property <bool> running;
+    width: 88px;
+    border-radius: 12px;
+    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: 48px;
+        color: Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            if !root.running {
+                root.clicked();
+            }
+            root.running = false;
+        }
+        changed pressed => {
+            if self.pressed {
+                root.running = false;
+            }
+        }
+    }
+    Timer {
+        interval: root.running ? 120ms : 500ms;
+        running: touch.pressed;
+        triggered => {
+            root.running = true;
+            root.clicked();
+        }
+    }
+}
+
 // A button of a bar of buttons side by side (the game's, the analysis's, Wi-Fi's): its label's
 // room and a margin on each side, at least a finger's width, then an equal share of what is
 // left. In a bar too narrow for that, a label of several words wraps onto two lines rather than

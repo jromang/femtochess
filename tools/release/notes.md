@@ -1,25 +1,26 @@
-### 0.2.7
+### 0.2.8
 
-**Saitek Renaissance first-move fix, FemtoChess Web and a voice recorder for CoreP4X.**
+**Tabutronic Bauerino USB support on desktop and new analysis and training tools in FemtoChess Web.**
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
 
-**Saitek Renaissance.** After taking back the first move of a game as Black, the board
-could still read the sensors from Black’s side. Your first move as White would then leave
-the LEDs flashing. FemtoChess now checks the position and move list before restoring
-White on your side. Wait for the starting position to appear before playing. We reproduced
-and tested the fix on an emulated Renaissance with the Analyst D module at 9600 baud.
-Thanks to Luigi for the [reports and logs](https://femtochess.discourse.group/t/17).
+**Tabutronic Bauerino.** The desktop simulator now recognises the board’s USB
+reports and follows moves from the occupied squares. On the Bauerino, select
+**Settings › Board › Input › v1**, open **eBoard** and disconnect any Bluetooth
+app. In FemtoChess, choose the board’s port and leave **Automatic** selected.
+**Certabo** also works with this port. Wait for the starting position before
+moving. This release uses classic v1 lights. eBoard Pro requires v2.
 
-**FemtoChess Web.** Open **Settings › FemtoChess Web** on the simulator or CoreP4X,
-enable it and scan the QR code. Follow a game from your phone, share a spectator clock,
-edit a position, save playing profiles and back up your games and repertoires.
-Use a trusted private network because the connection uses unencrypted HTTP.
-[Read the pairing and setup guide](https://github.com/jromang/femtochess/blob/v{{version}}/crates/web/README.md).
+Thanks to Eric (Tibono2) for the four USB logs. In both recordings with board data,
+the simulator now recognises 1. e4 and Turochamp responds 1… e6. We still need a test
+on the physical board to confirm the USB connection and lights.
 
-**Lend your voice.** The CoreP4X can now record spoken samples using its built-in
-microphones to help develop voice commands.
+**FemtoChess Web.** Explore variations while a local game is paused. Review
+a finished game with an evaluation graph, save turning points as exercises
+and practise missed moves on screen or on a physical board. Open **Games › Results**
+to compare results by player, opponent or opening and follow rating and puzzle progress.
+[Read the Web guide](https://github.com/jromang/femtochess/blob/v{{version}}/crates/web/README.md).
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.

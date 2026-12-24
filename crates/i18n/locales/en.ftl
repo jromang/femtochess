@@ -612,6 +612,11 @@ speed-classical = Classical
 
 ## Settings
 
+playing-profiles = Playing profiles
+playing-profile = Profile
+profile-save = Save as new profile
+profile-missing = Unavailable
+profile-failed = Could not save to card
 settings = Settings
 maias-time = Maia's thinking time
 human-time = As a human would, from the clock

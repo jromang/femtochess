@@ -59,6 +59,12 @@ Book|Livre|Buch|Libro|Libro|Boek
 Diagnostics|Diagnostic|Diagnose|Diagnostica|Diagnóstico|Diagnose
 Updates|Mises à jour|Updates|Aggiornamenti|Actualizaciones|Updates
 On device|Sur l’appareil|Am Gerät|Sul dispositivo|En el dispositivo|Op apparaat
+Save on device|Enregistrer sur l’appareil|Auf Gerät speichern|Salva sul dispositivo|Guardar en el dispositivo|Opslaan op apparaat
+Duplicate|Dupliquer|Duplizieren|Duplica|Duplicar|Dupliceren
+Unavailable|Indisponible|Nicht verfügbar|Non disponibile|No disponible|Niet beschikbaar
+Name already used|Nom déjà utilisé|Name bereits vergeben|Nome già usato|Nombre en uso|Naam al in gebruik
+Invalid profile name|Nom de profil invalide (24 caractères maximum)|Ungültiger Profilname (max. 24 Zeichen)|Nome profilo non valido (max. 24 caratteri)|Nombre no válido (máx. 24 caracteres)|Ongeldige profielnaam (max. 24 tekens)
+Could not save profile|Enregistrement impossible. Rouvrez la fenêtre et vérifiez la carte.|Speichern fehlgeschlagen. Fenster neu öffnen und Karte prüfen.|Salvataggio non riuscito. Riapri e verifica la scheda.|Error al guardar. Vuelve a abrir y comprueba la tarjeta.|Opslaan mislukt. Open opnieuw en controleer de kaart.
 Profiles|Profils|Profile|Profili|Perfiles|Profielen
 Save|Enregistrer|Speichern|Salva|Guardar|Opslaan
 Delete|Supprimer|Löschen|Elimina|Eliminar|Verwijderen

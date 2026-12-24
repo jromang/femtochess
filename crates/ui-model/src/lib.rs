@@ -132,6 +132,9 @@ pub enum Command {
     DeclineChallenge,
     /// The settings, from the New game screen.
     OpenSettings,
+    OpenProfiles,
+    PickProfile(usize),
+    SaveProfile,
     /// Back from a settings screen.
     CloseSettings,
     /// The languages of the screens.
@@ -354,6 +357,9 @@ impl VintageModule {
     }
 }
 
+mod profiles;
+pub use profiles::{MAX_PROFILES, PlayingProfile};
+
 mod vintage;
 pub use vintage::{RowSide, VintageItem, VintageRow, VintageScreen, VintageTab, VintageView};
 
@@ -493,6 +499,8 @@ pub enum Power {
 pub struct Ui {
     prefs: Preferences,
     draft: Option<Preferences>,
+    profiles: Vec<PlayingProfile>,
+    profile_error: bool,
     setup: Option<SetupDraft>,
     /// A phone app uses the board: the squares it asks to light.
     phone: Option<Vec<Square>>,
@@ -650,6 +658,8 @@ impl Ui {
         Ui {
             prefs,
             draft: None,
+            profiles: Vec::new(),
+            profile_error: false,
             setup: None,
             phone: None,
             openings: Openings::default(),
@@ -1799,6 +1809,19 @@ impl Ui {
                         .push(OnlineRequest::AcceptChallenge(challenge.id));
                 }
             }
+            (Command::OpenProfiles, _) if self.capabilities.card => {
+                self.profile_error = false;
+                self.settings = Some(SettingsScreen::Profiles);
+            }
+            (Command::PickProfile(i), _)
+                if self.settings == Some(SettingsScreen::Profiles)
+                    && !session.remote()
+                    && self.phone.is_none() =>
+            {
+                if let Some(p) = self.profiles.get(i).cloned() {
+                    self.preview_profile(&p);
+                }
+            }
             (Command::OpenSettings, _) => self.settings = Some(SettingsScreen::List),
             (Command::CloseSettings, _) => {
                 if self.settings == Some(SettingsScreen::Wifi)
@@ -1813,6 +1836,7 @@ impl Ui {
                 self.settings = match self.settings {
                     Some(
                         SettingsScreen::Languages
+                        | SettingsScreen::Profiles
                         | SettingsScreen::Tutor
                         | SettingsScreen::Rating
                         | SettingsScreen::Voices
@@ -2492,6 +2516,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::List) => {
             return View::Settings(settings::list_view(ui));
         }
+        Some(SettingsScreen::Profiles) => return View::Settings(ui.profiles_view()),
         Some(SettingsScreen::Languages) => return View::Settings(settings::languages_view(lang)),
         Some(SettingsScreen::Tutor) => {
             return View::Settings(settings::tutor_view(lang, &ui.prefs));

@@ -2824,6 +2824,84 @@ fn final_chesscard_menu_levels_play_from_their_roms() {
     check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
 }
 
+#[test]
+fn shared_profiles_survive_restart_and_only_start_replaces_play() {
+    use femtochess_core::preferences::{ColorChoice, TutorLevel};
+    use serde_json::json;
+    let root = empty_card("playing-profiles");
+    let store = SharedStore::default();
+    let mut device = app(&root, store.clone(), None);
+    let status = device
+        .browser_action(&json!({"op":"state"}), false)
+        .expect("state");
+    let mut save = json!({
+        "op":"saveProfile","value":"Rapide","revision":0,"engine":"HumanLike",
+        "elo":1650,"color":"Black","clock":"5+3","tutor":"mistakes",
+        "id":status["id"],"ply":status["ply"],"position":status["fen"]
+    });
+    let before = device.ui.preferences().clone();
+    assert!(device.browser_action(&save, true).is_none());
+    assert_eq!(device.browser_action(&save, false), Some(json!(true)));
+    save["value"] = json!("Stale");
+    assert!(device.browser_action(&save, false).is_none());
+    save["revision"] = json!(1);
+    save["voicePack"] = json!("missing-voice");
+    assert!(device.browser_action(&save, false).is_none());
+    save["voicePack"] = json!("");
+    save["clock"] = json!("999999999999999999+0");
+    assert!(device.browser_action(&save, false).is_none());
+    device.command(Command::OpenNewGame);
+    device.command(Command::Color(ColorChoice::White));
+    device.command(Command::SetElo(1250));
+    device.command(Command::OpenSettings);
+    device.command(Command::OpenProfiles);
+    device.command(Command::SaveProfile);
+    assert_eq!(device.ui.profiles().len(), 2);
+    assert_eq!(device.ui.preferences(), &before);
+    drop(device);
+    let mut device = app(&root, store, None);
+    assert_eq!(device.ui.profiles().len(), 2);
+    let id = device.session.game_id();
+    for (i, elo) in [(0, 1650), (1, 1250), (0, 1650)] {
+        device.command(Command::OpenSettings);
+        device.command(Command::OpenProfiles);
+        device.command(Command::PickProfile(i));
+        assert_eq!(device.ui.current_profile().elo, elo);
+        assert_eq!(device.session.game_id(), id);
+        assert_eq!(device.ui.preferences(), &before);
+    }
+    device.command(Command::Start);
+    let p = device.ui.preferences();
+    assert_eq!(p.color, ColorChoice::Black);
+    assert_eq!(p.tutor, TutorLevel::Mistakes);
+    assert_eq!(p.cadence.text(), "5+3");
+    assert_eq!(p.elo, 1650);
+    let id = device.session.game_id();
+    device.command(Command::OpenSettings);
+    device.command(Command::OpenProfiles);
+    device.command(Command::PickProfile(1));
+    device.command(Command::CloseNewGame);
+    assert_eq!(device.session.game_id(), id);
+    assert_eq!(device.ui.preferences().elo, 1650);
+    drop(device);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn damaged_profile_file_is_kept() {
+    let root = empty_card("broken-profiles");
+    std::fs::create_dir_all(root.join("config")).expect("dir");
+    let path = root.join("config/profiles.json");
+    std::fs::write(&path, "bad profile").expect("write");
+    let mut device = app(&root, SharedStore::default(), None);
+    device.command(Command::OpenSettings);
+    device.command(Command::OpenProfiles);
+    device.command(Command::SaveProfile);
+    assert!(device.ui.profiles().is_empty());
+    assert_eq!(std::fs::read_to_string(path).expect("read"), "bad profile");
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
 /// Live application harness for the headless browser smoke test.
 #[test]
 #[ignore = "use tools/web/smoke.py"]

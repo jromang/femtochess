@@ -245,3 +245,27 @@ test("personal backups check the chip catalogue, version and record names", asyn
   );
   assert.equal(prior.meta.version, 1);
 });
+
+test("named profiles retain clock, tutor and stable book and voice identifiers", async () => {
+  const profile = {
+    engine: "HumanLike",
+    elo: 1400,
+    color: "Random",
+    clock: "5+3",
+    voicePack: "fr-al",
+    bookFile: "classic.bin",
+    tutor: "players",
+  };
+  const local = { ...personal, profiles: { Rapide: profile } };
+  const data = await createBackup(archive, [], local, read);
+  const { meta } = await previewBackup(archive, data, [], read);
+  assert.deepEqual(meta.profiles.Rapide, profile);
+  await assert.rejects(
+    createBackup(
+      archive,
+      [],
+      { ...personal, profiles: { Bad: { ...profile, clock: [] } } },
+      read,
+    ),
+  );
+});

@@ -2,7 +2,7 @@
 use super::*;
 use femtochess_core::{
     game::Game,
-    preferences::{CADENCES, ColorChoice, TutorLevel},
+    preferences::{CADENCES, TutorLevel},
     shakmaty::{Chess, EnPassantMode, fen::Fen},
     vintage::PROGRAMS,
 };
@@ -145,6 +145,16 @@ impl App {
             "vintage":p.vintage,"module":p.vintage_module,"level":p.vintage_level,"favorites":p.vintage_favourites,
             "engines":self.ui.offered().iter().map(|e|format!("{e:?}")).collect::<Vec<_>>(),
         });
+        data["clockKeys"] = json!(
+            CADENCES
+                .iter()
+                .flat_map(|group| group.iter().map(|c| c.text()))
+                .collect::<Vec<_>>()
+        );
+        data["clock"] = json!(p.cadence.text());
+        data["voicePacks"] = json!(self.ui.voice_packs());
+        data["bookFiles"] = json!(self.ui.books().iter().map(|b| &b.file).collect::<Vec<_>>());
+        data["profiles"] = self.profile_list();
         data["updates"] = json!(self.ui.update_summary());
         data["zones"] = json!(zones::ZONES.iter().map(|z| z.name).collect::<Vec<_>>());
         data["books"] = json!(self.ui.books().iter().map(|b| &b.name).collect::<Vec<_>>());
@@ -319,69 +329,12 @@ impl App {
             "computers" if self.computers.is_some() => Command::OpenComputers,
             "updates" => Command::OpenUpdates,
             "check" => Command::CheckUpdates,
+            "saveProfile" | "deleteProfile" => return self.edit_profile(a),
             "start" if !self.session.suspended() => {
-                let opponent = match a["engine"].as_str()? {
-                    "HumanLike" => Opponent::HumanLike,
-                    "Strong" => Opponent::Strong,
-                    "Vintage" => Opponent::Vintage,
-                    _ => return None,
-                };
-                if !self.ui.offered().contains(&opponent) {
-                    return None;
-                }
-                let color = match a["color"].as_str()? {
-                    "White" => ColorChoice::White,
-                    "Black" => ColorChoice::Black,
-                    "Random" => ColorChoice::Random,
-                    _ => return None,
-                };
-                let elo = u32::try_from(a["elo"].as_u64()?).ok()?.clamp(600, 2600);
-                let mut actions = vec![
-                    Command::OpenNewGame,
-                    Command::Opponent(opponent),
-                    Command::Color(color),
-                ];
-                if opponent == Opponent::HumanLike {
-                    actions.push(Command::SetElo(elo))
-                }
-                if opponent == Opponent::Vintage {
-                    let set = a["vintage"].as_str()?;
-                    if !self.ui.installed_programs().iter().any(|v| v == set) {
-                        return None;
-                    }
-                    let index = PROGRAMS.iter().position(|m| m.set == set)?;
-                    let level = u8::try_from(a["level"].as_u64()?).ok()?;
-                    if !(1..=preferences::vintage_levels(set).len().max(1))
-                        .contains(&usize::from(level))
-                    {
-                        return None;
-                    }
-                    actions.extend([Command::OpenVintagePicker, Command::PickVintage(index)]);
-                    let module = match a["module"].as_str().unwrap_or("auto") {
-                        "auto" => "auto",
-                        "none" => "none",
-                        name => cartridge::options(set)
-                            .iter()
-                            .copied()
-                            .find(|&m| m == name && self.cartridges.contains(m))?,
-                    };
-                    actions.push(Command::WebLevel(level, module));
-                }
-                if let Some(index) = a["cadence"].as_u64() {
-                    let (mode, i) = CADENCES
-                        .iter()
-                        .enumerate()
-                        .flat_map(|(m, c)| (0..c.len()).map(move |i| (m, i)))
-                        .nth(index as usize)?;
-                    actions.extend([
-                        Command::OpenClock,
-                        Command::ClockMode(mode),
-                        Command::PickClock(i),
-                    ]);
-                }
+                let profile = self.web_profile(a, "Play")?;
                 self.ui.show_web_game();
-                for cmd in actions {
-                    self.command(cmd)
+                if !self.ui.preview_profile(&profile) {
+                    return None;
                 }
                 Command::Start
             }

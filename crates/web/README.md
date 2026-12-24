@@ -14,13 +14,23 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 ## Play and study
 
 - **Play** follows the physical board. The clock display uses the device's remaining time and interpolates between live updates. Tap either clock to leave full-screen mode. **Spectator link** opens a read-only board and clock. During online play, the companion hides the controls, replay and analysis.
-- **New game** uses the available opponents, side and time controls. Saved profiles stay in this browser. Check the physical board after taking back a move or resuming play.
+- **New game** prepares your opponent, side, level, clock, tutor, voice and opening book. You can save the combination as a playing profile. Check the physical board after taking back a move or resuming play.
 - **Games** reads files from `games/`. Use **Collection** to switch to `repertoires/` for the same search, replay and export controls. Search player names, results, openings, dates and local tags. Select games for export or download all matching games. **Main line** exports the played moves without comments or variations. Replay follows the main line. Header edits, stars and tags stay in browser storage for this address. Edited headers are used on export. The source PGN stays on the card.
 - Paste a PGN or select files. Each file is staged, checked and installed under a new name. The limit is 16 MiB per file and 256 KiB per game. Games must have a legal main line. **Repertoire** writes to `repertoires/`. Reload card content on the device before practising.
 - **Analyse** lets you explore locally, edit a diagram or load FEN. **Play from here** and **Gaia** replace the session after confirmation, starting from the displayed position. Taking over from replay preserves the preceding main line (up to 512 plies). A standalone diagram starts a fresh history. **Train** finds positions before tutor comments containing `Better:`.
 - **Vintage** lists machines, favourites, levels and links to their histories. To install your own ROMs, finish the active game. Select files, a directory or nested ZIPs. The browser recognises individual chips, offers complete sets and sends their bytes in catalogue order. The server verifies each SHA-256 and writes a stored ZIP under `engines/retro/`. Existing archives are preserved. Compatible cartridges are selectable in the new game dialog. A machine with its own timed levels shows their pace in place of the general time control.
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
+
+## Use a playing profile
+
+In **Play → New game**, set up a game or tap a saved name to load it. Check the opponent, colour and clock. **Start** commits the choices. Close the dialog to return to the current game without applying them.
+
+- **Save** keeps a profile in this browser. **Save on device** makes it available on the touchscreen and to any browser paired later. The card holds up to 12 profiles. Use a unique name of up to 24 characters.
+- To edit or rename a profile, select it, change the controls, then save to the same place. To keep the original and make another version, use **Duplicate** and enter a different name. **Delete** asks for confirmation.
+- On the touchscreen, open **Settings → Playing profiles**. Tap a profile to review the next game, or **Save as new profile** to keep the current setup under a numbered name. You can rename it in the browser. The card stores profiles in `config/profiles.json`.
+- A missing engine, ROM, module, book or voice is marked **Unavailable**. Restore the asset or choose a replacement in the browser. A vintage machine with timed levels uses its own clock.
+- To move a profile between the device and the browser, select it and save to the other location. The library ZIP includes the browser copies. To carry a device profile in that ZIP, save a browser copy before exporting.
 
 ## Back up a library or move it to another board
 

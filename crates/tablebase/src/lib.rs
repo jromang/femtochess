@@ -268,6 +268,10 @@ impl<E: Engine> Engine for WithTablebases<E> {
         self.engine.idle()
     }
 
+    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
+        self.engine.hurried_by(hurry)
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         match self.tables.best(position) {
             Some((best, verdict)) => Some(SearchResult {

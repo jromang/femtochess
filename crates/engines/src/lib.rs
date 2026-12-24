@@ -17,7 +17,11 @@ pub mod worker;
 
 /// Asks a running search to stop; cheap to clone and share across threads.
 #[derive(Clone, Debug, Default)]
-pub struct StopFlag(Arc<AtomicBool>);
+pub struct StopFlag {
+    raised: Arc<AtomicBool>,
+    /// Another flag that raises this one too.
+    with: Option<Arc<AtomicBool>>,
+}
 
 impl StopFlag {
     pub fn new() -> StopFlag {
@@ -26,11 +30,20 @@ impl StopFlag {
 
     /// Asks the search to stop as soon as it can.
     pub fn stop(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.raised.store(true, Ordering::Relaxed);
     }
 
     pub fn is_stopped(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        let raised = |flag: &Arc<AtomicBool>| flag.load(Ordering::Relaxed);
+        raised(&self.raised) || self.with.as_ref().is_some_and(raised)
+    }
+
+    /// This flag, raised by `other` too.
+    pub fn or(&self, other: &StopFlag) -> StopFlag {
+        StopFlag {
+            raised: self.raised.clone(),
+            with: Some(other.raised.clone()),
+        }
     }
 }
 
@@ -115,6 +128,13 @@ pub trait Engine: Send {
         None
     }
 
+    /// The next search's "move now": raised while it runs, the player wants its move at once.
+    /// Whether the engine looks at it itself (a vintage machine has its own key pressed); by
+    /// default no: its search is stopped, and gives what it found so far.
+    fn hurried_by(&mut self, _hurry: &StopFlag) -> bool {
+        false
+    }
+
     /// Searches `position`; `history` holds the game's positions, oldest first, the current one
     /// last (human-like engines need it). Returns `None` when there is no legal move.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
@@ -188,6 +208,10 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn idle(&mut self) -> Option<Duration> {
         (**self).idle()
+    }
+
+    fn hurried_by(&mut self, hurry: &StopFlag) -> bool {
+        (**self).hurried_by(hurry)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

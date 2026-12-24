@@ -469,6 +469,25 @@ position-impossible-check = This check cannot happen
 position-too-much-material = Too many pieces
 position-illegal = This position is not legal
 
+## The game's other actions
+
+# In the game's bar while the opponent thinks: it plays at once.
+move-now = Move now
+# In the game's menu (350 px at 28 px); under it, who takes what (350 px at 24 px, a long name being cut).
+switch-sides = Switch sides
+takes-white = { $who } takes White, you Black
+takes-black = { $who } takes Black, you White
+# The button over the opponent's first move after the change.
+switch-back = Switch back
+# Beside that move (140 px at 24 px, several lines).
+now-white = You now play White
+now-black = You now play Black
+# Under "Set up a position" in the game's menu (350 px at 24 px).
+set-up-detail = From the pieces on the board
+# A comment in the saved game (PGN).
+sides-switched-white = The player takes White from here.
+sides-switched-black = The player takes Black from here.
+
 ## A phone app on the board
 
 phone-app = Phone app

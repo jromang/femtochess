@@ -430,6 +430,19 @@ position-impossible-check = Dieses Schach ist unmöglich
 position-too-much-material = Zu viele Figuren
 position-illegal = Diese Stellung ist ungültig
 
+## The game's other actions
+
+move-now = Jetzt ziehen
+switch-sides = Seiten tauschen
+takes-white = { $who } nimmt Weiß
+takes-black = { $who } nimmt Schwarz
+switch-back = Zurücktauschen
+now-white = Sie haben jetzt Weiß
+now-black = Sie haben jetzt Schwarz
+set-up-detail = Wie auf dem Brett
+sides-switched-white = Der Spieler übernimmt ab hier Weiß.
+sides-switched-black = Der Spieler übernimmt ab hier Schwarz.
+
 ## A phone app on the board
 
 phone-app = Handy-App

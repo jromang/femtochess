@@ -1343,6 +1343,12 @@ impl Hands for Machine {
         }
     }
 
+    /// CL, ENT.
+    fn hurry(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Button::Cl, FINGER, stop)?;
+        self.press(Button::Ent, FINGER, stop)
+    }
+
     /// CL CL, right (ZIEHT), ENT: the machine moves.
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         for button in [Button::Cl, Button::Cl, Button::Right, Button::Ent] {
@@ -1466,6 +1472,10 @@ impl Engine for Modular {
 
     fn idle(&mut self) -> Option<Duration> {
         self.follower.idle()
+    }
+
+    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
+        self.follower.hurried_by(hurry)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

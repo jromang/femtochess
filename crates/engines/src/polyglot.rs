@@ -243,6 +243,10 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
         self.engine.idle()
     }
 
+    fn hurried_by(&mut self, hurry: &crate::StopFlag) -> bool {
+        self.engine.hurried_by(hurry)
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         match self.book_move(position) {
             Some(best) => Some(SearchResult {

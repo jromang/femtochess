@@ -404,6 +404,19 @@ position-impossible-check = Questo scacco è impossibile
 position-too-much-material = Troppi pezzi
 position-illegal = Questa posizione non è legale
 
+## The game's other actions
+
+move-now = Muovi ora
+switch-sides = Cambiare colore
+takes-white = { $who } prende il Bianco
+takes-black = { $who } prende il Nero
+switch-back = Annullare il cambio
+now-white = Ora ha il Bianco
+now-black = Ora ha il Nero
+set-up-detail = Secondo i pezzi sulla scacchiera
+sides-switched-white = Il giocatore prende il Bianco da qui.
+sides-switched-black = Il giocatore prende il Nero da qui.
+
 ## A phone app on the board
 
 phone-app = App del telefono

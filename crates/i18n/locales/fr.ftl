@@ -396,6 +396,19 @@ position-impossible-check = Cet échec est impossible
 position-too-much-material = Trop de pièces
 position-illegal = Cette position est illégale
 
+## The game's other actions
+
+move-now = Jouez !
+switch-sides = Changer de camp
+takes-white = { $who } prend les Blancs
+takes-black = { $who } prend les Noirs
+switch-back = Annuler le changement
+now-white = Vous avez les Blancs
+now-black = Vous avez les Noirs
+set-up-detail = D'après les pièces posées
+sides-switched-white = Le joueur prend les Blancs à partir d'ici.
+sides-switched-black = Le joueur prend les Noirs à partir d'ici.
+
 ## A phone app on the board
 
 phone-app = Appli mobile

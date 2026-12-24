@@ -27,7 +27,7 @@ pub(crate) struct HomeAt {
 }
 
 impl HomeAt {
-    fn of(session: &Session) -> HomeAt {
+    pub(crate) fn of(session: &Session) -> HomeAt {
         HomeAt {
             game: session.game_id(),
             plies: session.game().ply_count(),
@@ -373,7 +373,7 @@ mod tests {
         // Nothing played: no Undo, the way Home in its place.
         assert_eq!(
             commands(&game.actions),
-            [Command::Home, Command::OpenNewGame, Command::OpenSetup]
+            [Command::Home, Command::OpenNewGame, Command::OpenMore]
         );
         // Home, its set-up screen closed.
         ui.apply(&mut s, Command::Home, t(200));

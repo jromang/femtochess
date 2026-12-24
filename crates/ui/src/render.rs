@@ -3,14 +3,15 @@
 use std::rc::Rc;
 
 use femtochess_ui_model::{
-    BoardView, ClockTile, CorrectionLine, Light, Mark, Qr, RowSide, StatusBar, Tone, View,
-    VintageItem, VintageRow, VintageScreen,
+    BoardView, ClockTile, CorrectionLine, Light, Mark, MenuIcon, Qr, RowSide, StatusBar, Tone,
+    View, VintageItem, VintageRow, VintageScreen,
 };
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
     AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, HomeTileData,
-    LichessRowData, RowData, SquareData, StatusData, TileData, UpdateRowData, VintageItemData,
+    LichessRowData, MenuRowData, RowData, SquareData, StatusData, TileData, UpdateRowData,
+    VintageItemData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
@@ -223,6 +224,20 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             let labels: Vec<SharedString> =
                 g.actions.iter().map(|a| a.label.as_str().into()).collect();
             d.set_actions(ModelRc::from(Rc::new(VecModel::from(labels))));
+            d.set_hurry(g.hurry);
+            let menu: Vec<MenuRowData> = g
+                .menu
+                .iter()
+                .map(|row| MenuRowData {
+                    icon: match row.icon {
+                        MenuIcon::Switch => 0,
+                        MenuIcon::SetUp => 1,
+                    },
+                    label: row.label.as_str().into(),
+                    detail: row.detail.as_str().into(),
+                })
+                .collect();
+            d.set_menu(ModelRc::from(Rc::new(VecModel::from(menu))));
         }
         View::Lobby(v) => {
             d.set_screen(8);
@@ -349,7 +364,9 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
             d.set_em_san(e.san.as_str().into());
             d.set_em_from_to(e.from_to.as_str().into());
             d.set_em_spoken(e.spoken.as_str().into());
-            d.set_em_undo(e.undo.as_deref().unwrap_or("").into());
+            d.set_em_news(e.news.as_str().into());
+            let undo = e.undo.as_ref().map_or("", |a| a.label.as_str());
+            d.set_em_undo(undo.into());
             set_board(d, &e.board);
         }
         View::Analysis(a) => {

@@ -1930,6 +1930,7 @@ name = "femtochess-retro"
 version = "0.2.4"
 dependencies = [
  "bytemuck",
+ "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
  "femtochess-m68k",

@@ -1186,6 +1186,12 @@ impl App {
                         }
                     }
                 }
+                Effect::MoveNow => {
+                    if let Some(engine) = &self.engine {
+                        info!("game: the engine is to play now");
+                        engine.move_now();
+                    }
+                }
                 Effect::CancelSearch => {
                     if let Some(engine) = self.engine.as_mut() {
                         engine.cancel();
@@ -1354,6 +1360,7 @@ impl App {
             id: self.session.game_id(),
             game: self.session.game().clone(),
             human: self.session.human(),
+            switches: self.session.switches().to_vec(),
             end,
             online: self.session.remote(),
         })
@@ -1409,7 +1416,8 @@ impl App {
             tags.black_elo = online.black_elo;
             tags.time_control = Some(online.time_control);
         }
-        let annotations = self.ui.tutor_annotations(finished);
+        let mut annotations = self.ui.tutor_annotations(finished);
+        self.ui.note_switches(finished, &mut annotations);
         pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
     }
 
@@ -1997,7 +2005,7 @@ impl App {
                     mv,
                     before: Box::new(before),
                     flip_opening: session.logical_board()
-                        && session.human() == Color::Black
+                        && session.facing() == Color::Black
                         && session.game().ply_count() == 0
                         && session.game().current() == &femtochess_core::shakmaty::Chess::default(),
                 })

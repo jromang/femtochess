@@ -787,6 +787,11 @@ impl Hands for Player {
         Ok(())
     }
 
+    /// Go alone.
+    fn hurry(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.press(Key::Go, FINGER, stop)
+    }
+
     /// Change Color and Go: the machine plays White, the LCD's board turned round (Ronco's
     /// interface).
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -940,6 +945,10 @@ impl Engine for Savant {
 
     fn idle(&mut self) -> Option<Duration> {
         self.follower.idle()
+    }
+
+    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
+        self.follower.hurried_by(hurry)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

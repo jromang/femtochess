@@ -392,6 +392,19 @@ position-impossible-check = Dit schaak is onmogelijk
 position-too-much-material = Te veel stukken
 position-illegal = Deze stelling is niet legaal
 
+## The game's other actions
+
+move-now = Nu zetten
+switch-sides = Van kant wisselen
+takes-white = { $who } neemt wit
+takes-black = { $who } neemt zwart
+switch-back = Terugwisselen
+now-white = U hebt nu wit
+now-black = U hebt nu zwart
+set-up-detail = Zoals op het bord
+sides-switched-white = De speler neemt vanaf hier wit.
+sides-switched-black = De speler neemt vanaf hier zwart.
+
 ## A phone app on the board
 
 phone-app = Telefoonapp

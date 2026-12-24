@@ -9,6 +9,15 @@ Wait until the board is idle|Attendez que l’échiquier soit libre|Warten, bis 
 Turning points|Tournants de la partie|Wendepunkte|Momenti decisivi|Momentos clave|Keerpunten
 Alternative|Alternative|Alternative|Alternativa|Alternativa|Alternatief
 Analysis limited to 512 half-moves|Analyse limitée à 512 demi-coups|Analyse auf 512 Halbzüge begrenzt|Analisi limitata a 512 semimosse|Análisis limitado a 512 medias jugadas|Analyse beperkt tot 512 halve zetten
+My games|Mes parties|Meine Partien|Le mie partite|Mis partidas|Mijn partijen
+Personal opening explorer|Mes ouvertures|Meine Eröffnungen|Le mie aperture|Mis aperturas|Mijn openingen
+Opening tree|Base d’ouvertures|Eröffnungsbaum|Albero delle aperture|Árbol de aperturas|Openingsboom
+First departure|Premier écart|Erste Abweichung|Prima deviazione|Primera desviación|Eerste afwijking
+Small sample|Petit échantillon|Kleine Stichprobe|Campione ridotto|Muestra pequeña|Kleine steekproef
+Top eight moves|Les huit coups les plus joués|Acht häufigste Züge|Le otto mosse più giocate|Las ocho jugadas más frecuentes|Acht meest gespeelde zetten
+Index limit reached|Limite d’indexation atteinte|Indexgrenze erreicht|Limite indice raggiunto|Límite de índice alcanzado|Indexlimiet bereikt
+Skipped|Ignorées|Übersprungen|Saltate|Omitidas|Overgeslagen
+Leave exploration and resume the game?|Quitter l’exploration et reprendre la partie ?|Erkundung verlassen und Partie fortsetzen?|Uscire dall’esplorazione e riprendere la partita?|¿Salir de la exploración y reanudar la partida?|Verkenning sluiten en partij hervatten?
 Compare moves|Comparer les coups|Züge vergleichen|Confronta mosse|Comparar jugadas|Zetten vergelijken
 Maia Elo|Elo de Maia|Maia-Elo|Elo di Maia|Elo de Maia|Maia-elo
 Played games|Parties jouées|Gespielte Partien|Partite giocate|Partidas jugadas|Gespeelde partijen

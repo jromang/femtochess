@@ -68,6 +68,15 @@ export class Listener {
     return this.from !== null;
   }
 
+  /** What seems wrong with the phrase: "tooLoud", "faint", "short" for its `length` in letters,
+   * or nothing. The fastest reader so far takes 0.036 s a letter. */
+  problem(length) {
+    if (this.peak >= 0.985) return "tooLoud";
+    const loud = this.levels.filter((level) => level > this.level).sort((a, b) => a - b);
+    if (!loud.length || loud[Math.floor(loud.length * 0.9)] < -42) return "faint";
+    return this.loud / this.rate < 0.028 * length ? "short" : null;
+  }
+
   /** The seconds listened so far. */
   get seconds() {
     return this.length / this.rate;

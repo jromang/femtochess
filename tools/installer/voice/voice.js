@@ -14,6 +14,7 @@ const LINES = await (await fetch(new URL("lines.json", import.meta.url))).json()
 let language = chosenLanguage();
 let session = null; // the reader's answers, once they agreed
 let kept = 0; // the lines recorded, from the first
+let reviewed = 0; // the parts heard again and approved
 let floor = -60; // the room's noise, from the try
 let byHand = false; // the Next button is shown: the end of a line may not be heard
 let running = null; // the line being recorded
@@ -69,13 +70,14 @@ const read = (key) => store("readonly", (s) => s.get(key));
 const write = (key, value) => store("readwrite", (s) => s.put(value, key));
 
 async function keepSession() {
-  await write("session", { session, kept, floor, byHand });
+  await write("session", { session, kept, reviewed, floor, byHand });
 }
 
 async function eraseAll() {
   await store("readwrite", (s) => s.clear());
   session = null;
   kept = 0;
+  reviewed = 0;
   closeMicrophone();
   start();
 }
@@ -151,6 +153,27 @@ function play(bytes) {
   return playing.play();
 }
 
+let output = null;
+/** Where the recordings are heard again, one after the other. */
+function speaker() {
+  output ??= new AudioContext();
+  output.resume();
+  return output;
+}
+
+/** Plays a recording to its end; `started` is given what stops it. */
+async function hear(bytes, started) {
+  const context = speaker();
+  const buffer = await context.decodeAudioData(bytes.slice().buffer);
+  const source = new AudioBufferSourceNode(context, { buffer });
+  source.connect(context.destination);
+  await new Promise((resolve) => {
+    source.onended = resolve;
+    started(() => source.stop());
+    source.start();
+  });
+}
+
 /** The sound's level, as bars. */
 function meter() {
   const bars = Array.from({ length: 17 }, () => el("span"));
@@ -192,7 +215,7 @@ function start() {
     el("div", { class: "room" }),
     !able && el("p", { class: "coral" }, t().unsupported),
     able && (session
-      ? button(fill(t().carryOn, { n: Math.min(kept + 1, lines().length) }), () => (kept < lines().length ? tryMicrophone() : done()), "main")
+      ? button(fill(t().carryOn, { n: Math.min(kept + 1, lines().length) }), () => (kept < lines().length ? tryMicrophone() : part()), "main")
       : button(t().begin, you, "main")),
     session && eraser(),
     el("p", { class: "center" }, el("a", { href: `${GUIDES}${language}.md` }, t().guide)),
@@ -243,6 +266,7 @@ function you() {
       browser: navigator.userAgent,
     };
     kept = 0;
+    reviewed = 0;
     // Without it, the browser may clear the recordings when it needs room.
     navigator.storage?.persist?.();
     await keepSession();
@@ -291,6 +315,7 @@ function tryMicrophone() {
   const level = meter();
   const after = el("div", { class: "stack" });
   const attempt = button(t().tryMic, async () => {
+    speaker(); // opened by a touch, or the browser keeps it silent
     if (!(await allowed(news))) return;
     attempt.disabled = true;
     news.className = "muted";
@@ -350,19 +375,26 @@ function tryMicrophone() {
   );
 }
 
-function progress() {
+function progress(at = kept) {
   const all = lines();
-  const { part: n } = all[Math.min(kept, all.length - 1)];
+  const { part: n } = all[Math.min(at, all.length - 1)];
   return el("div", { class: "stack near" },
     el("div", { class: "row muted" },
       el("span", { class: "wide" }, LINES[session.language].parts[n]),
-      el("span", { class: "count" }, `${Math.min(kept + 1, all.length)}/${all.length}`)),
+      el("span", { class: "count" }, `${Math.min(at + 1, all.length)}/${all.length}`)),
     el("div", { class: "bar" }, el("div", { style: `width: ${(100 * kept) / all.length}%` })));
 }
 
-/** A part begins: what it is, and a button when the reader is ready. */
+/** The next thing to do: hear a part again once it is read; else a part begins, what it is and
+ * a button when the reader is ready; else its next line. */
 function part() {
   const all = lines();
+  const before = all[kept - 1]?.part ?? -1;
+  if (before >= reviewed && all[kept]?.part !== before) {
+    // The silence has nothing to hear.
+    if (all[kept - 1].kind !== "silence") return review(before);
+    reviewed = before + 1;
+  }
   if (kept >= all.length) return done();
   if (kept && all[kept].part === all[kept - 1].part) return record();
   const { part: n } = all[kept];
@@ -371,13 +403,13 @@ function part() {
     el("div", { class: "stack room center" },
       el("h1", {}, LINES[session.language].parts[n]),
       el("p", { class: "lead" }, t().hints[n])),
-    button(t().go, record, "main"),
+    button(t().go, () => record(), "main"),
   );
 }
 
-async function record() {
+/** Records the next line; or, `index` given, one already read, then goes on with `then`. */
+async function record(index = kept, then = null) {
   const all = lines();
-  const index = kept;
   const line = all[index];
   const status = el("b", { class: "coral", role: "status" }, t().listening);
   const level = meter();
@@ -385,7 +417,7 @@ async function record() {
   next.hidden = !(byHand || line.kind === "talk") || line.kind === "silence";
   const words = said(line.text, LINES[session.language].digits);
   show(
-    progress(),
+    progress(index),
     el("div", { class: "stack room center" },
       index > 0 && all[index - 1].part === line.part && line.kind === "line" && el("span", { class: "muted" }, all[index - 1].text),
       line.kind === "talk" ? el("p", { class: "talk" }, line.text)
@@ -396,10 +428,11 @@ async function record() {
     line.kind !== "silence" && el("p", { class: "muted center" }, t().byItself),
     next,
     el("div", { class: "grid", style: "grid-template-columns: 1fr 1fr" },
-      index > 0 ? button(t().redo, () => redo(index - 1)) : el("span"),
+      index > 0 && !then ? button(t().redo, () => redo(index - 1)) : el("span"),
       button(t().pause, pause)),
   );
-  if (!(await allowed(status)) || kept !== index) return;
+  const turn = (record.turn = (record.turn ?? 0) + 1);
+  if (!(await allowed(status)) || record.turn !== turn) return;
 
   const { rate, tap } = microphone;
   const listener = new Listener({ rate, floor, silence: { line: 1, talk: 4, silence: Infinity }[line.kind] });
@@ -414,10 +447,12 @@ async function record() {
     session.microphone = microphone.settings;
     // The room as it is now, not only as it was during the try.
     if (line.kind !== "silence") floor = listener.room;
-    await write(index, { flac: flac(samples), seconds: samples.length / RATE });
-    kept = index + 1;
+    const problem = line.kind === "line" ? listener.problem((words || line.text).length) : null;
+    await write(index, { flac: flac(samples), seconds: samples.length / RATE, problem });
+    if (!then) kept = index + 1;
     await keepSession();
-    part();
+    if (then) then();
+    else part();
   };
   running = mine;
   tap.port.onmessage = ({ data }) => {
@@ -437,13 +472,91 @@ async function record() {
 
 function halt() {
   running = null;
+  record.turn = (record.turn ?? 0) + 1;
+  stopHearing?.();
   if (microphone) microphone.tap.port.onmessage = null;
+}
+
+let stopHearing = null; // while a part is heard again
+
+/** On an iPhone, what is played is faint as long as the microphone is open. */
+const HUSHED = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** A part read is heard again, `only` some of its lines or all; a touch on a line reads it again.
+ * Then the reader approves it. */
+async function review(n, only = null) {
+  halt();
+  if (HUSHED) closeMicrophone();
+  const all = lines();
+  const indexes = all.flatMap((line, i) => (line.part === n && i < kept ? [i] : []));
+  const sounds = new Map();
+  for (const i of indexes) sounds.set(i, await read(i));
+  const bad = indexes.filter((i) => sounds.get(i).problem);
+  let stopped = false;
+  let stop = () => {};
+  stopHearing = () => {
+    stopped = true;
+    stopHearing = null;
+    stop();
+  };
+  /** Reads lines again, one after the other, then hears them. */
+  const again = (list) => {
+    stopHearing?.();
+    const next = ([first, ...rest]) => record(first, rest.length ? () => next(rest) : () => review(n, list));
+    next(list);
+  };
+  const approve = async () => {
+    stopHearing?.();
+    reviewed = n + 1;
+    await keepSession();
+    part();
+  };
+  const rows = new Map(indexes.map((i) => {
+    const { problem } = sounds.get(i);
+    const mark = el("span", { class: "mark" }, problem ? "!" : "");
+    const row = el("button", { type: "button", class: problem ? "heard bad" : "heard", onclick: () => again([i]) },
+      mark, el("span", { class: "wide" }, all[i].text), problem && el("span", { class: "why" }, t()[problem]));
+    return [i, { row, mark, problem }];
+  }));
+  const title = el("h1", {}, LINES[session.language].parts[n]);
+  const text = el("p", { class: "muted", role: "status" }, t().reviewing);
+  const feet = el("div", { class: "stack" });
+  const pair = (...buttons) => el("div", { class: "grid", style: "grid-template-columns: 1fr 1fr" }, buttons);
+  const list = el("div", { class: "list" }, [...rows.values()].map(({ row }) => row));
+  const asked = () => {
+    text.textContent = t().asked;
+    rows.get(bad[0])?.row.scrollIntoView({ block: "center", behavior: "smooth" });
+    const heard = button(t().hearAgain, () => review(n));
+    feet.replaceChildren(...(bad.length
+      ? [button(fill(t().redoBad, { n: bad.length }), () => again(bad), "main"), pair(heard, button(t().allGood, approve))]
+      : [pair(heard, button(t().allGood, approve, "main"))]));
+  };
+  feet.replaceChildren(pair(button(t().stop, () => stopHearing?.()), button(t().allGood, approve, "main")));
+  show(el("div", { class: "stack near" }, title, text), list, feet);
+  for (const i of only ?? indexes) {
+    if (stopped) break;
+    const { row, mark, problem } = rows.get(i);
+    row.classList.add("now");
+    mark.textContent = "▶";
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    await hear(sounds.get(i).flac, (end) => {
+      stop = end;
+      if (stopped) end();
+    }).catch(() => {});
+    row.classList.remove("now");
+    mark.textContent = problem ? "!" : "✓";
+    if (!stopped) await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  stopHearing = null;
+  // The screen may be another one by now.
+  if (list.isConnected) asked();
 }
 
 /** Back to the line before: its new recording takes the place of the old one. */
 function redo(index) {
   halt();
   kept = index;
+  reviewed = Math.min(reviewed, lines()[index].part);
   record();
 }
 
@@ -517,7 +630,9 @@ document.addEventListener("visibilitychange", () => document.hidden && running &
 
 const before = await read("session").catch(() => null);
 if (before) {
-  ({ session, kept, floor, byHand } = before);
+  ({ session, kept, reviewed, floor, byHand } = before);
   language = session.language;
+  // Begun before the parts were heard again: those already read are not.
+  reviewed ??= lines()[kept]?.part ?? 6;
 }
 start();

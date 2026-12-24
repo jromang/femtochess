@@ -90,6 +90,18 @@ test("a short word before a pause is kept", () => {
   assert.ok(last - first > 1 && last - first < 1.1, `${first} to ${last}`);
 });
 
+test("what seems wrong with a phrase", () => {
+  const read = (level, seconds) => {
+    const listener = new Listener({ rate: 48000 });
+    hear(listener, new Float32Array([...sound(1, 0), ...sound(seconds, level), ...sound(2, 0)]));
+    return listener.problem("cavalier f trois".length);
+  };
+  assert.equal(read(0.2, 0.9), null);
+  assert.equal(read(0.2, 0.3), "short");
+  assert.equal(read(0.004, 0.9), "faint");
+  assert.equal(read(1, 0.9), "tooLoud");
+});
+
 test("a click is not a phrase, nor is the room", () => {
   const listener = new Listener({ rate: 48000 });
   assert.equal(hear(listener, new Float32Array([...sound(1, 0), ...sound(0.03, 0.5), ...sound(4, 0)])), null);

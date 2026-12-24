@@ -1,3 +1,4 @@
+import { mainLine, addRecord, totals, scorecard, summarize } from "./stats.js";
 import {
   noteId,
   romName,
@@ -917,7 +918,8 @@ function startReview(pgn, ply = 0) {
   game.loadPgn(pgn);
   const moves = game.history({ verbose: true });
   const initial = moves[0]?.before || game.fen();
-  const notes = new Map(game.getComments().map((c) => [c.fen, c.comment]));
+  const notes = [...mainLine(pgn)];
+  const intro = game.getComments().find((c) => c.fen === initial)?.comment;
   const finished =
     ["1-0", "0-1", "1/2-1/2"].includes(game.getHeaders().Result) ||
     game.isGameOver();
@@ -932,6 +934,7 @@ function startReview(pgn, ply = 0) {
   $("topSide").hidden = $("bottomSide").hidden = true;
   function go(i) {
     const fen = i ? moves[i - 1].after : initial;
+    const note = notes[i - 1];
     const list = moveList(game, go, i);
     draw(fen);
     const headers = game.getHeaders();
@@ -952,7 +955,20 @@ function startReview(pgn, ply = 0) {
       ),
       ...(analysis ? [analysis.block] : []),
       list,
-      node("p", notes.get(fen) || ""),
+      ...(note?.emt || note?.clk
+        ? [
+            node(
+              "small",
+              [
+                note.emt && t("Move time") + " " + note.emt,
+                note.clk && t("Clock") + " " + note.clk,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          ]
+        : []),
+      node("p", i ? note?.comment || "" : intro || ""),
       row(
         button("Analyse", async () => {
           await exitReview?.();
@@ -2237,6 +2253,283 @@ function trainingTools(refresh, collect) {
     },
   };
 }
+// Charts run in the browser. The board returns only its bounded rating histories.
+function ratingPlot(values, caption) {
+  const box = node("div", "", "rating-plot");
+  if (!values.length) return box;
+  const canvas = node("canvas");
+  canvas.width = 760;
+  canvas.height = 120;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", values.join(", "));
+  const ctx = canvas.getContext("2d");
+  const low = Math.min(...values),
+    high = Math.max(...values),
+    delta = values.at(-1) - values[0];
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue(
+    "--accent",
+  );
+  ctx.lineWidth = 4;
+  values.forEach((value, i) => {
+    const x = 10 + (i * 740) / (values.length - 1 || 1),
+      y = high === low ? 60 : 110 - (100 * (value - low)) / (high - low);
+    ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  if (values.length > 1) box.append(canvas);
+  const change =
+    values.length > 1 ? " (" + (delta > 0 ? "+" : "") + delta + ")" : "";
+  box.prepend(
+    row(node("small", caption), node("strong", values.at(-1) + change)),
+  );
+  return box;
+}
+
+function deviceProgress(data) {
+  const box = wrap(
+    "details",
+    "",
+    node("summary", t("On device") + " · " + t("Rating")),
+  );
+  box.append(node("small", t("Rated games") + " " + data.games));
+  if (data.elo)
+    box.append(
+      ratingPlot(
+        data.history.length ? data.history : [data.elo],
+        "Elo" + (data.provisional ? " · " + t("Provisional") : ""),
+      ),
+    );
+  const p = data.puzzles;
+  if (p) {
+    box.append(
+      node("h4", t("Puzzles")),
+      node(
+        "small",
+        [
+          t("Solved") + " " + p.solved,
+          t("Failed") + " " + p.failed,
+          t("Streak") + " " + p.streak,
+        ].join(" · "),
+      ),
+    );
+    if (p.solved + p.failed)
+      box.append(
+        ratingPlot(p.history.length ? p.history : [p.elo], t("Rating")),
+      );
+  }
+  return box;
+}
+
+function paged(items, render) {
+  const box = node("div");
+  function show(start) {
+    box.replaceChildren(render(items.slice(start, start + 20)));
+    if (items.length > 20) {
+      const nav = row();
+      if (start) nav.append(button("Back", () => show(start - 20)));
+      nav.append(
+        node(
+          "small",
+          start +
+            1 +
+            "–" +
+            Math.min(start + 20, items.length) +
+            " / " +
+            items.length,
+        ),
+      );
+      if (start + 20 < items.length)
+        nav.append(button("Next", () => show(start + 20)));
+      box.append(nav);
+    }
+  }
+  show(0);
+  return box;
+}
+
+function standings(label, groups) {
+  return paged([...groups], (rows) => {
+    const table = node("table");
+    table.append(
+      wrap(
+        "tr",
+        "",
+        ...[t(label), "+", "=", "−", "*"].map((c) => node("th", c)),
+      ),
+    );
+    for (const [name, counts] of rows)
+      table.append(
+        wrap("tr", "", ...[name, ...counts].map((c) => node("td", c))),
+      );
+    return table;
+  });
+}
+
+function playerStats(players, device) {
+  const displayName = (name) =>
+    ["Player", "Guest"].includes(name) ? t(name) : name;
+  const box = node("div", "", "stats");
+  if (device) box.append(deviceProgress(device));
+  if (!players.size) {
+    box.append(node("p", t("No games")));
+    return box;
+  }
+  const who = node("select");
+  for (const name of players.keys())
+    who.add(new Option(displayName(name), name));
+  if (players.has("Player")) who.value = "Player";
+  const report = node("div");
+  let filter = "All";
+  who.onchange = refresh;
+  box.append(
+    row(
+      wrap("label", "", t("Player"), who),
+      choose(
+        "Assistance",
+        ["All", "Unassisted", "Assisted", "Unknown"].map((key) => [key, key]),
+        filter,
+        (v) => {
+          filter = v;
+          refresh();
+        },
+      ),
+    ),
+    report,
+  );
+  const others = node("details");
+  box.append(others);
+  function refresh() {
+    const scores = [];
+    for (const [name, records] of players) {
+      const included =
+        filter === "All" ? records : records.filter((r) => r.aids === filter);
+      if (included.length)
+        scores.push([displayName(name), scorecard(included)]);
+    }
+    others.replaceChildren(
+      node("summary", t("Players")),
+      standings("Players", scores),
+    );
+    others.hidden = !scores.length;
+    const { games, undated, annotated, errors, history } = summarize(
+      players.get(who.value),
+      filter,
+    );
+    report.replaceChildren();
+    if (!games.length) return report.append(node("p", t("No games")));
+    const sides = totals(games, (r) => t(r.side));
+    sides.set(t("All"), scorecard(games));
+    const section = (key, content) =>
+      wrap("details", "", node("summary", t(key)), content);
+    report.append(
+      node("small", t("Wins / draws / losses") + " · * " + t("Unfinished")),
+      standings("Side", sides),
+      node(
+        "small",
+        t("Games") +
+          " " +
+          games.length +
+          " · " +
+          t("Unknown date") +
+          " " +
+          undated,
+      ),
+    );
+    if (history.length) {
+      const recent = history.slice(-64);
+      const range =
+        recent.length > 1
+          ? recent[0].date + " → " + recent.at(-1).date
+          : recent[0].date;
+      report.append(
+        ratingPlot(
+          recent.map((g) => g.rating),
+          "Elo · " + range,
+        ),
+      );
+    }
+    const average = annotated
+      ? (errors / annotated).toLocaleString(locale, {
+          maximumFractionDigits: 2,
+        })
+      : "—";
+    report.append(
+      node(
+        "p",
+        t("Marked errors per game") +
+          " " +
+          average +
+          " · " +
+          t("Annotated games") +
+          " " +
+          annotated,
+      ),
+      section(
+        "Assistance",
+        standings(
+          "Assistance",
+          totals(games, (r) => t(r.aids)),
+        ),
+      ),
+      section(
+        "Opponent",
+        standings(
+          "Opponent",
+          totals(
+            games,
+            (r) =>
+              (r.engine ? t("Engine") + " · " : "") + displayName(r.opponent),
+          ),
+        ),
+      ),
+      section(
+        "Opening",
+        standings(
+          "Opening",
+          totals(games, (r) => r.opening),
+        ),
+      ),
+      section(
+        "Replay",
+        paged(games, (rows) =>
+          wrap(
+            "div",
+            "game-log",
+            ...rows.map((g) => {
+              const link = button("Replay", () => {
+                $("modal").close();
+                startReview(gameText(g.item), g.firstError ?? g.firstTime ?? 0);
+              });
+              link.replaceChildren(
+                node(
+                  "strong",
+                  [
+                    g.date || "?",
+                    displayName(g.opponent),
+                    g.item.h.Result || "*",
+                  ].join(" · "),
+                ),
+                node(
+                  "small",
+                  [
+                    t(g.side),
+                    t(g.aids),
+                    t("Mistakes") + " " + (g.errors ?? "—"),
+                    ...(g.firstTime ? [t("Clock")] : []),
+                  ].join(" · "),
+                ),
+              );
+              return link;
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+  refresh();
+  return box;
+}
+
 async function games(mode) {
   const training = mode === "Train";
   const folder = training ? "games" : gameFolder;
@@ -2273,41 +2566,26 @@ async function games(mode) {
     : null;
   if (training)
     mergeReviews(stored("practiceReviews"), []).forEach(addExercise);
-  function stats() {
+  async function stats() {
     const players = new Map();
-    for (const { h } of filtered()) {
-      for (const [side, win] of [
-        ["White", "1-0"],
-        ["Black", "0-1"],
-      ]) {
-        const player = h[side];
-        if (!player || player === "?") continue;
-        if (!players.has(player)) players.set(player, [0, 0, 0, 0]);
-        const out = players.get(player);
-        out[
-          h.Result === win
-            ? 0
-            : h.Result === "1/2-1/2"
-              ? 1
-              : ["0-1", "1-0"].includes(h.Result)
-                ? 2
-                : 3
-        ]++;
+    const matches = filtered();
+    busy = true;
+    try {
+      for (const [i, item] of matches.entries()) {
+        if (i && i % 25 === 0) {
+          progress.textContent = i + " / " + matches.length;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (!current()) return;
+        }
+        addRecord(players, item);
       }
+      const device = folder === "games" ? await act("progress") : null;
+      if (current() && !state.online && !state.guest)
+        modal(title("Results"), playerStats(players, device));
+    } finally {
+      busy = false;
+      if (current()) filter();
     }
-    const table = node("table");
-    table.append(
-      wrap(
-        "tr",
-        "",
-        ...["Players", "+", "=", "−", "*"].map((c) => node("th", t(c))),
-      ),
-    );
-    for (const [player, counts] of players)
-      table.append(
-        wrap("tr", "", ...[player, ...counts].map((c) => node("td", c))),
-      );
-    modal(title("Results"), table);
   }
   function edit(item) {
     const fields = tags.map((key) => [key, input(key, item.h[key] || "")]);
@@ -2519,7 +2797,7 @@ async function games(mode) {
             button("Results", async () => {
               if (busy) return notice("Try again");
               await load(true);
-              if (current()) stats();
+              if (current()) await stats();
             }),
           ]),
     ),

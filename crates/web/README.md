@@ -22,6 +22,14 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Follow your progress
+
+Open **Games → Results**. The browser reads the selected collection and applies the current search and header edits. Choose a player, including **Guest**, to see wins, draws, losses and unfinished games (`*`). Expand **Opponent** to compare engines, **Opening** to compare lines, or **Players** for the full standings. The assistance filter applies to these results.
+
+- New local games identify the program side with `WhiteType` or `BlackType`. The `FemtoAids` tag records a hint, takeback, side switch, forced move or explicit `none`. Older records without this information appear under **Unknown**. A missing date still counts towards results. The Elo chart uses up to 64 dated ratings from PGN headers in chronological order.
+- **Marked errors per game** counts main-line moves marked `?`, `??`, `?!`, their numeric equivalents or tutor corrections. Each move counts once. Games without move assessments show a dash and stay outside the average. Select an entry under **Replay** to jump to the player's first marked error or first timed move. Replay shows elapsed time (`[%emt]`) and remaining time (`[%clk]`) when present.
+- **On device** shows the board owner's estimate over the last ten counted games. If the puzzle pack is available, it also shows solved and failed attempts, the current streak and up to 32 recent puzzle ratings. These figures are independent of the search and selected player. New puzzle history starts with the next attempt on older profiles. Progress is unavailable to spectators and during online play.
+
 ## Train from mistakes
 
 In **Train**, choose a player or use **New player** to keep separate scores on a shared browser. Search by the name of the player who made the mistake in the original game. **Start** puts missed positions first, followed by new and solved ones. **Repeat missed** runs just the positions that still need work.
@@ -105,7 +113,7 @@ Cargo compresses the static assets at build time with flate2. No JavaScript tool
 | Component | Purpose |
 | --- | --- |
 | [Simple.css 2.3.8](https://simplecss.org/) | Typography, forms and controls with local layout overrides |
-| [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves |
+| [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves. The local bundle also exports its parser (`os` as `parsePgn`) for move marks and clocks. Preserve that export when updating. |
 | [@noble/hashes 2.0.1](https://github.com/paulmillr/noble-hashes) | SHA-256 for local HTTP pages where Web Crypto may be unavailable |
 | [Noto Sans Symbols 2](https://github.com/notofonts/symbols) | Chess glyphs U+2654 through U+265F |
 
@@ -118,4 +126,4 @@ node --test tools/installer/test.mjs tools/web/test.mjs
 uv run --with playwright python tools/web/smoke.py
 ```
 
-The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. The position checks cover editing, FEN import and copying, a flipped board, occupancy-only guidance and cancelling a replacement. It also checks reconnecting to the update panel, selecting content, downloading a signed test release and handing off to the touchscreen. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).
+The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, player results, rating and puzzle history, timed replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. The position checks cover editing, FEN import and copying, a flipped board, occupancy-only guidance and cancelling a replacement. It also checks reconnecting to the update panel, selecting content, downloading a signed test release and handing off to the touchscreen. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).

@@ -38,12 +38,16 @@ function fromMove(move, answer, headers) {
   );
 }
 
+export function tutorHint(comment) {
+  return comment.match(
+    /\b(?:Better|Mieux|Besser|Beter|Meglio|Mejor)\s*:\s*([^\s(]+)/i,
+  )?.[1];
+}
+
 export function* tutorExercises(game, headers) {
   const hints = new Map();
   for (const { fen, comment } of game.getComments()) {
-    const best = comment.match(
-      /\b(?:Better|Mieux|Besser|Beter|Meglio|Mejor)\s*:\s*([^\s(]+)/i,
-    )?.[1];
+    const best = tutorHint(comment);
     if (best) hints.set(fen, best);
   }
   if (!hints.size) return;

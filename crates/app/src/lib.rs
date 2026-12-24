@@ -1409,6 +1409,7 @@ impl App {
             .openings()
             .of_game(finished.game.positions())
             .cloned();
+        let local = !finished.online && !self.session.watching() && !self.session.replaying();
         let mut tags = pgn::Tags {
             event: "FemtoChess game".into(),
             site: "FemtoChess".into(),
@@ -1422,6 +1423,11 @@ impl App {
             time_control: cadence.pgn(),
             eco: opening.as_ref().map(|o| o.eco.clone()),
             opening: opening.map(|o| o.name),
+            engine: local.then_some(!finished.human),
+            aids: local.then(|| {
+                let used = finished.aids.to_text();
+                if used.is_empty() { "none".into() } else { used }
+            }),
         };
         if finished.online
             && let Some(online) = self.ui.online_tags(&self.session)

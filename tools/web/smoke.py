@@ -31,7 +31,7 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False, updates=False, occupancy=False, variation=False, practice=False):
+def fixture(personal=False, updates=False, occupancy=False, variation=False, practice=False, progress=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
@@ -41,6 +41,7 @@ def fixture(personal=False, updates=False, occupancy=False, variation=False, pra
             env={
                 **os.environ,
                 "TMPDIR": temp,
+                **({"WEB_PROGRESS_FIXTURE": "1"} if progress else {}),
                 **({"WEB_PRACTICE_FIXTURE": "1"} if practice else {}),
                 **({"WEB_VARIATION_FIXTURE": "1"} if variation else {}),
                 **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
@@ -286,6 +287,63 @@ def transfer(browser):
                 expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
             finally:
                 context.close()
+
+
+def statistics(browser):
+    with fixture(progress=True) as address:
+        page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_default_timeout(12000)
+
+        def click(name):
+            page.get_by_role("button", name=name, exact=True).first.click()
+
+        try:
+            page.goto(address)
+            click("Parties")
+            click("Importer")
+            page.locator("textarea").fill(
+                '[White "Player"]\n[Black "Maia"]\n[Date "2026.11.20"]\n[WhiteElo "1460"]\n'
+                '[BlackType "program"]\n[FemtoAids "hint"]\n[Opening "Bird"]\n[Result "0-1"]\n\n'
+                '1. f4? {[%clk 00:04:59] [%emt 0:00:02.5] Mieux : e4.} e5 0-1\n\n'
+                '[White "Bob"]\n[Black "Player"]\n[Date "2026.11.21"]\n[BlackElo "1470"]\n'
+                '[FemtoAids "none"]\n[Result "0-1"]\n\n1. d4 d5 0-1\n\n'
+                '[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 *')
+            page.locator("dialog button").first.click()
+            expect(page.locator("article")).to_have_count(3)
+            click("Résultats")
+            box = page.locator("dialog .stats")
+            expect(box).to_contain_text("Date inconnue 1")
+            expect(box).to_contain_text("1470 (+10)")
+            expect(box.locator("table").first.locator("tr").last.locator("td")).to_have_text(
+                ["Tous", "1", "0", "1", "1"])
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                expect(page.locator("#notice")).to_be_hidden()
+                page.screenshot(path=Path(folder) / "stats.png", full_page=True)
+            assert box.evaluate("el => el.scrollWidth <= el.clientWidth")
+            box.locator("summary").first.click()
+            expect(box).to_contain_text("Parties comptabilisées 3")
+            expect(box).to_contain_text("Résolus 2 · Échoués 1 · Série en cours 1")
+            expect(box.locator("canvas")).to_have_count(3)
+            box.locator("summary").first.click()
+            player, aids = box.locator("select").all()
+            player.select_option("Guest")
+            expect(box).to_contain_text("Parties 1")
+            player.select_option("Player")
+            aids.select_option("Assisted")
+            expect(box).to_contain_text("Erreurs signalées par partie 1")
+            box.locator("summary", has_text="Adversaire").click()
+            expect(box).to_contain_text("Moteur · Maia")
+            box.locator("summary", has_text="Ouverture").click()
+            expect(box).to_contain_text("Bird")
+            box.locator("summary", has_text="Rejouer").click()
+            box.locator(".game-log button").click()
+            expect(page.locator("#panel")).to_contain_text("Temps du coup 0:00:02.5 · Pendule 00:04:59")
+            expect(page.locator("#panel")).to_contain_text("Mieux")
+            assert not errors, errors
+        finally:
+            page.close()
 
 
 def practice(browser):
@@ -773,6 +831,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            statistics(browser)
             practice(browser)
             game_analysis(browser)
             variations(browser)

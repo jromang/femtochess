@@ -293,6 +293,35 @@ impl App {
         let n = || usize::try_from(a["value"].as_u64()?).ok();
         let val = || a["value"].as_str();
         match op {
+            "progress" => {
+                if self.session.remote() {
+                    return None;
+                }
+                let e = self.ui.estimate();
+                // The estimate keeps newest-first changes between rounded ratings.
+                let mut elo = i64::from(e.elo().unwrap_or_default());
+                let mut history: Vec<_> = e
+                    .last
+                    .iter()
+                    .take(10)
+                    .map(|g| {
+                        let after = elo;
+                        elo -= i64::from(g.change);
+                        after
+                    })
+                    .collect();
+                history.reverse();
+                let puzzles = self.ui.puzzle_progress().map(|p| {
+                    json!({
+                        "elo":p.rating.rating.round() as u32, "solved":p.solved,
+                        "failed":p.failed, "streak":p.streak, "history":p.history
+                    })
+                });
+                return Some(
+                    json!({"elo":e.elo(),"games":e.games,"provisional":e.provisional(),
+                    "history":history, "puzzles":puzzles}),
+                );
+            }
             "idle" => {
                 return Some(json!(
                     self.card

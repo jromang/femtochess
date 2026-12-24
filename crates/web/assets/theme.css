@@ -477,3 +477,49 @@ body.clock #topSide {
     font-size: 0.88rem;
   }
 }
+
+.stats :is(label, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.stats label {
+  flex: 1 1 7rem;
+  margin: 0;
+}
+.stats table {
+  width: 100%;
+  margin: 0.6rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.stats :is(th,td) {
+  padding: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.stats :is(th,td):not(:first-child) {
+  text-align: center;
+  width: 12%;
+}
+.stats small {
+  color: var(--text-light);
+}
+.stats details {
+  margin: 0.6rem 0;
+}
+.stats p {
+  margin: 0.65rem 0;
+  font-size: 0.95rem;
+}
+.rating-plot canvas {
+  width: 100%;
+  background: var(--accent-bg);
+  border-radius: 6px;
+}
+.rating-plot .row {
+  justify-content: space-between;
+}
+.game-log, .game-log button {
+  display: grid;
+  gap: 0.4rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

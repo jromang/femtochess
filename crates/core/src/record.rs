@@ -197,6 +197,13 @@ impl Visitor for Reading {
             b"TimeControl" => tags.time_control = Some(value),
             b"ECO" => tags.eco = Some(value),
             b"Opening" => tags.opening = Some(value),
+            b"WhiteType" if value.eq_ignore_ascii_case("program") => {
+                tags.engine = Some(shakmaty::Color::White)
+            }
+            b"BlackType" if value.eq_ignore_ascii_case("program") => {
+                tags.engine = Some(shakmaty::Color::Black)
+            }
+            b"FemtoAids" => tags.aids = Some(value),
             b"FEN" => head.fen = Some(value),
             b"Result" => head.result = result_of(&value),
             _ => {}
@@ -352,13 +359,15 @@ mod tests {
     #[test]
     fn a_saved_game_is_read_back() {
         let source = b"[White \"Player\"]\n[Black \"Maia \\\"1500\\\"\"]\n[Date \"2026.12.12\"]\n\
-            [BlackElo \"1500\"]\n[Opening \"Barnes Opening\"]\n[Result \"0-1\"]\n\n\
+            [BlackType \"program\"]\n[FemtoAids \"hint undo\"]\n[BlackElo \"1500\"]\n[Opening \"Barnes Opening\"]\n[Result \"0-1\"]\n\n\
             { Ouch. } 1. f3 $6 { +0.3 -> -0.4. } ( 1. e4 { not this } e5 ) 1... e5 \
             2. g4?? { [%clk 0:01:00] Mate\n next. } Qh4# 0-1";
         let record = Record::read(source).expect("a game");
         assert_eq!(record.tags.white, "Player");
         assert_eq!(record.tags.black, "Maia \"1500\"");
         assert_eq!(record.tags.black_elo, Some(1500));
+        assert_eq!(record.tags.engine, Some(shakmaty::Color::Black));
+        assert_eq!(record.tags.aids.as_deref(), Some("hint undo"));
         assert_eq!(record.tags.event, "");
         assert_eq!(record.result, "0-1");
         assert!(record.complete);

@@ -78,6 +78,12 @@ Castling|Roque|Rochade|Arrocco|Enroque|Rokade
 En passant|En passant|En passant|En passant|Al paso|En passant
 Collection|Collection|Sammlung|Raccolta|Colección|Collectie
 Backup|Sauvegarde|Sicherung|Backup|Copia de seguridad|Back-up
+Files|Fichiers|Dateien|File|Archivos|Bestanden
+Include in ZIP|Inclure dans le ZIP|Im ZIP einschließen|Includi nello ZIP|Incluir en el ZIP|Toevoegen aan ZIP
+Device settings and progress|Réglages et progression|Geräteeinstellungen und Fortschritt|Impostazioni e progressi|Ajustes y progreso|Instellingen en voortgang
+Personal ROMs|ROM personnelles|Eigene ROMs|ROM personali|ROM personales|Eigen ROM’s
+Select optional files while the board is idle.|Cochez les ajouts souhaités hors partie.|Optionale Dateien außerhalb einer Partie auswählen.|Seleziona i file opzionali a partita ferma.|Selecciona los archivos opcionales fuera de una partida.|Kies de extra bestanden buiten een partij.
+Keep this unencrypted ZIP private. Use a trusted network.|Gardez ce ZIP non chiffré privé. Utilisez un réseau de confiance.|Dieses unverschlüsselte ZIP privat halten. Ein vertrauenswürdiges Netz verwenden.|Mantieni privato lo ZIP non cifrato. Usa una rete fidata.|Guarda en privado el ZIP sin cifrar. Usa una red segura.|Houd dit onversleutelde ZIP-bestand privé. Gebruik een vertrouwd netwerk.
 Download ZIP|Télécharger le ZIP|ZIP herunterladen|Scarica ZIP|Descargar ZIP|ZIP downloaden
 Preview|Aperçu|Vorschau|Anteprima|Vista previa|Voorbeeld
 Restore|Restaurer|Wiederherstellen|Ripristina|Restaurar|Herstellen

@@ -4,7 +4,7 @@ use super::*;
 use femtochess_core::record::{Record, next_game};
 use std::{fs, io::BufReader, path::Path};
 
-fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf> {
+pub(super) fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf> {
     let dir = root.ok_or_else(invalid)?.join(folder);
     if dir.is_symlink() {
         return Err(invalid());
@@ -29,7 +29,7 @@ impl Collection {
     }
 }
 
-fn allowed(name: &str) -> bool {
+pub(super) fn allowed(name: &str) -> bool {
     let stem = name
         .split('.')
         .next()
@@ -200,7 +200,7 @@ pub fn install_rom(
     let dir = directory(Some(&engines), "retro")?;
     fs::create_dir_all(&dir)?;
     let dest = dir.join(format!("{name}.zip"));
-    if dest.exists() {
+    if dest.is_symlink() || dest.try_exists()? {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     let temp = dir.join(format!(".{}.part", key()?));
@@ -212,7 +212,7 @@ pub fn install_rom(
         rom::stream_set(name, input, &mut file)?;
         file.flush()?;
         drop(file);
-        if stop.load(Ordering::Acquire) || dest.exists() {
+        if stop.load(Ordering::Acquire) || dest.is_symlink() || dest.try_exists()? {
             return Err(invalid());
         }
         fs::rename(&temp, dest)

@@ -1268,6 +1268,36 @@ impl Ui {
         }
     }
 
+    /// Progress and game preferences may only change between activities.
+    pub fn can_restore(&self, session: &Session) -> bool {
+        !self.game_in_progress(session)
+            && self.update_idle()
+            && !self.phone_mode()
+            && self.draft.is_none()
+            && self.room.is_none()
+            && self.study.is_none()
+            && self.setup.is_none()
+            && self.custom.is_none()
+    }
+
+    pub fn restore_preferences(&mut self, prefs: Preferences) {
+        self.prefs = prefs;
+    }
+
+    pub fn restore_puzzles(&mut self, progress: femtochess_core::puzzle::Progress) {
+        if self.puzzles.is_some() {
+            self.progress = Some(progress);
+        }
+    }
+
+    pub fn restore_openings(&mut self, progress: femtochess_core::repertoire::Progress) {
+        self.repertoires = progress;
+    }
+
+    pub fn restore_rating(&mut self, rating: femtochess_core::estimate::Estimate) {
+        self.estimate = rating;
+    }
+
     pub fn preferences(&self) -> &Preferences {
         &self.prefs
     }

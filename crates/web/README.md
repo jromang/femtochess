@@ -24,12 +24,19 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 
 ## Back up a library or move it to another board
 
-1. Open **Games → Backup** or **Settings → Backup** on the paired browser. Choose **Download ZIP**. Keep the ZIP private. It contains original games and repertoires from the card, including names and any comments, plus this browser's saved playing profiles, tags, stars and header edits. It always includes both collections, regardless of search or selection.
-2. On the destination, pair a browser and open **Backup**. Select the original ZIP and choose **Preview**. Open **Contents** to see new files (+), identical files (=) and conflicts (×). You can close the dialog here without changing anything.
-3. Choose **Restore** to add missing files. Existing PGNs and profiles are preserved. Missing browser annotations are restored only for successfully added or identical PGNs. A conflicting PGN keeps its own annotations. The two collections can contain different files with the same name.
-4. Check the restored count and any rejected filenames. A transfer commits one complete PGN at a time. Closing the dialog stops further transfers. Already restored files remain on the card. Preview the same archive again to continue.
+1. Pair your own browser and open **Games → Backup** or **Settings → Backup**. The ZIP always contains both PGN collections, including original names, comments and variations, plus this browser's profiles, tags, stars and header edits. Search filters and selections have no effect.
+2. Open **Include in ZIP** for the optional groups below. Leave both unchecked for a library-only ZIP compatible with the original backup format. Choose **Download ZIP**.
+3. On the destination, pair a browser and open **Backup**. Select the original ZIP and choose **Preview**. Expand **Contents** to see new files (+), identical files (=) and conflicts (×). You can close the dialog here without changing anything.
+4. Select any optional groups you want to add. Choose **Restore**. The board keeps existing files and the browser keeps existing profiles and edits. The browser attaches missing annotations only to successfully added or identical PGNs. A conflicting PGN keeps its own annotations.
+5. Check the restored count and any rejected filenames. Closing the dialog stops further transfers. Files already committed remain on the card. Preview the same archive again to continue.
 
-The browser checks ZIP integrity and each PGN's SHA-256 before restore. The board independently validates PGN moves and filenames. Use only your own backups. The ZIP is unencrypted and unsigned. The limit is 64 MiB total, 2,048 PGN files, 16 MiB per file and 4 MiB of metadata. Recompressing the ZIP changes its format. The transfer excludes device settings, training progress, ROMs, account credentials and pairing tokens.
+**Device settings and progress** transfers saved preferences, game rating history, puzzle progress and opening practice records. Each record is a separate file. A board with its own settings keeps them, even if it can accept missing progress files. Install the corresponding puzzle, voice and book packs separately. The transfer excludes account credentials, network credentials, remote computer pairing data and browser tokens.
+
+**Personal ROMs** transfers only complete sets you own from the card's `engines/retro/` directory. The board checks each chip against the built-in catalogue and sends only the verified chip bytes. During restore the browser checks them again and the board rebuilds each set as a ZIP. Extra files from the original ROM archives are excluded. If export fails on a damaged set, check the indicated file or uncheck this option to export the rest of the library.
+
+For optional transfers, finish any game or training and leave the device idle. A paired controller can access personal data, including ROMs. Use a trusted network, disable the service when done and keep the unencrypted, unsigned ZIP private. Restore only your own backups. The browser verifies the archive and each file's SHA-256. The board independently validates PGN moves, preferences and progress.
+
+The ZIP limit is 64 MiB total, with up to 2,048 PGNs of at most 16 MiB each, 512 ROM sets (up to 2 MiB per source ZIP), four device records of at most 64 KiB each and 4 MiB of metadata. Keep the ZIP in its original uncompressed format.
 
 ## Implementation and tests
 

@@ -172,3 +172,76 @@ test("reject truncated, corrupt, duplicate, unsupported and unsafe archives", as
     archive.readStoredZip(data, { maxBytes: data.length, maxFiles: 2 }),
   );
 });
+
+test("personal backups check the chip catalogue, version and record names", async () => {
+  const chips = ["test program", "test module"].map(encode);
+  const catalogue = chips.map((bytes) => ({
+    set: "testset",
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  }));
+  const files = {
+    "roms/testset.rom": new Uint8Array([...chips[0], ...chips[1]]),
+    "config/settings.toml": encode("settings"),
+    "config/puzzles.toml": encode("puzzles"),
+    "config/rating.toml": encode("rating"),
+    "config/repertoires.toml": encode("openings"),
+  };
+  const lookup = async (folder, name) => files[folder + "/" + name];
+  const data = await createBackup(
+    archive,
+    Object.keys(files),
+    personal,
+    lookup,
+  );
+  const preview = await previewBackup(
+    archive,
+    data,
+    async (config, roms) => {
+      assert.ok(config && roms);
+      return ["config/puzzles.toml", "config/settings.toml"];
+    },
+    async (folder, name) =>
+      name === "settings.toml" ? encode("private") : lookup(folder, name),
+    async () => catalogue,
+  );
+  assert.equal(preview.meta.version, 2);
+  assert.deepEqual(
+    preview.files.map((f) => f.state),
+    ["new", "conflict", "same", "new", "new"],
+  );
+  for (const bad of [[], catalogue.slice(0, 1), [...catalogue].reverse()]) {
+    await assert.rejects(previewBackup(archive, data, [], lookup, bad));
+  }
+  for (const path of [
+    "roms/../x.rom",
+    "roms/testset.zip",
+    "config/secret.toml",
+    "config/../rating.toml",
+    "config/settings.toml/x",
+  ]) {
+    await assert.rejects(
+      createBackup(archive, [path], personal, async () => pgn),
+    );
+  }
+  await assert.rejects(
+    createBackup(
+      archive,
+      ["config/rating.toml"],
+      personal,
+      async () => new Uint8Array(65537),
+    ),
+  );
+  const old = await createBackup(archive, paths, personal, read);
+  const prior = await previewBackup(
+    archive,
+    old,
+    async (config, roms) => {
+      assert.ok(!config && !roms);
+      return [];
+    },
+    read,
+    async () => assert.fail("no ROM catalogue needed"),
+  );
+  assert.equal(prior.meta.version, 1);
+});

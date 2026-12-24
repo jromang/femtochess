@@ -1,5 +1,6 @@
 import {
   noteId,
+  romName,
   tags,
   createBackup,
   previewBackup,
@@ -863,23 +864,43 @@ function backups() {
   const active = () => {
     if (!current()) throw Error("cancelled");
   };
-  async function inventory() {
+  function option(label) {
+    const box = input(label);
+    box.type = "checkbox";
+    return wrap("label", "row", box, t(label));
+  }
+  const includeConfig = option("Device settings and progress");
+  const includeRoms = option("Personal ROMs");
+  async function inventory(config, roms) {
     const paths = [];
     for (const folder of collections) {
       const names = await listFiles(folder, current);
       active();
       paths.push(...names.map((name) => folder + "/" + name));
     }
+    for (const folder of ["config", "roms"]) {
+      if (!(folder === "config" ? config : roms)) continue;
+      active();
+      const names = await api("personal", undefined, {
+        "X-Collection": folder,
+      });
+      paths.push(...names.map((name) => folder + "/" + name));
+    }
     return paths;
   }
   async function read(folder, name) {
     active();
-    const response = await request(
-      "file",
-      name,
-      { "X-Collection": folder },
-      signal,
-    );
+    const response = !collections.includes(folder)
+      ? await request(
+          "record",
+          undefined,
+          {
+            "X-Collection": folder,
+            "X-Name": folder === "roms" ? romName(name) : name,
+          },
+          signal,
+        )
+      : await request("file", name, { "X-Collection": folder }, signal);
     const length = Number(response.headers.get("content-length"));
     if (!(length > 0 && length <= maxFile)) {
       await response.body.cancel();
@@ -889,6 +910,8 @@ function backups() {
   }
   function task(action) {
     return async () => {
+      includeConfig.firstChild.disabled =
+        includeRoms.firstChild.disabled = true;
       saveZip.disabled = inspect.disabled = inputZip.disabled = true;
       progress.textContent = "…";
       summary.replaceChildren();
@@ -900,6 +923,8 @@ function backups() {
           progress.textContent = t("Invalid file or request");
         }
       } finally {
+        includeConfig.firstChild.disabled =
+          includeRoms.firstChild.disabled = false;
         saveZip.disabled = inputZip.disabled = false;
         inspect.disabled = !inputZip.files.length;
       }
@@ -909,7 +934,10 @@ function backups() {
     "Download ZIP",
     task(async () => {
       const archive = await import("./roms.js");
-      const paths = await inventory();
+      const paths = await inventory(
+        includeConfig.firstChild.checked,
+        includeRoms.firstChild.checked,
+      );
       let count = 0;
       const data = await createBackup(
         archive,
@@ -917,7 +945,12 @@ function backups() {
         local(),
         async (folder, name) => {
           progress.textContent = ++count + " / " + paths.length + " · " + name;
-          return read(folder, name);
+          try {
+            return await read(folder, name);
+          } catch (error) {
+            summary.append(node("p", folder + "/" + name));
+            throw error;
+          }
         },
       );
       active();
@@ -927,7 +960,12 @@ function backups() {
         "application/zip",
       );
       progress.textContent =
-        paths.length + " PGN · " + Math.ceil(data.length / 1024) + " KiB";
+        t("Files") +
+        " " +
+        paths.length +
+        " · " +
+        Math.ceil(data.length / 1024) +
+        " KiB";
     }),
     "",
   );
@@ -938,8 +976,9 @@ function backups() {
       const preview = await previewBackup(
         archive,
         inputZip.files[0],
-        await inventory(),
+        inventory,
         read,
+        async () => (await (await fetch("/roms.json", { signal })).json()).roms,
       );
       active();
       const { meta, files } = preview,
@@ -975,17 +1014,59 @@ function backups() {
               name,
           ),
         );
+      const extras = [];
+      const choices = new Map();
+      for (const [folder, label] of [
+        ["config", "Device settings and progress"],
+        ["roms", "Personal ROMs"],
+      ]) {
+        const count = additions.filter((f) => f.folder === folder).length;
+        if (count) {
+          const labelBox = option(label);
+          labelBox.append(" (" + count + ")");
+          choices.set(folder, labelBox.firstChild);
+          extras.push(labelBox);
+        }
+      }
+      if (extras.length)
+        extras.unshift(
+          node("small", t("Select optional files while the board is idle.")),
+        );
       const restore = button(
         "Restore",
         task(async () => {
           const accepted = [...matching],
             failed = [];
-          for (const [i, file] of additions.entries()) {
+          const selected = additions.filter(
+            (f) =>
+              collections.includes(f.folder) || choices.get(f.folder)?.checked,
+          );
+          // Install ROMs before game preferences which can select one of them.
+          selected.sort(
+            (a, b) =>
+              Number(a.folder === "config") - Number(b.folder === "config"),
+          );
+          for (const [i, file] of selected.entries()) {
             active();
             progress.textContent =
-              i + 1 + " / " + additions.length + " · " + file.name;
-            const header = hex(new TextEncoder().encode(file.name));
+              i + 1 + " / " + selected.length + " · " + file.name;
             try {
+              if (!collections.includes(file.folder)) {
+                const rom = file.folder === "roms";
+                const response = await request(
+                  rom ? "rom" : "record",
+                  file.data,
+                  {
+                    "X-Name": rom ? romName(file.name) : file.name,
+                  },
+                  signal,
+                );
+                if ((await response.json()) !== true) throw Error("restore");
+                if (rom) collection = null;
+                accepted.push(file);
+                continue;
+              }
+              const header = hex(new TextEncoder().encode(file.name));
               const response = await request(
                 file.folder,
                 file.data,
@@ -1008,8 +1089,8 @@ function backups() {
             " " +
             (accepted.length - matching.length) +
             " / " +
-            additions.length +
-            " PGN · " +
+            selected.length +
+            " · " +
             t("Profiles") +
             " " +
             newProfiles.length;
@@ -1018,17 +1099,28 @@ function backups() {
               node("p", t("Not restored")),
               ...failed.map((path) => node("p", path)),
             );
-          if (tab === "Games") await navigate("Games");
+          if (current() && (tab === "Games" || tab === "Settings"))
+            await navigate(tab);
         }),
         "",
       );
       summary.append(
         details,
+        ...extras,
         node("p", t("Existing files and browser edits are kept.")),
         restore,
       );
-      restore.disabled =
-        !additions.length && !matching.length && !newProfiles.length;
+      const update = () => {
+        restore.disabled =
+          !matching.length &&
+          !newProfiles.length &&
+          !additions.some(
+            (f) =>
+              collections.includes(f.folder) || choices.get(f.folder)?.checked,
+          );
+      };
+      for (const box of choices.values()) box.onchange = update;
+      update();
     }),
   );
   inspect.disabled = true;
@@ -1041,6 +1133,17 @@ function backups() {
     title("Backup"),
     node("p", t("Games, repertoires, profiles, tags and header edits.")),
     node("small", "ZIP ≤ 64 MiB · 2 048 PGN · 16 MiB / PGN"),
+    wrap(
+      "details",
+      "",
+      node("summary", t("Include in ZIP")),
+      includeConfig,
+      includeRoms,
+      node(
+        "small",
+        t("Keep this unencrypted ZIP private. Use a trusted network."),
+      ),
+    ),
     row(saveZip),
     node("h3", t("Restore")),
     inputZip,

@@ -31,13 +31,13 @@ def binary():
 
 
 @contextmanager
-def fixture():
+def fixture(personal=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
             stdout=subprocess.PIPE,
             text=True,
-            env={**os.environ, "TMPDIR": temp},
+            env={**os.environ, "TMPDIR": temp, **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {})},
         )
         try:
             for line in proc.stdout:
@@ -84,6 +84,9 @@ def smoke(page, url):
     expect(spectator.get_by_role("button", name="New game")).to_have_count(0)
     assert spectator.evaluate("""async () => (await fetch('/api/v1/settings', {
         headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
+    })).status""") == 403
+    assert spectator.evaluate("""async () => (await fetch('/api/v1/personal', {
+        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access'), 'X-Collection':'config'}
     })).status""") == 403
     click("Close")
     click("Games")
@@ -270,11 +273,93 @@ def transfer(browser):
                 context.close()
 
 
+def personal_transfer(browser):
+    """Check optional data on two unrelated cards and verify live settings."""
+    from zipfile import ZipFile
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    with TemporaryDirectory() as folder:
+        backup = Path(folder) / "personal.zip"
+        for source in [True, False]:
+            with fixture(personal=source) as address:
+                page = browser.new_page(locale="en-US", viewport={"width":390, "height":844})
+                try:
+                    page.set_default_timeout(12000)
+                    page.goto(address)
+                    button("Settings").click()
+                    button("Backup").click()
+                    dialog = page.locator("dialog")
+                    if source:
+                        with page.expect_download() as downloaded:
+                            button("Download ZIP").click()
+                        with ZipFile(downloaded.value.path()) as z:
+                            assert z.namelist() == ["femtochess.json"]
+                        dialog.get_by_text("Include in ZIP", exact=True).click()
+                        dialog.get_by_role("checkbox", name="Device settings and progress").check()
+                        with page.expect_download() as downloaded:
+                            button("Download ZIP").click()
+                        downloaded.value.save_as(backup)
+                        with ZipFile(backup) as z:
+                            assert len(z.namelist()) == 5
+                            assert b"private-bridge" not in z.read("config/settings.toml")
+                            assert b"Private study" not in z.read("config/settings.toml")
+                            assert b"solved = 12" in z.read("config/puzzles.toml")
+                            assert "config/private.toml" not in z.namelist()
+                        continue
+                    dialog.locator("input[type=file]").set_input_files(backup)
+                    button("Preview").click()
+                    expect(dialog).to_contain_text("New files 4")
+                    expect(button("Restore")).to_be_disabled()
+                    dialog.get_by_role("checkbox", name="Device settings and progress").check()
+                    expect(button("Restore")).to_be_enabled()
+                    if images := os.environ.get("WEB_SCREENSHOTS"):
+                        page.screenshot(path=Path(images) / "personal.png")
+                    button("Restore").click()
+                    expect(dialog).to_contain_text("Restored 4 / 4")
+                    expect(page.locator("#page select:has(option[value=fr])")).to_have_value("fr")
+                    button("Preview").click()
+                    expect(dialog).to_contain_text("Identical 4")
+                    assert page.evaluate("""async () => (await (await fetch('/api/v1/settings', {
+                        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
+                    })).json()).language""") == "fr"
+                finally:
+                    page.close()
+
+        with fixture() as address:
+            page = browser.new_page(locale="en-US")
+            try:
+                page.goto(address)
+                button("New game").click()
+                page.get_by_label("Opponent").select_option("Vintage")
+                page.locator("select:has(option[value=microchess])").select_option("microchess")
+                page.locator("dialog select:has(option[value=Black])").select_option("Black")
+                button("Start").click()
+                expect(page.locator("#panel .corrections")).to_be_visible(timeout=12000)
+                with ZipFile(backup) as z:
+                    progress = z.read("config/puzzles.toml").decode()
+                # A valid record is refused once the engine has played a move.
+                assert page.evaluate("""async body => {
+                    const headers = {Authorization: 'Bearer ' + sessionStorage.getItem('access')};
+                    const r = await fetch('/api/v1/record', {
+                        method:'POST', headers:{...headers,'X-Name':'puzzles.toml'}, body
+                    });
+                    const files = await (await fetch('/api/v1/personal', {
+                        headers:{...headers,'X-Collection':'config'}
+                    })).json();
+                    return r.status === 409 && !files.includes('puzzles.toml');
+                }""", progress)
+            finally:
+                page.close()
+
+
 if __name__ == "__main__":
     binary()
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            personal_transfer(browser)
             transfer(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:
                 with fixture() as address:

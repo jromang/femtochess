@@ -228,7 +228,7 @@ preferences that need it for the next start:
 | The USB host, when its start fails (bring-up step 16) | #47 | no e-board link: the board is lost from the start, as one unplugged (#136); the screen says so: "The e-board's USB port did not start" |
 | E-boards over Bluetooth but Chessnut's (Square Off, the Pegasus as a board, ChessLink's Bluetooth module) | #138 | not seen: over USB, Chessnut, Certabo and ChessLink boards are read, and Chessnut boards over Bluetooth LE (their protocols from PicoChess, not yet tried on real boards) |
 | The sound, when the codec's set-up fails (bring-up step 17) | #49 | silent (`Capabilities::audio_out` false); Sound and voice greyed: "The sound chip did not start" |
-| The microphones (ES7210) | #104 | no voice commands |
+| Voice commands (the microphones only record, `src/recorder.rs`) | #104 | no voice commands |
 | The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no Wi-Fi setup. Ethernet can still bring Lichess, updates and remote engines online (#223) |
 | Bluetooth LE, when the module's controller does not start or NimBLE does not sync with it (bring-up step 19) | #51 | no Pegasus emulation, no Bluetooth boards (`Capabilities::ble` false) |
 | Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
@@ -1364,12 +1364,16 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   therefore starts 50 ms late. The AW8737A's enable also selects its mode by the number of pulses
   it sees in a short time; it is only ever held high or low for seconds here (mode 1, as the
   factory firmware's).
-- **The microphones** (the ES7210 at 0x40, #104) are not set up. To add them: the I2S port as a
-  full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`, as the factory firmware), the receive
-  channel in the same standard mode with its data on GPIO 5, `esp_codec_dev`'s ES7210 driver
-  (`es7210_codec_new`, at 0x80 in 8 bits, an input device) on the same I2S interface, the
-  factory firmware's gains; the two directions share BCLK and WS, so one rate for both (24 kHz
-  suits speech).
+- **The microphones** (the ES7210 at 0x40, #104) serve "Lend your voice" alone (`src/recorder.rs`,
+  `crates/voice`), which runs in the application's place once the settings asked for it and the
+  board restarted: the I2S port is then a full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`, as
+  the factory firmware), the receive channel in the same standard mode with its data on GPIO 5, and
+  `esp_codec_dev`'s ES7210 driver takes MIC1 and MIC2, one in each 32-bit slot, at 30 dB (the
+  factory firmware takes the four inputs as TDM, at 27 to 33 dB; by its notes MIC3 is what the
+  loudspeaker plays). The two directions share BCLK and WS, so one rate for both, 24 kHz. They take
+  16 KB of internal RAM: 12 for the receive DMA, 4 for their thread. Measured on 2026-12-24, a man's
+  voice at 40 cm: -26 dBFS over a room, the board included, at -68 (MIC1) and -70 dBFS (MIC2), no
+  tone in the silence. The two microphones hear the same; the recorder keeps MIC2.
 - **Memory**: the DMA's 12 KB and the `sound` thread's 8 KB stack in internal RAM; the `voice`
   thread's 64 KB stack in PSRAM; the sounds queued in PSRAM (a sentence of the voices, about 2 s,
   is 96 KB, decoded a clip at a time). A voice is never in memory whole: its index and its

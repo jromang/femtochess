@@ -108,10 +108,18 @@ mod ffi {
             bus: i2c_master_bus_handle_t,
             rate: u32,
             volume: c_int,
+            microphones: bool,
             step: *mut c_int,
             info: *mut Info,
         ) -> esp_err_t;
         pub fn fc_audio_write(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
+        pub fn fc_audio_microphones_start(
+            bus: i2c_master_bus_handle_t,
+            rate: u32,
+            gain: f32,
+        ) -> esp_err_t;
+        pub fn fc_audio_microphones_stop();
+        pub fn fc_audio_read(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
     }
 }
 
@@ -180,13 +188,14 @@ impl Codec {
     /// `es8311_init()`): the I2S channel, the ES8311 on `bus`, its volume, its opening at
     /// [`RATE`]. The DMA sends silence from then on; the amplifier is left as it is (off). Call it
     /// once.
-    pub fn start(bus: &Bus) -> Result<Codec, AudioError> {
+    pub fn start(bus: &Bus, microphones: bool) -> Result<Codec, AudioError> {
         let mut step: c_int = 0;
         let mut info = ffi::Info::default();
         let handle: i2c_master_bus_handle_t = bus.handle();
         // SAFETY: the bus's handle is valid for the program's life; the shim writes `step` and
         // `info`, and refuses a second call.
-        let code = unsafe { ffi::fc_audio_start(handle, RATE, VOLUME, &mut step, &mut info) };
+        let code =
+            unsafe { ffi::fc_audio_start(handle, RATE, VOLUME, microphones, &mut step, &mut info) };
         EspError::convert(code).map_err(|error| AudioError {
             step: step as usize,
             error,
@@ -249,9 +258,77 @@ impl Codec {
     }
 }
 
+/// The microphones (#104): the ES7210's MIC1 and MIC2, read by a thread of their own until they
+/// are dropped.
+#[derive(Debug)]
+pub struct Microphones {
+    /// The frames as they come, MIC1 then MIC2, 256 at a time.
+    pub blocks: Receiver<Vec<[i32; 2]>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Microphones {
+    /// Switches them on, `codec` having started the I2S port they share, at `gain` dB.
+    pub fn start(_codec: &Codec, bus: &Bus, gain: f32) -> Result<Microphones, crate::Error> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        // SAFETY: the bus's handle is valid for the program's life; the shim checks its state.
+        let code = unsafe { ffi::fc_audio_microphones_start(bus.handle(), RATE, gain) };
+        EspError::convert(code)?;
+        let (sent, blocks) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let thread = tasks::spawn(
+            c"microphones",
+            Core::Core0,
+            PRIORITY,
+            4 * 1024,
+            Box::new(move || {
+                let mut failed = false;
+                while !stopped.load(Ordering::Relaxed) {
+                    let mut block = vec![[0i32; 2]; CHUNK];
+                    // SAFETY: `block` is valid for its length in bytes, which the shim fills.
+                    let code = unsafe {
+                        ffi::fc_audio_read(
+                            block.as_mut_ptr().cast(),
+                            std::mem::size_of_val(&block[..]),
+                        )
+                    };
+                    match EspError::convert(code) {
+                        Ok(()) if sent.send(block).is_err() => break,
+                        Ok(()) => failed = false,
+                        Err(e) => {
+                            if !std::mem::replace(&mut failed, true) {
+                                warn!("microphones: a read failed ({e})");
+                            }
+                            std::thread::sleep(CHUNK_TIME);
+                        }
+                    }
+                }
+            }),
+        )?;
+        Ok(Microphones {
+            blocks,
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Microphones {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        // SAFETY: nothing reads them any more.
+        unsafe { ffi::fc_audio_microphones_stop() };
+    }
+}
+
 /// The bring-up's step 17: the codec and its I2S. Logs what it did; `None` when it could not
 /// start (the application is then silent, the boot goes on).
-pub fn bring_up(board: &Board) -> Option<Codec> {
+pub fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
     const WHAT: &str = "sound (ES8311, I2S)";
     let Some(bus) = board.i2c() else {
         board::skipped(17, WHAT, "no I2C bus");
@@ -265,7 +342,7 @@ pub fn bring_up(board: &Board) -> Option<Codec> {
         );
         return None;
     }
-    match Codec::start(bus) {
+    match Codec::start(bus, microphones) {
         Ok(codec) => {
             board::step(17, WHAT, codec.describe());
             Some(codec)

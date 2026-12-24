@@ -31,6 +31,8 @@ pub(crate) enum SettingsScreen {
     TimeZones(femtochess_core::zones::Region),
     /// The time set by hand.
     SetTime,
+    /// Lend your voice.
+    Voice,
     /// The firmware's version and its updates.
     Updates,
 }
@@ -74,7 +76,7 @@ impl SettingsRow {
     }
 
     /// Greyed, its value saying why, when `why` is some.
-    fn unless(self, why: Option<String>) -> SettingsRow {
+    pub(crate) fn unless(self, why: Option<String>) -> SettingsRow {
         match why {
             Some(why) => SettingsRow {
                 value: why,
@@ -290,13 +292,16 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::vintage_speed(lang, prefs.vintage_speed),
                 Command::NextVintageSpeed,
             ),
-            // The last: the firmware's version, and its updates.
-            SettingsRow::new(
-                text::updates(lang),
-                crate::updates::summary(lang, &ui.updates),
-                Command::OpenUpdates,
-            ),
-        ],
+        ]
+        .into_iter()
+        .chain(ui.voice_row())
+        // The last: the firmware's version, and its updates.
+        .chain([SettingsRow::new(
+            text::updates(lang),
+            crate::updates::summary(lang, &ui.updates),
+            Command::OpenUpdates,
+        )])
+        .collect(),
     }
 }
 

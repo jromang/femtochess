@@ -1563,6 +1563,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
+ "femtochess-voice",
  "femtochess-wifi",
  "getrandom",
  "log",
@@ -1732,6 +1733,17 @@ dependencies = [
  "femtochess-platform",
  "femtochess-sdpack",
  "log",
+]
+
+[[package]]
+name = "femtochess-voice"
+version = "0.2.5"
+dependencies = [
+ "crc32fast",
+ "femtochess-audio",
+ "femtochess-i18n",
+ "femtochess-ui-model",
+ "serde_json",
 ]
 
 [[package]]

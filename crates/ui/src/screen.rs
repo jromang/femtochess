@@ -8,6 +8,7 @@ use femtochess_core::preferences::{self, ColorChoice, Opponent, SoundLevel, Spea
 use femtochess_core::shakmaty::Color;
 use femtochess_ui_model::{
     Command, Region, RowSide, TimeField, TrainingView, View, VintageItem, VintageRow, VintageTab,
+    VoiceTouch,
 };
 
 use crate::DeviceWindow;
@@ -110,6 +111,21 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
     {
         let run = run.clone();
         d.on_who_played(move |guest| run(Command::WhoPlayed(guest)));
+    }
+    d.on_voice_back(on(Command::Voice(VoiceTouch::Back)));
+    d.on_voice_main(on(Command::Voice(VoiceTouch::Main)));
+    d.on_voice_switch(on(Command::Voice(VoiceTouch::Switch)));
+    d.on_voice_listen(pick(|i| {
+        Some(Command::Voice(VoiceTouch::Listen(index(i)?)))
+    }));
+    d.on_voice_bar(pick(|i| Some(Command::Voice(VoiceTouch::Bar(index(i)?)))));
+    {
+        let run = run.clone();
+        d.on_voice_choose(move |row, i| {
+            if let (Some(row), Some(i)) = (index(row), index(i)) {
+                run(Command::Voice(VoiceTouch::Choose(row, i)));
+            }
+        });
     }
     d.on_rating_start_over(on(Command::StartRatingOver));
     d.on_rating_down(on(Command::RatingDown));

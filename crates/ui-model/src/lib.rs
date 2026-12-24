@@ -238,6 +238,10 @@ pub enum Command {
     KeepMove,
     /// Settings › Updates (#58).
     OpenUpdates,
+    /// Settings › Lend your voice (#104); its blue button restarts the board in the recorder,
+    /// whose touches are the others.
+    OpenVoiceRecorder,
+    Voice(VoiceTouch),
     /// Looks for a release, now.
     CheckUpdates,
     /// An item a release offers, by its place among them: taken, or left.
@@ -383,6 +387,10 @@ pub mod tutor;
 pub use tutor::TutorView;
 
 mod updates;
+
+mod voice;
+pub use voice::{HeardLine, HeardMark, VoiceTouch, VoiceView};
+
 pub use femtochess_update::{
     Available, Failure as UpdateFailure, Request as UpdateRequest, State as UpdateState,
 };
@@ -436,6 +444,8 @@ pub struct Applied {
     pub try_voice: bool,
     /// The board asked to be switched off or restarted.
     pub power: Option<Power>,
+    /// The next start is the voice recorder's (with `power`: a restart).
+    pub voice_recorder: bool,
     /// The time set by hand, for the wall clock: seconds since 1970, UTC.
     pub set_clock: Option<u64>,
     /// For the updates' service.
@@ -1728,6 +1738,7 @@ impl Ui {
                         | SettingsScreen::Wifi
                         | SettingsScreen::Computers
                         | SettingsScreen::DateTime
+                        | SettingsScreen::Voice
                         | SettingsScreen::Updates,
                     ) => Some(SettingsScreen::List),
                     Some(SettingsScreen::TimeZones(_)) => Some(SettingsScreen::DateTime),
@@ -1854,6 +1865,21 @@ impl Ui {
             }
             (Command::KeepMove, _) => self.keep_move(),
             (Command::OpenUpdates, _) => self.settings = Some(SettingsScreen::Updates),
+            (Command::OpenVoiceRecorder, _) => {
+                if self.voice_row().is_some_and(|row| row.enabled) {
+                    self.settings = Some(SettingsScreen::Voice);
+                }
+            }
+            (Command::Voice(touch), _) if self.settings == Some(SettingsScreen::Voice) => {
+                match touch {
+                    VoiceTouch::Back => self.settings = Some(SettingsScreen::List),
+                    VoiceTouch::Main => {
+                        applied.voice_recorder = true;
+                        applied.power = Some(Power::Restart);
+                    }
+                    _ => {}
+                }
+            }
             (Command::CheckUpdates, _) => {
                 if self.update_idle() && !self.game_in_progress(session) {
                     applied.update.push(UpdateRequest::Check);
@@ -2080,6 +2106,8 @@ pub enum View {
     SetTime(SetTimeView),
     /// Settings › Your rating.
     Rating(RatingView),
+    /// Lend your voice: its entry, and the recorder's screens.
+    Voice(Box<VoiceView>),
     /// Settings › Updates.
     Updates(UpdatesView),
     Game(GameView),
@@ -2402,6 +2430,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             return View::Settings(settings::tutor_view(lang, &ui.prefs));
         }
         Some(SettingsScreen::Rating) => return View::Rating(ui.rating_view()),
+        Some(SettingsScreen::Voice) => return View::Voice(Box::new(ui.voice_view())),
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
         Some(SettingsScreen::TimeZones(region)) => {
             return View::TimeZones(ui.time_zone_view(region));

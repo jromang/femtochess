@@ -205,8 +205,8 @@ struct Reader<'a> {
     /// What the application asked to light.
     lights: Vec<Field>,
     engine_move: Option<(Move, Box<[PieceCode; Field::COUNT]>, bool)>,
-    /// The board's protocol, kept across links to the same kind of board (what it learnt: a
-    /// Certabo's calibration, a Chessnut's model).
+    /// Keep a protocol across links to retain e.g. a Certabo's calibration.
+    /// A Chessnut can change transport and model on any reopen.
     protocol: Option<(BoardKind, Box<dyn Protocol>)>,
     followed: Option<Followed>,
     /// A probe without answer has been reported.
@@ -281,7 +281,14 @@ impl<'a> Reader<'a> {
                 None => return Ok(()),
             }
         }
-        let mut protocol = match self.protocol.take() {
+        let mut protocol: Box<dyn Protocol> = match self.protocol.take() {
+            _ if kind == BoardKind::Chessnut => {
+                self.followed = None;
+                Box::new(
+                    link.hid_output_reports()
+                        .map_or_else(Chessnut::new, Chessnut::usb),
+                )
+            }
             Some((same, protocol)) if same == kind => protocol,
             _ => {
                 self.followed = None;

@@ -140,6 +140,8 @@ mod ffi {
             usage_page: u16,
             opened: *mut Opened,
             link: *mut u32,
+            descriptor: *mut u8,
+            capacity: usize,
         ) -> esp_err_t;
         pub fn fc_usb_ftdi_serial(link: u32, baud: u32, dtr: bool) -> esp_err_t;
         pub fn fc_usb_write(link: u32, data: *const u8, len: usize, timeout_ms: u32) -> esp_err_t;
@@ -369,6 +371,7 @@ pub struct UsbLink {
     /// The shim's number for it, 0 once closed.
     link: u32,
     board: &'static KnownBoard,
+    hid_outputs: Option<Vec<u8>>,
     /// What it received: chunks and bytes, and when the last summary was logged.
     chunks: u32,
     bytes: u64,
@@ -417,9 +420,12 @@ impl UsbLink {
     ) -> Result<UsbLink, String> {
         let mut opened = ffi::Opened::default();
         let mut link = 0;
+        let mut descriptor = Vec::new();
         let code = match &board.transport {
             Transport::Hid { usage_page } => {
-                // SAFETY: the shim writes `opened` and `link`, valid for the call.
+                descriptor.resize(4096, 0);
+                // SAFETY: the shim writes opened, link and at most descriptor.len() bytes
+                // into the provided buffer, all valid for the call.
                 unsafe {
                     ffi::fc_usb_open_hid(
                         device.vid,
@@ -427,6 +433,8 @@ impl UsbLink {
                         usage_page.unwrap_or(0),
                         &mut opened,
                         &mut link,
+                        descriptor.as_mut_ptr(),
+                        descriptor.len(),
                     )
                 }
             }
@@ -498,7 +506,14 @@ impl UsbLink {
         }
         *OPEN_FAILED.lock().unwrap_or_else(|p| p.into_inner()) = None;
         log_opened(device, board, &opened, voltmeter);
+        let hid_outputs = (!descriptor.is_empty()).then(|| {
+            descriptor.truncate(usize::from(opened.report_descriptor));
+            let ids = femtochess_platform::usb::hid_output_reports(&descriptor);
+            info!("e-board: HID output reports: {ids:02x?}");
+            ids
+        });
         Ok(UsbLink {
+            hid_outputs,
             link,
             board,
             chunks: 0,
@@ -581,6 +596,10 @@ impl Drop for UsbLink {
 }
 
 impl BoardLink for UsbLink {
+    fn hid_output_reports(&self) -> Option<&[u8]> {
+        self.hid_outputs.as_deref()
+    }
+
     fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
         // SAFETY: the shim checks the link number and transport under its lock.
         let code = unsafe { ffi::fc_usb_ftdi_serial(self.link, baud, dtr) };

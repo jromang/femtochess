@@ -102,6 +102,12 @@ pub trait BoardLink: Send {
         BoardKind::EBoard
     }
 
+    /// Output report IDs declared by the open HID interface. An unreadable descriptor
+    /// gives an empty slice. Other transports, including Bluetooth LE, return None.
+    fn hid_output_reports(&self) -> Option<&[u8]> {
+        None
+    }
+
     /// The boards to try in turn when the link's IDs do not tell which board it is (a USB-serial
     /// chip's generic IDs, [`usb::KnownBoard::probe`]): the reader asks each as PicoChess finds
     /// its boards, and the first that answers is the board. None: [`BoardLink::kind`] is sure.

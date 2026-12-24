@@ -99,6 +99,10 @@ pub struct PcBoard {
 /// Manual OSA speeds, with the Saitek factory setting first.
 pub const OSA_RATES: [u32; 4] = [1200, 2400, 4800, 9600];
 
+/// Shared with unrelated Espressif devices. Only consider a port the user
+/// selected, never pick one from the system automatically in `find`.
+pub const ESPRESSIF_SERIAL: (u16, u16) = (0x303a, 0x1001);
+
 /// The kinds `--board` names.
 pub fn parse_kind(name: &str) -> Option<BoardKind> {
     Some(match name {
@@ -115,7 +119,7 @@ pub fn parse_kind(name: &str) -> Option<BoardKind> {
 /// on, Certabo's and ChessLink's 38400 baud with DTR off (PicoChess's).
 fn default_line(kind: BoardKind) -> Serial {
     let baud = match kind {
-        BoardKind::Certabo | BoardKind::ChessLink => 38400,
+        BoardKind::Certabo | BoardKind::Bauerino | BoardKind::ChessLink => 38400,
         BoardKind::SaitekOsa => OSA_RATES[0],
         _ => 9600,
     };
@@ -124,7 +128,7 @@ fn default_line(kind: BoardKind) -> Serial {
         data_bits: 8,
         parity: Parity::None,
         stop_bits: StopBits::One,
-        dtr: baud == 9600,
+        dtr: baud == 9600 || kind == BoardKind::Bauerino,
         rts: true,
     }
 }
@@ -159,6 +163,21 @@ impl PcBoard {
     }
 
     pub fn from_ids(path: &str, kind: Option<BoardKind>, ids: Option<(u16, u16)>) -> PcBoard {
+        // Bauerino manual, pp. 40 and 46: 38400 baud, v1 output. Keep DTR
+        // asserted as in the Windows traces that actually received data.
+        if ids == Some(ESPRESSIF_SERIAL)
+            && !is_hid(path)
+            && matches!(kind, None | Some(BoardKind::Certabo))
+        {
+            return PcBoard {
+                path: path.to_string(),
+                ids,
+                kind: BoardKind::Bauerino,
+                probe: &[BoardKind::Bauerino],
+                serial: Some(default_line(BoardKind::Bauerino)),
+                how: "Espressif USB serial (303a:1001), listening for Bauerino".into(),
+            };
+        }
         let known = ids.and_then(|(vid, pid)| usb::known(vid, pid));
         let how = match (kind, ids, known) {
             (Some(kind), ..) => format!("{kind} (--board)"),

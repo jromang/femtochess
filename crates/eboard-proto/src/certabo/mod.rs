@@ -34,6 +34,7 @@ pub const DEBOUNCE: Duration = Duration::from_millis(350);
 
 /// What the screen calls the board.
 pub const NAME: &str = "Certabo board";
+const BAUERINO: &str = "Tabutronic Bauerino";
 
 /// The starting position, in the board's numbering, with White on the board's ranks 1 and 2.
 pub(crate) fn start_position() -> [PieceCode; Field::COUNT] {
@@ -61,6 +62,8 @@ pub fn is_start(codes: &[PieceCode; Field::COUNT]) -> bool {
 #[derive(Clone, Debug)]
 pub struct Certabo {
     parser: Parser,
+    /// The Bauerino always reports occupancy and expects classic lights in v1 mode.
+    bauerino: bool,
     /// Learning the pieces: since the board's first report of identities, until done.
     calibrator: Option<Calibrator>,
     stones: Option<Stones>,
@@ -91,6 +94,7 @@ impl Certabo {
     pub fn new(low_gain: bool) -> Certabo {
         Certabo {
             parser: Parser::new(),
+            bauerino: false,
             calibrator: None,
             stones: None,
             translator: Translator::new(low_gain),
@@ -102,6 +106,17 @@ impl Certabo {
             occupancy: None,
             session: false,
         }
+    }
+
+    /// Tabutronic Bauerino in eBoard mode with Input v1. Don't send the
+    /// alternative RGB frame when the board doesn't acknowledge the lights.
+    pub fn bauerino() -> Certabo {
+        let mut board = Certabo {
+            bauerino: true,
+            ..Certabo::default()
+        };
+        board.leds.detected(false);
+        board
     }
 
     /// Whether it is learning the pieces.
@@ -128,7 +143,7 @@ impl Certabo {
 
 impl Protocol for Certabo {
     fn name(&self) -> &str {
-        NAME
+        if self.bauerino { BAUERINO } else { NAME }
     }
 
     /// Nothing to send: the board talks. The calibration is kept; the next report is reported
@@ -152,7 +167,12 @@ impl Protocol for Certabo {
 
     fn receive(&mut self, data: &[u8], _now: Duration) -> Vec<Reading> {
         let mut readings = Vec::new();
-        for event in self.parser.parse(data) {
+        let events = if self.bauerino {
+            self.parser.parse_bauerino(data)
+        } else {
+            self.parser.parse(data)
+        };
+        for event in events {
             match event {
                 Event::Leds { rgb } => self.leds.detected(rgb),
                 Event::PieceRecognition => self.calibrate(),
@@ -191,10 +211,12 @@ impl Protocol for Certabo {
                 }
                 Event::Occupancy(occupied) => {
                     self.recognised = true;
-                    self.identify(
-                        "Certabo-compatible board without piece recognition",
-                        &mut readings,
-                    );
+                    let name = if self.bauerino {
+                        BAUERINO
+                    } else {
+                        "Certabo-compatible board without piece recognition"
+                    };
+                    self.identify(name, &mut readings);
                     if self.occupancy != Some(occupied) {
                         self.occupancy = Some(occupied);
                         readings.push(Reading::Occupancy(occupied));

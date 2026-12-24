@@ -9,12 +9,15 @@ use slint::{ComponentHandle, SharedString};
 
 use crate::{
     Mode, diagnostics,
-    links::{OSA_RATES, PcBoard},
+    links::{ESPRESSIF_SERIAL, OSA_RATES, PcBoard},
 };
 
 type Device = (String, u16, u16);
 
 fn label((path, vid, pid): &Device) -> SharedString {
+    if (*vid, *pid) == ESPRESSIF_SERIAL {
+        return format!("{path} · Bauerino or other ESP32").into();
+    }
     match usb::known(*vid, *pid) {
         Some(board) if board.transport.serial().is_none() => {
             format!("{} ({vid:04x}:{pid:04x})", board.name).into()
@@ -124,6 +127,24 @@ pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bauerino_listens_with_dtr_in_automatic_and_certabo_modes() {
+        let port = ("COM7".into(), 0x303a, 0x1001);
+        assert!(label(&port).contains("Bauerino"));
+        for protocol in [0, 2] {
+            let candidate = board(&port, protocol, 0);
+            assert_eq!(candidate.probe, [BoardKind::Bauerino]);
+            let line = candidate.serial.expect("USB serial");
+            assert_eq!((line.baud, line.dtr, line.rts), (38400, true, true));
+        }
+        let dgt = board(&port, 1, 0);
+        assert_eq!(dgt.kind, BoardKind::EBoard);
+        assert!(dgt.probe.is_empty());
+        let cp210x = board(&("COM8".into(), 0x10c4, 0xea60), 2, 0);
+        assert_eq!(cp210x.kind, BoardKind::Certabo);
+        assert!(!cp210x.serial.expect("CP210x").dtr);
+    }
 
     #[test]
     fn serial_choice_preserves_autodetection_or_forces_a_protocol() {

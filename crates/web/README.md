@@ -22,6 +22,14 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Analyse a finished game
+
+Choose **Games → Replay → Analyse game** or **Replay** on the live screen after a game ends. This option appears for games with a result or a terminal position, up to 512 half-moves. A paired browser requests one main-line position at a time, starting before the first move. The board uses local Syzygy tables when possible, otherwise it requests one engine line with a 700 ms search budget. Without an evaluation, replay remains available.
+
+- The graph shows the evaluation from White’s perspective. Higher favours White. The blue cursor follows the selected position. Tap the graph, use the arrow keys or press Home or End to jump through the game.
+- Orange markers highlight up to five moves where the mover’s evaluation dropped by at least 12 percentage points on FemtoChess’s evaluation scale. Tap a turning point to compare the scores before and after the move. An alternative appears when the engine preferred another move.
+- **Cancel analysis** keeps the points already calculated. **Resume analysis** continues while the replay is open. Starting live play on the board interrupts analysis without pausing the game. Leaving replay discards the graph. The original comments, variations and annotations remain in the PGN.
+
 ## Explore variations
 
 Choose **Explore variations** in **Play** or from a diagram in **Analyse**. Confirm the pause to stop the clocks. This is available to the paired player in local games only. Trial moves stay in this browser and never enter the game PGN.

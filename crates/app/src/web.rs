@@ -152,6 +152,7 @@ impl App {
             });
             if !s.remote() {
                 data["lines"] = json!(self.ui.engine_lines(s));
+                data["reviewReady"] = json!(self.review_ready());
             }
         }
         data
@@ -383,7 +384,9 @@ impl App {
         }
         let now = self.now();
         let command = match op {
-            "explore" | "exploreStatus" | "endExplore" => return self.variation_action(op, a),
+            "explore" | "reviewPosition" | "exploreStatus" | "endExplore" => {
+                return self.variation_action(op, a);
+            }
             "undo" if !self.session.suspended() => Command::Undo,
             "switch" if self.ui.switches_sides() && self.session.can_switch_sides() => {
                 Command::SwitchSides

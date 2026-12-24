@@ -3307,6 +3307,91 @@ fn variation_device(
 }
 
 #[test]
+fn web_game_analysis_yields_to_the_first_live_move_without_pausing() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-review", board, &events);
+    let pgn = device.game_pgn();
+    let request = |device: &mut App| {
+        let state = device
+            .browser_action(&json!({"op":"state"}), false)
+            .unwrap();
+        json!({"op":"reviewPosition","id":state["id"],"ply":state["ply"],"position":state["fen"], "value":state["fen"]})
+    };
+    let mut req = request(&mut device);
+    assert!(device.browser_action(&req, true).is_none());
+    let first = device.browser_action(&req, false).unwrap();
+    assert!(device.browser_action(&req, false).is_none());
+    req["revision"] = first;
+    req["op"] = json!("explore");
+    assert!(device.browser_action(&req, false).is_none());
+    req["op"] = json!("exploreStatus");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        device.tick();
+        let reply = device.browser_action(&req, false).unwrap();
+        if reply["busy"] == false {
+            assert!(
+                reply["share"].is_number() && reply["best"].is_string(),
+                "{reply}"
+            );
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(device.game_pgn(), pgn);
+    assert!(!device.session.suspended());
+    req["op"] = json!("endExplore");
+    assert_eq!(device.browser_action(&req, false), Some(json!(true)));
+    assert!(device.browser_action(&req, false).is_none());
+    let mut trial = request(&mut device);
+    trial["revision"] = device.browser_action(&trial, false).unwrap();
+    device.tick();
+    assert!(device.analyst.as_ref().unwrap().current_id().is_some());
+    play_on_board(&events, &device, "e2e4");
+    device.tick();
+    assert_eq!(device.session.game().ply_count(), 1);
+    assert!(!device.session.suspended());
+    assert!(device.analyst.as_ref().unwrap().current_id().is_none());
+    trial["op"] = json!("exploreStatus");
+    assert!(device.browser_action(&trial, false).is_none());
+    let fresh = request(&mut device);
+    assert!(device.browser_action(&fresh, false).is_none());
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+#[test]
+fn web_game_analysis_distinguishes_mate_draw_and_a_missing_engine() {
+    use serde_json::json;
+    let card = empty_card("web-mate");
+    let mut device = app(&card, SharedStore::default(), None);
+    let state = device
+        .browser_action(&json!({"op":"state"}), false)
+        .unwrap();
+    let mut req = json!({"id":state["id"],"ply":state["ply"],"position":state["fen"]});
+    for (fen, score, share) in [
+        ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", "1-0", json!(1.0)),
+        ("8/8/8/8/8/6k1/6q1/7K w - - 0 1", "0-1", json!(0.0)),
+        ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "½-½", json!(0.5)),
+        (state["fen"].as_str().unwrap(), "", json!(null)),
+    ] {
+        req["value"] = json!(fen);
+        req["op"] = json!("reviewPosition");
+        req["revision"] = device.browser_action(&req, false).unwrap();
+        device.tick();
+        req["op"] = json!("exploreStatus");
+        let data = device.browser_action(&req, false).unwrap();
+        assert_eq!(data["busy"], false);
+        assert_eq!(data["share"], share);
+        assert_eq!(data["score"], score);
+    }
+    req["op"] = json!("endExplore");
+    device.browser_action(&req, false).unwrap();
+    assert!(!device.session.suspended());
+}
+
+#[test]
 fn web_variations_keep_the_game_and_reject_late_results() {
     use serde_json::json;
     let (events, board) = mpsc::channel();
@@ -3421,6 +3506,8 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     trial["confirmed"] = json!(true);
     trial["paused"] = online["paused"].clone();
     trial["value"] = online["fen"].clone();
+    assert!(device.browser_action(&trial, false).is_none());
+    trial["op"] = json!("reviewPosition");
     assert!(device.browser_action(&trial, false).is_none());
     assert!(device.browser_action(&json!({"op":"pgn"}), false).is_none());
 }

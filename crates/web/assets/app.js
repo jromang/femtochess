@@ -18,6 +18,7 @@ import {
   paint,
 } from "./position.js";
 import { root, branch, notation, drawArrows } from "./variations.js";
+import { analyseGame, maxPlies, plot, plyAt, turningPoints } from "./review.js";
 import { Chess } from "./chess.js";
 import { languages, translate } from "./locale.js";
 const $ = (id) => document.getElementById(id);
@@ -191,6 +192,7 @@ function connect(key) {
     });
   stream.onclose = () => {
     if (stream !== socket) return;
+    exitReview?.();
     exitTrial?.(false);
     $("status").textContent = t("Offline");
     $("status").className = "";
@@ -259,6 +261,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") exitClock();
 });
 async function navigate(name) {
+  if (exitReview) {
+    const stopping = exitReview();
+    if (!state.online && !state.guest) await stopping;
+  }
   if (exitTrial) await exitTrial(!state.online && !state.guest);
   if (state.online || state.guest) name = "Play";
   tab = name;
@@ -367,6 +373,8 @@ async function live() {
   historyGame = new Chess();
   historyGame.loadPgn(pgn);
   if (s.ply) {
+    if (s.phase === "end")
+      controls.append(button("Replay", () => startReview(pgn)));
     const list = moveList(historyGame, (i) => startReview(pgn, i), s.ply);
     panel.append(list);
     list.scrollTop = list.scrollHeight;
@@ -718,12 +726,173 @@ async function setup(machine, profile, source, selectedName = "") {
   await update();
 }
 
+let exitReview;
+
+function reviewAnalysis(moves, initial, go) {
+  const block = node("div", "", "game-analysis");
+  if (moves.length > maxPlies) {
+    block.append(node("small", t("Analysis limited to 512 half-moves")));
+    return { block, select: () => {} };
+  }
+  const positions = [initial, ...moves.map((m) => m.after)];
+  const points = [];
+  let selected = 0,
+    controller,
+    task,
+    message = "";
+  const chart = node("canvas");
+  chart.width = 800;
+  chart.height = 208;
+  chart.tabIndex = 0;
+  chart.setAttribute("role", "slider");
+  chart.setAttribute("aria-label", t("Evaluation for White"));
+  chart.setAttribute("aria-valuemin", "0");
+  chart.setAttribute("aria-valuemax", moves.length);
+  const jump = (ply) => {
+    const focus = document.activeElement === chart;
+    go(ply);
+    if (focus) chart.focus({ preventScroll: true });
+  };
+  chart.onclick = (e) => {
+    const box = chart.getBoundingClientRect();
+    jump(plyAt((e.clientX - box.left) / box.width, moves.length));
+  };
+  chart.onkeydown = (e) => {
+    const keys = {
+      ArrowLeft: selected - 1,
+      ArrowDown: selected - 1,
+      ArrowRight: selected + 1,
+      ArrowUp: selected + 1,
+      Home: 0,
+      End: moves.length,
+    };
+    if (Object.hasOwn(keys, e.key)) {
+      e.preventDefault();
+      jump(Math.max(0, Math.min(moves.length, keys[e.key])));
+    }
+  };
+  const action = button(
+    "Analyse game",
+    () => (controller ? stop() : start()),
+    "",
+  );
+  const status = node("small");
+  status.setAttribute("role", "status");
+  const detail = node("div");
+  const turns = node("div", "", "turns");
+  const label = (i) => {
+    if (!i) return t("Start");
+    const m = moves[i - 1];
+    return m.before.split(" ")[5] + (m.color === "w" ? ". " : "… ") + m.san;
+  };
+  block.append(row(action, status), chart, detail, turns);
+  function paint() {
+    action.textContent = t(
+      controller
+        ? "Cancel analysis"
+        : points.length
+          ? "Resume analysis"
+          : "Analyse game",
+    );
+    action.hidden = !controller && points.length === positions.length;
+    const progress = points.length + " / " + positions.length;
+    status.textContent = [
+      t(message),
+      controller || points.length ? progress : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    chart.hidden = detail.hidden = points.length === 0;
+    if (!points.length) return;
+    const changes = turningPoints(moves, points);
+    plot(chart, points, moves.length, selected, changes);
+    const value = points[selected]?.score || "…";
+    chart.setAttribute("aria-valuenow", selected);
+    chart.setAttribute("aria-valuetext", label(selected) + " · " + value);
+    detail.replaceChildren(
+      node("small", t("Evaluation for White") + " · "),
+      node("strong", label(selected) + " · " + value),
+    );
+    const before = points[selected - 1];
+    if (
+      points[selected] &&
+      before?.best &&
+      before.best !== moves[selected - 1].lan
+    ) {
+      const best = notation(positions[selected - 1], [before.best]);
+      if (best)
+        detail.append(node("div", t("Alternative") + " · " + best, "muted"));
+    }
+    turns.replaceChildren();
+    if (changes.length) {
+      turns.append(node("small", t("Turning points")));
+      for (const { ply } of changes)
+        turns.append(
+          button(
+            label(ply) +
+              " · " +
+              points[ply - 1].score +
+              " → " +
+              points[ply].score,
+            () => go(ply),
+            ply === selected ? "quiet active" : "quiet",
+          ),
+        );
+    }
+  }
+  function stop() {
+    controller?.abort();
+    return task;
+  }
+  function start() {
+    if (!state.reviewReady) {
+      message = "Wait until the board is idle";
+      paint();
+      return;
+    }
+    const anchor = { id: state.id, ply: state.ply, position: state.fen };
+    const send = (op, value, more) => act(op, value, { ...anchor, ...more });
+    controller = new AbortController();
+    message = "Analysing…";
+    paint();
+    exitReview = stop;
+    task = analyseGame(positions, points, send, controller.signal, paint)
+      .then((result) => (message = result))
+      .catch(
+        () =>
+          (message = state?.reviewReady
+            ? "Analysis stopped"
+            : "Wait until the board is idle"),
+      )
+      .finally(() => {
+        if (exitReview === stop) exitReview = null;
+        controller = null;
+        paint();
+      });
+    return task;
+  }
+  return {
+    block,
+    select: (i) => {
+      selected = i;
+      paint();
+    },
+  };
+}
+
 function startReview(pgn, ply = 0, training = false) {
   const game = new Chess();
   game.loadPgn(pgn);
   const moves = game.history({ verbose: true });
   const initial = moves[0]?.before || game.fen();
   const notes = new Map(game.getComments().map((c) => [c.fen, c.comment]));
+  const finished =
+    ["1-0", "0-1", "1/2-1/2"].includes(game.getHeaders().Result) ||
+    game.isGameOver();
+  const analysis =
+    !training && finished && moves.length
+      ? reviewAnalysis(moves, initial, go)
+      : null;
   tab = "Review";
   revision = null;
   page.hidden = true;
@@ -735,20 +904,29 @@ function startReview(pgn, ply = 0, training = false) {
     const list = moveList(game, go, i);
     draw(fen);
     const headers = game.getHeaders();
+    const first = button("|◀", () => go(0)),
+      last = button("▶|", () => go(moves.length));
+    first.setAttribute("aria-label", t("Start"));
+    last.setAttribute("aria-label", t("End"));
+    analysis?.select(i);
     panel.replaceChildren(
       node("small", t("Replay")),
       title([headers.White, headers.Black].join(" · ")),
       row(
-        button("⏮", () => go(0)),
+        first,
         button("◀", () => go(Math.max(0, i - 1))),
         node("span", i + " / " + moves.length),
         button("▶", () => go(Math.min(moves.length, i + 1))),
-        button("⏭", () => go(moves.length)),
+        last,
       ),
+      ...(analysis ? [analysis.block] : []),
       list,
       node("p", notes.get(fen) || ""),
       row(
-        button("Analyse", () => explore(new Chess(fen))),
+        button("Analyse", async () => {
+          await exitReview?.();
+          if (tab === "Review") explore(new Chess(fen));
+        }),
         button(
           "Play from here",
           () =>
@@ -768,7 +946,12 @@ function startReview(pgn, ply = 0, training = false) {
         button("Back", () => navigate("Games")),
       ),
     );
-    list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+    const active = list.querySelector(".active");
+    if (active)
+      list.scrollTop =
+        active.getBoundingClientRect().top -
+        list.getBoundingClientRect().top -
+        list.clientHeight / 2;
     if (training && next) {
       const answer = notes.get(next.after) || next.san;
       const best = answer.match(/Better: (\S+)/)?.[1] || next.san;

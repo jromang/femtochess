@@ -343,7 +343,7 @@ use settings::SettingsScreen;
 mod device;
 
 mod analysis;
-pub use analysis::{AnalysisLine, AnalysisView, eval_text};
+pub use analysis::{AnalysisLine, AnalysisView, eval_text, white_share};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 
 /// One compatible and verified cartridge for a vintage machine.

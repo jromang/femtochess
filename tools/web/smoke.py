@@ -66,7 +66,8 @@ def smoke(page, url):
     page.goto(url)
     expect(page.locator("#board .square")).to_have_count(64)
     expect(page.locator("#status")).to_have_text("Connected")
-    page.wait_for_function('document.fonts.check("16px Pieces")')
+    # Await the font directly. Playwright's polling helper may use eval under CSP.
+    assert page.evaluate('async () => (await document.fonts.load("16px Pieces")).length > 0')
     expect(page.locator("#panel")).to_contain_text("New game")
     for w, h in [(1250, 850), (820, 1024), (390, 844)]:
         page.set_viewport_size({"width": w, "height": h})
@@ -282,6 +283,67 @@ def transfer(browser):
                 expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
             finally:
                 context.close()
+
+
+def game_analysis(browser):
+    raw = ('[White "Alice"]\n[Black "Bob"]\n[Result "0-1"]\n\n'
+           '1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1')
+    for engine in (False, True):
+        with fixture(variation=engine) as address:
+            page = browser.new_page(locale="en-US" if engine else "fr-FR", viewport={"width": 390, "height": 844})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.set_default_timeout(12000)
+            panel = page.locator("#panel")
+
+            def click(name):
+                page.get_by_role("button", name=name, exact=True).first.click()
+
+            try:
+                page.goto(address)
+                click("Games" if engine else "Parties")
+                click("Import" if engine else "Importer")
+                page.locator("textarea").fill(raw)
+                page.locator("dialog button").first.click()
+                click("Replay" if engine else "Rejouer")
+                click("Analyse game" if engine else "Analyser la partie")
+                if not engine:
+                    expect(panel).to_contain_text("Analyse indisponible")
+                    expect(panel.locator("canvas")).to_be_hidden()
+                    click("▶")
+                    expect(panel).to_contain_text("First note")
+                    assert not errors, errors
+                    continue
+                chart = page.get_by_role("slider", name="Evaluation for White")
+                expect(chart).to_be_visible()
+                click("Cancel analysis")
+                expect(panel).to_contain_text("Analysis stopped")
+                click("Resume analysis")
+                expect(panel).to_contain_text("Analysis complete", timeout=15000)
+                expect(panel).to_contain_text("5 / 5")
+                expect(panel).to_contain_text("Turning points")
+                panel.locator(".turns button").first.click()
+                expect(chart).to_have_attribute("aria-valuenow", "3")
+                expect(page.locator('[aria-label="g4 P"]')).to_be_visible()
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                if folder := os.environ.get("WEB_SCREENSHOTS"):
+                    expect(page.locator("#notice")).to_be_hidden()
+                    page.screenshot(path=Path(folder) / "game-analysis.png", full_page=True)
+                chart.click()
+                expect(chart).to_have_attribute("aria-valuenow", "2")
+                chart.press("ArrowLeft")
+                expect(panel).to_contain_text("First note")
+                chart.press("End")
+                expect(chart).to_have_attribute("aria-valuetext", re.compile("Qh4#.*0-1"))
+                with page.expect_download() as downloaded:
+                    click("PGN")
+                assert downloaded.value.path().read_text().strip() == raw
+                click("Play")
+                expect(panel).to_contain_text("Pause")
+                expect(page.locator('[aria-label="f2 P"]')).to_be_visible()
+                assert not errors, errors
+            finally:
+                page.close()
 
 
 def variations(browser):
@@ -638,6 +700,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            game_analysis(browser)
             variations(browser)
             diagrams(browser)
             updates(browser)

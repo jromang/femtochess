@@ -1,5 +1,14 @@
 export const languages = ["en", "fr", "de", "it", "es", "nl"];
 const rows = `
+Analyse game|Analyser la partie|Partie analysieren|Analizza partita|Analizar partida|Partij analyseren
+Cancel analysis|Annuler l’analyse|Analyse abbrechen|Annulla analisi|Cancelar análisis|Analyse annuleren
+Resume analysis|Reprendre l’analyse|Analyse fortsetzen|Riprendi analisi|Reanudar análisis|Analyse hervatten
+Analysis stopped|Analyse arrêtée|Analyse angehalten|Analisi interrotta|Análisis detenido|Analyse gestopt
+Analysis complete|Analyse terminée|Analyse abgeschlossen|Analisi completata|Análisis completado|Analyse voltooid
+Wait until the board is idle|Attendez que l’échiquier soit libre|Warten, bis das Brett frei ist|Attendi che la scacchiera sia libera|Espera a que el tablero esté libre|Wacht tot het bord vrij is
+Turning points|Tournants de la partie|Wendepunkte|Momenti decisivi|Momentos clave|Keerpunten
+Alternative|Alternative|Alternative|Alternativa|Alternativa|Alternatief
+Analysis limited to 512 half-moves|Analyse limitée à 512 demi-coups|Analyse auf 512 Halbzüge begrenzt|Analisi limitata a 512 semimosse|Análisis limitado a 512 medias jugadas|Analyse beperkt tot 512 halve zetten
 Explore variations|Explorer les variantes|Varianten erkunden|Esplora varianti|Explorar variantes|Varianten verkennen
 Analyse on device|Analyser sur l’appareil|Am Gerät analysieren|Analizza sul dispositivo|Analizar en el dispositivo|Op apparaat analyseren
 Pause the game to explore variations?|Suspendre la partie pour explorer les variantes ?|Partie für die Variantenanalyse pausieren?|Sospendere la partita per esplorare le varianti?|¿Pausar la partida para explorar variantes?|Partij pauzeren om varianten te verkennen?
@@ -26,6 +35,7 @@ Close|Fermer|Schließen|Chiudi|Cerrar|Sluiten
 Try again|Réessayer|Erneut versuchen|Riprova|Reintentar|Opnieuw
 New game|Nouvelle partie|Neue Partie|Nuova partita|Nueva partida|Nieuwe partij
 Start|Commencer|Start|Inizia|Empezar|Start
+End|Fin|Ende|Fine|Fin|Einde
 White|Blancs|Weiß|Bianco|Blancas|Wit
 Black|Noirs|Schwarz|Nero|Negras|Zwart
 Random|Aléatoire|Zufällig|Casuale|Aleatorio|Willekeurig

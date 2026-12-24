@@ -85,6 +85,11 @@ move. It then picks from those possibilities, right from the opening. Play the s
 line twice and you may get a different reply, including the occasional very human
 mistake.
 
+Your games also give **your own rating**. It moves after each game that counts, keeps a
+question mark for the first ten or so, and Maia can follow it from one game to the next.
+Games with a hint or a takeback don't count, nor do a guest's: turn on **A guest plays**
+in the game's menu.
+
 ### Gaia · Strong
 
 Choose **Strong** to play [Gaia](https://github.com/jromang/gaiachess) at full strength.
@@ -402,8 +407,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
   names a piece and you decide where it goes.
-- **More personal opponents.** [Estimate your rating from games against Maia](https://github.com/jromang/femtochess/issues/137).
-  For vintage machines, [adjust the emulation speed](https://github.com/jromang/femtochess/issues/221) and use the original
+- **More personal opponents.** For vintage machines, [adjust the emulation speed](https://github.com/jromang/femtochess/issues/221) and use the original
   [display and keypad](https://github.com/jromang/femtochess/issues/216) on the touchscreen.
 - **Share a game.** [Download PGNs over your home network](https://github.com/jromang/femtochess/issues/92), [send a finished
   game to Lichess](https://github.com/jromang/femtochess/issues/215) or [broadcast it live](https://github.com/jromang/femtochess/issues/218). A [browser opponent](https://github.com/jromang/femtochess/issues/106)

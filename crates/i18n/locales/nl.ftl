@@ -525,6 +525,50 @@ rating-lichess =
        *[rapid] Rapid
     } { $elo }
 rating-maia = Niveau van Maia
+rating-from-lichess =
+    Uw Lichess-rating: { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Klassiek
+       *[rapid] Rapid
+    }
+rating-settling =
+    { $games ->
+        [one] 1 partij
+       *[other] { $games } partijen
+    } · nog onzeker
+rating-games = Uit uw partijen: { $games }
+rating-beside = Uit uw partijen: { $elo }
+rating-set = Met de hand ingesteld
+rating-none = Na een partij tegen Maia
+rating-start-over = Opnieuw
+rating-sure = Wissen?
+rating-from = Waar hij vandaan komt
+rating-automatic = Automatisch
+rating-by-hand = Met de hand
+maia-as-set = Vast
+maia-follows = Volgt mij
+your-level = uw niveau
+result-won = gewonnen
+result-drawn = remise
+result-lost = verloren
+not-counted =
+    Telt niet: { $why ->
+        [guest] gast
+        [hint] tip
+        [takeback] teruggenomen
+        [sides] kant gewisseld
+        [now] directe zet
+        [position] stelling
+       *[short] te kort
+    }
+guest = Gast
+guest-plays = Een gast speelt
+guest-detail = Uw rating blijft gelijk
+who-played = Wie speelde deze partij?
+who-played-detail = Die van een gast telt niet mee
+who-me = Ik
+who-guest = Een gast
 kept-unused = { $choice } · { $why }
 
 ## Settings › Language

@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
+import { Theme, SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RatedGameData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -320,6 +320,26 @@ export component DeviceWindow inherits Window {
     // The first of them is "move now"; the rows of the game's menu, while it is open.
     in property <bool> hurry;
     in property <[MenuRowData]> menu;
+    // The game over: the player's rating before and after (`you-counted`), or why it does not
+    // count; `you-asks`, a touch asks who played, which `who-title` does when it is not empty.
+    in property <string> you-rating;
+    in property <bool> you-counted;
+    in property <bool> you-asks;
+    in property <string> who-title;
+    in property <string> who-detail;
+    in property <string> who-me;
+    in property <string> who-guest;
+    // The player's rating (Settings › Your rating).
+    in property <string> rt-title;
+    in property <string> rt-start-over;
+    in property <string> rt-headline;
+    in property <string> rt-detail;
+    in property <string> rt-source-label;
+    in property <[ChoiceData]> rt-source;
+    in property <string> rt-maia-label;
+    in property <[ChoiceData]> rt-maia;
+    in property <bool> rt-by-hand;
+    in property <[RatedGameData]> rt-games;
     // The side the player has now, over the engine's move that follows their change of sides.
     in property <string> em-news;
 
@@ -567,6 +587,14 @@ export component DeviceWindow inherits Window {
     callback game-action(int);
     callback close-menu();
     callback menu-row(int);
+    callback ask-who();
+    callback close-who();
+    callback who-played(bool);
+    callback rating-start-over();
+    callback rating-source(int);
+    callback rating-maia(int);
+    callback rating-down();
+    callback rating-up();
     callback open-lichess-account();
     callback seek(int);
     callback cancel-seek();
@@ -1133,20 +1161,35 @@ export component DeviceWindow inherits Window {
                         font-weight: 600;
                         color: Theme.text;
                     }
-                    Text {
+                    if root.you-rating == "": Text {
                         text: root.you-detail;
                         font-size: 24px;
                         color: Theme.blue;
+                    }
+                    // The game over: the player's rating before and after, or why it is as it was.
+                    if root.you-rating != "": Text {
+                        text: root.you-rating;
+                        font-family: root.you-counted ? Theme.mono : Theme.sans;
+                        font-size: 24px;
+                        font-weight: root.you-counted ? 700 : 400;
+                        color: root.you-counted ? #9FD2F2 : Theme.muted;
+                        overflow: elide;
                     }
                 }
                 Text {
                     text: root.you-clock;
                     font-family: Theme.mono;
-                    font-size: 64px;
+                    font-size: root.you-rating == "" ? 64px : 40px;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: right;
                     vertical-alignment: center;
+                }
+            }
+            // Who played it, asked.
+            if root.you-asks: TouchArea {
+                clicked => {
+                    root.ask-who();
                 }
             }
         }
@@ -1158,6 +1201,63 @@ export component DeviceWindow inherits Window {
                 main: root.hurry && i == 0;
                 clicked => {
                     root.game-action(i);
+                }
+            }
+        }
+    }
+
+    // Who played the game just over (mockup "Oublié ?").
+    if root.screen == 1 && root.who-title != "": Rectangle {
+        background: #0D1012A6;
+        TouchArea {
+            clicked => {
+                root.close-who();
+            }
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: 248px;
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+            background: #161B1F;
+            TouchArea { }
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    height: 40px;
+                    text: root.who-title;
+                    font-size: 28px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    height: 36px;
+                    text: root.who-detail;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    for label[i] in [root.who-me, root.who-guest]: FlatButton {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        border-radius: 12px;
+                        base: i == 0 ? Theme.blue : #222A30;
+                        ink: i == 0 ? Theme.ground : Theme.text;
+                        font-size: 28px;
+                        font-weight: i == 0 ? 700 : 600;
+                        text: label;
+                        clicked => {
+                            root.who-played(i == 1);
+                        }
+                    }
                 }
             }
         }
@@ -1214,7 +1314,7 @@ export component DeviceWindow inherits Window {
                         Image {
                             width: 36px;
                             height: 36px;
-                            source: row.icon == 0 ? @image-url("icons/switch.svg") : @image-url("icons/board.svg");
+                            source: row.icon == 0 ? @image-url("icons/switch.svg") : (row.icon == 1 ? @image-url("icons/board.svg") : @image-url("icons/guest.svg"));
                             colorize: Theme.text;
                         }
                     }
@@ -1237,6 +1337,23 @@ export component DeviceWindow inherits Window {
                             color: Theme.muted;
                             vertical-alignment: center;
                             overflow: elide;
+                        }
+                    }
+                    if row.on >= 0: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 56px;
+                            height: 32px;
+                            border-radius: 16px;
+                            background: row.on == 1 ? Theme.blue : #3A434A;
+                            Rectangle {
+                                x: row.on == 1 ? 28px : 4px;
+                                y: 4px;
+                                width: 24px;
+                                height: 24px;
+                                border-radius: 12px;
+                                background: row.on == 1 ? Theme.ground : Theme.text;
+                            }
                         }
                     }
                 }
@@ -3918,6 +4035,151 @@ export component DeviceWindow inherits Window {
                 color: Theme.coral;
                 wrap: word-wrap;
                 vertical-alignment: center;
+            }
+        }
+    }
+
+    // The player's rating (mockup "Votre Elo"): where it stands; automatic or set by hand; Maia's
+    // level, as set or the player's; the last games counted, or − and +.
+    if root.screen == 31: VerticalLayout {
+        Rectangle {
+            height: 72px;
+            TitleBar {
+                width: parent.width - (root.rt-start-over == "" ? 0px : over.width);
+                x: 0;
+                title: root.rt-title;
+                back => {
+                    root.close-settings();
+                }
+            }
+            over := Rectangle {
+                x: parent.width - self.width;
+                width: over-text.preferred-width + 32px;
+                height: 71px;
+                visible: root.rt-start-over != "";
+                background: over-touch.pressed ? Theme.surface-pressed : transparent;
+                over-text := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.rt-start-over;
+                    font-size: 24px;
+                    color: Theme.blue;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                over-touch := TouchArea {
+                    clicked => {
+                        root.rating-start-over();
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 4px;
+            padding-bottom: 10px;
+            spacing: 8px;
+            VerticalLayout {
+                height: 92px;
+                Text {
+                    height: 60px;
+                    text: root.rt-headline;
+                    font-family: Theme.mono;
+                    font-size: 48px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Text {
+                    height: 32px;
+                    text: root.rt-detail;
+                    font-size: 24px;
+                    color: Theme.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            ChoiceRow {
+                label: root.rt-source-label;
+                choices: root.rt-source;
+                row-height: 54px;
+                picked(i) => {
+                    root.rating-source(i);
+                }
+            }
+            ChoiceRow {
+                label: root.rt-maia-label;
+                choices: root.rt-maia;
+                row-height: 54px;
+                picked(i) => {
+                    root.rating-maia(i);
+                }
+            }
+            if root.rt-by-hand: HorizontalLayout {
+                vertical-stretch: 1;
+                StepButton {
+                    text: "−";
+                    clicked => {
+                        root.rating-down();
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.rt-headline;
+                    font-family: Theme.mono;
+                    font-size: 40px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                StepButton {
+                    text: "+";
+                    clicked => {
+                        root.rating-up();
+                    }
+                }
+            }
+            if !root.rt-by-hand: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                for game in root.rt-games: HorizontalLayout {
+                    height: 31px;
+                    spacing: 16px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: game.opponent;
+                        font-size: 24px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: game.result;
+                        font-size: 24px;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        width: 64px;
+                        text: game.points;
+                        font-family: Theme.mono;
+                        font-size: 24px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
             }
         }
     }

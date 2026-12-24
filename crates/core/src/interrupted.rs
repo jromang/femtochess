@@ -19,6 +19,7 @@ use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::Game;
 use crate::preferences::{SAVED_MODES, mode_name};
+use crate::session::Aids;
 
 /// The key the game in progress is kept under.
 pub const KEY: &str = "game";
@@ -40,6 +41,8 @@ pub struct Interrupted {
     pub moves: ByColor<u32>,
     /// The engine's move, chosen and still to be made on the board.
     pub engine_move: Option<Move>,
+    /// The help it had.
+    pub aids: Aids,
 }
 
 impl Interrupted {
@@ -86,6 +89,9 @@ impl Interrupted {
         }
         if let Some(m) = &self.engine_move {
             t.insert("engine_move".into(), uci(m).into());
+        }
+        if self.aids != Aids::default() {
+            t.insert("aids".into(), self.aids.to_text().into());
         }
         t.to_string()
     }
@@ -144,6 +150,7 @@ impl Interrupted {
                 black: moves(Color::Black)?,
             },
             engine_move,
+            aids: string("aids").map(Aids::parse).unwrap_or_default(),
         })
     }
 }
@@ -198,6 +205,11 @@ mod tests {
             .to_move(game.current())
             .expect("legal");
         let kept = Interrupted {
+            aids: Aids {
+                hint: true,
+                moved_now: true,
+                ..Aids::default()
+            },
             game,
             human: Color::White,
             orientation: Orientation::WhiteBottom,
@@ -220,12 +232,14 @@ mod tests {
         assert_eq!(back.time, kept.time);
         assert_eq!(back.moves, kept.moves);
         assert_eq!(back.engine_move, Some(reply));
+        assert_eq!(back.aids, kept.aids);
     }
 
     /// A game from a position set up on the board, the player Black, the board turned round.
     #[test]
     fn a_set_up_position_and_black_are_kept() {
         let kept = Interrupted {
+            aids: Aids::default(),
             game: game("4k3/8/8/8/8/8/4P3/4K3 b - - 0 1", "e8d7 e2e4"),
             human: Color::Black,
             orientation: Orientation::BlackBottom,
@@ -253,6 +267,7 @@ mod tests {
         assert!(Interrupted::parse("").is_none());
         assert!(Interrupted::parse("version = 2").is_none());
         let kept = Interrupted {
+            aids: Aids::default(),
             game: Game::new(),
             human: Color::White,
             orientation: Orientation::WhiteBottom,

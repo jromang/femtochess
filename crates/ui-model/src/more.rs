@@ -17,16 +17,18 @@ impl Ui {
         if self.plays() != Opponent::Vintage {
             return None;
         }
-        let host = self.prefs.vintage.as_str();
-        let choice = self.prefs.vintage_module.as_str();
-        let module = self
-            .vintage_modules
-            .iter()
-            .find(|m| m.host == host && m.selected(choice));
-        Some(match module {
+        Some(match self.vintage_module() {
             Some(_) => Keys::default(),
-            None => keys(host),
+            None => keys(&self.prefs.vintage),
         })
+    }
+
+    /// The cartridge in the vintage machine chosen.
+    pub(crate) fn vintage_module(&self) -> Option<&crate::VintageModule> {
+        let choice = self.prefs.vintage_module.as_str();
+        self.vintage_modules
+            .iter()
+            .find(|m| m.host == self.prefs.vintage && m.selected(choice))
     }
 
     /// Whether the opponent can play at once.
@@ -55,6 +57,7 @@ impl Ui {
                     Color::Black => text::takes_black(lang, opponent),
                 },
                 command: Command::SwitchSides,
+                on: None,
             });
         }
         rows.push(MenuRow {
@@ -62,6 +65,14 @@ impl Ui {
             label: text::set_up_position(lang),
             detail: text::set_up_detail(lang),
             command: Command::OpenSetup,
+            on: None,
+        });
+        rows.push(MenuRow {
+            icon: MenuIcon::Guest,
+            label: text::guest_plays(lang),
+            detail: text::guest_detail(lang),
+            command: Command::ToggleGuest,
+            on: Some(self.guest()),
         });
         rows
     }
@@ -155,15 +166,16 @@ mod tests {
         assert_eq!(
             rows,
             [
-                (
-                    "Switch sides",
-                    "Gaia takes White, you Black",
-                    Command::SwitchSides
-                ),
+                ("Switch sides", "Gaia takes White", Command::SwitchSides),
                 (
                     "Set up a position",
                     "From the pieces on the board",
                     Command::OpenSetup
+                ),
+                (
+                    "A guest plays",
+                    "Your rating stays as it is",
+                    Command::ToggleGuest
                 ),
             ]
         );
@@ -183,7 +195,7 @@ mod tests {
         assert_eq!(v.actions[0].command, Command::MoveNow);
         // Nothing to switch while it thinks.
         ui.apply(&mut s, Command::OpenMore, t(3));
-        assert_eq!(shown(&s, &ui).menu.len(), 1);
+        assert_eq!(shown(&s, &ui).menu.len(), 2);
         let effects = ui.apply(&mut s, Command::MoveNow, t(3)).effects;
         assert!(matches!(effects[..], [Effect::MoveNow]));
         s.on_engine_move(id, position.legal_moves()[0], t(4));
@@ -246,7 +258,7 @@ mod tests {
         let (mut s, mut ui) = game(prefs);
         assert!(!ui.switches_sides() && !ui.moves_now());
         ui.apply(&mut s, Command::OpenMore, t(2));
-        assert_eq!(shown(&s, &ui).menu.len(), 1);
+        assert_eq!(shown(&s, &ui).menu.len(), 2);
         assert!(
             ui.apply(&mut s, Command::SwitchSides, t(2))
                 .effects
@@ -264,6 +276,8 @@ mod tests {
             game.play(m);
         }
         let finished = FinishedGame {
+            aids: Default::default(),
+            recorded: false,
             id: 1,
             game,
             human: Color::White,

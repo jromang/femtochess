@@ -208,6 +208,41 @@ impl PlayedMove {
     }
 }
 
+/// The help a game had, by which it does not tell the player's strength.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Aids {
+    pub hint: bool,
+    pub taken_back: bool,
+    pub switched: bool,
+    pub moved_now: bool,
+}
+
+impl Aids {
+    /// Each one's name, as the game in progress is kept.
+    fn named(&mut self) -> [(&'static str, &mut bool); 4] {
+        [
+            ("hint", &mut self.hint),
+            ("undo", &mut self.taken_back),
+            ("switch", &mut self.switched),
+            ("now", &mut self.moved_now),
+        ]
+    }
+
+    /// "hint undo".
+    pub fn to_text(mut self) -> String {
+        let names = self.named().into_iter().filter(|(_, had)| **had);
+        names.map(|(name, _)| name).collect::<Vec<_>>().join(" ")
+    }
+
+    pub fn parse(text: &str) -> Aids {
+        let mut aids = Aids::default();
+        for (name, had) in aids.named() {
+            *had = text.split(' ').any(|word| word == name);
+        }
+        aids
+    }
+}
+
 /// A game to save.
 #[derive(Clone, Debug)]
 pub struct FinishedGame {
@@ -218,6 +253,9 @@ pub struct FinishedGame {
     pub human: Color,
     /// The moves played when the sides changed, each time.
     pub switches: Vec<usize>,
+    pub aids: Aids,
+    /// Its first moves come from a recorded game, or a repertoire.
+    pub recorded: bool,
     /// How it ended; `None` for a game left unfinished.
     pub end: Option<GameEnd>,
     /// Played online, against a remote opponent.
@@ -244,6 +282,7 @@ pub struct Session {
     turned: bool,
     /// The moves played when the sides changed, each time.
     switches: Vec<usize>,
+    aids: Aids,
     clock: ChessClock,
     search_id: u64,
     game_id: u64,
@@ -304,6 +343,7 @@ impl Session {
             orientation: Orientation::WhiteBottom,
             turned: false,
             switches: Vec::new(),
+            aids: Aids::default(),
             clock,
             search_id: 0,
             game_id: 0,
@@ -564,6 +604,7 @@ impl Session {
         self.orientation = kept.orientation;
         self.turned = kept.human != facing(kept.orientation);
         self.switches.clear();
+        self.aids = kept.aids;
         self.cadence = kept.cadence;
         self.settings.cadence = kept.cadence;
         self.settings.mode = kept.mode;
@@ -606,6 +647,7 @@ impl Session {
                 Phase::EngineMoveToPlay(m) => Some(m),
                 _ => None,
             },
+            aids: self.aids,
         })
     }
 
@@ -937,6 +979,7 @@ impl Session {
         self.human = facing(self.orientation);
         self.turned = false;
         self.switches.clear();
+        self.aids = Aids::default();
         self.actual = self.board_seen(self.orientation);
         self.cadence = self.settings.cadence;
         self.clock.stop(now);
@@ -1055,6 +1098,7 @@ impl Session {
         self.human = human;
         self.turned = false;
         self.switches.clear();
+        self.aids = Aids::default();
         self.clock = ChessClock::new(control);
         self.mismatch = None;
         self.paused = None;
@@ -1162,6 +1206,10 @@ impl Session {
             self.phase,
             Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
         );
+        // Gaia's analysis helped, before the change or after it.
+        if playing && self.game.ply_count() > 0 && (was_watching || self.watching()) {
+            self.aids.hint = true;
+        }
         let mut effects = self.cancel_search();
         if was_watching && !self.watching() {
             effects.extend(self.stop_analysis());
@@ -1196,6 +1244,7 @@ impl Session {
         self.phase = Phase::WaitingForStart;
         self.game = Game::new();
         self.switches.clear();
+        self.aids = Aids::default();
         if self.turned {
             self.take_other_side();
         }
@@ -1231,6 +1280,7 @@ impl Session {
         }
         self.search_id += 1;
         self.hint_id = self.search_id;
+        self.aids.hint = true;
         vec![Effect::Hint {
             id: self.hint_id,
             position: self.game.current().clone(),
@@ -1320,6 +1370,7 @@ impl Session {
     /// The engine plays now, with what it found so far. Not online.
     pub fn move_now(&mut self) -> Vec<Effect> {
         if self.phase == Phase::EngineThinking && !self.remote {
+            self.aids.moved_now = true;
             vec![Effect::MoveNow]
         } else {
             Vec::new()
@@ -1330,6 +1381,11 @@ impl Session {
     /// switched sides.
     pub fn facing(&self) -> Color {
         if self.turned { !self.human } else { self.human }
+    }
+
+    /// The help the game had so far.
+    pub fn aids(&self) -> Aids {
+        self.aids
     }
 
     /// The moves played when the sides changed, each time.
@@ -1354,6 +1410,7 @@ impl Session {
         }
         let mut effects = self.cancel_search();
         self.switches.push(self.game.ply_count());
+        self.aids.switched = true;
         self.take_other_side();
         effects.extend(self.continue_play(now));
         self.flush(effects)
@@ -1381,6 +1438,7 @@ impl Session {
         }
         let mut effects = self.cancel_search();
         self.switches.pop();
+        self.aids.switched = !self.switches.is_empty();
         self.take_other_side();
         effects.extend(self.continue_play(now));
         // The engine's move may be half made on the board.
@@ -1427,6 +1485,7 @@ impl Session {
         self.human = human;
         self.turned = false;
         self.switches.clear();
+        self.aids = Aids::default();
         self.cadence = self.settings.cadence;
         self.clock = ChessClock::for_cadence(self.settings.cadence);
         self.mismatch = None;
@@ -1736,6 +1795,7 @@ impl Session {
         let mut effects = self.cancel_search();
         self.clock.stop(now);
         let taken = self.game.undo(plies);
+        self.aids.taken_back |= taken > 0;
         let played = self.game.ply_count();
         self.switches.retain(|&at| at <= played);
         self.set_note(Note::TakenBack(taken), now);
@@ -1747,10 +1807,15 @@ impl Session {
     /// The game in progress, to save when the program stops (`None` without a move, or when
     /// the game is over and already reported).
     pub fn game_in_progress(&self) -> Option<FinishedGame> {
-        match self.finished(None) {
-            Effect::GameFinished(game) if self.unsaved() => Some(game),
+        self.unsaved().then(|| self.record(None))
+    }
+
+    /// The game as it is, over or not.
+    pub fn game_so_far(&self) -> FinishedGame {
+        self.record(match self.phase {
+            Phase::Over(end) => Some(end),
             _ => None,
-        }
+        })
     }
 
     /// The game in progress has moves to save: not one being replayed, nor one from a recorded
@@ -1770,14 +1835,20 @@ impl Session {
     }
 
     fn finished(&self, end: Option<GameEnd>) -> Effect {
-        Effect::GameFinished(FinishedGame {
+        Effect::GameFinished(self.record(end))
+    }
+
+    fn record(&self, end: Option<GameEnd>) -> FinishedGame {
+        FinishedGame {
             id: self.game_id,
             game: self.game.clone(),
             human: self.human,
             switches: self.switches.clone(),
+            aids: self.aids,
+            recorded: !self.loaded.is_empty(),
             end,
             online: self.remote,
-        })
+        }
     }
 
     fn cancel_search(&mut self) -> Vec<Effect> {
@@ -2133,6 +2204,7 @@ mod tests {
 
         // Back to the engine: Black to move is the engine's side, it searches.
         let effects = s.set_mode(Mode::Normal, T(4000));
+        assert!(s.aids().hint, "Gaia's analysis was a help");
         assert!(matches!(effects.first(), Some(Effect::StopAnalysis)));
         search_id(&effects);
         assert_eq!(s.analysis_id(), 0);
@@ -2162,6 +2234,12 @@ mod tests {
         s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
         assert_eq!(s.hint_id(), 0);
         assert!(s.hint().is_empty(), "not on the engine's turn");
+        // Told of the game, until the next one.
+        assert_eq!(s.game_so_far().aids.to_text(), "hint");
+        s.undo(T(1500));
+        assert_eq!(s.aids().to_text(), "hint undo");
+        s.new_game(Color::White, T(2000));
+        assert_eq!(s.aids(), Aids::default());
     }
 
     /// Brain: on the player's turn the engine thinks; their move brings its own search, which

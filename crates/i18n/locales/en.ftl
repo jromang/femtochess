@@ -504,8 +504,8 @@ position-illegal = This position is not legal
 move-now = Move now
 # In the game's menu (350 px at 28 px); under it, who takes what (350 px at 24 px, a long name being cut).
 switch-sides = Switch sides
-takes-white = { $who } takes White, you Black
-takes-black = { $who } takes Black, you White
+takes-white = { $who } takes White
+takes-black = { $who } takes Black
 # The button over the opponent's first move after the change.
 switch-back = Switch back
 # Beside that move (140 px at 24 px, several lines).
@@ -630,6 +630,59 @@ rating-lichess =
        *[rapid] Rapid
     } { $elo }
 rating-maia = Maia's level
+# Under the player's rating, on its page: where it comes from.
+rating-from-lichess =
+    Your Lichess { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classical
+       *[rapid] Rapid
+    } rating
+# Doubtful: too few games yet.
+rating-settling =
+    { $games ->
+        [one] 1 game
+       *[other] { $games } games
+    } · still settling
+rating-games = By your games: { $games }
+# A rating set by hand: what the games say.
+rating-beside = Your games say { $elo }
+rating-set = Set by hand
+# No rating yet.
+rating-none = After a game against Maia
+# The button that forgets the estimate, then the same tapped once.
+rating-start-over = Start over
+rating-sure = Erase it?
+rating-from = Where it comes from
+rating-automatic = Automatic
+rating-by-hand = By hand
+# Maia's level: as set on New game, or the player's.
+maia-as-set = As I set it
+maia-follows = Follows me
+your-level = your level
+# A game's result for the player, in the list of the last ones.
+result-won = won
+result-drawn = drawn
+result-lost = lost
+# At the end of a game (290 px at 24 px): why the player's rating does not move.
+not-counted =
+    Not counted: { $why ->
+        [guest] a guest
+        [hint] a hint
+        [takeback] a takeback
+        [sides] new side
+        [now] move now
+        [position] set up
+       *[short] too short
+    }
+# Someone else than the player plays; the name in place of "You".
+guest = Guest
+guest-plays = A guest plays
+guest-detail = Your rating stays as it is
+who-played = Who played this game?
+who-played-detail = A guest's game does not count
+who-me = I did
+who-guest = A guest
 # A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
 kept-unused = { $choice } · { $why }
 

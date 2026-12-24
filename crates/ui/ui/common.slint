@@ -66,11 +66,20 @@ export struct HomeTileData {
     enabled: bool,
 }
 
-// A row of the game's menu: its icon (0 two arrows, 1 a board), its name and a line under it.
+// A row of the game's menu: its icon (0 two arrows, 1 a board, 2 someone), its name and a line
+// under it; `on` for one that turns something on and off: 0 off, 1 on (-1: another).
 export struct MenuRowData {
     icon: int,
     label: string,
     detail: string,
+    on: int,
+}
+
+// A game counted in the player's rating: against whom, its result, the points.
+export struct RatedGameData {
+    opponent: string,
+    result: string,
+    points: string,
 }
 
 // A row of Lichess's part of the analysis: a move and its share (-1: a line, `text` its moves).

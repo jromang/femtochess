@@ -342,8 +342,8 @@ texts! {
     rom_missing = "rom-missing";
 }
 
-/// Under Maia's Elo on the New game screen: "you 1720".
-pub fn you_rated(lang: Language, elo: u32) -> String {
+/// Under Maia's Elo on the New game screen: "you 1720", "you 1519?", "you +100".
+pub fn you_rated(lang: Language, elo: &str) -> String {
     lang.format("you-rated", &[("elo", elo.into())])
 }
 
@@ -1391,16 +1391,73 @@ pub fn vintage_speed(lang: Language, speed: femtochess_core::preferences::Vintag
     }
 }
 
-/// The settings' row: "1600", "Lichess rapid 1720", "Maia's level".
-pub fn rating_summary(lang: Language, rating: &crate::PlayerRating) -> String {
-    match &rating.source {
-        crate::RatingSource::Set => rating.elo.to_string(),
-        crate::RatingSource::Lichess(pool) => lang.format(
-            "rating-lichess",
-            &[("pool", pool.into()), ("elo", rating.elo.into())],
-        ),
-        crate::RatingSource::Maia => lang.text("rating-maia"),
-    }
+/// The settings' row: "Lichess Rapid 1720".
+pub fn rating_lichess(lang: Language, pool: &str, elo: u32) -> String {
+    lang.format(
+        "rating-lichess",
+        &[("pool", pool.into()), ("elo", elo.into())],
+    )
+}
+
+// The player's rating: its page, the end of a game, and the guests.
+texts! {
+    guest = "guest";
+    guest_plays = "guest-plays";
+    guest_detail = "guest-detail";
+    /// Under Maia's level on New game, when it follows the player's.
+    your_level = "your-level";
+    rating_none = "rating-none";
+    rating_set = "rating-set";
+    rating_start_over = "rating-start-over";
+    /// The same button, tapped once.
+    rating_sure = "rating-sure";
+    rating_from = "rating-from";
+    rating_automatic = "rating-automatic";
+    rating_by_hand = "rating-by-hand";
+    rating_maia = "rating-maia";
+    maia_as_set = "maia-as-set";
+    maia_follows = "maia-follows";
+    result_won = "result-won";
+    result_drawn = "result-drawn";
+    result_lost = "result-lost";
+    who_played = "who-played";
+    who_played_detail = "who-played-detail";
+    who_me = "who-me";
+    who_guest = "who-guest";
+}
+
+/// Under the player's rating: "Your Lichess Rapid rating".
+pub fn rating_from_lichess(lang: Language, pool: &str) -> String {
+    lang.format("rating-from-lichess", &[("pool", pool.into())])
+}
+
+/// "9 games · still settling".
+pub fn rating_settling(lang: Language, games: u32) -> String {
+    lang.format("rating-settling", &[("games", games.into())])
+}
+
+pub fn rating_games(lang: Language, games: u32) -> String {
+    lang.format("rating-games", &[("games", games.into())])
+}
+
+/// Under a rating set by hand: what the games say.
+pub fn rating_beside(lang: Language, elo: &str) -> String {
+    lang.format("rating-beside", &[("elo", elo.into())])
+}
+
+/// Why a game over does not count: "Not counted: a hint".
+pub fn not_counted(lang: Language, why: femtochess_core::estimate::Uncounted) -> String {
+    use femtochess_core::estimate::Uncounted;
+    let why = match why {
+        Uncounted::Guest => "guest",
+        Uncounted::Hint => "hint",
+        Uncounted::TakenBack => "takeback",
+        Uncounted::Switched => "sides",
+        Uncounted::MovedNow => "now",
+        Uncounted::FromPosition => "position",
+        Uncounted::Short => "short",
+    };
+    lang.format("not-counted", &[("why", why.into())])
 }
 
 /// A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".

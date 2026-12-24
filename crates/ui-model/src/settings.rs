@@ -15,6 +15,8 @@ pub(crate) enum SettingsScreen {
     Languages,
     /// The tutor's levels.
     Tutor,
+    /// The player's rating.
+    Rating,
     /// The card's voices of the language.
     Voices,
     Sound,
@@ -198,7 +200,7 @@ fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
 /// as they are, to be used again on a device that has the part.
 pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
     let (prefs, books, voices) = (&ui.prefs, &ui.books, ui.voices.as_slice());
-    let (rating, date_time) = (ui.player_rating(), ui.date_time_summary());
+    let (rating, date_time) = (ui.rating_row(), ui.date_time_summary());
     let lang = crate::language_of(prefs);
     let missing = |part| device::missing(lang, &ui.capabilities, part);
     let no_network = missing(Part::Wifi);
@@ -275,11 +277,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 text::mode_name(lang, prefs.mode),
                 Command::NextMode,
             ),
-            SettingsRow::new(
-                text::your_rating(lang),
-                text::rating_summary(lang, &rating),
-                Command::NextPlayerElo,
-            ),
+            SettingsRow::new(text::your_rating(lang), rating, Command::OpenRating),
             SettingsRow::new(text::tutor(lang), tutor_summary(ui), Command::OpenTutor),
             SettingsRow::new(
                 text::computer_engine(lang),

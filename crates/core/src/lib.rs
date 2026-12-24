@@ -9,6 +9,7 @@
 //! - [`openings`]: opening names (ECO), found by position.
 //! - [`pgn`]: games as PGN text.
 //! - [`preferences`]: the player's choices, in `config/settings.toml`.
+//! - [`estimate`]: the player's rating, by their games.
 //! - [`exercise`]: moves to find on the board, whatever says which are right.
 //! - [`puzzle`]: a puzzle solved on the board, and the player's progress.
 //! - [`rating`]: a rating and its uncertainty (Glicko-2).
@@ -26,6 +27,7 @@ pub mod books;
 pub mod clock;
 pub mod commands;
 pub mod debounce;
+pub mod estimate;
 pub mod exercise;
 pub mod game;
 pub mod interrupted;

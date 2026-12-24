@@ -589,8 +589,23 @@ fn osa_renaissance_with_analyst_d() {
             m.set_square(to, true, 1., &NEVER).expect("place");
             m.run(1., &NEVER).expect("settle");
         };
+        if baud == 9600 {
+            // FT232R trace: a takeback of the flipped engine opening leaves
+            // the standard diagram but the sensors still see Black nearby.
+            let mut board = opening.clone();
+            play(&mut board, Square::D7, Square::D5);
+            play(&mut board, Square::D5, Square::D7);
+            let mut reconnect = Osa::default();
+            reconnect.start(Duration::ZERO);
+            assert_position(&exchange(&mut board, &mut reconnect), &[]);
+            play(&mut board, Square::E2, Square::E4);
+            assert_position(&exchange(&mut board, &mut reconnect), &["e2e4"]);
+        }
         // Black on the near side: physical d7-d5 copies e2-e4, d2-d4 replies e7-e5.
         play(&mut opening, Square::D7, Square::D5);
+        // Reconnecting mid-game must preserve both the move and the flip.
+        other.start(Duration::ZERO);
+        assert_position(&exchange(&mut opening, &mut other), &["e2e4"]);
         play(&mut opening, Square::D2, Square::D4);
         let reply = exchange(&mut opening, &mut other);
         assert_position(&reply, &["e2e4", "e7e5"]);

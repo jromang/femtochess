@@ -18,7 +18,13 @@ import {
   enPassantOptions,
   paint,
 } from "./position.js";
-import { root, branch, notation, drawArrows } from "./variations.js";
+import {
+  root,
+  branch,
+  notation,
+  drawArrows,
+  comparisonRows,
+} from "./variations.js";
 import { analyseGame, maxPlies, plot, plyAt, turningPoints } from "./review.js";
 import {
   tutorExercises,
@@ -1055,6 +1061,45 @@ function temporary(fen) {
   const path = row(),
     next = row();
   const back = button("Back", () => go(current.parent));
+  let compare = false,
+    elo = 1600,
+    band = false,
+    epoch = 0;
+  const filters = row(
+    choose(
+      "Maia Elo",
+      Array.from({ length: 21 }, (_, i) => [
+        600 + 100 * i,
+        String(600 + 100 * i),
+      ]),
+      elo,
+      (value) => {
+        elo = Number(value);
+        go(current);
+      },
+    ),
+    choose(
+      "Played games",
+      [
+        ["all", "All ratings"],
+        ["band", "Same Elo band"],
+      ],
+      "all",
+      (value) => {
+        band = value === "band";
+        go(current);
+      },
+    ),
+  );
+  filters.hidden = true;
+  const toggle = button("Compare moves", () => {
+    compare = !compare;
+    filters.hidden = !compare;
+    toggle.setAttribute("aria-pressed", String(compare));
+    toggle.classList.toggle("active", compare);
+    go(current);
+  });
+  toggle.setAttribute("aria-pressed", "false");
   const pen = button("Arrows", () => {
     annotate = !annotate;
     pen.setAttribute("aria-pressed", String(annotate));
@@ -1111,6 +1156,7 @@ function temporary(fen) {
     paintBoard();
   }
   function go(target) {
+    epoch++;
     current = target;
     best = pick = null;
     paintBoard();
@@ -1127,6 +1173,74 @@ function temporary(fen) {
     );
     report.replaceChildren(node("small", t("Analysing…")));
     if (!pending) schedule(180);
+  }
+  function comparison(data) {
+    const sample = data.sample;
+    const percent = (p) =>
+      p == null
+        ? "—"
+        : p.toLocaleString(locale, {
+            style: "percent",
+            maximumFractionDigits: 1,
+          });
+    const table = node("table", "", "comparison");
+    const header = table.createTHead().insertRow();
+    for (const text of [
+      t("Move"),
+      data.source,
+      "Maia " + data.elo,
+      t("Played"),
+    ])
+      header.append(node("th", text));
+    const body = table.createTBody();
+    for (const r of comparisonRows(data)) {
+      const san = notation(current.fen, [r.uci]);
+      if (!san) continue;
+      const tr = body.insertRow();
+      tr.insertCell().append(button(san, () => move(r.uci)));
+      tr.insertCell().textContent = r.score ?? "—";
+      tr.insertCell().textContent = percent(r.probability);
+      const played = tr.insertCell();
+      played.textContent = percent(r.frequency);
+      if (r.count != null)
+        played.append(node("small", r.count.toLocaleString(locale)));
+    }
+    if (sample) {
+      const [low, high] = sample.range || [];
+      const range =
+        low == null
+          ? t("All ratings")
+          : "Elo " + low + (high == null ? "+" : "–" + high);
+      report.append(
+        node(
+          "small",
+          [
+            sample.source,
+            range,
+            sample.games
+              ? t("Games") + " " + sample.games.toLocaleString(locale)
+              : t("No games"),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+    } else if (!data.sampleBusy)
+      report.append(
+        node("small", t("Played games") + " · " + t("Unavailable")),
+      );
+    if (!data.maiaBusy && !data.maia.length)
+      report.append(node("small", "Maia · " + t("Unavailable")));
+    if (!data.busy && !data.lines.length)
+      report.append(node("small", data.source + " · " + t("Unavailable")));
+    if (body.rows.length)
+      report.append(
+        table,
+        node(
+          "small",
+          t("Evaluation for White") + " · — " + t("Outside the selection"),
+        ),
+      );
   }
   function show(data) {
     const side = current.fen.split(" ")[1] === "w" ? "White" : "Black";
@@ -1146,13 +1260,14 @@ function temporary(fen) {
     report.replaceChildren(
       node("strong", [t(side), data.opening].filter(Boolean).join(" · ")),
     );
+    if (compare && !data.gameOver) comparison(data);
     if (best)
       report.append(
         node("small", data.source + depth + " · " + t("Evaluation for White")),
         lines,
       );
     if (data.busy) report.append(node("small", t("Analysing…")));
-    else if (!best)
+    else if (!best && (!compare || data.gameOver))
       report.append(
         node(
           "small",
@@ -1197,21 +1312,23 @@ function temporary(fen) {
     pending,
     closed = false;
   async function update() {
-    const target = current;
-    if (sent !== target) {
+    const target = current,
+      version = epoch;
+    if (sent !== version) {
       rev = await act("explore", target.fen, {
         ...anchor,
+        ...(compare ? { elo, band } : {}),
         confirmed: true,
         revision: rev,
       });
-      sent = target;
-      if (closed || sent !== current) return 120;
+      sent = version;
+      if (closed || sent !== epoch) return 120;
     }
     const data = await act("exploreStatus", undefined, {
       ...anchor,
       revision: rev,
     });
-    if (closed || sent !== current) return 120;
+    if (closed || sent !== epoch) return 120;
     show(data);
     return data.busy ? 450 : 3000;
   }
@@ -1271,7 +1388,9 @@ function temporary(fen) {
         paintBoard();
       }),
       button("PNG", () => diagram(current.fen, arrows())),
+      toggle,
     ),
+    filters,
     path,
     next,
     report,

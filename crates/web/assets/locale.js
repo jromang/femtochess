@@ -9,6 +9,14 @@ Wait until the board is idle|Attendez que l’échiquier soit libre|Warten, bis 
 Turning points|Tournants de la partie|Wendepunkte|Momenti decisivi|Momentos clave|Keerpunten
 Alternative|Alternative|Alternative|Alternativa|Alternativa|Alternatief
 Analysis limited to 512 half-moves|Analyse limitée à 512 demi-coups|Analyse auf 512 Halbzüge begrenzt|Analisi limitata a 512 semimosse|Análisis limitado a 512 medias jugadas|Analyse beperkt tot 512 halve zetten
+Compare moves|Comparer les coups|Züge vergleichen|Confronta mosse|Comparar jugadas|Zetten vergelijken
+Maia Elo|Elo de Maia|Maia-Elo|Elo di Maia|Elo de Maia|Maia-elo
+Played games|Parties jouées|Gespielte Partien|Partite giocate|Partidas jugadas|Gespeelde partijen
+All ratings|Tous les classements|Alle Spielstärken|Tutti i punteggi|Todos los niveles|Alle ratings
+Same Elo band|Même tranche Elo|Gleicher Elo-Bereich|Stessa fascia Elo|Mismo rango Elo|Zelfde elo-groep
+Move|Coup|Zug|Mossa|Jugada|Zet
+Played|Joué|Gespielt|Giocata|Jugada|Gespeeld
+Outside the selection|Hors sélection|Außerhalb der Auswahl|Fuori selezione|Fuera de la selección|Buiten de selectie
 Explore variations|Explorer les variantes|Varianten erkunden|Esplora varianti|Explorar variantes|Varianten verkennen
 Analyse on device|Analyser sur l’appareil|Am Gerät analysieren|Analizza sul dispositivo|Analizar en el dispositivo|Op apparaat analyseren
 Pause the game to explore variations?|Suspendre la partie pour explorer les variantes ?|Partie für die Variantenanalyse pausieren?|Sospendere la partita per esplorare le varianti?|¿Pausar la partida para explorar variantes?|Partij pauzeren om varianten te verkennen?

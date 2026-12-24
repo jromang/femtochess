@@ -128,6 +128,17 @@ impl Runner {
 }
 
 impl App {
+    /// A paused game can lend its Maia. Only load a second engine where both fit.
+    pub(super) fn comparison_maia(&mut self) -> Option<&mut EngineWorker> {
+        if self.maia {
+            self.engine.as_mut()
+        } else if self.capabilities.maia_and_gaia {
+            self.tutor_worker(On::Maia)
+        } else {
+            None
+        }
+    }
+
     /// The worker of a job.
     fn tutor_worker(&mut self, on: On) -> Option<&mut EngineWorker> {
         match on {

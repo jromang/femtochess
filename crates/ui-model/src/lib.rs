@@ -181,8 +181,23 @@ pub enum Command {
     SetMode(Mode),
     /// The settings' row: the next mode.
     NextMode,
-    /// The settings' row: the player's rating, in turn (none: their Lichess rating).
-    NextPlayerElo,
+    /// The player's rating, from the settings.
+    OpenRating,
+    /// Set by hand, or automatic: their Lichess rating, else by their games.
+    RatingByHand(bool),
+    RatingDown,
+    RatingUp,
+    /// Maia's level follows the player's rating, or is as set.
+    MaiaFollows(bool),
+    /// Forgets the estimate; asked for twice.
+    StartRatingOver,
+    /// Someone else plays, whose games do not count; or the player again.
+    ToggleGuest,
+    /// The game just over: who played it is asked.
+    AskWho,
+    CloseWho,
+    /// It was a guest, or the player.
+    WhoPlayed(bool),
     /// Observing: Gaia's analysis, on request.
     ShowAnalysis,
     CloseAnalysis,
@@ -357,6 +372,9 @@ pub use training::{TrainingChoice, TrainingView};
 
 mod more;
 
+mod rating;
+pub use rating::{RatingView, Told, WhoView};
+
 mod home;
 use home::HomeAt;
 pub use home::{HomeTile, HomeView};
@@ -432,6 +450,10 @@ pub struct Applied {
     pub repertoire: Option<RepertoireRequest>,
     /// The player's progress in their openings changed: keep it ([`Ui::repertoires`]).
     pub repertoires_changed: bool,
+    /// The player's rating by their games changed: keep it ([`Ui::estimate`]).
+    pub estimate_changed: bool,
+    /// Who played the game over changed: save it again.
+    pub save_again: bool,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -566,6 +588,15 @@ pub struct Ui {
     study: Option<repertoire::Study>,
     /// The game's menu is open, over the game as it is then.
     more: Option<HomeAt>,
+    /// The player's rating by their games, and the last game over.
+    estimate: femtochess_core::estimate::Estimate,
+    over: Option<rating::Over>,
+    /// Someone else plays.
+    guest: bool,
+    /// "Start over" was tapped once.
+    sure: bool,
+    /// The last game whose Maia took the player's level.
+    followed: Option<u64>,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -573,7 +604,8 @@ pub type SharedTree = std::sync::Arc<
     std::sync::Mutex<femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>>,
 >;
 
-/// The player's rating: as they set it, from their Lichess account, else Maia's level.
+/// The player's rating: as they set it, from their Lichess account, by their games, else
+/// Maia's level.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerRating {
     pub elo: u32,
@@ -586,6 +618,8 @@ pub enum RatingSource {
     Set,
     /// The Lichess account's, in this pool.
     Lichess(String),
+    /// By their games against Maia and the vintage machines; doubtful after a few.
+    Games { provisional: bool },
     /// Unknown: Maia's level stands in.
     Maia,
 }
@@ -667,6 +701,11 @@ impl Ui {
             repertoires: Default::default(),
             study: None,
             more: None,
+            estimate: Default::default(),
+            over: None,
+            guest: false,
+            sure: false,
+            followed: None,
         }
     }
 
@@ -775,6 +814,8 @@ impl Ui {
                 Opponent::HumanLike => {
                     let count = ((ELO_MAX - ELO_MIN) / 100 + 1) as usize;
                     self.prefs.elo = ELO_MIN + 100 * commands::spread(index, count) as u32;
+                    // Set by hand: it no longer follows the player.
+                    self.prefs.maia_follows = None;
                     text::maia_level_chosen(lang, self.prefs.elo)
                 }
                 Opponent::Vintage => {
@@ -907,36 +948,6 @@ impl Ui {
                 );
             }
             self.analysis = Some((id, analysis));
-        }
-    }
-
-    /// The player's rating: as set in the settings; else their Lichess rating in the pool of the
-    /// time control (then rapid, classical, blitz), not a provisional one; else Maia's level.
-    /// Within Maia's range.
-    pub fn player_rating(&self) -> PlayerRating {
-        if let Some(elo) = self.prefs.player_elo {
-            return PlayerRating {
-                elo,
-                source: RatingSource::Set,
-            };
-        }
-        let pool = lichess_pool(self.prefs.cadence);
-        let rated = [pool, "rapid", "classical", "blitz"]
-            .into_iter()
-            .find_map(|name| {
-                let perf = self.lichess_ratings.get(name)?;
-                let rating = perf.rating.filter(|_| perf.games > 0 && !perf.prov)?;
-                Some((name, rating))
-            });
-        match rated.filter(|_| self.signed_in()) {
-            Some((name, rating)) => PlayerRating {
-                elo: rating.clamp(ELO_MIN, ELO_MAX),
-                source: RatingSource::Lichess(name.to_string()),
-            },
-            None => PlayerRating {
-                elo: self.prefs.elo,
-                source: RatingSource::Maia,
-            },
         }
     }
 
@@ -1307,6 +1318,9 @@ impl Ui {
         }
         // Any command closes the game's menu.
         self.more = None;
+        self.ask_who(false);
+        let sure = std::mem::take(&mut self.sure);
+        let own = self.own_rating().map(|own| own.0);
         let confirming_resign = std::mem::take(&mut self.confirm_resign);
         let offered = self.offered();
         let (moves_now, switches_sides) = (self.moves_now(), self.switches_sides());
@@ -1333,6 +1347,7 @@ impl Ui {
             (Command::OpenNewGame, _) => {
                 let mut draft = self.prefs.clone();
                 draft.opponent = self.plays();
+                draft.elo = self.next_level();
                 // Home's Play: a game against the opponent, not one that Gaia watches.
                 if self.at_home(session) && draft.mode.watching() {
                     draft.mode = Mode::Normal;
@@ -1366,9 +1381,9 @@ impl Ui {
             }
             // Gaia plays at full strength: nothing to change.
             (Command::Weaker | Command::Stronger, Some(d)) if d.opponent == Opponent::Strong => {}
-            (Command::Weaker, Some(d)) => d.elo = clamp_elo(d.elo.saturating_sub(100)),
-            (Command::Stronger, Some(d)) => d.elo = clamp_elo(d.elo + 100),
-            (Command::SetElo(elo), Some(d)) => d.elo = clamp_elo((elo + 25) / 50 * 50),
+            (Command::Weaker, Some(d)) => rating::step(d, own, false),
+            (Command::Stronger, Some(d)) => rating::step(d, own, true),
+            (Command::SetElo(elo), Some(d)) => rating::slide(d, own, elo),
             (Command::Color(c), Some(d)) => d.color = c,
             (Command::OpenVintagePicker, Some(d)) if d.opponent == Opponent::Vintage => {
                 self.vintage_picker = Some(vintage::Picker::open(d, &self.vintages));
@@ -1469,13 +1484,27 @@ impl Ui {
                 applied.preferences_changed = true;
                 applied.effects = effects;
             }
-            (Command::NextPlayerElo, _) => {
-                use femtochess_core::preferences::PLAYER_ELOS;
-                self.prefs.player_elo = match self.prefs.player_elo {
-                    None => Some(PLAYER_ELOS[0]),
-                    Some(elo) => PLAYER_ELOS.iter().copied().find(|&e| e > elo),
-                };
+            (
+                Command::OpenRating
+                | Command::RatingByHand(_)
+                | Command::RatingDown
+                | Command::RatingUp
+                | Command::MaiaFollows(_)
+                | Command::StartRatingOver,
+                _,
+            ) => {
+                (applied.preferences_changed, applied.estimate_changed) =
+                    self.rating_command(command, sure);
+            }
+            (Command::ToggleGuest, _) => {
+                self.guest = !self.guest;
+                // Maia's opponent rating changes.
                 applied.preferences_changed = true;
+            }
+            (Command::AskWho, _) => self.ask_who(true),
+            (Command::WhoPlayed(guest), _) => {
+                applied.estimate_changed = self.who_played(guest);
+                applied.save_again = applied.estimate_changed;
             }
             (Command::ShowAnalysis, _) => self.show_analysis = session.watching(),
             (Command::CloseAnalysis, _) => self.show_analysis = false,
@@ -1692,6 +1721,7 @@ impl Ui {
                     Some(
                         SettingsScreen::Languages
                         | SettingsScreen::Tutor
+                        | SettingsScreen::Rating
                         | SettingsScreen::Voices
                         | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
@@ -1996,6 +2026,8 @@ impl Ui {
                     }
                     self.analysing_once = false;
                     applied.effects.extend(session.new_game(human, now));
+                    // Its level is the one New game showed.
+                    self.followed = Some(session.game_id());
                     self.home = None;
                     self.set_up = false;
                 }
@@ -2046,6 +2078,8 @@ pub enum View {
     TimeZones(TimeZoneView),
     /// The time set by hand.
     SetTime(SetTimeView),
+    /// Settings › Your rating.
+    Rating(RatingView),
     /// Settings › Updates.
     Updates(UpdatesView),
     Game(GameView),
@@ -2209,6 +2243,10 @@ pub struct GameView {
     pub hurry: bool,
     /// The menu's rows, while it is open.
     pub menu: Vec<MenuRow>,
+    /// The game over: what it did to the player's rating.
+    pub rating: Option<Told>,
+    /// Who played it, being asked.
+    pub who: Option<WhoView>,
 }
 
 /// The label of the button that opens the game's menu: three dots, drawn.
@@ -2221,12 +2259,15 @@ pub struct MenuRow {
     pub label: String,
     pub detail: String,
     pub command: Command,
+    /// It turns something on and off: whether it is on.
+    pub on: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuIcon {
     Switch,
     SetUp,
+    Guest,
 }
 
 /// A button and what it does.
@@ -2360,6 +2401,7 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         Some(SettingsScreen::Tutor) => {
             return View::Settings(settings::tutor_view(lang, &ui.prefs));
         }
+        Some(SettingsScreen::Rating) => return View::Rating(ui.rating_view()),
         Some(SettingsScreen::DateTime) => return View::Settings(ui.date_time_view()),
         Some(SettingsScreen::TimeZones(region)) => {
             return View::TimeZones(ui.time_zone_view(region));
@@ -2413,12 +2455,8 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
         if ui.missing(Part::Wifi).is_some() {
             view.online = String::new();
         }
-        let rating = ui.player_rating();
-        if draft.opponent == Opponent::HumanLike
-            && rating.source != RatingSource::Maia
-            && rating.elo != draft.elo
-        {
-            view.player = text::you_rated(lang, rating.elo);
+        if draft.opponent == Opponent::HumanLike {
+            view.player = ui.beside_maia(lang, draft);
         }
         return View::NewGame(view);
     }
@@ -2890,7 +2928,11 @@ fn game_view(
             running: clock.running() == Some(!human),
         },
         you: PlayerLine {
-            name: text::you(lang),
+            name: if online.is_none() && ui.guest_plays(session) {
+                text::guest(lang)
+            } else {
+                text::you(lang)
+            },
             detail: you_detail,
             clock: shown(human),
             running: clock.running() == Some(human),
@@ -2904,6 +2946,8 @@ fn game_view(
             .is_some_and(|a| a.command == Command::MoveNow),
         actions,
         menu: ui.menu(session, opponent),
+        rating: ui.rating_told(session),
+        who: ui.who_view(session),
     }
 }
 
@@ -3485,14 +3529,12 @@ mod tests {
         };
         assert_eq!(n.player, "you 1720");
         ui.apply(&mut s, Command::CloseNewGame, t(3));
-        // Set by hand, in turn: 800 … 2400, then back to the automatic one.
-        ui.apply(&mut s, Command::NextPlayerElo, t(4));
-        assert_eq!(ui.player_rating().elo, 800);
-        for _ in 0..8 {
-            ui.apply(&mut s, Command::NextPlayerElo, t(4));
-        }
-        assert_eq!(ui.preferences().player_elo, Some(2400));
-        ui.apply(&mut s, Command::NextPlayerElo, t(4));
+        // Set by hand, from where it is, then automatic again.
+        ui.apply(&mut s, Command::RatingByHand(true), t(4));
+        ui.apply(&mut s, Command::RatingUp, t(4));
+        assert_eq!(ui.player_rating().elo, 1750);
+        assert_eq!(ui.player_rating().source, RatingSource::Set);
+        ui.apply(&mut s, Command::RatingByHand(false), t(4));
         assert_eq!(ui.preferences().player_elo, None);
     }
 

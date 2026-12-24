@@ -12,6 +12,8 @@ use crate::commands::Mode;
 pub const PATH: &str = "config/settings.toml";
 pub const ELO_MIN: u32 = 600;
 pub const ELO_MAX: u32 = 2600;
+/// How far from the player's rating Maia's level may follow it.
+pub const FARTHEST: i32 = 200;
 
 /// The opening book used by default, as in PicoChess: `h-varied.bin` from PicoChess's books
 /// (release v4.2.0, `books.tar.gz`), whose first move is any of six with the same weight.
@@ -260,6 +262,9 @@ pub struct Preferences {
     pub vintage_favourites: Vec<String>,
     pub elo: u32,
     pub color: ColorChoice,
+    /// Maia's level follows the player's rating, this much over it or under; none when it is
+    /// as set.
+    pub maia_follows: Option<i32>,
     /// The player's own time controls, one a mode ([`Cadence::mode`]).
     pub custom_times: [Option<Cadence>; 5],
     /// The time control of games against the engine.
@@ -284,7 +289,8 @@ pub struct Preferences {
     /// Against the engine (brain: Gaia thinks on the player's time too), or Gaia watching
     /// (analysis, kibitz, observe, ponder).
     pub mode: Mode,
-    /// The player's own rating, set by hand; none: their Lichess rating, else Maia's level.
+    /// The player's own rating, set by hand; none: their Lichess rating, else by
+    /// their games.
     pub player_elo: Option<u32>,
     /// The tutor's coaching level.
     pub tutor: TutorLevel,
@@ -303,9 +309,6 @@ pub struct Preferences {
     pub time_in_bar: bool,
     pub time_format: TimeFormat,
 }
-
-/// The ratings the player can set for themselves, in turn.
-pub const PLAYER_ELOS: [u32; 9] = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400];
 
 /// The quick pairings offered on Lichess: rapid and classical, which the Board API allows.
 pub const ONLINE_TIMES: [TimeControl; 5] = [
@@ -2802,6 +2805,7 @@ impl Default for Preferences {
             vintage_level: 1,
             vintage_module: "auto".into(),
             vintage_speed: VintageSpeed::Live,
+            maia_follows: None,
             custom_times: [None; 5],
             vintage_recent: Vec::new(),
             vintage_favourites: Vec::new(),
@@ -3028,6 +3032,14 @@ impl Preferences {
                 _ => wrong("game", "time", &v),
             }
         }
+        if let Some(v) = value("game", "maia_follows") {
+            let over = v.as_integer().and_then(|n| i32::try_from(n).ok());
+            match (v.as_str(), over) {
+                (Some("no"), _) => prefs.maia_follows = None,
+                (_, Some(over)) if over.abs() <= FARTHEST => prefs.maia_follows = Some(over),
+                _ => wrong("game", "maia_follows", &v),
+            }
+        }
         if let Some(v) = value("game", "custom_times") {
             let times: Option<Vec<Cadence>> = v.as_array().and_then(|list| {
                 list.iter()
@@ -3212,7 +3224,8 @@ impl Preferences {
              vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
              vintage_favourites = {}  # the vintage programs starred in the picker\n\
              elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
-             player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else Maia's level\n\
+             maia_follows = {}  # Maia's elo is yours and this much more (-{FARTHEST} to {FARTHEST}); \"no\": as set\n\
+             player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else by your games\n\
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500\n\
              custom_times = {}  # your own, one of each kind\n\
@@ -3251,6 +3264,8 @@ impl Preferences {
             toml_list(&self.vintage_recent),
             toml_list(&self.vintage_favourites),
             self.elo,
+            self.maia_follows
+                .map_or("\"no\"".to_string(), |over| over.to_string()),
             self.player_elo
                 .map_or("\"auto\"".to_string(), |e| e.to_string()),
             color_name(self.color),
@@ -3308,6 +3323,7 @@ mod tests {
             elo: 1100,
             color: ColorChoice::Random,
             cadence: Cadence::tournament(40, 90, 30, 30),
+            maia_follows: Some(-100),
             custom_times: [
                 Some(Cadence::Game(TimeControl::fischer(25, 10))),
                 Some(Cadence::tournament(40, 75, 15, 30)),

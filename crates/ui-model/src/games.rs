@@ -20,6 +20,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Move, Position, Square};
 
 use crate::analysis::line_text;
+use crate::rating::{GUEST, PLAYER};
 use crate::vintage::{RowSide, VintageItem, VintageRow};
 use crate::{
     Action, BoardView, Choice, Command, CorrectionLine, Language, Mark, Ui, board_view, figurine,
@@ -28,8 +29,6 @@ use crate::{
 
 /// How many rows are read at a time.
 const ROWS: usize = 12;
-/// The name the application gives the player in the games it saves.
-const PLAYER: &str = "Player";
 
 /// The two lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -446,7 +445,7 @@ impl Ui {
         }
         let record = entry.record?;
         let black = record.tags.black.as_str();
-        let facing = if black == PLAYER || user.is_some_and(|u| u == black) {
+        let facing = if [PLAYER, GUEST].contains(&black) || user.is_some_and(|u| u == black) {
             Color::Black
         } else {
             Color::White

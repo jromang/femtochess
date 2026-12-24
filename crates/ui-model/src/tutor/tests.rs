@@ -343,6 +343,8 @@ fn a_mistake_then_keep_it() {
     assert_eq!(s.game().ply_count(), 1, "the move kept");
     // The saved game.
     let finished = FinishedGame {
+        aids: Default::default(),
+        recorded: false,
         switches: Vec::new(),
         id: s.game_id(),
         game: s.game().clone(),

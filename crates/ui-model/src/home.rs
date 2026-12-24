@@ -167,6 +167,7 @@ impl Ui {
         let lang = self.language();
         let mut next = self.prefs.clone();
         next.opponent = self.plays();
+        next.elo = self.next_level();
         let (set_up, can_set_up) = if session.board_lost() {
             // A device without the link has no board to plug in.
             let why = self

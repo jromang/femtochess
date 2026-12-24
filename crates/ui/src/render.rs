@@ -10,8 +10,8 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
     AnalysisLineData, ChoiceData, ClockRowData, ClockTileData, DeviceWindow, FixLine, HomeTileData,
-    LichessRowData, MenuRowData, RowData, SquareData, StatusData, TileData, UpdateRowData,
-    VintageItemData,
+    LichessRowData, MenuRowData, RatedGameData, RowData, SquareData, StatusData, TileData,
+    UpdateRowData, VintageItemData,
 };
 
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
@@ -233,12 +233,48 @@ pub(crate) fn show(d: &DeviceWindow, view: &View) {
                     icon: match row.icon {
                         MenuIcon::Switch => 0,
                         MenuIcon::SetUp => 1,
+                        MenuIcon::Guest => 2,
                     },
                     label: row.label.as_str().into(),
                     detail: row.detail.as_str().into(),
+                    on: row.on.map_or(-1, i32::from),
                 })
                 .collect();
             d.set_menu(ModelRc::from(Rc::new(VecModel::from(menu))));
+            let told = g.rating.as_ref();
+            d.set_you_rating(told.map_or("", |t| t.text.as_str()).into());
+            d.set_you_counted(told.is_some_and(|t| t.counted));
+            d.set_you_asks(told.is_some_and(|t| t.open));
+            let who = g.who.as_ref();
+            d.set_who_title(who.map_or("", |w| w.title.as_str()).into());
+            if let Some(who) = who {
+                d.set_who_detail(who.detail.as_str().into());
+                d.set_who_me(who.me.as_str().into());
+                d.set_who_guest(who.guest.as_str().into());
+            }
+        }
+        View::Rating(v) => {
+            d.set_screen(31);
+            d.set_rt_title(v.title.as_str().into());
+            d.set_rt_start_over(v.start_over.as_str().into());
+            d.set_rt_headline(v.headline.as_str().into());
+            d.set_rt_detail(v.detail.as_str().into());
+            let [source, maia] = &v.choices;
+            d.set_rt_source_label(source.label.as_str().into());
+            d.set_rt_source(choices(&source.options));
+            d.set_rt_maia_label(maia.label.as_str().into());
+            d.set_rt_maia(choices(&maia.options));
+            d.set_rt_by_hand(v.by_hand);
+            let games: Vec<RatedGameData> = v
+                .games
+                .iter()
+                .map(|(opponent, result, points)| RatedGameData {
+                    opponent: opponent.as_str().into(),
+                    result: result.as_str().into(),
+                    points: points.as_str().into(),
+                })
+                .collect();
+            d.set_rt_games(ModelRc::from(Rc::new(VecModel::from(games))));
         }
         View::Lobby(v) => {
             d.set_screen(8);

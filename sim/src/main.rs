@@ -8,7 +8,7 @@
 //! scripted runs.
 //!
 //! Usage: `femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0] [--board eboard|certabo|chesslink|chessnut|osa] [--baud RATE]
-//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --opening-demo DIR | --switch-demo DIR | --clock-demo DIR | --update-demo DIR]
+//! [--snapshots DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --opening-demo DIR | --switch-demo DIR | --clock-demo DIR | --rating-demo DIR | --update-demo DIR]
 //! [--engine NAME] [--elo N] [--without wifi,ble,audio,eboard,card] [--failed wifi,…]
 //! [--clock unset] [--language fr] [--update-base URL] [--update-test-key]`
 //!
@@ -36,6 +36,7 @@ mod localnet;
 mod net;
 mod opening_demo;
 mod puzzle_demo;
+mod rating_demo;
 mod replay_demo;
 mod screens_demo;
 mod secrets;
@@ -99,6 +100,8 @@ enum Mode {
     TutorDemo(std::path::PathBuf),
     /// The recorded games replayed ([`replay_demo`]).
     ReplayDemo(std::path::PathBuf),
+    /// The player's rating ([`rating_demo`]).
+    RatingDemo(std::path::PathBuf),
     /// The player's own time controls ([`clock_demo`]).
     ClockDemo(std::path::PathBuf),
     /// The change of sides ([`switch_demo`]).
@@ -145,7 +148,7 @@ struct Args {
 }
 
 const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /dev/ttyACM0|/dev/hidraw3] [--board eboard|certabo|chesslink|chessnut|osa] [--baud RATE] \
-[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --opening-demo DIR | --switch-demo DIR | --clock-demo DIR | --update-demo DIR] \
+[--snapshots DIR | --lichess-demo DIR | --vintage-demo DIR | --capabilities-demo DIR | --time-demo DIR | --screens-demo DIR | --tutor-demo DIR | --replay-demo DIR | --puzzle-demo DIR | --opening-demo DIR | --switch-demo DIR | --clock-demo DIR | --rating-demo DIR | --update-demo DIR] \
 [--without wifi,ble,audio,eboard,card] [--failed wifi,ble,audio,eboard,card] [--clock unset] \
 [--engine provisional|maia3-5m|maia3-23m|maia3-5m-int8|FILE.safetensors|gaia|turochamp|microchess|rebel5|mm4|mm5|supercon|fexcelp|amsterd|dallas16|roma16] [--elo 1500] [--sd DIR] [--sounds off|essential|all] \
 [--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
@@ -208,6 +211,7 @@ fn parse_args() -> Result<Args, String> {
             "--time-demo" => parsed.mode = Mode::TimeDemo(value()?.into()),
             "--screens-demo" => parsed.mode = Mode::ScreensDemo(value()?.into()),
             "--replay-demo" => parsed.mode = Mode::ReplayDemo(value()?.into()),
+            "--rating-demo" => parsed.mode = Mode::RatingDemo(value()?.into()),
             "--clock-demo" => parsed.mode = Mode::ClockDemo(value()?.into()),
             "--switch-demo" => parsed.mode = Mode::SwitchDemo(value()?.into()),
             "--opening-demo" => parsed.mode = Mode::OpeningDemo(value()?.into()),
@@ -399,6 +403,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | Mode::OpeningDemo(_)
             | Mode::SwitchDemo(_)
             | Mode::ClockDemo(_)
+            | Mode::RatingDemo(_)
             | Mode::UpdateDemo(_)
     );
     // The time demo starts as a board whose clock lost its time.
@@ -454,6 +459,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut opening_demo = None;
     let mut switch_demo = None;
     let mut clock_demo = None;
+    let mut rating_demo = None;
     let mut update_demo = None;
     // The screens demo's stand-ins for the network's far ends and the secrets.
     let stand_ins = match &mode {
@@ -518,6 +524,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Mode::PuzzleDemo(ref dir) => {
             std::fs::create_dir_all(dir)?;
             puzzle_demo = Some(puzzle_demo::PuzzleDemo::new(
+                dir.clone(),
+                board_tx.clone(),
+                requests,
+            ));
+            None
+        }
+        Mode::RatingDemo(ref dir) => {
+            std::fs::create_dir_all(dir)?;
+            rating_demo = Some(rating_demo::RatingDemo::new(
                 dir.clone(),
                 board_tx.clone(),
                 requests,
@@ -820,6 +835,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = slint::quit_event_loop();
                 }
                 if let Some(script) = puzzle_demo.as_mut()
+                    && !script.advance(&app, device)
+                {
+                    let _ = slint::quit_event_loop();
+                }
+                if let Some(script) = rating_demo.as_mut()
                     && !script.advance(&app, device)
                 {
                     let _ = slint::quit_event_loop();

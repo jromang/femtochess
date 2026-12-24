@@ -105,6 +105,23 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         View::Game(v) => v.menu.get(i).map(|row| row.command),
         _ => None,
     }));
+    d.on_ask_who(on(Command::AskWho));
+    d.on_close_who(on(Command::CloseWho));
+    {
+        let run = run.clone();
+        d.on_who_played(move |guest| run(Command::WhoPlayed(guest)));
+    }
+    d.on_rating_start_over(on(Command::StartRatingOver));
+    d.on_rating_down(on(Command::RatingDown));
+    d.on_rating_up(on(Command::RatingUp));
+    d.on_rating_source(from_view(|view, i| match view {
+        View::Rating(v) => v.choices[0].commands.get(i).copied(),
+        _ => None,
+    }));
+    d.on_rating_maia(from_view(|view, i| match view {
+        View::Rating(v) => v.choices[1].commands.get(i).copied(),
+        _ => None,
+    }));
     d.on_open_new_game(on(Command::OpenNewGame));
     d.on_close_new_game(on(Command::CloseNewGame));
     d.on_weaker(on(Command::Weaker));

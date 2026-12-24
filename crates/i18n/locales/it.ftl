@@ -533,7 +533,7 @@ vintage-time = Macchine vintage
 vintage-live = Sempre accese, anche nel Suo tempo
 vintage-real = In tempo reale, ferme nel Suo tempo
 vintage-fast = Alla massima velocità
-your-rating = Il Suo punteggio Elo
+your-rating = Il Suo Elo
 rating-lichess =
     Lichess { $pool ->
         [bullet] Bullet
@@ -542,6 +542,50 @@ rating-lichess =
        *[rapid] Rapid
     } { $elo }
 rating-maia = Livello di Maia
+rating-from-lichess =
+    Il Suo punteggio Lichess: { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classica
+       *[rapid] Rapid
+    }
+rating-settling =
+    { $games ->
+        [one] 1 partita
+       *[other] { $games } partite
+    } · ancora incerto
+rating-games = Dalle Sue partite: { $games }
+rating-beside = Dalle Sue partite: { $elo }
+rating-set = Fissato a mano
+rating-none = Dopo una partita con Maia
+rating-start-over = Azzerare
+rating-sure = Cancellare?
+rating-from = Da dove viene
+rating-automatic = Automatico
+rating-by-hand = A mano
+maia-as-set = Fisso
+maia-follows = Mi segue
+your-level = il Suo Elo
+result-won = vinta
+result-drawn = patta
+result-lost = persa
+not-counted =
+    Non conta: { $why ->
+        [guest] ospite
+        [hint] consiglio
+        [takeback] mossa ripresa
+        [sides] altro colore
+        [now] mossa subito
+        [position] posizione
+       *[short] troppo corta
+    }
+guest = Ospite
+guest-plays = Gioca un ospite
+guest-detail = Non conta per Lei
+who-played = Chi ha giocato?
+who-played-detail = Quella di un ospite non conta
+who-me = Io
+who-guest = Un ospite
 kept-unused = { $choice } · { $why }
 
 ## Settings › Language

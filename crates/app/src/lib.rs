@@ -50,6 +50,7 @@ use femtochess_audio::player::{Player, Voice};
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
+use femtochess_core::estimate;
 use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::movedetect::Correction;
@@ -681,6 +682,10 @@ impl App {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => warn!("opening tree: {e}"),
         }
+        // The player's rating by their games.
+        if let Ok(kept) = files.read(estimate::PATH) {
+            ui.set_estimate(&String::from_utf8_lossy(&kept));
+        }
         // The puzzles, and the player's progress in them.
         match files
             .open(femtochess_puzzles::PATH)
@@ -1283,7 +1288,14 @@ impl App {
                 }
                 // An aborted online game has nothing worth keeping.
                 Effect::GameFinished(finished) if finished.end == Some(GameEnd::Aborted) => {}
-                Effect::GameFinished(finished) => self.save(&finished),
+                Effect::GameFinished(finished) => {
+                    // Counted first: its record says who played, and their rating before it.
+                    if self.ui.game_over(&self.session, &finished) {
+                        self.save_estimate();
+                        self.maia_options();
+                    }
+                    self.save(&finished);
+                }
                 Effect::Persist(kept) => self.persist(kept),
                 Effect::Announce(announcement) => {
                     log_announcement(&announcement);
@@ -1352,18 +1364,7 @@ impl App {
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
     /// saved now (for the scripted runs, which save nothing on the card).
     pub fn game_pgn(&self) -> String {
-        let end = match self.session.phase() {
-            Phase::Over(end) => Some(end),
-            _ => None,
-        };
-        self.pgn(&FinishedGame {
-            id: self.session.game_id(),
-            game: self.session.game().clone(),
-            human: self.session.human(),
-            switches: self.session.switches().to_vec(),
-            end,
-            online: self.session.remote(),
-        })
+        self.pgn(&self.session.game_so_far())
     }
 
     /// A game as PGN text: its tags (the players, their ratings, the dates, the clock, the
@@ -1374,12 +1375,9 @@ impl App {
         let zone = zones::named(&self.ui.preferences().time_zone);
         let date = utc.map(|s| zone.local(s));
         let utc = utc.map(DateTime::from_unix);
-        // The player's rating when it is known.
-        let rating = self.ui.player_rating();
-        let you = (
-            "Player".to_string(),
-            (rating.source != ui_model::RatingSource::Maia).then_some(rating.elo),
-        );
+        // The player's rating when it is known; a guest has none.
+        let (name, rating) = self.ui.signed(finished.id);
+        let you = (name.to_string(), rating);
         let engine = (self.opponent.clone(), self.opponent_elo);
         let ((white, white_elo), (black, black_elo)) = match finished.human {
             Color::White => (you, engine),
@@ -1444,6 +1442,19 @@ impl App {
         self.applied(applied);
     }
 
+    /// The preferences changed: applied, and kept.
+    fn preferences_changed(&mut self) {
+        self.apply_preferences();
+        // The scripted demos leave the card as they found it.
+        if !self.scripted && self.card {
+            let text = self.ui.preferences().to_toml();
+            match self.files.write(preferences::PATH, text.as_bytes()) {
+                Ok(()) => info!("saved {}", preferences::PATH),
+                Err(e) => warn!("could not save {}: {e}", preferences::PATH),
+            }
+        }
+    }
+
     /// What a command or a board command changed.
     fn applied(&mut self, applied: Applied) {
         if let Some(power) = applied.power {
@@ -1458,16 +1469,8 @@ impl App {
             self.ui.set_time(self.clock.now(), self.clock.source());
         }
         // The preferences first: a new game's first search goes to its opponent, at its level.
-        if applied.preferences_changed {
-            self.apply_preferences();
-            // The scripted demos leave the card as they found it.
-            if !self.scripted && self.card {
-                let text = self.ui.preferences().to_toml();
-                match self.files.write(preferences::PATH, text.as_bytes()) {
-                    Ok(()) => info!("saved {}", preferences::PATH),
-                    Err(e) => warn!("could not save {}: {e}", preferences::PATH),
-                }
-            }
+        if self.ui.follow_level(&self.session) || applied.preferences_changed {
+            self.preferences_changed();
         }
         self.run(applied.effects);
         for request in applied.online {
@@ -1513,6 +1516,14 @@ impl App {
         if applied.repertoires_changed {
             self.save_repertoires();
         }
+        if applied.estimate_changed {
+            self.save_estimate();
+            self.maia_options();
+        }
+        // The game over was a guest's, or the player's after all: its record says so.
+        if applied.save_again {
+            self.save(&self.session.game_so_far());
+        }
     }
 
     /// Keeps the player's progress in the puzzles.
@@ -1527,6 +1538,12 @@ impl App {
     fn save_repertoires(&mut self) {
         let text = self.ui.repertoires().to_toml();
         self.save_progress(repertoire::PATH, &text);
+    }
+
+    /// And their rating by their games.
+    fn save_estimate(&mut self) {
+        let text = self.ui.estimate().to_toml();
+        self.save_progress(estimate::PATH, &text);
     }
 
     /// Keeps a progress, written beside the old one before it takes its place: a power cut loses
@@ -1684,6 +1701,9 @@ impl App {
                     };
                     // Home or the game: a game the board starts shows, but not its first reading's.
                     self.ui.on_board(&self.session);
+                    if self.ui.follow_level(&self.session) {
+                        self.preferences_changed();
+                    }
                     self.run(effects);
                 }
                 BoardEvent::Connected { trademark } => {

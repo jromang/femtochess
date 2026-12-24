@@ -557,6 +557,72 @@ fn a_saved_game_is_listed_and_replayed() {
     let _ = std::fs::remove_dir_all(card);
 }
 
+/// A game won against Maia counts in the player's rating, kept on the card; said to be a guest's
+/// afterwards, it no longer does, and its file names them. The rating is read again at the next
+/// start.
+#[test]
+fn the_players_rating_is_kept_and_a_guests_game_renamed() {
+    use femtochess_core::{estimate, shakmaty::Role};
+    let card = empty_card("rating");
+    let (events, board) = mpsc::channel();
+    let mut first = app(&card, SharedStore::default(), Some(board));
+    // The provisional engine stands for Maia.
+    first.ui.set_maia(true);
+    let show = |b: &Board| {
+        let codes = codes_from_board(b, Orientation::WhiteBottom);
+        events.send(BoardEvent::Pieces(codes)).expect("sent");
+    };
+    show(&Board::new());
+    let playing = |app: &App| app.session().phase() == Phase::HumanToMove;
+    tick_until(&mut first, playing);
+    while first.session().game().ply_count() < 10 {
+        let mut after = first.session().game().current().clone();
+        let m = match first.session().phase() {
+            Phase::EngineMoveToPlay(m) => m,
+            _ => after.legal_moves()[0],
+        };
+        after.play_unchecked(m);
+        let plies = first.session().game().ply_count();
+        show(after.board());
+        tick_until(&mut first, |app| {
+            app.session().game().ply_count() > plies
+                && app.session().phase() != Phase::EngineThinking
+        });
+    }
+    // White wins: the kings alone in the centre.
+    let mut kings = Board::empty();
+    kings.set_piece_at(Square::E4, Role::King.of(Color::White));
+    kings.set_piece_at(Square::D5, Role::King.of(Color::Black));
+    show(&kings);
+    tick_until(&mut first, |app| {
+        matches!(app.session().phase(), Phase::Over(_))
+    });
+    let kept = || {
+        let text = std::fs::read_to_string(card.join(estimate::PATH)).expect("the rating");
+        estimate::Estimate::from_toml(&text)
+    };
+    let game = || {
+        let mut files = std::fs::read_dir(card.join("games")).expect("games");
+        let file = files.next().expect("a game").expect("read").path();
+        assert!(files.next().is_none(), "one file");
+        std::fs::read_to_string(file).expect("the game")
+    };
+    assert_eq!(kept().games, 1);
+    assert!(game().contains("[White \"Player\"]"));
+    first.command(Command::WhoPlayed(true));
+    assert_eq!(kept().games, 0);
+    assert!(game().contains("[White \"Guest\"]"));
+    first.command(Command::WhoPlayed(false));
+    assert!(game().contains("[White \"Player\"]"));
+    let rating = kept();
+    assert_eq!(rating.games, 1);
+    drop(first);
+    let (_events, board) = mpsc::channel();
+    let second = app(&card, SharedStore::default(), Some(board));
+    assert_eq!(second.ui().estimate(), &rating);
+    let _ = std::fs::remove_dir_all(card);
+}
+
 /// A puzzle of the card solved on the board: its lights, the progress kept on the card and read
 /// again by the next application; no game saved.
 #[test]

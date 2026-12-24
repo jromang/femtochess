@@ -576,6 +576,50 @@ rating-lichess =
        *[rapid] Rapid
     } { $elo }
 rating-maia = Maias Spielstärke
+rating-from-lichess =
+    Ihre Lichess-Wertung: { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Klassisch
+       *[rapid] Rapid
+    }
+rating-settling =
+    { $games ->
+        [one] 1 Partie
+       *[other] { $games } Partien
+    } · noch unsicher
+rating-games = Aus Ihren Partien: { $games }
+rating-beside = Aus Ihren Partien: { $elo }
+rating-set = Von Hand festgelegt
+rating-none = Nach einer Partie gegen Maia
+rating-start-over = Zurücksetzen
+rating-sure = Löschen?
+rating-from = Woher sie kommt
+rating-automatic = Automatisch
+rating-by-hand = Von Hand
+maia-as-set = Fest
+maia-follows = Folgt mir
+your-level = Ihr Niveau
+result-won = gewonnen
+result-drawn = remis
+result-lost = verloren
+not-counted =
+    Zählt nicht: { $why ->
+        [guest] Gast
+        [hint] Tipp
+        [takeback] Rücknahme
+        [sides] Seitentausch
+        [now] Sofortzug
+        [position] Stellung
+       *[short] zu kurz
+    }
+guest = Gast
+guest-plays = Ein Gast spielt
+guest-detail = Zählt nicht für Sie
+who-played = Wer hat gespielt?
+who-played-detail = Partien von Gästen zählen nicht
+who-me = Ich
+who-guest = Ein Gast
 # A choice kept that the device cannot use now: "Study PC · Kein WLAN auf diesem Gerät".
 kept-unused = { $choice } · { $why }
 

@@ -531,6 +531,50 @@ rating-lichess =
        *[rapid] Rapide
     } { $elo }
 rating-maia = Niveau de Maia
+rating-from-lichess =
+    Votre classement Lichess { $pool ->
+        [bullet] Bullet
+        [blitz] Blitz
+        [classical] Classique
+       *[rapid] Rapide
+    }
+rating-settling =
+    { $games ->
+        [one] 1 partie
+       *[other] { $games } parties
+    } · encore incertain
+rating-games = D'après vos parties : { $games }
+rating-beside = D'après vos parties : { $elo }
+rating-set = Fixé à la main
+rating-none = Après une partie contre Maia
+rating-start-over = Effacer
+rating-sure = Sûr ?
+rating-from = D'où il vient
+rating-automatic = Automatique
+rating-by-hand = À la main
+maia-as-set = Fixe
+maia-follows = Me suit
+your-level = votre Elo
+result-won = gagnée
+result-drawn = nulle
+result-lost = perdue
+not-counted =
+    Non comptée : { $why ->
+        [guest] invité
+        [hint] indice
+        [takeback] coup repris
+        [sides] autre camp
+        [now] coup forcé
+        [position] position
+       *[short] trop courte
+    }
+guest = Invité
+guest-plays = Un invité joue
+guest-detail = Non comptée pour vous
+who-played = Qui a joué cette partie ?
+who-played-detail = Celle d'un invité ne compte pas
+who-me = Moi
+who-guest = Un invité
 kept-unused = { $choice } · { $why }
 
 ## Settings › Language

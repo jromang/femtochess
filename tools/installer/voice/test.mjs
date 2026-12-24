@@ -76,7 +76,18 @@ test("a phrase is found between two silences", () => {
   // The pause inside it does not end it; a second of silence does.
   assert.ok(over > 4.8 && over < 5.1, String(over));
   const seconds = listener.phrase().length / 48000;
-  assert.ok(seconds > 2.4 && seconds < 2.7, String(seconds));
+  assert.ok(seconds > 3 && seconds < 3.3, String(seconds));
+  assert.ok(Math.abs(listener.room + 65) < 2, String(listener.room));
+});
+
+test("a short word before a pause is kept", () => {
+  const listener = new Listener({ rate: 48000 });
+  hear(listener, new Float32Array([...sound(2, 0), ...sound(0.08, 0.2), ...sound(0.35, 0), ...sound(0.6, 0.2), ...sound(3, 0)]));
+  // Both words, the pause between them and the room on each side.
+  const phrase = listener.phrase();
+  const first = phrase.findIndex((x) => Math.abs(x) > 0.1) / 48000;
+  const last = phrase.findLastIndex((x) => Math.abs(x) > 0.1) / 48000;
+  assert.ok(last - first > 1 && last - first < 1.1, `${first} to ${last}`);
 });
 
 test("a click is not a phrase, nor is the room", () => {

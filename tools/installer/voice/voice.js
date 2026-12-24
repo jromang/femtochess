@@ -412,6 +412,8 @@ async function record() {
     const sound = line.kind === "silence" ? joined(listener.chunks) : listener.phrase();
     const samples = await resampled(sound, rate);
     session.microphone = microphone.settings;
+    // The room as it is now, not only as it was during the try.
+    if (line.kind !== "silence") floor = listener.room;
     await write(index, { flac: flac(samples), seconds: samples.length / RATE });
     kept = index + 1;
     await keepSession();

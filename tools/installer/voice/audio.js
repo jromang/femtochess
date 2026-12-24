@@ -9,10 +9,14 @@ const db = (power) => 10 * Math.log10(power + 1e-12);
 /** Finds a phrase in the sound that comes. `floor` is the room's noise in dBFS; `silence`, how
  * long the reader stops before the phrase is over; times in seconds. */
 export class Listener {
-  constructor({ rate, floor = -60, silence = 1, margin = 0.3 }) {
+  constructor({ rate, floor = -60, silence = 1, before = 0.6, after = 0.6 }) {
     this.rate = rate;
     this.silence = silence;
-    this.margin = margin;
+    // A short first word ("fou"), then a pause, is not yet a voice; and the breath of a last "t"
+    // or "k", too faint to be one, comes after it.
+    this.before = before;
+    this.after = after;
+    this.levels = [];
     this.level = Math.max(-55, Math.min(-25, floor + 12));
     this.chunks = [];
     this.length = 0;
@@ -33,6 +37,7 @@ export class Listener {
       peak = Math.max(peak, Math.abs(x));
     }
     this.last = db(power / block.length);
+    this.levels.push(this.last);
     const start = this.length;
     this.length += block.length;
     if (this.last > this.level) {
@@ -51,6 +56,13 @@ export class Listener {
     return this.from !== null && this.length - this.to >= this.silence * this.rate;
   }
 
+  /** The room's noise in what was heard, in dBFS: for the next phrase. A fifth of the time is
+   * quieter, so that a door or a word does not count. */
+  get room() {
+    const levels = [...this.levels].sort((a, b) => a - b);
+    return levels[Math.floor(levels.length / 5)] ?? -100;
+  }
+
   /** Whether a voice was heard. */
   get heard() {
     return this.from !== null;
@@ -65,8 +77,8 @@ export class Listener {
   phrase() {
     const all = joined(this.chunks, this.length);
     if (!this.heard) return all;
-    const margin = Math.round(this.margin * this.rate);
-    return all.slice(Math.max(0, this.from - margin), Math.min(this.length, this.to + margin));
+    const samples = (seconds) => Math.round(seconds * this.rate);
+    return all.slice(Math.max(0, this.from - samples(this.before)), Math.min(this.length, this.to + samples(this.after)));
   }
 }
 

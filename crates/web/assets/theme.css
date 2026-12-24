@@ -188,6 +188,31 @@ dialog {
   font-variant-numeric: tabular-nums;
   width: 100%;
 }
+.comparison {
+  width: 100%;
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+.comparison :is(th,td) {
+  text-align: center;
+}
+.comparison td {
+  border-top: 1px solid var(--border);
+  padding: 0.15rem 0;
+}
+.comparison button {
+  text-align: center;
+  margin: 0;
+  padding: 0.35rem 0;
+}
+.comparison small {
+  margin: 0;
+  text-align: center;
+  color: var(--text-light);
+}
 #board {
   position: relative;
   display: grid;

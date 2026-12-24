@@ -9,6 +9,26 @@ function play(game, uci) {
   });
 }
 
+// Join by UCI. An omitted candidate is unknown, even when another source ranks it first.
+export function comparisonRows({ lines, maia, moves, sample }) {
+  const rows = new Map();
+  function candidate(uci) {
+    if (!rows.has(uci)) rows.set(uci, { uci });
+    return rows.get(uci);
+  }
+  for (const line of lines)
+    if (line.moves.length) candidate(line.moves[0]).score = line.score;
+  for (const { uci, probability } of maia)
+    candidate(uci).probability = probability;
+  if (sample?.games)
+    for (const { uci, wins, draws, losses } of moves) {
+      const row = candidate(uci);
+      row.count = wins + draws + losses;
+      row.frequency = row.count / sample.games;
+    }
+  return [...rows.values()];
+}
+
 // Never trust a remote principal variation past its last legal move.
 export function notation(fen, moves) {
   const game = new Chess(fen),

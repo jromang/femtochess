@@ -22,6 +22,7 @@ import {
 import {
   root,
   branch,
+  comparisonRows,
   notation,
   center,
 } from "../../crates/web/assets/variations.js";
@@ -767,4 +768,31 @@ test("a variation introduction survives export and promotion, including quotes i
   reopened[0].root.children.reverse();
   const promoted = readStudy(writeStudy(reopened, "white"));
   assert.equal(promoted[0].root.children[0].comment, "alternative central");
+});
+
+test("comparison aligns sources by move and keeps the full game denominator", () => {
+  const sources = {
+    lines: [
+      { moves: ["e2e4", "c7c5"], score: "+0.2" },
+      { moves: [], score: "?" },
+    ],
+    maia: [
+      { uci: "d2d4", probability: 0.4 },
+      { uci: "e2e4", probability: 0 },
+    ],
+    moves: [
+      { uci: "g1f3", wins: 1, draws: 2, losses: 1 },
+      { uci: "d2d4", wins: 1, draws: 1, losses: 0 },
+    ],
+    sample: { games: 10 },
+  };
+  assert.deepEqual(comparisonRows(sources), [
+    { uci: "e2e4", score: "+0.2", probability: 0 },
+    { uci: "d2d4", probability: 0.4, count: 2, frequency: 0.2 },
+    { uci: "g1f3", count: 4, frequency: 0.4 },
+  ]);
+  assert.deepEqual(
+    comparisonRows({ ...sources, sample: null, lines: [], maia: [] }),
+    [],
+  );
 });

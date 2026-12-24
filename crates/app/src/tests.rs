@@ -1648,6 +1648,24 @@ impl Counted {
 }
 
 impl Engine for Counted {
+    fn policy(
+        &mut self,
+        position: &Chess,
+        _history: &[Chess],
+        rating: u32,
+        opponent: u32,
+        stop: &femtochess_engines::StopFlag,
+    ) -> Option<Vec<(femtochess_core::shakmaty::Move, f32)>> {
+        if self.name != "Maia" || rating != opponent || stop.is_stopped() {
+            return None;
+        }
+        let mv = femtochess_core::shakmaty::uci::UciMove::from_ascii(b"e2e4")
+            .ok()?
+            .to_move(position)
+            .ok()?;
+        Some(vec![(mv, if rating == 1600 { 0.625 } else { 0.375 })])
+    }
+
     fn name(&self) -> &str {
         self.name
     }
@@ -3380,6 +3398,11 @@ fn variation_device(
         .to_move(&Chess::default())
         .unwrap();
     builder.add_game(&[mv], 1600, 1650, Some(Color::White));
+    let other = UciMove::from_ascii(b"g1f3")
+        .unwrap()
+        .to_move(&Chess::default())
+        .unwrap();
+    builder.add_game(&[other], 1100, 1100, None);
     let mut bytes = Vec::new();
     builder.write(&mut bytes, 1, "fixture").unwrap();
     let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(bytes));
@@ -3545,6 +3568,196 @@ fn web_game_analysis_distinguishes_mate_draw_and_a_missing_engine() {
     assert!(!device.session.suspended());
 }
 
+fn comparison_request(device: &mut App) -> serde_json::Value {
+    use serde_json::json;
+    let state = device
+        .browser_action(&json!({"op":"state"}), false)
+        .unwrap();
+    json!({"op":"explore","id":state["id"],"ply":state["ply"],"position":state["fen"],
+        "value":state["fen"],"paused":state["paused"],"confirmed":true,"elo":1600,"band":true})
+}
+
+fn compare_moves(device: &mut App, request: &mut serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+    request["revision"] = device.browser_action(request, false).unwrap();
+    let mut poll = request.clone();
+    poll["op"] = json!("exploreStatus");
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        device.tick();
+        let data = device.browser_action(&poll, false).unwrap();
+        if data["busy"] == false {
+            return data;
+        }
+        assert!(Instant::now() < deadline, "{data}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn web_comparison_changes_rating_without_changing_the_game() {
+    use serde_json::json;
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-compare", board, &events);
+    let pgn = device.game_pgn();
+    let mut req = comparison_request(&mut device);
+    assert!(device.browser_action(&req, true).is_none());
+    for bad in [
+        json!(599),
+        json!(2601),
+        json!(1600.5),
+        json!("1600"),
+        json!(null),
+    ] {
+        req["elo"] = bad;
+        assert!(device.browser_action(&req, false).is_none());
+        assert!(!device.session.suspended());
+    }
+    req["elo"] = json!(1600);
+    req["revision"] = device.browser_action(&req, false).unwrap();
+    device.tick();
+    let stale = req.clone();
+    req["elo"] = json!(1100);
+    let low = compare_moves(&mut device, &mut req);
+    assert!(device.browser_action(&stale, false).is_none());
+    assert_eq!(low["maia"][0]["probability"], 0.375, "{low}");
+    assert_eq!(
+        low["sample"],
+        json!({"range":[1000,1199],"source":"fixture","games":1})
+    );
+    assert_eq!(low["moves"][0]["uci"], "g1f3");
+    assert!(low["moves"][0]["rating"].is_null());
+    req["elo"] = json!(1600);
+    req["band"] = json!(false);
+    let all = compare_moves(&mut device, &mut req);
+    assert_eq!(all["source"], "Gaia");
+    assert!(all["lines"][0]["moves"][0].is_string());
+    assert_eq!(all["sample"]["games"], 2);
+    assert_eq!(all["maia"], json!([{"uci":"e2e4","probability":0.625}]));
+    req["op"] = json!("endExplore");
+    device.browser_action(&req, false).unwrap();
+    assert!(!device.session.suspended());
+    assert_eq!(device.game_pgn(), pgn);
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+#[test]
+fn web_comparison_filters_before_ranking_and_counts_the_long_tail() {
+    let (events, board) = mpsc::channel();
+    let (mut device, card) = variation_device("web-compare-tail", board, &events);
+    let mut builder = femtochess_otree::Builder::new(8, 64);
+    let moves = Chess::default().legal_moves();
+    for &mv in &moves[..8] {
+        for _ in 0..2 {
+            builder.add_game(&[mv], 1100, 1100, None);
+        }
+    }
+    builder.add_game(&[moves[8]], 1600, 1600, None);
+    let mut bytes = Vec::new();
+    builder.write(&mut bytes, 1, "tail").unwrap();
+    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(bytes));
+    device
+        .ui
+        .set_tree(femtochess_otree::Tree::open(source).unwrap());
+    let mut req = comparison_request(&mut device);
+    let filtered = compare_moves(&mut device, &mut req);
+    assert_eq!(filtered["sample"]["games"], 1);
+    assert_eq!(filtered["moves"][0]["draws"], 1);
+    req["band"] = serde_json::json!(false);
+    let all = compare_moves(&mut device, &mut req);
+    assert_eq!(all["sample"]["games"], 17);
+    let top = all["moves"].as_array().unwrap();
+    assert_eq!(top.len(), 8);
+    assert!(top.iter().all(|m| m["draws"] == 2));
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+#[test]
+fn web_comparison_degrades_per_source_and_reuses_workers() {
+    for (name, together) in [("web-both", true), ("web-one", false)] {
+        let census = Census::default();
+        let (events, board) = mpsc::channel();
+        let (mut device, card) =
+            counted_app_fitting(name, &census, Opponent::Strong, together, board, &events);
+        let mut req = comparison_request(&mut device);
+        for _ in 0..2 {
+            let data = compare_moves(&mut device, &mut req);
+            assert!(data["sample"].is_null());
+            assert!(data["lines"][0]["moves"][0].is_string());
+            assert_eq!(data["maia"][0]["uci"].is_string(), together, "{data}");
+        }
+        assert_eq!(census.most(), if together { 2 } else { 1 });
+        std::fs::remove_dir_all(card).unwrap();
+    }
+    let card = empty_card("web-missing-models");
+    std::fs::create_dir_all(&card).unwrap();
+    let mut device = app(&card, SharedStore::default(), None);
+    let mut req = comparison_request(&mut device);
+    let data = compare_moves(&mut device, &mut req);
+    assert_eq!(data["maia"], serde_json::json!([]));
+    assert_eq!(data["lines"], serde_json::json!([]));
+    assert!(data["sample"].is_null());
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+/// Run alone so the process high-water mark excludes other tests.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires FEMTO_WEB_MODELS pointing at a card with Gaia and Maia-3 int8"]
+fn web_comparison_memory() {
+    let report = |stage: &str| {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        for line in status
+            .lines()
+            .filter(|l| l.starts_with("VmRSS:") || l.starts_with("VmHWM:"))
+        {
+            eprintln!("{stage} {line}");
+        }
+    };
+    let root = PathBuf::from(std::env::var_os("FEMTO_WEB_MODELS").unwrap());
+    let card = empty_card("web-real-comparison");
+    for file in [
+        "engines/maia3/maia3-5m-int8.safetensors",
+        femtochess_gaia::NETWORK,
+    ] {
+        let dest = card.join(file);
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::fs::copy(root.join(file), dest).unwrap();
+    }
+    let (events, board) = mpsc::channel();
+    let mut caps = capabilities(true);
+    caps.maia_and_gaia = true;
+    report("before");
+    let mut device = app_overridden(
+        &card,
+        SharedStore::default(),
+        Some(board),
+        caps,
+        TestClock::at(Some(DEC_15_2330)),
+        Overrides {
+            engine: Some("maia3-5m-int8".into()),
+            ..Default::default()
+        },
+    );
+    events
+        .send(BoardEvent::Pieces(codes_from_board(
+            &Board::new(),
+            Orientation::WhiteBottom,
+        )))
+        .unwrap();
+    tick_until(&mut device, |app| {
+        app.session().phase() == Phase::HumanToMove
+    });
+    let mut req = comparison_request(&mut device);
+    let data = compare_moves(&mut device, &mut req);
+    report("both");
+    assert!(
+        data["maia"][0]["probability"].is_number() && data["lines"][0]["moves"][0].is_string(),
+        "{data}"
+    );
+    std::fs::remove_dir_all(card).unwrap();
+}
+
 #[test]
 fn web_variations_keep_the_game_and_reject_late_results() {
     use serde_json::json;
@@ -3579,8 +3792,13 @@ fn web_variations_keep_the_game_and_reject_late_results() {
         assert!(Instant::now() < deadline, "{data}");
         std::thread::sleep(Duration::from_millis(10));
     };
-    assert_eq!(data["moves"][0]["uci"], "e2e4");
-    assert_eq!(data["moves"][0]["wins"], 1);
+    let e4 = data["moves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["uci"] == "e2e4")
+        .unwrap();
+    assert_eq!(e4["wins"], 1);
     assert!(data["lines"][0]["moves"][0].is_string(), "{data}");
     assert_eq!(device.game_pgn(), pgn);
     req["op"] = json!("endExplore");

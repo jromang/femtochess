@@ -1,7 +1,9 @@
 //! A browser explores one diagram at a time. Only the browser keeps trial moves.
 //! Neither engine news nor card lookups enter the game's reply or tutor queues.
 use super::*;
+use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::shakmaty::Chess;
+use femtochess_engines::worker::Policy;
 use femtochess_engines::{Analysis, Line, Score};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -9,6 +11,7 @@ use std::sync::Mutex;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const REVIEW_THINK: Duration = Duration::from_millis(700);
 const THINK: Duration = Duration::from_secs(4);
+const CANDIDATES: usize = 8;
 const LINES: usize = 3;
 const PLIES: usize = 10;
 
@@ -18,13 +21,68 @@ pub(super) struct Explorer {
     active: Option<Box<Trial>>,
     // Even when the browser steps through positions faster than the SD card or
     // UCI bridge, wait for the previous job to finish before dispatching another.
+    policy: Option<Receiver<Policy>>,
     reading: Option<Receiver<Card>>,
     engine: Option<Arc<Mutex<Option<Info>>>>,
 }
 
+#[derive(Clone, Copy)]
+struct Comparison {
+    elo: u32,
+    band: bool,
+}
+
+struct Observation {
+    mv: Move,
+    results: femtochess_otree::Results,
+    rating: Option<u16>,
+}
+
+struct Sample {
+    moves: Vec<Observation>,
+    total: u64,
+    source: String,
+    range: Option<(u16, Option<u16>)>,
+}
+
+impl Sample {
+    fn select(
+        header: &femtochess_otree::Header,
+        moves: Vec<femtochess_otree::TreeMove>,
+        comparison: Option<Comparison>,
+    ) -> Self {
+        let band = comparison.filter(|c| c.band).map(|c| header.band(c.elo));
+        let mut moves: Vec<_> = moves
+            .into_iter()
+            .filter_map(|m| {
+                let results = if let Some(i) = band {
+                    *m.bands.get(i)?
+                } else {
+                    m.total()
+                };
+                (results.games() > 0).then_some(Observation {
+                    mv: m.mv,
+                    results,
+                    rating: band.is_none().then_some(m.mean_rating),
+                })
+            })
+            .collect();
+        // Keep the full denominator even when the most popular moves change by band.
+        let total = moves.iter().map(|m| m.results.games()).sum();
+        moves.sort_by_key(|m| std::cmp::Reverse(m.results.games()));
+        moves.truncate(CANDIDATES);
+        Self {
+            moves,
+            total,
+            source: header.source.chars().take(80).collect(),
+            range: band.map(|i| header.band_range(i)),
+        }
+    }
+}
+
 struct Card {
     revision: u32,
-    moves: Vec<femtochess_otree::TreeMove>,
+    sample: Option<Sample>,
     table: Option<Analysis>,
 }
 
@@ -50,7 +108,9 @@ struct Trial {
     revision: u32,
     last_poll: Duration,
     stage: Stage,
-    moves: Vec<femtochess_otree::TreeMove>,
+    sample: Option<Sample>,
+    comparison: Option<Comparison>,
+    policy: Vec<(Move, f32)>,
     analysis: Analysis,
 }
 
@@ -99,12 +159,13 @@ impl Trial {
         }
         let opening = app.ui.openings().of_position(position);
         let moves: Vec<_> = self
-            .moves
+            .sample
             .iter()
+            .flat_map(|s| &s.moves)
             .map(|m| {
-                let r = m.total();
+                let r = m.results;
                 json!({"uci": m.mv.to_uci(CastlingMode::Standard).to_string(),
-                "wins":r.wins, "draws":r.draws, "losses":r.losses, "rating":m.mean_rating})
+                "wins":r.wins, "draws":r.draws, "losses":r.losses, "rating":m.rating})
             })
             .collect();
         let lines: Vec<_> = self.analysis.lines.iter().map(|line| {
@@ -121,7 +182,23 @@ impl Trial {
             .lines
             .first()
             .is_some_and(|l| matches!(l.score, Some(Score::Tablebase { .. })));
-        json!({"revision":self.revision,"busy":self.stage!=Stage::Done,
+        let sample = self
+            .sample
+            .as_ref()
+            .map(|s| json!({"source":s.source,"range":s.range,"games":s.total}));
+        let maia: Vec<_> = self
+            .policy
+            .iter()
+            .map(|(m, p)| {
+                json!({
+                    "uci":m.to_uci(CastlingMode::Standard).to_string(),"probability":p
+                })
+            })
+            .collect();
+        let pending = self.stage == Stage::Read || app.variations.policy.is_some();
+        json!({"revision":self.revision,"busy":self.stage!=Stage::Done || pending,
+            "maia":maia,"sample":sample,"elo":self.comparison.map(|c|c.elo),"maiaBusy":pending,
+            "gameOver":position.is_game_over(), "sampleBusy":self.stage==Stage::Read || app.variations.reading.is_some(),
             "opening":opening.map(|o|format!("{} · {}",o.eco,o.name)),
             "moves":moves, "depth":self.analysis.depth, "lines":lines,
             "source": if syzygy {"Syzygy"} else if app.engines.computer.is_some() {"UCI / Gaia"} else {"Gaia"}})
@@ -208,6 +285,20 @@ impl App {
             "explore" | "reviewPosition"
                 if (op == "reviewPosition") == (purpose == Purpose::Review) =>
             {
+                let comparison = match &a["elo"] {
+                    Value::Null if a["band"].is_null() => None,
+                    value if purpose != Purpose::Review => {
+                        let elo = u32::try_from(value.as_u64()?).ok()?;
+                        if !(ELO_MIN..=ELO_MAX).contains(&elo) {
+                            return None;
+                        }
+                        Some(Comparison {
+                            elo,
+                            band: a["band"].as_bool()?,
+                        })
+                    }
+                    _ => return None,
+                };
                 let position = web::diagram(a["value"].as_str()?)?;
                 if purpose != Purpose::Review {
                     if !self.session.suspended() {
@@ -229,7 +320,9 @@ impl App {
                     revision,
                     last_poll: now,
                     stage: Stage::Read,
-                    moves: Vec::new(),
+                    sample: None,
+                    comparison,
+                    policy: Vec::new(),
                     analysis: Analysis::default(),
                 }));
                 Some(json!(revision))
@@ -240,7 +333,10 @@ impl App {
 
     pub(super) fn stop_variation(&mut self) {
         if let Some(trial) = self.variations.active.take() {
-            for worker in [&mut self.engine, &mut self.analyst].into_iter().flatten() {
+            for worker in [&mut self.engine, &mut self.analyst, &mut self.tutor_maia]
+                .into_iter()
+                .flatten()
+            {
                 if worker.current_id() == Some(trial.search_id()) {
                     worker.cancel();
                 }
@@ -259,6 +355,26 @@ impl App {
             self.stop_variation();
         }
         let explorer = &mut self.variations;
+        if let Some(rx) = &explorer.policy {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => (),
+                result => {
+                    explorer.policy = None;
+                    if let Ok(p) = result
+                        && let Some(t) = &mut explorer.active
+                        && t.search_id() == p.id
+                    {
+                        t.policy = p
+                            .moves
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter(|(mv, p)| (0.0..=1.0).contains(p) && t.position.is_legal(*mv))
+                            .take(CANDIDATES)
+                            .collect();
+                    }
+                }
+            }
+        }
         if let Some(rx) = &explorer.reading {
             let card = match rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => return,
@@ -268,7 +384,7 @@ impl App {
             if let (Some(t), Some(data)) = (&mut explorer.active, card)
                 && t.revision == data.revision
             {
-                t.moves = data.moves;
+                t.sample = data.sample;
                 if let Some(table) = data.table {
                     t.analysis = table;
                     t.stage = Stage::Done;
@@ -294,6 +410,10 @@ impl App {
                 t.stage = Stage::Done;
             }
         }
+        // Never queue a second prediction or start the CPU search during inference.
+        if explorer.policy.is_some() {
+            return;
+        }
         let Some(t) = &mut explorer.active else {
             return;
         };
@@ -303,6 +423,7 @@ impl App {
                 t.stage = Stage::Done;
                 return;
             }
+            let comparison = t.comparison;
             let tree = if t.purpose == Purpose::Review {
                 None
             } else {
@@ -318,11 +439,11 @@ impl App {
                 let revision = t.revision;
                 let (tx, rx) = mpsc::sync_channel(1);
                 let job = move || {
-                    let mut moves = tree
-                        .and_then(|tree| tree.lock().ok()?.moves(&position).ok())
-                        .unwrap_or_default();
-                    moves.sort_by_key(|m| std::cmp::Reverse(m.total().games()));
-                    moves.truncate(8);
+                    let sample = tree.and_then(|tree| {
+                        let mut tree = tree.lock().ok()?;
+                        let moves = tree.moves(&position).ok()?;
+                        Some(Sample::select(tree.header(), moves, comparison))
+                    });
                     let table = tables
                         .and_then(|t| t.moves(&position))
                         .map(|moves| Analysis {
@@ -338,14 +459,28 @@ impl App {
                         });
                     let _ = tx.send(Card {
                         revision,
-                        moves,
+                        sample,
                         table,
                     });
                 };
                 if self.threads.spawn(LOAD_THREAD, Box::new(job)).is_ok() {
                     explorer.reading = Some(rx);
-                    return;
                 }
+            }
+            if let Some(c) = comparison
+                && !t.position.is_game_over()
+            {
+                let id = t.search_id();
+                let position = t.position.clone();
+                if let Some(worker) = self.comparison_maia() {
+                    let (tx, rx) = mpsc::channel();
+                    worker.policy(id, position.clone(), vec![position], (c.elo, c.elo), tx);
+                    self.variations.policy = Some(rx);
+                }
+                return;
+            }
+            if explorer.reading.is_some() {
+                return;
             }
         }
         if t.stage != Stage::Search {

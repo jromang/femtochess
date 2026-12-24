@@ -152,6 +152,9 @@ pub enum Command {
     PickBook(usize),
     /// The Wi-Fi screen.
     OpenWifi,
+    OpenWeb,
+    ToggleWeb,
+    WebLevel(u8, &'static str),
     /// The computers of the network, for their engines.
     OpenComputers,
     /// Their engine: none, the board's own; else the computer found in that place, paired with
@@ -545,6 +548,7 @@ pub struct Ui {
     ethernet: Option<std::net::Ipv4Addr>,
     has_radio: bool,
     wifi: WifiState,
+    web: Option<WifiView>,
     available: Vec<Opponent>,
     rng: u64,
     /// Gaia's latest news, with the id of its analysis.
@@ -682,6 +686,7 @@ impl Ui {
             ethernet: None,
             has_radio: true,
             wifi: WifiState::default(),
+            web: None,
             available,
             rng: seed | 1,
             analysis: None,
@@ -731,7 +736,7 @@ impl Ui {
             self.pairing = None;
             if matches!(
                 self.settings,
-                Some(SettingsScreen::Wifi | SettingsScreen::Computers)
+                Some(SettingsScreen::Wifi | SettingsScreen::Web | SettingsScreen::Computers)
             ) {
                 self.settings = Some(SettingsScreen::List);
             }
@@ -783,6 +788,58 @@ impl Ui {
 
     pub fn online(&self) -> bool {
         self.ethernet.is_some() || matches!(self.wifi, WifiState::Connected { .. })
+    }
+
+    pub fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
+        if let Some(view) = &self.web
+            && view.qr.is_none()
+            && url == Some(view.text.as_str())
+        {
+            return;
+        }
+        self.web = Some(wifi::web_view(self.language(), url, code, error));
+    }
+
+    pub fn show_web_game(&mut self) {
+        self.home = None;
+        self.settings = None;
+        self.games = None;
+        self.draft = None;
+        self.set_up = false;
+    }
+
+    pub fn installed_programs(&self) -> &[String] {
+        &self.vintages
+    }
+
+    pub fn voice_index(&self) -> usize {
+        settings::voices_in(&self.voices, self.language().code())
+            .position(|v| Some(&v.pack) == self.prefs.voice.as_ref())
+            .map_or(0, |i| i + 1)
+    }
+    pub fn update_summary(&self) -> String {
+        updates::summary(self.language(), &self.updates)
+    }
+
+    pub fn voice_choices(&self) -> Vec<&str> {
+        settings::voices_in(&self.voices, self.language().code())
+            .map(|v| v.name.as_str())
+            .collect()
+    }
+
+    pub fn engine_lines(&self, session: &Session) -> Vec<String> {
+        self.current_analysis(session)
+            .into_iter()
+            .flat_map(|a| a.lines.iter())
+            .take(5)
+            .map(|line| {
+                format!(
+                    "{}  {}",
+                    analysis::eval_text(line.score, session.game().current().turn()),
+                    analysis::line_text(session.game().current(), &line.moves, 8)
+                )
+            })
+            .collect()
     }
 
     pub fn wifi(&self) -> &WifiState {
@@ -1063,7 +1120,7 @@ impl Ui {
         }
     }
 
-    fn offered(&self) -> Vec<Opponent> {
+    pub fn offered(&self) -> Vec<Opponent> {
         [Opponent::HumanLike, Opponent::Strong, Opponent::Vintage]
             .into_iter()
             .filter(|&o| self.offers(o))
@@ -1382,6 +1439,12 @@ impl Ui {
                 d.vintage_module = next.map_or("none", |m| m.set).into();
             }
             // The vintage opponent's level, else Maia's Elo.
+            (Command::WebLevel(level, module), Some(d))
+                if level > 0 && usize::from(level) <= vintage_levels(&d.vintage).len().max(1) =>
+            {
+                d.vintage_module = module.to_string();
+                d.vintage_level = level
+            }
             (Command::Weaker, Some(d)) if d.opponent == Opponent::Vintage => {
                 d.vintage_level = d.vintage_level.saturating_sub(1).max(1);
             }
@@ -1735,6 +1798,7 @@ impl Ui {
                         | SettingsScreen::Voices
                         | SettingsScreen::Sound
                         | SettingsScreen::Books(_)
+                        | SettingsScreen::Web
                         | SettingsScreen::Wifi
                         | SettingsScreen::Computers
                         | SettingsScreen::DateTime
@@ -1795,6 +1859,7 @@ impl Ui {
                     applied.effects = self.analyse(session, now);
                 }
             }
+            (Command::OpenWeb, _) => self.settings = Some(SettingsScreen::Web),
             (Command::OpenWifi, _) => self.settings = Some(SettingsScreen::Wifi),
             (Command::OpenComputers, _) => {
                 self.settings = Some(SettingsScreen::Computers);
@@ -2439,6 +2504,13 @@ pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
             if let Some(set) = ui.set_time_view() {
                 return View::SetTime(set);
             }
+        }
+        Some(SettingsScreen::Web) => {
+            return View::Wifi(
+                ui.web
+                    .clone()
+                    .unwrap_or_else(|| wifi::web_view(lang, None, None, false)),
+            );
         }
         Some(SettingsScreen::Wifi) => return View::Wifi(wifi::wifi_view(lang, ui)),
         Some(SettingsScreen::Computers) => return View::Settings(ui.computers_view()),

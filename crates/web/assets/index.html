@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FemtoChess</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/simple.min.css" />
+    <link rel="stylesheet" href="/theme.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="top">
+      <strong
+        ><img width="30" height="30" src="/icon.svg" alt="" />FemtoChess</strong
+      >
+      <nav id="nav" hidden></nav>
+      <span id="status" role="status"></span>
+    </div>
+    <main>
+      <form id="pair" hidden>
+        <img src="/icon.svg" width="46" alt="" />
+        <h2>FemtoChess Web</h2>
+        <p id="instructions"></p>
+        <input
+          id="code"
+          autocomplete="one-time-code"
+          placeholder="PIN"
+          aria-label="PIN"
+          required
+          maxlength="10"
+          pattern="[a-fA-F0-9]{10}"
+        />
+        <button id="connect"></button>
+      </form>
+      <div id="workspace" hidden>
+        <div id="table">
+          <div class="side" id="topSide"><span></span><b></b></div>
+          <div id="board"></div>
+          <div class="side" id="bottomSide"><span></span><b></b></div>
+        </div>
+        <div id="panel"></div>
+      </div>
+      <div id="page" hidden></div>
+      <div id="notice" role="alert" hidden></div>
+    </main>
+    <dialog id="modal">
+      <div id="sheet"></div>
+      <form method="dialog"><button class="quiet" id="close"></button></form>
+    </dialog>
+  </body>
+</html>

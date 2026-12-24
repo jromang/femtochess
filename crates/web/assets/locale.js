@@ -1,0 +1,110 @@
+export const languages = ["en", "fr", "de", "it", "es", "nl"];
+const rows = `
+Play|Jouer|Spielen|Gioca|Jugar|Spelen
+Games|Parties|Partien|Partite|Partidas|Partijen
+Analyse|Analyser|Analyse|Analisi|Análisis|Analyse
+Train|Entraînement|Training|Allenamento|Entrenamiento|Trainen
+Vintage|Vintage|Vintage|Vintage|Vintage|Vintage
+Settings|Réglages|Einstellungen|Impostazioni|Ajustes|Instellingen
+Connect|Connexion|Verbinden|Connetti|Conectar|Verbinden
+Enter the PIN shown in Settings › FemtoChess Web.|Saisissez le PIN affiché dans Réglages › FemtoChess Web.|PIN aus Einstellungen › FemtoChess Web eingeben.|Inserisci il PIN in Impostazioni › FemtoChess Web.|Introduce el PIN de Ajustes › FemtoChess Web.|Voer de pincode uit Instellingen › FemtoChess Web in.
+Connected|Connecté|Verbunden|Connesso|Conectado|Verbonden
+Offline|Hors ligne|Offline|Offline|Sin conexión|Offline
+Close|Fermer|Schließen|Chiudi|Cerrar|Sluiten
+Try again|Réessayer|Erneut versuchen|Riprova|Reintentar|Opnieuw
+New game|Nouvelle partie|Neue Partie|Nuova partita|Nueva partida|Nieuwe partij
+Start|Commencer|Start|Inizia|Empezar|Start
+White|Blancs|Weiß|Bianco|Blancas|Wit
+Black|Noirs|Schwarz|Nero|Negras|Zwart
+Random|Aléatoire|Zufällig|Casuale|Aleatorio|Willekeurig
+Opponent|Adversaire|Gegner|Avversario|Rival|Tegenstander
+Side|Couleur|Farbe|Colore|Color|Kleur
+Level|Niveau|Stufe|Livello|Nivel|Niveau
+Time control|Cadence|Bedenkzeit|Cadenza|Ritmo|Speeltempo
+Move now|Jouer maintenant|Sofort ziehen|Muovi ora|Mover ahora|Zet nu
+Take back|Reprendre le coup|Zurücknehmen|Annulla mossa|Deshacer|Terugnemen
+Switch sides|Changer de camp|Seite wechseln|Cambia lato|Cambiar lado|Wissel kleur
+Pause|Pause|Pause|Pausa|Pausa|Pauze
+Resume|Reprendre|Fortsetzen|Riprendi|Reanudar|Hervatten
+Flip|Retourner|Drehen|Ruota|Girar|Draaien
+Clock|Pendule|Uhr|Orologio|Reloj|Klok
+Spectator link|Lien spectateur|Zuschauerlink|Link spettatore|Enlace de espectador|Toeschouwerlink
+waiting|Placer les pièces|Figuren aufstellen|Disponi i pezzi|Coloca las piezas|Zet de stukken op
+turn|À vous de jouer|Du bist am Zug|Tocca a te|Tu turno|Jouw beurt
+thinking|Réflexion|Denkt nach|Riflessione|Pensando|Denkt na
+move|Coup à jouer|Zug ausführen|Mossa da giocare|Movimiento|Zet uitvoeren
+end|Partie terminée|Partie beendet|Partita finita|Partida terminada|Partij afgelopen
+Board disconnected|Échiquier déconnecté|Brett getrennt|Scacchiera scollegata|Tablero desconectado|Bord niet verbonden
+Download|Télécharger|Herunterladen|Scarica|Descargar|Downloaden
+Import|Importer|Importieren|Importa|Importar|Importeren
+Search|Rechercher|Suchen|Cerca|Buscar|Zoeken
+Replay|Rejouer|Nachspielen|Riproduci|Reproducir|Naspelen
+Play from here|Jouer d’ici|Ab hier spielen|Gioca da qui|Jugar desde aquí|Vanaf hier spelen
+Live|Direct|Live|Diretta|En vivo|Live
+Physical board|Échiquier physique|Schachbrett|Scacchiera fisica|Tablero físico|Fysiek bord
+Position|Position|Stellung|Posizione|Posición|Stelling
+Replace the current game?|Remplacer la partie en cours ?|Aktuelle Partie ersetzen?|Sostituire la partita?|¿Sustituir la partida actual?|Huidige partij vervangen?
+Installed|Installés|Installiert|Installati|Instalados|Geïnstalleerd
+All|Tous|Alle|Tutti|Todos|Alle
+Favourites|Favoris|Favoriten|Preferiti|Favoritos|Favorieten
+Language|Langue|Sprache|Lingua|Idioma|Taal
+Sound|Son|Ton|Suono|Sonido|Geluid
+Voice|Voix|Stimme|Voce|Voz|Stem
+Off|Désactivé|Aus|Disattivato|Desactivado|Uit
+Essential|Essentiel|Wichtig|Essenziale|Esencial|Essentieel
+Tutor|Tuteur|Trainer|Istruttore|Tutor|Coach
+Mistakes|Erreurs|Fehler|Errori|Errores|Fouten
+Players|Joueurs|Spieler|Giocatori|Jugadores|Spelers
+Book|Livre|Buch|Libro|Libro|Boek
+Diagnostics|Diagnostic|Diagnose|Diagnostica|Diagnóstico|Diagnose
+Updates|Mises à jour|Updates|Aggiornamenti|Actualizaciones|Updates
+On device|Sur l’appareil|Am Gerät|Sul dispositivo|En el dispositivo|Op apparaat
+Profiles|Profils|Profile|Profili|Perfiles|Profielen
+Save|Enregistrer|Speichern|Salva|Guardar|Opslaan
+Delete|Supprimer|Löschen|Elimina|Eliminar|Verwijderen
+Repertoire|Répertoire|Repertoire|Repertorio|Repertorio|Repertoire
+Show solution|Voir la solution|Lösung zeigen|Mostra soluzione|Mostrar solución|Toon oplossing
+No games|Aucune partie|Keine Partien|Nessuna partita|Sin partidas|Geen partijen
+Back|Retour|Zurück|Indietro|Atrás|Terug
+Next|Suivant|Weiter|Avanti|Siguiente|Volgende
+Live game|Partie en direct|Live-Partie|Partita in corso|Partida en vivo|Live partij
+Correct|Correct|Richtig|Corretto|Correcto|Juist
+Changes saved|Modifications enregistrées|Gespeichert|Salvato|Guardado|Opgeslagen
+Invalid file or request|Fichier ou action non valide|Ungültige Datei oder Aktion|File o richiesta non validi|Archivo o solicitud no válidos|Ongeldig bestand of verzoek
+This browser|Ce navigateur|Dieser Browser|Questo browser|Este navegador|Deze browser
+Time zone|Fuseau horaire|Zeitzone|Fuso orario|Zona horaria|Tijdzone
+Setup|Placer les pièces|Aufstellung|Posiziona pezzi|Colocar piezas|Opstelling
+Castling|Roque|Rochade|Arrocco|Enroque|Rokade
+En passant|En passant|En passant|En passant|Al paso|En passant
+Tags|Étiquettes|Schlagwörter|Etichette|Etiquetas|Labels
+Results|Résultats|Ergebnisse|Risultati|Resultados|Resultaten
+Main line|Sans annotations|Hauptvariante|Linea principale|Línea principal|Hoofdlijn
+Edit|Modifier|Bearbeiten|Modifica|Editar|Bewerken
+Select|Sélectionner|Auswählen|Seleziona|Seleccionar|Selecteren
+Opening|Ouverture|Eröffnung|Apertura|Apertura|Opening
+Round|Ronde|Runde|Turno|Ronda|Ronde
+Event|Événement|Turnier|Evento|Evento|Evenement
+Date|Date|Datum|Data|Fecha|Datum
+Site|Lieu|Ort|Luogo|Lugar|Plaats
+Share this CID and path with gateway.pinata.cloud?|Communiquer ce CID et ce chemin à gateway.pinata.cloud ?|CID und Pfad an gateway.pinata.cloud senden?|Inviare CID e percorso a gateway.pinata.cloud?|¿Compartir CID y ruta con gateway.pinata.cloud?|CID en pad delen met gateway.pinata.cloud?
+For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here.|Pour vérifier le CID ou utiliser WebTorrent, passez par l’installateur HTTPS puis importez le ZIP ici.|Für CID-Prüfung oder WebTorrent im HTTPS-Installer die ROM-ZIP herunterladen und hier öffnen.|Per verificare il CID o usare WebTorrent usa il programma HTTPS e importa qui lo ZIP delle ROM.|Para verificar el CID o usar WebTorrent usa el instalador HTTPS e importa aquí el ZIP de ROMs.|Gebruik voor CID-controle of WebTorrent het HTTPS-installatieprogramma en importeer de ROM-zip hier.
+`
+  .trim()
+  .split("\n")
+  .map((line) => line.split("|"));
+export const dictionary = new Map(rows.map((row) => [row[0], row]));
+export function translate(code, key) {
+  if (code === "en")
+    return (
+      {
+        waiting: "Set up the pieces",
+        turn: "Your move",
+        thinking: "Thinking…",
+        move: "Play this move",
+        end: "Game over",
+      }[key] || key
+    );
+  const words = dictionary.get(key);
+  if (!words) return key;
+  return words[languages.indexOf(code)] || words[0];
+}

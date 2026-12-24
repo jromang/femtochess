@@ -7814,17 +7814,98 @@ pub fn complete_sets(found: &[(&KnownRom, Vec<u8>)]) -> Vec<(&'static str, Vec<u
 /// A MAME set: its files, stored.
 pub fn set_zip(files: &[(&KnownRom, &[u8])]) -> Vec<u8> {
     let mut zip = Vec::new();
+    write_zip(
+        &mut zip,
+        files.iter().map(|(r, b)| (*r, b.len(), crc32(b))),
+        |i, out| std::io::Write::write_all(out, files[i].1),
+    )
+    .expect("writing to a Vec");
+    zip
+}
+
+/// Assemble a canonical MAME archive directly from consecutive verified chips.
+/// The caller stages the file until all chips have passed SHA-256 verification.
+pub fn stream_set(
+    set: &str,
+    input: &mut impl Read,
+    out: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    stream_chips(&set_files(set).collect::<Vec<_>>(), input, out)
+}
+
+fn stream_chips(
+    chips: &[&KnownRom],
+    input: &mut impl Read,
+    out: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    if chips.is_empty() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let mut buffer = vec![0; 8192];
+    write_zip(
+        out,
+        chips.iter().map(|&r| (r, r.size, r.crc32)),
+        |i, out| {
+            let chip = chips[i];
+            let mut hash = Sha256::new();
+            let mut left = chip.size;
+            while left > 0 {
+                let n = left.min(buffer.len());
+                input.read_exact(&mut buffer[..n])?;
+                hash.update(&buffer[..n]);
+                out.write_all(&buffer[..n])?;
+                left -= n;
+            }
+            if hash.finalize().as_slice() != chip.sha256 {
+                return Err(std::io::ErrorKind::InvalidData.into());
+            }
+            Ok(())
+        },
+    )
+}
+
+#[test]
+fn streamed_set_matches_the_installer_and_rejects_bad_chips() {
+    let a = vec![3; 9000];
+    let b = vec![4; 32];
+    let chip = |file, bytes: &[u8]| KnownRom {
+        file,
+        set: "fixture",
+        name: "test",
+        size: bytes.len(),
+        crc32: crc32(bytes),
+        sha256: Sha256::digest(bytes).into(),
+    };
+    let first = chip("a", &a);
+    let second = chip("b", &b);
+    let chips = [&first, &second];
+    let mut input = [a.as_slice(), b.as_slice()].concat();
+    let mut zip = Vec::new();
+    stream_chips(&chips, &mut input.as_slice(), &mut zip).expect("valid");
+    assert_eq!(zip, set_zip(&[(&first, &a), (&second, &b)]));
+    assert!(stream_chips(&chips, &mut a.as_slice(), &mut Vec::new()).is_err());
+    input[a.len()] ^= 1;
+    assert!(stream_chips(&chips, &mut input.as_slice(), &mut Vec::new()).is_err());
+}
+
+fn write_zip<'a, W: std::io::Write>(
+    zip: &mut W,
+    files: impl ExactSizeIterator<Item = (&'a KnownRom, usize, u32)>,
+    mut write: impl FnMut(usize, &mut W) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let mut central = Vec::new();
-    for &(rom, bytes) in files {
+    let mut offset = 0u32;
+    let count = files.len() as u16;
+    for (i, (rom, size, crc)) in files.enumerate() {
         let name = rom.file.as_bytes();
-        let size = bytes.len() as u32;
+        let size = size as u32;
         // The fields shared by the local header and the directory's entry.
         let mut shared = Vec::new();
         shared.extend(20u16.to_le_bytes()); // version needed
         shared.extend(0u16.to_le_bytes()); // flags
         shared.extend(0u16.to_le_bytes()); // stored
         shared.extend([0; 4]); // time and date
-        shared.extend(crc32(bytes).to_le_bytes());
+        shared.extend(crc.to_le_bytes());
         shared.extend(size.to_le_bytes());
         shared.extend(size.to_le_bytes());
         shared.extend((name.len() as u16).to_le_bytes());
@@ -7833,23 +7914,24 @@ pub fn set_zip(files: &[(&KnownRom, &[u8])]) -> Vec<u8> {
         central.extend(20u16.to_le_bytes()); // made by
         central.extend(&shared);
         central.extend([0; 10]); // comment, disk, attributes
-        central.extend((zip.len() as u32).to_le_bytes()); // the local header's offset
+        central.extend(offset.to_le_bytes()); // the local header's offset
         central.extend(name);
-        zip.extend(0x0403_4b50u32.to_le_bytes());
-        zip.extend(&shared);
-        zip.extend(name);
-        zip.extend(bytes);
+        zip.write_all(&0x0403_4b50u32.to_le_bytes())?;
+        zip.write_all(&shared)?;
+        zip.write_all(name)?;
+        write(i, zip)?;
+        offset += 30 + name.len() as u32 + size;
     }
-    let directory = zip.len() as u32;
-    zip.extend(&central);
-    zip.extend(0x0605_4b50u32.to_le_bytes());
-    zip.extend([0; 4]);
-    zip.extend((files.len() as u16).to_le_bytes());
-    zip.extend((files.len() as u16).to_le_bytes());
-    zip.extend((central.len() as u32).to_le_bytes());
-    zip.extend(directory.to_le_bytes());
-    zip.extend(0u16.to_le_bytes());
-    zip
+    let directory = offset;
+    zip.write_all(&central)?;
+    zip.write_all(&0x0605_4b50u32.to_le_bytes())?;
+    zip.write_all(&[0; 4])?;
+    zip.write_all(&count.to_le_bytes())?;
+    zip.write_all(&count.to_le_bytes())?;
+    zip.write_all(&(central.len() as u32).to_le_bytes())?;
+    zip.write_all(&directory.to_le_bytes())?;
+    zip.write_all(&0u16.to_le_bytes())?;
+    Ok(())
 }
 
 #[cfg(test)]

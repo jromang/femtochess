@@ -12,6 +12,8 @@ default = ["std"]
 # Slint's std, on the PC. ESP-IDF cannot build it (it brings the system's fonts, memory-mapped):
 # a board turns it off and gives Slint `unsafe-single-threaded` and `libm` instead.
 std = ["slint/std"]
+# Desktop widgets need the image decoders supplied by the simulator backend.
+desktop-chooser = ["std"]
 
 [dependencies]
 femtochess-core.workspace = true

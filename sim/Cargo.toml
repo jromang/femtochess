@@ -35,7 +35,7 @@ femtochess-retro.workspace = true
 # The releases' signatures checked in software, as the PC does (`femtochess-pack verify`, the
 # updates).
 femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
-femtochess-ui.workspace = true
+femtochess-ui = { workspace = true, features = ["desktop-chooser"] }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.

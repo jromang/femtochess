@@ -523,3 +523,26 @@ body.clock #topSide {
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+.study-editor :is(label, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.study-editor textarea {
+  width: 100%;
+}
+.study-editor small {
+  overflow-wrap: anywhere;
+}
+.study-editor .repertoire-path {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 0.3rem;
+}
+.repertoire-path button {
+  white-space: nowrap;
+}
+.study-editor button {
+  font-size: 0.92rem;
+  padding: 0.4rem 0.65rem;
+}

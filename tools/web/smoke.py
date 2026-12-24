@@ -289,6 +289,73 @@ def transfer(browser):
                 context.close()
 
 
+def repertoire(browser):
+    with fixture() as address:
+        page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 850})
+        page.set_default_timeout(12000)
+        page.on("dialog", lambda dialog: dialog.accept("Blancs") if dialog.type == "prompt" else dialog.accept())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        panel = page.locator("#panel")
+
+        def click(text):
+            page.get_by_role("button", name=text, exact=True).first.click()
+
+        try:
+            page.goto(address)
+            click("Parties")
+            page.locator("#page select").first.select_option("repertoires")
+            click("Importer")
+            page.locator("textarea").fill(
+                '[Event "Italienne"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 {Sicilienne}) 2. Nf3 *\n\n'
+                '[Event "Française"]\n\n1. e4 e6 2. d4 *')
+            page.locator("dialog button").first.click()
+            expect(page.locator("article")).to_have_count(2)
+            click("Modifier le répertoire")
+            click("Réponses manquantes · 1")
+            expect(panel.locator("textarea")).to_have_value("Sicilienne")
+            page.locator('[aria-label="g1 N"]').click()
+            page.locator('[aria-label="f3  "]').click()
+            panel.locator("textarea").fill("Développer le cavalier")
+            click("◀")
+            click("Définir comme ligne principale")
+            expect(panel).to_contain_text("Réponses manquantes · 0")
+            assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                expect(page.locator("#notice")).to_be_hidden()
+                page.screenshot(path=Path(folder) / "repertoire.png")
+            click("Enregistrer")
+            expect(panel.get_by_role("button", name="Échiquier physique")).to_be_enabled()
+            click("Retour")
+            expect(page.locator("article")).to_have_count(2)
+            click("Modifier le répertoire")
+            click("1. e4")
+            expect(panel.locator(".repertoire-choices button").first).to_have_text("1… c5")
+            click("1… c5")
+            click("2. Nf3")
+            expect(panel.locator("textarea")).to_have_value("Développer le cavalier")
+            panel.get_by_label("Chapitre").select_option("1")
+            expect(panel).to_contain_text("1. e4")
+            with page.expect_download() as downloaded:
+                click("PGN")
+            pgn = downloaded.value.path().read_text()
+            assert "Française" in pgn and "Sicilienne" in pgn and "1... e5" in pgn
+            click("Retour")
+            click("Nouveau répertoire")
+            page.locator('[aria-label="d2 P"]').click()
+            page.locator('[aria-label="d4  "]').click()
+            panel.locator("select").last.select_option("black")
+            page.locator('[aria-label="d7 p"]').click()
+            page.locator('[aria-label="d5  "]').click()
+            click("Enregistrer")
+            expect(panel.get_by_role("button", name="Échiquier physique")).to_be_enabled()
+            click("Échiquier physique")
+            expect(page.locator("#notice")).to_have_text("Suivez les indications de l’échiquier")
+            assert not errors, errors
+        finally:
+            page.close()
+
+
 def statistics(browser):
     with fixture(progress=True) as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
@@ -831,6 +898,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            repertoire(browser)
             statistics(browser)
             practice(browser)
             game_analysis(browser)

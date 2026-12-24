@@ -75,6 +75,11 @@ impl App {
                 request.respond(self.restore_record(record).unwrap_or_default());
                 return;
             }
+            if let Some(tree) = request.opening.take() {
+                let result = self.start_web_opening(&request.action, tree);
+                request.respond(result.unwrap_or_default());
+                return;
+            }
             let value = self
                 .browser_action(&request.action, request.spectator)
                 .unwrap_or_default();
@@ -282,6 +287,39 @@ impl App {
         Some(json!(true))
     }
 
+    fn current_game(&self, a: &Value) -> bool {
+        a["id"].as_u64() == Some(self.session.game_id())
+            && a["ply"].as_u64() == Some(self.session.game().ply_count() as u64)
+            && a["position"].as_str()
+                == Some(
+                    &Fen::from_position(self.session.game().current(), EnPassantMode::Always)
+                        .to_string(),
+                )
+    }
+
+    pub(super) fn start_web_opening(&mut self, a: &Value, tree: repertoire::Tree) -> Option<Value> {
+        if !self.card
+            || !self.practice_ready()
+            || !self.ui.can_restore(&self.session)
+            || !self.current_game(a)
+            || a["confirmed"] != true
+            || a["paused"].as_bool() != Some(self.session.suspended())
+        {
+            return None;
+        }
+        let side = a["side"].as_str()?.parse().ok()?;
+        if !self
+            .ui
+            .prepare_web_opening(a["value"].as_str()?.into(), tree, side)
+        {
+            return None;
+        }
+        self.command(Command::NextLine);
+        self.ui.opening_line()?;
+        self.save_repertoires();
+        Some(json!(true))
+    }
+
     pub(super) fn browser_action(&mut self, a: &Value, guest: bool) -> Option<Value> {
         let op = a["op"].as_str()?;
         if op == "state" {
@@ -293,6 +331,11 @@ impl App {
         let n = || usize::try_from(a["value"].as_u64()?).ok();
         let val = || a["value"].as_str();
         match op {
+            "editOpening" => {
+                return Some(json!(
+                    self.card && !self.session.remote() && self.ui.can_restore(&self.session)
+                ));
+            }
             "progress" => {
                 if self.session.remote() {
                     return None;
@@ -402,13 +445,7 @@ impl App {
         if self.session.remote()
             || self.ui.phone_mode()
             || self.session.interrupted_offer().is_some()
-            || a["id"].as_u64() != Some(self.session.game_id())
-            || a["ply"].as_u64() != Some(self.session.game().ply_count() as u64)
-            || a["position"].as_str()
-                != Some(
-                    &Fen::from_position(self.session.game().current(), EnPassantMode::Always)
-                        .to_string(),
-                )
+            || !self.current_game(a)
         {
             return None;
         }

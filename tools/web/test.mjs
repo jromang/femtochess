@@ -680,3 +680,91 @@ test("sort ratings using UTC times and ignore missing ratings without losing res
     [1500, 1555],
   );
 });
+
+import {
+  addMove,
+  readStudy,
+  writeStudy,
+  coverage,
+  chapter,
+} from "../../crates/web/assets/repertoire.js";
+
+test("repertoire editor round-trips study chapters, annotated alternatives and legal continuations", () => {
+  const text =
+    '[Event "Study: Italian"]\n[Orientation "black"]\n[Site "https://lichess.org/study/example"]\n\n{intro} 1.e4 {A} (1.d4 d5 (1...e6 2.c4) 2.c4) (1.Nf3 d5) 1...e5! (1...c5 $1 {wow}) 2.Nf3 *\n\n[Event "Study: French"]\n\n1.e4 e6 2.d4 *';
+  const study = readStudy(text);
+  assert.equal(study.length, 2);
+  assert.equal(study[0].headers.Orientation, "black");
+  const [e4, d4] = study[0].root.children;
+  assert.equal(d4.children[1].children[0].san, "c4");
+  assert.equal(e4.children[1].comment, "wow");
+  assert.equal(addMove(e4, "c5"), e4.children[1]);
+  assert.throws(() => addMove(e4, "e1e3"));
+  addMove(e4.children[1], "Nf3").comment = "Active";
+  e4.children.reverse();
+  const saved = writeStudy(study, "white");
+  const round = readStudy(saved);
+  assert.equal(writeStudy(round, "white"), saved);
+  assert.equal(round[0].root.comment, "intro");
+  assert.equal(round[0].headers.Site, study[0].headers.Site);
+  assert.equal(round[1].headers.Event, "Study: French");
+  assert.equal(round[1].headers.Orientation, "white");
+  const replies = round[0].root.children[0].children;
+  assert.deepEqual(
+    replies.map((n) => n.san),
+    ["c5", "e5"],
+  );
+  assert.equal(replies[0].marks, " $1");
+  assert.equal(replies[1].marks, "!");
+  assert.equal(replies[0].children[0].comment, "Active");
+});
+test("gaps follow the selected colour, including transpositions between chapters and mate", () => {
+  const study = readStudy(
+    '[Event "A"]\n\n1.Nf3 d5 2.d4 Nf6 *\n\n[Event "B"]\n\n1.d4 Nf6 2.Nf3 d5 3.c4 *',
+  );
+  assert.equal(coverage(study, "white").gaps.length, 0);
+  assert.deepEqual(
+    coverage(study, "black").gaps.map((g) => g.at.lan),
+    ["c2c4"],
+  );
+  assert.equal(
+    coverage(readStudy("1.f3 e5 2.g4 Qh4# 0-1"), "white").gaps.length,
+    0,
+  );
+  const a = chapter("New");
+  assert.equal(coverage([a], "white").ready, false);
+  addMove(a.root, "d4");
+  assert.equal(coverage([a], "white").ready, true);
+  assert.equal(coverage([a], "black").ready, false);
+});
+test("unsupported positions, illegal variations and truncation cannot silently lose lines", () => {
+  assert.throws(
+    () => readStudy('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1.e4 *'),
+    /Unsupported/,
+  );
+  assert.throws(() => readStudy("1. e4 (1.Ke3) e5 *"));
+  assert.throws(() => readStudy("1. e4 (1.e4 c5) e5 *"), /Duplicate/);
+  assert.throws(
+    () => readStudy("1. e4 {" + "x".repeat(262144) + "} *"),
+    /limit/,
+  );
+  const a = chapter("New");
+  assert.throws(() => writeStudy([a], "black"), /Play a move/);
+  const child = addMove(a.root, "d4");
+  child.comment = "x".repeat(241);
+  assert.throws(() => writeStudy([a], "white"), /limit/);
+  child.comment = "} (1... d5)";
+  assert.throws(() => writeStudy([a], "white"), /comment/);
+});
+
+test("a variation introduction survives export and promotion, including quotes in study titles", () => {
+  const text =
+    '[Event "Jane \\"queen\\""]\n\n{intro} 1.e4 ({alternative} 1.d4 {central}) *';
+  const study = readStudy(text);
+  const reopened = readStudy(writeStudy(study, "black"));
+  assert.equal(reopened[0].headers.Event, 'Jane "queen"');
+  assert.equal(reopened[0].root.children[1].before, "alternative");
+  reopened[0].root.children.reverse();
+  const promoted = readStudy(writeStudy(reopened, "white"));
+  assert.equal(promoted[0].root.children[0].comment, "alternative central");
+});

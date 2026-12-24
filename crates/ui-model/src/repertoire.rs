@@ -110,6 +110,24 @@ impl Ui {
         &self.repertoires
     }
 
+    /// The web worker has already parsed the file. Use the same line selection,
+    /// physical board guidance and saved scores as the touchscreen.
+    pub fn prepare_web_opening(&mut self, name: String, tree: Tree, side: Color) -> bool {
+        if tree.is_empty() || tree.cut() || tree.others() != 0 || tree.lines(side).is_empty() {
+            return false;
+        }
+        let lines = self.repertoires.opened_for(&name, &tree, side);
+        self.show_web_game();
+        self.repertoires.source = Some(Source::File(name.clone()));
+        self.study = Some(Study {
+            files: vec![name],
+            opened: Some(Opened::File(Arc::new(tree))),
+            lines: Arc::new(lines),
+            ..Study::default()
+        });
+        true
+    }
+
     /// The openings' line on Home: what is trained.
     pub(crate) fn openings_tile(&self) -> String {
         match &self.repertoires.source {

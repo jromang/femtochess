@@ -2086,6 +2086,7 @@ dependencies = [
  "getrandom 0.4.4",
  "httparse",
  "serde_json",
+ "sha2",
  "tungstenite",
 ]
 

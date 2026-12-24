@@ -122,6 +122,26 @@ Could not save profile|Enregistrement impossible. Rouvrez la fenêtre et vérifi
 Profiles|Profils|Profile|Profili|Perfiles|Profielen
 Save|Enregistrer|Speichern|Salva|Guardar|Opslaan
 Delete|Supprimer|Löschen|Elimina|Eliminar|Verwijderen
+New repertoire|Nouveau répertoire|Neues Repertoire|Nuovo repertorio|Nuevo repertorio|Nieuw repertoire
+Edit repertoire|Modifier le répertoire|Repertoire bearbeiten|Modifica repertorio|Editar repertorio|Repertoire bewerken
+Play a move to add a branch|Jouez un coup pour ajouter une variante|Zug spielen, um eine Variante hinzuzufügen|Gioca una mossa per aggiungere una variante|Juega para añadir una variante|Speel een zet om een variant toe te voegen
+Make main line|Définir comme ligne principale|Zur Hauptvariante machen|Rendi linea principale|Hacer línea principal|Maak hoofdvariant
+Missing replies|Réponses manquantes|Fehlende Antworten|Risposte mancanti|Respuestas pendientes|Ontbrekende antwoorden
+Chapter|Chapitre|Kapitel|Capitolo|Capítulo|Hoofdstuk
+Comment|Commentaire|Kommentar|Commento|Comentario|Commentaar
+Save a copy|Enregistrer une copie|Kopie speichern|Salva una copia|Guardar una copia|Kopie opslaan
+Discard changes?|Abandonner les modifications ?|Änderungen verwerfen?|Scartare le modifiche?|¿Descartar cambios?|Wijzigingen verwerpen?
+Update this repertoire?|Mettre à jour ce répertoire ?|Dieses Repertoire aktualisieren?|Aggiornare questo repertorio?|¿Actualizar este repertorio?|Dit repertoire bijwerken?
+Delete this move and its continuations?|Supprimer ce coup et ses suites ?|Diesen Zug und seine Fortsetzungen löschen?|Eliminare la mossa e i suoi seguiti?|¿Eliminar esta jugada y sus continuaciones?|Deze zet en de vervolgen verwijderen?
+Start training on the board?|Commencer l’entraînement sur l’échiquier ?|Training am Brett starten?|Iniziare sulla scacchiera?|¿Entrenar en el tablero?|Op het bord trainen?
+Follow the board display|Suivez les indications de l’échiquier|Hinweisen am Brett folgen|Segui lo schermo della scacchiera|Sigue la pantalla del tablero|Volg het scherm op het bord
+Check the board is idle and reload the repertoire|Vérifiez que l’échiquier est libre et rechargez le répertoire|Freies Brett prüfen und Repertoire neu laden|Verifica che la scacchiera sia libera e ricarica|Comprueba que el tablero esté libre y vuelve a cargar|Controleer of het bord vrij is en laad opnieuw
+Could not update. Reload or save a copy.|Échec de la mise à jour. Rechargez ou enregistrez une copie.|Aktualisierung fehlgeschlagen. Neu laden oder Kopie speichern.|Aggiornamento non riuscito. Ricarica o salva una copia.|No se pudo actualizar. Recarga o guarda una copia.|Bijwerken mislukt. Herlaad of bewaar een kopie.
+Unsupported starting position|Position de départ non prise en charge|Startstellung nicht unterstützt|Posizione iniziale non supportata|Posición inicial no admitida|Beginstelling niet ondersteund
+Repertoire limit exceeded|Répertoire trop long pour l’échiquier|Repertoire zu lang für das Brett|Repertorio troppo lungo|Repertorio demasiado largo|Repertoire te lang voor het bord
+Invalid comment|Commentaire non valide|Ungültiger Kommentar|Commento non valido|Comentario no válido|Ongeldige opmerking
+Play a move first|Jouez d’abord un coup|Zuerst einen Zug spielen|Gioca prima una mossa|Juega primero una jugada|Speel eerst een zet
+Duplicate variation|Variante en double|Doppelte Variante|Variante duplicata|Variante duplicada|Dubbele variant
 Repertoire|Répertoire|Repertoire|Repertorio|Repertorio|Repertoire
 Show solution|Voir la solution|Lösung zeigen|Mostra soluzione|Mostrar solución|Toon oplossing
 No games|Aucune partie|Keine Partien|Nessuna partita|Sin partidas|Geen partijen

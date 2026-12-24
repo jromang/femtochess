@@ -31,6 +31,7 @@ const MAX_COMMAND: usize = 8192;
 pub struct Request {
     pub action: Value,
     pub restore: Option<StagedRecord>,
+    pub opening: Option<femtochess_core::repertoire::Tree>,
     pub spectator: bool,
     reply: SyncSender<Value>,
     deadline: Instant,
@@ -204,6 +205,15 @@ impl Worker {
         self.send(action, spectator, None)
     }
     fn send(&self, action: Value, spectator: bool, restore: Option<StagedRecord>) -> Value {
+        // Read and validate the repertoire on the HTTP worker, away from clock ticks.
+        let opening = if !spectator && action["op"] == "trainOpening" {
+            let Ok(tree) = library::opening(self.card.as_deref(), &action) else {
+                return Value::Null;
+            };
+            Some(tree)
+        } else {
+            None
+        };
         let (reply, rx) = mpsc::sync_channel(1);
         let wait = Duration::from_secs(1);
         if self
@@ -212,6 +222,7 @@ impl Worker {
                 action,
                 spectator,
                 restore,
+                opening,
                 reply,
                 deadline: Instant::now() + wait,
             })
@@ -335,6 +346,7 @@ impl Worker {
                 "/theme.css" => asset!("theme.css", "text/css"),
                 "/simple.min.css" => asset!("simple.min.css", "text/css"),
                 "/backup.js" => asset!("backup.js", "text/javascript"),
+                "/repertoire.js" => asset!("repertoire.js", "text/javascript"),
                 "/stats.js" => asset!("stats.js", "text/javascript"),
                 "/training.js" => asset!("training.js", "text/javascript"),
                 "/review.js" => asset!("review.js", "text/javascript"),
@@ -490,6 +502,14 @@ impl Worker {
                 // A restore keeps the original UTF-8 filename so browser notes
                 // stay attached. Only imports use randomised filenames.
                 let restored;
+                let original = h.get("x-original");
+                if !original.is_empty()
+                    && (!matches!(dest, Collection::Repertoires)
+                        || h.get("x-restore-name").is_empty()
+                        || self.ask(json!({"op":"editOpening"}), false) != true)
+                {
+                    return result(&mut s, Value::Null);
+                }
                 let target = match h.get("x-restore-name") {
                     "" => Upload::Import(h.get("x-name")),
                     encoded => {
@@ -505,7 +525,11 @@ impl Worker {
                             .collect::<Result<Vec<_>, _>>()
                             .map_err(|_| invalid())?;
                         restored = String::from_utf8(bytes).map_err(|_| invalid())?;
-                        Upload::Restore(&restored)
+                        if original.is_empty() {
+                            Upload::Restore(&restored)
+                        } else {
+                            Upload::Edit(&restored, original)
+                        }
                     }
                 };
                 library::upload(

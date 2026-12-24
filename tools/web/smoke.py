@@ -31,13 +31,18 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False):
+def fixture(personal=False, updates=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
             stdout=subprocess.PIPE,
             text=True,
-            env={**os.environ, "TMPDIR": temp, **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {})},
+            env={
+                **os.environ,
+                "TMPDIR": temp,
+                **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
+                **({"WEB_UPDATES_FIXTURE": "1"} if updates else {}),
+            },
         )
         try:
             for line in proc.stdout:
@@ -273,6 +278,52 @@ def transfer(browser):
                 context.close()
 
 
+def updates(browser):
+    """Use a signed local release, shared choices and an explicit device handoff."""
+    with fixture(updates=True) as address:
+        page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 844})
+        page.set_default_timeout(12000)
+        dialog = page.locator("dialog")
+
+        def button(name):
+            return page.get_by_role("button", name=name, exact=True).first
+
+        try:
+            page.goto(address)
+            button("Réglages").click()
+            page.route("**/api/v1/action", lambda route: route.abort(), times=1)
+            button("Mises à jour").click()
+            expect(dialog).to_contain_text("Hors ligne")
+            expect(dialog).to_contain_text("0.1.0")
+            button("Vérifier").click()
+            expect(dialog).to_contain_text("Logiciel 0.2.0")
+            notes = dialog.get_by_role("checkbox", name=re.compile("Release notes"))
+            expect(notes).not_to_be_checked()
+            notes.check()
+            # Close and reopen to read back the choice made on the app thread.
+            expect(dialog.locator("[inert]")).to_have_count(0)
+            button("Fermer").click()
+            button("Mises à jour").click()
+            expect(notes).to_be_checked()
+            assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+            if images := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(images) / "updates.png")
+            download = dialog.get_by_role("button", name=re.compile("^Télécharger"))
+            page.once("dialog", lambda prompt: prompt.dismiss())
+            download.click()
+            expect(notes).to_be_checked()
+            page.once("dialog", lambda prompt: prompt.accept())
+            download.click()
+            expect(dialog).to_contain_text("Confirmez le redémarrage sur l’appareil.")
+            expect(download).to_have_count(0)
+            button("Ouvrir sur l’appareil").click()
+            expect(dialog.get_by_role("alert")).to_have_text("Sur l’appareil")
+            expect(dialog.get_by_role("button")).to_have_count(2)
+            button("Fermer").click()
+        finally:
+            page.close()
+
+
 def playing_profiles(browser):
     """Card profiles stay separate from local profiles and never auto-start."""
     with fixture() as address:
@@ -425,6 +476,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            updates(browser)
             playing_profiles(browser)
             personal_transfer(browser)
             transfer(browser)

@@ -57,6 +57,9 @@ Mistakes|Erreurs|Fehler|Errori|Errores|Fouten
 Players|Joueurs|Spieler|Giocatori|Jugadores|Spelers
 Book|Livre|Buch|Libro|Libro|Boek
 Diagnostics|Diagnostic|Diagnose|Diagnostica|Diagnóstico|Diagnose
+Open on device|Ouvrir sur l’appareil|Am Gerät öffnen|Apri sul dispositivo|Abrir en el dispositivo|Op apparaat openen
+Confirm the restart on the device.|Confirmez le redémarrage sur l’appareil.|Bestätige den Neustart am Gerät.|Conferma il riavvio sul dispositivo.|Confirma el reinicio en el dispositivo.|Bevestig het opnieuw opstarten op het apparaat.
+Check the current selection and try again.|Vérifiez la sélection actuelle et réessayez.|Prüfe die aktuelle Auswahl und versuche es erneut.|Controlla la selezione attuale e riprova.|Comprueba la selección actual y vuelve a intentarlo.|Controleer de huidige selectie en probeer het opnieuw.
 Updates|Mises à jour|Updates|Aggiornamenti|Actualizaciones|Updates
 On device|Sur l’appareil|Am Gerät|Sul dispositivo|En el dispositivo|Op apparaat
 Save on device|Enregistrer sur l’appareil|Auf Gerät speichern|Salva sul dispositivo|Guardar en el dispositivo|Opslaan op apparaat

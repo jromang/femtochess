@@ -199,8 +199,9 @@ impl Service {
         Service { inbox, states }
     }
 
-    pub fn send(&self, request: Request) {
-        let _ = self.inbox.send(request);
+    /// False if the worker could not start or has stopped.
+    pub fn send(&self, request: Request) -> bool {
+        self.inbox.send(request).is_ok()
     }
 
     /// The latest news, if any; never blocks.

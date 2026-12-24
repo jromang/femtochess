@@ -37,7 +37,7 @@ Ein Wort nach dem anderen, mit einer kurzen Pause bei jedem Punkt.
 
 ## Teil 2: besondere Züge und Befehle
 
-Die letzten beiden sagen Sie so, wie es Ihnen einfällt.
+Eine Zeile nach der anderen, wie zu jemandem gegenüber.
 
 1. kurze Rochade
 2. lange Rochade
@@ -57,8 +57,8 @@ Die letzten beiden sagen Sie so, wie es Ihnen einfällt.
 16. wo steht die Dame?
 17. was war der letzte Zug?
 18. neue Partie
-19. Bitten Sie um einen Tipp, in Ihren eigenen Worten
-20. Bitten Sie darum, einen Zug zurückzunehmen, in Ihren eigenen Worten
+19. gib mir einen Tipp
+20. ich möchte den Zug zurücknehmen
 
 ## Teil 3: Züge
 

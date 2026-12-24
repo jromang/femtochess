@@ -37,7 +37,7 @@ Una palabra cada vez, con una pausa corta en cada punto.
 
 ## Parte 2: jugadas especiales y órdenes
 
-Las dos últimas, dígalas como le salgan.
+Una línea cada vez, como a alguien sentado enfrente.
 
 1. enroque corto
 2. enroque largo
@@ -57,8 +57,8 @@ Las dos últimas, dígalas como le salgan.
 16. ¿dónde está la dama?
 17. ¿cuál fue la última jugada?
 18. nueva partida
-19. pida una pista, con sus propias palabras
-20. pida deshacer una jugada, con sus propias palabras
+19. dame una pista
+20. quiero deshacer mi jugada
 
 ## Parte 3: jugadas
 

@@ -37,7 +37,7 @@ One word at a time, with a short pause at each dot.
 
 ## Part 2: special moves and commands
 
-The last two are said as they come to you.
+One line at a time, as to someone across the board.
 
 1. castles kingside
 2. castles queenside
@@ -57,8 +57,8 @@ The last two are said as they come to you.
 16. where is the queen?
 17. what was the last move?
 18. new game
-19. ask for a hint, in your own words
-20. ask to take a move back, in your own words
+19. give me a hint
+20. let me take that move back
 
 ## Part 3: moves
 

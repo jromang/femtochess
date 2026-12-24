@@ -402,7 +402,7 @@ async function record() {
   if (!(await allowed(status)) || kept !== index) return;
 
   const { rate, tap } = microphone;
-  const listener = new Listener({ rate, floor, silence: { line: 1, own: 1.8, talk: 4, silence: Infinity }[line.kind] });
+  const listener = new Listener({ rate, floor, silence: { line: 1, talk: 4, silence: Infinity }[line.kind] });
   const mine = { finish: null };
   mine.finish = async () => {
     // Not on a second touch meant for the line before.

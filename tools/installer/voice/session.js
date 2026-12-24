@@ -6,13 +6,12 @@ export const LISTS = ["A", "B", "C", "D"];
 export const LIMIT = 10_000_000;
 
 /** The lines to read in a language, `list` of the moves: { part, text, kind }. `kind`: "line",
- * "own" (in the reader's words), "talk" or "silence". */
+ * "talk" or "silence". */
 export function script(lines, list) {
   const part = (n, texts, kind = "line") => texts.map((text) => ({ part: n, text, kind }));
   return [
     ...part(0, lines.words),
     ...part(1, lines.commands),
-    ...part(1, lines.own, "own"),
     ...part(2, lines.lists[list]),
     ...part(3, lines.femto),
     ...part(4, [lines.talk], "talk"),

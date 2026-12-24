@@ -73,11 +73,9 @@
    "how much time do I have?",
    "where is the queen?",
    "what was the last move?",
-   "new game"
-  ],
-  "own": [
-   "ask for a hint, in your own words",
-   "ask to take a move back, in your own words"
+   "new game",
+   "give me a hint",
+   "let me take that move back"
   ],
   "lists": {
    "A": [
@@ -278,11 +276,9 @@
    "combien de temps il me reste ?",
    "où est la dame ?",
    "quel était le dernier coup ?",
-   "nouvelle partie"
-  ],
-  "own": [
-   "demandez un indice, avec vos propres mots",
-   "demandez à reprendre un coup, avec vos propres mots"
+   "nouvelle partie",
+   "donne-moi un indice",
+   "je voudrais reprendre mon coup"
   ],
   "lists": {
    "A": [
@@ -483,11 +479,9 @@
    "wie viel Zeit habe ich noch?",
    "wo steht die Dame?",
    "was war der letzte Zug?",
-   "neue Partie"
-  ],
-  "own": [
-   "Bitten Sie um einen Tipp, in Ihren eigenen Worten",
-   "Bitten Sie darum, einen Zug zurückzunehmen, in Ihren eigenen Worten"
+   "neue Partie",
+   "gib mir einen Tipp",
+   "ich möchte den Zug zurücknehmen"
   ],
   "lists": {
    "A": [
@@ -688,11 +682,9 @@
    "hoeveel tijd heb ik nog?",
    "waar staat de dame?",
    "wat was de laatste zet?",
-   "nieuwe partij"
-  ],
-  "own": [
-   "vraag om een tip, in uw eigen woorden",
-   "vraag om een zet terug te nemen, in uw eigen woorden"
+   "nieuwe partij",
+   "geef me een tip",
+   "ik wil mijn zet terugnemen"
   ],
   "lists": {
    "A": [
@@ -893,11 +885,9 @@
    "¿cuánto tiempo me queda?",
    "¿dónde está la dama?",
    "¿cuál fue la última jugada?",
-   "nueva partida"
-  ],
-  "own": [
-   "pida una pista, con sus propias palabras",
-   "pida deshacer una jugada, con sus propias palabras"
+   "nueva partida",
+   "dame una pista",
+   "quiero deshacer mi jugada"
   ],
   "lists": {
    "A": [
@@ -1098,11 +1088,9 @@
    "quanto tempo mi resta?",
    "dov'è la donna?",
    "qual era l'ultima mossa?",
-   "nuova partita"
-  ],
-  "own": [
-   "chieda un suggerimento, con parole Sue",
-   "chieda di annullare una mossa, con parole Sue"
+   "nuova partita",
+   "dammi un suggerimento",
+   "vorrei annullare la mia mossa"
   ],
   "lists": {
    "A": [

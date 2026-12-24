@@ -37,7 +37,7 @@ Un mot à la fois, avec une courte pause à chaque point.
 
 ## Partie 2 : coups spéciaux et ordres
 
-Les deux derniers se disent comme ils vous viennent.
+Une ligne à la fois, comme à quelqu'un en face de vous.
 
 1. petit roque
 2. grand roque
@@ -57,8 +57,8 @@ Les deux derniers se disent comme ils vous viennent.
 16. où est la dame ?
 17. quel était le dernier coup ?
 18. nouvelle partie
-19. demandez un indice, avec vos propres mots
-20. demandez à reprendre un coup, avec vos propres mots
+19. donne-moi un indice
+20. je voudrais reprendre mon coup
 
 ## Partie 3 : les coups
 

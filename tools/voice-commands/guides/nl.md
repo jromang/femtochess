@@ -37,7 +37,7 @@ Eén woord tegelijk, met een korte pauze bij elke punt.
 
 ## Deel 2: bijzondere zetten en opdrachten
 
-De laatste twee zegt u zoals ze in u opkomen.
+Eén regel tegelijk, zoals tegen iemand tegenover u.
 
 1. korte rokade
 2. lange rokade
@@ -57,8 +57,8 @@ De laatste twee zegt u zoals ze in u opkomen.
 16. waar staat de dame?
 17. wat was de laatste zet?
 18. nieuwe partij
-19. vraag om een tip, in uw eigen woorden
-20. vraag om een zet terug te nemen, in uw eigen woorden
+19. geef me een tip
+20. ik wil mijn zet terugnemen
 
 ## Deel 3: zetten
 

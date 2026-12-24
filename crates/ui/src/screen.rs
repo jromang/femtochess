@@ -88,7 +88,23 @@ fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(C
         }
     };
 
-    d.on_undo(on(Command::Undo));
+    {
+        let (run, shown) = (run.clone(), shown.clone());
+        d.on_undo(move || {
+            let command = match shown.borrow().as_ref() {
+                Some(View::EngineMove(v)) => v.undo.as_ref().map(|a| a.command),
+                _ => Some(Command::Undo),
+            };
+            if let Some(command) = command {
+                run(command);
+            }
+        });
+    }
+    d.on_close_menu(on(Command::CloseMore));
+    d.on_menu_row(from_view(|view, i| match view {
+        View::Game(v) => v.menu.get(i).map(|row| row.command),
+        _ => None,
+    }));
     d.on_open_new_game(on(Command::OpenNewGame));
     d.on_close_new_game(on(Command::CloseNewGame));
     d.on_weaker(on(Command::Weaker));

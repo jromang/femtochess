@@ -90,6 +90,8 @@ pub enum Effect {
         history: Vec<Chess>,
         limits: SearchLimits,
     },
+    /// The current search is to give its move now.
+    MoveNow,
     /// Cancel the current search; its reply will be ignored.
     CancelSearch,
     /// The engine watching analyses this position until told otherwise: its news carry `id`.
@@ -212,8 +214,10 @@ pub struct FinishedGame {
     /// The session's number for the game, the same while it is resumed.
     pub id: u64,
     pub game: Game,
-    /// The side the human played.
+    /// The side the human played (at the end, if the sides changed).
     pub human: Color,
+    /// The moves played when the sides changed, each time.
+    pub switches: Vec<usize>,
     /// How it ended; `None` for a game left unfinished.
     pub end: Option<GameEnd>,
     /// Played online, against a remote opponent.
@@ -235,6 +239,11 @@ pub struct Session {
     human: Color,
     phase: Phase,
     orientation: Orientation,
+    /// The player has the side opposite them: they switched sides, the pieces staying as they
+    /// stand.
+    turned: bool,
+    /// The moves played when the sides changed, each time.
+    switches: Vec<usize>,
     clock: ChessClock,
     search_id: u64,
     game_id: u64,
@@ -293,6 +302,8 @@ impl Session {
             human: Color::White,
             phase: Phase::WaitingForStart,
             orientation: Orientation::WhiteBottom,
+            turned: false,
+            switches: Vec::new(),
             clock,
             search_id: 0,
             game_id: 0,
@@ -551,6 +562,8 @@ impl Session {
         self.game = kept.game;
         self.human = kept.human;
         self.orientation = kept.orientation;
+        self.turned = kept.human != facing(kept.orientation);
+        self.switches.clear();
         self.cadence = kept.cadence;
         self.settings.cadence = kept.cadence;
         self.settings.mode = kept.mode;
@@ -871,6 +884,7 @@ impl Session {
         self.orientation = orientation;
         self.actual = self.board_seen(orientation);
         self.human = human;
+        self.turned = human != facing(orientation);
         self.settings.mode = mode;
         self.set_note(Note::NewGame, now);
         self.announce(Announcement::NewGame);
@@ -921,6 +935,8 @@ impl Session {
         self.loaded = self.game.moves().to_vec();
         self.orientation = self.closest_orientation(self.game.current().board(), human);
         self.human = facing(self.orientation);
+        self.turned = false;
+        self.switches.clear();
         self.actual = self.board_seen(self.orientation);
         self.cadence = self.settings.cadence;
         self.clock.stop(now);
@@ -1037,6 +1053,8 @@ impl Session {
             }
         }
         self.human = human;
+        self.turned = false;
+        self.switches.clear();
         self.clock = ChessClock::new(control);
         self.mismatch = None;
         self.paused = None;
@@ -1177,6 +1195,10 @@ impl Session {
         self.remote = false;
         self.phase = Phase::WaitingForStart;
         self.game = Game::new();
+        self.switches.clear();
+        if self.turned {
+            self.take_other_side();
+        }
         self.mismatch = None;
         self.paused = None;
         self.sync = false;
@@ -1295,6 +1317,78 @@ impl Session {
         self.flush(effects)
     }
 
+    /// The engine plays now, with what it found so far. Not online.
+    pub fn move_now(&mut self) -> Vec<Effect> {
+        if self.phase == Phase::EngineThinking && !self.remote {
+            vec![Effect::MoveNow]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The side at the bottom of the board, and of the screen's: the player's, unless they
+    /// switched sides.
+    pub fn facing(&self) -> Color {
+        if self.turned { !self.human } else { self.human }
+    }
+
+    /// The moves played when the sides changed, each time.
+    pub fn switches(&self) -> &[usize] {
+        &self.switches
+    }
+
+    /// Whether the player may switch sides: on their turn, against the engine.
+    pub fn can_switch_sides(&self) -> bool {
+        self.phase == Phase::HumanToMove
+            && !self.remote
+            && !self.setting_up
+            && !self.watching()
+            && !self.replaying()
+    }
+
+    /// The engine takes the player's side, and plays; the player has the other one. The pieces
+    /// stay as they stand, and each colour keeps its clock.
+    pub fn switch_sides(&mut self, now: Duration) -> Vec<Effect> {
+        if !self.can_switch_sides() {
+            return Vec::new();
+        }
+        let mut effects = self.cancel_search();
+        self.switches.push(self.game.ply_count());
+        self.take_other_side();
+        effects.extend(self.continue_play(now));
+        self.flush(effects)
+    }
+
+    fn take_other_side(&mut self) {
+        self.human = !self.human;
+        self.turned = !self.turned;
+    }
+
+    /// The sides were switched just now: the engine's move that followed is not on the board
+    /// yet.
+    pub fn can_switch_back(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::EngineThinking | Phase::EngineMoveToPlay(_)
+        ) && !self.remote
+            && self.switches.last() == Some(&self.game.ply_count())
+    }
+
+    /// The player takes their side back: it is their turn again.
+    pub fn switch_back(&mut self, now: Duration) -> Vec<Effect> {
+        if !self.can_switch_back() {
+            return Vec::new();
+        }
+        let mut effects = self.cancel_search();
+        self.switches.pop();
+        self.take_other_side();
+        effects.extend(self.continue_play(now));
+        // The engine's move may be half made on the board.
+        self.sync = true;
+        effects.extend(self.recheck(now));
+        self.flush(effects)
+    }
+
     /// Takes back to the human's previous turn; the board must then be set back. Not online.
     pub fn undo(&mut self, now: Duration) -> Vec<Effect> {
         if self.remote {
@@ -1331,6 +1425,8 @@ impl Session {
         self.game_id += 1;
         self.game = Game::from_position(start);
         self.human = human;
+        self.turned = false;
+        self.switches.clear();
         self.cadence = self.settings.cadence;
         self.clock = ChessClock::for_cadence(self.settings.cadence);
         self.mismatch = None;
@@ -1627,6 +1723,8 @@ impl Session {
         let mut effects = self.cancel_search();
         self.clock.stop(now);
         let taken = self.game.undo(plies);
+        let played = self.game.ply_count();
+        self.switches.retain(|&at| at <= played);
         self.set_note(Note::TakenBack(taken), now);
         self.announce(Announcement::TakenBack(taken));
         effects.extend(self.continue_play(now));
@@ -1663,6 +1761,7 @@ impl Session {
             id: self.game_id,
             game: self.game.clone(),
             human: self.human,
+            switches: self.switches.clone(),
             end,
             online: self.remote,
         })
@@ -1799,6 +1898,105 @@ mod tests {
             [id] => *id,
             other => panic!("expected one search, got {other:?}"),
         }
+    }
+
+    /// A game just started, White at the bottom.
+    fn on_the_board() -> Session {
+        let mut s = Session::new(Settings::default());
+        s.on_board(
+            &codes_from_board(&Board::new(), Orientation::WhiteBottom),
+            T(0),
+        );
+        s
+    }
+
+    /// The engine takes White on the player's turn and plays; the pieces, the screen's bottom
+    /// and the clocks stay as they are; the player's moves are Black's from then on.
+    #[test]
+    fn switching_sides() {
+        let mut s = Session::new(Settings::default());
+        let show = |s: &mut Session, board: &Board, at: u64| {
+            s.on_board(&codes_from_board(board, Orientation::WhiteBottom), T(at))
+        };
+        show(&mut s, &Board::new(), 0);
+        assert!(s.can_switch_sides() && !s.can_switch_back());
+        let effects = s.switch_sides(T(1000));
+        let Some(Effect::Search { id, position, .. }) =
+            effects.iter().find(|e| matches!(e, Effect::Search { .. }))
+        else {
+            panic!("no search: {effects:?}")
+        };
+        assert_eq!((s.human(), s.facing()), (Color::Black, Color::White));
+        let e4 = position
+            .legal_moves()
+            .into_iter()
+            .find(|m| m.to() == Square::E4);
+        let id = *id;
+        s.on_engine_move(id, e4.expect("e4"), T(2000));
+        assert!(s.can_switch_back() && !s.can_switch_sides());
+        let mut played = Chess::default();
+        played.play_unchecked(e4.expect("e4"));
+        show(&mut s, played.board(), 3000);
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(!s.can_switch_back(), "its move stands on the board");
+        let e5 = played
+            .legal_moves()
+            .into_iter()
+            .find(|m| m.to() == Square::E5);
+        played.play_unchecked(e5.expect("e5"));
+        let effects = show(&mut s, played.board(), 10_000);
+        assert!(effects.iter().any(|e| matches!(e, Effect::Search { .. })));
+        assert_eq!(s.clock().running(), Some(Color::White));
+        let kept = s.interrupted().expect("in progress");
+        assert_eq!(kept.human, Color::Black);
+        assert_eq!(kept.orientation, Orientation::WhiteBottom);
+        let game = s.game_in_progress().expect("moves");
+        assert_eq!((game.human, game.switches), (Color::Black, vec![0]));
+        // The next game is an ordinary one.
+        show(&mut s, &Board::new(), 20_000);
+        assert_eq!((s.human(), s.facing()), (Color::White, Color::White));
+        assert!(s.can_switch_sides());
+    }
+
+    /// Given back before the engine's move is made; a takeback forgets a later change.
+    #[test]
+    fn switching_back() {
+        let mut s = on_the_board();
+        let effects = s.switch_sides(T(1000));
+        let search = effects.iter().find_map(|e| match e {
+            Effect::Search { id, position, .. } => Some((*id, position.legal_moves()[0])),
+            _ => None,
+        });
+        let (id, m) = search.expect("a search");
+        let effects = s.switch_back(T(1500));
+        assert!(effects.iter().any(|e| matches!(e, Effect::CancelSearch)));
+        assert!(s.on_engine_move(id, m, T(1600)).is_empty(), "too late");
+        assert_eq!((s.human(), s.phase()), (Color::White, Phase::HumanToMove));
+        assert!(!s.can_switch_back() && s.switch_back(T(1700)).is_empty());
+        // Its move chosen, still to be made.
+        let effects = s.switch_sides(T(2000));
+        let id = effects.iter().find_map(|e| match e {
+            Effect::Search { id, .. } => Some(*id),
+            _ => None,
+        });
+        s.on_engine_move(id.expect("a search"), m, T(2500));
+        assert!(matches!(s.phase(), Phase::EngineMoveToPlay(_)));
+        s.switch_back(T(3000));
+        assert_eq!((s.human(), s.phase()), (Color::White, Phase::HumanToMove));
+        assert!(s.switches.is_empty());
+    }
+
+    #[test]
+    fn move_now_while_the_engine_thinks_only() {
+        let mut s = on_the_board();
+        assert!(s.move_now().is_empty());
+        s.switch_sides(T(1000));
+        assert!(matches!(s.move_now()[..], [Effect::MoveNow]));
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        // Not while the player plays both sides.
+        let mut s = on_the_board();
+        s.set_mode(Mode::Analysis, T(1000));
+        assert!(!s.can_switch_sides() && s.switch_sides(T(2000)).is_empty());
     }
 
     /// The kings in the centre end the game with the result they declare: on d5 and e4, White

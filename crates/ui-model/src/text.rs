@@ -269,6 +269,38 @@ pub fn next_game(
     format!("{opponent} · {}", self::cadence(lang, cadence))
 }
 
+// The game's other actions (#214).
+texts! {
+    /// The button that makes the opponent play at once.
+    move_now = "move-now";
+    switch_sides = "switch-sides";
+    /// The button that undoes the change just made.
+    switch_back = "switch-back";
+    /// Beside the opponent's first move after it.
+    now_white = "now-white";
+    now_black = "now-black";
+    /// Under "Set up a position" in the menu.
+    set_up_detail = "set-up-detail";
+}
+
+/// The opponent takes White, the player Black.
+pub fn takes_white(lang: Language, opponent: &str) -> String {
+    lang.format("takes-white", &[("who", opponent.into())])
+}
+
+/// The opponent takes Black, the player White.
+pub fn takes_black(lang: Language, opponent: &str) -> String {
+    lang.format("takes-black", &[("who", opponent.into())])
+}
+
+/// In the saved game, where the sides changed.
+pub fn sides_switched(lang: Language, player: Color) -> String {
+    lang.text(match player {
+        Color::White => "sides-switched-white",
+        Color::Black => "sides-switched-black",
+    })
+}
+
 // The set-up screen, and a game a power cut interrupted.
 texts! {
     set_up_title = "set-up-title";

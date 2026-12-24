@@ -66,6 +66,13 @@ export struct HomeTileData {
     enabled: bool,
 }
 
+// A row of the game's menu: its icon (0 two arrows, 1 a board), its name and a line under it.
+export struct MenuRowData {
+    icon: int,
+    label: string,
+    detail: string,
+}
+
 // A row of Lichess's part of the analysis: a move and its share (-1: a line, `text` its moves).
 export struct LichessRowData {
     label: string,
@@ -322,18 +329,36 @@ export component BarButton inherits Rectangle {
     callback clicked();
     // The least room on each side of the label, and the least width of a touch target.
     property <length> margin: 12px;
-    property <length> finger: 90px;
+    // The button of a menu: three dots, narrower.
+    property <bool> dots: root.text == "…";
+    property <length> finger: root.dots ? 64px : 90px;
+    // The one that matters now, in blue.
+    in property <bool> main;
     min-width: max(root.finger, label.min-width + 2 * root.margin);
     preferred-width: max(root.finger, label.preferred-width + 2 * root.margin);
-    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    background: touch.pressed ? Theme.surface-pressed : (root.main ? #1A2E3B : Theme.surface);
+    if root.dots: HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        for i in 3: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.text;
+            }
+        }
+    }
     label := Text {
         x: root.margin;
         width: parent.width - 2 * root.margin;
         height: parent.height;
-        text: root.text;
+        text: root.dots ? "" : root.text;
         font-family: Theme.sans;
         font-size: 24px;
-        color: Theme.text;
+        font-weight: root.main ? 600 : 400;
+        color: root.main ? #9FD2F2 : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
         wrap: word-wrap;

@@ -157,6 +157,15 @@ pub enum Command {
     TryVoice,
     /// Gaia's move for the player, on their turn.
     Hint,
+    /// The opponent plays at once, with what it found so far.
+    MoveNow,
+    /// The game's other actions, in a menu.
+    OpenMore,
+    CloseMore,
+    /// The opponent takes the player's side, and plays.
+    SwitchSides,
+    /// The player takes their side back, the opponent's move not being on the board yet.
+    SwitchBack,
     /// Against the engine, or Gaia watching.
     SetMode(Mode),
     /// The settings' row: the next mode.
@@ -331,6 +340,8 @@ pub use repertoire::{Opened, RepertoireNews, RepertoireRequest, RepertoireTab};
 
 mod training;
 pub use training::{TrainingChoice, TrainingView};
+
+mod more;
 
 mod home;
 use home::HomeAt;
@@ -537,6 +548,8 @@ pub struct Ui {
     /// The player's progress in their openings, and their screens while they are open.
     repertoires: femtochess_core::repertoire::Progress,
     study: Option<repertoire::Study>,
+    /// The game's menu is open, over the game as it is then.
+    more: Option<HomeAt>,
 }
 
 /// The card's opening tree, read a position at a time.
@@ -636,6 +649,7 @@ impl Ui {
             room: None,
             repertoires: Default::default(),
             study: None,
+            more: None,
         }
     }
 
@@ -1274,10 +1288,22 @@ impl Ui {
         if device::needs(command).is_some_and(|part| self.missing(part).is_some()) {
             return applied;
         }
+        // Any command closes the game's menu.
+        self.more = None;
         let confirming_resign = std::mem::take(&mut self.confirm_resign);
         let offered = self.offered();
+        let (moves_now, switches_sides) = (self.moves_now(), self.switches_sides());
         match (command, self.draft.as_mut()) {
+            (Command::Undo | Command::SwitchBack, _) if session.can_switch_back() => {
+                applied.effects = session.switch_back(now);
+            }
             (Command::Undo, _) => applied.effects = session.undo(now),
+            (Command::OpenMore, _) => self.more = Some(HomeAt::of(session)),
+            (Command::MoveNow, _) if moves_now => applied.effects = session.move_now(),
+            (Command::SwitchSides, _) if switches_sides => {
+                applied.effects = session.switch_sides(now);
+                self.home = None;
+            }
             (Command::ResumeInterrupted, _) => {
                 applied.effects = session.resume_interrupted(now);
                 self.home = None;
@@ -2142,6 +2168,28 @@ pub struct GameView {
     pub game_over: bool,
     /// The buttons.
     pub actions: Vec<Action>,
+    /// The first button is "move now", in blue.
+    pub hurry: bool,
+    /// The menu's rows, while it is open.
+    pub menu: Vec<MenuRow>,
+}
+
+/// The label of the button that opens the game's menu: three dots, drawn.
+pub const MORE: &str = "…";
+
+/// A row of the game's menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuRow {
+    pub icon: MenuIcon,
+    pub label: String,
+    pub detail: String,
+    pub command: Command,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuIcon {
+    Switch,
+    SetUp,
 }
 
 /// A button and what it does.
@@ -2169,8 +2217,10 @@ pub struct EngineMoveView {
     pub from_to: String,
     pub spoken: String,
     pub board: BoardView,
-    /// Take back the player's move; not online.
-    pub undo: Option<String>,
+    /// The side the player has now, when they just switched.
+    pub news: String,
+    /// Take back the player's move, or their change of sides; not online.
+    pub undo: Option<Action>,
 }
 
 /// A game a power cut interrupted: its position to set up, and the choice.
@@ -2709,11 +2759,20 @@ fn game_view(
             .unwrap_or_default()
     };
     let to_move = session.phase() == Phase::HumanToMove;
-    let you_detail = match (rating(human), to_move) {
-        (r, true) if r.is_empty() => text::to_move(lang),
-        (r, true) => format!("{r} · {}", text::to_move(lang)),
-        (r, false) => r,
+    // Against the engine, the player's side, which can change: theirs is not always the one in
+    // front of them.
+    let playing = online.is_none() && !session.watching() && !over;
+    let side = match human {
+        _ if !playing => rating(human),
+        Color::White => text::white(lang),
+        Color::Black => text::black(lang),
     };
+    let you_detail = match (side, to_move) {
+        (side, true) if side.is_empty() => text::to_move(lang),
+        (side, true) => format!("{side} · {}", text::to_move(lang)),
+        (side, false) => side,
+    };
+    let hurry = playing && session.phase() == Phase::EngineThinking && ui.moves_now();
     let mut actions = match online {
         Some(game) if !over => {
             let mut actions = vec![
@@ -2752,17 +2811,23 @@ fn game_view(
         ],
         None if session.watching() => watch_actions(lang, session.mode()),
         // A hint from Gaia, never online.
-        None if ui.offers(Opponent::Strong) && !over => vec![
-            Action::new(text::hint(lang), Command::Hint),
-            Action::new(text::undo(lang), Command::Undo),
-            Action::new(text::new_game(lang), Command::OpenNewGame),
-            Action::new(text::set_up(lang), Command::OpenSetup),
-        ],
-        None => vec![
-            Action::new(text::undo(lang), Command::Undo),
-            Action::new(text::new_game(lang), Command::OpenNewGame),
-            Action::new(text::set_up(lang), Command::OpenSetup),
-        ],
+        None => {
+            let mut actions = vec![
+                Action::new(text::undo(lang), Command::Undo),
+                Action::new(text::new_game(lang), Command::OpenNewGame),
+                if over {
+                    Action::new(text::set_up(lang), Command::OpenSetup)
+                } else {
+                    Action::new(MORE, Command::OpenMore)
+                },
+            ];
+            if hurry {
+                actions.insert(0, Action::new(text::move_now(lang), Command::MoveNow));
+            } else if ui.offers(Opponent::Strong) && !over {
+                actions.insert(0, Action::new(text::hint(lang), Command::Hint));
+            }
+            actions
+        }
     };
     // No game in progress (none played yet, or over): the way Home.
     if !ui.game_in_progress(session) {
@@ -2793,7 +2858,11 @@ fn game_view(
         headline,
         detail,
         game_over: over,
+        hurry: actions
+            .first()
+            .is_some_and(|a| a.command == Command::MoveNow),
         actions,
+        menu: ui.menu(session, opponent),
     }
 }
 
@@ -2833,8 +2902,22 @@ fn engine_move_view(
             uci.get(2..4).unwrap_or("")
         ),
         spoken: text::spoken(lang, current, m),
-        board: board_view(current.board(), session.human(), &marks, &[], arrow),
-        undo: (!online).then(|| text::undo_my_move(lang)),
+        board: board_view(current.board(), session.facing(), &marks, &[], arrow),
+        news: if session.can_switch_back() {
+            match session.human() {
+                Color::White => text::now_white(lang),
+                Color::Black => text::now_black(lang),
+            }
+        } else {
+            String::new()
+        },
+        undo: (!online).then(|| {
+            if session.can_switch_back() {
+                Action::new(text::switch_back(lang), Command::SwitchBack)
+            } else {
+                Action::new(text::undo_my_move(lang), Command::Undo)
+            }
+        }),
     }
 }
 
@@ -2900,7 +2983,7 @@ fn fix_view(lang: Language, session: &Session, corrections: &[Correction]) -> Fi
             String::new()
         },
         corrections: lines,
-        board: board_view(actual, session.human(), &marks, &ghosts, None),
+        board: board_view(actual, session.facing(), &marks, &ghosts, None),
         hint: text::fix_the_board_hint(lang),
     }
 }
@@ -3398,7 +3481,7 @@ mod tests {
         // Ready: no clock runs before the first move.
         assert_eq!(
             (g.you.detail.as_str(), g.you.clock.as_str(), g.you.running),
-            ("to move", "15:00", false)
+            ("White · to move", "15:00", false)
         );
 
         let mut board = Board::new();

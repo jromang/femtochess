@@ -8,6 +8,8 @@ publish.workspace = true
 license.workspace = true
 
 [features]
+# examples/keys.rs: what the machines' keys do while they think, and on the player's turn.
+key-survey = []
 genius-jit = ["m68k-jit"]
 rv32-bench = []
 board-bench = []
@@ -41,4 +43,10 @@ workspace = true
 # The 6502 core of cpu::m65's differential test.
 mos6502 = "0.10.1"
 serde_json.workspace = true
+# Programs and their levels, for examples/keys.rs.
+femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
+
+[[example]]
+name = "keys"
+required-features = ["key-survey"]

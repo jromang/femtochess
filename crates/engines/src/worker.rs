@@ -56,6 +56,8 @@ struct Search {
     position: Chess,
     history: Vec<Chess>,
     limits: Limits,
+    /// Raised by [`EngineWorker::move_now`].
+    hurry: StopFlag,
 }
 
 /// What builds an engine on its worker's thread: the engine, or why it could not be built. The
@@ -67,8 +69,9 @@ pub type Make = Box<dyn FnOnce(&StopFlag) -> Result<Box<dyn Engine>, String> + S
 #[derive(Debug)]
 pub struct EngineWorker {
     requests: Sender<Request>,
-    /// The request in progress or waiting: its id and its stop flag, until it is cancelled.
-    current: Option<(u64, StopFlag)>,
+    /// The request in progress or waiting: its id, its stop flag and its "move now", until it
+    /// is cancelled.
+    current: Option<(u64, StopFlag, StopFlag)>,
     name: String,
     /// The engine's name and the time it took once built on the thread, or why it was not:
     /// until it is read.
@@ -248,26 +251,37 @@ impl EngineWorker {
             stop: StopFlag::default(),
             ..limits
         };
-        self.current = Some((id, limits.stop.clone()));
+        let hurry = StopFlag::default();
+        self.current = Some((id, limits.stop.clone(), hurry.clone()));
         Box::new(Search {
             id,
             position,
             history,
             limits,
+            hurry,
         })
     }
 
     /// Cancels the current search.
     pub fn cancel(&mut self) {
-        if let Some((_, stop)) = self.current.take() {
+        if let Some((_, stop, _)) = self.current.take() {
             stop.stop();
+        }
+    }
+
+    /// The current search is to give its move now: what it found so far, or what the engine makes
+    /// of it ([`Engine::hurried_by`]). An engine that found nothing yet searches on, in full: a
+    /// move still comes.
+    pub fn move_now(&self) {
+        if let Some((_, _, hurry)) = &self.current {
+            hurry.stop();
         }
     }
 
     /// The id of the last search, analysis or policy asked for, until it is cancelled (it may be
     /// over): another request in its place, or a cancel, and it is no longer the worker's.
     pub fn current_id(&self) -> Option<u64> {
-        self.current.as_ref().map(|(id, _)| *id)
+        self.current.as_ref().map(|(id, _, _)| *id)
     }
 
     /// Sets an engine option (applied between searches).
@@ -340,6 +354,7 @@ fn serve(
                     position,
                     history,
                     limits,
+                    ..
                 } = *search;
                 let mut report = |analysis: Analysis| {
                     if !limits.stop.is_stopped() {
@@ -355,6 +370,7 @@ fn serve(
                     position,
                     history,
                     limits,
+                    ..
                 } = *search;
                 let moves = engine.policy(&position, &history, rating, opponent, &limits.stop);
                 // Nobody reading the policies any more is no reason to stop the searches.
@@ -368,23 +384,39 @@ fn serve(
                     position,
                     history,
                     limits,
+                    hurry,
                 } = *search;
                 let started = Instant::now();
-                let result = match infos {
-                    Some(infos) => {
-                        let mut report = |analysis: Analysis| {
-                            if !limits.stop.is_stopped() {
-                                let _ = infos.send(Info { id, analysis });
-                            }
-                        };
-                        engine.go_reporting(&position, &history, &limits, &mut report)
+                let stop = limits.stop.clone();
+                let mut report = infos.map(|infos| {
+                    let stop = stop.clone();
+                    move |analysis: Analysis| {
+                        if !stop.is_stopped() {
+                            let _ = infos.send(Info { id, analysis });
+                        }
                     }
-                    None => engine.go(&position, &history, &limits),
+                });
+                let mut find = |engine: &mut dyn Engine, limits: &Limits| match report.as_mut() {
+                    Some(report) => engine.go_reporting(&position, &history, limits, report),
+                    None => engine.go(&position, &history, limits),
                 };
-                while started.elapsed() < min_time && !limits.stop.is_stopped() {
+                let hurried = Limits {
+                    stop: if engine.hurried_by(&hurry) {
+                        stop.clone()
+                    } else {
+                        stop.or(&hurry)
+                    },
+                    ..limits.clone()
+                };
+                let mut result = find(engine, &hurried);
+                if result.is_none() && hurry.is_stopped() && !stop.is_stopped() {
+                    engine.hurried_by(&StopFlag::default());
+                    result = find(engine, &limits);
+                }
+                while started.elapsed() < min_time && !stop.is_stopped() && !hurry.is_stopped() {
                     thread::sleep(Duration::from_millis(10));
                 }
-                if !limits.stop.is_stopped() && replies.send(Reply { id, result }).is_err() {
+                if !stop.is_stopped() && replies.send(Reply { id, result }).is_err() {
                     return;
                 }
             }
@@ -438,6 +470,79 @@ mod tests {
                 *name = thread::current().name().map(str::to_string);
             }
             self.engine.go(position, history, limits)
+        }
+    }
+
+    /// Thinks until it is stopped; then gives a move, or none (`empty`) as an engine stopped
+    /// before it found one. One that `presses` looks at "move now" itself.
+    struct Slow {
+        empty: bool,
+        presses: Option<StopFlag>,
+        searches: Arc<AtomicUsize>,
+    }
+
+    impl Engine for Slow {
+        fn name(&self) -> &str {
+            "slow"
+        }
+
+        fn hurried_by(&mut self, hurry: &StopFlag) -> bool {
+            let presses = self.presses.is_some();
+            self.presses = presses.then(|| hurry.clone());
+            presses
+        }
+
+        fn go(&mut self, position: &Chess, _: &[Chess], limits: &Limits) -> Option<SearchResult> {
+            use shakmaty::Position;
+            let first = self.searches.fetch_add(1, Ordering::Relaxed) == 0;
+            let pressed = || self.presses.as_ref().is_some_and(StopFlag::is_stopped);
+            let started = Instant::now();
+            while first
+                && !limits.stop.is_stopped()
+                && !pressed()
+                && started.elapsed() < Duration::from_secs(20)
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+            (!(first && self.empty)).then(|| SearchResult {
+                best: position.legal_moves()[0],
+                ponder: None,
+                score: None,
+            })
+        }
+    }
+
+    /// "Move now": the move found so far comes at once, sooner than the least time; from an
+    /// engine that has its own way too; one that has found nothing searches again. A cancelled
+    /// search still gives none.
+    #[test]
+    fn move_now() {
+        for (empty, presses, searches) in [(false, false, 1), (false, true, 1), (true, false, 2)] {
+            let (tx, rx) = mpsc::channel();
+            let count = Arc::new(AtomicUsize::new(0));
+            let engine = Slow {
+                empty,
+                presses: presses.then(StopFlag::default),
+                searches: count.clone(),
+            };
+            let mut worker =
+                EngineWorker::spawn(Box::new(engine), tx, Duration::from_secs(20)).expect("thread");
+            worker.move_now();
+            let ask = |worker: &mut EngineWorker, id| {
+                let start = Chess::default();
+                worker.search(id, start.clone(), vec![start], Limits::default());
+            };
+            ask(&mut worker, 7);
+            assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+            worker.move_now();
+            let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
+            assert!(reply.id == 7 && reply.result.is_some());
+            assert_eq!(count.load(Ordering::Relaxed), searches);
+            count.store(0, Ordering::Relaxed);
+            ask(&mut worker, 8);
+            worker.cancel();
+            worker.move_now();
+            assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
         }
     }
 

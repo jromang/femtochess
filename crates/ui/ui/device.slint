@@ -1,6 +1,6 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
+import { Theme, SquareData, FlatButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -317,6 +317,11 @@ export component DeviceWindow inherits Window {
     in property <string> opp-detail;
     in property <string> em-undo;
     in property <[string]> actions;
+    // The first of them is "move now"; the rows of the game's menu, while it is open.
+    in property <bool> hurry;
+    in property <[MenuRowData]> menu;
+    // The side the player has now, over the engine's move that follows their change of sides.
+    in property <string> em-news;
 
     in property <string> lb-title;
     in property <string> lb-user;
@@ -555,6 +560,8 @@ export component DeviceWindow inherits Window {
     callback close-lichess();
     callback lichess-action();
     callback game-action(int);
+    callback close-menu();
+    callback menu-row(int);
     callback open-lichess-account();
     callback seek(int);
     callback cancel-seek();
@@ -1132,8 +1139,90 @@ export component DeviceWindow inherits Window {
             spacing: 1px;
             for action[i] in root.actions: BarButton {
                 text: action;
+                main: root.hurry && i == 0;
                 clicked => {
                     root.game-action(i);
+                }
+            }
+        }
+    }
+
+    // The game's menu (mockup "Le menu ⋯"): over the game, closed by a touch above it.
+    if root.screen == 1 && root.menu.length > 0: Rectangle {
+        background: #0D1012A6;
+        TouchArea {
+            clicked => {
+                root.close-menu();
+            }
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: 48px + root.menu.length * 116px;
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+            background: #161B1F;
+            // Between the rows, a touch does nothing.
+            TouchArea { }
+            Rectangle {
+                y: 13px;
+                width: 48px;
+                height: 6px;
+                border-radius: 3px;
+                background: #3A434A;
+            }
+            TouchArea {
+                y: 0px;
+                height: 40px;
+                clicked => {
+                    root.close-menu();
+                }
+            }
+            for row[i] in root.menu: Rectangle {
+                x: 16px;
+                y: 44px + i * 116px;
+                width: parent.width - 32px;
+                height: 104px;
+                border-radius: 12px;
+                background: menu-touch.pressed ? Theme.surface-pressed : #222A30;
+                menu-touch := TouchArea {
+                    clicked => {
+                        root.menu-row(i);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 20px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 36px;
+                            height: 36px;
+                            source: row.icon == 0 ? @image-url("icons/switch.svg") : @image-url("icons/board.svg");
+                            colorize: Theme.text;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            height: 38px;
+                            text: row.label;
+                            font-size: 28px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            height: 34px;
+                            text: row.detail;
+                            font-size: 24px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
                 }
             }
         }
@@ -1199,6 +1288,13 @@ export component DeviceWindow inherits Window {
                     text: root.em-spoken;
                     font-size: 24px;
                     color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                if root.em-news != "": Text {
+                    text: root.em-news;
+                    font-size: 24px;
+                    font-weight: 600;
+                    color: #9FD2F2;
                     wrap: word-wrap;
                 }
             }

@@ -594,6 +594,10 @@ impl Engine for Chessmate {
         self.follower.idle()
     }
 
+    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
+        self.follower.hurried_by(hurry)
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
         let longest = crate::follow::longest(limits, position);

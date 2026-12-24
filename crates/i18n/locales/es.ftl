@@ -436,6 +436,19 @@ position-impossible-check = Este jaque es imposible
 position-too-much-material = Demasiadas piezas
 position-illegal = Esta posición no es legal
 
+## The game's other actions
+
+move-now = Jugar ya
+switch-sides = Cambiar de bando
+takes-white = { $who } toma las blancas
+takes-black = { $who } toma las negras
+switch-back = Deshacer el cambio
+now-white = Ahora lleva blancas
+now-black = Ahora lleva negras
+set-up-detail = Según las piezas del tablero
+sides-switched-white = El jugador toma las blancas desde aquí.
+sides-switched-black = El jugador toma las negras desde aquí.
+
 ## A phone app on the board
 
 phone-app = App del móvil

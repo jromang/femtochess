@@ -159,6 +159,10 @@ select the side to move and set castling rights on the touchscreen.
   Dutch, English, French, German, Italian or Spanish. PicoChess contributors recorded
   the voices. Listen to both
   sides, just your opponent, or play in silence.
+- **Move now** hurries an opponent that thinks for too long: it plays the best move it has
+  found. **Switch sides**, in the game's **…** menu, gives it your side of the position and
+  you the other. The pieces stay where they are and each colour keeps its clock. Vintage
+  machines do both with their own keys, when they have them.
 - **Interrupted games** can resume after a power cut. If a board disconnects during
   local play, the clock pauses. The screen shows which pieces need putting back.
   Games are saved as PGN on the microSD card, with opening names and ECO codes.
@@ -397,7 +401,7 @@ in everyday play, from [touchscreen reliability](https://github.com/jromang/femt
 
 - **New ways to play.** Try [Chess960](https://github.com/jromang/femtochess/issues/102) or [Hand and Brain](https://github.com/jromang/femtochess/issues/103), where Gaia
   names a piece and you decide where it goes. In a regular game, you could
-  [switch sides or ask the engine to move now](https://github.com/jromang/femtochess/issues/214) and [save custom time controls](https://github.com/jromang/femtochess/issues/219).
+  [save custom time controls](https://github.com/jromang/femtochess/issues/219).
 - **More personal opponents.** [Estimate your rating from games against Maia](https://github.com/jromang/femtochess/issues/137).
   For vintage machines, [adjust the emulation speed](https://github.com/jromang/femtochess/issues/221) and use the original
   [display and keypad](https://github.com/jromang/femtochess/issues/216) on the touchscreen.
@@ -443,6 +447,7 @@ cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken
 cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed, stepped through, replayed on the board, taken over
 cargo run -p femtochess-sim -- --puzzle-demo DIR    # the puzzles of the card: set up, hinted, failed, solved one after the other
 cargo run -p femtochess-sim -- --opening-demo DIR   # an opening repertoire of the card: a line with a mistake, the next one, the moves shown, played on
+cargo run -p femtochess-sim -- --switch-demo DIR    # a game against the card's opponent: its menu, the sides switched, "move now"
 cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
@@ -500,7 +505,7 @@ Slint's software renderer. Its glyphs are rendered when it is built, from the fo
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
 the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
-`--puzzle-demo`, `--opening-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
+`--puzzle-demo`, `--opening-demo`, `--switch-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
 as they found it.
 `cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
@@ -550,6 +555,18 @@ sides' moves shown as the engine's are, without a clock: another move is wrong, 
 position takes moves back. Taken over, it becomes a new game in which the player has the side
 facing them, on new clocks. A replay is never saved, nor kept across a power cut; a game taken
 over or analysed is once it has a move of its own.
+
+"Move now" raises a flag the engine's search looks at: Gaia, Maia and a computer's engine stop
+and give the move they have. A vintage machine has its own key pressed, the one that makes it play
+the side to move, or another one on a few (CL then ENT on the 68000 Mephisto modules). The change
+of sides is that same key, on the player's turn. Whether a machine takes it was found by playing
+all of them on their ROMs, and is kept with the programs (`femtochess_core::vintage::keys`); the
+others show neither button, nor do the machines with a cartridge, which were not tried:
+
+    cargo run --release -p femtochess-retro --features key-survey --example keys -- ROMS
+
+Once the sides have changed, the screen's board still shows the side at the bottom of the real
+one, and the saved game says where the change was.
 
 Puzzles reads `puzzles/lichess.puzzles` (`crates/puzzles`), which the installer puts on the card
 ([jromanghf/femtochess-puzzles](https://huggingface.co/datasets/jromanghf/femtochess-puzzles)), a

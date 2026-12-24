@@ -9,6 +9,14 @@ import {
   maxFile,
   hex,
 } from "./backup.js";
+import {
+  squares,
+  corrections,
+  fullFen,
+  castlingOptions,
+  enPassantOptions,
+  paint,
+} from "./position.js";
 import { Chess } from "./chess.js";
 import { languages, translate } from "./locale.js";
 const $ = (id) => document.getElementById(id);
@@ -178,6 +186,7 @@ function connect(key) {
         await navigate("Play");
       }
       if (tab === "Play") await live();
+      else if (tab === "Analyse") refreshGuide?.();
     });
   stream.onclose = () => {
     if (stream !== socket) return;
@@ -192,17 +201,11 @@ function connect(key) {
   };
 }
 const pieces = "KQRBNPkqrbnp";
-function squares(fen) {
-  return fen
-    .split(" ")[0]
-    .replaceAll("/", "")
-    .replace(/[1-8]/g, (n) => " ".repeat(+n));
-}
+let refreshGuide;
 const glyph = (p) =>
   p === " " ? "" : String.fromCodePoint(0x265a + (pieces.indexOf(p) % 6));
-function draw(fen, click, actual, highlight = []) {
-  const pos = squares(fen),
-    seen = actual && squares(actual);
+function draw(fen, click, changes, highlight = []) {
+  const pos = squares(fen);
   board.replaceChildren();
   for (let i = 0; i < 64; i++) {
     const j = reversed ? 63 - i : i,
@@ -213,7 +216,7 @@ function draw(fen, click, actual, highlight = []) {
     const el = node(click ? "button" : "div", glyph(p), "square");
     el.classList.toggle("dark", Boolean((x + y) % 2));
     el.classList.toggle("white", p === p.toUpperCase());
-    el.classList.toggle("changed", !!seen && seen[j] !== p);
+    el.classList.toggle("changed", !!changes?.some((c) => c.square === sq));
     el.classList.toggle("selected", highlight.includes(sq));
     el.setAttribute("aria-label", sq + " " + p);
     if (click) el.onclick = () => run(() => click(sq));
@@ -255,6 +258,7 @@ document.addEventListener("keydown", (e) => {
 });
 async function navigate(name) {
   tab = name;
+  refreshGuide = null;
   selected = null;
   revision = null;
   for (const b of $("nav").children)
@@ -287,6 +291,11 @@ function moveList(game, go, ply) {
   });
   return list;
 }
+function correctionText(changes) {
+  return changes
+    .map(({ piece, square }) => (piece === " " ? "×" : piece) + " " + square)
+    .join(" · ");
+}
 async function live() {
   clock();
   const rev = JSON.stringify([
@@ -294,6 +303,7 @@ async function live() {
     state.fen,
     state.expected,
     state.actual,
+    state.occupied,
     state.pending,
     state.phase,
     state.paused,
@@ -306,27 +316,19 @@ async function live() {
   if (revision === rev) return;
   revision = rev;
   const s = state;
-  draw(s.expected || s.fen, null, s.actual, s.highlight || []);
+  const changes = corrections(s.expected || s.fen, s);
+  draw(s.expected || s.fen, null, changes, s.highlight || []);
   panel.replaceChildren(
     node("small", t("Live game")),
     title(s.paused ? "Pause" : s.phase === "end" ? s.result : s.phase),
     node("p", [s.last, s.opening].filter(Boolean).join(" · ")),
   );
-  if (s.expected && s.actual && s.expected !== s.actual) {
-    const corrected = squares(s.expected),
-      actual = squares(s.actual);
-    const changes = [...corrected].flatMap((p, i) =>
-      p === actual[i]
-        ? []
-        : [
-            (p === " " ? "×" : p) +
-              " " +
-              "abcdefgh"[i % 8] +
-              (8 - Math.floor(i / 8)),
-          ],
+  if (changes.length)
+    panel.append(node("p", correctionText(changes), "corrections"));
+  if (s.occupied)
+    panel.append(
+      node("p", t("Occupancy only. Check each piece and colour."), "muted"),
     );
-    panel.append(node("p", changes.join(" · "), "corrections"));
-  }
   if (s.pending) panel.append(title(s.pending));
   if (s.connected === false) panel.append(node("p", t("Board disconnected")));
   const actions = row(
@@ -812,7 +814,7 @@ function startReview(pgn, ply = 0, training = false) {
 }
 async function sendPosition(fen, op, moves = "") {
   if (!confirm(t("Replace the current game?"))) return;
-  await act(op, fen, { moves });
+  await act(op, fen, { moves, confirmed: true, paused: state.paused });
   await navigate("Play");
 }
 async function diagram(fen) {
@@ -846,90 +848,214 @@ function explore(game) {
   $("workspace").hidden = false;
   revision = null;
   $("topSide").hidden = $("bottomSide").hidden = true;
-  let pick, brush;
-  function render() {
-    const fen = input("FEN", game.fen());
+  let pick,
+    brush,
+    draft,
+    guiding = false;
+  const history = [];
+  let lastMove;
+  const position = () => draft ?? fullFen(game, lastMove);
+  // A draft may have no kings yet. Keep it separate from the legal move history.
+  function edit(next, tool = brush) {
+    if (next !== position()) {
+      if (history.length === 64) history.shift();
+      history.push(draft);
+    }
+    draft = next;
+    brush = tool;
+    pick = null;
+    guiding = false;
+    render(true);
+  }
+  function render(expanded = !!brush, fieldValue = position()) {
+    const current = position(),
+      parts = current.split(" ");
+    const fen = input("FEN", fieldValue);
+    fen.maxLength = 128;
+    fen.spellcheck = false;
+    fen.autocapitalize = "off";
+    const error = node("p", "", "corrections");
+    error.hidden = true;
+    error.setAttribute("role", "alert");
+    const fail = (message) => {
+      error.textContent = t(message);
+      error.hidden = false;
+    };
+    fen.oninput = () => {
+      error.hidden = true;
+    };
+    async function checked(
+      action,
+      value = fen.value.trim().replace(/\s+/g, " "),
+    ) {
+      const original = fen.value;
+      let next;
+      try {
+        next = new Chess(value);
+      } catch {
+        return fail("Invalid position");
+      }
+      const legal = await act("validatePosition", value);
+      if (!fen.isConnected || original !== fen.value) return;
+      if (!legal) return fail("Invalid position");
+      error.hidden = true;
+      return action(next, value);
+    }
     const click = (sq) => {
-      if (brush) {
-        if (brush === "×") game.remove(sq);
-        else
-          game.put(
-            {
-              type: brush.toLowerCase(),
-              color: brush === brush.toUpperCase() ? "w" : "b",
-            },
-            sq,
-          );
-      } else if (!pick) {
+      if (fen.value !== current) return fail("Import the FEN first.");
+      if (brush) return edit(paint(current, sq, brush));
+      if (draft) return fail("Select Play to finish editing.");
+      if (!pick) {
         pick = sq;
-        draw(game.fen(), click, null, [sq]);
+        draw(current, click, null, [sq]);
         return;
-      } else {
-        const from = pick;
-        pick = null;
-        if (from !== sq) {
-          const promote = game.get(from)?.type === "p" && /[18]$/.test(sq);
-          try {
-            game.move({
-              from,
-              to: sq,
-              promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
-            });
-          } catch {
-            notice("Try again");
-          }
+      }
+      const from = pick;
+      pick = null;
+      if (from !== sq) {
+        const promote = game.get(from)?.type === "p" && /[18]$/.test(sq);
+        try {
+          lastMove = game.move({
+            from,
+            to: sq,
+            promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
+          });
+        } catch {
+          notice("Try again");
         }
       }
       render();
     };
-    draw(game.fen(), click, null, pick ? [pick] : []);
-    const editor = wrap("details", "", node("summary", t("Setup")));
-    for (const group of ["KQRBNP", "kqrbnp"])
-      editor.append(
-        row(
-          ...[...group].map((p) =>
-            button(
-              p,
-              () => {
-                brush = p;
-                render();
-              },
-              p === brush ? "" : "quiet",
-            ),
+    const resume = button("Resume", async () => {
+      await act("resume");
+      guiding = false;
+      render(false);
+    });
+    const guide = node("div", "", "placement");
+    guide.setAttribute("role", "status");
+    const read = button("Physical board", () => {
+      if (!state.actual || state.occupied) return;
+      edit(state.actual + " " + parts[1] + " - - 0 1", null);
+    });
+    const compare = button(
+      guiding ? "Back" : "Guide placement",
+      () => {
+        if (guiding) {
+          guiding = false;
+          render(expanded);
+        } else {
+          return checked(async (next, value) => {
+            if (value !== current) return fail("Import the FEN first.");
+            if (!state.paused) {
+              if (!confirm(t("Pause the game to set up the board?"))) return;
+              await act("pause");
+              if (!fen.isConnected) return;
+            }
+            guiding = true;
+            brush = pick = null;
+            render(false);
+          });
+        }
+      },
+      "quiet",
+    );
+    const sensor = node(
+      "p",
+      t("Occupancy only. Check each piece and colour."),
+      "muted",
+    );
+    let last;
+    refreshGuide = () => {
+      const key = JSON.stringify([
+        state.actual,
+        state.occupied,
+        state.paused,
+        state.connected,
+      ]);
+      if (key === last) return;
+      last = key;
+      resume.hidden = !state.paused;
+      read.disabled = !state.actual || !!state.occupied;
+      sensor.hidden = !state.occupied;
+      const available = !!(state.actual || state.occupied);
+      compare.disabled = !guiding && !available;
+      const changes =
+        guiding && state.paused ? corrections(current, state) : [];
+      draw(current, guiding ? null : click, changes, pick ? [pick] : []);
+      guide.hidden = !guiding;
+      if (guiding) {
+        guide.replaceChildren(
+          node(
+            "p",
+            !state.paused
+              ? t("Pause the game to set up the board?")
+              : !available
+                ? t("Board disconnected")
+                : changes.length
+                  ? correctionText(changes)
+                  : t("Board matches"),
+            changes.length ? "corrections" : "",
           ),
-        ),
-      );
+        );
+      }
+    };
+    refreshGuide();
+    const editor = wrap("details", "", node("summary", t("Setup")));
+    for (const group of ["KQRBNP", "kqrbnp"]) {
+      const palette = node("div", "", "palette");
+      for (const piece of group) {
+        const choice = button(
+          "",
+          () => {
+            if (fen.value !== current) return fail("Import the FEN first.");
+            brush = piece;
+            pick = null;
+            guiding = false;
+            render(true);
+          },
+          piece === brush ? "" : "quiet",
+        );
+        choice.textContent = String.fromCodePoint(
+          0x2654 + pieces.indexOf(piece),
+        );
+        choice.setAttribute(
+          "aria-label",
+          t(group[0] === "K" ? "White" : "Black") + " " + piece,
+        );
+        choice.setAttribute("aria-pressed", String(piece === brush));
+        palette.append(choice);
+      }
+      editor.append(palette);
+    }
     editor.append(
       row(
-        button("×", () => {
-          brush = "×";
-          render();
-        }),
-        button("Play", () => {
-          brush = null;
-          render();
-        }),
-        button("↺", () => explore(new Chess())),
+        button(
+          "×",
+          () => {
+            brush = " ";
+            pick = null;
+            guiding = false;
+            render(true);
+          },
+          brush === " " ? "" : "quiet",
+        ),
+        button("Clear board", () => edit("8/8/8/8/8/8/8/8 w - - 0 1", "K")),
+        button("↺", () => edit(new Chess().fen(), " ")),
+        button("Play", () => checked((next) => explore(next)), ""),
       ),
     );
-    const parts = game.fen().split(" ");
-    const updateFen = () => {
-      const next = new Chess(parts.join(" "));
-      game = next;
-      render();
-      panel.querySelector("details").open = true;
-    };
     const castling = row();
+    const options = castlingOptions(parts[0]);
     const flags = [..."KQkq"].map((p) => {
       const checkbox = input(p);
       checkbox.type = "checkbox";
+      checkbox.disabled = !options.includes(p);
       checkbox.checked = parts[2].includes(p);
-      checkbox.onchange = () =>
-        run(() => {
-          parts[2] =
-            [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
-          updateFen();
-        });
+      checkbox.onchange = () => {
+        parts[2] =
+          [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
+        edit(parts.join(" "));
+      };
       castling.append(wrap("label", "row", checkbox, p));
       return checkbox;
     });
@@ -944,60 +1070,83 @@ function explore(game) {
         (v) => {
           parts[1] = v;
           parts[3] = "-";
-          updateFen();
+          edit(parts.join(" "));
         },
       ),
       node("small", t("Castling")),
       castling,
       choose(
         "En passant",
-        [
-          "-",
-          ...[..."abcdefgh"].map((f) => f + (parts[1] === "w" ? "6" : "3")),
-        ].map((k) => [k, k]),
+        ["-", ...enPassantOptions(parts[0], parts[1])].map((k) => [k, k]),
         parts[3],
         (v) => {
           parts[3] = v;
-          updateFen();
+          if (v !== "-") parts[4] = "0";
+          edit(parts.join(" "));
         },
       ),
     );
-    editor.open = !!brush;
-    const load = () => explore(new Chess(fen.value));
+    editor.open = expanded;
+    const flip = button("Flip", () => {
+      reversed = !reversed;
+      render(editor.open, fen.value);
+    });
     const tools = row(
-      button("Import", load),
-      button("PNG", () => diagram(game.fen())),
-      button("Flip", () => {
-        reversed = !reversed;
-        render();
+      button("Import", () => checked((next) => explore(next))),
+      button("Copy FEN", async () => {
+        fen.focus();
+        fen.select();
+        try {
+          if (navigator.clipboard)
+            await navigator.clipboard.writeText(fen.value);
+          else if (!document.execCommand("copy")) throw Error("copy");
+          notice("FEN copied");
+        } catch {
+          notice("Copy the selected FEN.");
+        }
       }),
+      button("PNG", () => checked((next, value) => diagram(value))),
+      flip,
       button("Take back", () => {
-        game.undo();
-        render();
+        if (history.length) draft = history.pop();
+        else if (!draft && game.undo())
+          lastMove = game.history({ verbose: true }).at(-1);
+        pick = null;
+        guiding = false;
+        render(editor.open);
       }),
     );
-    if (state.actual)
-      tools.append(
-        button("Physical board", () => {
-          fen.value = state.actual + " w - - 0 1";
-          load();
-        }),
-      );
+    const replace = (op) =>
+      checked((next, value) => {
+        if (value !== current) return fail("Import the FEN first.");
+        if (next.isGameOver()) return fail("Game over");
+        return sendPosition(value, op);
+      });
+    fen.readOnly = guiding;
+    const controls = guiding
+      ? [
+          title("Guide placement"),
+          guide,
+          sensor,
+          row(compare, flip, resume),
+          fen,
+          error,
+        ]
+      : [
+          title("Analyse"),
+          node("p", draft ? "" : game.history().join(" ")),
+          fen,
+          error,
+          tools,
+          editor,
+          row(read, compare, resume),
+          sensor,
+        ];
     panel.replaceChildren(
-      title("Analyse"),
-      node("p", game.history().join(" ")),
-      fen,
-      tools,
-      editor,
+      ...controls,
       row(
-        button(
-          "Play from here",
-          () => sendPosition(new Chess(fen.value).fen(), "position"),
-          "",
-        ),
-        button("Gaia", () =>
-          sendPosition(new Chess(fen.value).fen(), "analyse"),
-        ),
+        button("Play from here", () => replace("position"), ""),
+        button("Gaia", () => replace("analyse")),
       ),
       button("Live", () => navigate("Play")),
     );

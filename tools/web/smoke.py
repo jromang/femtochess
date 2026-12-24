@@ -31,7 +31,7 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False, updates=False):
+def fixture(personal=False, updates=False, occupancy=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
@@ -42,6 +42,7 @@ def fixture(personal=False, updates=False):
                 "TMPDIR": temp,
                 **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
                 **({"WEB_UPDATES_FIXTURE": "1"} if updates else {}),
+                **({"WEB_OCCUPANCY_FIXTURE": "1"} if occupancy else {}),
             },
         )
         try:
@@ -278,6 +279,95 @@ def transfer(browser):
                 context.close()
 
 
+def diagrams(browser):
+    """Edit a draft, check the board both ways and explicitly accept a new game."""
+    for occupancy in (False, True):
+        with fixture(occupancy=occupancy) as address:
+            page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+            page.set_default_timeout(12000)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            panel = page.locator("#panel")
+            fen = page.get_by_placeholder("FEN")
+
+            def button(name):
+                return panel.get_by_role("button", name=name, exact=True)
+
+            def square(name):
+                return page.locator(f'#board [aria-label^="{name} "]')
+
+            try:
+                page.goto(address)
+                page.locator("nav").get_by_role("button", name="Analyse").click()
+                expect(fen).to_be_visible()
+                start = fen.input_value()
+                if occupancy:
+                    expect(button("Physical board")).to_be_disabled()
+                    expect(panel).to_contain_text("Occupancy only")
+                else:
+                    button("Physical board").click()
+                    expect(fen).to_have_value(start.replace("KQkq", "-"))
+                    button("Clear board").click()
+                    square("e1").click()
+                    button("Black k").click()
+                    square("e8").click()
+                    button("White P").click()
+                    square("e2").click()
+                    expect(fen).to_have_value("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
+                    expect(panel.get_by_label("K", exact=True)).to_be_disabled()
+                    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                    if images := os.environ.get("WEB_SCREENSHOTS"):
+                        page.screenshot(path=Path(images) / "editor.png", full_page=True)
+                    # Invalid even though a syntactic FEN parser can read it.
+                    fen.fill("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
+                    button("Import").click()
+                    expect(panel.get_by_role("alert")).to_have_text("Invalid position")
+                    expect(square("e2")).to_have_attribute("aria-label", "e2 P")
+                    fen.fill("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2")
+                    button("Import").click()
+                    expect(square("d5")).to_have_attribute("aria-label", "d5 p")
+                    panel.locator("summary").click()
+                    panel.get_by_label("En passant").select_option("d6")
+                    expect(fen).to_have_value(re.compile(" w - d6 0 2$"))
+                    panel.get_by_label("Side").select_option("b")
+                    expect(fen).to_have_value(re.compile(" b - - 0 2$"))
+                    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+                    button("Copy FEN").click()
+                    expect(page.locator("#notice")).to_have_text("FEN copied")
+                    assert page.evaluate("navigator.clipboard.readText()") == fen.input_value()
+                    fen.fill(start)
+                    button("Import").click()
+                    expect(square("d2")).to_have_attribute("aria-label", "d2 P")
+                expect(panel.locator("details")).not_to_have_attribute("open", "")
+                square("e2").click()
+                square("e4").click()
+                expect(fen).to_have_value(re.compile(" b KQkq e3 0 1$"))
+                button("Flip").click()
+                expect(page.locator("#board > :first-child")).to_have_attribute("aria-label", "h1 R")
+                page.once("dialog", lambda prompt: prompt.accept())
+                button("Guide placement").click()
+                expect(button("Resume")).to_be_visible()
+                expect(panel.locator(".placement")).to_contain_text("P e4")
+                expect(panel.locator(".placement")).to_contain_text("× e2")
+                expect(page.locator("#board .changed")).to_have_count(2)
+                for sq in ["e2", "e4"]:
+                    expect(square(sq)).to_have_class(re.compile("changed"))
+                if images := os.environ.get("WEB_SCREENSHOTS"):
+                    page.screenshot(path=Path(images) / f"guide-{occupancy}.png", full_page=True)
+                page.once("dialog", lambda prompt: prompt.dismiss())
+                with page.expect_event("dialog"):
+                    button("Play from here").click()
+                expect(fen).to_be_visible()
+                expect(button("Resume")).to_be_visible()
+                page.once("dialog", lambda prompt: prompt.accept())
+                button("Play from here").click()
+                expect(fen).to_be_hidden()
+                expect(panel.locator(".corrections")).to_contain_text("e4")
+                assert not errors, errors
+            finally:
+                page.close()
+
+
 def updates(browser):
     """Use a signed local release, shared choices and an explicit device handoff."""
     with fixture(updates=True) as address:
@@ -476,6 +566,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            diagrams(browser)
             updates(browser)
             playing_profiles(browser)
             personal_transfer(browser)

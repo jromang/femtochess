@@ -22,6 +22,16 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Set up a position
+
+Open **Analyse** in a paired browser. The diagram starts at the current position. **Flip** turns only the diagram. The square names and FEN stay the same.
+
+- Paste a standard six-field FEN and choose **Import**. The device checks the position before it replaces the diagram. **Copy FEN** copies the field or selects it for manual copying when clipboard access is unavailable on the local network.
+- Open **Setup**, choose a piece, then tap squares to place it. Tap **×** to erase pieces or **Clear board** to start from scratch. **Take back** reverses up to 64 diagram edits. Set the side to move, castling rights and any en passant target. Choose **Play** inside Setup to check the diagram and try moves locally.
+- **Physical board** reads the pieces on a recognition board, keeping the side selected in the editor. Set castling and en passant separately. The sensors cannot determine the previous moves.
+- **Guide placement** asks to pause the game. The marked squares update as pieces move. A letter names the piece to place (uppercase for White) and **×** means to clear that square. With a Sentio, keep White on the board's first rank. Only occupied squares can be compared. Check each piece and colour yourself.
+- **Resume** continues the original game. If you leave the editor during placement, the game stays paused until you resume it or confirm a replacement. **Play from here** and **Gaia** each ask for confirmation before replacing the game. On a Sentio the confirmed diagram supplies the piece identities, and move tracking starts once the occupied squares match.
+
 ## Update the firmware and SD card
 
 Open **Settings → Updates** in a paired browser. The panel shows the installed version and the result of the last check. Finish the game before checking for updates or starting a download.
@@ -73,10 +83,10 @@ Cargo compresses the static assets at build time with flate2. No JavaScript tool
 From the repository root, with Chromium available to Playwright, run
 
 ```sh
-cargo test -p femtochess-app -p femtochess-web -p femtochess-ui-model -p femtochess-update
+cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
 node --test tools/installer/test.mjs tools/web/test.mjs
 uv run --with playwright python tools/web/smoke.py
 ```
 
-The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. It also checks reconnecting to the update panel, selecting content, downloading a signed test release and handing off to the touchscreen. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).
+The smoke test starts a loopback-only server with the real app, a simulated board and a temporary card. It checks QR pairing, spectator access, replay, takeover, tutor exercises, manual PIN entry in French, a vintage engine playing the first move and a two-card backup and restore, including cancellation, duplicate detection and a same-name conflict. The position checks cover editing, FEN import and copying, a flipped board, occupancy-only guidance and cancelling a replacement. It also checks reconnecting to the update panel, selecting content, downloading a signed test release and handing off to the touchscreen. Set `WEB_SCREENSHOTS` to an existing directory to keep screenshots. Track hardware checks and further work in [#92](https://github.com/jromang/femtochess/issues/92).

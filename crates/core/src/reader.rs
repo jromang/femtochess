@@ -33,6 +33,8 @@ pub enum BoardEvent {
     /// that does not say is named by its protocol as its first position comes. It may come
     /// again, changed (a Certabo calibrates first, and says so).
     Connected { trademark: String },
+    /// Raw fields of an occupancy-only board, distinct from inferred pieces.
+    Occupancy([bool; Field::COUNT]),
     /// A stable snapshot in physical sensor order.
     Pieces([PieceCode; Field::COUNT]),
     /// A chess computer's diagram, always a8 to h1 regardless of the player's side.
@@ -94,6 +96,8 @@ pub enum BoardRequest {
     /// Light these fields, in the board's numbering (from, then to, for a move); none switches
     /// the lights off. Kept across the link's losses; a board without lights ignores it.
     Lights(Vec<Field>),
+    /// Start tracking this diagram on an occupancy-only board.
+    Follow(Box<shakmaty::Chess>),
     /// Play once, only if the board still shows this position.
     EngineMove {
         mv: Move,
@@ -209,6 +213,7 @@ struct Reader<'a> {
     /// A Chessnut can change transport and model on any reopen.
     protocol: Option<(BoardKind, Box<dyn Protocol>)>,
     followed: Option<Followed>,
+    diagram: Option<Box<shakmaty::Chess>>,
     /// A probe without answer has been reported.
     unanswered: bool,
 }
@@ -223,6 +228,7 @@ impl<'a> Reader<'a> {
             engine_move: None,
             protocol: None,
             followed: None,
+            diagram: None,
             unanswered: false,
         }
     }
@@ -241,6 +247,7 @@ impl<'a> Reader<'a> {
         let mut changed = false;
         while let Ok(request) = self.requests.try_recv() {
             match request {
+                BoardRequest::Follow(position) => self.diagram = Some(position),
                 BoardRequest::EngineMove {
                     mv,
                     before,
@@ -472,13 +479,28 @@ impl<'a> Reader<'a> {
         // Only the lights survive reconnects. A request still on the channel
         // can predate disconnection and must not run on the next board.
         self.engine_move = None;
+        self.diagram = None;
         self.show_lights(protocol, now);
         let mut debouncer = Debouncer::new(protocol.debounce());
         let mut connected = false;
         let mut buf = [0u8; 512];
         loop {
             let now = self.now();
-            if self.take_requests() {
+            let mut changed = self.take_requests();
+            if let (Some(position), Some(followed)) = (self.diagram.take(), &mut self.followed) {
+                // A pending reading belongs to the old game.
+                debouncer = Debouncer::new(protocol.debounce());
+                let setup = followed.sentio.setup(*position);
+                followed.started = true;
+                followed.differ = setup.lights.unwrap_or_default();
+                changed = true;
+                for codes in setup.positions {
+                    if !self.send(snapshot(codes)) {
+                        return Ok(());
+                    }
+                }
+            }
+            if changed {
                 self.show_lights(protocol, now);
             }
             if let Some(reason) = protocol.failure(now) {
@@ -526,7 +548,7 @@ impl<'a> Reader<'a> {
                             followed.differ = differ;
                             self.show_lights(protocol, now);
                         }
-                        None
+                        Some(BoardEvent::Occupancy(occupied))
                     }
                     Reading::Battery { percent, charging } => Some(BoardEvent::Note(format!(
                         "{}: battery {percent} %{}",

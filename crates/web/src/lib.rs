@@ -335,6 +335,7 @@ impl Worker {
                 "/theme.css" => asset!("theme.css", "text/css"),
                 "/simple.min.css" => asset!("simple.min.css", "text/css"),
                 "/backup.js" => asset!("backup.js", "text/javascript"),
+                "/position.js" => asset!("position.js", "text/javascript"),
                 "/app.js" => asset!("app.js", "text/javascript"),
                 "/locale.js" => asset!("locale.js", "text/javascript"),
                 "/chess.js" => asset!("chess.js", "text/javascript"),

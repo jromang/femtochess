@@ -299,6 +299,8 @@ pub struct App {
     phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
     /// The last pieces seen, for the app when it connects.
     last_codes: Option<[PieceCode; 64]>,
+    /// Raw Sentio readings, including partial diagrams before any game.
+    occupancy: Option<[bool; Field::COUNT]>,
     /// Where the e-board's lights are asked for, and the fields last asked.
     board_requests: Option<Sender<BoardRequest>>,
     lit: Vec<Field>,
@@ -802,6 +804,7 @@ impl App {
             ui,
             phone,
             last_codes: None,
+            occupancy: None,
             board_requests: board_requests.filter(|_| capabilities.eboard),
             lit: Vec::new(),
             sent_move: None,
@@ -1703,6 +1706,7 @@ impl App {
         self.ui.set_time(self.clock.now(), self.clock.source());
         while let Ok(event) = self.board_events.try_recv() {
             match event {
+                BoardEvent::Occupancy(fields) => self.occupancy = Some(fields),
                 BoardEvent::Pieces(codes) | BoardEvent::LogicalPieces(codes) => {
                     if self.log_pieces {
                         self.log_pieces = false;
@@ -1743,6 +1747,7 @@ impl App {
                 }
                 BoardEvent::Note(note) => info!("board: {note}"),
                 BoardEvent::Disconnected(why) => {
+                    self.occupancy = None;
                     self.sent_move = None;
                     info!("board lost: {why}");
                     // Without a link, the screen says why itself.

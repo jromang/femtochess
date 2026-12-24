@@ -11,6 +11,20 @@ use femtochess_web::{PORT, Server};
 use serde_json::{Value, json};
 use ui_model::text;
 
+/// Use the same legality checks for preview, play and analysis.
+fn diagram(fen: &str) -> Option<Chess> {
+    if fen.len() > 128 || fen.split_ascii_whitespace().count() != 6 {
+        return None;
+    }
+    let pos: Chess = fen
+        .parse::<Fen>()
+        .ok()?
+        .into_position(CastlingMode::Standard)
+        .ok()?;
+    // Reject fields the permissive FEN parser would silently repair or discard.
+    (Fen::from_position(&pos, EnPassantMode::Always).to_string() == fen).then_some(pos)
+}
+
 impl App {
     pub(super) fn toggle_web(&mut self) {
         self.web_lights = Duration::ZERO;
@@ -117,8 +131,18 @@ impl App {
         if !guest {
             data["switchSides"] = json!(self.ui.switches_sides() && s.can_switch_sides());
             data["moveNow"] = json!(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
-            data["connected"] = json!(!s.board_lost());
-            data["actual"] = json!(s.actual_board().map(ToString::to_string));
+            data["connected"] = json!(self.occupancy.is_some() || !s.board_lost());
+            if let Some(fields) = &self.occupancy {
+                // Sentio always uses White at the bottom, a8 through h1.
+                data["occupied"] = json!(
+                    fields
+                        .iter()
+                        .map(|&v| if v { '1' } else { '0' })
+                        .collect::<String>()
+                );
+            } else if !s.board_lost() {
+                data["actual"] = json!(s.actual_board().map(ToString::to_string));
+            }
             data["expected"] = json!(s.expected_board().to_string());
             data["pending"] = json!(match s.phase() {
                 Phase::EngineMoveToPlay(m) =>
@@ -300,6 +324,9 @@ impl App {
                 self.ui.set_vintages(offered.programs);
                 return Some(json!(true));
             }
+            "validatePosition" if !self.session.remote() && !self.ui.phone_mode() => {
+                return Some(json!(diagram(val()?).is_some()));
+            }
             "settings" => return Some(self.web_settings()),
             "updateStatus" => return self.web_updates(op, a),
             "pgn" => return (!self.session.remote()).then(|| json!(self.game_pgn())),
@@ -362,7 +389,10 @@ impl App {
             "now" if self.ui.moves_now() && self.session.phase() == Phase::EngineThinking => {
                 Command::MoveNow
             }
-            "pause" if !self.session.suspended() && !self.session.board_lost() => {
+            "pause"
+                if !self.session.suspended()
+                    && (!self.session.board_lost() || self.occupancy.is_some()) =>
+            {
                 Command::OpenSetup
             }
             "resume" if self.session.suspended() => Command::CloseSetup,
@@ -416,12 +446,11 @@ impl App {
                 }
                 Command::Start
             }
-            "position" | "analyse" if !self.session.suspended() => {
-                let pos: Chess = val()?
-                    .parse::<Fen>()
-                    .ok()?
-                    .into_position(CastlingMode::Standard)
-                    .ok()?;
+            "position" | "analyse"
+                if a["confirmed"] == true
+                    && a["paused"].as_bool() == Some(self.session.suspended()) =>
+            {
+                let pos = diagram(val()?)?;
                 let mut game = Game::from_position(pos);
                 // Replaying the main line preserves castling, repetition and move
                 // history. A diagram without a move list starts a fresh game.
@@ -436,20 +465,29 @@ impl App {
                         }
                     }
                 }
-                if game.end().is_some() {
+                if game.end().is_some()
+                    || (op == "analyse" && !self.ui.offered().contains(&Opponent::Strong))
+                {
                     return None;
                 }
+                if self.occupancy.is_some() {
+                    self.board_requests
+                        .as_ref()?
+                        .send(BoardRequest::Follow(Box::new(game.current().clone())))
+                        .ok()?;
+                }
                 let effects = if op == "analyse" {
-                    if !self.ui.offered().contains(&Opponent::Strong) {
-                        return None;
-                    }
                     self.session
                         .analyse_from(&game, game.ply_count(), self.session.facing(), now)
                 } else {
                     self.session.play_on(
                         &game,
                         game.current().turn(),
-                        self.session.orientation(),
+                        if self.occupancy.is_some() {
+                            femtochess_core::board::Orientation::WhiteBottom
+                        } else {
+                            self.session.orientation()
+                        },
                         femtochess_core::commands::Mode::Normal,
                         now,
                     )

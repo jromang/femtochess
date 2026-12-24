@@ -41,6 +41,18 @@ Search|Rechercher|Suchen|Cerca|Buscar|Zoeken
 Replay|Rejouer|Nachspielen|Riproduci|Reproducir|Naspelen
 Play from here|Jouer d’ici|Ab hier spielen|Gioca da qui|Jugar desde aquí|Vanaf hier spelen
 Live|Direct|Live|Diretta|En vivo|Live
+Copy FEN|Copier la FEN|FEN kopieren|Copia FEN|Copiar FEN|FEN kopiëren
+FEN copied|FEN copiée|FEN kopiert|FEN copiata|FEN copiada|FEN gekopieerd
+Copy the selected FEN.|Copiez la FEN sélectionnée.|Markierte FEN kopieren.|Copia la FEN selezionata.|Copia la FEN seleccionada.|Kopieer de geselecteerde FEN.
+Invalid position|Position illégale|Ungültige Stellung|Posizione non valida|Posición no válida|Ongeldige stelling
+Import the FEN first.|Importez d’abord la FEN.|Zuerst FEN importieren.|Importa prima la FEN.|Importa primero la FEN.|Importeer eerst de FEN.
+Select Play to finish editing.|Sélectionnez Jouer pour terminer le placement.|Zum Abschließen Spielen wählen.|Seleziona Gioca per terminare.|Pulsa Jugar para terminar.|Kies Spelen om af te ronden.
+Clear board|Vider l’échiquier|Brett leeren|Svuota scacchiera|Vaciar tablero|Bord leegmaken
+Pause the game to set up the board?|Mettre la partie en pause pour placer les pièces ?|Partie für die Aufstellung pausieren?|Mettere in pausa la partita per disporre i pezzi?|¿Pausar la partida para colocar las piezas?|Partij pauzeren om de stukken op te zetten?
+Guide placement|Guider le placement|Aufstellung prüfen|Guida al posizionamento|Guiar colocación|Plaatsing controleren
+Board matches|Placement correct|Aufstellung stimmt|Posizione corretta|Colocación correcta|Opstelling klopt
+Occupancy only. Check each piece and colour.|Seules les cases occupées sont détectées. Vérifiez les pièces et leurs couleurs.|Nur belegte Felder werden erkannt. Figuren und Farben prüfen.|Sono rilevate solo le case occupate. Controlla pezzi e colori.|Solo se detectan las casillas ocupadas. Comprueba piezas y colores.|Alleen bezette velden worden herkend. Controleer stukken en kleuren.
+Game over|Partie terminée|Partie beendet|Partita finita|Partida terminada|Partij afgelopen
 Physical board|Échiquier physique|Schachbrett|Scacchiera fisica|Tablero físico|Fysiek bord
 Position|Position|Stellung|Posizione|Posición|Stelling
 Replace the current game?|Remplacer la partie en cours ?|Aktuelle Partie ersetzen?|Sostituire la partita?|¿Sustituir la partida actual?|Huidige partij vervangen?

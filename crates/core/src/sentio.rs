@@ -45,6 +45,8 @@ pub struct Followed {
 pub struct Sentio {
     last: Option<[bool; Field::COUNT]>,
     board: Chess,
+    /// Do not interpret partial placement of a diagram as legal moves.
+    placing: bool,
     /// The positions before each move, for the takebacks and the slides (`board.pop()`).
     history: Vec<(Chess, Move)>,
     capture: Option<CapturePiece>,
@@ -64,24 +66,38 @@ impl Sentio {
         }
     }
 
+    /// Follow a confirmed diagram. Reuse the last reading even if the new
+    /// position has the same occupancy and the sensors won't send it again.
+    pub(crate) fn setup(&mut self, position: Chess) -> Followed {
+        let last = self.last;
+        *self = Self::from_position(position);
+        self.placing = true;
+        last.map_or_else(Followed::default, |seen| self.occupied(&seen))
+    }
+
     /// The occupied fields changed (`occupied_squares`).
     pub fn occupied(&mut self, occupied: &[bool; Field::COUNT]) -> Followed {
         let mut out = Followed::default();
         if self.last.as_ref() == Some(occupied) {
             return out;
         }
+        let first = self.last.is_none();
         self.last = Some(*occupied);
         let expected = self.board.board().occupied();
         let occupied = squares(occupied);
         if expected == occupied {
+            self.placing = false;
             self.board_update(&mut out);
             out.lights = Some(Vec::new());
-        } else if occupied == Board::new().occupied() {
+        } else if !(self.placing && first) && occupied == Board::new().occupied() {
+            // The old layout at diagram selection may be the starting array.
+            // Returning to it later still starts a fresh game.
+            self.placing = false;
             self.board = Chess::default();
             self.history.clear();
             self.board_update(&mut out);
             out.lights = Some(Vec::new());
-        } else if !self.take_back_move(occupied, &mut out) {
+        } else if self.placing || !self.take_back_move(occupied, &mut out) {
             // Where the board differs (`_leds_for_difference`).
             let differ = expected ^ occupied;
             out.lights = Some(
@@ -90,7 +106,9 @@ impl Sentio {
                     .map(|s| Orientation::WhiteBottom.field(s))
                     .collect(),
             );
-            self.check_valid_move(expected, occupied, &mut out);
+            if !self.placing {
+                self.check_valid_move(expected, occupied, &mut out);
+            }
         }
         out
     }
@@ -323,6 +341,22 @@ mod tests {
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
     // PicoChess's `tests/test_certabo_sentio.py`.
+
+    #[test]
+    fn returning_to_start_can_abandon_an_unfinished_diagram() {
+        let start = occupied("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
+        let mut board = Sentio::new();
+        board.occupied(&start);
+        let placement = board.setup(position("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"));
+        assert!(placement.positions.is_empty());
+        assert!(board.occupied(&[false; Field::COUNT]).positions.is_empty());
+        let reset = board.occupied(&start);
+        assert_eq!(
+            reset.positions,
+            [codes_from_board(&Board::new(), Orientation::WhiteBottom)]
+        );
+        assert!(!board.placing);
+    }
 
     #[test]
     fn leds_missing_all_pieces() {

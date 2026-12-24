@@ -396,6 +396,20 @@ body.clock #topSide {
   bottom: 4%;
   right: 5%;
 }
+.palette {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+.palette button {
+  font: normal 1.65rem/1 Pieces, serif;
+  padding: 0.25rem 0;
+}
+#panel input[placeholder="FEN"] {
+  width: 100%;
+  font-family: monospace;
+}
 .corrections {
   font-weight: 600;
   color: var(--text);

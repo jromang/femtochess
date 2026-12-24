@@ -47,3 +47,225 @@ test("each web label covers the six languages", () => {
     for (const code of languages) assert.ok(translate(code, key), key);
   }
 });
+
+import * as archive from "../installer/roms.js";
+import {
+  createBackup,
+  previewBackup,
+  mergedData,
+  noteId,
+} from "../../crates/web/assets/backup.js";
+
+const encode = (text) => new TextEncoder().encode(text);
+const pgn = encode(
+  '[White "Alice"]\r\n[Black "Bob"]\r\n\r\n1. e4 {Better: d4} (1. d4) e5 *\r\n',
+);
+const rep = encode('[Event "London"]\n\n1. d4 d5 *\n');
+const paths = ["games/Écosse.pgn", "repertoires/Écosse.pgn"];
+const gameKey = noteId("games", "Écosse.pgn", 0),
+  repKey = noteId("repertoires", "Écosse.pgn", 0);
+const personal = {
+  profiles: {
+    home: {
+      engine: "Vintage",
+      vintage: "microchess",
+      color: "Black",
+      level: 1,
+      ignored: "private",
+    },
+  },
+  notes: { [gameKey]: "★ rapid", [repKey]: "study", "missing.pgn-0": "absent" },
+  headers: { [gameKey]: { Black: "Edited" } },
+};
+const read = async (folder) => (folder === "games" ? pgn : rep);
+
+test("backup preserves original PGN bytes and keeps the two collections distinct", async () => {
+  const data = await createBackup(archive, paths, personal, read);
+  const { meta, files } = await previewBackup(
+    archive,
+    new Blob([data]),
+    [],
+    read,
+  );
+  assert.deepEqual(
+    files.map((f) => f.state),
+    ["new", "new"],
+  );
+  assert.deepEqual(files[0].data, pgn);
+  assert.deepEqual(files[1].data, rep);
+  assert.equal(meta.profiles.home.ignored, undefined);
+  assert.equal(meta.notes["missing.pgn-0"], undefined);
+  assert.equal(meta.notes[gameKey], "★ rapid");
+  assert.equal(meta.notes[repKey], "study");
+  assert.equal(meta.headers[gameKey].Black, "Edited");
+});
+
+test("preview detects changed games, restores missing metadata and preserves newer edits", async () => {
+  const data = await createBackup(archive, paths, personal, read);
+  const { meta, files } = await previewBackup(
+    archive,
+    data,
+    paths,
+    async () => rep,
+  );
+  assert.deepEqual(
+    files.map((f) => f.state),
+    ["conflict", "same"],
+  );
+  const accepted = files.filter((f) => f.state === "same");
+  const merged = mergedData(meta, accepted, {
+    profiles: { home: { color: "White" } },
+    notes: { [repKey]: "mine" },
+    headers: {},
+  });
+  assert.equal(merged.profiles.home.color, "White");
+  assert.equal(merged.notes[repKey], "mine");
+  assert.equal(merged.notes[gameKey], undefined);
+  assert.equal(merged.headers[gameKey], undefined);
+  assert.equal(
+    mergedData(meta, accepted, { profiles: {}, notes: {}, headers: {} }).notes[
+      repKey
+    ],
+    "study",
+  );
+});
+
+test("reject truncated, corrupt, duplicate, unsupported and unsafe archives", async () => {
+  const data = await createBackup(archive, paths, personal, read);
+  const damaged = data.slice();
+  damaged[51] ^= 1;
+  for (const invalid of [
+    data.slice(0, -1),
+    damaged,
+    zip([
+      { path: "x", bytes: rep },
+      { path: "x", bytes: pgn },
+    ]),
+  ]) {
+    await assert.rejects(previewBackup(archive, invalid, [], read));
+  }
+  for (const path of [
+    "games/../config/a.pgn",
+    "games/..\\a.pgn",
+    "games/x.ini",
+    "config/secret.pgn",
+    "games/COM1.pgn",
+    "games/.hidden.pgn",
+  ]) {
+    await assert.rejects(createBackup(archive, [path], personal, read));
+  }
+  const entries = await archive.readStoredZip(data, {
+    maxBytes: data.length,
+    maxFiles: 3,
+  });
+  const manifest = entries.get("femtochess.json");
+  const forged = zip([
+    { path: paths[0], bytes: rep },
+    { path: paths[1], bytes: rep },
+    { path: "femtochess.json", bytes: manifest },
+  ]);
+  await assert.rejects(previewBackup(archive, forged, [], read));
+  await assert.rejects(
+    archive.readStoredZip(data, { maxBytes: 100, maxFiles: 3 }),
+  );
+  await assert.rejects(
+    archive.readStoredZip(data, { maxBytes: data.length, maxFiles: 2 }),
+  );
+});
+
+test("personal backups check the chip catalogue, version and record names", async () => {
+  const chips = ["test program", "test module"].map(encode);
+  const catalogue = chips.map((bytes) => ({
+    set: "testset",
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  }));
+  const files = {
+    "roms/testset.rom": new Uint8Array([...chips[0], ...chips[1]]),
+    "config/settings.toml": encode("settings"),
+    "config/puzzles.toml": encode("puzzles"),
+    "config/rating.toml": encode("rating"),
+    "config/repertoires.toml": encode("openings"),
+  };
+  const lookup = async (folder, name) => files[folder + "/" + name];
+  const data = await createBackup(
+    archive,
+    Object.keys(files),
+    personal,
+    lookup,
+  );
+  const preview = await previewBackup(
+    archive,
+    data,
+    async (config, roms) => {
+      assert.ok(config && roms);
+      return ["config/puzzles.toml", "config/settings.toml"];
+    },
+    async (folder, name) =>
+      name === "settings.toml" ? encode("private") : lookup(folder, name),
+    async () => catalogue,
+  );
+  assert.equal(preview.meta.version, 2);
+  assert.deepEqual(
+    preview.files.map((f) => f.state),
+    ["new", "conflict", "same", "new", "new"],
+  );
+  for (const bad of [[], catalogue.slice(0, 1), [...catalogue].reverse()]) {
+    await assert.rejects(previewBackup(archive, data, [], lookup, bad));
+  }
+  for (const path of [
+    "roms/../x.rom",
+    "roms/testset.zip",
+    "config/secret.toml",
+    "config/../rating.toml",
+    "config/settings.toml/x",
+  ]) {
+    await assert.rejects(
+      createBackup(archive, [path], personal, async () => pgn),
+    );
+  }
+  await assert.rejects(
+    createBackup(
+      archive,
+      ["config/rating.toml"],
+      personal,
+      async () => new Uint8Array(65537),
+    ),
+  );
+  const old = await createBackup(archive, paths, personal, read);
+  const prior = await previewBackup(
+    archive,
+    old,
+    async (config, roms) => {
+      assert.ok(!config && !roms);
+      return [];
+    },
+    read,
+    async () => assert.fail("no ROM catalogue needed"),
+  );
+  assert.equal(prior.meta.version, 1);
+});
+
+test("named profiles retain clock, tutor and stable book and voice identifiers", async () => {
+  const profile = {
+    engine: "HumanLike",
+    elo: 1400,
+    color: "Random",
+    clock: "5+3",
+    voicePack: "fr-al",
+    bookFile: "classic.bin",
+    tutor: "players",
+  };
+  const local = { ...personal, profiles: { Rapide: profile } };
+  const data = await createBackup(archive, [], local, read);
+  const { meta } = await previewBackup(archive, data, [], read);
+  assert.deepEqual(meta.profiles.Rapide, profile);
+  await assert.rejects(
+    createBackup(
+      archive,
+      [],
+      { ...personal, profiles: { Bad: { ...profile, clock: [] } } },
+      read,
+    ),
+  );
+});

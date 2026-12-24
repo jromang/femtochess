@@ -31,13 +31,13 @@ def binary():
 
 
 @contextmanager
-def fixture():
+def fixture(personal=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
             stdout=subprocess.PIPE,
             text=True,
-            env={**os.environ, "TMPDIR": temp},
+            env={**os.environ, "TMPDIR": temp, **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {})},
         )
         try:
             for line in proc.stdout:
@@ -84,6 +84,9 @@ def smoke(page, url):
     expect(spectator.get_by_role("button", name="New game")).to_have_count(0)
     assert spectator.evaluate("""async () => (await fetch('/api/v1/settings', {
         headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
+    })).status""") == 403
+    assert spectator.evaluate("""async () => (await fetch('/api/v1/personal', {
+        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access'), 'X-Collection':'config'}
     })).status""") == 403
     click("Close")
     click("Games")
@@ -172,11 +175,259 @@ def manual_pin_vintage(page, address):
             page.screenshot(path=Path(folder) / f"fr-{width}.png", full_page=True)
 
 
+def transfer(browser):
+    """Move two collections to a new board with an independent browser."""
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    def button(page, name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    with TemporaryDirectory() as folder:
+        backup = Path(folder) / "backup.zip"
+        game = '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Notes} (1. d4) e5 *'
+        study = '[White "Study"]\n[Black "London"]\n\n1. d4 d5 *'
+        with fixture() as address:
+            context = browser.new_context(locale="en-US")
+            try:
+                page = context.new_page()
+                page.goto(address)
+                button(page, "Games").click()
+                for collection, text, player in [
+                    ("games", game, "Alice"), ("repertoires", study, "Study")
+                ]:
+                    button(page, "Import").click()
+                    page.locator("dialog textarea").fill(text)
+                    page.locator("dialog select").select_option(collection)
+                    page.locator("#sheet button").first.click()
+                    expect(page.locator("article")).to_contain_text(player)
+                    page.get_by_placeholder("Tags").fill("★ " + collection)
+                    page.get_by_placeholder("Tags").blur()
+                button(page, "Play").click()
+                button(page, "New game").click()
+                page.locator("dialog select:has(option[value=Black])").select_option("Black")
+                page.once("dialog", lambda dialog: dialog.accept("blitz"))
+                button(page, "Save").click()
+                expect(button(page, "blitz")).to_be_visible()
+                button(page, "Close").click()
+                button(page, "Settings").click()
+                button(page, "Backup").click()
+                with page.expect_download() as downloaded:
+                    button(page, "Download ZIP").click()
+                downloaded.value.save_as(backup)
+                with ZipFile(backup) as z:
+                    assert len(z.namelist()) == 3
+                    for collection, text in [("games", game), ("repertoires", study)]:
+                        name = next(n for n in z.namelist() if n.startswith(collection + "/"))
+                        assert z.read(name).decode() == text
+                    assert b"access" not in z.read("femtochess.json")
+                    # An older copy under the same name must leave Alice's game alone.
+                    other = Path(folder) / "other.zip"
+                    files = {path: z.read(path) for path in z.namelist()}
+                    path = next(n for n in files if n.startswith("games/"))
+                    files[path] = game.replace("Alice", "Carol").encode()
+                    meta = json.loads(files["femtochess.json"])
+                    meta["files"][path]["sha256"] = sha256(files[path]).hexdigest()
+                    files["femtochess.json"] = json.dumps(meta).encode()
+                    with ZipFile(other, "w") as modified:
+                        for name, data in files.items():
+                            modified.writestr(name, data)
+            finally:
+                context.close()
+        with fixture() as address:
+            context = browser.new_context(locale="en-US", viewport={"width":390, "height":844})
+            try:
+                page = context.new_page()
+                page.goto(address)
+                button(page, "Games").click()
+                for step, preview in enumerate(["New files 2", "New files 2", "Identical 2"]):
+                    button(page, "Backup").click()
+                    page.locator("dialog input[type=file]").set_input_files(backup)
+                    button(page, "Preview").click()
+                    expect(page.locator("dialog")).to_contain_text(preview)
+                    if step == 0 and (images := os.environ.get("WEB_SCREENSHOTS")):
+                        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                        page.screenshot(path=Path(images) / "restore.png", full_page=True)
+                    if preview.startswith("Identical"):
+                        break
+                    if step == 1:
+                        button(page, "Restore").click()
+                        expect(page.locator("dialog")).to_contain_text("Restored 2 / 2")
+                    button(page, "Close").click()
+                page.locator("dialog input[type=file]").set_input_files(other)
+                button(page, "Preview").click()
+                expect(page.locator("dialog")).to_contain_text("Conflicts 1")
+                button(page, "Restore").click()
+                expect(page.locator("dialog")).to_contain_text("Restored 0 / 0")
+                button(page, "Close").click()
+                expect(page.locator("article")).to_contain_text("Alice")
+                expect(page.get_by_placeholder("Tags")).to_have_value("★ games")
+                page.locator("#page select").select_option("repertoires")
+                expect(page.locator("article")).to_contain_text("Study")
+                expect(page.get_by_placeholder("Tags")).to_have_value("★ repertoires")
+                button(page, "Play").click()
+                button(page, "New game").click()
+                button(page, "blitz").click()
+                expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
+            finally:
+                context.close()
+
+
+def playing_profiles(browser):
+    """Card profiles stay separate from local profiles and never auto-start."""
+    with fixture() as address:
+        page = browser.new_page(locale="en-US", viewport={"width":390, "height":844})
+        page.set_default_timeout(12000)
+        dialog = page.locator("dialog")
+
+        def button(name):
+            return page.get_by_role("button", name=name, exact=True).first
+
+        def save(action, name):
+            page.once("dialog", lambda prompt: prompt.accept(name))
+            button(action).click()
+            expect(button(name)).to_be_visible()
+
+        def select(value):
+            return dialog.locator(f"select:has(option[value='{value}'])")
+
+        try:
+            page.goto(address)
+            button("New game").click()
+            select("Black").select_option("Black")
+            select("5+3").select_option("5+3")
+            select("mistakes").select_option("mistakes")
+            save("Save on device", "Rapide")
+            select("Black").select_option("White")
+            save("Duplicate", "Blitz")
+            select("5+3").select_option("3+2")
+            save("Save on device", "Blitz 3+2")
+            expect(button("Blitz")).to_have_count(0)
+            assert page.evaluate("!localStorage.getItem('femto.profiles')")
+            page.reload()
+            button("New game").click()
+            button("Rapide").click()
+            expect(select("Black")).to_have_value("Black")
+            expect(select("5+3")).to_have_value("5+3")
+            expect(select("mistakes")).to_have_value("mistakes")
+            if images := os.environ.get("WEB_SCREENSHOTS"):
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                page.screenshot(path=Path(images) / "profiles.png")
+            button("Blitz 3+2").click()
+            expect(select("Black")).to_have_value("White")
+            expect(select("5+3")).to_have_value("3+2")
+            page.once("dialog", lambda prompt: prompt.accept())
+            button("Blitz 3+2").locator("..").get_by_role("button",name="Delete").click()
+            expect(button("Blitz 3+2")).to_have_count(0)
+            button("Close").click()
+            page.evaluate("""localStorage.setItem('femto.profiles', JSON.stringify({
+                Old:{engine:'HumanLike',color:'White',elo:1500,cadence:1},
+                Missing:{engine:'Vintage',vintage:'missing-test',level:1,color:'White',elo:1500}
+            }))""")
+            button("New game").click()
+            button("Old").click()
+            expect(select("5+3")).to_have_value("3+0")
+            button("Missing").click()
+            expect(dialog).to_contain_text("Unavailable")
+            expect(button("Start")).to_be_disabled()
+            button("Rapide").click()
+            expect(select("Black")).to_have_value("Black")
+            button("Start").click()
+            expect(dialog).to_be_hidden()
+            expect(page.locator("#panel .corrections")).to_be_visible(timeout=12000)
+        finally:
+            page.close()
+
+
+def personal_transfer(browser):
+    """Check optional data on two unrelated cards and verify live settings."""
+    from zipfile import ZipFile
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    with TemporaryDirectory() as folder:
+        backup = Path(folder) / "personal.zip"
+        for source in [True, False]:
+            with fixture(personal=source) as address:
+                page = browser.new_page(locale="en-US", viewport={"width":390, "height":844})
+                try:
+                    page.set_default_timeout(12000)
+                    page.goto(address)
+                    button("Settings").click()
+                    button("Backup").click()
+                    dialog = page.locator("dialog")
+                    if source:
+                        with page.expect_download() as downloaded:
+                            button("Download ZIP").click()
+                        with ZipFile(downloaded.value.path()) as z:
+                            assert z.namelist() == ["femtochess.json"]
+                        dialog.get_by_text("Include in ZIP", exact=True).click()
+                        dialog.get_by_role("checkbox", name="Device settings and progress").check()
+                        with page.expect_download() as downloaded:
+                            button("Download ZIP").click()
+                        downloaded.value.save_as(backup)
+                        with ZipFile(backup) as z:
+                            assert len(z.namelist()) == 5
+                            assert b"private-bridge" not in z.read("config/settings.toml")
+                            assert b"Private study" not in z.read("config/settings.toml")
+                            assert b"solved = 12" in z.read("config/puzzles.toml")
+                            assert "config/private.toml" not in z.namelist()
+                        continue
+                    dialog.locator("input[type=file]").set_input_files(backup)
+                    button("Preview").click()
+                    expect(dialog).to_contain_text("New files 4")
+                    expect(button("Restore")).to_be_disabled()
+                    dialog.get_by_role("checkbox", name="Device settings and progress").check()
+                    expect(button("Restore")).to_be_enabled()
+                    if images := os.environ.get("WEB_SCREENSHOTS"):
+                        page.screenshot(path=Path(images) / "personal.png")
+                    button("Restore").click()
+                    expect(dialog).to_contain_text("Restored 4 / 4")
+                    expect(page.locator("#page select:has(option[value=fr])")).to_have_value("fr")
+                    button("Preview").click()
+                    expect(dialog).to_contain_text("Identical 4")
+                    assert page.evaluate("""async () => (await (await fetch('/api/v1/settings', {
+                        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
+                    })).json()).language""") == "fr"
+                finally:
+                    page.close()
+
+        with fixture() as address:
+            page = browser.new_page(locale="en-US")
+            try:
+                page.goto(address)
+                button("New game").click()
+                page.get_by_label("Opponent").select_option("Vintage")
+                page.locator("select:has(option[value=microchess])").select_option("microchess")
+                page.locator("dialog select:has(option[value=Black])").select_option("Black")
+                button("Start").click()
+                expect(page.locator("#panel .corrections")).to_be_visible(timeout=12000)
+                with ZipFile(backup) as z:
+                    progress = z.read("config/puzzles.toml").decode()
+                # A valid record is refused once the engine has played a move.
+                assert page.evaluate("""async body => {
+                    const headers = {Authorization: 'Bearer ' + sessionStorage.getItem('access')};
+                    const r = await fetch('/api/v1/record', {
+                        method:'POST', headers:{...headers,'X-Name':'puzzles.toml'}, body
+                    });
+                    const files = await (await fetch('/api/v1/personal', {
+                        headers:{...headers,'X-Collection':'config'}
+                    })).json();
+                    return r.status === 409 && !files.includes('puzzles.toml');
+                }""", progress)
+            finally:
+                page.close()
+
+
 if __name__ == "__main__":
     binary()
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            playing_profiles(browser)
+            personal_transfer(browser)
+            transfer(browser)
             for locale, check in [("en-US", smoke), ("fr-FR", manual_pin_vintage)]:
                 with fixture() as address:
                     context = browser.new_context(locale=locale)

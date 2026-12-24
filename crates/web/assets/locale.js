@@ -59,6 +59,12 @@ Book|Livre|Buch|Libro|Libro|Boek
 Diagnostics|Diagnostic|Diagnose|Diagnostica|Diagnóstico|Diagnose
 Updates|Mises à jour|Updates|Aggiornamenti|Actualizaciones|Updates
 On device|Sur l’appareil|Am Gerät|Sul dispositivo|En el dispositivo|Op apparaat
+Save on device|Enregistrer sur l’appareil|Auf Gerät speichern|Salva sul dispositivo|Guardar en el dispositivo|Opslaan op apparaat
+Duplicate|Dupliquer|Duplizieren|Duplica|Duplicar|Dupliceren
+Unavailable|Indisponible|Nicht verfügbar|Non disponibile|No disponible|Niet beschikbaar
+Name already used|Nom déjà utilisé|Name bereits vergeben|Nome già usato|Nombre en uso|Naam al in gebruik
+Invalid profile name|Nom de profil invalide (24 caractères maximum)|Ungültiger Profilname (max. 24 Zeichen)|Nome profilo non valido (max. 24 caratteri)|Nombre no válido (máx. 24 caracteres)|Ongeldige profielnaam (max. 24 tekens)
+Could not save profile|Enregistrement impossible. Rouvrez la fenêtre et vérifiez la carte.|Speichern fehlgeschlagen. Fenster neu öffnen und Karte prüfen.|Salvataggio non riuscito. Riapri e verifica la scheda.|Error al guardar. Vuelve a abrir y comprueba la tarjeta.|Opslaan mislukt. Open opnieuw en controleer de kaart.
 Profiles|Profils|Profile|Profili|Perfiles|Profielen
 Save|Enregistrer|Speichern|Salva|Guardar|Opslaan
 Delete|Supprimer|Löschen|Elimina|Eliminar|Verwijderen
@@ -76,6 +82,25 @@ Time zone|Fuseau horaire|Zeitzone|Fuso orario|Zona horaria|Tijdzone
 Setup|Placer les pièces|Aufstellung|Posiziona pezzi|Colocar piezas|Opstelling
 Castling|Roque|Rochade|Arrocco|Enroque|Rokade
 En passant|En passant|En passant|En passant|Al paso|En passant
+Collection|Collection|Sammlung|Raccolta|Colección|Collectie
+Backup|Sauvegarde|Sicherung|Backup|Copia de seguridad|Back-up
+Files|Fichiers|Dateien|File|Archivos|Bestanden
+Include in ZIP|Inclure dans le ZIP|Im ZIP einschließen|Includi nello ZIP|Incluir en el ZIP|Toevoegen aan ZIP
+Device settings and progress|Réglages et progression|Geräteeinstellungen und Fortschritt|Impostazioni e progressi|Ajustes y progreso|Instellingen en voortgang
+Personal ROMs|ROM personnelles|Eigene ROMs|ROM personali|ROM personales|Eigen ROM’s
+Select optional files while the board is idle.|Cochez les ajouts souhaités hors partie.|Optionale Dateien außerhalb einer Partie auswählen.|Seleziona i file opzionali a partita ferma.|Selecciona los archivos opcionales fuera de una partida.|Kies de extra bestanden buiten een partij.
+Keep this unencrypted ZIP private. Use a trusted network.|Gardez ce ZIP non chiffré privé. Utilisez un réseau de confiance.|Dieses unverschlüsselte ZIP privat halten. Ein vertrauenswürdiges Netz verwenden.|Mantieni privato lo ZIP non cifrato. Usa una rete fidata.|Guarda en privado el ZIP sin cifrar. Usa una red segura.|Houd dit onversleutelde ZIP-bestand privé. Gebruik een vertrouwd netwerk.
+Download ZIP|Télécharger le ZIP|ZIP herunterladen|Scarica ZIP|Descargar ZIP|ZIP downloaden
+Preview|Aperçu|Vorschau|Anteprima|Vista previa|Voorbeeld
+Restore|Restaurer|Wiederherstellen|Ripristina|Restaurar|Herstellen
+Restored|Restaurés|Wiederhergestellt|Ripristinati|Restaurados|Hersteld
+Not restored|Non restaurés|Nicht wiederhergestellt|Non ripristinati|No restaurados|Niet hersteld
+New files|Nouveaux fichiers|Neue Dateien|Nuovi file|Archivos nuevos|Nieuwe bestanden
+Identical|Identiques|Identisch|Identici|Idénticos|Identiek
+Conflicts|Conflits|Konflikte|Conflitti|Conflictos|Conflicten
+Contents|Contenu|Inhalt|Contenuto|Contenido|Inhoud
+Existing files and browser edits are kept.|Les fichiers et les modifications locales existants sont conservés.|Vorhandene Dateien und lokale Änderungen bleiben erhalten.|I file e le modifiche locali esistenti vengono conservati.|Se conservan los archivos y cambios locales existentes.|Bestaande bestanden en lokale wijzigingen blijven behouden.
+Games, repertoires, profiles, tags and header edits.|Parties, répertoires, profils, étiquettes et modifications des en-têtes.|Partien, Repertoires, Profile, Schlagwörter und geänderte Kopfdaten.|Partite, repertori, profili, etichette e modifiche alle intestazioni.|Partidas, repertorios, perfiles, etiquetas y cambios de cabeceras.|Partijen, repertoires, profielen, labels en gewijzigde kopteksten.
 Tags|Étiquettes|Schlagwörter|Etichette|Etiquetas|Labels
 Results|Résultats|Ergebnisse|Risultati|Resultados|Resultaten
 Main line|Sans annotations|Hauptvariante|Linea principale|Línea principal|Hoofdlijn

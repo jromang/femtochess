@@ -228,3 +228,29 @@ export function romSets(found, known) {
     }];
   });
 }
+
+/** Inverse of zip() for the companion's backups. Check the directory and all
+ * allocation limits before reading any payload. A backup only uses stored
+ * entries, so no decompressor or nested archive is involved. */
+export async function readStoredZip(source, { maxBytes, maxFiles }) {
+  const r = reader(source);
+  if (r.size > maxBytes || r.size < 22) throw Error("ZIP size");
+  const end = await r.read(r.size - 22, 22);
+  const count = u16(end, 10);
+  if (u32(end, 0) !== 0x06054b50 || u16(end, 20) !== 0 ||
+      !count || count > maxFiles || u16(end, 8) !== count ||
+      u32(end, 12) + u32(end, 16) !== r.size - 22) throw Error("ZIP directory");
+  const entries = await zipEntries(r);
+  if (entries.length !== count) throw Error("ZIP entries");
+  let total = 0;
+  const files = new Map();
+  for (const entry of entries) {
+    total += entry.size;
+    if (entry.method !== 0 || entry.size !== entry.packed || total > maxBytes ||
+        files.has(entry.name)) throw Error("ZIP entry");
+    const bytes = await unpackEntry(r, entry);
+    if (!bytes) throw Error("ZIP checksum");
+    files.set(entry.name, bytes);
+  }
+  return files;
+}

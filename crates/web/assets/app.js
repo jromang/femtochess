@@ -1,3 +1,14 @@
+import {
+  noteId,
+  romName,
+  tags,
+  createBackup,
+  previewBackup,
+  mergedData,
+  collections,
+  maxFile,
+  hex,
+} from "./backup.js";
 import { Chess } from "./chess.js";
 import { languages, translate } from "./locale.js";
 const $ = (id) => document.getElementById(id);
@@ -84,13 +95,18 @@ let state,
   collection;
 const hash = new URLSearchParams(location.hash.slice(1));
 history.replaceState(null, "", location.pathname);
-async function api(path, body, extra = {}) {
+async function request(path, body, extra = {}, signal) {
   const response = await fetch("/api/v1/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: { Authorization: "Bearer " + token, ...extra },
+    signal,
     body,
   });
   if (!response.ok) throw Error(response.status);
+  return response;
+}
+async function api(path, body, extra) {
+  const response = await request(path, body, extra);
   return path === "file" ? response.text() : response.json();
 }
 const act = (op, value, more = {}) =>
@@ -385,43 +401,88 @@ function stored(name) {
 function save(name, value) {
   localStorage.setItem("femto." + name, JSON.stringify(value));
 }
-async function setup(machine, profile) {
-  const p = { ...(await api("settings")), ...profile };
+async function setup(machine, profile, source, selectedName = "") {
+  const base = await api("settings");
+  const p = { ...base, ...profile };
+  const shared = base.profiles;
+  const local = stored("profiles");
   const fields = {};
-  const option = (name, label, values, defaultValue, change) => {
-    const widget = choose(label, values, defaultValue, change);
-    fields[name] = widget.lastChild;
+  const message = node("p", "", "muted");
+  const startButton = button("Start", () => launch(), "");
+  const saveLocal = button("Save", () => saveAs("local"));
+  const saveShared = button("Save on device", () => saveAs("device"));
+  const duplicate = button("Duplicate", () => saveAs(source, true));
+  const controls = [startButton, saveLocal, saveShared, duplicate];
+  let pending = false;
+  function validate() {
+    const missing = Object.values(fields).find(
+      (f) => !f.parentElement.hidden && f.selectedOptions[0]?.disabled,
+    );
+    message.textContent = missing ? missing.selectedOptions[0].textContent : "";
+    for (const control of controls) control.disabled = !!missing || pending;
+    if (
+      shared.revision == null ||
+      (source !== "device" && shared.items.length >= shared.limit)
+    )
+      saveShared.disabled = true;
+    if (source === "device" && shared.items.length >= shared.limit)
+      duplicate.disabled = true;
+  }
+  function option(name, label, values, current, change = validate) {
+    const widget = choose(label, values, current, change);
+    const select = widget.lastChild;
+    fields[name] = select;
+    if (
+      current != null &&
+      !values.some(([id]) => String(id) === String(current))
+    ) {
+      const absent = new Option(
+        t("Unavailable") + " · " + current,
+        current,
+        false,
+        true,
+      );
+      select.add(absent);
+      absent.disabled = true;
+    }
     return widget;
-  };
+  }
   const rating = input("Elo", p.elo);
   rating.type = "number";
   rating.min = 600;
   rating.max = 2600;
+  rating.required = true;
   const vintageBox = node("div");
-  const startButton = button("Start", () => launch(), "");
-  const update = async () => {
+  let generation = 0;
+  async function update() {
+    const id = ++generation;
     const vintage = fields.engine.value === "Vintage";
     rating.parentElement.hidden = fields.engine.value !== "HumanLike";
-    startButton.disabled = vintage;
     vintageBox.hidden = !vintage;
-    fields.cadence.parentElement.hidden = vintage;
-    if (vintage) {
-      const list = (await catalogue()).filter((m) => m.installed);
-      const slot = node("div");
-      const levelsBox = node("div");
-      const setLevel = async () => {
-        startButton.disabled = true;
-        const chosen = fields.vintage.value;
-        const levels = await act("levels", chosen);
-        if (
-          fields.vintage.value !== chosen ||
-          fields.engine.value !== "Vintage"
-        )
-          return;
-        startButton.disabled = false;
-        fields.cadence.parentElement.hidden = levels.length > 0;
-        levelsBox.hidden = !levels.length;
-        levelsBox.replaceChildren(
+    fields.clock.parentElement.hidden = vintage;
+    for (const key of ["level", "module", "vintage"]) delete fields[key];
+    pending = vintage;
+    validate();
+    if (!vintage) return;
+    const list = (await catalogue()).filter((m) => m.installed);
+    if (id !== generation) return;
+    const slot = node("div"),
+      levelsBox = node("div");
+    async function setLevel() {
+      const chosen = fields.vintage.value;
+      const item = list.find((m) => m.id === chosen);
+      delete fields.level;
+      delete fields.module;
+      slot.replaceChildren();
+      levelsBox.replaceChildren();
+      pending = true;
+      validate();
+      if (!item) return;
+      const levels = await act("levels", chosen);
+      if (id !== generation || fields.vintage.value !== chosen) return;
+      fields.clock.parentElement.hidden = levels.length > 0;
+      if (levels.length)
+        levelsBox.append(
           option(
             "level",
             "Level",
@@ -429,54 +490,151 @@ async function setup(machine, profile) {
             chosen === p.vintage ? p.level : 1,
           ),
         );
-        const modules =
-          list.find((m) => m.id === fields.vintage.value)?.modules || [];
-        slot.hidden = modules.length === 0;
-        slot.replaceChildren(
+      const module = chosen === p.vintage ? p.module : "auto";
+      if (item.modules.length || !["auto", "none"].includes(module))
+        slot.append(
           option(
             "module",
             "Module",
-            [["auto", "Auto"], ["none", "Off"], ...modules.map((m) => [m, m])],
-            fields.vintage.value === p.vintage ? p.module : "auto",
+            [
+              ["auto", "Auto"],
+              ["none", "Off"],
+              ...item.modules.map((m) => [m, m]),
+            ],
+            module,
           ),
         );
-      };
-      vintageBox.replaceChildren(
-        option(
-          "vintage",
-          "Vintage",
-          list.map((m) => [m.id, m.name]),
-          machine || p.vintage,
-          setLevel,
-        ),
-        levelsBox,
-        slot,
-      );
-      await setLevel();
+      pending = false;
+      validate();
     }
-  };
-  const profiles = stored("profiles");
-  const values = () => ({
-    ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value])),
-    elo: +rating.value,
-    level: Number(fields.level?.value) || 1,
-    cadence:
-      fields.cadence.parentElement.hidden || fields.cadence.value === ""
-        ? null
-        : +fields.cadence.value,
-  });
-  const launch = async () => {
-    if (state.ply && !confirm(t("Replace the current game?"))) return;
+    vintageBox.replaceChildren(
+      option(
+        "vintage",
+        "Vintage",
+        list.map((m) => [m.id, m.name]),
+        machine || p.vintage,
+        setLevel,
+      ),
+      levelsBox,
+      slot,
+    );
+    await setLevel();
+  }
+  function values() {
+    return {
+      ...Object.fromEntries(
+        Object.entries(fields).map(([k, v]) => [k, v.value]),
+      ),
+      elo: fields.engine.value === "HumanLike" ? +rating.value : base.elo,
+      level: Number(fields.level?.value) || 1,
+      module: fields.module?.value || "auto",
+    };
+  }
+  function ready() {
+    return fields.engine.value !== "HumanLike" || rating.reportValidity();
+  }
+  async function launch() {
+    if (!ready() || (state.ply && !confirm(t("Replace the current game?"))))
+      return;
     await act("start", null, values());
     $("modal").close();
     await navigate("Play");
-  };
+  }
+  async function saveAs(target, copy = false) {
+    if (!ready()) return;
+    const previous = !copy && source === target ? selectedName : "";
+    const name = prompt(
+      t("Profiles") +
+        " · " +
+        t(target === "device" ? "On device" : "This browser"),
+      previous,
+    )?.trim();
+    if (!name) return;
+    if (
+      Array.from(name).length > 24 ||
+      /[\p{Cc}\[{]/u.test(name) ||
+      Object.hasOwn(Object.prototype, name) ||
+      name === "prototype"
+    ) {
+      message.textContent = t("Invalid profile name");
+      return;
+    }
+    const names =
+      target === "device"
+        ? shared.items.map((p) => p.name)
+        : Object.keys(local);
+    if (name !== previous && names.includes(name)) {
+      message.textContent = t("Name already used");
+      return;
+    }
+    const next = values();
+    if (target === "device") {
+      try {
+        await act("saveProfile", name, {
+          ...next,
+          previous,
+          revision: shared.revision,
+        });
+      } catch {
+        message.textContent = t("Could not save profile");
+        return;
+      }
+    } else {
+      if (previous && previous !== name) delete local[previous];
+      local[name] = next;
+      save("profiles", local);
+    }
+    notice("Changes saved");
+    await setup(null, next, target, name);
+  }
+  function saved(target, name, data) {
+    const pick = button("", () => setup(null, data, target, name));
+    pick.textContent = name;
+    const remove = button("Delete", async () => {
+      if (!confirm(t("Delete") + " · " + name + "?")) return;
+      if (target === "device")
+        await act("deleteProfile", name, { revision: shared.revision });
+      else {
+        delete local[name];
+        save("profiles", local);
+      }
+      await setup();
+    });
+    return row(
+      pick,
+      remove,
+      ...(data.missing
+        ? [node("small", t("Unavailable") + " · " + data.missing)]
+        : []),
+    );
+  }
+  const clocks = base.clockKeys.map((key, i) => [key, base.cadences[i]]);
+  for (const key of [base.clock, ...shared.items.map((item) => item.clock)]) {
+    if (!clocks.some(([v]) => v === key)) clocks.push([key, key]);
+  }
+  const selectedClock =
+    profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
+  const choices = (ids, labels) => [
+    ["", "Off"],
+    ...ids.map((id, i) => [id, labels[i]]),
+  ];
+  const packs = base.audio ? base.voicePacks : [];
   modal(
     title("New game"),
+    ...(selectedName
+      ? [
+          node(
+            "strong",
+            selectedName +
+              " · " +
+              t(source === "device" ? "On device" : "This browser"),
+          ),
+        ]
+      : []),
     option(
       "engine",
       "Opponent",
-      p.engines.map((k) => [
+      base.engines.map((k) => [
         k,
         { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k],
       ]),
@@ -491,36 +649,64 @@ async function setup(machine, profile) {
       ["White", "Black", "Random"].map((k) => [k, k]),
       p.color,
     ),
+    option("clock", "Time control", clocks, selectedClock),
     option(
-      "cadence",
-      "Time control",
-      p.cadence === null
-        ? [["", "—"], ...indexed(p.cadences)]
-        : indexed(p.cadences),
-      p.cadence,
+      "tutor",
+      "Tutor",
+      [
+        ["off", "Off"],
+        ["mistakes", "Mistakes"],
+        ["players", "Players"],
+      ],
+      p.tutor,
     ),
+    ...(packs.length || profile?.voicePack
+      ? [
+          option(
+            "voicePack",
+            "Voice",
+            choices(packs, base.voices),
+            profile?.voicePack ?? packs[base.voice - 1] ?? "",
+          ),
+        ]
+      : []),
+    ...(base.books.length || profile?.bookFile
+      ? [
+          option(
+            "bookFile",
+            "Book",
+            choices(base.bookFiles, base.books),
+            profile?.bookFile ?? base.bookFiles[base.book] ?? "",
+          ),
+        ]
+      : []),
+    message,
     row(
       startButton,
-      button("Save", () => {
-        const name = prompt(t("Profiles") + " · " + t("This browser"));
-        if (name) {
-          profiles[name] = values();
-          save("profiles", profiles);
-          notice("Changes saved");
-          return setup(machine, values());
-        }
-      }),
+      saveLocal,
+      ...(base.card ? [saveShared] : []),
+      ...(selectedName ? [duplicate] : []),
     ),
-    ...Object.keys(profiles).map((name) =>
-      row(
-        button(name, () => setup(null, profiles[name])),
-        button("Delete", () => {
-          delete profiles[name];
-          save("profiles", profiles);
-          return setup();
-        }),
-      ),
-    ),
+    ...(base.card
+      ? [
+          node(
+            "h3",
+            t("On device") + " · " + shared.items.length + " / " + shared.limit,
+          ),
+          ...(shared.revision == null
+            ? [node("small", t("Could not save profile"))]
+            : []),
+          ...shared.items.map((item) => saved("device", item.name, item)),
+        ]
+      : []),
+    ...(Object.keys(local).length
+      ? [
+          node("h3", t("This browser")),
+          ...Object.entries(local).map(([name, data]) =>
+            saved("local", name, data),
+          ),
+        ]
+      : []),
   );
   await update();
 }
@@ -818,6 +1004,328 @@ function explore(game) {
   }
   render();
 }
+let gameFolder = "games";
+async function listFiles(folder, current) {
+  const names = [];
+  while (current()) {
+    const batch = await api(folder, undefined, {
+      "X-Offset": String(names.length),
+    });
+    names.push(...batch);
+    if (batch.length < 64) break;
+  }
+  return names.sort().reverse();
+}
+
+function backups() {
+  const inputZip = input("ZIP");
+  inputZip.type = "file";
+  inputZip.accept = ".zip";
+  const progress = node("p", "", "muted"),
+    summary = node("div");
+  const controller = new AbortController(),
+    signal = controller.signal;
+  const local = () => ({
+    profiles: stored("profiles"),
+    notes: stored("notes"),
+    headers: stored("headers"),
+  });
+  const current = () => !signal.aborted && !state.guest && !state.online;
+  const active = () => {
+    if (!current()) throw Error("cancelled");
+  };
+  function option(label) {
+    const box = input(label);
+    box.type = "checkbox";
+    return wrap("label", "row", box, t(label));
+  }
+  const includeConfig = option("Device settings and progress");
+  const includeRoms = option("Personal ROMs");
+  async function inventory(config, roms) {
+    const paths = [];
+    for (const folder of collections) {
+      const names = await listFiles(folder, current);
+      active();
+      paths.push(...names.map((name) => folder + "/" + name));
+    }
+    for (const folder of ["config", "roms"]) {
+      if (!(folder === "config" ? config : roms)) continue;
+      active();
+      const names = await api("personal", undefined, {
+        "X-Collection": folder,
+      });
+      paths.push(...names.map((name) => folder + "/" + name));
+    }
+    return paths;
+  }
+  async function read(folder, name) {
+    active();
+    const response = !collections.includes(folder)
+      ? await request(
+          "record",
+          undefined,
+          {
+            "X-Collection": folder,
+            "X-Name": folder === "roms" ? romName(name) : name,
+          },
+          signal,
+        )
+      : await request("file", name, { "X-Collection": folder }, signal);
+    const length = Number(response.headers.get("content-length"));
+    if (!(length > 0 && length <= maxFile)) {
+      await response.body.cancel();
+      throw Error("size");
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  function task(action) {
+    return async () => {
+      includeConfig.firstChild.disabled =
+        includeRoms.firstChild.disabled = true;
+      saveZip.disabled = inspect.disabled = inputZip.disabled = true;
+      progress.textContent = "…";
+      summary.replaceChildren();
+      try {
+        await action();
+      } catch (error) {
+        if (!signal.aborted) {
+          console.warn(error);
+          progress.textContent = t("Invalid file or request");
+        }
+      } finally {
+        includeConfig.firstChild.disabled =
+          includeRoms.firstChild.disabled = false;
+        saveZip.disabled = inputZip.disabled = false;
+        inspect.disabled = !inputZip.files.length;
+      }
+    };
+  }
+  const saveZip = button(
+    "Download ZIP",
+    task(async () => {
+      const archive = await import("./roms.js");
+      const paths = await inventory(
+        includeConfig.firstChild.checked,
+        includeRoms.firstChild.checked,
+      );
+      let count = 0;
+      const data = await createBackup(
+        archive,
+        paths,
+        local(),
+        async (folder, name) => {
+          progress.textContent = ++count + " / " + paths.length + " · " + name;
+          try {
+            return await read(folder, name);
+          } catch (error) {
+            summary.append(node("p", folder + "/" + name));
+            throw error;
+          }
+        },
+      );
+      active();
+      download(
+        "FemtoChess-" + new Date().toISOString().slice(0, 10) + ".zip",
+        data,
+        "application/zip",
+      );
+      progress.textContent =
+        t("Files") +
+        " " +
+        paths.length +
+        " · " +
+        Math.ceil(data.length / 1024) +
+        " KiB";
+    }),
+    "",
+  );
+  const inspect = button(
+    "Preview",
+    task(async () => {
+      const archive = await import("./roms.js");
+      const preview = await previewBackup(
+        archive,
+        inputZip.files[0],
+        inventory,
+        read,
+        async () => (await (await fetch("/roms.json", { signal })).json()).roms,
+      );
+      active();
+      const { meta, files } = preview,
+        additions = files.filter((f) => f.state === "new");
+      const matching = files.filter((f) => f.state === "same"),
+        conflicts = files.filter((f) => f.state === "conflict");
+      const profileNames = Object.keys(meta.profiles);
+      const profiles = stored("profiles");
+      const newProfiles = profileNames.filter(
+        (name) => !Object.hasOwn(profiles, name),
+      );
+      progress.textContent = [
+        t("New files") + " " + additions.length,
+        t("Identical") + " " + matching.length,
+        t("Conflicts") + " " + conflicts.length,
+        t("Profiles") + " " + newProfiles.length + " / " + profileNames.length,
+      ].join(" · ");
+      const details = wrap("details", "", node("summary", t("Contents")));
+      for (const file of files)
+        details.append(
+          node(
+            "p",
+            { new: "+ ", same: "= ", conflict: "× " }[file.state] + file.path,
+          ),
+        );
+      for (const name of profileNames)
+        details.append(
+          node(
+            "p",
+            (newProfiles.includes(name) ? "+ " : "× ") +
+              t("Profiles") +
+              " · " +
+              name,
+          ),
+        );
+      const extras = [];
+      const choices = new Map();
+      for (const [folder, label] of [
+        ["config", "Device settings and progress"],
+        ["roms", "Personal ROMs"],
+      ]) {
+        const count = additions.filter((f) => f.folder === folder).length;
+        if (count) {
+          const labelBox = option(label);
+          labelBox.append(" (" + count + ")");
+          choices.set(folder, labelBox.firstChild);
+          extras.push(labelBox);
+        }
+      }
+      if (extras.length)
+        extras.unshift(
+          node("small", t("Select optional files while the board is idle.")),
+        );
+      const restore = button(
+        "Restore",
+        task(async () => {
+          const accepted = [...matching],
+            failed = [];
+          const selected = additions.filter(
+            (f) =>
+              collections.includes(f.folder) || choices.get(f.folder)?.checked,
+          );
+          // Install ROMs before game preferences which can select one of them.
+          selected.sort(
+            (a, b) =>
+              Number(a.folder === "config") - Number(b.folder === "config"),
+          );
+          for (const [i, file] of selected.entries()) {
+            active();
+            progress.textContent =
+              i + 1 + " / " + selected.length + " · " + file.name;
+            try {
+              if (!collections.includes(file.folder)) {
+                const rom = file.folder === "roms";
+                const response = await request(
+                  rom ? "rom" : "record",
+                  file.data,
+                  {
+                    "X-Name": rom ? romName(file.name) : file.name,
+                  },
+                  signal,
+                );
+                if ((await response.json()) !== true) throw Error("restore");
+                if (rom) collection = null;
+                accepted.push(file);
+                continue;
+              }
+              const header = hex(new TextEncoder().encode(file.name));
+              const response = await request(
+                file.folder,
+                file.data,
+                { "X-Restore-Name": header },
+                signal,
+              );
+              if ((await response.json()).name !== file.name)
+                throw Error("name");
+              accepted.push(file);
+            } catch (error) {
+              active();
+              failed.push(file.path);
+            }
+          }
+          active();
+          const merged = mergedData(meta, accepted, local());
+          for (const [key, value] of Object.entries(merged)) save(key, value);
+          progress.textContent =
+            t("Restored") +
+            " " +
+            (accepted.length - matching.length) +
+            " / " +
+            selected.length +
+            " · " +
+            t("Profiles") +
+            " " +
+            newProfiles.length;
+          if (failed.length)
+            summary.append(
+              node("p", t("Not restored")),
+              ...failed.map((path) => node("p", path)),
+            );
+          if (current() && (tab === "Games" || tab === "Settings"))
+            await navigate(tab);
+        }),
+        "",
+      );
+      summary.append(
+        details,
+        ...extras,
+        node("p", t("Existing files and browser edits are kept.")),
+        restore,
+      );
+      const update = () => {
+        restore.disabled =
+          !matching.length &&
+          !newProfiles.length &&
+          !additions.some(
+            (f) =>
+              collections.includes(f.folder) || choices.get(f.folder)?.checked,
+          );
+      };
+      for (const box of choices.values()) box.onchange = update;
+      update();
+    }),
+  );
+  inspect.disabled = true;
+  inputZip.onchange = () => {
+    inspect.disabled = !inputZip.files.length;
+    summary.replaceChildren();
+    progress.textContent = "";
+  };
+  modal(
+    title("Backup"),
+    node("p", t("Games, repertoires, profiles, tags and header edits.")),
+    node("small", "ZIP ≤ 64 MiB · 2 048 PGN · 16 MiB / PGN"),
+    wrap(
+      "details",
+      "",
+      node("summary", t("Include in ZIP")),
+      includeConfig,
+      includeRoms,
+      node(
+        "small",
+        t("Keep this unencrypted ZIP private. Use a trusted network."),
+      ),
+    ),
+    row(saveZip),
+    node("h3", t("Restore")),
+    inputZip,
+    row(inspect),
+    progress,
+    summary,
+  );
+  $("modal").addEventListener("close", () => controller.abort(), {
+    once: true,
+  });
+}
+
 function importer() {
   const files = input("PGN");
   files.type = "file";
@@ -832,7 +1340,7 @@ function importer() {
       ["games", "Games"],
       ["repertoires", "Repertoire"],
     ],
-    "games",
+    tab === "Train" ? "games" : gameFolder,
   );
   modal(
     title("Import"),
@@ -854,6 +1362,7 @@ function importer() {
                   .replace(/[^a-zA-Z0-9_-]/g, "_")
                   .slice(0, 80) || "game",
             });
+          gameFolder = destination.lastChild.value;
           $("modal").close();
           notice("Changes saved");
           await navigate("Games");
@@ -868,12 +1377,7 @@ function importer() {
 function gameText(item, plain = false) {
   let raw = item.raw;
   for (const [key, value] of Object.entries(item.edits)) {
-    if (
-      !["White", "Black", "Date", "Event", "Site", "Round", "Opening"].includes(
-        key,
-      )
-    )
-      continue;
+    if (!tags.includes(key)) continue;
     const tag = "[" + key + ' "' + value.replace(/["\\\r\n]/g, " ") + '"]';
     const match = new RegExp("^\\[" + key + "\\s+.*\\]", "m");
     raw = match.test(raw) ? raw.replace(match, () => tag) : tag + "\n" + raw;
@@ -886,6 +1390,7 @@ function gameText(item, plain = false) {
 }
 async function games(mode) {
   const training = mode === "Train";
+  const folder = training ? "games" : gameFolder;
   const search = input("Search"),
     cards = node("div", "", "grid"),
     progress = node("p", "…", "muted");
@@ -940,15 +1445,7 @@ async function games(mode) {
     modal(title("Results"), table);
   }
   function edit(item) {
-    const fields = [
-      "White",
-      "Black",
-      "Event",
-      "Date",
-      "Site",
-      "Round",
-      "Opening",
-    ].map((key) => [key, input(key, item.h[key] || "")]);
+    const fields = tags.map((key) => [key, input(key, item.h[key] || "")]);
     modal(
       title("Edit"),
       node("small", t("This browser")),
@@ -1054,7 +1551,7 @@ async function games(mode) {
         (all || filtered().length < shown)
       ) {
         const name = names[read];
-        const text = await api("file", name);
+        const text = await api("file", name, { "X-Collection": folder });
         read++;
         if (!current()) return;
         for (const [part, raw] of text
@@ -1076,7 +1573,7 @@ async function games(mode) {
               });
             continue;
           }
-          const id = name + "-" + part,
+          const id = noteId(folder, name, part),
             edits = headers[id] || {};
           const item = {
             id,
@@ -1133,12 +1630,29 @@ async function games(mode) {
   };
   page.append(
     row(
+      ...(training
+        ? []
+        : [
+            choose(
+              "Collection",
+              [
+                ["games", "Games"],
+                ["repertoires", "Repertoire"],
+              ],
+              folder,
+              (v) => {
+                gameFolder = v;
+                return navigate("Games");
+              },
+            ),
+          ]),
       search,
       button("Import", importer, ""),
       ...(training
         ? []
         : [
             button("Download", exportGames),
+            button("Backup", backups),
             wrap("label", "row", plain, t("Main line")),
             button("Results", async () => {
               if (busy) return notice("Try again");
@@ -1152,14 +1666,8 @@ async function games(mode) {
     more,
   );
   more.hidden = true;
-  while (current()) {
-    const batch = await api("games", undefined, {
-      "X-Offset": String(names.length),
-    });
-    names.push(...batch);
-    if (batch.length < 64) break;
-  }
-  names.sort().reverse();
+  names.push(...(await listFiles(folder, current)));
+  if (!current()) return;
   await load();
 }
 async function vintage() {
@@ -1328,6 +1836,7 @@ async function preferences() {
       ...(p.wifi ? [shortcut("Wi-Fi", "wifi")] : []),
       ...(p.lichess ? [shortcut("Lichess", "lichess")] : []),
       ...(p.uci ? [shortcut("UCI", "computers")] : []),
+      button("Backup", backups),
       shortcut("Updates", "updates"),
       action("↻", "check"),
     ),

@@ -563,6 +563,11 @@ speed-classical = Clásica
 
 ## Settings
 
+playing-profiles = Perfiles de juego
+playing-profile = Perfil
+profile-save = Guardar como perfil nuevo
+profile-missing = No disponible
+profile-failed = Error al guardar en la tarjeta
 settings = Ajustes
 maias-time = Reflexión de Maia
 human-time = Como un humano, según el reloj

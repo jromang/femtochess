@@ -514,6 +514,11 @@ speed-classical = Classique
 
 ## Settings
 
+playing-profiles = Profils de jeu
+playing-profile = Profil
+profile-save = Créer un profil
+profile-missing = Indisponible
+profile-failed = Échec de l’écriture sur la carte
 settings = Réglages
 maias-time = Temps de réflexion de Maia
 human-time = Comme un humain, selon la pendule

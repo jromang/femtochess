@@ -508,6 +508,11 @@ speed-classical = Klassiek
 
 ## Settings
 
+playing-profiles = Speelprofielen
+playing-profile = Profiel
+profile-save = Als nieuw profiel opslaan
+profile-missing = Niet beschikbaar
+profile-failed = Opslaan op kaart mislukt
 settings = Instellingen
 maias-time = Bedenktijd van Maia
 human-time = Zoals een mens, naar de klok

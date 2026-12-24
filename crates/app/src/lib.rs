@@ -30,6 +30,7 @@
 mod card;
 mod engines;
 mod games;
+mod profiles;
 mod repertoires;
 mod rom_cache;
 mod secrets;
@@ -343,6 +344,7 @@ pub struct App {
     /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
     web: Option<femtochess_web::Server>,
     web_lights: Duration,
+    profile_revision: Option<u64>,
     cartridges: std::collections::BTreeSet<&'static str>,
     /// Read the wired lease independently of station scans and phone setup.
     local_network: Option<Arc<dyn LocalNetwork>>,
@@ -843,6 +845,7 @@ impl App {
             wifi,
             web: None,
             web_lights: Duration::ZERO,
+            profile_revision: None,
             cartridges: offered.modules,
             local_network,
             waiting_network,
@@ -879,6 +882,7 @@ impl App {
             engine: engine_time,
             start: begun.elapsed(),
         };
+        app.load_profiles();
         Ok(app)
     }
 
@@ -1438,6 +1442,10 @@ impl App {
         }
         let now = self.now();
         self.ui.activity(now);
+        if command == Command::SaveProfile {
+            self.save_touch_profile();
+            return;
+        }
         let applied = self.ui.apply(&mut self.session, command, now);
         if applied.preferences_changed {
             // A voice or a book chosen on the screen wins over the overrides from now on.

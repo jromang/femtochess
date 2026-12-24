@@ -19,6 +19,44 @@ import {
   paint,
 } from "../../crates/web/assets/position.js";
 
+import {
+  root,
+  branch,
+  notation,
+  center,
+} from "../../crates/web/assets/variations.js";
+
+test("variation siblings, transcribed lines and special moves", () => {
+  const tree = root(new Chess().fen());
+  const e4 = branch(tree, tree, "e2e4");
+  assert.match(e4.fen, / b KQkq e3 0 1$/);
+  const e5 = branch(tree, e4, "e7e5");
+  const c5 = branch(tree, e4, "c7c5");
+  assert.equal(c5.label, "1… c5");
+  assert.deepEqual(e4.children, [e5, c5]);
+  assert.equal(branch(tree, e4, "e7e5"), e5);
+  assert.equal(tree.count, 4);
+  assert.equal(
+    notation(tree.fen, ["e2e4", "c7c5", "g1f3", "g1f3"]),
+    "e4 c5 Nf3",
+  );
+  assert.throws(() => branch(tree, e4, "e2e4"));
+  const promote = root("7k/P7/8/8/8/8/8/K7 w - - 0 40");
+  assert.equal(branch(promote, promote, "a7a8n").label, "40. a8=N");
+  assert.equal(
+    notation("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", ["e1g1"]),
+    "O-O",
+  );
+  tree.count = 128;
+  assert.equal(branch(tree, e4, "d7d5"), null);
+  assert.equal(branch(tree, e4, "e7e5"), e5);
+});
+test("arrow endpoints follow board rotation", () => {
+  assert.deepEqual(center("e2e4", false), [4.5, 6.5]);
+  assert.deepEqual(center("e2e4", true), [3.5, 1.5]);
+  assert.deepEqual(center("a8", true), center("h1", false));
+});
+
 test("incomplete diagrams, king relocation and castling rights", () => {
   const start = new Chess().fen();
   assert.deepEqual(castlingOptions(start), [..."KQkq"]);

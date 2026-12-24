@@ -160,7 +160,32 @@ dialog {
 #table {
   min-width: 0;
 }
+#board canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.row.trail {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.trail button {
+  white-space: nowrap;
+}
+.report small,
+.report button {
+  display: block;
+  margin-top: 0.4rem;
+  text-align: left;
+}
+.report button {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
 #board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   aspect-ratio: 1;

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use ui_model::text;
 
 /// Use the same legality checks for preview, play and analysis.
-fn diagram(fen: &str) -> Option<Chess> {
+pub(super) fn diagram(fen: &str) -> Option<Chess> {
     if fen.len() > 128 || fen.split_ascii_whitespace().count() != 6 {
         return None;
     }
@@ -29,6 +29,7 @@ impl App {
     pub(super) fn toggle_web(&mut self) {
         self.web_lights = Duration::ZERO;
         if self.web.take().is_some() {
+            self.stop_variation();
             self.ui.web_status(None, None, false);
             return;
         }
@@ -382,6 +383,7 @@ impl App {
         }
         let now = self.now();
         let command = match op {
+            "explore" | "exploreStatus" | "endExplore" => return self.variation_action(op, a),
             "undo" if !self.session.suspended() => Command::Undo,
             "switch" if self.ui.switches_sides() && self.session.can_switch_sides() => {
                 Command::SwitchSides

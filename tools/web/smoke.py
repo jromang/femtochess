@@ -31,7 +31,7 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False, updates=False, occupancy=False):
+def fixture(personal=False, updates=False, occupancy=False, variation=False):
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
@@ -40,6 +40,7 @@ def fixture(personal=False, updates=False, occupancy=False):
             env={
                 **os.environ,
                 "TMPDIR": temp,
+                **({"WEB_VARIATION_FIXTURE": "1"} if variation else {}),
                 **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
                 **({"WEB_UPDATES_FIXTURE": "1"} if updates else {}),
                 **({"WEB_OCCUPANCY_FIXTURE": "1"} if occupancy else {}),
@@ -76,6 +77,10 @@ def smoke(page, url):
         page.get_by_role("button", name=text, exact=True).first.click()
 
     click("Pause")
+    expect(page.locator("#panel")).to_contain_text("Resume")
+    click("Explore variations")
+    expect(page.locator("#panel")).to_contain_text("No analysis available")
+    click("Return to game")
     click("Resume")
     click("Clock")
     page.locator("#topSide").click()
@@ -277,6 +282,73 @@ def transfer(browser):
                 expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
             finally:
                 context.close()
+
+
+def variations(browser):
+    with fixture(variation=True) as address:
+        page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+        page.set_default_timeout(12000)
+        page.on("dialog", lambda dialog: dialog.accept())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(address)
+        panel = page.locator("#panel")
+
+        def button(name):
+            return panel.get_by_role("button", name=name, exact=True)
+
+        def square(name):
+            page.locator(f'#board [aria-label^="{name} "]').click()
+
+        def pgn():
+            return page.evaluate("""async () => (await (await fetch('/api/v1/pgn', {
+                headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
+            })).json())""")
+
+        try:
+            expect(button("Pause")).to_be_visible()
+            original = pgn()
+            button("Explore variations").click()
+            expect(panel).to_contain_text("Gaia")
+            expect(panel).to_contain_text("Wins / draws / losses")
+            panel.get_by_role("button", name="e4 1 / 0 / 0").click()
+            square("e7")
+            square("e5")
+            expect(button("1… e5")).to_be_visible()
+            button("Back").click()
+            square("c7")
+            square("c5")
+            expect(button("1… c5")).to_be_visible()
+            button("Back").click()
+            expect(button("↳ 1… e5")).to_be_visible()
+            expect(button("↳ 1… c5")).to_be_visible()
+            expect(panel).to_contain_text("Gaia")
+            button("Flip").click()
+            button("Arrows").click()
+            square("d7")
+            square("d5")
+            expect(page.locator("#board canvas")).to_have_count(1)
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / "variations.png", full_page=True)
+            with page.expect_download() as image:
+                button("PNG").click()
+            assert image.value.path().read_bytes().startswith(b"\x89PNG")
+            assert original == pgn()
+            button("Return to game").click()
+            expect(button("Pause")).to_be_visible()
+            expect(page.locator('[aria-label="e2 P"]')).to_be_visible()
+            assert original == pgn()
+            button("Pause").click()
+            expect(button("Resume")).to_be_visible()
+            page.locator("#nav").get_by_role("button", name="Analyse").click()
+            button("Explore variations").click()
+            expect(panel).to_contain_text("Gaia")
+            button("Return to game").click()
+            expect(button("Resume")).to_be_visible()
+            assert not errors, errors
+        finally:
+            page.close()
 
 
 def diagrams(browser):
@@ -566,6 +638,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            variations(browser)
             diagrams(browser)
             updates(browser)
             playing_profiles(browser)

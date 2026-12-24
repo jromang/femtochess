@@ -1018,13 +1018,22 @@ impl Session {
     /// Suspends the game (to set up a position, or while a phone app uses the board): the search
     /// stops, the clocks stop, the board is read without being interpreted.
     pub fn suspend(&mut self, now: Duration) -> Vec<Effect> {
-        let effects = self.cancel_search();
+        let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
         self.clock.stop(now);
         self.mismatch = None;
         self.paused = None;
         self.sync = false;
         self.setting_up = true;
         self.flush(effects)
+    }
+
+    /// During temporary exploration a physical trial move or takeback must never
+    /// be scored when we leave setup, including after a browser disconnect.
+    pub fn require_position_on_resume(&mut self) {
+        if self.setting_up && matches!(self.phase, Phase::HumanToMove | Phase::EngineThinking) {
+            self.sync = true;
+        }
     }
 
     /// Ends a suspension without a new game: the game goes on where it was.
@@ -1036,6 +1045,9 @@ impl Session {
         self.actual = self.board_seen(self.orientation);
         let mut effects = match self.phase {
             Phase::EngineThinking => self.continue_play(now),
+            // A watching engine may have been used for temporary analysis.
+            // Restart it on the live position, with the original clock mode.
+            Phase::HumanToMove if self.watching() => self.continue_play(now),
             Phase::HumanToMove => {
                 self.start_clock(self.human, now);
                 Vec::new()
@@ -2219,6 +2231,27 @@ mod tests {
         assert_eq!(s.clock().running(), None, "not before the first move");
         s.on_board(&codes(&board_after(&s, "d2d4")), T(1000));
         assert_eq!(s.clock().running(), Some(Color::Black));
+    }
+
+    #[test]
+    fn temporary_analysis_preserves_observer_clocks_and_restarts_the_live_analysis() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        s.set_mode(Mode::Observe, T(100));
+        s.on_board(&codes(&board_after(&s, "d2d4")), T(1000));
+        let analysis = s.analysis_id();
+        let left = s.clock().remaining(Color::Black, T(2000));
+        assert!(matches!(
+            s.suspend(T(2000)).as_slice(),
+            [Effect::StopAnalysis]
+        ));
+        assert_eq!(s.clock().running(), None);
+        assert_eq!(s.clock().remaining(Color::Black, T(32000)), left);
+        s.resume(T(32000));
+        assert!(s.analysis_id() > analysis);
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        assert_eq!(s.clock().remaining(Color::Black, T(32000)), left);
+        assert_eq!(s.game().ply_count(), 1);
     }
 
     /// A hint, on the player's turn only, and no longer once they moved.

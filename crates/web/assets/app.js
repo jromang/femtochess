@@ -17,6 +17,7 @@ import {
   enPassantOptions,
   paint,
 } from "./position.js";
+import { root, branch, notation, drawArrows } from "./variations.js";
 import { Chess } from "./chess.js";
 import { languages, translate } from "./locale.js";
 const $ = (id) => document.getElementById(id);
@@ -190,6 +191,7 @@ function connect(key) {
     });
   stream.onclose = () => {
     if (stream !== socket) return;
+    exitTrial?.(false);
     $("status").textContent = t("Offline");
     $("status").className = "";
     if (++retry <= 4) setTimeout(() => connect(key), 1500);
@@ -257,6 +259,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") exitClock();
 });
 async function navigate(name) {
+  if (exitTrial) await exitTrial(!state.online && !state.guest);
+  if (state.online || state.guest) name = "Play";
   tab = name;
   refreshGuide = null;
   selected = null;
@@ -355,6 +359,7 @@ async function live() {
     if (s.moveNow) controls.append(command("Move now", "now"));
     if (s.switchSides) controls.append(command("Switch sides", "switch"));
   }
+  controls.append(button("Explore variations", () => temporary(s.fen)));
   panel.append(controls);
   for (const line of s.lines || []) panel.append(node("p", line));
   const pgn = await api("pgn");
@@ -817,7 +822,7 @@ async function sendPosition(fen, op, moves = "") {
   await act(op, fen, { moves, confirmed: true, paused: state.paused });
   await navigate("Play");
 }
-async function diagram(fen) {
+async function diagram(fen, arrows = []) {
   const pos = squares(fen);
   await document.fonts.load("82px Pieces");
   const canvas = node("canvas");
@@ -840,7 +845,246 @@ async function diagram(fen) {
     ctx.fillText(glyph(p), x * 100 + 50, y * 100 + 52);
     if (white) ctx.strokeText(glyph(p), x * 100 + 50, y * 100 + 52);
   }
+  drawArrows(ctx, reversed, arrows);
   canvas.toBlob((blob) => download("FemtoChess.png", blob, "image/png"));
+}
+let exitTrial;
+function temporary(fen) {
+  if (exitTrial || state.guest || state.online) return;
+  if (!state.paused && !confirm(t("Pause the game to explore variations?")))
+    return;
+  const tree = root(fen);
+  let current = tree,
+    pick,
+    annotate = false,
+    best;
+  const report = node("div", "", "report");
+  const path = row(),
+    next = row();
+  const back = button("Back", () => go(current.parent));
+  const pen = button("Arrows", () => {
+    annotate = !annotate;
+    pen.setAttribute("aria-pressed", String(annotate));
+    pen.classList.toggle("active", annotate);
+    pick = null;
+    paintBoard();
+  });
+  const arrows = () => [
+    ...(best ? [[best, "#006bbddd"]] : []),
+    ...current.arrows.map((m) => [m, "#c4450cdd"]),
+  ];
+  function overlay() {
+    board.querySelector("canvas")?.remove();
+    if (!best && !current.arrows.length) return;
+    const canvas = node("canvas");
+    canvas.width = canvas.height = 800;
+    drawArrows(canvas.getContext("2d"), reversed, arrows());
+    board.append(canvas);
+  }
+  function paintBoard() {
+    draw(current.fen, click, null, pick ? [pick] : []);
+    overlay();
+  }
+  function move(uci) {
+    let target;
+    try {
+      target = branch(tree, current, uci);
+    } catch {
+      paintBoard();
+      return notice("Try again");
+    }
+    if (!target) return notice("Variation limit reached");
+    go(target);
+  }
+  function click(sq) {
+    const from = pick;
+    pick = null;
+    if (!from) pick = sq;
+    else if (from !== sq) {
+      const uci = from + sq;
+      if (annotate) {
+        const list = current.arrows,
+          at = list.indexOf(uci);
+        if (at >= 0) list.splice(at, 1);
+        else if (list.length < 8) list.push(uci);
+        else notice("Clear arrows");
+      } else {
+        const promote =
+          new Chess(current.fen).get(from)?.type === "p" && /[18]$/.test(sq);
+        const suffix = promote ? prompt("Q R B N", "Q")?.toLowerCase() : "";
+        if (!promote || suffix) return move(uci + suffix);
+      }
+    }
+    paintBoard();
+  }
+  function go(target) {
+    current = target;
+    best = pick = null;
+    paintBoard();
+    back.disabled = current === tree;
+    const trail = [];
+    for (let n = current; n.parent; n = n.parent)
+      trail.unshift(
+        button(n.label, () => go(n), n === current ? "quiet active" : "quiet"),
+      );
+    path.replaceChildren(...trail);
+    path.scrollLeft = path.scrollWidth;
+    next.replaceChildren(
+      ...current.children.map((n) => button("↳ " + n.label, () => go(n))),
+    );
+    report.replaceChildren(node("small", t("Analysing…")));
+    if (!pending) schedule(180);
+  }
+  function show(data) {
+    const side = current.fen.split(" ")[1] === "w" ? "White" : "Black";
+    const lines = node("div");
+    best = null;
+    for (const line of data.lines) {
+      const san = notation(current.fen, line.moves);
+      if (!san) continue;
+      best ??= line.moves[0];
+      const dtz = line.dtz == null ? "" : " · DTZ " + line.dtz;
+      lines.append(
+        button(line.score + dtz + "  " + san, () => move(line.moves[0])),
+      );
+    }
+    overlay();
+    const depth = data.depth ? " · " + t("Depth") + " " + data.depth : "";
+    report.replaceChildren(
+      node("strong", [t(side), data.opening].filter(Boolean).join(" · ")),
+    );
+    if (best)
+      report.append(
+        node("small", data.source + depth + " · " + t("Evaluation for White")),
+        lines,
+      );
+    if (data.busy) report.append(node("small", t("Analysing…")));
+    else if (!best)
+      report.append(
+        node(
+          "small",
+          t(
+            new Chess(current.fen).isGameOver()
+              ? "Game over"
+              : "No analysis available",
+          ),
+        ),
+      );
+    if (data.moves.length) {
+      report.append(
+        node(
+          "small",
+          t("Opening") + " · " + t("Wins / draws / losses") + " · " + t(side),
+        ),
+      );
+      for (const m of data.moves) {
+        const san = notation(current.fen, [m.uci]);
+        if (!san) continue;
+        const rating = m.rating ? " · Elo " + m.rating : "";
+        report.append(
+          button(
+            san + "  " + [m.wins, m.draws, m.losses].join(" / ") + rating,
+            () => move(m.uci),
+          ),
+        );
+      }
+    }
+  }
+
+  // Serialise position changes, polls and exit. Only the newest diagram matters.
+  const anchor = {
+    id: state.id,
+    ply: state.ply,
+    position: state.fen,
+    paused: state.paused,
+  };
+  let rev,
+    sent,
+    timeout,
+    pending,
+    closed = false;
+  async function update() {
+    const target = current;
+    if (sent !== target) {
+      rev = await act("explore", target.fen, {
+        ...anchor,
+        confirmed: true,
+        revision: rev,
+      });
+      sent = target;
+      if (closed || sent !== current) return 120;
+    }
+    const data = await act("exploreStatus", undefined, {
+      ...anchor,
+      revision: rev,
+    });
+    if (closed || sent !== current) return 120;
+    show(data);
+    return data.busy ? 450 : 3000;
+  }
+  function schedule(delay) {
+    clearTimeout(timeout);
+    timeout = setTimeout(async () => {
+      pending = update();
+      try {
+        const delay = await pending;
+        if (!closed) schedule(delay);
+      } catch {
+        if (!closed) {
+          notice("Try again");
+          await navigate("Play");
+        }
+      } finally {
+        pending = null;
+      }
+    }, delay);
+  }
+  exitTrial = async (resume) => {
+    exitTrial = null;
+    closed = true;
+    clearTimeout(timeout);
+    panel.replaceChildren();
+    board.replaceChildren();
+    if (!resume) return;
+    // A final position may still be awaiting its revision.
+    try {
+      await pending;
+      if (rev !== undefined)
+        await act("endExplore", undefined, { ...anchor, revision: rev });
+    } catch {
+      notice("Try again");
+    }
+  };
+  tab = "Analyse";
+  refreshGuide = revision = null;
+  for (const b of $("nav").children)
+    b.classList.toggle("active", b.textContent === t(tab));
+  $("topSide").hidden = $("bottomSide").hidden = true;
+  path.classList.add("trail");
+  panel.replaceChildren(
+    row(
+      button("Return to game", () => navigate("Play"), ""),
+      back,
+      button("Flip", () => {
+        reversed = !reversed;
+        paintBoard();
+      }),
+    ),
+    row(
+      pen,
+      button("Clear arrows", () => {
+        current.arrows = [];
+        pick = null;
+        paintBoard();
+      }),
+      button("PNG", () => diagram(current.fen, arrows())),
+    ),
+    path,
+    next,
+    report,
+  );
+  go(tree);
+  schedule(0);
 }
 function explore(game) {
   tab = "Analyse";
@@ -1145,8 +1389,18 @@ function explore(game) {
     panel.replaceChildren(
       ...controls,
       row(
-        button("Play from here", () => replace("position"), ""),
-        button("Gaia", () => replace("analyse")),
+        button(
+          "Explore variations",
+          () =>
+            checked((_, value) =>
+              value === current
+                ? temporary(value)
+                : fail("Import the FEN first."),
+            ),
+          "",
+        ),
+        button("Play from here", () => replace("position")),
+        button("Analyse on device", () => replace("analyse")),
       ),
       button("Live", () => navigate("Play")),
     );

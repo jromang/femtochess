@@ -35,6 +35,7 @@ mod repertoires;
 mod rom_cache;
 mod secrets;
 mod tutor;
+mod variations;
 mod web;
 
 pub use femtochess_tablebase::{ListFolder, Listed};
@@ -346,6 +347,7 @@ pub struct App {
     /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
     web: Option<femtochess_web::Server>,
     web_lights: Duration,
+    variations: variations::Explorer,
     profile_revision: Option<u64>,
     cartridges: std::collections::BTreeSet<&'static str>,
     /// Read the wired lease independently of station scans and phone setup.
@@ -848,6 +850,7 @@ impl App {
             wifi,
             web: None,
             web_lights: Duration::ZERO,
+            variations: variations::Explorer::default(),
             profile_revision: None,
             cartridges: offered.modules,
             local_network,
@@ -1843,6 +1846,7 @@ impl App {
         }
         self.serve_phone();
         self.poll_web();
+        self.variation_tick();
         let wired = self.local_network.as_ref().and_then(|n| n.ethernet_ip());
         // With no station driver there is no Wi-Fi setup to keep available
         // offline. Expose network services only while Ethernet has a lease.

@@ -343,7 +343,7 @@ use settings::SettingsScreen;
 mod device;
 
 mod analysis;
-pub use analysis::{AnalysisLine, AnalysisView};
+pub use analysis::{AnalysisLine, AnalysisView, eval_text};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 
 /// One compatible and verified cartridge for a vintage machine.
@@ -1163,6 +1163,11 @@ impl Ui {
             }
         }
         applied
+    }
+
+    /// A handle for read-only position lookups off the screen thread.
+    pub fn opening_tree(&self) -> Option<SharedTree> {
+        self.tree.as_ref().map(|(tree, _)| tree.clone())
     }
 
     /// The card's opening tree, for the analysis.

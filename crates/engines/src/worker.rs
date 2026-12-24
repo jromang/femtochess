@@ -38,7 +38,7 @@ pub struct Policy {
 enum Request {
     /// A search, telling what it sees to the sender if there is one.
     Search(Box<Search>, Option<Sender<Info>>),
-    Analyze(Box<Search>, usize, Sender<Info>),
+    Analyze(Box<Search>, usize, Box<dyn FnMut(Info) + Send>),
     Policy(Box<Search>, (u32, u32), Sender<Policy>),
     NewGame,
     SetOption {
@@ -303,10 +303,26 @@ impl EngineWorker {
         lines: usize,
         infos: Sender<Info>,
     ) {
+        self.analyze_with(id, position, history, limits, lines, move |info| {
+            let _ = infos.send(info);
+        });
+    }
+
+    /// Like `analyze`, with a non-blocking receiver on the engine thread.
+    /// A slow display can replace its last frame instead of queuing every depth.
+    pub fn analyze_with(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: Limits,
+        lines: usize,
+        report: impl FnMut(Info) + Send + 'static,
+    ) {
         let search = self.start(id, position, history, limits);
         let _ = self
             .requests
-            .send(Request::Analyze(search, lines.max(1), infos));
+            .send(Request::Analyze(search, lines.max(1), Box::new(report)));
     }
 
     /// Tells the engine a new game starts.
@@ -348,7 +364,7 @@ fn serve(
         };
         match request {
             Request::NewGame => engine.new_game(),
-            Request::Analyze(search, lines, infos) => {
+            Request::Analyze(search, lines, mut report_info) => {
                 let Search {
                     id,
                     position,
@@ -358,7 +374,7 @@ fn serve(
                 } = *search;
                 let mut report = |analysis: Analysis| {
                     if !limits.stop.is_stopped() {
-                        let _ = infos.send(Info { id, analysis });
+                        report_info(Info { id, analysis });
                     }
                 };
                 engine.analyze(&position, &history, &limits, lines, &mut report);

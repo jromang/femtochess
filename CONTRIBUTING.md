@@ -42,6 +42,9 @@ FEMTOCHESS_BLESS=1 cargo test -p femtochess-ui --test screens
 
 CI runs on every push to `main` and on pull requests. It reports and does not block.
 
+The firmware needs ESP-IDF and takes long to build: it is linted, then started in Espressif's emulator
+for one move, each week and by hand (`.github/workflows/firmware.yml`).
+
 ## Python tools
 
 ```sh

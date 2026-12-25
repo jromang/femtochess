@@ -1001,6 +1001,8 @@ fn next(pc: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     const NOP: u8 = 0x00;

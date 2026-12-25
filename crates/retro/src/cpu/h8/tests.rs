@@ -1,4 +1,6 @@
 //! Synthetic instruction streams. Each starts with the reset vector.
+mod conformance;
+
 use super::*;
 
 struct Empty;

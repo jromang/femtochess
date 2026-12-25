@@ -12,7 +12,7 @@
 //!   acknowledge cycle (the vector the interrupting device puts on the bus), and the 8086's S5
 //!   status pin, which shows the interrupt flag (MAME's `if_handler`).
 //!
-//! What the instructions compute is checked against real chips (SingleStepTests),
+//! What the instructions compute is checked against real chips (SingleStepTests, `tests/conformance`),
 //! which MAME's do not all follow: where they differ on a documented instruction, the chip is right.
 //!
 //! The 8086 runs its whole instruction set as MAME's `i8086_cpu_device` does, its undocumented
@@ -2898,6 +2898,8 @@ impl<const NEC: bool> Cpu<NEC> {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     use std::collections::VecDeque;
 

@@ -918,6 +918,8 @@ impl Timer {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     /// 64 KB of RAM, input ports, a log of the outputs, a pending interrupt and a 3853 at ports

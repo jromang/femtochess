@@ -28,7 +28,7 @@ cargo xtask <command>
   policy --update   store today's counts
   clippy            the lints, warnings denied; the fuzz targets' too
   test              the tests that need no external data, and the documentation's
-  data              fetch the data that some tests need and that anyone may download (240 MB)
+  data              fetch the data that some tests need and that anyone may download (600 MB)
   test --data       the tests that need that data
   test --full       every test, those of the vintage machines' ROMs included; fails without them
   fuzz [TARGET] [--seconds N]
@@ -152,6 +152,7 @@ enum Tests {
 /// The packages whose ignored tests need the fetched data and nothing else, and the application's.
 const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia) \
     | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-tablebase) \
+    | (package(femtochess-retro) & test(/::conformance::/)) \
     | test(the_engines_move_is_heard) | test(web_comparison_memory)";
 
 fn test(run: &Runner, tests: Tests) -> Outcome {

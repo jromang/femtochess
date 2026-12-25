@@ -503,6 +503,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     struct Board([u8; 4096]);

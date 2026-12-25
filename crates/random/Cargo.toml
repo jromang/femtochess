@@ -1,0 +1,11 @@
+[package]
+name = "femtochess-random"
+description = "Numbers drawn from a seed, the same each time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

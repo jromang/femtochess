@@ -12,6 +12,7 @@ publish.workspace = true
 name = "m68k"
 
 [dev-dependencies]
+femtochess-random.workspace = true
 femtochess-test-support.workspace = true
 flate2.workspace = true
 serde.workspace = true

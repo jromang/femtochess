@@ -23,6 +23,7 @@ use std::io::{self, Read, Seek, Write};
 
 use femtochess_bounded::Source;
 use femtochess_engines::polyglot;
+use femtochess_random::Xorshift64;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{
@@ -537,9 +538,7 @@ impl<R: Read + Seek> Puzzles<R> {
                 && candidates < ENOUGH
                 && bytes_read < if candidates == 0 { LAST } else { BUDGET }
             {
-                *random ^= *random << 13;
-                *random ^= *random >> 7;
-                *random ^= *random << 17;
+                *random = Xorshift64::after(*random).draw();
                 let step = steps.swap_remove((*random % steps.len() as u64) as usize);
                 read[step] = true;
                 bytes_read += self.each_record(step, &mut chunk, |bytes| {

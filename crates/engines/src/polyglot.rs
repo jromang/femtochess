@@ -7,6 +7,7 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex};
 
+use femtochess_random::Xorshift64;
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
 
@@ -198,7 +199,7 @@ pub type SharedBook<R> = Arc<Mutex<Option<Book<R>>>>;
 pub struct WithBook<E, R> {
     engine: E,
     book: SharedBook<R>,
-    rng: u64,
+    chance: Xorshift64,
 }
 
 impl<E, R> WithBook<E, R> {
@@ -211,7 +212,7 @@ impl<E, R> WithBook<E, R> {
         WithBook {
             engine,
             book,
-            rng: seed | 1,
+            chance: Xorshift64::new(seed),
         }
     }
 }
@@ -220,11 +221,9 @@ impl<E, R: Read + Seek> WithBook<E, R> {
     /// The book's move in `position`, drawn by its weights; none out of the book (or when it
     /// cannot be read: the engine plays).
     fn book_move(&mut self, position: &Chess) -> Option<Move> {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
+        let random = self.chance.draw();
         let mut book = self.book.lock().ok()?;
-        book.as_mut()?.pick(position, self.rng).ok()?
+        book.as_mut()?.pick(position, random).ok()?
     }
 }
 

@@ -31,6 +31,7 @@ femtochess-nn = { path = "crates/nn" }
 femtochess-otree = { path = "crates/otree" }
 femtochess-platform = { path = "crates/platform" }
 femtochess-puzzles = { path = "crates/puzzles" }
+femtochess-random = { path = "crates/random" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
 femtochess-rv32-sim = { path = "crates/rv32-sim" }

@@ -33,26 +33,27 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 
 | Layer | Crate | What it is |
 |---|---|---|
-| 0 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
 | 0 | `bounded` | Checked reading of data nobody vouches for: sizes against what is there, lengths against a maximum |
-| 0 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
-| 0 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
-| 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
-| 0 | `m68k` | The Motorola 68k cores, from rc-m68k |
-| 0 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
-| 0 | `sdpack` | The signed manifest of a release |
-| 1 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
-| 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
-| 1 | `remote`, `lichess` | An engine on another computer; Lichess |
-| 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
-| 1 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
-| 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
-| 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
-| 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
-| 2 | `release-tool` | Makes, signs and checks a release |
-| 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
-| 4 | `app` | The application |
-| 5 | `sim` | The simulator, and tools for data files |
+| 0 | `random` | Numbers drawn from a seed, the same each time |
+| 1 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
+| 1 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
+| 1 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
+| 1 | `i18n` | The texts in six languages (Fluent; English is the reference) |
+| 1 | `m68k` | The Motorola 68k cores, from rc-m68k |
+| 1 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
+| 1 | `sdpack` | The signed manifest of a release |
+| 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
+| 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
+| 2 | `remote`, `lichess` | An engine on another computer; Lichess |
+| 2 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
+| 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
+| 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
+| 3 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
+| 3 | `release-tool` | Makes, signs and checks a release |
+| 4 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
+| 5 | `app` | The application |
+| 6 | `sim` | The simulator, and tools for data files |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
 | – | `xtask` | The repository's checks |
 

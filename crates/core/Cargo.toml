@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 femtochess-eboard-proto.workspace = true
 femtochess-platform.workspace = true
+femtochess-random.workspace = true
 # Reads the PGN files of the card: the same author's as shakmaty, no allocation of its own.
 pgn-reader.workspace = true
 serde.workspace = true

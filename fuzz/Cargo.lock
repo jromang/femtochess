@@ -234,6 +234,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
+ "femtochess-random",
  "log",
  "opus-pure",
  "rtrb",
@@ -255,6 +256,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
+ "femtochess-random",
  "pgn-reader",
  "serde",
  "shakmaty",
@@ -269,6 +271,7 @@ version = "0.2.9"
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
+ "femtochess-random",
  "shakmaty",
  "thiserror",
 ]
@@ -335,6 +338,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
+ "femtochess-random",
  "serde_json",
  "shakmaty",
  "thiserror",
@@ -367,9 +371,14 @@ version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
+ "femtochess-random",
  "shakmaty",
  "thiserror",
 ]
+
+[[package]]
+name = "femtochess-random"
+version = "0.2.9"
 
 [[package]]
 name = "femtochess-remote"

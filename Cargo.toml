@@ -69,6 +69,12 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 subtle = "2.6"
+# RustCrypto's HMAC and HKDF, and X25519: a board's pairing with a computer. Without its default
+# features X25519 needs no precomputed tables either.
+hex = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 # Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
 # boards keep their flash (no precomputed tables).
 ed25519-dalek = { version = "3", default-features = false }

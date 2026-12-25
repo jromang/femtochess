@@ -21,6 +21,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Changed
 
+- A board and the computer that lends it an engine now recognise each other, and their secret no longer
+  crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
+  (Settings › Computer engine) (#310).
 - The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
 
@@ -32,6 +35,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
   the next start (#276).
 - Someone else on the network can no longer finish a Lichess sign-in: its address now holds a code that
   only the screen shows (#311).
+- `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
+  requests, without limit (#310).
 - A slow or silent browser no longer freezes FemtoChess Web for the others (#311).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
 - The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode

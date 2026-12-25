@@ -8,19 +8,25 @@
 //!
 //! It announces itself over mDNS; a board finds it in Settings › Computer engine. The first time
 //! a board asks, the window (or the terminal) shows the board's name and a code: accept if the
-//! board shows the same code. The board keeps its token, and comes back without asking.
+//! board shows the same code. Both keep what they agreed on, and the board comes back without
+//! asking.
 //!
 //! Options: `--name NAME` (as the boards show it; the computer's name by default), `--port N`
 //! (8648), `--config FILE`, `--boards` (the paired boards), `--forget ID` (unpair one),
-//! `--no-gui`. The configuration, with the paired boards' tokens, is in `bridge.toml` of the
+//! `--no-gui`. The configuration, with the paired boards' secrets, is in `bridge.toml` of the
 //! user's configuration folder (`~/.config/femtochess/` on Linux).
 
 mod bridge;
+mod config;
 mod gui;
+mod visitors;
 
 use std::path::PathBuf;
 
-use bridge::{Bridge, EngineConfig, Error, Owner, config_dir, load, save};
+use bridge::{Bridge, Owner, Reach};
+use config::{EngineConfig, config_dir, load, save};
+
+pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// A screen to open a window on.
 fn has_display() -> bool {
@@ -83,7 +89,11 @@ fn main() -> Result<(), Error> {
             "--no-gui" => window = false,
             "--boards" => {
                 for (id, board) in &config.boards {
-                    println!("{id}  {}", board.name);
+                    let again = match board.token() {
+                        Some(_) => "",
+                        None => "  (must pair again)",
+                    };
+                    println!("{id}  {}{again}", board.name);
                 }
                 return Ok(());
             }
@@ -115,7 +125,7 @@ fn main() -> Result<(), Error> {
     } else {
         Owner::Terminal
     };
-    let bridge = Bridge::start(config, path, owner)?;
+    let bridge = Bridge::start(config, path, owner, Reach::Network)?;
     println!(
         "Listening on port {}; {boards} paired board(s).",
         bridge.state().port

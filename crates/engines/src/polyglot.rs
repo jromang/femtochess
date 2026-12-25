@@ -310,8 +310,7 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
+    use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
     use std::io::Cursor;
 
@@ -382,16 +381,8 @@ mod tests {
     #[test]
     fn finds_moves_castling_and_promotions_and_picks_by_weight() {
         let start = Chess::default();
-        let castle: Chess = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
-        let promo: Chess = "8/2P5/8/8/8/8/k7/4K3 w - - 0 1"
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let castle = position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+        let promo = position("8/2P5/8/8/8/8/k7/4K3 w - - 0 1");
         let mut entries = vec![
             entry(&start, "e2e4", 3),
             entry(&start, "d2d4", 1),

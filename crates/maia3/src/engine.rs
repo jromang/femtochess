@@ -344,8 +344,7 @@ impl Engine for Maia3 {
 mod tests {
     use super::*;
     use femtochess_engines::Clock;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
+    use femtochess_test_support::position;
 
     fn candidates(position: &Chess, top: f32) -> Vec<Candidate> {
         let m = position.legal_moves()[0];
@@ -357,11 +356,7 @@ mod tests {
     }
 
     fn middlegame() -> Chess {
-        "r1bq1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8"
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
+        position("r1bq1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8")
     }
 
     fn clock(own: u64, increment: u64, moves_to_go: Option<u32>) -> Limits {

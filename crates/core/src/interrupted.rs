@@ -200,11 +200,7 @@ mod tests {
     use crate::clock::TimeControl;
 
     fn game(start: &str, moves: &str) -> Game {
-        let start: Chess = start
-            .parse::<Fen>()
-            .expect("FEN")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let start = femtochess_test_support::position(start);
         let mut game = Game::from_position(start);
         for uci in moves.split_whitespace() {
             let m = uci

@@ -6,9 +6,8 @@ use std::time::{Duration, Instant};
 
 use femtochess_engines::{Analysis, Engine, Limits, Score, StopFlag};
 use femtochess_gaia::{Gaia, NETWORK, is_network};
-use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Position};
+use shakmaty::{Chess, Position};
 
 fn depth(d: u32) -> Limits {
     Limits {
@@ -49,11 +48,7 @@ fn gaia_plays_finds_mates_and_stops() {
     eprintln!("Gaia against itself: {}", played.join(" "));
 
     // A mate in one.
-    let mate: Chess = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
-        .parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("position");
+    let mate = femtochess_test_support::position("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1");
     let found = gaia
         .go(&mate, std::slice::from_ref(&mate), &depth(4))
         .expect("a move");
@@ -148,11 +143,9 @@ fn gaia_plays_finds_mates_and_stops() {
     // A search that tells what it sees (the tutor reads the score after the player's move from
     // the opponent's own search): the same move as the search that tells nothing, its line
     // deeper and deeper, to the depth asked.
-    let middle: Chess = "r1bqkb1r/pppp1ppp/2n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 5"
-        .parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("position");
+    let middle = femtochess_test_support::position(
+        "r1bqkb1r/pppp1ppp/2n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 5",
+    );
     let history = std::slice::from_ref(&middle);
     gaia.new_game();
     let silent = gaia.go(&middle, history, &depth(9)).expect("a move");

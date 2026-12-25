@@ -1908,6 +1908,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "pgn-reader",
  "proptest",
  "serde",
@@ -1924,6 +1925,7 @@ name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
  "femtochess-random",
+ "femtochess-test-support",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2019,6 +2021,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
  "femtochess-random",
+ "femtochess-test-support",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2163,6 +2166,7 @@ version = "0.2.9"
 dependencies = [
  "serde_json",
  "sha2",
+ "shakmaty",
 ]
 
 [[package]]

@@ -101,15 +101,8 @@ fn material(board: &Board, side: Color) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::fen::Fen;
-    use shakmaty::{CastlingMode, Square};
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
-    }
+    use femtochess_test_support::position;
+    use shakmaty::Square;
 
     #[test]
     fn takes_a_free_queen_and_mates_in_one() {

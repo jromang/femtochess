@@ -82,6 +82,7 @@ femtochess-remote = { path = "../crates/remote" }
 femtochess-retro = { path = "../crates/retro" }
 femtochess-sdpack = { path = "../crates/sdpack" }
 femtochess-tablebase = { path = "../crates/tablebase" }
+femtochess-test-support = { path = "../crates/test-support" }
 femtochess-update = { path = "../crates/update" }
 femtochess-voice-recorder = { path = "../crates/voice-recorder" }
 femtochess-web = { path = "../crates/web" }
@@ -94,7 +95,6 @@ shakmaty = "0.30"
 [dev-dependencies]
 # The int8 weights' writer, for the seeds.
 femtochess-maia3 = { path = "../crates/maia3", features = ["builder"] }
-femtochess-test-support = { path = "../crates/test-support" }
 opus-pure = "0.2.6"
 
 [profile.release]

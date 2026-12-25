@@ -669,11 +669,7 @@ mod tests {
     fn puzzles_are_read_back() {
         assert_eq!((file().len(), file().source()), (5, "Lichess"));
         for (id, fen, moves, rating, names) in SOME {
-            let start: Chess = fen
-                .parse::<Fen>()
-                .expect("fen")
-                .into_position(CastlingMode::Standard)
-                .expect("legal");
+            let start = femtochess_test_support::position(fen);
             // The one whose position is on the board already.
             let mut after = start.clone();
             let first = moves.split(' ').next().expect("a move");

@@ -2044,6 +2044,11 @@ pub fn updates_updated(lang: Language, version: &str) -> String {
     with_version(lang, "updates-updated", "version", version)
 }
 
+/// The notice on Home: `copies` are the names of the damaged files kept.
+pub fn files_damaged(lang: Language, copies: &str) -> String {
+    lang.format("files-damaged", &[("files", copies.into())])
+}
+
 /// The page's headline: the firmware that runs.
 pub fn updates_firmware(lang: Language, version: &str) -> String {
     with_version(lang, "updates-firmware", "version", version)

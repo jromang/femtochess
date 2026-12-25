@@ -2,6 +2,7 @@
 //! public interface.
 
 mod games;
+mod kept;
 mod opponents;
 mod osa;
 mod profiles;

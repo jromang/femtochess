@@ -85,7 +85,7 @@ impl Table {
                      C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                      C70\tRuy Lopez: Morphy Defense\t1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4\n";
         ui.set_openings(Openings::from_tsv(names).0);
-        ui.set_puzzles(puzzles(), None);
+        ui.set_puzzles(puzzles(), |_| None);
         ui.set_maia(true);
         ui.set_time(Some(CHRISTMAS), Some(TimeSource::Network));
         ui.set_firmware_version("0.2.8");

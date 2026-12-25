@@ -1,6 +1,6 @@
 //! The player's choices, kept in `config/settings.toml` on the SD card (`preferences/file.rs`).
 
-mod file;
+pub(crate) mod file;
 
 use std::time::Duration;
 
@@ -2833,23 +2833,6 @@ impl Default for Preferences {
             time_format: TimeFormat::Auto,
         }
     }
-}
-
-/// The modes kept in the file, by name: the others do not exist yet.
-pub(crate) const SAVED_MODES: [(Mode, &str); 6] = [
-    (Mode::Normal, "normal"),
-    (Mode::Brain, "brain"),
-    (Mode::Analysis, "analysis"),
-    (Mode::Kibitz, "kibitz"),
-    (Mode::Observe, "observe"),
-    (Mode::Ponder, "ponder"),
-];
-
-pub(crate) fn mode_name(mode: Mode) -> &'static str {
-    SAVED_MODES
-        .iter()
-        .find(|(m, _)| *m == mode)
-        .map_or("normal", |(_, name)| name)
 }
 
 impl Preferences {

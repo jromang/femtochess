@@ -1849,6 +1849,7 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -1907,6 +1908,7 @@ dependencies = [
  "femtochess-platform",
  "pgn-reader",
  "proptest",
+ "serde",
  "shakmaty",
  "toml",
 ]

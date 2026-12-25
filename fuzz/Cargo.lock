@@ -256,6 +256,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "pgn-reader",
+ "serde",
  "shakmaty",
  "toml",
 ]

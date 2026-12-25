@@ -10,6 +10,7 @@ use femtochess_core::commands::Mode;
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::Game;
 use femtochess_core::interrupted::Interrupted;
+use femtochess_core::personal::Problem;
 use femtochess_core::preferences::{
     ColorChoice, Opponent, Preferences, SoundLevel, Speak, TimeFormat, TutorLevel, VintageSpeed,
 };
@@ -25,22 +26,26 @@ macro_rules! released {
     };
 }
 
-fn settings(text: &str) -> Preferences {
-    let (read, problems) = Preferences::from_toml(text);
+/// What was read, without a problem.
+fn whole<T>((read, problems): (T, Vec<Problem>)) -> T {
     assert!(problems.is_empty(), "{problems:?}");
     read
 }
 
+fn settings(text: &str) -> Preferences {
+    whole(Preferences::from_toml(text))
+}
+
 fn rating(text: &str) -> Estimate {
-    Estimate::from_toml(text)
+    whole(Estimate::from_toml(text))
 }
 
 fn puzzles(text: &str) -> puzzle::Progress {
-    puzzle::Progress::from_toml(text, 900)
+    whole(puzzle::Progress::from_toml(text, 900))
 }
 
 fn openings(text: &str) -> repertoire::Progress {
-    repertoire::Progress::from_toml(text)
+    whole(repertoire::Progress::from_toml(text))
 }
 
 fn interrupted(text: &str) -> Interrupted {

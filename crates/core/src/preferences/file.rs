@@ -1,447 +1,569 @@
 //! The preferences' file, `config/settings.toml` on the SD card.
 //!
-//! It is read leniently: a wrong or missing value keeps its default and is reported, the other
-//! values still apply, so that a hand edit never loses every setting.
+//! It is read leniently ([`crate::personal`]): a wrong or missing value keeps its default and is
+//! reported, the other values still apply, so that a hand edit never loses every setting.
+
+use std::num::NonZeroU8;
+
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{
-    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, FARTHEST, Opponent, PATH, Preferences, SAVED_MODES,
-    SoundLevel, Speak, TimeFormat, TutorLevel, VINTAGE, VINTAGE_RECENT, VintageSpeed, mode_name,
+    AI_LEVELS, ColorChoice, ELO_MAX, ELO_MIN, FARTHEST, Opponent, Preferences, SoundLevel, Speak,
+    TimeFormat, TutorLevel, VINTAGE, VINTAGE_RECENT, VintageSpeed,
 };
 use crate::clock::Cadence;
+use crate::commands::Mode;
+use crate::personal::{Named, Problem, Record, by_name, checked};
+use crate::zones;
 
-fn opponent_name(o: Opponent) -> &'static str {
-    match o {
-        Opponent::HumanLike => "human-like",
-        Opponent::Strong => "strong",
-        Opponent::Vintage => "vintage",
-    }
-}
+impl Named for Opponent {
+    const ALL: &'static [Opponent] = &[Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
 
-fn color_name(c: ColorChoice) -> &'static str {
-    match c {
-        ColorChoice::White => "white",
-        ColorChoice::Black => "black",
-        ColorChoice::Random => "random",
-    }
-}
-
-fn sound_name(s: SoundLevel) -> &'static str {
-    match s {
-        SoundLevel::Off => "off",
-        SoundLevel::Essential => "essential",
-        SoundLevel::All => "all",
-    }
-}
-
-/// A list of vintage programs in the file: the programs of [`VINTAGE`] it names, each once, in
-/// its order (a name the catalogue no longer has is left out); `None` if it is not a list of
-/// names.
-fn vintage_list(value: &toml::Value) -> Option<Vec<String>> {
-    let mut list: Vec<String> = Vec::new();
-    for name in value.as_array()? {
-        let name = name.as_str()?;
-        if VINTAGE.contains(&name) && !list.iter().any(|n| n == name) {
-            list.push(name.to_string());
+    fn name(self) -> &'static str {
+        match self {
+            Opponent::HumanLike => "human-like",
+            Opponent::Strong => "strong",
+            Opponent::Vintage => "vintage",
         }
     }
-    Some(list)
 }
 
-/// A list of names as the file writes it: `["rebel5", "mm4"]`.
-fn toml_list(names: &[String]) -> String {
-    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
-    format!("[{}]", quoted.join(", "))
+impl Named for ColorChoice {
+    const ALL: &'static [ColorChoice] =
+        &[ColorChoice::White, ColorChoice::Black, ColorChoice::Random];
+
+    fn name(self) -> &'static str {
+        match self {
+            ColorChoice::White => "white",
+            ColorChoice::Black => "black",
+            ColorChoice::Random => "random",
+        }
+    }
+}
+
+impl Named for SoundLevel {
+    const ALL: &'static [SoundLevel] = &[SoundLevel::Off, SoundLevel::Essential, SoundLevel::All];
+
+    fn name(self) -> &'static str {
+        match self {
+            SoundLevel::Off => "off",
+            SoundLevel::Essential => "essential",
+            SoundLevel::All => "all",
+        }
+    }
+}
+
+impl Named for Speak {
+    const ALL: &'static [Speak] = &[Speak::Opponent, Speak::Both];
+
+    fn name(self) -> &'static str {
+        match self {
+            Speak::Opponent => "opponent",
+            Speak::Both => "both",
+        }
+    }
+}
+
+impl Named for VintageSpeed {
+    const ALL: &'static [VintageSpeed] =
+        &[VintageSpeed::Live, VintageSpeed::Real, VintageSpeed::Fast];
+
+    fn name(self) -> &'static str {
+        VintageSpeed::name(self)
+    }
+}
+
+impl Named for TutorLevel {
+    const ALL: &'static [TutorLevel] = &TutorLevel::ALL;
+
+    fn name(self) -> &'static str {
+        TutorLevel::name(self)
+    }
+}
+
+impl Named for TimeFormat {
+    const ALL: &'static [TimeFormat] = &[TimeFormat::Auto, TimeFormat::H24, TimeFormat::H12];
+
+    fn name(self) -> &'static str {
+        TimeFormat::name(self)
+    }
+}
+
+/// The modes kept: the others do not exist yet.
+impl Named for Mode {
+    const ALL: &'static [Mode] = &[
+        Mode::Normal,
+        Mode::Brain,
+        Mode::Analysis,
+        Mode::Kibitz,
+        Mode::Observe,
+        Mode::Ponder,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Mode::Normal | Mode::PgnReplay | Mode::Training | Mode::Remote => "normal",
+            Mode::Brain => "brain",
+            Mode::Analysis => "analysis",
+            Mode::Kibitz => "kibitz",
+            Mode::Observe => "observe",
+            Mode::Ponder => "ponder",
+        }
+    }
+}
+
+/// A time control, by its text ("15+10").
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub(crate) struct Time(pub(crate) Cadence);
+
+impl TryFrom<String> for Time {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Time, &'static str> {
+        Cadence::parse(&text).map(Time).ok_or("not a time control")
+    }
+}
+
+impl From<Time> for String {
+    fn from(time: Time) -> String {
+        time.0.text()
+    }
+}
+
+/// The word that stands for no book.
+const NO_BOOK: &str = "none";
+/// The word that stands for no voice.
+const NO_VOICE: &str = "off";
+
+/// The file, section by section.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct File {
+    game: Game,
+    sound: Sound,
+    computer: Computer,
+    online: Online,
+    device: Device,
+    ui: Screens,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Game {
+    #[serde(with = "by_name")]
+    opponent: Opponent,
+    #[serde(deserialize_with = "program")]
+    vintage: String,
+    vintage_level: NonZeroU8,
+    #[serde(deserialize_with = "module")]
+    vintage_module: String,
+    #[serde(with = "by_name")]
+    vintage_speed: VintageSpeed,
+    #[serde(deserialize_with = "programs")]
+    vintage_recent: Vec<String>,
+    #[serde(deserialize_with = "programs")]
+    vintage_favourites: Vec<String>,
+    #[serde(deserialize_with = "elo")]
+    elo: u32,
+    #[serde(with = "or_no")]
+    maia_follows: Option<i32>,
+    #[serde(with = "or_auto")]
+    player_elo: Option<u32>,
+    #[serde(with = "by_name")]
+    color: ColorChoice,
+    time: Time,
+    custom_times: Vec<Time>,
+    #[serde(deserialize_with = "card_name")]
+    book: String,
+    human_time: bool,
+    #[serde(with = "by_name")]
+    mode: Mode,
+    #[serde(with = "by_name")]
+    tutor: TutorLevel,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Sound {
+    #[serde(with = "by_name")]
+    level: SoundLevel,
+    #[serde(deserialize_with = "card_name")]
+    voice: String,
+    #[serde(with = "by_name")]
+    speak: Speak,
+}
+
+/// Read only when both are there.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Computer {
+    id: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Online {
+    rated: bool,
+    #[serde(deserialize_with = "ai_level")]
+    ai_level: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Device {
+    #[serde(deserialize_with = "time_zone")]
+    time_zone: String,
+    #[serde(with = "or_never")]
+    clock_at_rest: Option<u8>,
+    #[serde(with = "or_never")]
+    screen_off: Option<u8>,
+    time_in_bar: bool,
+    #[serde(
+        serialize_with = "by_name::serialize",
+        deserialize_with = "time_format"
+    )]
+    time_format: TimeFormat,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Screens {
+    #[serde(deserialize_with = "language")]
+    language: String,
+}
+
+fn program<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    checked(from, |name: &String| VINTAGE.contains(&name.as_str()))
+}
+
+/// The programs of [`VINTAGE`] among the names, each once, in their order: a name that the
+/// catalogue no longer has is left out.
+fn programs<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    let mut list: Vec<String> = Vec::new();
+    for name in Vec::<String>::deserialize(from)? {
+        if VINTAGE.contains(&name.as_str()) && !list.contains(&name) {
+            list.push(name);
+        }
+    }
+    Ok(list)
+}
+
+fn module<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    checked(from, |name: &String| {
+        (1..=32).contains(&name.len())
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+    })
+}
+
+fn elo<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
+    checked(from, |elo| (ELO_MIN..=ELO_MAX).contains(elo))
+}
+
+/// A file of a folder of the card, by its name.
+fn card_name<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    checked(from, |name: &String| {
+        !name.contains('/') && !name.contains("..")
+    })
+}
+
+fn ai_level<'de, D: Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
+    checked(from, |level| AI_LEVELS.contains(level))
+}
+
+fn time_zone<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    checked(from, |name: &String| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_graphic() && c != '"')
+    })
+}
+
+/// `24` is as good as `"24"`.
+fn time_format<'de, D: Deserializer<'de>>(from: D) -> Result<TimeFormat, D::Error> {
+    let name = match toml::Value::deserialize(from)? {
+        toml::Value::String(name) => name,
+        other => other.to_string(),
+    };
+    TimeFormat::named(&name).ok_or_else(|| D::Error::custom("not a format of the time"))
+}
+
+fn language<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    checked(from, |name: &String| !name.is_empty())
+}
+
+/// A module for `#[serde(with)]`: a number that passes `$good`, or the word that stands for none.
+macro_rules! or_word {
+    ($name:ident, $word:literal, $number:ty, $good:expr) => {
+        mod $name {
+            use super::*;
+
+            #[expect(clippy::ref_option, reason = "serde's signature")]
+            pub(super) fn serialize<S: serde::Serializer>(
+                number: &Option<$number>,
+                to: S,
+            ) -> Result<S::Ok, S::Error> {
+                match number {
+                    Some(number) => number.serialize(to),
+                    None => to.serialize_str($word),
+                }
+            }
+
+            pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+                from: D,
+            ) -> Result<Option<$number>, D::Error> {
+                match toml::Value::deserialize(from)? {
+                    toml::Value::String(word) if word == $word => Ok(None),
+                    number => checked(number, $good).map(Some).map_err(D::Error::custom),
+                }
+            }
+        }
+    };
+}
+
+or_word!(or_no, "no", i32, |over| (-FARTHEST..=FARTHEST)
+    .contains(over));
+or_word!(or_auto, "auto", u32, |elo| (ELO_MIN..=ELO_MAX)
+    .contains(elo));
+or_word!(or_never, "never", u8, |minutes| (1..=60).contains(minutes));
+
+impl Record for File {}
+
+impl Default for File {
+    fn default() -> File {
+        File::from(&Preferences::default())
+    }
+}
+
+impl Default for Game {
+    fn default() -> Game {
+        File::default().game
+    }
+}
+
+impl Default for Sound {
+    fn default() -> Sound {
+        File::default().sound
+    }
+}
+
+impl Default for Online {
+    fn default() -> Online {
+        File::default().online
+    }
+}
+
+impl Default for Device {
+    fn default() -> Device {
+        File::default().device
+    }
+}
+
+impl Default for Screens {
+    fn default() -> Screens {
+        File::default().ui
+    }
+}
+
+impl From<&Preferences> for File {
+    fn from(prefs: &Preferences) -> File {
+        let (id, name) = prefs.computer.clone().unwrap_or_default();
+        File {
+            game: Game {
+                opponent: prefs.opponent,
+                vintage: prefs.vintage.clone(),
+                vintage_level: NonZeroU8::new(prefs.vintage_level).unwrap_or(NonZeroU8::MIN),
+                vintage_module: prefs.vintage_module.clone(),
+                vintage_speed: prefs.vintage_speed,
+                vintage_recent: prefs.vintage_recent.clone(),
+                vintage_favourites: prefs.vintage_favourites.clone(),
+                elo: prefs.elo,
+                maia_follows: prefs.maia_follows,
+                player_elo: prefs.player_elo,
+                color: prefs.color,
+                time: Time(prefs.cadence),
+                custom_times: prefs
+                    .custom_times
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .map(Time)
+                    .collect(),
+                book: prefs.book.clone().unwrap_or_else(|| NO_BOOK.into()),
+                human_time: prefs.human_time,
+                mode: prefs.mode,
+                tutor: prefs.tutor,
+            },
+            sound: Sound {
+                level: prefs.sound,
+                voice: prefs.voice.clone().unwrap_or_else(|| NO_VOICE.into()),
+                speak: prefs.speak,
+            },
+            computer: Computer {
+                id: Some(id),
+                name: Some(name),
+            },
+            online: Online {
+                rated: prefs.online_rated,
+                ai_level: prefs.ai_level,
+            },
+            device: Device {
+                time_zone: prefs.time_zone.clone(),
+                clock_at_rest: prefs.clock_at_rest,
+                screen_off: prefs.screen_off,
+                time_in_bar: prefs.time_in_bar,
+                time_format: prefs.time_format,
+            },
+            ui: Screens {
+                language: prefs.language.clone(),
+            },
+        }
+    }
+}
+
+impl From<File> for Preferences {
+    fn from(file: File) -> Preferences {
+        let File {
+            game,
+            sound,
+            computer,
+            online,
+            device,
+            ui,
+        } = file;
+        let mut custom_times = [None; 5];
+        for Time(time) in game.custom_times {
+            custom_times[time.mode()] = Some(time);
+        }
+        let mut vintage_recent = game.vintage_recent;
+        vintage_recent.truncate(VINTAGE_RECENT);
+        let named = |name: String, none: &str| (!name.is_empty() && name != none).then_some(name);
+        Preferences {
+            opponent: game.opponent,
+            vintage: game.vintage,
+            vintage_level: game.vintage_level.get(),
+            vintage_module: game.vintage_module,
+            vintage_speed: game.vintage_speed,
+            vintage_recent,
+            vintage_favourites: game.vintage_favourites,
+            elo: game.elo,
+            color: game.color,
+            maia_follows: game.maia_follows,
+            custom_times,
+            cadence: game.time.0,
+            sound: sound.level,
+            voice: named(sound.voice, NO_VOICE),
+            speak: sound.speak,
+            language: ui.language,
+            book: named(game.book, NO_BOOK),
+            human_time: game.human_time,
+            online_rated: online.rated,
+            ai_level: online.ai_level,
+            mode: game.mode,
+            player_elo: game.player_elo,
+            tutor: game.tutor,
+            computer: computer
+                .id
+                .zip(computer.name)
+                .filter(|(id, _)| !id.is_empty()),
+            time_zone: device.time_zone,
+            clock_at_rest: device.clock_at_rest,
+            screen_off: device.screen_off,
+            time_in_bar: device.time_in_bar,
+            time_format: device.time_format,
+        }
+    }
+}
+
+/// The file as the player reads it, each key with what it takes and without its value.
+fn layout() -> String {
+    format!(
+        "\
+# FemtoChess settings. A wrong value falls back to its default.
+
+[game]
+opponent =  # human-like | strong | vintage
+vintage =  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)
+vintage_level =  # its level, 1 the quickest
+vintage_module =  # auto | none | compatible cartridge set (hg170, egr2…)
+vintage_speed =  # live (on during your turn too, as the original) | real (real time) | fast
+vintage_recent =  # the vintage programs chosen last, the latest first
+vintage_favourites =  # the vintage programs starred in the picker
+elo =  # {ELO_MIN} to {ELO_MAX}
+maia_follows =  # Maia's elo is yours and this much more (-{FARTHEST} to {FARTHEST}); \"no\": as set
+player_elo =  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else by your games
+color =  # white | black | random
+time =  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500
+custom_times =  # your own, one of each kind
+book =  # a file of books/engine/, or none
+human_time =  # Maia takes a human's time over its moves
+mode =  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)
+tutor =  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)
+
+[sound]
+level =  # off | essential | all
+voice =  # a voice of voices/ (en-al, nl-dirkjan…), or off
+speak =  # opponent | both: whose moves the voice says
+
+[computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place
+id =  # its bridge's id, empty: the board's own engine
+name =
+
+[online]
+rated =  # Lichess games count for the ratings
+ai_level =  # the Lichess AI, 1 to 8
+
+[device]
+time_zone =  # Europe/Paris, America/New_York…: the time shown and the games' dates
+clock_at_rest =  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"
+screen_off =  # minutes idle before the screen turns off (1 to 60), or \"never\"
+time_in_bar =  # the time and the date in the top bar
+time_format =  # auto (as the language) | 24 | 12
+
+[ui]
+language =  # en | fr | de | nl | es | it
+"
+    )
 }
 
 impl Preferences {
     /// Reads the file's text. Returns the preferences and the problems found, if any.
-    #[expect(clippy::too_many_lines, reason = "to be split by #281 and #282")]
-    pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
-        let mut prefs = Preferences::default();
-        let mut problems = Vec::new();
-        let table = readable(text, &mut problems);
-        let value = |section: &str, key: &str| table.get(section).and_then(|s| s.get(key)).cloned();
-        let mut wrong = |section: &str, key: &str, v: &toml::Value| {
-            problems.push(format!(
-                "{PATH}: [{section}] {key} = {v} is not valid, default kept"
-            ));
-        };
-
-        if let Some(v) = value("game", "opponent") {
-            match v.as_str() {
-                Some("human-like") => prefs.opponent = Opponent::HumanLike,
-                Some("strong") => prefs.opponent = Opponent::Strong,
-                Some("vintage") => prefs.opponent = Opponent::Vintage,
-                _ => wrong("game", "opponent", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage") {
-            match v.as_str() {
-                Some(name) if VINTAGE.contains(&name) => prefs.vintage = name.to_string(),
-                _ => wrong("game", "vintage", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage_level") {
-            match v.as_integer().and_then(|n| u8::try_from(n).ok()) {
-                Some(n) if n >= 1 => prefs.vintage_level = n,
-                _ => wrong("game", "vintage_level", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage_module") {
-            match v.as_str() {
-                Some(name)
-                    if !name.is_empty()
-                        && name.len() <= 32
-                        && name
-                            .bytes()
-                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_') =>
-                {
-                    prefs.vintage_module = name.to_string();
-                }
-                _ => wrong("game", "vintage_module", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage_speed") {
-            match [VintageSpeed::Live, VintageSpeed::Real, VintageSpeed::Fast]
-                .into_iter()
-                .find(|speed| Some(speed.name()) == v.as_str())
-            {
-                Some(speed) => prefs.vintage_speed = speed,
-                None => wrong("game", "vintage_speed", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage_recent") {
-            match vintage_list(&v) {
-                Some(mut list) => {
-                    list.truncate(VINTAGE_RECENT);
-                    prefs.vintage_recent = list;
-                }
-                None => wrong("game", "vintage_recent", &v),
-            }
-        }
-        if let Some(v) = value("game", "vintage_favourites") {
-            match vintage_list(&v) {
-                Some(list) => prefs.vintage_favourites = list,
-                None => wrong("game", "vintage_favourites", &v),
-            }
-        }
-        if let Some(v) = value("game", "elo") {
-            match v.as_integer().and_then(|e| u32::try_from(e).ok()) {
-                Some(elo) if (ELO_MIN..=ELO_MAX).contains(&elo) => prefs.elo = elo,
-                _ => wrong("game", "elo", &v),
-            }
-        }
-        if let Some(v) = value("game", "color") {
-            match v.as_str() {
-                Some("white") => prefs.color = ColorChoice::White,
-                Some("black") => prefs.color = ColorChoice::Black,
-                Some("random") => prefs.color = ColorChoice::Random,
-                _ => wrong("game", "color", &v),
-            }
-        }
-        if let Some(v) = value("game", "time") {
-            match v.as_str().and_then(Cadence::parse) {
-                Some(cadence) => prefs.cadence = cadence,
-                _ => wrong("game", "time", &v),
-            }
-        }
-        if let Some(v) = value("game", "maia_follows") {
-            let over = v.as_integer().and_then(|n| i32::try_from(n).ok());
-            match (v.as_str(), over) {
-                (Some("no"), _) => prefs.maia_follows = None,
-                (_, Some(over)) if (-FARTHEST..=FARTHEST).contains(&over) => {
-                    prefs.maia_follows = Some(over);
-                }
-                _ => wrong("game", "maia_follows", &v),
-            }
-        }
-        if let Some(v) = value("game", "custom_times") {
-            let times: Option<Vec<Cadence>> = v.as_array().and_then(|list| {
-                list.iter()
-                    .map(|time| time.as_str().and_then(Cadence::parse))
-                    .collect()
+    pub fn from_toml(text: &str) -> (Preferences, Vec<Problem>) {
+        let (file, mut problems) = File::from_text(text);
+        let prefs = Preferences::from(file);
+        if zones::find(&prefs.time_zone).is_none() {
+            // Another device may offer it: this one shows its default zone's time.
+            problems.push(Problem::Unknown {
+                key: "device.time_zone",
+                value: prefs.time_zone.clone(),
             });
-            match times {
-                Some(times) => {
-                    for time in times {
-                        prefs.custom_times[time.mode()] = Some(time);
-                    }
-                }
-                None => wrong("game", "custom_times", &v),
-            }
         }
-        if let Some(v) = value("game", "mode") {
-            match SAVED_MODES
-                .iter()
-                .find(|(_, name)| Some(*name) == v.as_str())
-            {
-                Some(&(mode, _)) => prefs.mode = mode,
-                None => wrong("game", "mode", &v),
-            }
-        }
-        if let Some(v) = value("game", "player_elo") {
-            match (
-                v.as_str(),
-                v.as_integer().and_then(|e| u32::try_from(e).ok()),
-            ) {
-                (Some("auto"), _) => prefs.player_elo = None,
-                (_, Some(elo)) if (ELO_MIN..=ELO_MAX).contains(&elo) => {
-                    prefs.player_elo = Some(elo);
-                }
-                _ => wrong("game", "player_elo", &v),
-            }
-        }
-        if let Some(v) = value("game", "tutor") {
-            match TutorLevel::ALL
-                .into_iter()
-                .find(|level| Some(level.name()) == v.as_str())
-            {
-                Some(level) => prefs.tutor = level,
-                None => wrong("game", "tutor", &v),
-            }
-        }
-        if let (Some(id), Some(name)) = (value("computer", "id"), value("computer", "name")) {
-            match (id.as_str(), name.as_str()) {
-                (Some(id), Some(name)) if !id.is_empty() => {
-                    prefs.computer = Some((id.to_string(), name.to_string()));
-                }
-                (Some(""), _) => prefs.computer = None,
-                _ => wrong("computer", "id", &id),
-            }
-        }
-        if let Some(v) = value("game", "human_time") {
-            match v.as_bool() {
-                Some(on) => prefs.human_time = on,
-                None => wrong("game", "human_time", &v),
-            }
-        }
-        if let Some(v) = value("game", "book") {
-            match v.as_str() {
-                Some("none" | "") => prefs.book = None,
-                Some(name) if !name.contains('/') && !name.contains("..") => {
-                    prefs.book = Some(name.to_string());
-                }
-                _ => wrong("game", "book", &v),
-            }
-        }
-        if let Some(v) = value("sound", "level") {
-            match v.as_str() {
-                Some("off") => prefs.sound = SoundLevel::Off,
-                Some("essential") => prefs.sound = SoundLevel::Essential,
-                Some("all") => prefs.sound = SoundLevel::All,
-                _ => wrong("sound", "level", &v),
-            }
-        }
-        if let Some(v) = value("online", "rated") {
-            match v.as_bool() {
-                Some(rated) => prefs.online_rated = rated,
-                None => wrong("online", "rated", &v),
-            }
-        }
-        if let Some(v) = value("online", "ai_level") {
-            match v.as_integer().and_then(|l| u8::try_from(l).ok()) {
-                Some(level) if AI_LEVELS.contains(&level) => prefs.ai_level = level,
-                _ => wrong("online", "ai_level", &v),
-            }
-        }
-        if let Some(v) = value("sound", "voice") {
-            match v.as_str() {
-                Some("off" | "") => prefs.voice = None,
-                Some(name) if !name.contains('/') && !name.contains("..") => {
-                    prefs.voice = Some(name.to_string());
-                }
-                _ => wrong("sound", "voice", &v),
-            }
-        }
-        if let Some(v) = value("sound", "speak") {
-            match v.as_str() {
-                Some("opponent") => prefs.speak = Speak::Opponent,
-                Some("both") => prefs.speak = Speak::Both,
-                _ => wrong("sound", "speak", &v),
-            }
-        }
-        // A zone another device may offer: kept, and said.
-        let mut unknown_zone = None;
-        if let Some(v) = value("device", "time_zone") {
-            match v.as_str() {
-                Some(name)
-                    if !name.is_empty()
-                        && name.chars().all(|c| c.is_ascii_graphic() && c != '"') =>
-                {
-                    if crate::zones::find(name).is_none() {
-                        unknown_zone = Some(format!(
-                            "{PATH}: [device] time_zone = {v} is not a zone of this device: \
-                             {}'s time is shown, the name kept",
-                            crate::zones::DEFAULT
-                        ));
-                    }
-                    prefs.time_zone = name.to_string();
-                }
-                _ => wrong("device", "time_zone", &v),
-            }
-        }
-        for (key, delay) in [
-            ("clock_at_rest", &mut prefs.clock_at_rest),
-            ("screen_off", &mut prefs.screen_off),
-        ] {
-            let Some(v) = value("device", key) else {
-                continue;
-            };
-            match (
-                v.as_str(),
-                v.as_integer().and_then(|m| u8::try_from(m).ok()),
-            ) {
-                (Some("never"), _) => *delay = None,
-                (_, Some(minutes)) if (1..=60).contains(&minutes) => *delay = Some(minutes),
-                _ => wrong("device", key, &v),
-            }
-        }
-        if let Some(v) = value("device", "time_in_bar") {
-            match v.as_bool() {
-                Some(on) => prefs.time_in_bar = on,
-                None => wrong("device", "time_in_bar", &v),
-            }
-        }
-        if let Some(v) = value("device", "time_format") {
-            let name = v
-                .as_str()
-                .map(str::to_string)
-                .or_else(|| v.as_integer().map(|n| n.to_string()));
-            match [TimeFormat::Auto, TimeFormat::H24, TimeFormat::H12]
-                .into_iter()
-                .find(|format| name.as_deref() == Some(format.name()))
-            {
-                Some(format) => prefs.time_format = format,
-                None => wrong("device", "time_format", &v),
-            }
-        }
-        if let Some(v) = value("ui", "language") {
-            match v.as_str() {
-                Some(lang) if !lang.is_empty() => prefs.language = lang.to_string(),
-                _ => wrong("ui", "language", &v),
-            }
-        }
-        problems.extend(unknown_zone);
         (prefs, problems)
     }
 
     /// The file's text, with a comment for each value.
     pub fn to_toml(&self) -> String {
-        format!(
-            "# FemtoChess settings. A wrong value falls back to its default.\n\
-             \n\
-             [game]\n\
-             opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = {}  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
-             vintage_level = {}  # its level, 1 the quickest\n\
-             vintage_module = {}  # auto | none | compatible cartridge set (hg170, egr2…)\n\
-             vintage_speed = \"{}\"  # live (on during your turn too, as the original) | real (real time) | fast\n\
-             vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
-             vintage_favourites = {}  # the vintage programs starred in the picker\n\
-             elo = {}  # {ELO_MIN} to {ELO_MAX}\n\
-             maia_follows = {}  # Maia's elo is yours and this much more (-{FARTHEST} to {FARTHEST}); \"no\": as set\n\
-             player_elo = {}  # yours, {ELO_MIN} to {ELO_MAX}; \"auto\": your Lichess rating, else by your games\n\
-             color = \"{}\"  # white | black | random\n\
-             time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500\n\
-             custom_times = {}  # your own, one of each kind\n\
-             book = {}  # a file of books/engine/, or none\n\
-             human_time = {}  # Maia takes a human's time over its moves\n\
-             mode = \"{}\"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)\n\
-             tutor = \"{}\"  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)\n\
-             \n\
-             [sound]\n\
-             level = \"{}\"  # off | essential | all\n\
-             voice = {}  # a voice of voices/ (en-al, nl-dirkjan…), or off\n\
-             speak = \"{}\"  # opponent | both: whose moves the voice says\n\
-             \n\
-             [computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place\n\
-             id = {}  # its bridge's id, empty: the board's own engine\n\
-             name = {}\n\
-             \n\
-             [online]\n\
-             rated = {}  # Lichess games count for the ratings\n\
-             ai_level = {}  # the Lichess AI, 1 to 8\n\
-             \n\
-             [device]\n\
-             time_zone = {}  # Europe/Paris, America/New_York…: the time shown and the games' dates\n\
-             clock_at_rest = {}  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"\n\
-             screen_off = {}  # minutes idle before the screen turns off (1 to 60), or \"never\"\n\
-             time_in_bar = {}  # the time and the date in the top bar\n\
-             time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
-             \n\
-             [ui]\n\
-             language = {}  # en | fr | de | nl | es | it\n",
-            opponent_name(self.opponent),
-            quoted(&self.vintage),
-            self.vintage_level,
-            quoted(&self.vintage_module),
-            self.vintage_speed.name(),
-            toml_list(&self.vintage_recent),
-            toml_list(&self.vintage_favourites),
-            self.elo,
-            self.maia_follows
-                .map_or("\"no\"".to_string(), |over| over.to_string()),
-            self.player_elo
-                .map_or("\"auto\"".to_string(), |e| e.to_string()),
-            color_name(self.color),
-            self.cadence.text(),
-            toml_list(
-                &self
-                    .custom_times
-                    .iter()
-                    .flatten()
-                    .map(Cadence::text)
-                    .collect::<Vec<_>>()
-            ),
-            quoted(self.book.as_deref().unwrap_or("none")),
-            self.human_time,
-            mode_name(self.mode),
-            self.tutor.name(),
-            sound_name(self.sound),
-            quoted(self.voice.as_deref().unwrap_or("off")),
-            match self.speak {
-                Speak::Opponent => "opponent",
-                Speak::Both => "both",
-            },
-            quoted(self.computer.as_ref().map_or("", |c| &c.0)),
-            quoted(self.computer.as_ref().map_or("", |c| &c.1)),
-            self.online_rated,
-            self.ai_level,
-            quoted(&self.time_zone),
-            self.clock_at_rest
-                .map_or("\"never\"".to_string(), |m| m.to_string()),
-            self.screen_off
-                .map_or("\"never\"".to_string(), |m| m.to_string()),
-            self.time_in_bar,
-            self.time_format.name(),
-            quoted(&self.language),
-        )
-    }
-}
-
-/// A TOML string, whatever it holds.
-fn quoted(text: &str) -> String {
-    toml::Value::from(text).to_string()
-}
-
-/// The file's values. A line that is not TOML is told in `problems` and left out, so that it does
-/// not cost the player every other setting.
-fn readable(text: &str, problems: &mut Vec<String>) -> toml::Table {
-    let mut lines: Vec<&str> = text.lines().collect();
-    loop {
-        let text = lines.join("\n");
-        let error = match text.parse::<toml::Table>() {
-            Ok(table) => return table,
-            Err(error) => error,
-        };
-        let at = error.span().map_or(0, |span| span.start);
-        let line = text.get(..at).map_or(0, |read| read.matches('\n').count());
-        problems.push(format!("{PATH}: line {}: {}", line + 1, error.message()));
-        // Emptied, not removed: the next problem's line number stays right.
-        match lines.get_mut(line) {
-            Some(bad) if !bad.is_empty() => *bad = "",
-            _ => return toml::Table::new(),
+        let values = File::from(self).to_table();
+        let mut text = String::new();
+        let mut section = None;
+        for line in layout().lines() {
+            if let Some((name, _)) = line.strip_prefix('[').and_then(|l| l.split_once(']')) {
+                section = values.get(name);
+            }
+            let value = line
+                .split_once(" =")
+                .and_then(|(key, about)| Some((key, section?.get(key)?, about)));
+            match value {
+                Some((key, value, about)) => {
+                    text.extend([key, " = ", &value.to_string(), about]);
+                }
+                None => text += line,
+            }
+            text.push('\n');
         }
+        text
     }
 }
 

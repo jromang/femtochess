@@ -55,7 +55,7 @@ fn an_unreadable_line_costs_no_other_setting() {
     assert_eq!(read.book, Preferences::default().book);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
-        problems[0].contains(&format!("line {}", book + 1)),
+        matches!(problems[0], Problem::Line { line, .. } if line == book + 1),
         "{problems:?}"
     );
     // Not TOML at all: the defaults, and an end.

@@ -1338,6 +1338,12 @@ impl Ui {
         self.estimate = rating;
     }
 
+    /// Says on Home that files of the player's were damaged: `copies` are kept beside them.
+    pub fn kept_aside(&mut self, copies: &[String], now: Duration) {
+        let notice = text::files_damaged(self.language(), &copies.join(", "));
+        self.notice = Some((notice, now + updates::NEWS));
+    }
+
     pub fn preferences(&self) -> &Preferences {
         &self.prefs
     }

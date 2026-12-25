@@ -2,17 +2,29 @@
 //! SPARC board. Fujitsu SPARClite User's Manual (1993), chapters 2–5.
 //! Board wiring follows MAME devices/bus/saitek_osa/sparc.cpp (BSD-3-Clause, hap).
 
-use super::Halt;
+#[cfg(not(feature = "sparc-jit"))]
+use super::interpreted::Interpreted as Native;
+use super::{Accelerator, Halt};
 use history::History;
+#[cfg(not(feature = "sparc-jit"))]
+use interpreted::Cache;
+#[cfg(feature = "sparc-jit")]
+use jit::Cache;
 #[cfg(feature = "sparc-jit-check")]
 pub use jit::check_arithmetic;
+#[cfg(feature = "sparc-jit")]
+use native::Native;
 use std::sync::Arc;
 
 mod exec;
 mod history;
 
+#[cfg(not(feature = "sparc-jit"))]
+mod interpreted;
 #[cfg(feature = "sparc-jit")]
 mod jit;
+#[cfg(feature = "sparc-jit")]
+mod native;
 
 pub(crate) trait Port: Clone + Eq + std::fmt::Debug {
     fn input(&self) -> u32;
@@ -119,10 +131,7 @@ pub(crate) struct Core<P> {
     ram: Box<[u32]>,
     history: History,
     control: [u32; 96],
-    #[cfg(feature = "sparc-jit")]
-    jit: jit::Cache,
-    #[cfg(feature = "sparc-jit-check")]
-    check: jit::Check,
+    native: Cache,
 }
 impl<P: Port> Core<P> {
     pub(crate) fn new(chips: &[u8], mut port: P) -> Self {
@@ -149,18 +158,12 @@ impl<P: Port> Core<P> {
             ram: vec![0; SIZE / 4].into_boxed_slice(),
             history: History::default(),
             control,
-            #[cfg(feature = "sparc-jit")]
-            jit: Default::default(),
-            #[cfg(feature = "sparc-jit-check")]
-            check: Default::default(),
+            native: Cache::default(),
         }
     }
     pub(crate) fn compact(&mut self) {
         self.history.save(&mut self.ram);
-        #[cfg(feature = "sparc-jit-check")]
-        {
-            self.check = Default::default();
-        }
+        self.native.park();
     }
     pub(crate) fn run_until(&mut self, end: u64) -> Result<(), Halt> {
         if self.ram.is_empty() {
@@ -170,21 +173,16 @@ impl<P: Port> Core<P> {
         if budget == 0 {
             return Ok(());
         }
+        let mut native = Native::start(self, &mut ());
         while budget > 0 {
             if self.irq && self.cpu.psr & (ET | 0xf00) == ET {
                 budget -= self.cpu.trap(0x11)? as i32;
                 continue;
             }
-            #[cfg(feature = "sparc-jit")]
-            if self.cpu.pc.wrapping_sub(jit::BASE) < jit::TEXT && self.cpu.npc == self.cpu.pc + 4 {
-                self.native(&mut budget)?;
-                if budget <= 0 {
-                    break;
-                }
+            budget -= native.try_run(self, &mut (), budget as u32)? as i32;
+            if budget > 0 {
+                budget -= self.step()? as i32;
             }
-            budget -= self.step()? as i32;
-            #[cfg(feature = "bench-waits")]
-            crate::follow::linked_step();
         }
         self.cycles = end + (-budget) as u64;
         Ok(())
@@ -215,10 +213,7 @@ impl<P: Port> Core<P> {
                 || (addr < RAM && self.control[0x128 / 4] == 0x05800000) =>
             {
                 let offset = i & (SIZE / 4 - 1);
-                #[cfg(feature = "sparc-jit")]
-                self.jit.written(offset);
-                #[cfg(feature = "sparc-jit-check")]
-                self.check.write(offset, v);
+                self.native.stored(offset, v);
                 self.ram[offset] = v;
             }
             _ => return Err(Halt::Crashed),

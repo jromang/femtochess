@@ -2,6 +2,7 @@
 //! tested on its own. Most follow MAME's cores (BSD-3-Clause); `crates/retro/UPSTREAM.md` says
 //! which, how closely, and what is known of the others (`arm`, `sparclite`, `z8`).
 
+mod accelerator;
 pub(crate) mod arm;
 #[cfg(feature = "arm-jit-check")]
 pub use arm::check_blocks as check_arm_blocks;
@@ -18,6 +19,15 @@ pub mod hmcs40;
 pub mod hmcs400;
 pub mod i8080;
 pub mod i86;
+#[cfg(not(all(
+    feature = "arm-jit",
+    feature = "avr-jit",
+    feature = "h8-jit",
+    feature = "sparc-jit"
+)))]
+mod interpreted;
+#[cfg(feature = "bench-waits")]
+pub(crate) mod linked;
 pub mod m65;
 pub mod mcs48;
 pub(crate) mod sparclite;
@@ -28,6 +38,8 @@ pub mod t11;
 mod tests;
 pub(crate) mod z8;
 pub mod z80;
+
+use accelerator::Accelerator;
 
 /// Why a run stopped early.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

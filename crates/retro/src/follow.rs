@@ -1440,26 +1440,11 @@ pub(crate) fn stamp() -> u32 {
 
 #[cfg(feature = "bench-waits")]
 thread_local! {
-    static LINKED: std::cell::Cell<[u64; 3]> = const { std::cell::Cell::new([0; 3]) };
     static LOCAL: std::cell::Cell<[u64; 4]> = const { std::cell::Cell::new([0; 4]) };
 }
 
-// One engine thread for the 68040 and SPARClite. Count actual native
-// calls separately from interpreter steps and specialized Rust shortcuts.
 #[cfg(feature = "bench-waits")]
-pub(crate) fn linked_entry(early: bool) {
-    let mut counts = LINKED.get();
-    counts[0] += 1;
-    counts[1] += u64::from(early);
-    LINKED.set(counts);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn linked_step() {
-    let mut counts = LINKED.get();
-    counts[2] += 1;
-    LINKED.set(counts);
-}
+pub(crate) use crate::cpu::linked::{entry as linked_entry, step as linked_step};
 
 #[cfg(feature = "bench-waits")]
 static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
@@ -1497,7 +1482,7 @@ pub fn install_counters(sample: fn(bool) -> [u64; 15]) {
 pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
-        LINKED.set([0; 3]);
+        crate::cpu::linked::reset();
         *WAITS.lock().unwrap() = [[0; 4]; 2];
     }
     (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
@@ -1536,7 +1521,7 @@ pub(crate) fn report_time(
     }
     #[cfg(feature = "bench-waits")]
     {
-        let [entries, early, steps] = LINKED.get();
+        let [entries, early, steps] = crate::cpu::linked::counts();
         if entries != 0 || steps != 0 {
             println!("P4LINKED {phase} {entries} {early} {steps}");
         }

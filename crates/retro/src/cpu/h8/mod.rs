@@ -2,12 +2,16 @@
 //! peripheral maps follow MAME's H8 core (Olivier Galibert and hap, BSD-3-Clause).
 //! Time here is in system clocks, after the crystal divider on the 325 family.
 
-use super::Halt;
 use super::h8_flags::I;
+#[cfg(not(feature = "h8-jit"))]
+use super::interpreted::Interpreted as Native;
+use super::{Accelerator, Halt};
 #[cfg(feature = "h8-jit")]
 pub(super) use exec::{DECODE, Op};
 #[cfg(feature = "h8-jit-check")]
 pub use jit::check_opcodes;
+#[cfg(feature = "h8-jit")]
+use jit::{Cache, Native};
 use std::sync::Arc;
 
 mod exec;
@@ -112,7 +116,7 @@ pub struct Cpu {
     // becomes a native halfword load. Byte data reads still use H8 byte order.
     rom: Arc<[u16]>,
     #[cfg(feature = "h8-jit")]
-    native: jit::Cache,
+    native: Cache,
     ram: Box<[u8]>,
     io: [u8; 128],
     newer: bool,
@@ -138,7 +142,7 @@ impl Cpu {
             pc: u16::from_be_bytes([rom[0], rom[1]]),
             r: [0; 8],
             #[cfg(feature = "h8-jit")]
-            native: Default::default(),
+            native: Cache::default(),
             ccr: I,
             rom: rom
                 .as_chunks::<2>()
@@ -166,10 +170,7 @@ impl Cpu {
         // Keep the host's 64-bit clock outside the RV32 instruction loop.
         // Timers use the low 32 bits and wrap safely between updates.
         let end = self.now() + cycles;
-        #[cfg(feature = "h8-jit")]
-        let native = self
-            .native
-            .get(self, || b.mapped_ram().map_or(32768, |w| w.len()));
+        let mut native = Native::start(self, b);
         while self.now() < end {
             if stop() {
                 return Err(Halt::Stopped);
@@ -207,20 +208,9 @@ impl Cpu {
                     // Publish it after each step for timestamped peripheral accesses.
                     let mut elapsed = self.elapsed;
                     while elapsed < self.next {
-                        #[cfg(feature = "h8-jit")]
-                        if let Some(code) = native.as_deref()
-                            && self.pc & 1 == 0
-                            && usize::from(self.pc >> 1) < self.rom.len()
-                            && self.io[0x44] & 1 != 0
-                        {
-                            let pins = b.input_pins();
-                            jit::enter(self, code, b.mapped_ram(), pins);
-                            elapsed = self.elapsed;
-                            if elapsed >= self.next {
-                                break;
-                            }
-                            // Stopped before an unsupported instruction, I/O,
-                            // external memory, or an unlinked target.
+                        elapsed += native.try_run(self, b, self.next - elapsed)?;
+                        if elapsed >= self.next {
+                            break;
                         }
                         elapsed += self.step(b)?;
                         self.elapsed = elapsed;

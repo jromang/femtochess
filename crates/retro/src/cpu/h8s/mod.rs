@@ -3,11 +3,15 @@
 //! Galibert and hap, BSD-3-Clause). A fetch or data word costs one system clock.
 //! Board wait states are not modelled. Unsupported opcodes stop the CPU.
 
-use super::Halt;
 use super::h8_flags::{C, H, I, N, V, Z};
+#[cfg(not(feature = "h8-jit"))]
+use super::interpreted::Interpreted as Native;
+use super::{Accelerator, Halt};
 use Width::{Byte, Long, Word};
 #[cfg(feature = "h8-jit-check")]
 pub use jit::check_opcodes;
+#[cfg(feature = "h8-jit")]
+use jit::{Cache, Native};
 use peripherals::Devices;
 use std::sync::Arc;
 
@@ -67,7 +71,7 @@ pub struct Cpu {
     exr: u8,
     rom: Arc<[u16]>,
     #[cfg(feature = "h8-jit")]
-    native: crate::rv32::RomCache,
+    native: Cache,
     external: Box<[u8]>,
     internal: Box<[u8]>,
     devices: Devices,
@@ -123,7 +127,7 @@ impl Cpu {
             exr: 0x7f,
             rom,
             #[cfg(feature = "h8-jit")]
-            native: Default::default(),
+            native: Cache::default(),
             external: vec![0; 0x40000].into_boxed_slice(),
             internal: vec![0; 8192].into_boxed_slice(),
             devices: Devices::new(),
@@ -323,8 +327,7 @@ impl Cpu {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let end = self.now().saturating_add(clocks);
-        #[cfg(feature = "h8-jit")]
-        let native = jit::get(self);
+        let mut native = Native::start(self, &mut ());
         while self.now() < end {
             if stop() {
                 return Err(Halt::Stopped);
@@ -348,18 +351,9 @@ impl Cpu {
                     continue;
                 }
                 while self.elapsed < self.next {
-                    #[cfg(feature = "h8-jit")]
-                    if let Some(code) = native.as_deref()
-                        && self.pc < crate::cpu::h8_jit::TEXT as u32
-                        && self.devices.ram_enabled()
-                        // Adjacent port accesses (LCD clock/data) and RTE
-                        // never need an empty trip through the native frame.
-                        && !matches!(self.rom[self.pc as usize/2]>>8, 0x20..=0x3f | 0x56 | 0x7e | 0x7f)
-                    {
-                        jit::enter(self, code);
-                        if self.elapsed >= self.next {
-                            break;
-                        }
+                    native.try_run(self, &mut (), self.next - self.elapsed)?;
+                    if self.elapsed >= self.next {
+                        break;
                     }
                     self.elapsed += self.step(b)?;
                 }

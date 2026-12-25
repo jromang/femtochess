@@ -32,6 +32,9 @@
 //! registers read back what is written); the opcodes the ATmega88 lacks or MAME leaves out
 //! (SPM, BREAK, EIJMP, EICALL, ELPM without RAMPZ…) do nothing.
 
+#[cfg(not(feature = "avr-jit"))]
+use super::interpreted::Interpreted as Native;
+use super::{Accelerator, Halt};
 #[cfg(feature = "avr-jit")]
 use decode::Op;
 use decode::{Decoded, decode};
@@ -39,6 +42,8 @@ use decode::{Decoded, decode};
 use exec::{is_long, pointer, q6, rd4, rd5, sext12};
 #[cfg(feature = "avr-jit-check")]
 pub use jit::check_opcodes;
+#[cfg(feature = "avr-jit")]
+use jit::{Cache, Native};
 use std::sync::Arc;
 
 mod decode;
@@ -152,7 +157,7 @@ pub struct Cpu {
     /// Registers, I/O and SRAM.
     mem: [u8; DATA_SIZE],
     #[cfg(feature = "avr-jit")]
-    native: jit::Cache,
+    native: Cache,
     flash: Arc<[Decoded; FLASH_WORDS]>,
     /// A word address. The PC and the stack pointer are kept in 32 bits: the host loads and
     /// stores them whole.
@@ -195,7 +200,7 @@ impl Cpu {
         let mut cpu = Cpu {
             mem: [0; DATA_SIZE],
             #[cfg(feature = "avr-jit")]
-            native: jit::Cache::new(flash.clone()),
+            native: Cache::new(flash.clone()),
             flash: flash
                 .iter()
                 .copied()
@@ -296,6 +301,21 @@ impl Cpu {
     /// The CPU sleeps, waiting for an interrupt.
     pub fn sleeping(&self) -> bool {
         self.attention & SLEEPING != 0
+    }
+
+    /// Runs the program for `budget` cycles and to the end of the instruction that crosses them:
+    /// the cycles it took. Always inlined, as [`Cpu::step`].
+    #[inline(always)]
+    pub fn run<B: Bus>(&mut self, bus: &mut B, budget: u32) -> Result<u32, Halt> {
+        let mut native = Native::start(self, &mut ());
+        let mut used = 0;
+        while used < budget {
+            used += native.try_run(self, &mut (), budget - used)?;
+            if used < budget {
+                used += self.step(bus);
+            }
+        }
+        Ok(used)
     }
 
     /// Runs one instruction, after an interrupt's entry if one is due, or lets time go by while

@@ -4330,8 +4330,8 @@ mod tests {
             &mut ui,
             &mut s,
             Account::Waiting {
-                qr_text: "HTTP://192.168.1.20:8645/".into(),
-                address: "http://192.168.1.20:8645/".into(),
+                qr_text: "HTTP://192.168.1.20:8645/K7QX2M".into(),
+                address: "http://192.168.1.20:8645/K7QX2M".into(),
             },
         );
         let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
@@ -4343,7 +4343,7 @@ mod tests {
             "a version 2 code: big modules on a small screen"
         );
         assert_eq!(qr.dark.len(), 25 * 25);
-        assert_eq!(l.address, "On a computer: 192.168.1.20:8645");
+        assert_eq!(l.address, "On a computer: 192.168.1.20:8645/K7QX2M");
         assert_eq!(l.action, None);
         assert!(
             ui.apply(&mut s, Command::LichessAction, t)

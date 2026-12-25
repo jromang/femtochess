@@ -1,7 +1,9 @@
 //! One local HTTP worker and a bounded set of read-only WebSocket streams.
 //! Only the application thread owns the game. It services at most one command per tick.
+mod connection;
 mod library;
 mod personal;
+use connection::{Asked, Connections};
 use library::{Collection, Upload};
 pub use personal::{RecordData, StagedRecord};
 use serde_json::{Value, json};
@@ -17,6 +19,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use subtle::ConstantTimeEq;
 use tungstenite::{
     Message, WebSocket,
     protocol::{Role, WebSocketConfig},
@@ -123,6 +126,7 @@ impl Server {
             card,
             tries: 0,
             clients: vec![],
+            connections: Connections::default(),
         };
         spawn(Box::new(move || worker.run(listener)))
             .map_err(|e| io::Error::other(format!("Web task · {e}")))?;
@@ -150,21 +154,35 @@ struct Worker {
     tx: SyncSender<Request>,
     card: Option<PathBuf>,
     clients: Vec<(WebSocket<TcpStream>, bool)>,
+    connections: Connections,
 }
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
-fn reply(s: &mut TcpStream, status: &str, mime: &str, data: &[u8], gzip: bool) -> io::Result<()> {
-    write!(
-        s,
-        "HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{}\r\n",
-        data.len(),
-        if gzip {
-            "Content-Encoding: gzip\r\n"
-        } else {
-            ""
-        }
-    )?;
+/// Whether two secrets are the same, in a time that does not tell where they differ.
+fn same(a: &str, b: &str) -> bool {
+    bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+}
+
+/// An answer's head: the browser guesses no type, keeps nothing, and runs our own scripts alone.
+fn head(status: &str, mime: &str, length: u64, gzip: bool) -> Vec<u8> {
+    let encoding = if gzip {
+        "Content-Encoding: gzip\r\n"
+    } else {
+        ""
+    };
+    format!(
+        "HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\n\
+         Content-Type: {mime}\r\nContent-Length: {length}\r\n\
+         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
+         Content-Security-Policy: default-src 'self'; connect-src 'self' https:; \
+         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{encoding}\r\n"
+    )
+    .into_bytes()
+}
+
+fn reply(s: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
+    s.write_all(&head(status, mime, data.len() as u64, false))?;
     s.write_all(data)
 }
 fn result(s: &mut TcpStream, v: Value) -> io::Result<()> {
@@ -177,11 +195,10 @@ fn result(s: &mut TcpStream, v: Value) -> io::Result<()> {
         },
         "application/json",
         v.to_string().as_bytes(),
-        false,
     )
 }
 fn deny(s: &mut TcpStream) -> io::Result<()> {
-    reply(s, "403 Forbidden", "text/plain", b"Access denied", false)
+    reply(s, "403 Forbidden", "text/plain", b"Access denied")
 }
 struct Transfer<'a, R> {
     reader: R,
@@ -246,14 +263,21 @@ impl Worker {
     fn run(mut self, listener: TcpListener) {
         let mut update = Instant::now();
         while !self.stop.load(Ordering::Acquire) {
-            match listener.accept() {
-                Ok((s, _)) => {
-                    let _ = self.handle(s);
+            // A connection that fails concerns its browser alone, which asks again.
+            let pause = match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = self.connections.accept(stream);
+                    Duration::ZERO
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(25));
-                }
-                Err(_) => thread::sleep(Duration::from_millis(100)),
+                Err(e) if e.kind() != io::ErrorKind::WouldBlock => Duration::from_millis(100),
+                // What the browsers take at once is little on the board.
+                Err(_) if self.connections.is_sending() => Duration::from_millis(3),
+                Err(_) => Duration::from_millis(25),
+            };
+            if let Some(asked) = self.connections.advance() {
+                let _ = self.handle(asked);
+            } else if !pause.is_zero() {
+                thread::sleep(pause);
             }
             if !self.clients.is_empty() && Instant::now() >= update {
                 for guest in [false, true] {
@@ -283,26 +307,13 @@ impl Worker {
         }
     }
     #[expect(clippy::too_many_lines, reason = "to be split by #293")]
-    fn handle(&mut self, mut s: TcpStream) -> io::Result<()> {
-        // Speculative browser connections may not send a request at all.
-        s.set_read_timeout(Some(Duration::from_millis(300)))?;
-        s.set_write_timeout(Some(TIMEOUT))?;
-        let mut buf = vec![0; HEADER];
-        let mut used = 0;
-        let deadline = Instant::now() + TIMEOUT;
-        let end = loop {
-            let n = s.read(&mut buf[used..])?;
-            if n == 0 || Instant::now() > deadline {
-                return Err(invalid());
-            }
-            if used == 0 {
-                s.set_read_timeout(Some(TIMEOUT))?;
-            }
-            used += n;
-            if let Some(i) = buf[..used].windows(4).position(|w| w == b"\r\n\r\n") {
-                break i + 4;
-            }
-        };
+    fn handle(&mut self, asked: Asked) -> io::Result<()> {
+        let Asked {
+            stream: mut s,
+            read: buf,
+            end,
+        } = asked;
+        let used = buf.len();
         let mut headers = [httparse::EMPTY_HEADER; 40];
         let mut req = httparse::Request::new(&mut headers);
         if req.parse(&buf[..end]).map_err(|_| invalid())?.is_partial() {
@@ -330,15 +341,11 @@ impl Worker {
             return deny(&mut s);
         }
         macro_rules! asset {
-            ($name:literal,$mime:literal) => {
-                return reply(
-                    &mut s,
-                    "200 OK",
-                    $mime,
-                    include_bytes!(concat!(env!("OUT_DIR"), "/", $name)),
-                    true,
-                )
-            };
+            ($name:literal,$mime:literal) => {{
+                let body = include_bytes!(concat!(env!("OUT_DIR"), "/", $name));
+                let head = head("200 OK", $mime, body.len() as u64, true);
+                return self.connections.send(s, head, body);
+            }};
         }
         if h.method == "GET" {
             match h.path {
@@ -373,10 +380,10 @@ impl Worker {
         }
         if h.method == "GET" && h.path == "/api/v1/live" {
             let token = h.get("sec-websocket-protocol");
-            let guest = token == self.guest;
+            let guest = same(token, &self.guest);
             let k = h.get("sec-websocket-key");
             if self.clients.len() >= 4
-                || (!guest && token != self.owner)
+                || (!guest && !same(token, &self.owner))
                 || origin.is_empty()
                 || !h.get("upgrade").eq_ignore_ascii_case("websocket")
                 || k.len() != 24
@@ -418,9 +425,11 @@ impl Worker {
             {
                 return deny(&mut s);
             }
-            let mut input = vec![0; length];
-            body.read_exact(&mut input)?;
-            if input != self.code.as_bytes() {
+            // Not paired yet: no more patience than the few bytes of a code need.
+            s.set_read_timeout(Some(Duration::from_millis(300)))?;
+            let mut input = String::new();
+            body.read_to_string(&mut input)?;
+            if !same(&input, &self.code) {
                 self.tries += 1;
                 if self.tries >= 6 {
                     self.locked.store(true, Ordering::Release);
@@ -430,7 +439,8 @@ impl Worker {
             self.paired.store(true, Ordering::Release);
             return result(&mut s, json!({"token":self.owner}));
         }
-        if h.get("authorization").strip_prefix("Bearer ") != Some(&self.owner) {
+        let bearer = h.get("authorization").strip_prefix("Bearer ");
+        if !bearer.is_some_and(|token| same(token, &self.owner)) {
             return deny(&mut s);
         }
         let value = match (h.method, h.path) {
@@ -468,7 +478,7 @@ impl Worker {
                 }
                 match personal::export(self.card.as_deref(), kind, h.get("x-name")) {
                     Ok(bytes) => {
-                        return reply(&mut s, "200 OK", "application/octet-stream", &bytes, false);
+                        return reply(&mut s, "200 OK", "application/octet-stream", &bytes);
                     }
                     Err(_) => Value::Null,
                 }
@@ -567,7 +577,7 @@ impl Worker {
                 }
                 self.ask(action, false)
             }
-            _ => return reply(&mut s, "404 Not Found", "text/plain", b"Not found", false),
+            _ => return reply(&mut s, "404 Not Found", "text/plain", b"Not found"),
         };
         result(&mut s, value)
     }
@@ -689,6 +699,178 @@ mod tests {
             .starts_with("HTTP/1.1 403")
         );
     }
+    /// A paired server, and its address for the requests' `Host`.
+    fn paired_server() -> (Server, String, String) {
+        let server = Server::start([127, 0, 0, 1].into(), 0, None).expect("server");
+        let addr = server
+            .address
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_owned();
+        let code = server.pairing_code().expect("code").to_owned();
+        let answer = http(&addr, "POST /api/v1/pair HTTP/1.1\r\nX-Femto: pair", &code);
+        let body = answer.split_once("\r\n\r\n").expect("body").1;
+        let token = serde_json::from_str::<Value>(body).expect("token");
+        let token = token["token"].as_str().expect("key").to_owned();
+        (server, addr, token)
+    }
+
+    /// What the server answers to bytes sent as they are.
+    fn raw(addr: &str, request: &str) -> String {
+        let mut s = TcpStream::connect(addr).expect("connect");
+        s.write_all(request.as_bytes()).expect("write");
+        let mut answer = String::new();
+        // A connection the server closes without an answer may be reset.
+        let _ = s.read_to_string(&mut answer);
+        answer
+    }
+
+    /// Each guard refuses alone: the request is otherwise one that gets its answer.
+    #[test]
+    fn each_guard_refuses_what_it_is_for() {
+        let (_server, addr, token) = paired_server();
+        let bearer = format!("Authorization: Bearer {token}\r\n");
+        let ask = |host: &str, more: &str| {
+            raw(
+                &addr,
+                &format!("GET /api/v1/guest HTTP/1.1\r\nHost: {host}\r\n{more}\r\n"),
+            )
+        };
+        let port = addr.split_once(':').expect("port").1;
+        for host in [
+            addr.clone(),
+            format!("femtochess.local:{port}"),
+            format!("localhost:{port}"),
+        ] {
+            let answer = ask(&host, &bearer);
+            assert!(answer.starts_with("HTTP/1.1 200"), "{host}: {answer}");
+        }
+        // Another name for this address: DNS rebinding.
+        for host in ["rebound.example", "rebound.example:8647", "", "127.0.0.1"] {
+            let answer = ask(host, &bearer);
+            assert!(answer.starts_with("HTTP/1.1 403"), "{host}: {answer}");
+        }
+        for more in [
+            "Origin: https://example.net\r\n",
+            "Origin: null\r\n",
+            "Transfer-Encoding: chunked\r\n",
+            "Content-Length: 0\r\nContent-Length: 1\r\n",
+        ] {
+            let answer = ask(&addr, &format!("{bearer}{more}"));
+            assert!(answer.starts_with("HTTP/1.1 403"), "{more}: {answer}");
+        }
+        for wrong in [
+            String::new(),
+            "Authorization: Bearer \r\n".into(),
+            format!("Authorization: Bearer {}\r\n", &token[1..]),
+            format!("Authorization: {token}\r\n"),
+        ] {
+            assert!(ask(&addr, &wrong).starts_with("HTTP/1.1 403"), "{wrong}");
+        }
+        // Too long a head is not even answered.
+        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(HEADER));
+        assert_eq!(ask(&addr, &long), "");
+    }
+
+    #[test]
+    fn live_updates_need_a_token_and_an_origin() {
+        let (_server, addr, token) = paired_server();
+        let open = |token: &str, origin: &str, version: &str| {
+            let mut s = TcpStream::connect(&addr).expect("connect");
+            write!(
+                s,
+                "GET /api/v1/live HTTP/1.1\r\nHost: {addr}\r\n{origin}Upgrade: websocket\r\n\
+                 Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+                 Sec-WebSocket-Version: {version}\r\nSec-WebSocket-Protocol: {token}\r\n\r\n"
+            )
+            .expect("write");
+            let mut start = [0; 12];
+            s.read_exact(&mut start).expect("answer");
+            String::from_utf8_lossy(&start).into_owned()
+        };
+        let origin = format!("Origin: http://{addr}\r\n");
+        assert_eq!(open(&token, &origin, "13"), "HTTP/1.1 101");
+        assert_eq!(open(&token, "", "13"), "HTTP/1.1 403");
+        assert_eq!(open("another", &origin, "13"), "HTTP/1.1 403");
+        assert_eq!(open(&token, &origin, "8"), "HTTP/1.1 403");
+    }
+
+    /// Every answer has the same protection, a file of the card's included.
+    #[test]
+    fn a_downloaded_game_has_the_same_headers_as_a_page() {
+        let root = std::env::temp_dir().join(key().expect("folder"));
+        std::fs::create_dir_all(root.join("games")).expect("folder");
+        std::fs::write(root.join("games/a.pgn"), b"1. e4 *").expect("game");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("port");
+        let addr = listener.local_addr().expect("address");
+        let reader = thread::spawn(move || {
+            let mut answer = String::new();
+            let mut s = TcpStream::connect(addr).expect("connect");
+            s.read_to_string(&mut answer).expect("answer");
+            answer
+        });
+        let (mut s, _) = listener.accept().expect("connection");
+        library::download(Some(&root), Collection::Games, "a.pgn", &mut s).expect("sent");
+        drop(s);
+        let answer = reader.join().expect("reader");
+        for wanted in ["nosniff", "Content-Security-Policy", "Content-Length: 7"] {
+            assert!(answer.contains(wanted), "{answer}");
+        }
+        assert!(answer.ends_with("\r\n\r\n1. e4 *"));
+        std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    /// Whoever opens connections and says nothing, or takes no answer, keeps nobody waiting.
+    #[test]
+    fn a_slow_stranger_does_not_hold_the_others_up() {
+        let (_server, addr, token) = paired_server();
+        let mut silent = Vec::new();
+        for start in ["", "GET / HT", "GET /app.js HTTP/1.1\r\nHost: "] {
+            for _ in 0..4 {
+                let mut s = TcpStream::connect(&addr).expect("connect");
+                s.write_all(start.as_bytes()).expect("write");
+                silent.push(s);
+            }
+        }
+        // These ask for a page and never read it.
+        for _ in 0..4 {
+            let mut s = TcpStream::connect(&addr).expect("connect");
+            write!(s, "GET /app.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").expect("write");
+            silent.push(s);
+        }
+        let started = Instant::now();
+        for _ in 0..5 {
+            let answer = http(
+                &addr,
+                &format!("GET /api/v1/guest HTTP/1.1\r\nAuthorization: Bearer {token}"),
+                "",
+            );
+            assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    /// A page's file arrives whole, whatever its size.
+    #[test]
+    fn a_page_is_sent_whole() {
+        let (_server, addr, _) = paired_server();
+        let mut s = TcpStream::connect(&addr).expect("connect");
+        write!(s, "GET /app.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").expect("write");
+        let mut answer = Vec::new();
+        s.read_to_end(&mut answer).expect("answer");
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("head")
+            + 4;
+        let sent: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.js"));
+        assert_eq!(&answer[end..], sent);
+    }
+
     #[test]
     fn library_pages_skip_unrelated_files_and_reject_bad_roms() {
         let root = std::env::temp_dir().join(key().expect("folder"));

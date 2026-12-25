@@ -104,10 +104,27 @@ impl fmt::Debug for Signed {
     }
 }
 
+/// The letters and figures of the address's code: none is mistaken for another, and a QR code
+/// keeps them in its compact mode.
+const CODE: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/// Six of them: known to whoever sees the device's screen, and to nobody else on the network.
+/// Without it, anyone there could sign the device in to their own account.
+fn screen_code() -> io::Result<String> {
+    let mut bytes = [0u8; 6];
+    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(bytes
+        .iter()
+        .map(|b| char::from(CODE[usize::from(b % 32)]))
+        .collect())
+}
+
 /// An open sign-in: the board's small web server and the secrets of this attempt.
 pub struct SignIn {
     listener: TcpListener,
     base: String,
+    /// The path of its first page, shown on the screen.
+    code: String,
     pkce: Pkce,
     state: String,
     /// The pages' language for a phone whose browser asks for none of the device's.
@@ -141,15 +158,16 @@ impl SignIn {
         Ok(SignIn {
             listener,
             base: format!("http://{host}:{port}"),
+            code: screen_code()?,
             pkce: Pkce::random()?,
             state: random_text(16)?,
             language,
         })
     }
 
-    /// The board's page, to type in a computer's browser: `http://192.168.1.20:8645/`.
+    /// The board's page, to type in a computer's browser: `http://192.168.1.20:8645/K7QX2M`.
     pub fn address(&self) -> String {
-        format!("{}/", self.base)
+        format!("{}/{}", self.base, self.code)
     }
 
     /// What the QR code holds: the board's page in upper case, which QR codes store in their
@@ -206,7 +224,11 @@ impl SignIn {
         let words = |id: &str| lang.text(id);
         let (path, query) = target.split_once('?').unwrap_or((&target, ""));
         match path {
-            "/" => {
+            // Typed in lower case, it is the same code.
+            _ if path
+                .strip_prefix('/')
+                .is_some_and(|code| code.eq_ignore_ascii_case(&self.code)) =>
+            {
                 let _ = redirect(&mut stream, &self.authorize_url());
                 None
             }
@@ -450,11 +472,13 @@ mod tests {
         let base = sign_in.address();
         assert!(base.starts_with("http://127.0.0.1:"));
         assert_eq!(sign_in.qr_text(), base.to_uppercase());
-        let to: SocketAddr = base
+        let (to, code) = base
             .trim_start_matches("http://")
-            .trim_end_matches('/')
-            .parse()
-            .expect("address");
+            .split_once('/')
+            .expect("a code");
+        let to: SocketAddr = to.parse().expect("address");
+        let code = code.to_lowercase();
+        assert_eq!(code.len(), 6);
         let http = FakeHttp::new(&[
             (
                 "Post https://lichess.org/api/token",
@@ -470,7 +494,7 @@ mod tests {
 
         let phone = std::thread::spawn(move || {
             // The QR code's page sends the browser to Lichess.
-            let answer = get(to, "/");
+            let answer = get(to, &format!("/{code}"));
             assert!(answer.starts_with("HTTP/1.1 302"), "{answer}");
             let location = header(&answer, "Location").expect("location").to_string();
             let state = location
@@ -481,6 +505,12 @@ mod tests {
             // A stale link, then a stranger's page, change nothing.
             assert!(get(to, "/callback?code=x&state=old").starts_with("HTTP/1.1 400"));
             assert!(get(to, "/favicon.ico").starts_with("HTTP/1.1 404"));
+            // Someone on the network who does not see the screen gets no sign-in to finish.
+            for path in ["/", "/AAAAAA", "/authorize"] {
+                let answer = get(to, path);
+                assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+                assert!(!answer.contains("state="));
+            }
             // In the phone's language when the device has it, else in the device's.
             let german = get_in(to, "/favicon.ico", "de-DE,de;q=0.9,en;q=0.5");
             assert!(german.contains("<html lang=\"de\"") && german.contains("Nicht gefunden"));
@@ -522,9 +552,8 @@ mod tests {
         let mut sign_in =
             SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, Language::En).expect("listen");
         let to: SocketAddr = sign_in
-            .address()
+            .base
             .trim_start_matches("http://")
-            .trim_end_matches('/')
             .parse()
             .expect("address");
         let state = sign_in.state.clone();

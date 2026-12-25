@@ -2104,6 +2104,7 @@ dependencies = [
  "httparse",
  "serde_json",
  "sha2",
+ "subtle",
  "tungstenite",
 ]
 

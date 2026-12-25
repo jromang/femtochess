@@ -3322,11 +3322,8 @@ fn readable(text: &str, problems: &mut Vec<String>) -> toml::Table {
             Ok(table) => return table,
             Err(error) => error,
         };
-        let at = error.span().map_or(0, |span| span.start.min(text.len()));
-        let line = text.as_bytes()[..at]
-            .iter()
-            .filter(|&&b| b == b'\n')
-            .count();
+        let at = error.span().map_or(0, |span| span.start);
+        let line = text.get(..at).map_or(0, |read| read.matches('\n').count());
         problems.push(format!("{PATH}: line {}: {}", line + 1, error.message()));
         // Emptied, not removed: the next problem's line number stays right.
         match lines.get_mut(line) {

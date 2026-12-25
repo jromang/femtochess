@@ -32,5 +32,5 @@ that can play games, and the player's own games.
 
 ### Being hardened
 
-The bridge's pairing (#310), the local Web server's limits (#311), the release and installation
+The bridge's pairing (#310), the release and installation
 checks (#312).

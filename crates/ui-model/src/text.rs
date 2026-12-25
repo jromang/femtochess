@@ -1367,7 +1367,7 @@ pub fn failure(lang: Language, why: &crate::Failure) -> String {
     }
 }
 
-/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645".
+/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645/K7QX2M".
 pub fn or_open(lang: Language, address: &str) -> String {
     let short = address.trim_start_matches("http://").trim_end_matches('/');
     lang.format("or-open", &[("address", short.into())])

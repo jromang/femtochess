@@ -30,6 +30,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
   screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).
 - A quote or a backslash in a book's, a voice's or a computer's name no longer resets every setting at
   the next start (#276).
+- Someone else on the network can no longer finish a Lichess sign-in: its address now holds a code that
+  only the screen shows (#311).
+- A slow or silent browser no longer freezes FemtoChess Web for the others (#311).
 - FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).

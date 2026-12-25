@@ -23,9 +23,13 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 - The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
+- FemtoChess Web shows the live game before it loads the rest, and the browser keeps what it loaded until
+  an update changes it (#294).
 
 ### Fixed
 
+- FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
+  the names you gave: a collection called "Games" stays "Games" (#294).
 - A UCI engine on another computer that stops answering no longer loses the game: the clock stops, the
   screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).
 - A quote or a backslash in a book's, a voice's or a computer's name no longer resets every setting at

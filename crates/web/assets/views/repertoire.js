@@ -2,16 +2,24 @@ import { act, api, request } from "../api.js";
 import { hex } from "../backup.js";
 import { draw } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, choose, download, node, notice, page, panel, row, wrap } from "../dom.js";
-import { Refusal } from "../errors.js";
+import {
+  $,
+  button,
+  choose,
+  download,
+  node,
+  notice,
+  page,
+  panel,
+  report,
+  row,
+  wrap,
+} from "../dom.js";
+import { Denied, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { addMove, chapter, coverage, readStudy, writeStudy } from "../repertoire.js";
 import { navigate } from "../router.js";
 import { hooks, store } from "../store.js";
-
-export function studyError(error) {
-  notice(t(error instanceof Refusal ? error.id : "invalid-request"));
-}
 
 export async function editStudy(name = "", index = 0) {
   const origin = page.firstChild;
@@ -34,7 +42,7 @@ export async function editStudy(name = "", index = 0) {
       chapters = [chapter(event)];
     }
   } catch (error) {
-    return studyError(error);
+    return report(error);
   }
   if (
     store.tab !== "Games" ||
@@ -54,7 +62,7 @@ export async function editStudy(name = "", index = 0) {
     try {
       writeStudy(chapters, side);
     } catch (error) {
-      studyError(error);
+      report(error);
     }
   }
   let summary = coverage(chapters, side);
@@ -113,7 +121,7 @@ export async function editStudy(name = "", index = 0) {
     try {
       text = writeStudy(chapters, side);
     } catch (error) {
-      return studyError(error);
+      return report(error);
     }
     const edit = name && !copy;
     if (edit && !confirm(t("update-repertoire"))) return;
@@ -134,7 +142,8 @@ export async function editStudy(name = "", index = 0) {
       dirty = false;
       notice(t("changes-saved"));
     } catch (error) {
-      notice(edit && error.message === "409" ? t("repertoire-changed") : t("invalid-request"));
+      if (edit && error instanceof Denied && error.status === 409) notice(t("repertoire-changed"));
+      else report(error);
     } finally {
       pending = false;
       if (hooks.leaveEditor === editor) render();
@@ -144,7 +153,7 @@ export async function editStudy(name = "", index = 0) {
     try {
       writeStudy(chapters, side);
     } catch (error) {
-      return studyError(error);
+      return report(error);
     }
     if (!confirm(t("start-on-board"))) return;
     pending = true;
@@ -158,7 +167,8 @@ export async function editStudy(name = "", index = 0) {
       });
       if (hooks.leaveEditor !== editor) return;
       notice(t("follow-the-board"));
-    } catch {
+    } catch (error) {
+      console.warn(error);
       notice(t("training-refused"));
     } finally {
       pending = false;
@@ -201,7 +211,7 @@ export async function editStudy(name = "", index = 0) {
         try {
           download(name || "repertoire.pgn", writeStudy(chapters, side));
         } catch (e) {
-          studyError(e);
+          report(e);
         }
       }),
       ...(name ? [button(t("save-a-copy"), () => persist(true))] : []),

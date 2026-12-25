@@ -1,5 +1,6 @@
-import { act, api, catalogue } from "../api.js";
+import { act, api, catalogue, knownRoms } from "../api.js";
 import { $, button, choose, input, modal, node, page, row, run, title, wrap } from "../dom.js";
+import { Refusal } from "../errors.js";
 import { locale, t } from "../locale.js";
 import { navigate } from "../router.js";
 import { store } from "../store.js";
@@ -96,7 +97,7 @@ async function romImporter() {
   });
   async function scan() {
     progress.textContent = "…";
-    const { roms } = await (await fetch("/roms.json")).json();
+    const roms = await knownRoms(controller.signal);
     const files = [...file.files, ...folder.files];
     if (url.value) {
       const { downloadSource, sourceKind } = await import("../sources.js");
@@ -107,14 +108,17 @@ async function romImporter() {
           !/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(\/[^?#\\]*)?$/.test(path) ||
           path.includes("..")
         )
-          throw Error("IPFS");
+          throw new Refusal("rom-link-invalid");
         if (!confirm(t("share-cid"))) return;
         source = "https://gateway.pinata.cloud/ipfs/" + path;
       }
-      if (new URL(source).protocol !== "https:") throw Error("HTTPS");
+      if (!URL.canParse(source) || new URL(source).protocol !== "https:")
+        throw new Refusal("rom-link-invalid");
       const blob = await downloadSource(source, {
         signal: controller.signal,
         onProgress: (i) => (progress.textContent = Math.floor(i / 1024) + " KiB"),
+      }).catch((cause) => {
+        throw controller.signal.aborted ? cause : new Refusal("download-failed", { cause });
       });
       files.push(new File([blob], "download.zip"));
     }

@@ -134,7 +134,10 @@ export function reviewAnalysis(moves, initial, go, headers) {
     hooks.exitReview = stop;
     task = analyseGame(positions, points, send, controller.signal, paint)
       .then((result) => (message = result))
-      .catch(() => (message = store.state?.reviewReady ? "analysis-stopped" : "board-busy"))
+      .catch((error) => {
+        console.warn(error);
+        message = store.state?.reviewReady ? "analysis-stopped" : "board-busy";
+      })
       .finally(() => {
         if (hooks.exitReview === stop) hooks.exitReview = null;
         controller = null;

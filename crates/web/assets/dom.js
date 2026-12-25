@@ -1,3 +1,4 @@
+import { explain } from "./errors.js";
 import { t } from "./locale.js";
 
 export const $ = (id) => document.getElementById(id);
@@ -58,13 +59,20 @@ export function notice(msg) {
   timer = setTimeout(() => ($("notice").hidden = true), 3800);
 }
 
+/** Says what went wrong, and keeps the cause where a developer looks for it. */
+export function report(error) {
+  const id = explain(error);
+  if (!id) return;
+  console.warn(error);
+  notice(t(id));
+}
+
 export async function run(action) {
   try {
     await action();
   } catch (error) {
-    console.warn(error);
     $("modal").close();
-    notice(t("invalid-request"));
+    report(error);
   }
 }
 

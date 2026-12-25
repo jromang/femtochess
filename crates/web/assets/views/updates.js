@@ -115,7 +115,8 @@ export function updateDialog(summary) {
         feedback.hidden = true;
         try {
           await action();
-        } catch {
+        } catch (error) {
+          console.warn(error);
           feedback.textContent = t("update-refused");
           feedback.hidden = false;
         }
@@ -127,7 +128,8 @@ export function updateDialog(summary) {
         render(data);
         content.inert = false;
         if (data.progress != null || data.checking) delay = 750;
-      } catch {
+      } catch (error) {
+        console.warn(error);
         detail.textContent = t("offline");
         content.inert = true;
       }

@@ -2,6 +2,7 @@
 // answers them. Run `npm ci --prefix tools/web` once, for happy-dom.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { zip } from "../installer/roms.js";
 import { Device, START, watching } from "./device.mjs";
 import { Page } from "./page.mjs";
 
@@ -48,7 +49,7 @@ test("pairing opens the game, and only once with a wrong code", async (t) => {
   page.$("#pair").onsubmit(new page.window.Event("submit"));
   await page.settle();
   assert.ok(page.shown(page.$("#pair")));
-  assert.ok(page.shown(page.$("#notice")));
+  page.says("#notice", "{wrong-pin}");
   await page.fill(page.$("#code"), "0123456789");
   page.$("#pair").onsubmit(new page.window.Event("submit"));
   await page.settle();
@@ -166,6 +167,29 @@ test("the interface speaks the browser's language, else English", async (t) => {
   const other = await open(t, { language: "pt-BR" });
   assert.equal(other.document.documentElement.lang, "en");
   assert.ok(other.button("{new-game}"));
+});
+
+test("each failure has its own message", async (t) => {
+  const page = await open(t);
+  page.device.refused.add("undo");
+  page.device.push({ ply: 2, phase: "turn" });
+  await page.settle();
+  await page.click("{take-back}");
+  page.says("#notice", "{request-refused}");
+  page.device.offline = true;
+  await page.click("{take-back}");
+  page.says("#notice", "{board-unreachable}");
+  page.device.offline = false;
+  await page.click("{games}");
+  await page.click("{import}");
+  await page.click("{import}", "#sheet");
+  page.says("#notice", "{choose-a-file}");
+  await page.click("{backup}");
+  const other = zip([{ path: "a.txt", bytes: new Uint8Array(4) }]);
+  await page.attach(page.$("#sheet input[type=file]"), new File([other], "other.zip"));
+  await page.click("{preview}");
+  const { "invalid-backup": wanted } = page.words;
+  await page.until(() => page.text("#sheet").includes(wanted), "the ZIP should be refused");
 });
 
 // ---- A new game ----

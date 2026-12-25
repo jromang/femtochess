@@ -154,7 +154,8 @@ export async function setup(machine, profile, source, selectedName = "") {
           previous,
           revision: shared.revision,
         });
-      } catch {
+      } catch (error) {
+        console.warn(error);
         message.textContent = t("could-not-save-profile");
         return;
       }

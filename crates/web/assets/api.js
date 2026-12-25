@@ -1,15 +1,29 @@
+import { Denied, Refusal } from "./errors.js";
 import { store } from "./store.js";
 
-export async function request(path, body, extra = {}, signal) {
-  const response = await fetch("/api/v1/" + path, {
+async function ask(url, options) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (cause) {
+    if (options.signal?.aborted) throw cause;
+    throw new Refusal("board-unreachable", { cause });
+  }
+  if (!response.ok) throw new Denied(response.status);
+  return response;
+}
+
+export const request = (path, body, extra = {}, signal) =>
+  ask("/api/v1/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: { Authorization: "Bearer " + store.token, ...extra },
     signal,
     body,
   });
-  if (!response.ok) throw Error(response.status);
-  return response;
-}
+
+/** The chips of every ROM that FemtoChess knows. */
+export const knownRoms = async (signal) =>
+  (await (await ask("/roms.json", { signal })).json()).roms;
 
 export async function api(path, body, extra) {
   const response = await request(path, body, extra);

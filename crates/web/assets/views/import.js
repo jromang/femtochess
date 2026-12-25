@@ -13,7 +13,7 @@ import {
   title,
   wrap,
 } from "../dom.js";
-import { Refusal } from "../errors.js";
+import { explain, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { fetchLichess, lichessSource } from "../pgn.js";
 import { readStudy } from "../repertoire.js";
@@ -135,11 +135,9 @@ export function lichessImporter() {
       message.textContent = "";
     } catch (e) {
       message.textContent = t(
-        e instanceof Refusal
-          ? e.id
-          : e instanceof TypeError || controller.signal.aborted
-            ? "lichess-unreachable"
-            : "invalid-request",
+        e instanceof TypeError || controller.signal.aborted
+          ? "lichess-unreachable"
+          : (explain(e) ?? "lichess-unreachable"),
       );
     } finally {
       clearTimeout(timeout);
@@ -167,10 +165,11 @@ export function lichessImporter() {
     try {
       const response = await request(folder, text, { "X-Name": source.name }, controller.signal);
       await response.json();
-    } catch {
+    } catch (error) {
+      console.warn(error);
       busy = false;
       if (visible()) {
-        message.textContent = t("invalid-request");
+        message.textContent = t(explain(error) ?? "invalid-request");
         render();
       }
       return;
@@ -221,7 +220,7 @@ export function importer() {
         async () => {
           const items = [...files.files];
           if (pasted.value) items.push(new File([pasted.value], "game.pgn"));
-          if (!items.length) throw Error("PGN");
+          if (!items.length) throw new Refusal("choose-a-file");
           for (const file of items)
             await api(destination.lastChild.value, file, {
               "X-Name":

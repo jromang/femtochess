@@ -39,7 +39,8 @@ export function playExercises(session, player, history, back, checkpoint) {
       try {
         if (grade !== undefined) save("practice." + player, history);
         checkpoint?.(session);
-      } catch {
+      } catch (error) {
+        console.warn(error);
         notice(t("could-not-save-progress"));
       }
       if (!done) {

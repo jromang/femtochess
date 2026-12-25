@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { $, button, run } from "./dom.js";
+import { Denied, Refusal } from "./errors.js";
 import { t } from "./locale.js";
 import { navigate, titles, views } from "./router.js";
 import { hooks, store } from "./store.js";
@@ -18,7 +19,9 @@ export function login() {
 
 export async function pair(pin) {
   login();
-  const result = await api("pair", pin.toLowerCase(), { "X-Femto": "pair" });
+  const result = await api("pair", pin.toLowerCase(), { "X-Femto": "pair" }).catch((cause) => {
+    throw cause instanceof Denied ? new Refusal("wrong-pin", { cause }) : cause;
+  });
   $("code").value = "";
   connect(result.token);
 }

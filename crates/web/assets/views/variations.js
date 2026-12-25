@@ -267,7 +267,8 @@ export function temporary(fen, personal = false) {
       try {
         const delay = await pending;
         if (!closed) schedule(delay);
-      } catch {
+      } catch (error) {
+        console.warn(error);
         if (!closed) {
           notice(t("try-again"));
           await navigate("Play");
@@ -288,7 +289,8 @@ export function temporary(fen, personal = false) {
     try {
       await pending;
       if (rev !== undefined) await act("endExplore", undefined, { ...anchor, revision: rev });
-    } catch {
+    } catch (error) {
+      console.warn(error);
       notice(t("try-again"));
     }
   };

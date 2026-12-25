@@ -49,6 +49,10 @@ results = Résultats
 connect = Connexion
 enter-pin = Saisissez le PIN affiché dans Réglages › FemtoChess Web.
 connected = Connecté
+access-ended = L’échiquier ne reconnaît plus ce navigateur. Associez-le de nouveau.
+wrong-pin = PIN incorrect ou expiré
+board-unreachable = L’échiquier ne répond pas
+request-refused = L’échiquier ne peut pas le faire maintenant
 
 ## The live game
 
@@ -97,6 +101,9 @@ place = Lieu
 round = Ronde
 main-line = Sans annotations
 files = Fichiers
+file-not-found = Ce fichier n’est plus sur la carte
+file-too-large = Ce fichier est vide ou trop volumineux
+choose-a-file = Choisissez un fichier ou collez une partie
 
 ## Lichess
 
@@ -264,6 +271,8 @@ installed = Installés
 favourites = Favoris
 share-cid = Communiquer ce CID et ce chemin à gateway.pinata.cloud ?
 rom-link-help = Pour vérifier le CID ou utiliser WebTorrent, passez par l’installateur HTTPS puis importez le ZIP ici.
+rom-link-invalid = Saisissez un lien HTTPS ou une adresse IPFS
+download-failed = Ce fichier n’a pas pu être téléchargé
 
 ## Settings and updates
 
@@ -292,3 +301,4 @@ identical = Identiques
 conflicts = Conflits
 contents = Contenu
 restore-keeps = Les fichiers et les modifications locales existants sont conservés.
+invalid-backup = Ce ZIP n’est pas une sauvegarde FemtoChess

@@ -1,7 +1,7 @@
 import { listFiles, request } from "../api.js";
 import { maxFile, noteId } from "../backup.js";
-import { button, choose, input, node, notice, paged, row, wrap } from "../dom.js";
-import { Refusal } from "../errors.js";
+import { button, choose, input, node, notice, paged, report as say, row, wrap } from "../dom.js";
+import { Denied, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { atPosition, firstDeparture, repertoireReplies, savedGame } from "../personal.js";
 import { gameText } from "../pgn.js";
@@ -9,7 +9,6 @@ import { readStudy } from "../repertoire.js";
 import { save, store, stored } from "../store.js";
 import { exercise, mergeReviews } from "../training.js";
 import { notation } from "../variations.js";
-import { studyError } from "./repertoire.js";
 
 // The card serves one PGN at a time. This index lives only for the current
 // exploration, so following a move never triggers another library scan.
@@ -71,7 +70,7 @@ export function personalExplorer(move, replay) {
       try {
         response = await request("file", name, { "X-Collection": "games" });
       } catch (error) {
-        if (error.message !== "403" && error.message !== "404") throw error;
+        if (!(error instanceof Denied) || ![403, 404].includes(error.status)) throw error;
         skipped++;
         continue;
       }
@@ -174,7 +173,7 @@ export function personalExplorer(move, replay) {
         } catch (error) {
           if (!active() || revision !== id) return;
           select.querySelector("select").value = "";
-          studyError(error);
+          say(error);
         }
       },
     );

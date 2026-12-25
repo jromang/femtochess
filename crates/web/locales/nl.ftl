@@ -49,6 +49,10 @@ results = Resultaten
 connect = Verbinden
 enter-pin = Voer de pincode uit Instellingen › FemtoChess Web in.
 connected = Verbonden
+access-ended = Het bord herkent deze browser niet meer. Koppel hem opnieuw.
+wrong-pin = Onjuiste of verlopen pincode
+board-unreachable = Het bord antwoordt niet
+request-refused = Het bord kan dit nu niet doen
 
 ## The live game
 
@@ -97,6 +101,9 @@ place = Plaats
 round = Ronde
 main-line = Hoofdlijn
 files = Bestanden
+file-not-found = Dit bestand staat niet meer op de kaart
+file-too-large = Dit bestand is leeg of te groot
+choose-a-file = Kies een bestand of plak een partij
 
 ## Lichess
 
@@ -264,6 +271,8 @@ installed = Geïnstalleerd
 favourites = Favorieten
 share-cid = CID en pad delen met gateway.pinata.cloud?
 rom-link-help = Gebruik voor CID-controle of WebTorrent het HTTPS-installatieprogramma en importeer de ROM-zip hier.
+rom-link-invalid = Voer een HTTPS-link of een IPFS-adres in
+download-failed = Dit bestand kon niet worden gedownload
 
 ## Settings and updates
 
@@ -292,3 +301,4 @@ identical = Identiek
 conflicts = Conflicten
 contents = Inhoud
 restore-keeps = Bestaande bestanden en lokale wijzigingen blijven behouden.
+invalid-backup = Deze ZIP is geen back-up van FemtoChess

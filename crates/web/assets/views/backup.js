@@ -1,4 +1,4 @@
-import { api, listFiles, request } from "../api.js";
+import { api, knownRoms, listFiles, request } from "../api.js";
 import {
   collections,
   createBackup,
@@ -9,6 +9,7 @@ import {
   romName,
 } from "../backup.js";
 import { $, button, download, input, modal, node, row, title, wrap } from "../dom.js";
+import { explain, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { save, store, stored } from "../store.js";
@@ -70,7 +71,7 @@ export function backups() {
     const length = Number(response.headers.get("content-length"));
     if (!(length > 0 && length <= maxFile)) {
       await response.body.cancel();
-      throw Error("size");
+      throw new Refusal("file-too-large");
     }
     return new Uint8Array(await response.arrayBuffer());
   }
@@ -85,7 +86,7 @@ export function backups() {
       } catch (error) {
         if (!signal.aborted) {
           console.warn(error);
-          progress.textContent = t("invalid-request");
+          progress.textContent = t(explain(error) ?? "invalid-request");
         }
       } finally {
         includeConfig.firstChild.disabled = includeRoms.firstChild.disabled = false;
@@ -127,12 +128,8 @@ export function backups() {
     t("preview"),
     task(async () => {
       const archive = await import("../roms.js");
-      const preview = await previewBackup(
-        archive,
-        inputZip.files[0],
-        inventory,
-        read,
-        async () => (await (await fetch("/roms.json", { signal })).json()).roms,
+      const preview = await previewBackup(archive, inputZip.files[0], inventory, read, () =>
+        knownRoms(signal),
       );
       active();
       const { meta, files } = preview,
@@ -196,7 +193,7 @@ export function backups() {
                   },
                   signal,
                 );
-                if ((await response.json()) !== true) throw Error("restore");
+                if ((await response.json()) !== true) throw new Refusal("request-refused");
                 if (rom) store.collection = null;
                 accepted.push(file);
                 continue;
@@ -208,10 +205,11 @@ export function backups() {
                 { "X-Restore-Name": header },
                 signal,
               );
-              if ((await response.json()).name !== file.name) throw Error("name");
+              if ((await response.json()).name !== file.name) throw new Refusal("request-refused");
               accepted.push(file);
             } catch (error) {
               active();
+              console.warn(error);
               failed.push(file.path);
             }
           }

@@ -1,5 +1,6 @@
 // A portable archive contains original PGNs, selected card records and
 // browser data. No arbitrary card paths, credentials or session storage.
+import { Refusal } from "./errors.js";
 import { sha256 } from "./hash.min.js";
 import { tags } from "./pgn.js";
 
@@ -12,7 +13,7 @@ export const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2
 const hash = (bytes) => hex(sha256(bytes));
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const valid = (value) => {
-  if (!value) throw Error("Invalid backup");
+  if (!value) throw new Refusal("invalid-backup");
 };
 const safeKey = (k) => k && !Object.hasOwn(Object.prototype, k) && k !== "prototype";
 export const noteId = (folder, name, part) =>
@@ -160,11 +161,20 @@ export async function createBackup({ zip }, paths, local, read) {
   return data;
 }
 
-export async function previewBackup({ readStoredZip }, source, existing, read, catalogue = []) {
+async function open(readStoredZip, source) {
   const archive = await readStoredZip(source, limit);
   const bytes = archive.get(manifest);
   valid(bytes && bytes.length <= 4 * 1024 * 1024);
-  const meta = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  return {
+    archive,
+    meta: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+  };
+}
+
+export async function previewBackup({ readStoredZip }, source, existing, read, catalogue = []) {
+  const { archive, meta } = await open(readStoredZip, source).catch((cause) => {
+    throw new Refusal("invalid-backup", { cause });
+  });
   checkMetadata(meta);
   archive.delete(manifest);
   valid(archive.size === Object.keys(meta.files).length);

@@ -99,6 +99,7 @@ fn get<T: serde::de::DeserializeOwned>(
         url,
         headers: &headers,
         body: &[],
+        silence: None,
     })?;
     // Not analysed in the cloud, not in the tables.
     if response.status == 404 {

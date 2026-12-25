@@ -105,6 +105,7 @@ pub fn account(http: &dyn Http, token: &str) -> Result<Account, Error> {
         url: &url,
         headers: &[("Authorization", &auth), ("Accept", "application/json")],
         body: &[],
+        silence: None,
     })?;
     json(response)
 }
@@ -118,6 +119,7 @@ pub fn revoke(http: &dyn Http, token: &str) -> Result<(), Error> {
         url: &url,
         headers: &[("Authorization", &auth)],
         body: &[],
+        silence: None,
     })?;
     match response.status {
         200..=299 | 401 => Ok(()),
@@ -261,6 +263,7 @@ pub(crate) mod tests {
                 .ok_or_else(|| std::io::Error::other(format!("no answer for {key}")))?;
             Ok(HttpResponse {
                 status: *status,
+                headers: Vec::new(),
                 body: Box::new(Cursor::new(body.clone().into_bytes())),
             })
         }

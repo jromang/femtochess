@@ -376,6 +376,7 @@ fn request(
         url: &url,
         headers: &headers,
         body: body.as_bytes(),
+        silence: None,
     })?)
 }
 

@@ -2607,6 +2607,7 @@ impl Http for Releases {
             .and_then(|bodies| bodies.get(request.url).cloned());
         Ok(HttpResponse {
             status: if body.is_some() { 200 } else { 404 },
+            headers: Vec::new(),
             body: Box::new(std::io::Cursor::new(body.unwrap_or_default())),
         })
     }

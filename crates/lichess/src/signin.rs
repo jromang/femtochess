@@ -315,6 +315,7 @@ impl SignIn {
                 ("Accept", "application/json"),
             ],
             body: body.as_bytes(),
+            silence: None,
         })?;
         Ok(json::<Granted>(response)?.access_token)
     }

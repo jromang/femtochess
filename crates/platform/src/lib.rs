@@ -445,19 +445,51 @@ pub struct HttpRequest<'a> {
     pub url: &'a str,
     pub headers: &'a [(&'a str, &'a str)],
     pub body: &'a [u8],
+    /// How long the server may stay silent while the response's body is read: the read then
+    /// fails with [`std::io::ErrorKind::TimedOut`], so that a dead connection does not hold its
+    /// thread. None: the implementation's own limit.
+    pub silence: Option<Duration>,
 }
+
+/// How long a body may be silent when its request does not say.
+pub const HTTP_SILENCE: Duration = Duration::from_secs(90);
+
+/// The response headers an implementation hands over, when the server sent them: a board's
+/// client gives a header only by its name.
+pub const RESPONSE_HEADERS: [&str; 1] = ["Retry-After"];
 
 /// A response whose body is read as it arrives: some answers are endless streams (a game's
 /// moves), which end when the body is dropped.
 pub struct HttpResponse {
     pub status: u16,
+    /// Those of [`RESPONSE_HEADERS`] that the server sent.
+    pub headers: Vec<(&'static str, String)>,
     pub body: Box<dyn std::io::Read + Send>,
+}
+
+impl HttpResponse {
+    /// The value of a header of [`RESPONSE_HEADERS`], if the server sent it.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// The headers of [`RESPONSE_HEADERS`], each looked up with `find` in a client's response.
+pub fn response_headers(find: impl Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
+    RESPONSE_HEADERS
+        .into_iter()
+        .filter_map(|name| find(name).map(|value| (name, value)))
+        .collect()
 }
 
 impl fmt::Debug for HttpResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HttpResponse")
             .field("status", &self.status)
+            .field("headers", &self.headers)
             .finish_non_exhaustive()
     }
 }

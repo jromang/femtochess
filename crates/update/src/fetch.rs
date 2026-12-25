@@ -62,6 +62,7 @@ pub(crate) fn get(http: &dyn Http, url: &str) -> Result<HttpResponse, Failure> {
         url,
         headers: &[],
         body: &[],
+        silence: None,
     };
     let response = http.send(&request).map_err(|e| {
         warn!("updates: {url}: {e}");

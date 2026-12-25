@@ -566,3 +566,42 @@ fn move_number(position: &Chess) -> String {
     };
     format!("{}{dots}", position.fullmoves())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_ui_model::tutor::Mark;
+
+    /// A blunder: the chime, "very bad move", the threat, the better move; a lesser mark, its
+    /// sentence alone; a good move, nothing.
+    #[test]
+    fn a_verdict_is_said_with_its_threat_and_the_better_move() {
+        let legal = |position: &Chess, uci: &str| {
+            let uci: UciMove = uci.parse().expect("UCI");
+            uci.to_move(position).expect("legal")
+        };
+        let start = Chess::default();
+        let mut after = start.clone();
+        after.play_unchecked(legal(&start, "g2g4"));
+        let said = |mark| Said {
+            mark,
+            threat: Some((after.clone(), legal(&after, "e7e5"))),
+            better: Some((start.clone(), legal(&start, "e2e4"))),
+        };
+        assert_eq!(
+            sentences(&said(Mark::Blunder)),
+            [
+                vec!["pico.picotutor_notify"],
+                vec!["pico.verybadmove"],
+                vec!["pico.picotutor_threatmove", "sq.e5.end"],
+                vec!["pico.picotutor_hintmove", "sq.e4.end"],
+            ]
+        );
+        assert_eq!(
+            sentences(&said(Mark::Mistake)),
+            [vec!["pico.picotutor_notify"], vec!["pico.badmove"]]
+        );
+        assert!(sentences(&said(Mark::Good)).is_empty());
+    }
+}

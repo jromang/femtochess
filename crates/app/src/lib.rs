@@ -94,6 +94,7 @@ pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 use journal::{log_announcement, placement};
+pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
 pub use secrets::MemorySecrets;
 
@@ -142,6 +143,8 @@ pub struct Config {
     pub rom_directory: Option<fn() -> Option<RomDirectory>>,
     /// The same for any folder: the endgame tables' ([`ListFolder`]).
     pub list_folder: Option<ListFolder>,
+    /// What builds Maia and Gaia.
+    pub makers: Makers,
     pub overrides: Overrides,
     pub updates: Updates,
     /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
@@ -446,6 +449,7 @@ impl App {
             maia_int8,
             rom_directory,
             list_folder,
+            makers,
             overrides,
             updates: update_config,
             web_port,
@@ -628,7 +632,7 @@ impl App {
             seed,
             computer,
             remote,
-            makers: makers::Makers::default(),
+            makers,
         };
         // Gaia when its network is on the card, or a computer's engine in its place; else the
         // human-like opponent stands in.
@@ -2357,6 +2361,3 @@ fn sound_level(level: SoundLevel) -> Level {
         SoundLevel::All => Level::All,
     }
 }
-
-#[cfg(test)]
-mod tests;

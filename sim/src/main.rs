@@ -59,7 +59,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use femtochess_app::{App, Config, Network, Overrides, Parts};
+use femtochess_app::{App, Config, Makers, Network, Overrides, Parts};
 use femtochess_audio::Level;
 use femtochess_core::reader;
 use femtochess_eboard_proto::pegasus;
@@ -702,6 +702,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         maia_int8: cfg!(feature = "desktop-bundle") && default_card,
         rom_directory: None,
         list_folder: None,
+        makers: Makers::default(),
         overrides: Overrides {
             engine,
             elo,

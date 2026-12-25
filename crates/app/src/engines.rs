@@ -116,11 +116,11 @@ impl Engines {
     /// computer does not answer), with the endgame tables, built on Gaia's thread; with the
     /// opening book in `book` when it plays.
     fn gaia(&self, book: Option<SharedBook<Box<dyn ReadSeek>>>) -> Ready {
-        let network = self.gaia_network();
         let (computer, remote) = (self.computer.clone(), self.remote.clone());
-        let (tables, seed, gaia) = (self.tables.clone(), self.seed, self.makers.gaia.clone());
-        let make: Make = Box::new(move |_stop| {
-            let engine = Engines::strong(computer.as_ref(), remote.as_ref(), gaia(&network))?;
+        let (tables, seed) = (self.tables.clone(), self.seed);
+        let gaia = (self.makers.gaia)(self.gaia_network());
+        let make: Make = Box::new(move |stop| {
+            let engine = Engines::strong(computer.as_ref(), remote.as_ref(), gaia(stop))?;
             let engine: Box<dyn Engine> = match book {
                 Some(book) => Box::new(WithBook::shared(engine, book, seed)),
                 None => engine,
@@ -167,10 +167,9 @@ impl Engines {
     /// Maia and Gaia fit together (the PC, the CoreP4X). Built on its thread.
     pub(crate) fn tutor_maia(&self, elo: u32) -> Option<Ready> {
         let weights = self.maia_file()?;
-        let (maia, seed) = (self.makers.maia.clone(), self.seed);
         Some(Ready::Make {
             thread: ENGINE_THREAD,
-            make: Box::new(move |stop| maia(&weights, elo, seed, stop)),
+            make: (self.makers.maia)(weights, elo, self.seed),
         })
     }
 
@@ -251,11 +250,10 @@ impl Engines {
         }
         // Maia at its level, read on its thread; else the provisional engine with a book.
         if let Some(weights) = self.maia_file() {
-            let (maia, seed) = (self.makers.maia.clone(), self.seed);
             return Plan {
                 ready: Ready::Make {
                     thread: ENGINE_THREAD,
-                    make: Box::new(move |stop| maia(&weights, elo, seed, stop)),
+                    make: (self.makers.maia)(weights, elo, self.seed),
                 },
                 elo: Some(elo),
                 book: None,

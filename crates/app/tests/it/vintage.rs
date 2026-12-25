@@ -1,4 +1,21 @@
-use super::*;
+//! The vintage machines from their ROMs: every level of the menus, and a live one in real time.
+
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use femtochess_app::engine_limits;
+use femtochess_core::board::{Orientation, codes_from_board};
+use femtochess_core::clock::Cadence;
+use femtochess_core::preferences::{self, Opponent, Preferences};
+use femtochess_core::session::{Effect, Session, Settings};
+use femtochess_core::shakmaty::uci::UciMove;
+use femtochess_core::shakmaty::{Board, Chess, Color, Position};
+use femtochess_engines::worker::EngineWorker;
+use femtochess_engines::{Engine, Limits, SearchResult};
+use femtochess_retro::{follow, machines, rom, stratos};
+
+use crate::support::locked;
 
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
@@ -154,9 +171,6 @@ fn h8s_menu_levels_play_from_their_roms() {
 }
 
 fn check_menu_levels(sets: &[&str]) {
-    use femtochess_core::shakmaty::uci::UciMove;
-    use femtochess_retro::{machines, rom};
-
     let start = Chess::default();
     let mut position = start.clone();
     let e4 = "e2e4"
@@ -174,7 +188,7 @@ fn check_menu_levels(sets: &[&str]) {
         assert!(!levels.is_empty());
         for level in levels {
             engine.set_option("Level", level.option);
-            let result = engine.go(&position, &history, &femtochess_engines::Limits::default());
+            let result = engine.go(&position, &history, &Limits::default());
             assert!(
                 result.is_some_and(|r| position.is_legal(r.best)),
                 "{set} level {}",
@@ -184,12 +198,18 @@ fn check_menu_levels(sets: &[&str]) {
     }
 }
 
+#[test]
+#[ignore = "needs the ROMs"]
+fn final_chesscard_menu_levels_play_from_their_roms() {
+    check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
+}
+
 /// At each request, the wall clock's time and the live machine's (none before it is live).
 type Seen = Arc<Mutex<Vec<(f64, Option<f64>)>>>;
 
 /// The Stratos, its machine's time noted at each request with the wall clock's.
 struct Watched {
-    machine: femtochess_retro::stratos::Stratos,
+    machine: stratos::Stratos,
     started: Instant,
     seen: Seen,
 }
@@ -211,19 +231,12 @@ impl Engine for Watched {
         self.machine.idle()
     }
 
-    fn go(
-        &mut self,
-        position: &femtochess_core::shakmaty::Chess,
-        history: &[femtochess_core::shakmaty::Chess],
-        limits: &femtochess_engines::Limits,
-    ) -> Option<femtochess_engines::SearchResult> {
+    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let seen = (
             self.started.elapsed().as_secs_f64(),
             self.machine.live_seconds(),
         );
-        if let Ok(mut all) = self.seen.lock() {
-            all.push(seen);
-        }
+        locked(&self.seen).push(seen);
         self.machine.go(position, history, limits)
     }
 }
@@ -234,14 +247,14 @@ impl Engine for Watched {
 /// (longer than the hands take on the machine's board). The machine's time keeps pace with
 /// the wall clock, so with the game's clocks, which count all of it, and its side's clock
 /// counts its thinking.
+///
+/// This test alone sleeps on the real clock: a live machine follows it by itself, in its own
+/// thread, and its pace against it is what is checked.
 #[test]
 #[ignore = "needs the ROMs"]
 fn a_live_machine_keeps_time_with_the_games_clocks() {
-    use femtochess_core::shakmaty::Position;
-    use femtochess_core::shakmaty::uci::UciMove;
-
     let archive = femtochess_test_support::rom_archive("stratos");
-    let rom = femtochess_retro::rom::load_set(&archive, "stratos").expect("the Stratos's ROMs");
+    let rom = rom::load_set(&archive, "stratos").expect("the Stratos's ROMs");
     let level = preferences::vintage_levels("stratos")
         .iter()
         .position(|level| level.option == "c1")
@@ -255,18 +268,11 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
     let started = Instant::now();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut machine = Watched {
-        machine: femtochess_retro::stratos::Stratos::new(
-            femtochess_retro::stratos::Model::Stratos,
-            &rom,
-            "c1",
-        ),
+        machine: stratos::Stratos::new(stratos::Model::Stratos, &rom, "c1"),
         started,
         seen: seen.clone(),
     };
-    machine.set_option(
-        femtochess_retro::follow::REAL_TIME,
-        prefs.vintage_speed.option(),
-    );
+    machine.set_option(follow::REAL_TIME, prefs.vintage_speed.option());
     let (tx, replies) = mpsc::channel();
     let mut worker = EngineWorker::spawn(Box::new(machine), tx).expect("thread");
     let mut session = Session::new(Settings {
@@ -303,18 +309,18 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
         let reply = replies
             .recv_timeout(Duration::from_secs(120))
             .expect("the machine's move");
-        took.push(now().checked_sub(asked).unwrap().as_secs_f64());
+        took.push(now().saturating_sub(asked).as_secs_f64());
         let best = reply.result.expect("no failure").expect("a move").best;
         session.on_engine_move(id, best, now());
         session.on_board(&board(&session.expected_board()), now());
     }
     let at = now();
     let left = |color| session.clock().remaining(color, at).as_secs_f64();
-    let femtochess_core::clock::Cadence::Game(control) = game else {
+    let Cadence::Game(control) = game else {
         panic!("a game in five minutes")
     };
     let base = control.base.as_secs_f64();
-    let seen = seen.lock().map(|s| s.clone()).unwrap_or_default();
+    let seen = locked(&seen).clone();
     // The machine's time against the wall clock's at each move of the player, once live.
     let ahead: Vec<f64> = seen
         .iter()
@@ -333,10 +339,4 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
         - ahead.iter().copied().fold(f64::MAX, f64::min);
     assert!(spread < 0.2, "{ahead:?}");
     assert!(((base - left(Color::Black)) - thought).abs() < 0.1);
-}
-
-#[test]
-#[ignore = "needs the ROMs"]
-fn final_chesscard_menu_levels_play_from_their_roms() {
-    check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
 }

@@ -4,19 +4,20 @@ use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, StopFlag};
 use femtochess_maia3::{Int8, Maia3, Model};
 use log::info;
 
-/// Builds Maia from its weights at an Elo, with a seed; the stop asks it to give up reading.
-pub(crate) type MakeMaia =
-    Arc<dyn Fn(&MaiaWeights, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+/// What reads Maia from its weights, at an Elo, with a seed: called as the application asks for a
+/// Maia, it returns what the engine's thread runs.
+pub type MakeMaia = Arc<dyn Fn(MaiaWeights, u32, u64) -> Make + Send + Sync>;
 
 /// Maia's weights: a file (f32, or int8 as `femtochess-maia3 quantize` writes it), or an f32
 /// file to quantize to int8 while it is read (`quantize`: an int8 Maia asked for, `maia3-5m-int8`,
 /// whose own file is not there; #155).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MaiaWeights {
+pub struct MaiaWeights {
     pub path: PathBuf,
     pub quantize: bool,
 }
@@ -30,27 +31,39 @@ impl MaiaWeights {
     }
 }
 
-/// Builds Gaia from its network.
-pub(crate) type MakeGaia = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+/// The same for Gaia, from its network.
+pub type MakeGaia = Arc<dyn Fn(PathBuf) -> Make + Send + Sync>;
 
 /// What builds Maia and Gaia on their threads, and tells Gaia's network: the engines themselves
-/// from the card's files; in the tests, stand-ins that count what is built and dropped.
+/// from the card's files, unless the host has others in their place.
 #[derive(Clone)]
-pub(crate) struct Makers {
+pub struct Makers {
     pub maia: MakeMaia,
     pub gaia: MakeGaia,
     /// Whether a file is a network Gaia can load.
     pub is_network: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
 }
 
+impl std::fmt::Debug for Makers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Makers").finish_non_exhaustive()
+    }
+}
+
 impl Default for Makers {
     fn default() -> Makers {
         Makers {
-            maia: Arc::new(|weights, elo, seed, stop| {
-                read_maia(weights, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
+            maia: Arc::new(|weights, elo, seed| {
+                Box::new(move |stop| {
+                    let maia = read_maia(&weights, elo, seed, stop)?;
+                    Ok(Box::new(maia) as Box<dyn Engine>)
+                })
             }),
-            gaia: Arc::new(|path| {
-                femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
+            gaia: Arc::new(|network| {
+                Box::new(move |_stop| {
+                    let gaia = femtochess_gaia::Gaia::new(&network)?;
+                    Ok(Box::new(gaia) as Box<dyn Engine>)
+                })
             }),
             is_network: Arc::new(femtochess_gaia::is_network),
         }

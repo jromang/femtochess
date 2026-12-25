@@ -23,9 +23,9 @@ mod offered;
 use offered::offered;
 
 /// Every command, with the values that differ.
-fn commands() -> Vec<Command> {
+const COMMANDS: &[Command] = {
     use Command as C;
-    vec![
+    &[
         C::Undo,
         C::ResumeInterrupted,
         C::ForgetInterrupted,
@@ -212,7 +212,7 @@ fn commands() -> Vec<Command> {
         C::OpeningMove,
         C::PlayOn,
     ]
-}
+};
 
 /// The name of a value: its variant's.
 fn name(value: &impl std::fmt::Debug) -> String {
@@ -289,7 +289,7 @@ fn leads(kept: impl Fn(&str, &[String]) -> bool) -> String {
         let from = screen(&table.view());
         let offered: Vec<String> = offered(&table.view()).iter().map(name).collect();
         let mut leads: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for command in commands() {
+        for &command in COMMANDS {
             if !kept(&name(&command), &offered) {
                 continue;
             }

@@ -11,7 +11,7 @@ use femtochess_ui_model::samples::{Table, names};
 use proptest::prelude::*;
 
 use crate::offered::offered;
-use crate::{HAPPENINGS, back_to_the_root, commands, sample, screen};
+use crate::{COMMANDS, HAPPENINGS, back_to_the_root, sample, screen};
 
 /// A step of a sequence. The numbers choose among what is possible then, by their rank modulo
 /// how many there are.
@@ -73,7 +73,7 @@ fn touch(table: &mut Table, commands: &[Command], n: usize) {
 fn take(table: &mut Table, step: &Step) {
     match *step {
         Step::Touch(n) => touch(table, &offered(&table.view()), n),
-        Step::Send(n) => touch(table, &commands(), n),
+        Step::Send(n) => touch(table, COMMANDS, n),
         Step::Happens(n) => HAPPENINGS[n % HAPPENINGS.len()].1(table),
         Step::Plays(n) => {
             let board = played(table, n);

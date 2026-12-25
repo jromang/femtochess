@@ -23,6 +23,9 @@ impl std::fmt::Debug for Stream {
     }
 }
 
+/// The longest line read: a game of 600 moves is some 6 KB, and a line of the event stream less.
+const LONGEST: u64 = 64 * 1024;
+
 /// How long a stream may stay silent: Lichess sends an empty line every 7 s on the event and
 /// game streams, so 20 s of silence means the connection is gone.
 pub const IDLE: Duration = Duration::from_secs(20);
@@ -43,12 +46,23 @@ impl Stream {
         Ok(Stream::new(Box::new(Watched::new(body, idle)?)))
     }
 
-    /// The next line, empty for a keep-alive; `None` once the server closed the stream.
+    /// The next line, empty for a keep-alive; `None` once the server closed the stream. An error
+    /// for a line longer than any of Lichess's.
     pub fn next_line(&mut self) -> io::Result<Option<String>> {
-        let mut line = String::new();
-        if self.reader.read_line(&mut line)? == 0 {
+        let mut line = Vec::new();
+        let mut reader = self.reader.by_ref().take(LONGEST + 1);
+        let read = reader.read_until(b'\n', &mut line)?;
+        if read == 0 {
             return Ok(None);
         }
+        if read as u64 > LONGEST {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Lichess sent a line too long",
+            ));
+        }
+        let line = String::from_utf8(line)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.utf8_error()))?;
         Ok(Some(line.trim().to_string()))
     }
 }
@@ -508,6 +522,20 @@ mod tests {
 
     /// Lichess's documented example, with a clock.
     const CHALLENGE: &str = r#"{"type":"challenge","challenge":{"id":"cMB4MrbB","url":"https://lichess.org/game/cMB4MrbB","status":"created","challenger":{"name":"Adriana","flair":"symbols.input-symbols","id":"adriana","rating":737},"destUser":{"name":"Gabriela","id":"gabriela","rating":1532,"online":true},"variant":{"key":"standard","name":"Standard","short":"Std"},"rated":false,"speed":"rapid","timeControl":{"type":"clock","limit":600,"increment":5,"show":"10+5"},"color":"random","finalColor":"white","perf":{"icon":"","name":"Rapid"}},"compat":{"bot":false,"board":true}}"#;
+
+    #[test]
+    fn a_line_without_end_is_an_error() {
+        let endless = Stream::new(Box::new(io::repeat(b'a'))).next_line();
+        assert_eq!(
+            endless.expect_err("too long").kind(),
+            io::ErrorKind::InvalidData
+        );
+        let whole = format!("{}\n\nlast", "a".repeat(LONGEST as usize - 1));
+        let mut stream = Stream::new(Box::new(io::Cursor::new(whole)));
+        let mut next = || stream.next_line().expect("a line").map(|line| line.len());
+        assert_eq!(next(), Some(LONGEST as usize - 1));
+        assert_eq!((next(), next(), next()), (Some(0), Some(4), None));
+    }
 
     #[test]
     fn reads_the_documented_messages() {

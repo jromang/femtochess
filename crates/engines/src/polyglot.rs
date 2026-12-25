@@ -13,6 +13,8 @@ use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
 use crate::{Engine, EngineError, Limits, SearchResult};
 
 const ENTRY: u64 = 16;
+/// The most entries read for a position: more than it has moves, even said several times.
+const MOST: u64 = 1024;
 
 /// One entry of a book.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,7 +156,7 @@ impl<R: Read + Seek> Book<R> {
             }
         }
         let mut moves = Vec::new();
-        for index in low..self.entries {
+        for index in low..self.entries.min(low.saturating_add(MOST)) {
             let entry = self.entry(index)?;
             if entry.key != key {
                 break;
@@ -455,6 +457,14 @@ mod tests {
         assert_eq!(first(), "e2e4");
         *slot.lock().expect("lock") = Some(Book::new(Cursor::new(Vec::new())).expect("empty"));
         assert_eq!(first(), "a2a3", "PicoChess's empty file: no book");
+    }
+
+    /// A book of one position said over and over is not read to its end.
+    #[test]
+    fn a_position_said_without_end() {
+        let start = Chess::default();
+        let moves = book(&mut vec![entry(&start, "e2e4", 1); 5000]).moves(&start);
+        assert_eq!(moves.expect("read").len() as u64, MOST);
     }
 
     #[test]

@@ -1664,6 +1664,7 @@ texts! {
     in_use_not_found = "in-use-not-found";
     paired = "paired";
     tap_to_pair = "tap-to-pair";
+    tap_to_pair_again = "tap-to-pair-again";
     pairing = "pairing";
     /// Under a pairing's code and the computer that accepts it.
     tap_to_cancel = "tap-to-cancel";
@@ -1691,6 +1692,8 @@ pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
         NotPaired::Refused => lang.text("pairing-refused"),
         NotPaired::NotFound => lang.text("pairing-not-found"),
         NotPaired::NotABridge => lang.text("pairing-not-a-bridge"),
+        NotPaired::OldBridge => lang.text("pairing-old-bridge"),
+        NotPaired::OldBoard => lang.text("pairing-old-board"),
         NotPaired::Failed(why) => why.clone(),
     };
     lang.format("not-paired", &[("why", why.as_str().into())])

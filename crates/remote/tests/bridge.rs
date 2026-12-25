@@ -13,7 +13,8 @@ use femtochess_engines::{Engine, EngineError, Limits, Line, StopFlag};
 use femtochess_platform::Secrets;
 use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
-use femtochess_remote::server::{Admission, admit, prepare, relay};
+use femtochess_remote::secret::Token;
+use femtochess_remote::server::{self, Admission, Answer, admit, prepare, relay};
 use shakmaty::{Chess, Position};
 
 /// What the fake engine was told.
@@ -82,14 +83,14 @@ fn fake_engine(heard: Heard) -> (std::io::PipeWriter, BufReader<std::io::PipeRea
 /// whether its owner accepts pairings.
 struct Bridge {
     port: u16,
-    tokens: Arc<Mutex<HashMap<String, String>>>,
+    tokens: Arc<Mutex<HashMap<String, Token>>>,
     heard: Heard,
 }
 
 fn bridge(accepts: bool) -> Bridge {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("address").port();
-    let tokens: Arc<Mutex<HashMap<String, String>>> = Arc::default();
+    let tokens: Arc<Mutex<HashMap<String, Token>>> = Arc::default();
     let heard: Heard = Arc::default();
     let (kept, told) = (tokens.clone(), heard.clone());
     std::thread::spawn(move || {
@@ -99,21 +100,20 @@ fn bridge(accepts: bool) -> Bridge {
             std::thread::spawn(move || {
                 let mut reader = LineReader::default();
                 let token_of = |board: &str| tokens.lock().expect("tokens").get(board).cloned();
-                let mut accept = |name: &str, code: &str| {
-                    assert!(
-                        name.starts_with("FemtoChess-") && code.len() == 6,
-                        "{name} {code}"
-                    );
-                    accepts
+                let mut accept = |asking: server::Asking<'_>| {
+                    assert!(asking.name.starts_with("FemtoChess-") && asking.code.len() == 6);
+                    if !accepts {
+                        return Answer::NotAccepted;
+                    }
+                    let (board, token) = (asking.board.to_string(), asking.token.clone());
+                    tokens.lock().expect("tokens").insert(board, token);
+                    Answer::Accepted
                 };
-                match admit(
-                    &mut stream,
-                    &mut reader,
-                    "b1d9e",
-                    "Test PC",
-                    &token_of,
-                    &mut accept,
-                ) {
+                let bridge = server::Bridge {
+                    id: "b1d9e",
+                    name: "Test PC",
+                };
+                match admit(&mut stream, &mut reader, bridge, &token_of, &mut accept) {
                     Ok(Admission::Admitted(_)) => {
                         let (mut engine_in, mut engine_out) = fake_engine(heard);
                         prepare(
@@ -123,9 +123,6 @@ fn bridge(accepts: bool) -> Bridge {
                         )
                         .expect("ready");
                         let _ = relay(stream, reader, &mut engine_in, engine_out);
-                    }
-                    Ok(Admission::Paired { board, token, .. }) => {
-                        tokens.lock().expect("tokens").insert(board, token);
                     }
                     _ => {}
                 }
@@ -146,6 +143,11 @@ fn board() -> Board {
     }
 }
 
+/// A token no bridge gave.
+fn guess() -> Token {
+    Token::from_text(&"01".repeat(32)).expect("a token")
+}
+
 fn connection(port: u16) -> Box<dyn femtochess_platform::Connection> {
     Box::new(TcpStream::connect(("127.0.0.1", port)).expect("the bridge"))
 }
@@ -156,7 +158,7 @@ fn pair_then_play_and_analyse() {
     let paired = pair(
         connection(bridge.port),
         &board(),
-        "123456",
+        &mut |code| assert_eq!(code.len(), 6),
         &StopFlag::new(),
     )
     .expect("accepted");
@@ -221,11 +223,11 @@ fn strangers_are_refused() {
     let refused = pair(
         connection(bridge.port),
         &board(),
-        "654321",
+        &mut |code| assert_eq!(code.len(), 6),
         &StopFlag::new(),
     );
     assert!(matches!(refused, Err(RemoteError::Refused(why)) if why == "not accepted"));
-    let unknown = RemoteEngine::connect(connection(bridge.port), &board(), "guess");
+    let unknown = RemoteEngine::connect(connection(bridge.port), &board(), &guess());
     assert!(matches!(unknown, Err(RemoteError::Refused(why)) if why == "not paired"));
 }
 
@@ -237,7 +239,7 @@ fn the_boards_engine_takes_over() {
     drop(closed);
     let connect = Box::new(move || {
         let conn = TcpStream::connect(("127.0.0.1", port)).map_err(RemoteError::Io)?;
-        RemoteEngine::connect(Box::new(conn), &board(), "token")
+        RemoteEngine::connect(Box::new(conn), &board(), &guess())
     });
     let mut engine = RemoteOrLocal::new(connect, Some(Box::new(Provisional::new(7))));
     let start = Chess::default();
@@ -274,7 +276,7 @@ fn a_connection_cut_during_a_search_is_a_failure() {
     let paired = pair(
         connection(bridge.port),
         &board(),
-        "123456",
+        &mut |code| assert_eq!(code.len(), 6),
         &StopFlag::new(),
     )
     .expect("accepted");
@@ -297,7 +299,7 @@ fn the_computer_plays_while_it_is_there() {
     let paired = pair(
         connection(bridge.port),
         &board(),
-        "123456",
+        &mut |code| assert_eq!(code.len(), 6),
         &StopFlag::new(),
     )
     .expect("accepted");
@@ -368,7 +370,7 @@ impl femtochess_platform::Secrets for Kept {
 /// reached by the connector.
 #[test]
 fn the_boards_errands() {
-    use femtochess_remote::service::{Event, Request, Service, connector, token_key};
+    use femtochess_remote::service::{Event, Pairing, Request, Service, connector, token_key};
     let bridge = bridge(true);
     let network = Arc::new(Here(bridge.port));
     let kept = Kept::default();
@@ -387,9 +389,9 @@ fn the_boards_errands() {
         (
             found[0].name.as_str(),
             found[0].engine.as_str(),
-            found[0].paired
+            found[0].pairing
         ),
-        ("Test PC", "Fake", false)
+        ("Test PC", "Fake", Pairing::None)
     );
     service.send(Request::Pair("b1d9e".into()));
     assert!(matches!(next(), Event::Code { code, .. } if code.len() == 6));
@@ -406,6 +408,6 @@ fn the_boards_errands() {
     assert!(engine.is_remote());
     // Forgotten: no token any more.
     service.send(Request::Forget("b1d9e".into()));
-    assert!(matches!(next(), Event::Found(f) if !f[0].paired));
+    assert!(matches!(next(), Event::Found(f) if f[0].pairing == Pairing::None));
     assert!(kept.get(&token_key("b1d9e")).is_none());
 }

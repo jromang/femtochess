@@ -677,6 +677,7 @@ in-use = Utilisé
 in-use-not-found = Utilisé · introuvable pour l'instant
 paired = Associé
 tap-to-pair = Touchez pour associer
+tap-to-pair-again = Touchez pour réassocier
 pairing = Association…
 search-again = Rechercher à nouveau
 no-computer = Lancez femtochess-bridge sur un PC
@@ -689,6 +690,8 @@ pairing-not-in-time = pas accepté à temps
 pairing-refused = refusé sur l'ordinateur
 pairing-not-found = absent du réseau
 pairing-not-a-bridge = réponse inconnue
+pairing-old-bridge = mettez à jour femtochess-bridge
+pairing-old-board = mettez FemtoChess à jour
 
 ## Settings › Wi-Fi
 

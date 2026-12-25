@@ -1,84 +1,28 @@
-//! The bridge at work: its configuration, its engine, the boards that come, the pairings it
-//! asks its owner about, and its announcement on the network. Shared by the window and the
-//! terminal.
+//! The bridge at work: its engine, the boards that come, the pairings it asks its owner about,
+//! and its announcement on the network. Shared by the window and the terminal.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::io::{BufReader, IsTerminal, Write};
-use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use femtochess_remote::server::{Admission, Program, admit, prepare, serve_program};
-use femtochess_remote::{LineReader, PORT, SERVICE, random_hex, spaced};
-use serde::{Deserialize, Serialize};
+use femtochess_remote::server::{
+    self, Admission, Answer, BUSY, Program, admit, prepare, serve_program,
+};
+use femtochess_remote::{LineReader, PORT, SERVICE, VERSION, random_hex, spaced};
 
-pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
+use crate::Error;
+use crate::config::{Config, EngineConfig, PairedBoard, save};
+use crate::visitors::{Place, Visitors};
 
 /// The owner answers a pairing within this; the board waits a little longer.
-const ASKING: Duration = Duration::from_secs(110);
-
-/// A paired board.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct PairedBoard {
-    pub name: String,
-    pub token: String,
-}
-
-/// The engine: its program, its arguments, and the options its owner sets.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub(crate) struct EngineConfig {
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub options: BTreeMap<String, String>,
-}
-
-impl EngineConfig {
-    pub(crate) fn program(&self) -> Program {
-        Program {
-            command: self.command.clone(),
-            args: self.args.clone(),
-            options: self
-                .options
-                .iter()
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-pub(crate) struct Config {
-    /// This bridge, for the boards: made once.
-    #[serde(default)]
-    pub id: String,
-    /// As the boards show it.
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub port: Option<u16>,
-    #[serde(default)]
-    pub engine: Option<EngineConfig>,
-    #[serde(default)]
-    pub boards: BTreeMap<String, PairedBoard>,
-}
-
-/// The user's configuration folder.
-pub(crate) fn config_dir() -> PathBuf {
-    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    let base = if cfg!(windows) {
-        var("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        var("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
-    };
-    base.unwrap_or_default().join("femtochess")
-}
+pub(crate) const ASKING: Duration = Duration::from_secs(110);
+/// The boards that may ask to pair at once: the owner's screen is not to be filled.
+const QUESTIONS: usize = 3;
 
 /// The computer's name.
 pub(crate) fn computer_name() -> String {
@@ -89,31 +33,6 @@ pub(crate) fn computer_name() -> String {
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty());
     named.unwrap_or_else(|| "FemtoChess bridge".to_string())
-}
-
-pub(crate) fn load(path: &Path) -> Result<Config, Error> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(format!("{}: {e}", path.display()).into()),
-    }
-}
-
-/// Saves the configuration, readable by its owner only (it holds the boards' tokens).
-pub(crate) fn save(path: &Path, config: &Config) -> Result<(), Error> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let text = format!(
-        "# FemtoChess bridge: the engine it serves, and the boards paired with it.\n{}",
-        toml::to_string_pretty(config)?
-    );
-    let mut file = std::fs::OpenOptions::new();
-    file.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
-    file.open(path)?.write_all(text.as_bytes())?;
-    Ok(())
 }
 
 /// Starts the engine once, to check it and learn its name.
@@ -135,6 +54,16 @@ pub(crate) fn engine_name(program: &Program) -> Result<String, Error> {
     Ok(name.map_err(|e| format!("{}: not a UCI engine? {e}", program.command))?)
 }
 
+/// Where the bridge can be reached from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// The local network, to which it is announced.
+    Network,
+    /// This computer only, for the tests.
+    #[cfg(all(test, unix))]
+    Here,
+}
+
 /// Who answers the pairings: the window, or the terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
@@ -145,6 +74,8 @@ pub(crate) enum Owner {
 /// A board that asks to pair, waiting for the owner.
 #[derive(Debug)]
 pub(crate) struct Asking {
+    /// The question's number: two boards may show the same code.
+    pub id: u64,
     pub board: String,
     pub code: String,
     pub since: Instant,
@@ -162,9 +93,9 @@ pub(crate) struct State {
     pub problem: Option<String>,
     /// The engine is being checked.
     pub checking: bool,
-    /// The boards connected now: how many connections of each.
-    pub connected: BTreeMap<String, usize>,
     pub asking: Vec<Asking>,
+    /// The next question's number.
+    next: u64,
     /// What happened, the latest last.
     pub log: VecDeque<String>,
     pub port: u16,
@@ -173,9 +104,12 @@ pub(crate) struct State {
 /// The bridge: its state, its announcement, and a way to wake the window.
 pub(crate) struct Bridge {
     state: Mutex<State>,
+    pub visitors: Arc<Visitors>,
     mdns: Option<mdns_sd::ServiceDaemon>,
     announced: Mutex<Option<String>>,
     owner: Owner,
+    /// Held while the terminal asks a question.
+    terminal: Mutex<()>,
     wake: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
@@ -193,6 +127,7 @@ impl Bridge {
         mut config: Config,
         path: PathBuf,
         owner: Owner,
+        reach: Reach,
     ) -> Result<Arc<Bridge>, Error> {
         let mut changed = false;
         if config.id.is_empty() {
@@ -207,11 +142,21 @@ impl Bridge {
             save(&path, &config)?;
         }
         let port = config.port.unwrap_or(PORT);
-        let listener =
-            TcpListener::bind(("0.0.0.0", port)).map_err(|e| format!("port {port}: {e}"))?;
-        let mdns = mdns_sd::ServiceDaemon::new()
-            .map_err(|e| eprintln!("mDNS: {e}"))
-            .ok();
+        let (address, announced) = match reach {
+            Reach::Network => (Ipv4Addr::UNSPECIFIED, true),
+            #[cfg(all(test, unix))]
+            Reach::Here => (Ipv4Addr::LOCALHOST, false),
+        };
+        let listener = TcpListener::bind((IpAddr::from(address), port))
+            .map_err(|e| format!("port {port}: {e}"))?;
+        let port = listener.local_addr()?.port();
+        let mdns = if announced {
+            mdns_sd::ServiceDaemon::new()
+                .map_err(|e| eprintln!("mDNS: {e}"))
+                .ok()
+        } else {
+            None
+        };
         let engine = config.engine.clone();
         let bridge = Arc::new(Bridge {
             state: Mutex::new(State {
@@ -220,22 +165,29 @@ impl Bridge {
                 engine: None,
                 problem: None,
                 checking: false,
-                connected: BTreeMap::new(),
                 asking: Vec::new(),
+                next: 0,
                 log: VecDeque::new(),
                 port,
             }),
+            visitors: Arc::default(),
             mdns,
             announced: Mutex::new(None),
             owner,
+            terminal: Mutex::new(()),
             wake: Mutex::new(None),
         });
         match engine {
             Some(engine) => bridge.check_engine(engine),
             None => bridge.state().problem = Some("No engine yet: choose its program.".into()),
         }
+        for (_, board) in bridge.outdated() {
+            bridge.note(format!(
+                "{board} must pair again: it was paired in a way that is no longer safe."
+            ));
+        }
         let serving = bridge.clone();
-        std::thread::spawn(move || serving.listen(listener));
+        std::thread::spawn(move || serving.listen(&listener));
         Ok(bridge)
     }
 
@@ -243,6 +195,16 @@ impl Bridge {
         self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The boards that must pair again: their ids and names.
+    pub(crate) fn outdated(&self) -> Vec<(String, String)> {
+        let state = self.state();
+        let boards = state.config.boards.iter();
+        boards
+            .filter(|(_, board)| board.token().is_none())
+            .map(|(id, board)| (id.clone(), board.name.clone()))
+            .collect()
     }
 
     /// The window redraws itself with `wake` when something changes.
@@ -332,17 +294,19 @@ impl Bridge {
         };
         let saved = save(&state.path, &state.config);
         drop(state);
+        self.visitors.dismiss(id);
         match saved {
             Ok(()) => self.note(format!("{} forgotten: it must pair again.", board.name)),
             Err(e) => self.note(format!("Not saved: {e}")),
         }
     }
 
-    /// The owner's answer to the board asking with `code`.
-    pub(crate) fn answer(&self, code: &str, accepted: bool) {
+    /// The owner's answer to the question `id`.
+    pub(crate) fn answer(&self, id: u64, accepted: bool) {
         let mut state = self.state();
-        if let Some(at) = state.asking.iter().position(|a| a.code == code) {
+        if let Some(at) = state.asking.iter().position(|a| a.id == id) {
             let asking = state.asking.remove(at);
+            // A board that has left waits for no answer.
             let _ = asking.answer.send(accepted);
         }
         drop(state);
@@ -356,6 +320,7 @@ impl Bridge {
         let (Some(engine), config, port) = (state.engine.clone(), &state.config, state.port) else {
             return;
         };
+        let version = VERSION.to_string();
         let service = mdns_sd::ServiceInfo::new(
             &format!("{SERVICE}.local."),
             &config.name,
@@ -365,7 +330,7 @@ impl Bridge {
             &[
                 ("id", config.id.as_str()),
                 ("engine", engine.as_str()),
-                ("v", "1"),
+                ("v", version.as_str()),
             ][..],
         );
         drop(state);
@@ -391,103 +356,140 @@ impl Bridge {
         }
     }
 
-    /// Asks the owner whether `board` may pair: it shows `code`.
-    fn ask(&self, board: &str, code: &str) -> bool {
-        match self.owner {
-            Owner::Window => {
-                let (answer, answered) = mpsc::channel();
-                self.state().asking.push(Asking {
-                    board: board.to_string(),
-                    code: code.to_string(),
-                    since: Instant::now(),
-                    answer,
-                });
-                self.changed();
-                let accepted = answered.recv_timeout(ASKING).unwrap_or(false);
-                self.state().asking.retain(|a| a.code != code);
-                self.changed();
-                accepted
-            }
-            Owner::Terminal => {
-                if !std::io::stdin().is_terminal() {
-                    self.note(format!(
-                        "{board} asks to pair: run the bridge in a terminal or a window to \
-                         accept it."
-                    ));
-                    return false;
+    /// Asks the owner whether the board may pair, and keeps its token if so.
+    fn pair(&self, asking: server::Asking<'_>) -> Answer {
+        let answer = match self.owner {
+            Owner::Window => self.ask_window(asking.name, asking.code),
+            Owner::Terminal => self.ask_terminal(asking.name, asking.code),
+        };
+        if answer != Answer::Accepted {
+            return answer;
+        }
+        let board = PairedBoard::new(asking.name, asking.token);
+        let mut state = self.state();
+        state.config.boards.insert(asking.board.to_string(), board);
+        let saved = save(&state.path, &state.config);
+        drop(state);
+        match saved {
+            Ok(()) => self.note(format!("Paired with {}.", asking.name)),
+            Err(e) => self.note(format!("Paired with {}, but not saved: {e}", asking.name)),
+        }
+        answer
+    }
+
+    fn ask_window(&self, board: &str, code: &str) -> Answer {
+        let (answer, answered) = mpsc::channel();
+        let mut state = self.state();
+        if state.asking.len() >= QUESTIONS {
+            return Answer::Busy;
+        }
+        let id = state.next;
+        state.next += 1;
+        state.asking.push(Asking {
+            id,
+            board: board.to_string(),
+            code: code.to_string(),
+            since: Instant::now(),
+            answer,
+        });
+        drop(state);
+        self.changed();
+        let answer = match answered.recv_timeout(ASKING) {
+            Ok(true) => Answer::Accepted,
+            Ok(false) => Answer::NotAccepted,
+            Err(_) => Answer::NotInTime,
+        };
+        self.state().asking.retain(|a| a.id != id);
+        self.changed();
+        answer
+    }
+
+    fn ask_terminal(&self, board: &str, code: &str) -> Answer {
+        if !std::io::stdin().is_terminal() {
+            self.note(format!(
+                "{board} asks to pair: run the bridge in a terminal or a window to accept it."
+            ));
+            return Answer::NotAccepted;
+        }
+        // One question at a time: another board is told so.
+        let Ok(_one) = self.terminal.try_lock() else {
+            return Answer::Busy;
+        };
+        print!(
+            "\n{board} asks to use the engine. Its screen shows {}.\n\
+             Accept it if this is the same code? [y/N] ",
+            spaced(code)
+        );
+        let mut answer = String::new();
+        let read = std::io::stdout()
+            .flush()
+            .and_then(|()| std::io::stdin().read_line(&mut answer));
+        match (read, answer.trim()) {
+            (Ok(_), "y" | "Y" | "yes" | "o" | "oui") => Answer::Accepted,
+            _ => Answer::NotAccepted,
+        }
+    }
+
+    fn listen(self: Arc<Self>, listener: &TcpListener) {
+        for stream in listener.incoming() {
+            let mut stream = match stream {
+                Ok(stream) => stream,
+                Err(e) => {
+                    // No file descriptor left, for one: it does not pass by asking again at once.
+                    self.note(format!("A connection failed: {e}"));
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
                 }
-                print!(
-                    "\n{board} asks to use the engine. Its screen shows {}.\n\
-                     Accept it if this is the same code? [y/N] ",
-                    spaced(code)
-                );
-                let _ = std::io::stdout().flush();
-                let mut answer = String::new();
-                let _ = std::io::stdin().read_line(&mut answer);
-                matches!(answer.trim(), "y" | "Y" | "yes" | "o" | "oui")
+            };
+            match self.visitors.enter(&stream) {
+                Ok(Some(place)) => {
+                    let bridge = self.clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = bridge.receive(stream, &place) {
+                            bridge.note(format!("A connection failed: {e}"));
+                        }
+                        // The window shows who is connected.
+                        drop(place);
+                        bridge.changed();
+                    });
+                }
+                Ok(None) => {
+                    // A visitor that does not hear why is refused all the same.
+                    let _ = writeln!(stream, "refused {BUSY}");
+                }
+                Err(e) => self.note(format!("A connection failed: {e}")),
             }
         }
     }
 
-    fn listen(self: Arc<Self>, listener: TcpListener) {
-        // One question at a time in the terminal.
-        let asking = Arc::new(Mutex::new(()));
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let (bridge, asking) = (self.clone(), asking.clone());
-            std::thread::spawn(move || {
-                let (id, name) = {
-                    let state = bridge.state();
-                    (state.config.id.clone(), state.config.name.clone())
-                };
-                let mut reader = LineReader::default();
-                let token_of = |board: &str| {
-                    let state = bridge.state();
-                    state.config.boards.get(board).map(|b| b.token.clone())
-                };
-                let mut accept = |board: &str, code: &str| {
-                    let _one = asking.lock();
-                    bridge.ask(board, code)
-                };
-                match admit(&mut stream, &mut reader, &id, &name, &token_of, &mut accept) {
-                    Ok(Admission::Admitted(board)) => bridge.serve(board, stream, reader),
-                    Ok(Admission::Paired { board, name, token }) => {
-                        let mut state = bridge.state();
-                        state.config.boards.insert(
-                            board,
-                            PairedBoard {
-                                name: name.clone(),
-                                token,
-                            },
-                        );
-                        let saved = save(&state.path, &state.config);
-                        drop(state);
-                        match saved {
-                            Ok(()) => bridge.note(format!("Paired with {name}.")),
-                            Err(e) => {
-                                bridge.note(format!("Paired with {name}, but not saved: {e}"));
-                            }
-                        }
-                    }
-                    Ok(Admission::Refused) => {}
-                    Err(e) => bridge.note(format!("A connection failed: {e}")),
-                }
-            });
+    fn receive(&self, mut stream: TcpStream, place: &Place) -> std::io::Result<()> {
+        let (id, name) = {
+            let state = self.state();
+            (state.config.id.clone(), state.config.name.clone())
+        };
+        let bridge = server::Bridge {
+            id: &id,
+            name: &name,
+        };
+        let token_of = |board: &str| self.state().config.boards.get(board)?.token();
+        let mut reader = LineReader::default();
+        let admission = admit(&mut stream, &mut reader, bridge, &token_of, &mut |asking| {
+            self.pair(asking)
+        })?;
+        if let Admission::Admitted(board) = admission {
+            place.admitted(&board);
+            self.serve(&board, stream, reader);
         }
+        Ok(())
     }
 
     /// Serves the engine to the admitted `board`, while it stays.
-    fn serve(&self, board: String, stream: std::net::TcpStream, reader: LineReader) {
+    fn serve(&self, board: &str, stream: TcpStream, reader: LineReader) {
         let (name, program) = {
-            let mut state = self.state();
-            let name = state
-                .config
-                .boards
-                .get(&board)
-                .map_or(board.clone(), |b| b.name.clone());
-            *state.connected.entry(board.clone()).or_default() += 1;
+            let state = self.state();
+            let paired = state.config.boards.get(board);
             (
-                name,
+                paired.map_or_else(|| board.to_string(), |b| b.name.clone()),
                 state.config.engine.as_ref().map(EngineConfig::program),
             )
         };
@@ -500,14 +502,9 @@ impl Bridge {
             }
             None => self.note(format!("{name}: no engine to serve.")),
         }
-        let mut state = self.state();
-        if let Some(n) = state.connected.get_mut(&board) {
-            *n -= 1;
-            if *n == 0 {
-                state.connected.remove(&board);
-            }
-        }
-        drop(state);
         self.note(format!("{name} left."));
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

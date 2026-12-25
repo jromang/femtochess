@@ -332,7 +332,8 @@ pub use books::BooksView;
 
 mod wifi;
 pub use femtochess_remote::service::{
-    Computer, Event as ComputerEvent, NotPaired, Request as ComputerRequest,
+    Computer, Event as ComputerEvent, NotPaired, Pairing as ComputerPairing,
+    Request as ComputerRequest,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
 pub use wifi::WifiView;
@@ -1082,12 +1083,11 @@ impl Ui {
             enabled: true,
         });
         for (i, c) in self.computers.iter().enumerate() {
-            let state = if chosen == Some(c.id.as_str()) {
-                text::in_use(lang)
-            } else if c.paired {
-                text::paired(lang)
-            } else {
-                text::tap_to_pair(lang)
+            let state = match c.pairing {
+                ComputerPairing::Paired if chosen == Some(c.id.as_str()) => text::in_use(lang),
+                ComputerPairing::Paired => text::paired(lang),
+                ComputerPairing::Outdated => text::tap_to_pair_again(lang),
+                ComputerPairing::None => text::tap_to_pair(lang),
             };
             rows.push(settings::SettingsRow {
                 label: c.name.clone(),
@@ -1165,7 +1165,7 @@ impl Ui {
                 self.pairing = None;
                 self.pairing_problem = None;
                 if let Some(c) = self.computers.iter_mut().find(|c| c.id == id) {
-                    c.paired = true;
+                    c.pairing = ComputerPairing::Paired;
                     self.prefs.computer = Some((c.id.clone(), c.name.clone()));
                     applied.preferences_changed = true;
                 }
@@ -1956,7 +1956,7 @@ impl Ui {
             }
             (Command::UseComputer(Some(i)), _) if self.pairing.is_none() => {
                 if let Some(c) = self.computers.get(i) {
-                    if c.paired {
+                    if c.pairing == ComputerPairing::Paired {
                         self.prefs.computer = Some((c.id.clone(), c.name.clone()));
                         applied.preferences_changed = true;
                     } else {
@@ -3640,7 +3640,7 @@ mod tests {
             engine: "Gaia 4.5.1".into(),
             host: "192.168.1.20".into(),
             port: 8648,
-            paired: false,
+            pairing: ComputerPairing::None,
         };
         ui.on_computers(ComputerEvent::Found(vec![pc.clone()]));
         assert_eq!(rows(&ui, &s)[1].1, "Tap to pair · Gaia 4.5.1");

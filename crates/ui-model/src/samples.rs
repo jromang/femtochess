@@ -22,7 +22,7 @@ use femtochess_i18n::Language;
 use femtochess_lichess::service::{Account, Event};
 use femtochess_platform::{ReadSeek, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
-use femtochess_remote::service::{Computer, Event as ComputerEvent};
+use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
 use femtochess_wifi::service::{Setup, State as WifiState};
 
@@ -702,7 +702,7 @@ const SETTINGS: [Sample; 20] = [
             engine: "Stockfish 18".into(),
             host: "192.168.1.30".into(),
             port: 8648,
-            paired: false,
+            pairing: Pairing::None,
         }]));
         t.touch([Command::UseComputer(Some(0))]);
         t.ui.on_computers(ComputerEvent::Code {

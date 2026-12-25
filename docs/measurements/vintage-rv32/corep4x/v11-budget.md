@@ -57,7 +57,7 @@ available only with the benchmark features.
 
 ## Translation
 
-All four modes use the [Combined layout](v11-icache.md). A second
+All four modes use the [Combined layout](../../../../tools/vintage/rv32/corep4x/v11-icache.md). A second
 array from the same private 1.Na3 profile gives the smaller of the
 forward and reverse shares of each edge in its chain. A score of 75
 means that at least 75% of observed departures chose that successor
@@ -98,7 +98,7 @@ comparing the complete call.
 | Reuse | 1,908,227,838 | 9,696,222,626 | 4,033,255,619 |
 | WideBudget | 1,899,372,728 | 9,652,020,829 | 4,017,567,641 |
 
-Use the [previous verification procedure](v11-icache.md) with
+Use the [previous verification procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md) with
 `combined`, `budget`, `reuse` and `wide-budget` for V11_TRACES.
 The checked synthetic cases exercise every budget from 0 to 40 clocks,
 all three entry PCs of a group, early branches and an address register
@@ -131,7 +131,7 @@ diff -u "$d/combined.txt" "$d/reuse.txt"
 
 ## Board reproduction
 
-Use the [board setup and build command](v11-icache.md#reproduction-on-the-board)
+Use the [board setup and build command](../../../../tools/vintage/rv32/corep4x/v11-icache.md#reproduction-on-the-board)
 with `FEMTOCHESS_BENCH_TRACES=4`. Keep the 256 KiB L2 setting,
 the PSRAM engine stack, the V11 set and the four openings. Capture
 one complete log per boot. The decoder checks the mode order, game

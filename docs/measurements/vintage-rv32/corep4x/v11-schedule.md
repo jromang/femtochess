@@ -5,7 +5,7 @@ with 256 KiB L2. Each of three boots ran Stream, Latency, Stagger
 and Ahead in that order. Each V11 game started fresh in Fast mode
 at the default level. The [capture](p4-229-schedule.csv) contains
 48 first replies and 144 phases. We checked each reply against the
-[reference](../fidelity-exits.csv) and allowed at most one microsecond
+[reference](../../../../tools/vintage/rv32/fidelity-exits.csv) and allowed at most one microsecond
 of rounding in each emulated phase duration.
 
 ## Physical measurements
@@ -130,7 +130,7 @@ at every guard and found no reduction in search instructions by itself.
 
 ## Reproduction
 
-Follow the [CoreP4X procedure](README.md#reproduction) with
+Follow the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=14`. Check for `P4COPY verified` before the
@@ -141,7 +141,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --schedule \
   --out target/schedule.csv target/guard229/mem-{1,2,3}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `stream`, `latency`, `stagger` and `ahead` in turn.
 Run `JIT_OPCODES=1` with the checked build.
 QEMU implements each 16-byte vector transfer with scalar instructions.

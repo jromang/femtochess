@@ -1,6 +1,6 @@
 # CoreP4X JIT measurements on the last ten sets below real time
 
-The [original board and test protocol](README.md#vintage) were used again
+The [original board and test protocol](../../../../tools/vintage/rv32/corep4x/README.md#vintage) were used again
 on 2026-12-19. Both diagnostic builds include local changes on top of
 `7e6a0e3`. Each search starts from a fresh machine at the default level
 in Fast mode. The metric is emulated search time divided by wall time.
@@ -8,8 +8,8 @@ A larger value means a faster search. Startup and move entry have
 separate timings in the CSV files.
 
 The baseline takes the latest row for each set and opening in
-[vintage.csv](vintage.csv), [jit68k.csv](jit68k.csv) and
-[cache-68k.csv](cache-68k.csv), in that order. The [first pass](linked-cpus.csv)
+[vintage.csv](../../../../tools/vintage/rv32/corep4x/vintage.csv), [jit68k.csv](../../../../tools/vintage/rv32/corep4x/jit68k.csv) and
+[cache-68k.csv](../../../../tools/vintage/rv32/corep4x/cache-68k.csv), in that order. The [first pass](linked-cpus.csv)
 covers the ten sets below 1× and two controls, V10 and Portorose.
 The [second pass](classic.csv) replaces the seven MC68000 measurements
 after changes to register handling, ROM reads and MOVEM.L.
@@ -77,7 +77,7 @@ and higher levels may exercise different code.
 
 ## Reproduction
 
-Follow the [board procedure](README.md#reproduction), setting
+Follow the [board procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction), setting
 `FEMTOCHESS_BENCH_SETS` before building and supplying
 `--sets "$FEMTOCHESS_BENCH_SETS"` to the decoder.
 

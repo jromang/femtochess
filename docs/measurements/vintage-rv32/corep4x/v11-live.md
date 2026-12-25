@@ -5,7 +5,7 @@ On 2026-12-22 we compared four layouts on a 400 MHz CoreP4X with
 Each search started from a fresh machine at the default level in Fast
 mode. The [capture](p4-229-live.csv) contains all 48 replies and
 144 phase records. Each reply and emulated phase duration matched
-the [RV32 reference](../fidelity-exits.csv) within one microsecond.
+the [RV32 reference](../../../../tools/vintage/rv32/fidelity-exits.csv) within one microsecond.
 
 ## Physical measurements
 
@@ -96,7 +96,7 @@ from the first screen to the next report 60 seconds later.
 
 ## Reproduction
 
-Follow the [board procedure](README.md#reproduction) with
+Follow the [board procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=8`. Capture three complete USB logs in
@@ -107,6 +107,6 @@ python3 -B tools/vintage/rv32/cache_trials.py --live \
   --out target/live.csv target/live229/sinking-{1,2,3}.log
 ```
 
-For QEMU use the [RV32 procedure](v11-icache.md#rv32-checks-and-cache-model)
+For QEMU use the [RV32 procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model)
 with `V11_TRACES` set to `cluster`, `sink`, `narrow` and `live`.
 Use the checked build for the opcode tests and interpreter comparison.

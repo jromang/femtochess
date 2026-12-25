@@ -1,6 +1,6 @@
 # CoreP4X measurements for the V5, V11 and two OSA modules
 
-We reran four sets on the [same physical CoreP4X](README.md#vintage)
+We reran four sets on the [same physical CoreP4X](../../../../tools/vintage/rv32/corep4x/README.md#vintage)
 on 2026-12-19. Each build starts each opening on a fresh machine, using
 the default level and Fast mode. The display and board services run
 during the test. The numbers below divide the emulated time waiting for
@@ -71,7 +71,7 @@ shifts now cover 128 more byte and word forms.
 
 ## Reproduction and checks
 
-Use the [board procedure](README.md#reproduction) with the following
+Use the [board procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with the following
 selection, also passed to the decoder via `--sets "$FEMTOCHESS_BENCH_SETS"`.
 
 ```sh

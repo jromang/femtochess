@@ -10,7 +10,7 @@ on 1.Na3.
 
 These runs used the 400 MHz CoreP4X on 2026-12-20. The baseline is
 `de0c719`, with [SPARC measured separately](sparc-chains.csv) after
-the [nine-machine campaign](chains.csv). The [board timings](deadlines.csv)
+the [nine-machine campaign](chains.csv). The [board timings](../../../../tools/vintage/rv32/corep4x/deadlines.csv)
 use guest seconds divided by wall seconds. Each opening starts a fresh
 game. The [exit counters](deadline-exits.csv) come from checked RV32
 Linux executions with JIT_EXITS enabled, following the [same procedure](chains.md#reproducing-the-counters).
@@ -103,7 +103,7 @@ unchanged in the build without reserved communication lines.
 
 ### Reproduction
 
-Use the [board procedure](README.md#reproduction) with
+Use the [board procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS="feagv5 osa_sparc feagv11 feagv10"` for the
 four-machine run, `"feagv5 osa_sparc"` for the two-machine run and
 `"osa_sparc"` for the SPARC measurements. Leave replay disabled. Pass

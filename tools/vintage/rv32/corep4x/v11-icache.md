@@ -1,6 +1,6 @@
 # V11 instruction placement on CoreP4X
 
-The [L2 measurements](v11-cache.md) left about 66 million instruction
+The [L2 measurements](../../../../docs/measurements/vintage-rv32/corep4x/v11-cache.md) left about 66 million instruction
 requests from core 1 to L2 during the search after 1.Na3. This experiment
 uses one diagnostic firmware to separate two ways of reducing that traffic.
 
@@ -13,7 +13,7 @@ another 462.6 ms or 6.04% of the current time. Combined was fastest
 on each of the three long searches on every boot. The short control
 1.g4 took 0.6 ms longer at the median, within the variation across boots.
 
-All [48 games and 144 phases](p4-229-icache.csv) matched the RV32
+All [48 games and 144 phases](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-icache.csv) matched the RV32
 replies and guest times within one microsecond. The board ran at 400 MHz
 with a 256 KiB L2. Each row gives medians. L1 reads are instruction
 requests to L2 from core 1. L2 reads are instruction requests to external

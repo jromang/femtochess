@@ -4,7 +4,7 @@ On 2026-12-22 the CoreP4X ran the four modes below in order on
 each of three boots, at 400 MHz with 256 KiB L2. Each V11 game
 started fresh in Fast mode at the default level. The [capture](p4-229-loops.csv)
 contains 48 first replies and 144 phases. Every reply matched the
-[reference](../fidelity-exits.csv) and every emulated phase duration
+[reference](../../../../tools/vintage/rv32/fidelity-exits.csv) and every emulated phase duration
 was within one microsecond of it.
 
 ## Physical measurements
@@ -71,7 +71,7 @@ state. Interrupts can still resume inside either sequence.
 
 We tested all 20 legal first moves for the V11 and V10 under QEMU
 in all four modes. The 160 replies and emulated boot, input and search
-durations matched the [reference](../fidelity-exits.csv) exactly.
+durations matched the [reference](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly.
 The table counts RV32 instructions during the 20 searches for each set.
 
 | Set | Sink | Scan | Probe | Walk | Walk vs Sink |
@@ -114,7 +114,7 @@ original high bits.
 
 ## Reproduction
 
-Use the [CoreP4X procedure](README.md#reproduction) with
+Use the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=9`. Save three complete serial captures
@@ -125,7 +125,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --loops \
   --out target/loops.csv target/loops229/loops-{1,2,3}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `sink`, `scan`, `probe` and `walk` in turn.
 Use the checked build for `JIT_OPCODES=1` and for replaying the
 four V11 games against the interpreter.

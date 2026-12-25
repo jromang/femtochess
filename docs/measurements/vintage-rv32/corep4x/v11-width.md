@@ -4,7 +4,7 @@ On 2026-12-22 we compared four register optimizations on a 400 MHz
 CoreP4X with 256 KiB L2. Each of three boots ran Walk, Extend, Copies
 and Flow in that order. Each V11 game started fresh in Fast mode at
 the default level. The [capture](p4-229-width.csv) contains 48 first
-replies and 144 phases. Every reply matched the [reference](../fidelity-exits.csv)
+replies and 144 phases. Every reply matched the [reference](../../../../tools/vintage/rv32/fidelity-exits.csv)
 and every emulated phase duration was within one microsecond of it.
 
 ## Physical measurements
@@ -64,7 +64,7 @@ A backwards pass still decides which definitions the exits need.
 
 We ran each mode on the 20 legal first moves for both V11 and V10.
 All 160 replies and emulated boot, input and search durations matched
-the [reference](../fidelity-exits.csv) exactly. The counts below cover
+the [reference](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly. The counts below cover
 the 20 searches for each machine.
 
 | Set | Walk | Extend | Copies | Flow | Flow vs Walk |
@@ -95,7 +95,7 @@ of 1,440 bytes over Walk. The CoreP4X confirmed startup of firmware
 
 ## Reproduction
 
-Use the [CoreP4X procedure](README.md#reproduction) with
+Use the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=10`. Keep the three serial logs private.
@@ -106,7 +106,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --width \
   --out target/width.csv target/width229/width-{1,2,3}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `walk`, `extend`, `copies` and `flow` in turn.
 Run `JIT_OPCODES=1` with the checked build, then replay the four
 V11 games with Flow against the interpreter.

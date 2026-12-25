@@ -21,7 +21,7 @@ messages without saving their register files on every 64-clock slice.
 
 ## Two-thread probe
 
-The [QEMU probe](v5-events.c) distinguishes requests and replies by
+The [QEMU probe](../../../tools/vintage/rv32/v5-events.c) distinguishes requests and replies by
 the RV32 stores after the release fences. The table gives medians of
 three runs per build. Both openings produced 1...d5 and identical
 guest durations.

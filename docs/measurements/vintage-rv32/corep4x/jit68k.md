@@ -1,9 +1,9 @@
 # 68k JIT measurements on CoreP4X
 
-This follow-up to the [full run](README.md) covers the 19 sets that
+This follow-up to the [full run](../../../../tools/vintage/rv32/corep4x/README.md) covers the 19 sets that
 published linked 68k regions during that run. It uses the same CoreP4X,
 clock, SD card, default levels and opening moves. The reference is
-[the original CSV](vintage.csv) from 2026-12-19. The development build
+[the original CSV](../../../../tools/vintage/rv32/corep4x/vintage.csv) from 2026-12-19. The development build
 uses 727e37c plus the local startup, timing and JIT changes. Its
 10,936,304-byte diagnostic application has SHA-256
 `60b37392d13cbd2713e361aaa5b4cb3011631ba7122de3d67ae4a0ecc36c80fc`.
@@ -56,7 +56,7 @@ interpreter. The separate short traces covered 7,246,541 loop iterations.
 
 ## Hardware results
 
-In the [new measurements](jit68k.csv), 18 of 19 ROM sets sustained
+In the [new measurements](../../../../tools/vintage/rv32/corep4x/jit68k.csv), 18 of 19 ROM sets sustained
 real time on both replies, up from 13. Sixteen reached 1.20× on both,
 up from ten. All 38 replies and all 114 guest phase durations matched
 the original CSV. Each opening was measured once per build. Small
@@ -94,7 +94,7 @@ These are search-only ratios at the default level for this line.
 
 ## Reproduction
 
-Use the [board measurement procedure](README.md#reproduction) with
+Use the [board measurement procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 these environment variables set before compiling the diagnostic build.
 
 ```sh

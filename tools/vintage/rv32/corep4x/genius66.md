@@ -21,7 +21,7 @@ image as London at 33 MHz. Each installed archive enables both
 frequencies. Only the archive lookup is shared. The menu, emulator
 and benchmark keep the selected machine ID.
 
-The [LCD test](../../../../crates/retro/tests/modular.rs) plays
+The [LCD test](../../../../crates/retro/tests/it/modular.rs) plays
 1.e4, acknowledges the reply and checks the clock again eight
 emulated seconds later. Each faster program advances from 00:01 to
 00:09. The three profiles each offer ten levels.

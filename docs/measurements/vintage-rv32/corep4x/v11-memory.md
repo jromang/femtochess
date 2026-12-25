@@ -4,7 +4,7 @@ On 2026-12-22 we compared four JIT modes on a 400 MHz CoreP4X
 with 256 KiB L2. Each of three boots ran LongCounted, Packed, Paired
 and Vector in that order. Each V11 game started fresh in Fast mode at
 the default level. The [capture](p4-229-memory.csv) contains 48 first
-replies and 144 phases. Every reply matched the [reference](../fidelity-exits.csv)
+replies and 144 phases. Every reply matched the [reference](../../../../tools/vintage/rv32/fidelity-exits.csv)
 and every emulated phase duration was within one microsecond of it.
 
 ## Physical measurements
@@ -114,7 +114,7 @@ disjoint fast path.
 
 ## Reproduction
 
-Follow the [CoreP4X procedure](README.md#reproduction) with
+Follow the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=12`. Check for `P4COPY verified` before the
@@ -125,7 +125,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --memory \
   --out target/memory.csv target/blit229/mem-{1,2,3}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `longcounted`, `packed`, `paired` and `vector` in
 turn. Use `JIT_OPCODES=1` with the checked build. On QEMU, Vector uses
 four scalar loads followed by four scalar stores per group. Only the

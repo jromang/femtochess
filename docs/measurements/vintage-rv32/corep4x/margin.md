@@ -1,6 +1,6 @@
 # ARB V2 and Fidelity 2265 on CoreP4X
 
-The [December 19 survey](vintage.csv) put the three Fidelity V4 sets
+The [December 19 survey](../../../../tools/vintage/rv32/corep4x/vintage.csv) put the three Fidelity V4 sets
 within 1.5% of real time after 1.Na3. With the intervening firmware
 changes, all three already exceeded 4.5× on that opening before this
 experiment. Sargon 4.0 on the ARB V2 still had only 6% headroom.

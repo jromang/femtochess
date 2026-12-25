@@ -7,7 +7,7 @@ after the Linux RV32 tests. No board connection, firmware change or
 physical speed measurement was involved. The previous CoreP4X figure
 for 1.Na3 remains 0.725× with the JIT.
 
-[direct.py](direct.py) translates one complete read-only routine in the
+[direct.py](../../../tools/vintage/rv32/direct.py) translates one complete read-only routine in the
 local V11 RAM engine (offsets 0xbf4 through 0xc80) from 68040 words to
 LLVM IR. The benchmark redirects one incoming BSR to the compiled routine
 and reuses the JIT's checked RTS. Other callers keep their original code.
@@ -139,7 +139,7 @@ bench executable contain ROM-derived material. Keep them private.
 
 ## Reproduce
 
-Use the [RV32 bench prerequisites](README.md) plus a C23 Clang with
+Use the [RV32 bench prerequisites](../../../tools/vintage/rv32/README.md) plus a C23 Clang with
 `#embed` and LLVM tools. Tested with Clang 23.1.5 and QEMU 11.1.3.
 The benchmark uses the Linux RV32GC double-float ABI with Zba, Zbb and Zbs.
 The generated operations are integer-only. A board build would need

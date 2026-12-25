@@ -114,5 +114,5 @@ postincrement. All 84 release host test binaries passed with 902 tests
 run and 25 ignored.
 
 Use the [previous reproduction commands](llvm-68k.md#reproduction)
-with `d21790c` as the archive revision. For the [physical test](README.md#reproduction),
+with `d21790c` as the archive revision. For the [physical test](../../../../tools/vintage/rv32/corep4x/README.md#reproduction),
 select `FEMTOCHESS_BENCH_SETS="feagv5 osa_sparc feagv11 feagv10"`.

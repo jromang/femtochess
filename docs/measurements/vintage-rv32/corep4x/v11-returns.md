@@ -78,7 +78,7 @@ dispatcher. Map the source to the preceding native label, including an
 exact match, and the destination to its exact label using the live
 8,192-entry table. Only relative guest offsets enter the translator.
 
-Among entries in the [ordered pass](v11-icache.md#training) with at
+Among entries in the [ordered pass](../../../../tools/vintage/rv32/corep4x/v11-icache.md#training) with at
 least 15,000 transfers, Mono selects the most frequent destination when
 its share reaches 75%. Multi adds sites where the top three together
 reach 85%, retaining targets above 10% at those sites. Fanout adds the
@@ -90,7 +90,7 @@ that can take an unmodified fallback in the ordered build.
 ## RV32 measurements
 
 All 160 QEMU games reproduced the replies and all three guest durations
-from [the reference](../fidelity-exits.csv) exactly. Dispatcher visits
+from [the reference](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly. Dispatcher visits
 count executions of the shared table lookup across the entire V11
 1.Na3 run, including input and startup. Instruction counts cover search
 only. Totals include all 20 legal first moves per machine.
@@ -102,7 +102,7 @@ only. Totals include all 20 legal first moves per machine.
 | multi | 1,908,866 | 1,868,185,127 | 9,509,743,962 | 3,971,737,894 |
 | fanout | 1,177,555 | 1,867,804,019 | 9,508,121,059 | 3,971,443,152 |
 
-For the first moves, use the [phase counter procedure](v11-icache.md#rv32-checks-and-cache-model)
+For the first moves, use the [phase counter procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model)
 with V11_TRACES set to `pairs`, `mono`, `multi` and `fanout`.
 
 All three new modes passed the checked opcode suite. Synthetic cases
@@ -133,7 +133,7 @@ The physical measurements cover fresh first replies only.
 
 ## Board reproduction
 
-Use the [board build procedure](v11-icache.md#reproduction-on-the-board)
+Use the [board build procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#reproduction-on-the-board)
 with `FEMTOCHESS_BENCH_TRACES=6`, 256 KiB L2, the V11 set and the
 same four openings. Collect one complete log per boot.
 

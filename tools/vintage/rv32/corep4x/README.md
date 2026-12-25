@@ -2,13 +2,13 @@
 
 The [Fidelity V11 and Tasc R40 comparison](v11-r40.md) covers the
 256 KiB default and the 68040 search layout. The [V11 side exit
-measurements](v11-live.md), [indexed board scans](v11-loops.md),
-[register forwarding](v11-width.md), [counted loop clock checks](v11-deadlines.md),
-[longword copies](v11-memory.md), [P4 vector loops](v11-bursts.md) and
-[instruction scheduling](v11-schedule.md)
+measurements](../../../../docs/measurements/vintage-rv32/corep4x/v11-live.md), [indexed board scans](../../../../docs/measurements/vintage-rv32/corep4x/v11-loops.md),
+[register forwarding](../../../../docs/measurements/vintage-rv32/corep4x/v11-width.md), [counted loop clock checks](../../../../docs/measurements/vintage-rv32/corep4x/v11-deadlines.md),
+[longword copies](../../../../docs/measurements/vintage-rv32/corep4x/v11-memory.md), [P4 vector loops](../../../../docs/measurements/vintage-rv32/corep4x/v11-bursts.md) and
+[instruction scheduling](../../../../docs/measurements/vintage-rv32/corep4x/v11-schedule.md)
 cover the subsequent JIT optimizations. The [byte write and zero test
-experiment](v11-byte-test.md) compares three more variants.
-The [relative address experiment](v11-relative.md) measures the cost
+experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-byte-test.md) compares three more variants.
+The [relative address experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-relative.md) measures the cost
 of keeping 68040 address registers relative to guest RAM.
 Earlier measurements below use the settings documented for each run.
 
@@ -58,7 +58,7 @@ The [Conic 7013 measurements](../korchnoi.md) cover level 1 with a model of the 
 The [U880 measurements](../u880.md) cover the LC 80 Export, Poly-Computer 880
 and the second SLC 1 program.
 
-See the [Mini Sensory Z8 measurements](../z8.md) for the 1981 Fidelity
+See the [Mini Sensory Z8 measurements](../../../../docs/measurements/vintage-rv32/z8.md) for the 1981 Fidelity
 board and both available program cartridges.
 
 The 2026-12-19 run used an M5Stack CoreP4X, ESP32-P4 revision 3.2 at
@@ -122,19 +122,19 @@ and pass that list to `board.py --sets`. Use the default openings and traces.
 
 ### Earlier measurements
 
-The [ARB V2 and Fidelity V4 trials](margin.md) compare RAM scans and
+The [ARB V2 and Fidelity V4 trials](../../../../docs/measurements/vintage-rv32/corep4x/margin.md) compare RAM scans and
 display writes on the same board before and after batching.
 
-The [block optimization measurements](block-flow.md) cover the V5
+The [block optimization measurements](../../../../docs/measurements/vintage-rv32/corep4x/block-flow.md) cover the V5
 scheduler, 68k comparisons and register use across linked RV32 branches.
 
-The [LLVM comparison](llvm-68k.md) follows the V5 and V11 hot paths
+The [LLVM comparison](../../../../docs/measurements/vintage-rv32/corep4x/llvm-68k.md) follows the V5 and V11 hot paths
 from RV32 assembly to timings on the physical board.
 
-The [deadline and display measurements](deadlines.md) cover SPARC, V5,
+The [deadline and display measurements](../../../../docs/measurements/vintage-rv32/corep4x/deadlines.md) cover SPARC, V5,
 V10 and V11 on the physical board.
 
-The [JIT exit and chaining measurements](chains.md) compare nine
+The [JIT exit and chaining measurements](../../../../docs/measurements/vintage-rv32/corep4x/chains.md) compare nine
 machines and identify expensive returns to the interpreter.
 
 The [search-only measurements and RV32 library checks](search.md)
@@ -144,17 +144,17 @@ check SLJIT and asmkit against the firmware's instruction encodings.
 The [optimizing JIT work log](tier2.md) covers automatic recompilation
 and the nine-set campaign on 68k, SPARC, H8, H8S and AVR hardware models.
 
-The [SRAM and code size measurements](sram.md) revisit both OSA modules,
+The [SRAM and code size measurements](../../../../docs/measurements/vintage-rv32/corep4x/sram.md) revisit both OSA modules,
 the V5 and the V11 and check three additional machines with the updated JIT.
 
-The [four-machine follow-up](hot-blocks.md) compares Brute Force,
+The [four-machine follow-up](../../../../docs/measurements/vintage-rv32/corep4x/hot-blocks.md) compares Brute Force,
 Kasparov SPARC, V5 and V11 across four builds on this board.
 
-The [multi-CPU JIT follow-up](linked-cpus.md) tracks the ten sets
+The [multi-CPU JIT follow-up](../../../../docs/measurements/vintage-rv32/corep4x/linked-cpus.md) tracks the ten sets
 previously below real time and two controls, including individual results
 for both openings and the second MC68000 run.
 
-See the [68k JIT follow-up](jit68k.md) for updated measurements on 19
+See the [68k JIT follow-up](../../../../docs/measurements/vintage-rv32/corep4x/jit68k.md) for updated measurements on 19
 of these sets and a 12-move Portorose game. The full baseline below
 remains available for comparisons.
 
@@ -191,7 +191,7 @@ Turochamp has no hardware clock. Only its elapsed time is meaningful.
 
 ## P4 cache arbiter check
 
-On 2026-12-19 we repeated the [Gaia searches](cache-gaia.csv) and
+On 2026-12-19 we repeated the [Gaia searches](../../../../docs/measurements/vintage-rv32/corep4x/cache-gaia.csv) and
 [six 68k sets](cache-68k.csv) on the same board with the
 [ESP-IDF 6.1.1 backport](../../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup).
 The diagnostic build used 6c7bb3e plus the backport. The application
@@ -277,26 +277,26 @@ ratio by opening and phase. Decode replays separately with board.py --replay.
 The [Tasc Final ChessCard](chesscard.md) runs four G65SC02 programs.
 Each has a reference and a board capture for all twenty first moves.
 
-The [Fidelity cache comparison](v11-cache.md) uses the additional
+The [Fidelity cache comparison](../../../../docs/measurements/vintage-rv32/corep4x/v11-cache.md) uses the additional
 `P4CACHE` records to distinguish L1 miss counts from requests to L2
 and external memory. Its four-opening captures use `cache_trials.py`.
 The [V11 instruction placement experiment](v11-icache.md) compares block
 ordering and register assignment with the same cache settings in one image.
-The [V11 cycle budget experiment](v11-budget.md) then shares deadline and
+The [V11 cycle budget experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-budget.md) then shares deadline and
 memory checks across likely paths. Its Reuse diagnostic passed real time
 on all four first replies across three boots at 400 MHz.
-The [indexed byte experiment](v11-bytes.md) reduces the median search
+The [indexed byte experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-bytes.md) reduces the median search
 time by another 1.20% to 1.46% on the three long openings. It also
 compares cancellation and takeback under QEMU with and without a
 shared search table.
-The [indirect branch experiment](v11-returns.md) uses guarded links
+The [indirect branch experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-returns.md) uses guarded links
 for frequent RTS and JMP destinations. Multi improves all nine long
 searches over Pairs, reaching 1.060× on 1.Na3. Testing six destinations
 at a single jump increases cache traffic and costs time on the P4.
-The [cache placement experiment](v11-split.md) moves recovery code
+The [cache placement experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-split.md) moves recovery code
 and prediction misses out of the hot blocks. Cluster cuts requests to
 L2 by 5.44% to 5.71% on the three long openings, reaching 1.072× on 1.Na3.
-The [next experiment](v11-live.md) moves calculations needed only on
+The [next experiment](../../../../docs/measurements/vintage-rv32/corep4x/v11-live.md) moves calculations needed only on
 failed checks into the corresponding recovery code.
 
 The cycles column now uses a stable high-low-high read on RV32. Old logs
@@ -311,4 +311,4 @@ scan shortcuts or time before the JIT is installed. Each short interval must
 fit in 32 bits (10.74 seconds at 400 MHz). Totals are accumulated in 64 bits.
 Use physical board measurements for speed claims.
 
-See the [physical measurements for issue #229](p4-229.md) for all three builds and the separate replay run.
+See the [physical measurements for issue #229](../../../../docs/measurements/vintage-rv32/corep4x/p4-229.md) for all three builds and the separate replay run.

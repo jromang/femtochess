@@ -2,7 +2,7 @@
 
 ## Second pass on dispatch and word arithmetic
 
-The [second campaign](fidelity-dispatch.csv) uses the merged first pass
+The [second campaign](../../../tools/vintage/rv32/fidelity-dispatch.csv) uses the merged first pass
 (`60dc744`) as its baseline. For the first 44 pairs the baseline counts
 match the previous candidate. The last column compares the new totals
 directly with the original `f6e7fab` totals. All values measure RV32
@@ -102,7 +102,7 @@ The last two runs of `openings.py` produced byte-identical CSV files.
   order and retains independent entry points inside the loop. It also
   checks RAM first on common indexed byte loads and shortens immediate
   address arithmetic and memory-source AND.
-* All P4 JITs now [synchronize instruction fetch](sram.md) on both cores
+* All P4 JITs now [synchronize instruction fetch](../../../tools/vintage/rv32/sram.md) on both cores
   at publication. The V5 retains one guest CPU per core. The UI, services
   and watchdog still get time on core 0.
 
@@ -135,7 +135,7 @@ cross-core waits and wall time before claiming real time.
 
 ## Reproduction
 
-Use the [RV32 toolchain](README.md), a separate checkout of `f6e7fab`
+Use the [RV32 toolchain](../../../tools/vintage/rv32/README.md), a separate checkout of `f6e7fab`
 in `BEFORE` and a directory of user-supplied zip files in `ROM`.
 The bench feature `h8` also enables the 68k JIT and opening harness.
 

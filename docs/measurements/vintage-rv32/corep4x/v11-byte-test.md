@@ -5,7 +5,7 @@ On 2026-12-22 we compared four modes on a 400 MHz CoreP4X with
 and LateTest in that order. Each V11 game started in Fast mode at
 the default level. The [capture](p4-229-byte-test.csv) contains
 96 replies and 288 phases. We checked each reply against the
-[reference](../fidelity-exits.csv) and allowed at most one microsecond
+[reference](../../../../tools/vintage/rv32/fidelity-exits.csv) and allowed at most one microsecond
 of rounding in each emulated phase duration.
 
 ## Physical measurements
@@ -134,7 +134,7 @@ choices with the original range checks.
 
 ## Reproduction
 
-Follow the [CoreP4X procedure](README.md#reproduction) with
+Follow the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=15`. Check for `P4COPY verified` before the
@@ -145,7 +145,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --byte-test \
   --out target/byte-test.csv target/byte229/mem-{1,2,3,4,5,6}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `latency`, `latebyte`, `bytetest` and `latetest`
 in turn. Run `JIT_OPCODES=1` with the checked build. For an
 interpreter comparison, run each of the four openings with the checked

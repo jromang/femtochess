@@ -4,7 +4,7 @@
 
 The [four-machine diagnostic](llvm-68k.csv) ran on a 400 MHz P4.
 Each cell gives guest seconds divided by wall seconds during search.
-The [previous measurements](deadlines.csv) use the latest run for each
+The [previous measurements](../../../../tools/vintage/rv32/corep4x/deadlines.csv) use the latest run for each
 set, from three different diagnostic builds. Firmware layout and
 run-to-run variation can affect these comparisons. This was one run
 per opening on the new image.
@@ -36,7 +36,7 @@ startup at 77.325 s. The DGT board and Gaia were detected.
 
 We profiled the 1.Na3 search under QEMU 11.1.3, disassembled the
 frequently executed RV32 blocks and compared them with small
-[C operations](../llvm-68k.c) compiled by Clang 23.1.5. The probes
+[C operations](../../../../tools/vintage/rv32/llvm-68k.c) compiled by Clang 23.1.5. The probes
 assume that alignment and bounds have already been checked. The
 firmware continues to generate its own code at runtime.
 
@@ -110,7 +110,7 @@ release host test binaries passed, with 900 tests run and 25 ignored.
 The full two-thread V5 run under QEMU returned 1...d5 after 1.Na3
 with the same guest durations as the serial run. With instruction
 replay enabled, the two-thread run reached the 300-second timeout
-during input. The [short parallel test](tier2.md) with `NA3_MS=600`
+during input. The [short parallel test](../../../../tools/vintage/rv32/corep4x/tier2.md) with `NA3_MS=600`
 completed and checked 4,617,649 instructions on the main CPU. Both
 full V5 differential runs in the total above used the serial scheduler.
 
@@ -138,7 +138,7 @@ for build in base final; do
 done
 ```
 
-For the board, follow the [hardware procedure](README.md#reproduction)
+For the board, follow the [hardware procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction)
 with `FEMTOCHESS_BENCH_SETS="feagv5 osa_sparc feagv11 feagv10"`.
 Use `llvm-nm -SnC` and `llvm-objdump -dC` on the unstripped board
 ELF to inspect the Rust call path.

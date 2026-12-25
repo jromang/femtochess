@@ -1,7 +1,7 @@
 # Fidelity V11 hot paths on RV32, 2026-12-20
 
 The reference is the local [V5 primary build](primary.md) on top of
-`39b76c5`. The [paired results](fidelity-hot.csv) include all 62 cases from
+`39b76c5`. The [paired results](../../../tools/vintage/rv32/fidelity-hot.csv) include all 62 cases from
 [the previous run](fidelity-primary.csv). Their 186 reference counts
 match that run's final counts exactly.
 QEMU counts host instructions. The speed ratios below come from running
@@ -111,7 +111,7 @@ board to check real-time speed, cache behaviour and memory stalls.
 
 ## Reproduction
 
-Use the [RV32 toolchain](README.md) and set `ROM` to the directory
+Use the [RV32 toolchain](../../../tools/vintage/rv32/README.md) and set `ROM` to the directory
 containing the ROM archives. For an exact paired comparison, `REF`
 points to the saved V5 primary benchmark directory. With only a new
 build available, pass it as both arguments and compare its counts

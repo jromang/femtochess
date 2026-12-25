@@ -1,6 +1,6 @@
 # Keeping infrequent 68040 paths out of the instruction cache
 
-The [subsequent V11 and R40 runs](v11-r40.md) cover the promotion of
+The [subsequent V11 and R40 runs](../../../../tools/vintage/rv32/corep4x/v11-r40.md) cover the promotion of
 Cluster to the default Fidelity 68040 layout.
 
 On 2026-12-21, both Islands and Cluster beat the [Multi](v11-returns.md)
@@ -97,7 +97,7 @@ synthetic program with predicted returns.
 ## RV32 tests
 
 All 160 QEMU games reproduced the replies and all three guest durations
-from [the reference](../fidelity-exits.csv) exactly. Search instruction
+from [the reference](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly. Search instruction
 totals include all 20 legal first moves per machine.
 
 | Mode | V11 1.Na3 | V11 total | V10 total |
@@ -107,7 +107,7 @@ totals include all 20 legal first moves per machine.
 | islands | 1,868,193,507 | 9,509,831,659 | 3,971,902,871 |
 | cluster | 1,869,612,216 | 9,516,556,580 | 3,974,089,195 |
 
-The [cache model](../icache.c) counts executed bytes and simulated
+The [cache model](../../../../tools/vintage/rv32/icache.c) counts executed bytes and simulated
 misses for a 16 KiB, four-way cache with 64-byte lines and LRU
 replacement. The model and the physical counters measure different
 events. In particular, Split has more simulated misses on all three
@@ -131,13 +131,13 @@ decrease.
 
 ## Reproduction
 
-Use the [RV32 procedure](v11-icache.md#rv32-checks-and-cache-model)
+Use the [RV32 procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model)
 with V11_TRACES set to `multi`, `split`, `islands` and `cluster`.
 Repeat the cache simulation for FIRST_MOVE values `b1a3`, `c2c3`
 and `h2h3`. Use the [state replay procedure](v11-bytes.md) with
 these four modes plus `baseline` for both search table policies.
 
-Follow the [board build procedure](v11-icache.md#reproduction-on-the-board)
+Follow the [board build procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#reproduction-on-the-board)
 with `FEMTOCHESS_BENCH_TRACES=7`, 256 KiB L2, the V11 set and the
 same four openings. Collect one complete log per boot.
 

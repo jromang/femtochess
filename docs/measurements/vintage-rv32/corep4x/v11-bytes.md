@@ -72,7 +72,7 @@ passes stop at internal control flow and run before RV32C relaxation.
 ## QEMU
 
 All 160 replies and all three guest durations per game matched
-[fidelity-exits.csv](../fidelity-exits.csv) exactly. These RV32 search
+[fidelity-exits.csv](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly. These RV32 search
 instruction counts cover all 20 legal first moves per machine.
 
 | Mode | V11 1.Na3 | V11 total | V10 total |
@@ -82,7 +82,7 @@ instruction counts cover all 20 legal first moves per machine.
 | Delayed | 1,901,029,560 | 9,662,545,842 | 4,021,821,039 |
 | Fused | 1,884,740,695 | 9,586,061,843 | 3,995,857,630 |
 
-For the first-move comparison, use the [phase counter procedure](v11-icache.md#rv32-checks-and-cache-model)
+For the first-move comparison, use the [phase counter procedure](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model)
 with V11_TRACES set to `reuse`, `pairs`, `delayed` and `fused`.
 Run the checked opcode suite under each new mode. The added cases
 cover both branches of a byte load, a negative word index and 37
@@ -144,7 +144,7 @@ done
 
 ## Board reproduction
 
-Use the [board setup and build command](v11-icache.md#reproduction-on-the-board)
+Use the [board setup and build command](../../../../tools/vintage/rv32/corep4x/v11-icache.md#reproduction-on-the-board)
 with `FEMTOCHESS_BENCH_TRACES=5`. Keep the 256 KiB L2 setting,
 the PSRAM engine stack, the V11 set and the same four openings.
 

@@ -21,7 +21,7 @@ Each archive contains one modified program with the same chip name
 as the original. Eight bytes change in each version except Lyon,
 where twelve change. Even London needs a separate ROM on this board.
 The faster profiles double the level 3 interrupt rate to 1500 Hz.
-The [LCD test](../../../../crates/retro/tests/modular.rs) checks
+The [LCD test](../../../../crates/retro/tests/it/modular.rs) checks
 the player's clock after 1.e4 and the reply. In eight emulated seconds
 Portorose counts down from 4:59 to 4:51 and the other modules count
 up from one second to nine. The three Portorose revisions offer nine

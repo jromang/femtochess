@@ -5,7 +5,7 @@ with 256 KiB L2. Each of three boots ran Flow, Counted, LongBudget
 and LongCounted in that order. Each V11 game started fresh in Fast
 mode at the default level. The [capture](p4-229-deadlines.csv)
 contains 48 first replies and 144 phases. Every reply matched the
-[reference](../fidelity-exits.csv) and every emulated phase duration
+[reference](../../../../tools/vintage/rv32/fidelity-exits.csv) and every emulated phase duration
 was within one microsecond of it.
 
 ## Physical measurements
@@ -74,7 +74,7 @@ for how the profile guides placement.
 
 We compared all 20 legal first moves for the V11 and V10 in each
 mode under QEMU. All 160 replies and emulated boot, input and search
-durations matched the [reference](../fidelity-exits.csv) exactly.
+durations matched the [reference](../../../../tools/vintage/rv32/fidelity-exits.csv) exactly.
 The table counts RV32 instructions over the 20 searches for each set.
 
 | Set | Flow | Counted | LongBudget | LongCounted | LongCounted vs Flow |
@@ -111,7 +111,7 @@ RAM remained at 33 KiB from the first screen to the next report
 
 ## Reproduction
 
-Use the [CoreP4X procedure](README.md#reproduction) with
+Use the [CoreP4X procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with
 `FEMTOCHESS_BENCH_SETS=feagv11`,
 `FEMTOCHESS_BENCH_OPENINGS='b1a3 c2c3 h2h3 g2g4'` and
 `FEMTOCHESS_BENCH_TRACES=11`. Keep the three serial logs private.
@@ -122,7 +122,7 @@ python3 -B tools/vintage/rv32/cache_trials.py --deadlines \
   --out target/deadlines.csv target/dead229/dead-{1,2,3}.log
 ```
 
-For the [RV32 runs](v11-icache.md#rv32-checks-and-cache-model),
+For the [RV32 runs](../../../../tools/vintage/rv32/corep4x/v11-icache.md#rv32-checks-and-cache-model),
 set `V11_TRACES` to `flow`, `counted`, `longbudget` and `longcounted`
 in turn. Run `JIT_OPCODES=1` with the checked build, then replay
 the four V11 games with LongCounted against the interpreter.

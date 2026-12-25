@@ -1,6 +1,6 @@
 # Code placement and compression on CoreP4X
 
-We tested three more firmware builds on the [same board](README.md)
+We tested three more firmware builds on the [same board](../../../../tools/vintage/rv32/corep4x/README.md)
 on 2026-12-19. The reference is the final diagnostic run from the
 [previous campaign](hot-blocks.md), merged in `673ce35`. The table
 shows emulated search time divided by elapsed search time. Each game
@@ -38,7 +38,7 @@ other tasks on the respective cores. Use wall time to compare speed.
 ## What changed
 
 * `main` repeats the previous diagnostic data for comparison.
-* `placement` duplicated selected blocks in [internal SRAM](../sram.md).
+* `placement` duplicated selected blocks in [internal SRAM](../../../../tools/vintage/rv32/sram.md).
   V5 used 5,908 and 5,236 bytes, SPARC 9,824 and V11 20,840.
   Only V5 improved on 1.Na3. Brute Force used PSRAM throughout.
 * `loops` added V5 wait-loop accounting on the second core, SPARC
@@ -61,7 +61,7 @@ which instructions the loaded ROM supplies.
 
 ## Reproduction
 
-Use the [board procedure](README.md#reproduction) with the following
+Use the [board procedure](../../../../tools/vintage/rv32/corep4x/README.md#reproduction) with the following
 selection and pass the same list to the decoder with `--sets`.
 
 ```sh

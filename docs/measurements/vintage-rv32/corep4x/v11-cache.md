@@ -1,9 +1,9 @@
 # Fidelity cache traffic on CoreP4X
 
-This experiment predates the [256 KiB default and V11 search layout](v11-r40.md).
+This experiment predates the [256 KiB default and V11 search layout](../../../../tools/vintage/rv32/corep4x/v11-r40.md).
 The current firmware also places the main engine stack in PSRAM.
 
-The [trace experiment](v11-traces.md) reduced the number of instructions
+The [trace experiment](../../../../tools/vintage/rv32/corep4x/v11-traces.md) reduced the number of instructions
 executed under QEMU, but the wider traces slowed down on CoreP4X.
 In the three boots of the in-place comparison on 1.Na3, the median
 L1 instruction miss counter on core 1 was 1,070,748,048 for baseline,
@@ -13,7 +13,7 @@ by 25.8% and 24.8%.
 
 ## Results on 97475a8 with local instrumentation
 
-The [72 accepted games](p4-229-cache.csv) cover three fresh boots per
+The [72 accepted games](../../../../tools/vintage/rv32/corep4x/p4-229-cache.csv) cover three fresh boots per
 setting on the same board. All replies matched, and each boot, input
 and search duration on the guest clock was within one microsecond of
 the RV32 reference. The 128 KiB runs came first. The final 256 KiB
@@ -106,11 +106,11 @@ diagnostic firmware with the display and radio initialized.
 
 The measurements above predate Ethernet support. They used an internal
 engine stack for both cache sizes. On newer builds with a 256 KiB L2,
-the [instruction placement experiment](v11-icache.md) moves that stack
+the [instruction placement experiment](../../../../tools/vintage/rv32/corep4x/v11-icache.md) moves that stack
 to PSRAM. Use the same firmware for both sides of a layout comparison.
 
 Run from the repository root with the usual CoreP4X toolchain and
-the local Gaia positions file prepared as in [the guide](README.md).
+the local Gaia positions file prepared as in [the guide](../../../../tools/vintage/rv32/corep4x/README.md).
 Build one setting at a time, keeping each application image separately.
 Check the generated sdkconfig and the P4L2 line for every build.
 Use separate cold boots and keep serial logs outside version control.

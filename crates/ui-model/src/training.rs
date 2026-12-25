@@ -7,9 +7,8 @@ use femtochess_core::session::{Announcement, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Board, Color, Move, Position, Square};
 
-use crate::{
-    Choice, Command, Language, Mark, ReplayView, Tone, board_view, correction_lines, figurine, text,
-};
+use crate::board::{board_view, correction_lines};
+use crate::{Choice, Command, Language, Mark, ReplayView, Tone, figurine, text};
 
 /// A training's first screen: what to train, two choices, Start.
 #[derive(Clone, Debug, PartialEq, Eq)]

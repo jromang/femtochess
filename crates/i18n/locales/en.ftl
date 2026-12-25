@@ -1,6 +1,6 @@
 ### FemtoChess's texts in English, the reference: every message is here.
 ###
-### Most ids are the names of their functions in `crates/ui-model/src/text.rs`, in kebab-case
+### Most ids are the names of their functions in `crates/ui-model/src/text/`, in kebab-case
 ### (`new-game` is `text::new_game`); the others end with a key (a mode, a part of the device, a
 ### vintage program's set, a time zone's name). A text about as long as the English one fits
 ### the screen. The room each message has is in `slots.txt`, which a test measures the six languages

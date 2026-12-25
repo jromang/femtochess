@@ -5,7 +5,7 @@ use femtochess_core::preferences::{Preferences, SoundLevel, Speak, TutorLevel};
 use femtochess_lichess::service::Account;
 use femtochess_platform::Part;
 
-use crate::{Choice, Command, Language, device, text};
+use crate::{Choice, Command, Language, Ui, device, text};
 
 /// The settings screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,12 +198,24 @@ fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
     }
 }
 
+impl Ui {
+    /// The screens' language: every screen is in it at once, and the voice follows it (that
+    /// language's voice, or none when the card has none). Whether the preferences changed.
+    pub fn set_language(&mut self, language: Language) -> bool {
+        let code = language.code();
+        let voice = follow_language(&mut self.prefs, language, &self.voices);
+        let changed = voice || self.prefs.language != code;
+        self.prefs.language = code.to_string();
+        changed
+    }
+}
+
 /// The settings list. What needs a part the device lacks is greyed with the reason (the sound
 /// and the voice without a loudspeaker; Wi-Fi, Lichess and the computers of the network without
 /// Wi-Fi), and so are the opening books when the card has none; the preferences they show stay
 /// as they are, to be used again on a device that has the part.
 #[expect(clippy::too_many_lines, reason = "to be split by #287")]
-pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
+pub(crate) fn list_view(ui: &Ui) -> SettingsView {
     let (prefs, books, voices) = (&ui.prefs, &ui.books, ui.voices.as_slice());
     let (rating, date_time) = (ui.rating_row(), ui.date_time_summary());
     let lang = crate::language_of(prefs);
@@ -325,7 +337,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
 
 /// The tutor's level, and what it lacks for the game the preferences make: "Your mistakes · no
 /// verdict against Maia".
-fn tutor_summary(ui: &crate::Ui) -> String {
+fn tutor_summary(ui: &Ui) -> String {
     let prefs = &ui.prefs;
     let lang = crate::language_of(prefs);
     let level = text::tutor_level(lang, prefs.tutor);
@@ -450,7 +462,7 @@ pub(crate) fn sound_view(lang: Language, prefs: &Preferences) -> SoundView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Ui, View, view};
+    use crate::{View, view};
     use femtochess_core::preferences::Opponent;
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;

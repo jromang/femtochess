@@ -3,7 +3,8 @@
 
 use femtochess_platform::{Capabilities, Part, Presence};
 
-use crate::{Command, Language, text};
+use crate::settings::SettingsScreen;
+use crate::{Command, Language, Ui, text};
 
 /// Every part: the screens' assumption until the host tells them what the device has.
 pub(crate) fn everything() -> Capabilities {
@@ -76,10 +77,44 @@ pub(crate) fn needs(command: Command) -> Option<Part> {
     }
 }
 
+impl Ui {
+    /// What the device has (all until the host tells, then as the host says when it changes):
+    /// what needs a part it lacks is greyed, with the reason, or hidden; the screens that need a
+    /// part it no longer has close. The preferences are left as they are.
+    pub fn set_capabilities(&mut self, capabilities: Capabilities) {
+        self.capabilities = capabilities;
+        if self.missing(Part::Wifi).is_some() {
+            self.lichess_screen = None;
+            self.seeking = false;
+            self.starting = false;
+            self.pairing = None;
+            if matches!(
+                self.settings,
+                Some(SettingsScreen::Wifi | SettingsScreen::Web | SettingsScreen::Computers)
+            ) {
+                self.settings = Some(SettingsScreen::List);
+            }
+        }
+        if self.missing(Part::AudioOut).is_some()
+            && matches!(
+                self.settings,
+                Some(SettingsScreen::Sound | SettingsScreen::Voices)
+            )
+        {
+            self.settings = Some(SettingsScreen::List);
+        }
+    }
+
+    /// What the device has, as the screens show it.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{OnlineRequest, Ui, View, view};
+    use crate::{OnlineRequest, View, view};
     use femtochess_core::preferences::{Opponent, Preferences, SoundLevel};
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;

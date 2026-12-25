@@ -14,7 +14,7 @@ for m in re.finditer(r'^\[(?:mame/)?([^\]]+)\]\n(.*?)(?=^\[|\Z)', ini, re.M | re
 elo.setdefault('gms30', elo.get('gms3')); elo.setdefault('gms40', elo.get('gms4'))
 prefs = open(f'{repo}/crates/core/src/preferences.rs').read()
 vintage = re.findall(r'"([^"]+)"', re.search(r'pub const VINTAGE: \[&str; \d+\] = \[(.*?)\];', prefs, re.S).group(1))
-text = open(f'{repo}/crates/ui-model/src/text.rs').read()
+text = open(f'{repo}/crates/ui-model/src/text/machines.rs').read()
 about = open(f'{repo}/crates/i18n/locales/en.ftl').read()
 details = dict(re.findall(r'^vintage-about-(\w+) = (.*)$', about, re.M))
 names = {key: (name, details[key]) for key, name in

@@ -35,6 +35,21 @@ const TABS: [(VintageTab, Text); 3] = [
 /// The Strength tab's step.
 const ELO_STEP: u32 = 100;
 
+/// One compatible and verified cartridge for a vintage machine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VintageModule {
+    pub host: &'static str,
+    pub set: &'static str,
+    pub name: &'static str,
+    pub automatic: bool,
+}
+
+impl VintageModule {
+    pub(crate) fn selected(&self, choice: &str) -> bool {
+        choice == self.set || (choice == "auto" && self.automatic)
+    }
+}
+
 /// Where the picker is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Picker {

@@ -4,7 +4,7 @@
 use femtochess_platform::WifiFailure;
 use femtochess_wifi::service::{Setup, State};
 
-use crate::{Action, Command, Language, Qr, text};
+use crate::{Action, Command, Language, Qr, Ui, text};
 
 /// The Wi-Fi screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,7 +22,7 @@ pub struct WifiView {
 }
 
 /// The settings list's line.
-pub(crate) fn summary(lang: Language, ui: &crate::Ui) -> String {
+pub(crate) fn summary(lang: Language, ui: &Ui) -> String {
     if let Some(ip) = ui.ethernet {
         return format!("{} · {ip}", text::ETHERNET);
     }
@@ -69,7 +69,7 @@ fn view(
     }
 }
 
-pub(crate) fn wifi_view(lang: Language, ui: &crate::Ui) -> WifiView {
+pub(crate) fn wifi_view(lang: Language, ui: &Ui) -> WifiView {
     if !ui.has_radio {
         return view(lang, text::ETHERNET, summary(lang, ui), Vec::new());
     }
@@ -188,10 +188,48 @@ fn setting_up(lang: Language, setup: &Setup) -> WifiView {
     v
 }
 
+impl Ui {
+    /// News from the Wi-Fi.
+    pub fn on_wifi(&mut self, state: State) {
+        self.wifi = state;
+    }
+
+    pub fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
+        self.ethernet = ip;
+        self.has_radio = has_radio;
+    }
+
+    pub fn online(&self) -> bool {
+        self.ethernet.is_some() || matches!(self.wifi, State::Connected { .. })
+    }
+
+    pub fn wifi(&self) -> &State {
+        &self.wifi
+    }
+
+    pub fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
+        if let Some(view) = &self.web
+            && view.qr.is_none()
+            && url == Some(view.text.as_str())
+        {
+            return;
+        }
+        self.web = Some(web_view(self.language(), url, code, error));
+    }
+
+    /// The network has an address but the local server failed to start.
+    pub fn web_start_error(&mut self, ip: std::net::IpAddr, error: &std::io::Error) {
+        let mut view = web_view(self.language(), None, None, true);
+        view.text = error.to_string();
+        view.detail = ip.to_string();
+        self.web = Some(view);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Ui, View, view as screen};
+    use crate::{View, view as screen};
     use femtochess_core::preferences::{Opponent, Preferences};
     use femtochess_core::session::{Session, Settings};
     use femtochess_wifi::service::Request;

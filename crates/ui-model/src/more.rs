@@ -202,7 +202,7 @@ mod tests {
         // White at the bottom still, as on the board: a8 comes first.
         assert_eq!(
             v.board,
-            crate::board_view(
+            crate::board::board_view(
                 Chess::default().board(),
                 Color::White,
                 &[

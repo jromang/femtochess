@@ -1,11 +1,11 @@
 use super::*;
-use crate::{View, view};
+use crate::{Command, Language, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::preferences::Preferences;
-use femtochess_core::session::{Effect, Settings};
+use femtochess_core::preferences::{Opponent, Preferences};
+use femtochess_core::session::{Effect, FinishedGame, Settings};
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess};
+use femtochess_core::shakmaty::{CastlingMode, Color};
 use femtochess_engines::Line;
 
 const T: Duration = Duration::from_secs(1);

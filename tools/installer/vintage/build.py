@@ -81,7 +81,7 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
     expected = read("crates/core/src/preferences.rs").split("pub const VINTAGE:")[1].split("];")[0]
     if not programs or [r[0] for r in programs] != re.findall(r'"(\w+)"', expected):
         raise ValueError("Vintage profiles no longer match the game picker")
-    text = read("crates/ui-model/src/text.rs").split("pub fn vintage_name")[1].split("\n}")[0]
+    text = read("crates/ui-model/src/text/machines.rs").split("pub fn vintage_name")[1].split("\n}")[0]
     names = dict(re.findall(r'"(\w+)" => "([^"]+)"', text))
     names["turochamp"] = "Turochamp"
     languages, locales = translations()

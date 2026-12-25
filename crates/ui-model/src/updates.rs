@@ -212,6 +212,10 @@ fn rows(lang: Language, updates: &Updates) -> Vec<UpdateRow> {
 }
 
 impl Ui {
+    pub fn update_summary(&self) -> String {
+        summary(self.language(), &self.updates)
+    }
+
     /// The firmware's version, which the settings show.
     pub fn set_firmware_version(&mut self, version: impl Into<String>) {
         self.updates.version = version.into();

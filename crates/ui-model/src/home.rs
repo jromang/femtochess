@@ -16,7 +16,7 @@ use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::Chess;
 use femtochess_platform::Part;
 
-use crate::{Action, Command, Language, SetUpView, StatusBar, Ui, device, text};
+use crate::{Action, Command, Language, StatusBar, Ui, device, text};
 
 /// Where Home was shown: the session's game and its moves then. Home stays the root while they
 /// are the same and no game is in progress; a game started or a move played shows the game.
@@ -59,6 +59,15 @@ pub struct HomeTile {
     pub detail: String,
     pub enabled: bool,
     pub command: Option<Command>,
+}
+
+/// The set-up screen, from Home: how to set up the pieces, its title bar's Back to Home.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetUpView {
+    pub title: String,
+    pub hint: String,
+    /// The button that opens the position setup.
+    pub button: String,
 }
 
 impl Ui {

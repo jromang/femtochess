@@ -1938,6 +1938,7 @@ version = "0.2.9"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
+ "insta",
 ]
 
 [[package]]

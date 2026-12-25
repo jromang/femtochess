@@ -521,6 +521,8 @@ mod tests {
     use femtochess_puzzles::Builder;
     use std::io::Cursor;
 
+    const EN: crate::Language = crate::Language::En;
+
     fn t(ms: u64) -> Duration {
         Duration::from_millis(ms)
     }
@@ -599,7 +601,7 @@ mod tests {
     fn without_puzzles() {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        assert_eq!(ui.puzzles_tile(), Err("Not on card".into()));
+        assert_eq!(ui.puzzles_tile(), Err(text::puzzles_missing(EN)));
         ui.apply(&mut s, Command::OpenPuzzles, t(0));
         assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Home(_)));
     }
@@ -620,7 +622,7 @@ mod tests {
         let View::Training(start) = view(&s, &ui, "Maia", t(0)) else {
             panic!("the first screen")
         };
-        assert_eq!(start.subject, "Zugzwang");
+        assert_eq!(start.subject, text::theme(EN, "zugzwang"));
         assert!(
             start.choices[0].options[2].selected
                 && start.choices[1].options[1].selected
@@ -647,19 +649,23 @@ mod tests {
         let (mut s, mut ui) = with_puzzles(None);
         fork(&mut ui, &mut s);
         let v = shown(&s, &ui);
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Fix, "Set up the puzzle"));
+        assert_eq!((v.tone, &v.title), (Tone::Fix, &text::puzzle_set_up(EN)));
         assert_eq!(commands(&v), [Command::NextPuzzle]);
         assert!(!ui.puzzle_lights().expect("lights").is_empty());
         // Touched and put back: no game starts.
         show(&mut s, &mut ui, &Board::empty(), 100);
         show(&mut s, &mut ui, &Board::new(), 200);
-        assert_eq!(shown(&s, &ui).title, "Set up the puzzle");
+        assert_eq!(shown(&s, &ui).title, text::puzzle_set_up(EN));
         let board = expected(&ui);
         show(&mut s, &mut ui, &board, 1000);
         let v = shown(&s, &ui);
         assert_eq!(
-            (v.title.as_str(), v.caption.as_str(), v.headline.as_str()),
-            ("White to move", "Black played", "♝d6")
+            (v.title, v.caption, v.headline.as_str()),
+            (
+                text::white_to_move(EN),
+                text::puzzle_black_played(EN),
+                "♝d6"
+            )
         );
         assert_eq!(v.status, "1 / 2");
         assert_eq!(
@@ -682,9 +688,10 @@ mod tests {
         let board = after(&ui, "b7e4");
         show(&mut s, &mut ui, &board, 4000);
         let v = shown(&s, &ui);
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Good, "Solved"));
+        assert_eq!((v.tone, &v.title), (Tone::Good, &text::puzzle_solved(EN)));
         assert!(v.status.starts_with("1500? → 1"), "{}", v.status);
-        assert_eq!(v.text, "Fork, Skewer, Deflection");
+        let themes = ["fork", "skewer", "deflection"].map(|theme| text::theme(EN, theme));
+        assert_eq!(v.text, themes.join(", "));
         assert_eq!(commands(&v), [Command::AnalysePuzzle, Command::NextPuzzle]);
         assert_eq!(
             ui.puzzle_progress().map(|p| (p.solved, p.streak)),
@@ -709,14 +716,14 @@ mod tests {
         show(&mut s, &mut ui, &board, 1000);
         let wrong = after(&ui, "d7d6");
         show(&mut s, &mut ui, &wrong, 2000);
-        assert_eq!(shown(&s, &ui).title, "White to move");
+        assert_eq!(shown(&s, &ui).title, text::white_to_move(EN));
         // As time passes, the board still.
         let (_, changed) = ui.puzzle_follow(&mut s, t(3100));
         assert!(changed);
         let v = shown(&s, &ui);
         assert_eq!(
-            (v.tone, v.title.as_str(), v.fixes.len()),
-            (Tone::Fix, "Not this move", 2)
+            (v.tone, v.title, v.fixes.len()),
+            (Tone::Fix, text::puzzle_wrong(EN), 2)
         );
         let failed = ui.puzzle_progress().expect("kept").clone();
         assert!(failed.failed == 1 && failed.rating.rating < 1500.0);
@@ -733,7 +740,7 @@ mod tests {
             let board = expected(&ui);
             show(&mut s, &mut ui, &board, 7000);
         }
-        assert_eq!(shown(&s, &ui).title, "Finished");
+        assert_eq!(shown(&s, &ui).title, text::puzzle_over(EN));
         assert_eq!(ui.puzzle_progress(), Some(&failed));
         // The next one, then back Home: the session as before.
         ui.apply(&mut s, Command::NextPuzzle, t(8000));
@@ -771,9 +778,9 @@ mod tests {
         let board = expected(&ui);
         show(&mut s, &mut ui, &board, 1000);
         s.on_board_lost(t(2000));
-        assert_eq!(shown(&s, &ui).title, "Board disconnected");
+        assert_eq!(shown(&s, &ui).title, text::board_disconnected(EN));
         show(&mut s, &mut ui, &board, 3000);
-        assert_eq!(shown(&s, &ui).title, "White to move");
+        assert_eq!(shown(&s, &ui).title, text::white_to_move(EN));
         ui.activity(t(3000));
         ui.rest(&s, t(3_000_000));
         assert!(!ui.resting(), "thinking");

@@ -268,6 +268,7 @@ mod tests {
     use femtochess_core::session::{Session, Settings};
 
     const T: Duration = Duration::ZERO;
+    const EN: Language = Language::En;
 
     #[test]
     fn values_step_by_step() {
@@ -324,7 +325,7 @@ mod tests {
     #[test]
     fn a_game_of_ones_own() {
         let (mut s, mut ui) = clock(0);
-        assert_eq!(chip(&s, &ui), ("Custom".into(), false));
+        assert_eq!(chip(&s, &ui), (text::custom(EN), false));
         ui.apply(&mut s, Command::OpenCustom, T);
         // From the clock chosen, 15+10.
         assert_eq!(shown(&s, &ui).headline, "15+10");
@@ -335,8 +336,11 @@ mod tests {
         ui.apply(&mut s, Command::CustomDown, T);
         let v = shown(&s, &ui);
         assert_eq!((v.headline.as_str(), v.value.as_str()), ("25+9", "9"));
-        assert_eq!(v.words, "25 min each, then 9 s more a move");
-        assert_eq!((v.save.as_str(), v.unit.as_str()), ("Use 25+9", "s"));
+        assert_eq!(v.words, text::custom_game(EN, 25, 9));
+        assert_eq!(
+            (v.save, v.unit),
+            (text::custom_use(EN, "25+9"), text::unit_seconds(EN))
+        );
         assert!(v.choices[1].selected && v.commands.len() == 2);
         let applied = ui.apply(&mut s, Command::UseCustom, T);
         assert!(applied.preferences_changed, "kept at once");
@@ -368,10 +372,7 @@ mod tests {
         ui.apply(&mut s, Command::CustomUp, T);
         let v = shown(&s, &ui);
         assert_eq!((v.headline.as_str(), v.choices.len()), ("40/80+15", 4));
-        assert_eq!(
-            v.words,
-            "40 moves in 80 min, then 15 min, and 30 s more a move"
-        );
+        assert_eq!(v.words, text::custom_tournament(EN, 40, 80, 15, 30));
 
         let (mut s, mut ui) = clock(2);
         ui.apply(&mut s, Command::OpenCustom, T);

@@ -568,6 +568,8 @@ mod tests {
     use femtochess_core::shakmaty::{Board, Square};
     use femtochess_lichess::board::{AiChallenge, Seek};
 
+    const EN: Language = Language::En;
+
     const FULL: &str = r#"{"type":"gameFull","id":"g1","rated":false,"speed":"rapid","white":{"aiLevel":2},"black":{"id":"jromang","name":"jromang","rating":1700},"initialFen":"startpos","clock":{"initial":600000,"increment":5000},"state":{"type":"gameState","moves":"","wtime":600000,"btime":600000,"winc":5000,"binc":5000,"status":"started"}}"#;
 
     fn state(moves: &str, status: &str, extra: &str) -> GameMessage {
@@ -711,10 +713,13 @@ mod tests {
         let View::Game(g) = view(&s, &ui, "Maia", t(100)) else {
             panic!("game")
         };
-        assert_eq!(g.opponent.name, "AI level 2");
+        assert_eq!(g.opponent.name, text::ai_short(EN, 2));
         assert_eq!(g.you.detail, "1700");
-        let labels: Vec<&str> = g.actions.iter().map(|a| a.label.as_str()).collect();
-        assert_eq!(labels, ["Offer draw", "Resign", "Abort"]);
+        let commands: Vec<Command> = g.actions.iter().map(|a| a.command).collect();
+        assert_eq!(
+            commands,
+            [Command::OfferDraw, Command::Resign, Command::Abort]
+        );
 
         // The AI's move, played on the board; ours goes to the server.
         ui.on_lichess(&mut s, game(state("e2e4", "started", "")), t(200));
@@ -750,7 +755,7 @@ mod tests {
         let View::Game(g) = view(&s, &ui, "Maia", t(400)) else {
             panic!("game")
         };
-        assert_eq!(g.actions[0].label, "Accept draw");
+        assert_eq!(g.actions[0].label, text::accept_draw(EN));
         assert_eq!(g.actions.len(), 2, "no abort after both sides moved");
         assert!(ui.apply(&mut s, Command::Resign, t(500)).online.is_empty());
         assert_eq!(
@@ -770,8 +775,8 @@ mod tests {
             .any(|e| matches!(e, Effect::GameFinished(f) if f.end == Some(GameEnd::Resignation { loser: Color::Black }))));
         let tags = ui.online_tags(&s).expect("tags");
         assert_eq!(
-            (tags.white.as_str(), tags.black.as_str(), tags.site.as_str()),
-            ("Lichess AI level 2", "jromang", "https://lichess.org/g1")
+            (tags.white, tags.black.as_str(), tags.site.as_str()),
+            (text::ai_name(EN, 2), "jromang", "https://lichess.org/g1")
         );
         assert_eq!(tags.event, "Casual rapid game");
         let View::Game(g) = view(&s, &ui, "Maia", t(700)) else {
@@ -821,7 +826,12 @@ mod tests {
                 c.detail.as_str(),
                 c.color.as_str()
             ),
-            ("Friend", "1600", "Casual · Rapid 10+5", "You play Black")
+            (
+                "Friend",
+                "1600",
+                text::online_caption(EN, false, TimeControl::fischer(10, 5)).as_str(),
+                text::you_play_black(EN).as_str()
+            )
         );
         // Declined: back to the lobby.
         assert_eq!(
@@ -862,7 +872,7 @@ mod tests {
         let View::Game(g) = view(&s, &ui, "Maia", t(300)) else {
             panic!("game")
         };
-        assert_eq!(g.detail, "Connection lost, reconnecting…");
+        assert_eq!(g.detail, text::reconnecting(EN));
         let GameMessage::GameFull(mut again) = full else {
             panic!()
         };

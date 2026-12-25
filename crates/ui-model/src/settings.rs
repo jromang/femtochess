@@ -455,6 +455,8 @@ mod tests {
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
 
+    const EN: Language = Language::En;
+
     /// The vintage machines' row: always on by default, then real time, then as fast as possible,
     /// in turn.
     #[test]
@@ -475,16 +477,12 @@ mod tests {
                 .expect("a row")
         };
         let first = row(&ui, &s);
-        assert_eq!(first.label, "Vintage machines");
-        assert_eq!(first.value, "Always on, thinking on your time");
-        for (speed, value) in [
-            (VintageSpeed::Real, "Real time, off on your time"),
-            (VintageSpeed::Fast, "As fast as possible"),
-            (VintageSpeed::Live, "Always on, thinking on your time"),
-        ] {
+        assert_eq!(first.label, text::vintage_time(EN));
+        assert_eq!(first.value, text::vintage_live(EN));
+        for speed in [VintageSpeed::Real, VintageSpeed::Fast, VintageSpeed::Live] {
             assert!(ui.apply(&mut s, first.command, t).preferences_changed);
             assert_eq!(ui.preferences().vintage_speed, speed);
-            assert_eq!(row(&ui, &s).value, value);
+            assert_eq!(row(&ui, &s).value, text::vintage_speed(EN, speed));
         }
     }
 
@@ -528,34 +526,40 @@ mod tests {
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::OpenSettings, t);
         let list = rows(view(&s, &ui, "Maia", t));
-        let value = |i: usize| list[i].1.as_str();
-        assert_eq!(list[1].0, "Voice");
+        let values: Vec<&str> = list.iter().map(|r| r.1.as_str()).take(5).collect();
+        assert_eq!(list[1].0, text::voice(EN));
         assert_eq!(
-            [value(0), value(1), value(2), value(3), value(4)],
+            values,
             [
                 "English",
                 "Al",
-                "Essential · Al",
-                "As a human would, from the clock",
-                "None on the card"
+                &format!("{} · Al", text::essential(EN)),
+                &text::human_time(EN),
+                &text::no_books_on_card(EN)
             ]
         );
 
         ui.apply(&mut s, Command::OpenVoices, t);
         let page = |ui: &Ui, s: &Session| rows(view(s, ui, "Maia", t));
-        let expected = |values: [&str; 3]| -> Vec<(String, String)> {
-            ["Off", "Al", "Christina"]
-                .iter()
+        let expected = |values: [String; 3]| -> Vec<(String, String)> {
+            [text::voice_off(EN), "Al".into(), "Christina".into()]
+                .into_iter()
                 .zip(values)
-                .map(|(l, v)| (l.to_string(), v.to_string()))
                 .collect()
         };
-        assert_eq!(page(&ui, &s), expected(["", "In use", "Woman"]));
+        let in_use = || text::voice_in_use(EN);
+        assert_eq!(
+            page(&ui, &s),
+            expected([String::new(), in_use(), text::woman(EN)])
+        );
         // Christina: said at once, and the page stays, for another.
         let applied = ui.apply(&mut s, Command::SetVoice(Some(1)), t);
         assert!(applied.preferences_changed && applied.try_voice);
         assert_eq!(ui.preferences().voice.as_deref(), Some("en-christina"));
-        assert_eq!(page(&ui, &s), expected(["", "Man", "In use"]));
+        assert_eq!(
+            page(&ui, &s),
+            expected([String::new(), text::man(EN), in_use()])
+        );
         assert!(
             !ui.apply(&mut s, Command::SetVoice(Some(5)), t)
                 .preferences_changed
@@ -563,11 +567,15 @@ mod tests {
         // Off: nothing said.
         let applied = ui.apply(&mut s, Command::SetVoice(None), t);
         assert!(applied.preferences_changed && !applied.try_voice);
-        assert_eq!(page(&ui, &s), expected(["In use", "Man", "Woman"]));
+        assert_eq!(
+            page(&ui, &s),
+            expected([in_use(), text::man(EN), text::woman(EN)])
+        );
 
         // The sound page: the moves said only with a voice.
         ui.apply(&mut s, Command::CloseSettings, t);
-        assert_eq!(rows(view(&s, &ui, "Maia", t))[2].1, "Essential · no voice");
+        let silent = format!("{} · {}", text::essential(EN), text::no_voice(EN));
+        assert_eq!(rows(view(&s, &ui, "Maia", t))[2].1, silent);
         ui.apply(&mut s, Command::OpenSoundSettings, t);
         let View::Sound(sound) = view(&s, &ui, "Maia", t) else {
             panic!("sound")
@@ -602,8 +610,9 @@ mod tests {
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenSettings, t);
         let list = rows(view(&s, &ui, "Maia", t));
-        assert_eq!(list[1].1, "None in this language on the card");
-        assert_eq!(list[2].1, "Essential · no voice");
+        assert_eq!(list[1].1, text::no_voices(EN));
+        let silent = format!("{} · {}", text::essential(EN), text::no_voice(EN));
+        assert_eq!(list[2].1, silent);
         assert_eq!(
             ui.preferences().voice.as_deref(),
             Some("en-m"),
@@ -613,8 +622,8 @@ mod tests {
         ui.set_voices(card());
         let list = rows(view(&s, &ui, "Maia", t));
         assert_eq!(
-            (list[1].1.as_str(), list[2].1.as_str()),
-            ("en-m", "Essential · en-m")
+            (list[1].1.as_str(), &list[2].1),
+            ("en-m", &format!("{} · en-m", text::essential(EN)))
         );
     }
 
@@ -633,22 +642,18 @@ mod tests {
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenSettings, t);
         let list = rows(view(&s, &ui, "Maia", t));
-        assert_eq!(list[0], ("Language".to_string(), "English".to_string()));
+        assert_eq!(list[0], (text::language(EN), "English".to_string()));
         ui.apply(&mut s, Command::OpenLanguages, t);
         let page: Vec<(String, String)> = rows(view(&s, &ui, "Maia", t));
-        assert_eq!(
-            page.iter()
-                .map(|(l, v)| (l.as_str(), v.as_str()))
-                .collect::<Vec<_>>(),
-            [
-                ("English", "In use"),
-                ("Français", "French"),
-                ("Deutsch", "German"),
-                ("Nederlands", "Dutch"),
-                ("Español", "Spanish"),
-                ("Italiano", "Italian"),
-            ]
-        );
+        let expected = [
+            ("English", text::language_in_use(EN)),
+            ("Français", text::language_name(EN, Language::Fr)),
+            ("Deutsch", text::language_name(EN, Language::De)),
+            ("Nederlands", text::language_name(EN, Language::Nl)),
+            ("Español", text::language_name(EN, Language::Es)),
+            ("Italiano", text::language_name(EN, Language::It)),
+        ];
+        assert_eq!(page, expected.map(|(own, value)| (own.to_string(), value)));
 
         // Dutch: the list again, in Dutch, Al's place taken by Dirk-Jan (a man's voice too).
         let applied = ui.apply(&mut s, Command::SetLanguage(Language::Nl), t);
@@ -656,8 +661,9 @@ mod tests {
         assert_eq!(ui.preferences().language, "nl");
         assert_eq!(ui.preferences().voice.as_deref(), Some("nl-dirkjan"));
         let list = rows(view(&s, &ui, "Maia", t));
-        assert_eq!(list[0], ("Taal".to_string(), "Nederlands".to_string()));
-        assert_eq!(list[1], ("Stem".to_string(), "Dirk-Jan".to_string()));
+        let nl = Language::Nl;
+        assert_eq!(list[0], (text::language(nl), "Nederlands".to_string()));
+        assert_eq!(list[1], (text::voice(nl), "Dirk-Jan".to_string()));
 
         // French has no man's voice on the card: its first.
         ui.apply(&mut s, Command::SetLanguage(Language::Fr), t);
@@ -667,7 +673,7 @@ mod tests {
         assert_eq!(ui.preferences().voice, None);
         assert_eq!(
             rows(view(&s, &ui, "Maia", t))[1].1,
-            "Keine dieser Sprache auf der Karte"
+            text::no_voices(Language::De)
         );
         // No voice stays no voice.
         ui.apply(&mut s, Command::SetLanguage(Language::En), t);

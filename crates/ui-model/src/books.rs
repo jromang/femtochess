@@ -95,6 +95,8 @@ mod tests {
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
 
+    const EN: Language = Language::En;
+
     fn picochess_books() -> Books {
         let names = [
             "Perfect_2019",
@@ -143,7 +145,7 @@ mod tests {
             .iter()
             .find(|r| r.command == Command::OpenBooks)
             .expect("a book row");
-        assert_eq!(row.value, "Varied · not used by Maia");
+        assert_eq!(row.value, format!("Varied · {}", text::not_for_maia(EN)));
 
         // The chosen book's page: the fourth rank.
         ui.apply(&mut s, Command::OpenBooks, t);
@@ -188,7 +190,7 @@ mod tests {
         assert_eq!(ui.preferences().book.as_deref(), Some("02.bin"));
         assert_eq!(
             ui.notice(Duration::from_secs(6)),
-            Some("Book: Flank (not used by Maia)")
+            Some(text::book_chosen(EN, "Flank", true).as_str())
         );
         assert_eq!(ui.notice(Duration::from_secs(9)), None, "a short notice");
         // No book on that square: nothing changes.

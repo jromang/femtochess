@@ -198,6 +198,8 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Duration;
 
+    const EN: Language = Language::En;
+
     fn setup(phone: bool) -> State {
         State::SettingUp(Box::new(Setup {
             network: "FemtoChess-A1B2".into(),
@@ -226,7 +228,7 @@ mod tests {
             .iter()
             .find(|r| r.command == Command::OpenWifi)
             .expect("a Wi-Fi row");
-        assert_eq!(row.value, "Not set up");
+        assert_eq!(row.value, text::not_set_up(EN));
 
         ui.apply(&mut s, Command::OpenWifi, t);
         let View::Wifi(page) = screen(&s, &ui, "Maia", t) else {
@@ -234,7 +236,7 @@ mod tests {
         };
         assert_eq!(page.actions[0].command, Command::WifiSetup);
         let applied = ui.apply(&mut s, Command::WifiSetup, t);
-        assert_eq!(applied.wifi, [Request::Setup(Language::En)]);
+        assert_eq!(applied.wifi, [Request::Setup(EN)]);
 
         // The QR code until a phone is on the page; then the page's address and what failed.
         ui.on_wifi(setup(false));
@@ -242,16 +244,17 @@ mod tests {
             panic!("wifi")
         };
         assert!(page.qr.is_some());
-        assert_eq!(page.detail, "FemtoChess-A1B2 · password 48213977");
+        assert_eq!(
+            page.detail,
+            text::own_network(EN, "FemtoChess-A1B2", "48213977")
+        );
         ui.on_wifi(setup(true));
         let View::Wifi(page) = screen(&s, &ui, "Maia", t) else {
             panic!("wifi")
         };
         assert!(page.qr.is_none() && page.problem);
-        assert!(
-            page.text
-                .starts_with("Could not join “Home”: wrong password.")
-        );
+        let why = text::could_not_join(EN, "Home", &text::wrong_password(EN));
+        assert!(page.text.starts_with(&why));
 
         // Leaving the screen closes the board's network.
         let applied = ui.apply(&mut s, Command::CloseSettings, t);
@@ -267,8 +270,11 @@ mod tests {
             panic!("wifi")
         };
         assert_eq!(
-            (page.headline.as_str(), page.text.as_str()),
-            ("Home", "Connected · 192.168.1.20")
+            (page.headline.as_str(), page.text),
+            (
+                "Home",
+                format!("{} · 192.168.1.20", text::wifi_connected(EN))
+            )
         );
         let applied = ui.apply(&mut s, Command::WifiForget, t);
         assert_eq!(applied.wifi, [Request::Forget("Home".into())]);

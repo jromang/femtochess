@@ -277,6 +277,8 @@ mod tests {
     use femtochess_core::shakmaty::{Board, Square};
     use femtochess_platform::Capabilities;
 
+    const EN: Language = Language::En;
+
     fn t(ms: u64) -> Duration {
         Duration::from_millis(ms)
     }
@@ -336,12 +338,12 @@ mod tests {
         assert_eq!(s.phase(), Phase::HumanToMove, "a game ready");
         let home = home(&s, &ui, t(10));
         assert_eq!(
+            (home.play, home.opponent.as_str(), home.set_up),
             (
-                home.play.as_str(),
-                home.opponent.as_str(),
-                home.set_up.as_str()
-            ),
-            ("Play", "Maia 1500 · 15+10", "or set up the pieces")
+                text::play_card(EN),
+                "Maia 1500 · 15+10",
+                text::or_set_up(EN)
+            )
         );
         assert!(home.can_set_up);
         assert_eq!(home.bar.board, crate::Light::On);
@@ -366,7 +368,7 @@ mod tests {
         let View::SetUp(set_up) = shown(&s, &ui, t(10)) else {
             panic!("the set-up screen")
         };
-        assert_eq!(set_up.title, "Set up the pieces");
+        assert_eq!(set_up.title, text::set_up_title(EN));
         read(&mut s, &mut ui, &Board::new(), t(100));
         let View::Game(game) = shown(&s, &ui, t(110)) else {
             panic!("the game")
@@ -623,17 +625,17 @@ mod tests {
                 .map(|t| (t.label, t.detail, t.enabled))
                 .collect()
         };
-        let row = |label: &str, detail: &str, enabled| (label.into(), detail.into(), enabled);
+        let row = |label: String, detail: String, enabled| (label, detail, enabled);
         let (mut s, mut ui) = with_gaia();
         assert_eq!(
             tiles(&ui, &s),
             [
-                row("Analyse", "Gaia", true),
-                row("Games", "To replay", true),
-                row("Online", "Lichess", true),
-                row("Puzzles", "Not on card", false),
-                row("Openings", "To learn", true),
-                row("Settings", "Wi-Fi, voice…", true),
+                row(text::analyse(EN), text::GAIA.into(), true),
+                row(text::games_title(EN), text::games_detail(EN), true),
+                row(text::online(EN), text::LICHESS.into(), true),
+                row(text::puzzles(EN), text::puzzles_missing(EN), false),
+                row(text::openings(EN), text::openings_detail(EN), true),
+                row(text::settings_tile(EN), text::settings_detail(EN), true),
             ]
         );
         assert_eq!(
@@ -644,17 +646,34 @@ mod tests {
         let mut capabilities: Capabilities = ui.capabilities().clone();
         capabilities.set(Part::Wifi, false);
         ui.set_capabilities(capabilities.clone());
-        assert_eq!(tiles(&ui, &s)[2], row("Online", "No Wi-Fi", false));
+        assert_eq!(
+            tiles(&ui, &s)[2],
+            row(
+                text::online(EN),
+                text::part_absent_short(EN, Part::Wifi),
+                false
+            )
+        );
         capabilities.failed = vec![Part::Wifi];
         ui.set_capabilities(capabilities);
-        assert_eq!(tiles(&ui, &s)[2], row("Online", "Wi-Fi failed", false));
+        assert_eq!(
+            tiles(&ui, &s)[2],
+            row(
+                text::online(EN),
+                text::part_failed_short(EN, Part::Wifi),
+                false
+            )
+        );
         let applied = ui.apply(&mut s, Command::OpenLichess, t(0));
         assert!(applied.online.is_empty());
         let _ = home(&s, &ui, t(0));
 
         let (mut s, mut ui) = without_gaia();
         read(&mut s, &mut ui, &Board::new(), t(0));
-        assert_eq!(tiles(&ui, &s)[0], row("Analyse", "Gaia missing", false));
+        assert_eq!(
+            tiles(&ui, &s)[0],
+            row(text::analyse(EN), text::no_gaia(EN), false)
+        );
         let applied = ui.apply(&mut s, Command::Analyse, t(0));
         assert!(applied.effects.is_empty() && !applied.preferences_changed);
         assert_eq!(ui.preferences().mode, Mode::Normal);
@@ -704,7 +723,7 @@ mod tests {
         assert!(applied.preferences_changed);
         assert_ne!(s.game_id(), id, "the game ready, again at Maia's new level");
         let home_now = home(&s, &ui, t(200));
-        assert_eq!(home_now.notice, "Maia plays at 1200 Elo");
+        assert_eq!(home_now.notice, text::maia_level_chosen(EN, 1200));
         let later = home(&s, &ui, t(5000));
         assert_eq!(
             (later.notice.as_str(), later.opponent.as_str()),

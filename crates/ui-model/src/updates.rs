@@ -486,6 +486,8 @@ mod tests {
     use femtochess_platform::Capabilities;
     use femtochess_update::{NewFile, NewFirmware, Offer, Version};
 
+    const EN: Language = Language::En;
+
     const T: Duration = Duration::ZERO;
 
     fn version(text: &str) -> Version {
@@ -549,8 +551,8 @@ mod tests {
         }
     }
 
-    fn labels(actions: &[Action]) -> Vec<&str> {
-        actions.iter().map(|a| a.label.as_str()).collect()
+    fn commands(actions: &[Action]) -> Vec<Command> {
+        actions.iter().map(|a| a.command).collect()
     }
 
     /// The settings' last row: the firmware's version, and where its updates stand.
@@ -560,28 +562,40 @@ mod tests {
         ui.apply(&mut s, Command::OpenSettings, T);
         assert_eq!(
             row(&s, &ui),
-            ("Updates".to_string(), "0.1.0 · not checked".to_string())
+            (text::updates(EN), text::updates_not_checked(EN, "0.1.0"))
         );
         for (state, value) in [
-            (State::Checking, "0.1.0 · checking…"),
+            (State::Checking, text::updates_checking(EN, "0.1.0")),
             (
                 State::UpToDate {
                     version: version("0.1.0"),
                 },
-                "0.1.0 · up to date",
+                text::updates_up_to_date(EN, "0.1.0"),
             ),
-            (State::Available(Box::new(release())), "0.2.0 available"),
+            (
+                State::Available(Box::new(release())),
+                text::updates_available(EN, "0.2.0"),
+            ),
             (
                 State::Downloading {
                     done: 9_000_000,
                     total: 20_000_000,
                     file: "voices/en-al.opus".into(),
                 },
-                "Downloading 45%",
+                text::updates_downloading(EN, &text::percent(EN, 45.0)),
             ),
-            (State::Ready { firmware: true }, "0.2.0 ready to install"),
-            (State::Ready { firmware: false }, "New files ready"),
-            (State::Failed(Failure::Cut), "0.1.0 · not updated"),
+            (
+                State::Ready { firmware: true },
+                text::updates_ready(EN, "0.2.0"),
+            ),
+            (
+                State::Ready { firmware: false },
+                text::updates_ready_files(EN),
+            ),
+            (
+                State::Failed(Failure::Cut),
+                text::updates_failed(EN, "0.1.0"),
+            ),
         ] {
             ui.on_update(state, T);
             assert_eq!(row(&s, &ui).1, value);
@@ -592,7 +606,7 @@ mod tests {
         offers.files.clear();
         offers.removed = 0;
         ui.on_update(State::Available(Box::new(offers)), T);
-        assert_eq!(row(&s, &ui).1, "0.1.0 · up to date");
+        assert_eq!(row(&s, &ui).1, text::updates_up_to_date(EN, "0.1.0"));
         // In French.
         ui.apply(&mut s, Command::SetLanguage(Language::Fr), T);
         ui.on_update(
@@ -603,7 +617,10 @@ mod tests {
             },
             T,
         );
-        assert_eq!(row(&s, &ui).1, "Téléchargement\u{a0}: 45\u{a0}%");
+        assert_eq!(
+            row(&s, &ui).1,
+            text::updates_downloading(Language::Fr, "45\u{a0}%")
+        );
     }
 
     /// A release found: said on Home and under its Settings tile; its page lists what it brings,
@@ -618,13 +635,13 @@ mod tests {
         );
         assert_eq!(
             ui.notice(Duration::from_secs(14)),
-            Some("FemtoChess 0.2.0 is available: Settings › Updates")
+            Some(text::updates_notice(EN, "0.2.0").as_str())
         );
         assert_eq!(ui.notice(Duration::from_secs(15)), None, "for a while");
         let View::Home(home) = view(&s, &ui, "Maia", T) else {
             panic!("Home")
         };
-        assert_eq!(home.tiles[5].detail, "0.2.0 available");
+        assert_eq!(home.tiles[5].detail, text::updates_available(EN, "0.2.0"));
         // The same release again: no news.
         ui.on_update(
             State::Available(Box::new(release())),
@@ -635,38 +652,57 @@ mod tests {
         ui.apply(&mut s, Command::OpenSettings, T);
         ui.apply(&mut s, Command::OpenUpdates, T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.title, "Updates");
-        assert_eq!(shown.headline, "FemtoChess 0.2.0 is available");
-        assert_eq!(
-            shown.text,
-            "You have 0.1.0. Nothing changes until you restart."
-        );
+        assert_eq!(shown.title, text::updates(EN));
+        assert_eq!(shown.headline, text::updates_release(EN, "0.2.0"));
+        assert_eq!(shown.text, text::updates_text_available(EN, "0.1.0"));
         let rows: Vec<(&str, &str, Option<bool>)> = shown
             .rows
             .iter()
             .map(|r| (r.label.as_str(), r.value.as_str(), r.ticked))
             .collect();
+        let mb = |megabytes, places| text::megabytes(EN, megabytes, places);
         assert_eq!(
             rows,
             [
-                ("Firmware 0.2.0", "13.9 MB", None),
-                ("Maia-3 5M", "maia3-5m-int8.safetensors · 5.4 MB", None),
-                ("English voices", "2 files · 0.82 MB", None),
-                ("Withdrawn", "One file goes from the card", None),
+                (
+                    text::updates_firmware_row(EN, "0.2.0").as_str(),
+                    mb(13.9, 1).as_str(),
+                    None
+                ),
+                (
+                    "Maia-3 5M",
+                    &format!("maia3-5m-int8.safetensors · {}", mb(5.4, 1)),
+                    None
+                ),
+                (
+                    "English voices",
+                    &format!("{} · {}", text::updates_files(EN, 2), mb(0.82, 2)),
+                    None
+                ),
+                (
+                    &text::updates_withdrawn(EN),
+                    &text::updates_removed(EN, 1),
+                    None
+                ),
                 (
                     "Dutch voices",
-                    "2.4 MB · Christina, Dirk-Jan, Henri",
+                    &format!("{} · Christina, Dirk-Jan, Henri", mb(2.4, 1)),
                     Some(false)
                 ),
             ]
         );
-        assert_eq!(labels(&shown.actions), ["Download 20.1 MB", "Check now"]);
+        assert_eq!(
+            commands(&shown.actions),
+            [Command::DownloadUpdate, Command::CheckUpdates]
+        );
+        let download = |megabytes| text::updates_download(EN, &mb(megabytes, 1));
+        assert_eq!(shown.actions[0].label, download(20.1));
         // The Dutch voices taken: in the download, and its size.
         let tick = shown.rows[4].command.expect("its touch");
         ui.apply(&mut s, tick, T);
         let shown = page(&s, &ui);
         assert_eq!(shown.rows[4].ticked, Some(true));
-        assert_eq!(shown.actions[0].label, "Download 22.5 MB");
+        assert_eq!(shown.actions[0].label, download(22.5));
         let applied = ui.apply(&mut s, Command::DownloadUpdate, T);
         assert_eq!(
             applied.update,
@@ -684,10 +720,17 @@ mod tests {
             T,
         );
         let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "Downloading FemtoChess 0.2.0");
-        assert_eq!(shown.text, "3.1 MB of 22.5 MB · maia3-5m-int8.safetensors");
+        assert_eq!(
+            shown.headline,
+            text::updates_downloading_release(EN, "0.2.0")
+        );
+        let progress = text::updates_progress(EN, &mb(3.1, 1), &mb(22.5, 1));
+        assert_eq!(
+            shown.text,
+            format!("{progress} · maia3-5m-int8.safetensors")
+        );
         assert!(shown.progress.is_some_and(|p| (p - 0.138).abs() < 0.001));
-        assert_eq!(labels(&shown.actions), ["Cancel"]);
+        assert_eq!(commands(&shown.actions), [Command::CancelUpdate]);
         // Ticks wait for the end; a check too.
         ui.apply(&mut s, tick, T);
         assert_eq!(page(&s, &ui).rows[4].ticked, Some(true));
@@ -697,13 +740,13 @@ mod tests {
         // Ready: the install, as the player says; then the board restarts.
         ui.on_update(State::Ready { firmware: true }, T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "FemtoChess 0.2.0 is ready");
+        assert_eq!(shown.headline, text::updates_ready_headline(EN, "0.2.0"));
         assert!(shown.rows.is_empty());
-        assert_eq!(labels(&shown.actions), ["Restart to install"]);
+        assert_eq!(commands(&shown.actions), [Command::RestartToUpdate]);
         let applied = ui.apply(&mut s, Command::RestartToUpdate, T);
         assert!(applied.install && applied.power.is_none());
         let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "Installing FemtoChess 0.2.0");
+        assert_eq!(shown.headline, text::updates_installing(EN, "0.2.0"));
         assert!(shown.actions.is_empty());
         assert!(!ui.update_idle());
     }
@@ -716,8 +759,8 @@ mod tests {
         ui.apply(&mut s, Command::OpenUpdates, T);
         ui.on_update(State::Ready { firmware: false }, T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "The new files are on the card");
-        assert_eq!(labels(&shown.actions), ["Restart to use them"]);
+        assert_eq!(shown.headline, text::updates_ready_files_headline(EN));
+        assert_eq!(commands(&shown.actions), [Command::RestartToUpdate]);
         let applied = ui.apply(&mut s, Command::RestartToUpdate, T);
         assert_eq!(applied.power, Some(Power::Restart));
         assert!(!applied.install);
@@ -732,10 +775,13 @@ mod tests {
         ui.apply(&mut s, Command::OpenUpdates, T);
         let shown = page(&s, &ui);
         assert_eq!(
-            (shown.headline.as_str(), shown.text.as_str()),
-            ("FemtoChess 0.1.0", "Not checked yet.")
+            (shown.headline, shown.text),
+            (
+                text::updates_firmware(EN, "0.1.0"),
+                text::updates_text_not_checked(EN)
+            )
         );
-        assert_eq!(labels(&shown.actions), ["Check now"]);
+        assert_eq!(commands(&shown.actions), [Command::CheckUpdates]);
         let applied = ui.apply(&mut s, Command::CheckUpdates, T);
         assert_eq!(applied.update, [UpdateRequest::Check]);
         ui.on_update(State::Checking, T);
@@ -743,8 +789,8 @@ mod tests {
         ui.on_update(State::Failed(Failure::Offline), T);
         let shown = page(&s, &ui);
         assert!(shown.problem);
-        assert_eq!(labels(&shown.actions), ["Try again"]);
-        assert_eq!(shown.actions[0].command, Command::CheckUpdates);
+        assert_eq!(commands(&shown.actions), [Command::CheckUpdates]);
+        assert_eq!(shown.actions[0].label, text::try_again(EN));
         ui.on_update(
             State::UpToDate {
                 version: version("0.1.0"),
@@ -753,7 +799,7 @@ mod tests {
         );
         assert_eq!(
             page(&s, &ui).text,
-            "Up to date: release 0.1.0 is the latest."
+            text::updates_text_up_to_date(EN, "0.1.0")
         );
         // A download that failed: tried again.
         ui.on_update(State::Available(Box::new(release())), T);
@@ -767,15 +813,22 @@ mod tests {
         let shown = page(&s, &ui);
         assert_eq!(
             shown.text,
-            "Not enough room on the card: 21.1 MB needed, 0.90 MB free."
+            text::update_failed_space(
+                EN,
+                &text::megabytes(EN, 21.1, 1),
+                &text::megabytes(EN, 0.9, 2)
+            )
         );
-        assert_eq!(labels(&shown.actions), ["Try again", "Check now"]);
-        assert_eq!(shown.actions[0].command, Command::DownloadUpdate);
+        assert_eq!(
+            commands(&shown.actions),
+            [Command::DownloadUpdate, Command::CheckUpdates]
+        );
+        assert_eq!(shown.actions[0].label, text::try_again(EN));
         assert_eq!(shown.rows.len(), 5, "what it was to bring");
         ui.on_update(State::Failed(Failure::File("voices/en-al.opus".into())), T);
         assert_eq!(
             page(&s, &ui).text,
-            "A file was not the right one (en-al.opus): nothing changed."
+            text::update_failed_file(EN, "en-al.opus")
         );
         ui.apply(&mut s, Command::SetLanguage(Language::De), T);
         ui.on_update(
@@ -787,7 +840,7 @@ mod tests {
         );
         assert_eq!(
             page(&s, &ui).text,
-            "Zu wenig Platz auf der Karte: 21,1\u{a0}MB nötig, 0,90\u{a0}MB frei."
+            text::update_failed_space(Language::De, "21,1\u{a0}MB", "0,90\u{a0}MB")
         );
     }
 
@@ -800,10 +853,10 @@ mod tests {
         capabilities.set(Part::Wifi, false);
         ui.set_capabilities(capabilities.clone());
         ui.apply(&mut s, Command::OpenSettings, T);
-        assert_eq!(row(&s, &ui).1, "0.1.0 · not checked");
+        assert_eq!(row(&s, &ui).1, text::updates_not_checked(EN, "0.1.0"));
         ui.apply(&mut s, Command::OpenUpdates, T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.text, "No Wi-Fi on this device");
+        assert_eq!(shown.text, text::part_absent(EN, Part::Wifi));
         assert!(shown.actions.is_empty());
         assert!(ui.apply(&mut s, Command::CheckUpdates, T).update.is_empty());
         // No card: the check, not the download.
@@ -812,8 +865,8 @@ mod tests {
         ui.set_capabilities(capabilities);
         ui.on_update(State::Available(Box::new(release())), T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.text, "No SD card");
-        assert_eq!(labels(&shown.actions), ["Check now"]);
+        assert_eq!(shown.text, text::part_absent(EN, Part::Card));
+        assert_eq!(commands(&shown.actions), [Command::CheckUpdates]);
         assert!(
             ui.apply(&mut s, Command::DownloadUpdate, T)
                 .update
@@ -830,7 +883,7 @@ mod tests {
         s.on_board(&board(&moved), Duration::from_secs(1));
         assert!(ui.game_in_progress(&s));
         let shown = page(&s, &ui);
-        assert_eq!(shown.text, "Updates wait until the game is over.");
+        assert_eq!(shown.text, text::updates_after_the_game(EN));
         assert!(shown.actions.is_empty());
         assert!(
             ui.apply(&mut s, Command::DownloadUpdate, T)
@@ -852,8 +905,8 @@ mod tests {
         let View::Home(home) = view(&s, &ui, "Maia", Duration::from_secs(9)) else {
             panic!("Home")
         };
-        assert_eq!(home.notice, "Updated to FemtoChess 0.2.0");
-        assert_eq!(home.tiles[5].detail, "Wi-Fi, voice…");
+        assert_eq!(home.notice, text::updates_updated(EN, "0.2.0"));
+        assert_eq!(home.tiles[5].detail, text::settings_detail(EN));
     }
 
     /// The board's own screen while it writes a new firmware: in the preferences' language,
@@ -863,21 +916,15 @@ mod tests {
         let View::Updates(fr) = installing_view("fr", "0.2.0", 0.0) else {
             panic!("the updates' page")
         };
-        assert_eq!(fr.headline, "Installation de FemtoChess 0.2.0");
-        assert_eq!(
-            fr.text,
-            "N'éteignez pas l'échiquier. Il redémarre de lui-même dans une minute environ."
-        );
+        assert_eq!(fr.headline, text::updates_installing(Language::Fr, "0.2.0"));
+        assert_eq!(fr.text, text::updates_text_writing(Language::Fr));
         assert_eq!(fr.progress, Some(0.0));
         assert!(fr.actions.is_empty() && fr.rows.is_empty() && !fr.problem);
         let View::Updates(en) = installing_view("xx", "0.2.0", 2.0) else {
             panic!("the updates' page")
         };
-        assert_eq!(en.headline, "Installing FemtoChess 0.2.0");
-        assert_eq!(
-            en.text,
-            "Do not switch the board off. It restarts by itself in about a minute."
-        );
+        assert_eq!(en.headline, text::updates_installing(EN, "0.2.0"));
+        assert_eq!(en.text, text::updates_text_writing(EN));
         assert_eq!(en.progress, Some(1.0));
     }
 
@@ -889,10 +936,10 @@ mod tests {
         let View::Home(home) = view(&s, &ui, "Maia", Duration::from_secs(9)) else {
             panic!("Home")
         };
-        assert_eq!(home.notice, "The new firmware could not be installed.");
+        assert_eq!(home.notice, failed(EN, &Failure::Install));
         ui.apply(&mut s, Command::OpenUpdates, T);
         let shown = page(&s, &ui);
-        assert_eq!(shown.text, "The new firmware could not be installed.");
+        assert_eq!(shown.text, failed(EN, &Failure::Install));
         assert!(shown.problem);
     }
 }

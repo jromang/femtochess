@@ -733,6 +733,8 @@ mod tests {
     use femtochess_core::shakmaty::{Chess, Move};
     use std::sync::Mutex;
 
+    const EN: crate::Language = crate::Language::En;
+
     const ITALIAN: &str = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 ( 3... Bc5 4. c3 ) \
         4. Ng5 { Attacks f7 a second time. } d5 5. exd5 Na5 ( 5... Nxd5 6. Nxf7 ) 6. Bb5+ *";
 
@@ -868,6 +870,15 @@ mod tests {
         }
     }
 
+    /// "Repertoire · 0 of 3 lines".
+    fn known_label(known: u32, all: u32) -> String {
+        format!(
+            "{} · {}",
+            text::repertoire(EN),
+            text::repertoire_known(EN, known, all)
+        )
+    }
+
     fn commands(v: &ReplayView) -> Vec<Command> {
         v.actions.iter().map(|a| a.command).collect()
     }
@@ -876,7 +887,7 @@ mod tests {
     #[test]
     fn what_to_train() {
         let mut table = Table::new(Orientation::WhiteBottom);
-        assert_eq!(table.ui.openings_tile(), "To learn");
+        assert_eq!(table.ui.openings_tile(), text::openings_detail(EN));
         table.run(Command::OpenOpenings, &["Italian.pgn", "bad.pgn"]);
         let start = table.start();
         assert_eq!(start.subject, "bad", "the first by name");
@@ -887,8 +898,8 @@ mod tests {
         table.run(Command::PickRepertoire(1), &[]);
         let start = table.start();
         assert_eq!(
-            (start.subject_label.as_str(), start.subject.as_str()),
-            ("Repertoire · 0 of 3 lines", "Italian")
+            (start.subject_label, start.subject.as_str()),
+            (known_label(0, 3), "Italian")
         );
         assert!(start.note.is_empty());
         assert!(start.choices[0].options[0].selected && start.choices[1].options[0].selected);
@@ -907,7 +918,7 @@ mod tests {
         // Black has no move in that book.
         table.run(Command::OpeningSide(Color::Black), &[]);
         table.run(Command::NextLine, &[]);
-        assert_eq!(table.start().note, "It has no move for this side.");
+        assert_eq!(table.start().note, text::repertoire_no_line(EN));
         table.run(Command::OpeningSide(Color::White), &[]);
         assert!(table.start().note.is_empty());
         table.run(Command::CloseOpenings, &[]);
@@ -931,13 +942,16 @@ mod tests {
         table.run(Command::NextLine, &[]);
         table.show(&Board::new());
         let v = table.shown();
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Step, "Your move"));
+        assert_eq!(
+            (v.tone, &v.title),
+            (Tone::Step, &text::opening_your_move(EN))
+        );
         assert_eq!(commands(&v), [Command::OpeningHint, Command::OpeningMove]);
         assert_eq!(table.ui.opening_lights(), Some(Vec::new()));
         table.play("e4");
         let v = table.shown();
         assert_eq!((v.tone, v.headline.as_str()), (Tone::Play, "e5"));
-        assert_eq!(v.title, "Right! Play the reply");
+        assert_eq!(v.title, text::puzzle_right(EN));
         table.as_expected();
         table.play("Nf3");
         table.as_expected();
@@ -945,16 +959,16 @@ mod tests {
         table.as_expected();
         let v = table.shown();
         assert_eq!(
-            (v.status.as_str(), v.caption.as_str(), v.headline.as_str()),
-            ("C55", "Black played", "♞f6")
+            (v.status.as_str(), v.caption, v.headline.as_str()),
+            ("C55", text::puzzle_black_played(EN), "♞f6")
         );
         assert_eq!(v.text, "Italian Game: Two Knights Defense");
 
         table.play("d3");
         let v = table.shown();
         assert_eq!(
-            (v.tone, v.title.as_str(), v.fixes.len()),
-            (Tone::Fix, "Not in the repertoire", 2)
+            (v.tone, v.title, v.fixes.len()),
+            (Tone::Fix, text::opening_wrong(EN), 2)
         );
         assert_eq!(table.changed, 1, "missed at once");
         table.as_expected();
@@ -980,14 +994,17 @@ mod tests {
                 .any(|e| matches!(e, Effect::Announce(Announcement::TrainingDone)))
         );
         let v = table.shown();
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Good, "Line finished"));
+        assert_eq!((v.tone, &v.title), (Tone::Good, &text::opening_done(EN)));
         assert_eq!(
-            (v.status.as_str(), v.caption.as_str(), v.headline.as_str()),
-            ("5 / 6", "1 missed", "6.♗b5+")
+            (v.status.as_str(), &v.caption, v.headline.as_str()),
+            ("5 / 6", &text::opening_missed(EN, 1), "6.♗b5+")
         );
         assert_eq!(
             v.text,
-            "This line will come back. Italian Game: Two Knights Defense"
+            format!(
+                "{} Italian Game: Two Knights Defense",
+                text::opening_again(EN)
+            )
         );
         assert_eq!(commands(&v), [Command::PlayOn, Command::NextLine]);
         let known = |ui: &Ui| ui.repertoires().of_file("Italian.pgn");
@@ -997,10 +1014,10 @@ mod tests {
         table.run(Command::NextLine, &[]);
         let v = table.shown();
         assert_eq!(
-            (v.title.as_str(), v.status.as_str()),
-            ("Next line: set this up", "0 / 3")
+            (v.title, v.status.as_str()),
+            (text::opening_next_set_up(EN), "0 / 3")
         );
-        assert_eq!(v.note, "Back to move 5: another reply.");
+        assert_eq!(v.note, text::opening_back_reply(EN, 5));
         table.as_expected();
         assert_eq!(table.shown().headline, "♞xd5");
         table.play("Nxf7");
@@ -1010,7 +1027,10 @@ mod tests {
         // The pieces put back at the start: the line missed, from its first move.
         table.show(&Board::new());
         let v = table.shown();
-        assert_eq!((v.title.as_str(), v.headline.as_str()), ("Your move", ""));
+        assert_eq!(
+            (v.title, v.headline.as_str()),
+            (text::opening_your_move(EN), "")
+        );
         assert_eq!(table.line().game().ply_count(), 0);
         let kept = table.ui.repertoires().to_toml();
         let mut again = Table::new(Orientation::WhiteBottom);
@@ -1019,7 +1039,7 @@ mod tests {
 
         // Back to what to train, then Home: no game started.
         table.run(Command::CloseOpenings, &[]);
-        assert_eq!(table.start().subject_label, "Repertoire · 1 of 3 lines");
+        assert_eq!(table.start().subject_label, known_label(1, 3));
         assert!(!table.s.suspended());
         table.run(Command::CloseOpenings, &[]);
         assert!(matches!(table.view(), View::Home(_)));
@@ -1038,14 +1058,14 @@ mod tests {
         assert_eq!(table.s.orientation(), Orientation::BlackBottom);
         let v = table.shown();
         assert_eq!(
-            (v.title.as_str(), v.headline.as_str()),
-            ("Play this move", "e4")
+            (v.title, v.headline.as_str()),
+            (text::replay_play(EN), "e4")
         );
         table.as_expected();
         let v = table.shown();
         assert_eq!(
-            (v.title.as_str(), v.from_to.as_str()),
-            ("Play this move", "e7 → e5")
+            (v.title, v.from_to.as_str()),
+            (text::replay_play(EN), "e7 → e5")
         );
         assert_eq!(
             table.ui.opening_lights(),
@@ -1076,7 +1096,7 @@ mod tests {
         table.run(Command::NextLine, &[]);
         table.show(&Board::new());
         table.play("e4");
-        assert_eq!(table.shown().title, "Line finished");
+        assert_eq!(table.shown().title, text::opening_done(EN));
         assert_eq!(table.changed, 0, "nothing is kept of a book");
         let effects = {
             let at = t(table.at);
@@ -1096,9 +1116,9 @@ mod tests {
         table.run(Command::NextLine, &[]);
         table.show(&Board::new());
         table.s.on_board_lost(t(table.at));
-        assert_eq!(table.shown().title, "Board disconnected");
+        assert_eq!(table.shown().title, text::board_disconnected(EN));
         table.show(&Board::new());
-        assert_eq!(table.shown().title, "Your move");
+        assert_eq!(table.shown().title, text::opening_your_move(EN));
         table.ui.activity(t(table.at));
         table.ui.rest(&table.s, t(1_000_000));
         assert!(!table.ui.resting(), "thinking");

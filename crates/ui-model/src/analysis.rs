@@ -427,6 +427,8 @@ mod tests {
     use femtochess_core::shakmaty::{CastlingMode, Chess};
     use femtochess_engines::Line;
 
+    const EN: Language = Language::En;
+
     fn position(fen: &str) -> Chess {
         fen.parse::<Fen>()
             .expect("FEN")
@@ -463,13 +465,13 @@ mod tests {
                 moves: moves(&pos, &["e5d4"]),
             }],
         };
-        let view = analysis_view(Language::En, &pos, Some(&analysis), None, Vec::new());
+        let view = analysis_view(EN, &pos, Some(&analysis), None, Vec::new());
         assert_eq!(
             (view.eval.as_str(), view.engine.as_str(), view.white_share),
             ("1-0", "Syzygy · DTZ 30", 1.0)
         );
         assert_eq!(view.lines[0].moves, "1…♚d4  DTZ 30");
-        assert_eq!(kibitz(Language::En, &pos, &analysis), "1-0 · DTZ 30");
+        assert_eq!(kibitz(EN, &pos, &analysis), "1-0 · DTZ 30");
         let draw = Some(Score::Tablebase { wdl: 0, dtz: None });
         assert_eq!(eval_text(draw, Color::White), "½-½");
         assert_eq!(white_share(draw, Color::White), 0.5);
@@ -517,18 +519,15 @@ mod tests {
                 moves: line,
             }],
         };
+        let depth = text::depth_value(EN, 22);
         assert_eq!(
-            best(Language::En, &pos, &analysis),
-            Some(("♝e7".to_string(), "+0.32 · depth 22".to_string()))
+            best(EN, &pos, &analysis),
+            Some(("♝e7".to_string(), format!("+0.32 · {depth}")))
         );
-        let view = analysis_view(Language::En, &pos, Some(&analysis), None, Vec::new());
+        let view = analysis_view(EN, &pos, Some(&analysis), None, Vec::new());
         assert_eq!(
-            (
-                view.eval.as_str(),
-                view.engine.as_str(),
-                view.to_move.as_str()
-            ),
-            ("+0.32", "Gaia · depth 22", "Black to move")
+            (view.eval.as_str(), view.engine, view.to_move),
+            ("+0.32", format!("Gaia · {depth}"), text::black_to_move(EN))
         );
     }
 
@@ -576,8 +575,11 @@ mod tests {
             }),
             tablebase: None,
         };
-        let section = lichess_section(Language::En, &after_e4, &help, 1500).expect("a section");
-        assert_eq!(section.title, "Lichess 1400–1599 · 20 games");
+        let section = lichess_section(EN, &after_e4, &help, 1500).expect("a section");
+        assert_eq!(
+            section.title,
+            format!("Lichess 1400–1599 · {}", text::games(EN, 20))
+        );
         assert_eq!(
             (
                 section.rows[0].label.as_str(),
@@ -590,9 +592,15 @@ mod tests {
             explorer: None,
             ..help
         };
-        let section =
-            lichess_section(Language::En, &after_e4, &cloud_only, 1500).expect("the cloud");
-        assert_eq!(section.title, "Lichess cloud · depth 60");
+        let section = lichess_section(EN, &after_e4, &cloud_only, 1500).expect("the cloud");
+        let title = |depth| {
+            format!(
+                "{} · {}",
+                text::lichess_cloud(EN),
+                text::depth_value(EN, depth)
+            )
+        };
+        assert_eq!(section.title, title(60));
         assert_eq!(
             (
                 section.rows[0].label.as_str(),
@@ -688,7 +696,7 @@ mod tests {
                 panic!("the analysis screen")
             };
             assert_eq!(a.eval, "+0.31");
-            assert_eq!(a.engine, "Gaia · depth 14");
+            assert_eq!(a.engine, format!("Gaia · {}", text::depth_value(EN, 14)));
             assert_eq!(a.lines[0].moves, "1.e4 e5");
 
             let next = analysis_id(&e4(&mut s, T(1000)));
@@ -703,7 +711,7 @@ mod tests {
             };
             assert_eq!(
                 (a.eval.as_str(), a.to_move.as_str()),
-                ("-0.20", "Black to move")
+                ("-0.20", text::black_to_move(EN).as_str())
             );
 
             // Back to playing: the analysis stops, Black is the engine's.
@@ -782,7 +790,11 @@ mod tests {
             };
             assert_eq!(
                 a.lichess.expect("Lichess's part").title,
-                "Lichess cloud · depth 50"
+                format!(
+                    "{} · {}",
+                    text::lichess_cloud(EN),
+                    text::depth_value(EN, 50)
+                )
             );
             // Another position: the cloud of the first is gone.
             e4(&mut s, T(1000));
@@ -835,7 +847,10 @@ mod tests {
             };
             let players = a.lichess.expect("the tree's part");
             // Maia's level stands for the player's: 1500, the 1400–1599 band.
-            assert_eq!(players.title, "Players 1400–1599 · 40 games");
+            assert_eq!(
+                players.title,
+                format!("{} 1400–1599 · {}", text::players(EN), text::games(EN, 40))
+            );
             let rows: Vec<(&str, &str)> = players
                 .rows
                 .iter()
@@ -847,8 +862,11 @@ mod tests {
                 panic!("the analysis screen")
             };
             let (moves, header) = ui.current_tree(&s).expect("the tree's moves");
-            let all = tree_section(Language::En, &start, moves, header, 900).expect("a section");
-            assert_eq!(all.title, "Players · 90 games");
+            let all = tree_section(EN, &start, moves, header, 900).expect("a section");
+            assert_eq!(
+                all.title,
+                format!("{} · {}", text::players(EN), text::games(EN, 90))
+            );
             assert_eq!(all.rows[0].label, "c4");
             // Another position: not the tree's news of the first.
             e4(&mut s, T(1000));
@@ -861,7 +879,10 @@ mod tests {
             let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Kibitz), T(10));
             assert!(applied.effects.is_empty());
             assert_eq!(ui.preferences().mode, Mode::Normal);
-            assert_eq!(ui.notice(T(20)), Some("Kibitz: needs Gaia on the card"));
+            assert_eq!(
+                ui.notice(T(20)),
+                Some(text::needs_gaia(EN, Mode::Kibitz).as_str())
+            );
             let View::Game(g) = view(&s, &ui, "Maia", T(5000)) else {
                 panic!("the game")
             };
@@ -883,7 +904,7 @@ mod tests {
             let View::Game(g) = view(&s, &ui, "Maia", T(5000)) else {
                 panic!("the game")
             };
-            assert_eq!(g.detail, "+0.25 · depth 12");
+            assert_eq!(g.detail, format!("+0.25 · {}", text::depth_value(EN, 12)));
 
             ui.apply(&mut s, Command::SetMode(Mode::Ponder), T(6000));
             let id = s.analysis_id().expect("an analysis");
@@ -892,8 +913,8 @@ mod tests {
                 panic!("the game")
             };
             assert_eq!(
-                (g.caption.as_str(), g.headline.as_str()),
-                ("Gaia's best move", "♘f3")
+                (g.caption, g.headline.as_str()),
+                (text::best_move(EN), "♘f3")
             );
         }
 
@@ -932,12 +953,16 @@ mod tests {
             let View::Game(g) = view(&s, &ui, "Maia", T(9000)) else {
                 panic!("the game")
             };
-            assert_eq!(g.detail, "Hint: ♘f3");
+            assert_eq!(g.detail, text::hint_move(EN, "♘f3"));
             e4(&mut s, T(10_000));
             let View::Game(g) = view(&s, &ui, "Maia", T(14_000)) else {
                 panic!("the game")
             };
-            assert_ne!(g.detail, "Hint: ♘f3", "no longer once played");
+            assert_ne!(
+                g.detail,
+                text::hint_move(EN, "♘f3"),
+                "no longer once played"
+            );
         }
     }
 }

@@ -2218,49 +2218,33 @@ pub fn part_failed_short(lang: Language, part: femtochess_platform::Part) -> Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use femtochess_core::clock::TimeControl;
-    use femtochess_core::commands::Mode;
-    use femtochess_core::preferences::{TimeFormat, VINTAGE, VintageSpeed};
-    use femtochess_core::zones::{Region, ZONES};
-    use femtochess_platform::{DateTime, Part};
+    use femtochess_core::preferences::VINTAGE;
+    use femtochess_core::zones::ZONES;
+    use femtochess_platform::Part;
 
-    const EN: Language = Language::En;
-
-    /// The texts whose message is found by a key: each finds its own (a missing one would fail
-    /// in debug builds, or fall back to English, or to Turochamp's for a program).
+    /// The messages found by a key, which the compiler does not check: each list's own.
     #[test]
     fn every_text_found_by_a_key_has_its_message() {
-        for set in VINTAGE {
-            assert!(EN.has(&format!("vintage-about-{set}")), "{set}");
-        }
-        for zone in &ZONES {
-            assert_eq!(city(EN, zone), zone.city, "{}", zone.name);
+        let mut ids: Vec<String> = Vec::new();
+        ids.extend(VINTAGE.iter().map(|set| format!("vintage-about-{set}")));
+        ids.extend(ZONES.iter().map(city_id));
+        for theme in femtochess_puzzles::THEMES {
+            ids.extend([theme_id(theme), format!("{}-about", theme_id(theme))]);
         }
         for part in Part::ALL {
-            for text in [
-                part_absent(EN, part),
-                part_failed(EN, part),
-                part_absent_short(EN, part),
-                part_failed_short(EN, part),
-            ] {
-                assert!(!text.is_empty() && !text.starts_with("part-"), "{part:?}");
+            let key = part_key(part);
+            for kind in ["absent", "failed", "absent-short", "failed-short"] {
+                ids.push(format!("part-{kind}-{key}"));
             }
         }
-        for mode in [
-            Mode::Normal,
-            Mode::PgnReplay,
-            Mode::Analysis,
-            Mode::Kibitz,
-            Mode::Observe,
-            Mode::Ponder,
-            Mode::Training,
-            Mode::Remote,
-            Mode::Brain,
-        ] {
-            assert!(!mode_name(EN, mode).starts_with("mode-"));
+        for language in Language::ALL {
+            ids.push(format!("language-name-{}", language.code()));
         }
-        for r in Region::ALL {
-            assert!(!region(EN, r).starts_with("region-"));
+        for day in WEEKDAYS {
+            ids.extend([format!("weekday-{day}"), format!("weekday-short-{day}")]);
+        }
+        for month in MONTHS {
+            ids.extend([format!("month-{month}"), format!("month-short-{month}")]);
         }
         for failure in [
             femtochess_update::Failure::Offline,
@@ -2274,147 +2258,9 @@ mod tests {
             femtochess_update::Failure::Space { needed: 1, free: 0 },
             femtochess_update::Failure::File("a".into()),
         ] {
-            assert!(EN.has(failure.id()), "{failure:?}");
+            ids.push(failure.id().into());
         }
-        for speed in [VintageSpeed::Live, VintageSpeed::Real, VintageSpeed::Fast] {
-            assert!(!vintage_speed(EN, speed).is_empty());
-        }
-        for format in [TimeFormat::Auto, TimeFormat::H24, TimeFormat::H12] {
-            assert_ne!(
-                time_format(EN, format).starts_with("24-hour"),
-                (format == TimeFormat::H12)
-            );
-        }
-        let speeds: Vec<String> = [0, 1, 3, 10, 30]
-            .map(|minutes| speed(EN, TimeControl::fischer(minutes, 0)))
-            .into();
-        assert_eq!(
-            speeds,
-            ["UltraBullet", "Bullet", "Blitz", "Rapid", "Classical"]
-        );
-        assert_eq!(
-            clock_modes(EN),
-            ["Game", "Tourn.", "Move", "Depth", "Nodes"]
-        );
-        assert_eq!(time_fields(EN), ["Hour", "Min", "Day", "Month", "Year"]);
-        let months: Vec<String> = (1..=12).map(|m| month_short(EN, m)).collect();
-        assert_eq!(
-            months.join(" "),
-            "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
-        );
-        // 2026-12-13 to 19: Sunday to Saturday.
-        let week: Vec<String> = (13..=19)
-            .map(|day| {
-                let t = DateTime {
-                    year: 2026,
-                    month: 12,
-                    day,
-                    hour: 14,
-                    minute: 32,
-                    second: 0,
-                };
-                long_date(EN, &t)
-            })
-            .collect();
-        assert_eq!(week[0], "Sunday 13 December");
-        assert_eq!(week[6], "Saturday 19 December");
-    }
-
-    #[test]
-    fn whole_sentences_keep_their_english() {
-        let t = DateTime {
-            year: 2026,
-            month: 12,
-            day: 16,
-            hour: 14,
-            minute: 32,
-            second: 0,
-        };
-        assert_eq!(short_date(EN, &t), "Wed 16 Dec");
-        // The first day of a month, as French and Italian write it.
-        let first = DateTime { day: 1, ..t };
-        assert_eq!(long_date(Language::Fr, &first), "mardi 1er décembre");
-        assert_eq!(long_date(Language::It, &first), "Martedì 1º dicembre");
-        assert_eq!(long_date(Language::Fr, &t), "mercredi 16 décembre");
-        assert_eq!(
-            full_date(Language::De, &first),
-            "Dienstag, 1. Dezember 2026"
-        );
-        assert_eq!(full_date(EN, &t), "Wednesday 16 December 2026");
-        assert_eq!(
-            time_of_day(EN, &t, true),
-            ("2:32".to_string(), "PM".to_string())
-        );
-        assert_eq!(
-            interrupted_detail(EN, 12, Color::Black),
-            "Move 12 · you play Black"
-        );
-        assert_eq!(note(EN, Note::TakenBack(1)), "One move taken back");
-        assert_eq!(note(EN, Note::TakenBack(3)), "3 moves taken back");
-        assert_eq!(
-            vintage_level(EN, 3, femtochess_core::preferences::Pace::Move(20)),
-            "Level 3 · 20 s a move"
-        );
-        assert_eq!(
-            vintage_pace(EN, femtochess_core::preferences::Pace::Moves(40, 120)),
-            "40 moves in 2 h"
-        );
-        assert_eq!(maker_programs(EN, 1, 0), "1 program · none on the card");
-        assert_eq!(maker_programs(EN, 41, 22), "41 programs · 22 on the card");
-        assert_eq!(games(EN, 12_345), "12\u{a0}345 games");
-        assert_eq!(games(EN, 1), "1 game");
-        assert_eq!(
-            vintage_pace(EN, femtochess_core::preferences::Pace::Moves(1, 30)),
-            "1 move in 30 min"
-        );
-        assert_eq!(percent(EN, 37.5), "38%");
-        assert_eq!(
-            kept_unused(EN, "Study PC", &part_absent(EN, Part::Wifi)),
-            "Study PC · No Wi-Fi on this device"
-        );
-        assert_eq!(
-            link_status(EN, &crate::LinkStatus::WaitingOnDevice { bluetooth: true }),
-            "Waiting for the board on the USB-A port or over Bluetooth…"
-        );
-        assert_eq!(
-            cadence(EN, &femtochess_core::clock::Cadence::Depth(12)),
-            "depth 12"
-        );
-    }
-
-    /// The engine's move said in words.
-    #[test]
-    fn moves_said_in_words() {
-        use femtochess_core::shakmaty::fen::Fen;
-        use femtochess_core::shakmaty::uci::UciMove;
-        use femtochess_core::shakmaty::{CastlingMode, Chess};
-        let said = |fen: &str, uci: &str| {
-            let position: Chess = fen
-                .parse::<Fen>()
-                .expect("FEN")
-                .into_position(CastlingMode::Standard)
-                .expect("legal");
-            let m = uci
-                .parse::<UciMove>()
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal");
-            spoken(EN, &position, m)
-        };
-        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        assert_eq!(said(start, "g1f3"), "Knight f3");
-        assert_eq!(said(start, "e2e4"), "e4");
-        assert_eq!(
-            said("4k3/1P6/8/8/8/8/8/4K3 w - - 0 1", "b7b8r"),
-            "b8, promotes to rook, check"
-        );
-        assert_eq!(
-            said("r3k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1"),
-            "Castles kingside"
-        );
-        assert_eq!(
-            said("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5"),
-            "e takes d5"
-        );
+        ids.retain(|id| !Language::En.has(id));
+        assert!(ids.is_empty(), "no message: {ids:?}");
     }
 }

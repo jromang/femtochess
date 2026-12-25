@@ -15,5 +15,8 @@ fluent-syntax = "0.12"
 [build-dependencies]
 fluent-syntax = "0.12"
 
+[dev-dependencies]
+insta.workspace = true
+
 [lints]
 workspace = true

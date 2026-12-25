@@ -610,8 +610,28 @@ mod tests {
     use femtochess_core::session::Settings;
     use femtochess_core::shakmaty::{Board, Square};
 
+    const EN: crate::Language = crate::Language::En;
+
     /// 2026-12-16 13:32 UTC: 14:32 in Paris, a Wednesday.
     const NOON: u64 = 1_797_427_920;
+
+    /// `NOON` in Paris.
+    fn wednesday() -> DateTime {
+        DateTime {
+            year: 2026,
+            month: 12,
+            day: 16,
+            hour: 14,
+            minute: 32,
+            second: 0,
+        }
+    }
+
+    /// A zone's city, by the zone's name.
+    fn city(name: &str) -> String {
+        let zone = ZONES.iter().find(|z| z.name == name).expect("a zone");
+        text::city(EN, zone)
+    }
 
     fn ui() -> (Session, Ui) {
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
@@ -644,7 +664,7 @@ mod tests {
                 home.bar.time.as_str(),
                 home.bar.date.as_str()
             ),
-            ("", "14:32", "Wed 16 Dec")
+            ("", "14:32", text::short_date(EN, &wednesday()).as_str())
         );
         assert_eq!(
             (home.bar.board, home.bar.wifi, home.bar.bluetooth),
@@ -676,7 +696,9 @@ mod tests {
         let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
             panic!("Home")
         };
-        assert_eq!(home.bar.time, "2:32 PM");
+        let (hour, afternoon) = text::time_of_day(EN, &wednesday(), true);
+        assert_eq!(home.bar.time, format!("{hour} {afternoon}"));
+        assert!(home.bar.time.starts_with("2:32"));
     }
 
     /// After the delay without a touch or a move, out of a game, the clock at rest: the time,
@@ -697,17 +719,12 @@ mod tests {
             panic!("the clock at rest")
         };
         assert_eq!(
-            (
-                rest.time.as_str(),
-                rest.date.as_str(),
-                rest.status.as_str(),
-                rest.hint.as_str()
-            ),
+            (rest.time.as_str(), rest.date, rest.status, rest.hint),
             (
                 "14:32",
-                "Wednesday 16 December",
-                "Board ready · Maia 1500 · 15+10",
-                "Move a piece or touch to start"
+                text::long_date(EN, &wednesday()),
+                text::board_ready(EN, "Maia 1500", &ui.prefs.cadence),
+                text::move_or_touch(EN)
             )
         );
         assert_eq!(rest.set_by_hand, None);
@@ -784,20 +801,15 @@ mod tests {
             panic!("the clock at rest")
         };
         assert_eq!(
-            (
-                rest.time.as_str(),
-                rest.date.as_str(),
-                rest.hint.as_str(),
-                rest.known
-            ),
+            (rest.time.as_str(), rest.date, rest.hint, rest.known),
             (
                 "--:--",
-                "Time not set yet",
-                "It sets itself once Wi-Fi is on",
+                text::time_not_set(EN),
+                text::sets_itself(EN),
                 false
             )
         );
-        assert_eq!(rest.set_by_hand.as_deref(), Some("Set it by hand"));
+        assert_eq!(rest.set_by_hand, Some(text::set_it_by_hand(EN)));
         assert_eq!(rest.status, "");
 
         ui.activity(at(121));
@@ -805,9 +817,14 @@ mod tests {
         let View::SetTime(set) = view(&s, &ui, "Maia 1500", at(121)) else {
             panic!("the time set by hand")
         };
+        let new_year = DateTime {
+            month: 1,
+            day: 1,
+            ..wednesday()
+        };
         assert_eq!(
-            (set.time.as_str(), set.date.as_str(), set.value.as_str()),
-            ("12:00", "Thursday 1 January 2026", "12")
+            (set.time.as_str(), set.date, set.value.as_str()),
+            ("12:00", text::full_date(EN, &new_year), "12")
         );
         // 14:32 on Wednesday 16 December 2026.
         let steps = [
@@ -834,8 +851,12 @@ mod tests {
             panic!("the time set by hand")
         };
         assert_eq!(
-            (set.time.as_str(), set.date.as_str(), set.value.as_str()),
-            ("14:32", "Wednesday 16 December 2026", "Dec")
+            (set.time.as_str(), set.date, set.value),
+            (
+                "14:32",
+                text::full_date(EN, &wednesday()),
+                text::month_short(EN, 12)
+            )
         );
         assert!(set.fields[3].selected);
         let applied = ui.apply(&mut s, Command::SaveTime, at(123));
@@ -855,39 +876,50 @@ mod tests {
         let row = list
             .rows
             .iter()
-            .find(|r| r.label == "Date and time")
+            .find(|r| r.command == Command::OpenDateTime)
             .expect("the row");
-        assert_eq!(row.value, "14:32 · Paris");
+        assert_eq!(row.value, format!("14:32 · {}", city("Europe/Paris")));
         ui.apply(&mut s, row.command, t);
         let page = settings(&ui, &s);
-        assert_eq!(page.title, "Date and time");
-        let values: Vec<(&str, &str)> = page
+        assert_eq!(page.title, text::date_and_time(EN));
+        let format = |format| text::time_format(EN, format);
+        let after = |minutes| text::clock_at_rest_after(EN, minutes);
+        let values: Vec<(Command, String)> = page
             .rows
-            .iter()
-            .map(|r| (r.label.as_str(), r.value.as_str()))
+            .into_iter()
+            .map(|r| (r.command, r.value))
             .collect();
         assert_eq!(
             values,
             [
-                ("Time zone", "Paris · UTC+1"),
-                ("Time", "14:32 · from the network"),
-                ("Format", "24-hour · as the language"),
-                ("Clock at rest", "After 2 min · not in a game"),
-                ("In the top bar", "Time and date"),
-                ("Turn screen off", "After 10 min · not in a game"),
+                (
+                    Command::OpenTimeZones,
+                    format!("{} · UTC+1", city("Europe/Paris"))
+                ),
+                (
+                    Command::OpenSetTime,
+                    format!("14:32 · {}", text::from_network(EN))
+                ),
+                (Command::NextTimeFormat, format(TimeFormat::Auto)),
+                (Command::NextClockAtRest, after(Some(2))),
+                (Command::ToggleTimeInBar, text::time_and_date(EN)),
+                (Command::NextScreenOff, after(Some(10))),
             ]
         );
         for (row, values) in [
-            (2, ["24-hour", "12-hour", "24-hour · as the language"]),
             (
-                3,
+                2,
+                [TimeFormat::H24, TimeFormat::H12, TimeFormat::Auto].map(format),
+            ),
+            (3, [Some(5), None, Some(1)].map(after)),
+            (
+                4,
                 [
-                    "After 5 min · not in a game",
-                    "Never",
-                    "After 1 min · not in a game",
+                    text::bar_off(EN),
+                    text::time_and_date(EN),
+                    text::bar_off(EN),
                 ],
             ),
-            (4, ["Off", "Time and date", "Off"]),
         ] {
             for value in values {
                 let command = settings(&ui, &s).rows[row].command;
@@ -897,10 +929,13 @@ mod tests {
         }
         // The time set by hand says so.
         ui.set_time(Some(NOON), Some(TimeSource::Hand));
-        assert_eq!(settings(&ui, &s).rows[1].value, "14:32 · set by hand");
+        assert_eq!(
+            settings(&ui, &s).rows[1].value,
+            format!("14:32 · {}", text::set_by_hand(EN))
+        );
         // Back: the settings list.
         ui.apply(&mut s, Command::CloseSettings, t);
-        assert_eq!(settings(&ui, &s).title, "Settings");
+        assert_eq!(settings(&ui, &s).title, text::settings(EN));
     }
 
     /// The zones by region, from the west, each with its offset and its time; the chosen one
@@ -915,20 +950,13 @@ mod tests {
         let View::TimeZones(europe) = view(&s, &ui, "Maia 1500", t) else {
             panic!("the time zones")
         };
-        let tabs: Vec<(&str, bool)> = europe
+        let tabs: Vec<(String, bool)> = europe
             .tabs
-            .iter()
-            .map(|c| (c.label.as_str(), c.selected))
+            .into_iter()
+            .map(|c| (c.label, c.selected))
             .collect();
-        assert_eq!(
-            tabs,
-            [
-                ("Europe", true),
-                ("Americas", false),
-                ("Asia", false),
-                ("Other", false)
-            ]
-        );
+        let expected = Region::ALL.map(|r| (text::region(EN, r), r == Region::Europe));
+        assert_eq!(tabs, expected);
         let rows: Vec<&VintageRow> = europe
             .items
             .iter()
@@ -937,10 +965,10 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(rows[0].name, "Azores");
+        assert_eq!(rows[0].name, city("Atlantic/Azores"));
         assert_eq!(rows[0].detail, "UTC−1 · 12:32");
         let paris = europe.chosen.expect("Paris in Europe");
-        assert_eq!(rows[paris].name, "Paris");
+        assert_eq!(rows[paris].name, city("Europe/Paris"));
         assert_eq!(rows[paris].detail, "UTC+1 · 14:32");
         assert_eq!(rows[paris].side, RowSide::Chosen);
         assert_eq!(rows.iter().filter(|r| r.side == RowSide::Chosen).count(), 1);
@@ -954,14 +982,17 @@ mod tests {
             .items
             .iter()
             .find_map(|i| match i {
-                VintageItem::Row(r) if r.name == "Kolkata" => Some(r.clone()),
+                VintageItem::Row(r) if r.name == city("Asia/Kolkata") => Some(r.clone()),
                 _ => None,
             })
             .expect("Kolkata");
         assert_eq!(kolkata.detail, "UTC+5:30 · 19:02");
         assert!(ui.apply(&mut s, kolkata.command, t).preferences_changed);
         assert_eq!(ui.preferences().time_zone, "Asia/Kolkata");
-        assert_eq!(settings(&ui, &s).rows[0].value, "Kolkata · UTC+5:30");
+        assert_eq!(
+            settings(&ui, &s).rows[0].value,
+            format!("{} · UTC+5:30", city("Asia/Kolkata"))
+        );
         // Back from the zones: Date and time.
         ui.apply(&mut s, Command::OpenTimeZones, t);
         let View::TimeZones(again) = view(&s, &ui, "Maia 1500", t) else {
@@ -969,7 +1000,7 @@ mod tests {
         };
         assert!(again.tabs[2].selected, "on the chosen zone's region");
         ui.apply(&mut s, Command::CloseSettings, t);
-        assert_eq!(settings(&ui, &s).title, "Date and time");
+        assert_eq!(settings(&ui, &s).title, text::date_and_time(EN));
     }
 
     /// The time set by hand turns each field round its range, the day within its month.

@@ -743,6 +743,8 @@ mod tests {
     use femtochess_core::session::Settings;
     use femtochess_core::shakmaty::Board;
 
+    const EN: Language = Language::En;
+
     const T: Duration = Duration::ZERO;
     const GAME: &str = "[White \"Player\"]\n[Black \"Maia 1500\"]\n[Date \"2026.12.23\"]\n\
         [Opening \"Ruy Lopez\"]\n[Result \"0-1\"]\n\n\
@@ -831,7 +833,11 @@ mod tests {
         };
         assert_eq!(
             (row.name.as_str(), row.detail.as_str(), row.elo.as_str()),
-            ("Player – Maia 1500", "23 Dec 2026 · Ruy Lopez", "0-1")
+            (
+                "Player – Maia 1500",
+                format!("{} · Ruy Lopez", text::game_date(EN, 2026, 12, 23)).as_str(),
+                "0-1"
+            )
         );
         let more = ui.apply(&mut s, Command::MoreGames, T).games;
         answer(&mut ui, more);

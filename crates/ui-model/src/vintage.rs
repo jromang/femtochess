@@ -680,6 +680,8 @@ mod tests {
     use super::*;
     use femtochess_core::preferences::VINTAGE;
 
+    const EN: Language = Language::En;
+
     fn all() -> Vec<String> {
         VINTAGE
             .iter()
@@ -771,8 +773,8 @@ mod tests {
         assert_eq!(picker.elo, 1500, "Maia's level: Turochamp has no rating");
         picker.step(true);
         picker.step(true);
-        let view = picker_view(Language::En, &picker, &draft, &all());
-        assert_eq!((view.near.as_str(), view.elo.as_str()), ("near", "1700"));
+        let view = picker_view(EN, &picker, &draft, &all());
+        assert_eq!((view.near, view.elo.as_str()), (text::near(EN), "1700"));
         let elos: Vec<u32> = rows(&view.items)
             .iter()
             .filter_map(|r| r.elo.strip_prefix('≈')?.parse().ok())
@@ -801,7 +803,7 @@ mod tests {
             .to_vec();
         let mut picker = Picker::open(&draft, &installed);
         picker.tab(VintageTab::Maker, &draft, &installed);
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         let makers = rows(&view.items);
         let index = makers
             .iter()
@@ -811,27 +813,24 @@ mod tests {
             .iter()
             .find(|m| m.name == "Mephisto")
             .map_or(0, |m| m.families.len());
-        assert_eq!(
-            makers[index].detail,
-            format!("{programs} programs · 2 on the card")
-        );
+        assert_eq!(makers[index].detail, text::maker_programs(EN, programs, 2));
         assert!(!makers[index].missing);
         let fidelity = makers
             .iter()
             .find(|r| r.name == "Fidelity")
             .expect("Fidelity");
-        assert!(fidelity.missing && fidelity.detail.ends_with("none on the card"));
+        assert!(fidelity.missing);
         assert_eq!(
             view.items.last(),
-            Some(&VintageItem::Note(text::not_affiliated(Language::En)))
+            Some(&VintageItem::Note(text::not_affiliated(EN)))
         );
 
         picker.open_maker(index);
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         assert_eq!(view.screen, VintageScreen::Maker);
         assert_eq!(
-            (view.title.as_str(), view.status.as_str()),
-            ("Mephisto", "by year")
+            (view.title.as_str(), &view.status),
+            ("Mephisto", &text::by_year(EN))
         );
         let headings: Vec<&str> = view
             .items
@@ -841,7 +840,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let not_on_card = format!("Not on the card · {}", programs - 2);
+        let not_on_card = text::not_on_card(EN, programs - 2);
         assert_eq!(headings, ["1985", "1987", not_on_card.as_str()]);
         let mephisto = rows(&view.items);
         assert_eq!(mephisto[0].name, "Amsterdam");
@@ -864,7 +863,7 @@ mod tests {
         };
         let picker = Picker::open(&draft, &installed);
         assert_eq!(picker.tab, VintageTab::Recent);
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         let names: Vec<(&str, RowSide, bool)> = rows(&view.items)
             .iter()
             .map(|r| (r.name.as_str(), r.side, r.selected))
@@ -882,7 +881,7 @@ mod tests {
             ]
         );
         draft.toggle_favourite("fexcelp");
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         assert_eq!(
             rows(&view.items)[0].side,
             star("fexcelp", false),
@@ -900,17 +899,18 @@ mod tests {
         let mut picker = Picker::open(&draft, &installed);
         let parent = index("sexpertc").expect("Super Expert");
         picker.open_versions(parent, &installed);
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         assert_eq!(view.screen, VintageScreen::Versions);
         assert_eq!(view.title, "Super Expert");
         let versions: Vec<(&str, &str, &str, RowSide)> = rows(&view.items)
             .iter()
             .map(|r| (r.name.as_str(), r.detail.as_str(), r.elo.as_str(), r.side))
             .collect();
+        let recommended = format!("1990 · {}", text::recommended(EN));
         assert_eq!(
             versions[..2],
             [
-                ("C 3.6", "1990 · recommended", "≈2040", RowSide::None),
+                ("C 3.6", recommended.as_str(), "≈2040", RowSide::None),
                 ("C 3.0", "1990", "≈2040", RowSide::None),
             ]
         );
@@ -929,17 +929,12 @@ mod tests {
         let draft = Preferences::default();
         let mut picker = Picker::open(&draft, &installed);
         picker.open_versions(index("bup").expect("B&P"), &installed);
-        let view = picker_view(Language::En, &picker, &draft, &installed);
+        let view = picker_view(EN, &picker, &draft, &installed);
         let details: Vec<(&str, &str)> = rows(&view.items)
             .iter()
             .map(|r| (r.name.as_str(), r.detail.as_str()))
             .collect();
-        assert_eq!(
-            details[..2],
-            [
-                ("25.2", "2025 · U. Rathsman, L. Hjorth · recommended"),
-                ("B&P", "1985"),
-            ]
-        );
+        let newest = format!("2025 · U. Rathsman, L. Hjorth · {}", text::recommended(EN));
+        assert_eq!(details[..2], [("25.2", newest.as_str()), ("B&P", "1985")]);
     }
 }

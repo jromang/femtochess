@@ -110,6 +110,8 @@ mod tests {
     use femtochess_core::shakmaty::{Board, Chess, Position};
     use std::time::Duration;
 
+    const EN: crate::Language = crate::Language::En;
+
     fn t(s: u64) -> Duration {
         Duration::from_secs(s)
     }
@@ -154,29 +156,22 @@ mod tests {
     fn sides_switched_on_the_screen() {
         let (mut s, mut ui) = game(gaia());
         let v = shown(&s, &ui);
-        assert_eq!(v.you.detail, "White · to move");
+        let mine = format!("{} · {}", text::white(EN), text::to_move(EN));
+        assert_eq!(v.you.detail, mine);
         assert_eq!(v.actions.last().map(|a| a.label.as_str()), Some(MORE));
         assert!(v.menu.is_empty() && !v.hurry);
         ui.apply(&mut s, Command::OpenMore, t(2));
         let menu = shown(&s, &ui).menu;
-        let rows: Vec<(&str, &str, Command)> = menu
+        let rows: Vec<(&str, Command)> = menu
             .iter()
-            .map(|r| (r.label.as_str(), r.detail.as_str(), r.command))
+            .map(|r| (r.detail.as_str(), r.command))
             .collect();
         assert_eq!(
             rows,
             [
-                ("Switch sides", "Gaia takes White", Command::SwitchSides),
-                (
-                    "Set up a position",
-                    "From the pieces on the board",
-                    Command::OpenSetup
-                ),
-                (
-                    "A guest plays",
-                    "Your rating stays as it is",
-                    Command::ToggleGuest
-                ),
+                (text::takes_white(EN, "Gaia").as_str(), Command::SwitchSides),
+                (text::set_up_detail(EN).as_str(), Command::OpenSetup),
+                (text::guest_detail(EN).as_str(), Command::ToggleGuest),
             ]
         );
         ui.apply(&mut s, Command::CloseMore, t(2));
@@ -191,7 +186,7 @@ mod tests {
         let (id, position) = search.expect("Gaia to move");
         let v = shown(&s, &ui);
         assert!(v.menu.is_empty() && v.hurry);
-        assert_eq!(v.you.detail, "Black");
+        assert_eq!(v.you.detail, text::black(EN));
         assert_eq!(v.actions[0].command, Command::MoveNow);
         // Nothing to switch while it thinks.
         ui.apply(&mut s, Command::OpenMore, t(3));
@@ -202,7 +197,7 @@ mod tests {
         let View::EngineMove(v) = view(&s, &ui, "Gaia", t(4)) else {
             panic!("its move")
         };
-        assert_eq!(v.news, "You now play Black");
+        assert_eq!(v.news, text::now_black(EN));
         assert_eq!(v.undo.map(|a| a.command), Some(Command::SwitchBack));
         // White at the bottom still, as on the board: a8 comes first.
         assert_eq!(
@@ -224,7 +219,7 @@ mod tests {
             )
         );
         ui.apply(&mut s, Command::SwitchBack, t(5));
-        assert_eq!(shown(&s, &ui).you.detail, "White · to move");
+        assert_eq!(shown(&s, &ui).you.detail, mine);
     }
 
     /// Once the game has gone on, the menu is closed; over, "Set up" is back in the bar.
@@ -294,9 +289,9 @@ mod tests {
         assert_eq!(
             comments,
             [
-                Some("The player takes Black from here."),
+                Some(text::sides_switched(EN, Color::Black).as_str()),
                 None,
-                Some("The player takes White from here."),
+                Some(text::sides_switched(EN, Color::White).as_str()),
                 None
             ]
         );

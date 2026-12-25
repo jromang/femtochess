@@ -520,6 +520,7 @@ mod tests {
     use std::time::Duration;
 
     const T: Duration = Duration::from_secs(1);
+    const EN: Language = Language::En;
 
     fn ui(prefs: Preferences) -> Ui {
         let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
@@ -565,7 +566,7 @@ mod tests {
     fn games_against_maia_move_it() {
         let s = Session::new(Settings::default());
         let mut ui = ui(Preferences::default());
-        assert_eq!(ui.rating_row(), "After a game against Maia");
+        assert_eq!(ui.rating_row(), text::rating_none(EN));
         assert!(ui.game_over(&s, &over(1, Color::White)));
         let first = ui.estimate().elo().expect("a rating");
         assert!(first > 1600, "{first}");
@@ -596,13 +597,13 @@ mod tests {
         let mut ui = ui(Preferences::default());
         ui.apply(&mut s, Command::ToggleGuest, T);
         assert!(!ui.game_over(&s, &over(1, Color::Black)));
-        assert_eq!(ui.signed(1), ("Guest", None));
+        assert_eq!(ui.signed(1), (GUEST, None));
         // It was the player after all, then not.
         let applied = ui.apply(&mut s, Command::WhoPlayed(false), T);
         assert!(applied.estimate_changed && applied.save_again);
         assert_eq!(ui.estimate().games, 1);
-        assert_eq!(ui.signed(1), ("Player", None));
-        assert_eq!(ui.signed(2).0, "Guest", "the next one");
+        assert_eq!(ui.signed(1), (PLAYER, None));
+        assert_eq!(ui.signed(2).0, GUEST, "the next one");
         let applied = ui.apply(&mut s, Command::WhoPlayed(true), T);
         assert!(applied.estimate_changed);
         assert_eq!(ui.estimate().games, 0);
@@ -702,8 +703,11 @@ mod tests {
         ui.apply(&mut s, Command::WhoPlayed(true), T);
         let g = shown(&s, &ui);
         assert_eq!(g.who, None);
-        assert_eq!(g.you.name, "Guest");
-        assert_eq!(g.rating.expect("told").text, "Not counted: a guest");
+        assert_eq!(g.you.name, text::guest(EN));
+        assert_eq!(
+            g.rating.expect("told").text,
+            text::not_counted(EN, Uncounted::Guest)
+        );
     }
 
     #[test]
@@ -724,13 +728,13 @@ mod tests {
         let level = (elo + 50) / 100 * 100;
         ui.apply(&mut s, Command::OpenNewGame, T);
         assert_eq!(new_game(&s, &ui).elo, level.to_string());
-        assert_eq!(new_game(&s, &ui).player, "your level");
+        assert_eq!(new_game(&s, &ui).player, text::your_level(EN));
         // − and +: how far from it, within bounds.
         for _ in 0..3 {
             ui.apply(&mut s, Command::Weaker, T);
         }
         let v = new_game(&s, &ui);
-        assert_eq!(v.player, "you −200");
+        assert_eq!(v.player, text::you_rated(EN, "−200"));
         assert!(v.elo.parse::<u32>().expect("a number") < level);
         ui.apply(&mut s, Command::Start, T);
         assert_eq!(ui.preferences().maia_follows, Some(-200));
@@ -753,11 +757,11 @@ mod tests {
         }
         let v = page(&s, &ui);
         assert_eq!(v.headline, ui.rating_row());
-        assert_eq!(v.detail, "2 games · still settling");
+        assert_eq!(v.detail, text::rating_settling(EN, 2));
         assert_eq!(v.games.len(), 2);
         assert_eq!(
-            (v.games[0].0.as_str(), v.games[0].1.as_str()),
-            ("Maia 1500", "lost")
+            (v.games[0].0.as_str(), &v.games[0].1),
+            ("Maia 1500", &text::result_lost(EN))
         );
         assert!(v.games[0].2.starts_with('−') && v.games[1].2.starts_with('+'));
         // By hand, the games still count underneath.
@@ -766,7 +770,8 @@ mod tests {
                 .preferences_changed
         );
         assert!(page(&s, &ui).by_hand);
-        assert!(page(&s, &ui).detail.starts_with("Your games say 1"));
+        let games = ui.estimate().elo().expect("a rating");
+        assert!(page(&s, &ui).detail.contains(&games.to_string()));
         // Start over, asked for twice; another touch forgets the first.
         ui.apply(&mut s, Command::StartRatingOver, T);
         ui.apply(&mut s, Command::RatingByHand(false), T);
@@ -774,7 +779,7 @@ mod tests {
             !ui.apply(&mut s, Command::StartRatingOver, T)
                 .estimate_changed
         );
-        assert_eq!(page(&s, &ui).start_over, "Erase it?");
+        assert_eq!(page(&s, &ui).start_over, text::rating_sure(EN));
         assert!(
             ui.apply(&mut s, Command::StartRatingOver, T)
                 .estimate_changed

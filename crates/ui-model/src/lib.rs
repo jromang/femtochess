@@ -3433,7 +3433,11 @@ mod tests {
     use femtochess_core::board::{Orientation, codes_from_board};
     use femtochess_core::clock::{Cadence, TimeControl};
     use femtochess_core::commands::Mode;
+    use femtochess_core::preferences::Pace;
     use femtochess_core::session::Settings;
+    use femtochess_core::shakmaty::PositionErrorKinds;
+
+    const EN: Language = Language::En;
 
     /// A session whose game has just started, the human with `color`.
     fn started(color: Color) -> (Session, Vec<Effect>) {
@@ -3466,7 +3470,10 @@ mod tests {
         let applied = ui.on_board_command(&mut s, BoardCommand::Level(2), t(1));
         assert!(applied.preferences_changed);
         assert_eq!(ui.preferences().elo, 1200);
-        assert_eq!(ui.notice(t(2)), Some("Maia plays at 1200 Elo"));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::maia_level_chosen(EN, 1200).as_str())
+        );
         ui.on_board_command(&mut s, BoardCommand::Level(7), t(1));
         assert_eq!(ui.preferences().elo, 2600);
 
@@ -3488,10 +3495,7 @@ mod tests {
         let mut ui = Ui::new(prefs, vec![Opponent::Strong], 1);
         let applied = ui.on_board_command(&mut s, BoardCommand::Level(3), t(1));
         assert!(!applied.preferences_changed);
-        assert_eq!(
-            ui.notice(t(2)),
-            Some(text::full_strength(Language::En).as_str())
-        );
+        assert_eq!(ui.notice(t(2)), Some(text::full_strength(EN).as_str()));
     }
 
     /// A black queen on the 6th rank: the engines this board has, Maia, Gaia, then the
@@ -3510,7 +3514,10 @@ mod tests {
         ui.set_vintages(vec!["turochamp".into(), "microchess".into()]);
         let applied = ui.on_board_command(&mut s, BoardCommand::Engine(1), t(1));
         assert_eq!(ui.preferences().opponent, Opponent::Strong);
-        assert_eq!(ui.notice(t(2)), Some("Engine: Gaia"));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::engine_chosen(EN, text::GAIA).as_str())
+        );
         assert!(matches!(
             applied.effects.first(),
             Some(Effect::CancelSearch)
@@ -3538,7 +3545,11 @@ mod tests {
         let blitz = Cadence::Game(TimeControl::fischer(3, 2));
         ui.on_board_command(&mut s, BoardCommand::Time(blitz), t(1));
         assert_eq!(ui.preferences().cadence, blitz);
-        assert_eq!(ui.notice(t(2)), Some("Clock: 3+2"));
+        let chosen = |cadence| {
+            let (name, value) = cadence::summary(EN, cadence);
+            text::setting_chosen(EN, &name, &value)
+        };
+        assert_eq!(ui.notice(t(2)), Some(chosen(blitz).as_str()));
         assert_eq!(
             s.clock().remaining(Color::White, t(1)),
             Duration::from_secs(180)
@@ -3553,7 +3564,7 @@ mod tests {
         let applied = ui.on_board_command(&mut s, BoardCommand::Time(per_move), t(4));
         assert!(applied.effects.is_empty());
         assert_eq!(s.settings().cadence, per_move);
-        assert_eq!(ui.notice(t(5)), Some("Per move: 10 s"));
+        assert_eq!(ui.notice(t(5)), Some(chosen(per_move).as_str()));
     }
 
     /// A game a power cut interrupted, the board showing something else: its screen, Resume
@@ -3582,9 +3593,12 @@ mod tests {
             let View::Interrupted(v) = view(&s, &ui, "Maia", t(11)) else {
                 panic!("the interrupted game's screen")
             };
-            assert_eq!(v.detail, "Move 1 · you play White");
-            let labels: Vec<&str> = v.actions.iter().map(|a| a.label.as_str()).collect();
-            assert_eq!(labels, ["Resume", "New game"]);
+            assert_eq!(v.detail, text::interrupted_detail(EN, 1, Color::White));
+            let commands: Vec<Command> = v.actions.iter().map(|a| a.command).collect();
+            assert_eq!(
+                commands,
+                [Command::ResumeInterrupted, Command::ForgetInterrupted]
+            );
             ui.apply(&mut s, v.actions[choice].command, t(12));
             assert!(expected(&view(&s, &ui, "Maia", t(13))), "choice {choice}");
             if choice == 1 {
@@ -3600,12 +3614,21 @@ mod tests {
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let applied = ui.on_board_command(&mut s, BoardCommand::Mode(Mode::PgnReplay), t(1));
         assert!(!applied.preferences_changed);
-        assert_eq!(ui.notice(t(2)), Some("PGN replay: not available yet"));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::mode_unavailable(EN, Mode::PgnReplay).as_str())
+        );
         // Gaia's modes, without its network.
         ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Analysis), t(1));
-        assert_eq!(ui.notice(t(2)), Some("Analysis: needs Gaia on the card"));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::needs_gaia(EN, Mode::Analysis).as_str())
+        );
         ui.on_board_command(&mut s, BoardCommand::Mode(Mode::Normal), t(1));
-        assert_eq!(ui.notice(t(2)), Some("Mode: Normal"));
+        assert_eq!(
+            ui.notice(t(2)),
+            Some(text::mode_chosen(EN, Mode::Normal).as_str())
+        );
         let applied = ui.on_board_command(&mut s, BoardCommand::PowerOff, t(1));
         assert_eq!(applied.power, Some(Power::Off));
         let applied = ui.on_board_command(&mut s, BoardCommand::Restart, t(1));
@@ -3631,8 +3654,8 @@ mod tests {
         assert_eq!(
             rows(&ui, &s),
             [
-                ("This board only".to_string(), "In use".to_string()),
-                ("Search again".into(), text::no_computer(Language::En))
+                (text::board_only(EN), text::in_use(EN)),
+                (text::search_again(EN), text::no_computer(EN))
             ]
         );
         let pc = Computer {
@@ -3644,11 +3667,14 @@ mod tests {
             pairing: ComputerPairing::None,
         };
         ui.on_computers(ComputerEvent::Found(vec![pc.clone()]));
-        assert_eq!(rows(&ui, &s)[1].1, "Tap to pair · Gaia 4.5.1");
+        assert_eq!(
+            rows(&ui, &s)[1].1,
+            format!("{} · Gaia 4.5.1", text::tap_to_pair(EN))
+        );
         // Pairing: the code shows, then the computer is paired and in use.
         let applied = ui.apply(&mut s, Command::UseComputer(Some(0)), t(2));
         assert_eq!(applied.computers, [ComputerRequest::Pair("b1d9e".into())]);
-        assert_eq!(rows(&ui, &s)[0].0, "Pairing…");
+        assert_eq!(rows(&ui, &s)[0].0, text::pairing(EN));
         ui.on_computers(ComputerEvent::Code {
             id: "b1d9e".into(),
             code: "123456".into(),
@@ -3656,15 +3682,15 @@ mod tests {
         assert_eq!(
             rows(&ui, &s)[0],
             (
-                "Code 123 456".to_string(),
-                "Accept it on Study PC".to_string()
+                text::pairing_code(EN, "123456"),
+                text::accept_on(EN, "Study PC")
             )
         );
         // The way to cancel, on a line of its own.
         let View::Settings(v) = view(&s, &ui, "Maia", t(1)) else {
             panic!("a list")
         };
-        assert_eq!(v.rows[0].hint, "Tap to cancel");
+        assert_eq!(v.rows[0].hint, text::tap_to_cancel(EN));
         assert!(v.rows[1..].iter().all(|r| r.hint.is_empty()));
         assert!(!ui.offers(Opponent::Strong));
         let applied = ui.on_computers(ComputerEvent::Paired("b1d9e".into()));
@@ -3673,7 +3699,10 @@ mod tests {
             ui.preferences().computer,
             Some(("b1d9e".to_string(), "Study PC".to_string()))
         );
-        assert_eq!(rows(&ui, &s)[1].1, "In use · Gaia 4.5.1");
+        assert_eq!(
+            rows(&ui, &s)[1].1,
+            format!("{} · Gaia 4.5.1", text::in_use(EN))
+        );
         assert!(ui.offers(Opponent::Strong), "Gaia's place, on the computer");
         // Back to the board alone; a failed pairing says why, a cancelled one does not.
         ui.apply(&mut s, Command::UseComputer(None), t(3));
@@ -3686,7 +3715,7 @@ mod tests {
         });
         assert_eq!(
             rows(&ui, &s).last().map(|r| r.1.as_str()),
-            Some("Not paired: refused on the computer")
+            Some(text::not_paired(EN, &NotPaired::Refused).as_str())
         );
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(5));
         let applied = ui.apply(&mut s, Command::CloseSettings, t(6));
@@ -3756,7 +3785,7 @@ mod tests {
         let View::NewGame(n) = view(&s, &ui, "Maia", t(3)) else {
             panic!("the New game screen")
         };
-        assert_eq!(n.player, "you 1720");
+        assert_eq!(n.player, text::you_rated(EN, "1720"));
         ui.apply(&mut s, Command::CloseNewGame, t(3));
         // Set by hand, from where it is, then automatic again.
         ui.apply(&mut s, Command::RatingByHand(true), t(4));
@@ -3792,8 +3821,12 @@ mod tests {
         };
         // Ready: no clock runs before the first move.
         assert_eq!(
-            (g.you.detail.as_str(), g.you.clock.as_str(), g.you.running),
-            ("White · to move", "15:00", false)
+            (g.you.detail, g.you.clock.as_str(), g.you.running),
+            (
+                format!("{} · {}", text::white(EN), text::to_move(EN)),
+                "15:00",
+                false
+            )
         );
 
         let mut board = Board::new();
@@ -3814,8 +3847,8 @@ mod tests {
             panic!("engine move view")
         };
         assert_eq!(
-            (e.san.as_str(), e.from_to.as_str(), e.spoken.as_str()),
-            ("♞f6", "g8 → f6", "Knight f6")
+            (e.san.as_str(), e.from_to.as_str(), e.spoken),
+            ("♞f6", "g8 → f6", text::spoken(EN, position, reply))
         );
         assert_eq!(e.board.arrow, Some(((6.5, 0.5), (5.5, 2.5))));
         let g8 = &e.board.squares[6];
@@ -3882,7 +3915,10 @@ mod tests {
         ]);
         assert!(new_game(&s, &ui).program_module.contains("HG 440"));
         ui.apply(&mut s, Command::NextVintageModule, t);
-        assert_eq!(new_game(&s, &ui).program_module, "No module");
+        assert_eq!(
+            new_game(&s, &ui).program_module,
+            text::vintage_no_module(EN)
+        );
         assert_eq!(ui.preferences().vintage_module, "auto");
         ui.apply(&mut s, Command::Start, t);
         assert_eq!(ui.preferences().vintage_module, "none");
@@ -3918,23 +3954,20 @@ mod tests {
             (RowSide::More, Command::OpenVintagePicker)
         );
         assert_eq!(v.program_level, "", "Turochamp has no levels");
-        assert_eq!(
-            v.program_note,
-            text::vintage_about(Language::En, "turochamp")
-        );
+        assert_eq!(v.program_note, text::vintage_about(EN, "turochamp"));
 
         // Nothing chosen yet: the picker opens on the Strength tab; the Recent tab says why.
         ui.apply(&mut s, Command::OpenVintagePicker, t);
         let p = picker(&s, &ui);
         assert!(p.tabs[1].selected);
         assert_eq!(
-            (p.title.as_str(), p.status.as_str()),
-            ("Vintage", "2 on the card")
+            (p.title, p.status),
+            (text::vintage(EN), text::on_card(EN, 2))
         );
         ui.apply(&mut s, Command::VintageTab(VintageTab::Recent), t);
         assert_eq!(
             picker(&s, &ui).items,
-            [VintageItem::Note(text::no_recent(Language::En))]
+            [VintageItem::Note(text::no_recent(EN))]
         );
         ui.apply(&mut s, Command::VintageTab(VintageTab::Strength), t);
         let command = row_command(&picker(&s, &ui), "MicroChess");
@@ -3946,16 +3979,22 @@ mod tests {
         let v = new_game(&s, &ui);
         assert_eq!(v.machine.map(|m| m.name), Some("MicroChess".to_string()));
         assert_eq!(
-            (v.program_level.as_str(), v.program_pace.as_str()),
-            ("Level 3", "100 s a move")
+            (v.program_level, v.program_pace),
+            (
+                text::level_number(EN, 3),
+                text::vintage_pace(EN, Pace::Move(100))
+            )
         );
         for _ in 0..3 {
             ui.apply(&mut s, Command::Weaker, t);
         }
         let v = new_game(&s, &ui);
         assert_eq!(
-            (v.program_level.as_str(), v.program_pace.as_str()),
-            ("Level 1", "3 s a move")
+            (v.program_level, v.program_pace),
+            (
+                text::level_number(EN, 1),
+                text::vintage_pace(EN, Pace::Move(3))
+            )
         );
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(applied.preferences_changed);
@@ -4038,12 +4077,7 @@ mod tests {
     /// Every vintage program has its own name and, but Turochamp, its levels.
     #[test]
     fn every_vintage_program_has_a_name_and_levels() {
-        let text = |set| {
-            (
-                text::vintage_name(set),
-                text::vintage_about(Language::En, set),
-            )
-        };
+        let text = |set| (text::vintage_name(set), text::vintage_about(EN, set));
         let turochamp = text("turochamp");
         for program in &VINTAGE[1..] {
             assert_ne!(text(program), turochamp, "{program} has no name");
@@ -4092,7 +4126,7 @@ mod tests {
         let card = v.machine.expect("the machine's card");
         assert_eq!((card.name.as_str(), card.missing), ("Rebel 5.0", true));
         assert!(v.program_missing && !v.can_start);
-        assert_eq!(v.program_note, text::rom_missing(Language::En));
+        assert_eq!(v.program_note, text::rom_missing(EN));
         assert_eq!(v.program_level, "", "no level without the program");
         let applied = ui.apply(&mut s, Command::Start, t);
         assert!(!applied.preferences_changed && applied.effects.is_empty());
@@ -4178,7 +4212,7 @@ mod tests {
         };
         assert!(v.opponents[1].selected && v.opponents[1].enabled);
         assert_eq!(v.program, "Gaia");
-        assert_eq!(v.program_detail, text::gaia_about(Language::En));
+        assert_eq!(v.program_detail, text::gaia_about(EN));
         assert_eq!((v.program_level.as_str(), v.machine), ("", None));
         assert!(v.can_start);
     }
@@ -4223,7 +4257,8 @@ mod tests {
             (v.elo.as_str(), v.time_control.as_str()),
             ("1100", "40/90+30")
         );
-        assert_eq!(v.clock_label, "Tourn. +30 s");
+        let tournament = CADENCES[1][6];
+        assert_eq!(v.clock_label, cadence::summary(EN, tournament).0);
         assert!(
             v.opponents[0].selected && !v.opponents[1].enabled,
             "strong is not available"
@@ -4269,7 +4304,10 @@ mod tests {
             panic!("still the setup view")
         };
         assert!(v.error);
-        assert_eq!(v.message, "A pawn is on the first or last rank");
+        assert_eq!(
+            v.message,
+            text::position_error(EN, PositionErrorKinds::PAWNS_ON_BACKRANK)
+        );
 
         // Fixed, Black to move, and a castling right asked without its rook: dropped.
         board.discard_piece_at(Square::A8);
@@ -4369,7 +4407,7 @@ mod tests {
 
         // Signed out, the screen starts a sign-in at once.
         let applied = ui.apply(&mut s, Command::OpenLichess, t);
-        assert_eq!(applied.online, [OnlineRequest::SignIn(Language::En)]);
+        assert_eq!(applied.online, [OnlineRequest::SignIn(EN)]);
         account(
             &mut ui,
             &mut s,
@@ -4387,7 +4425,7 @@ mod tests {
             "a version 2 code: big modules on a small screen"
         );
         assert_eq!(qr.dark.len(), 25 * 25);
-        assert_eq!(l.address, "PC: 192.168.1.20:8645/K7QX2M");
+        assert_eq!(l.address, text::or_open(EN, "192.168.1.20:8645/K7QX2M"));
         assert_eq!(l.action, None);
         assert!(
             ui.apply(&mut s, Command::LichessAction, t)
@@ -4421,8 +4459,8 @@ mod tests {
             panic!("lichess")
         };
         assert_eq!(
-            (l.status.as_str(), l.headline.as_str()),
-            ("Signed in", "Tester")
+            (l.status, l.headline.as_str()),
+            (text::signed_in(EN), "Tester")
         );
         assert_eq!(
             ui.apply(&mut s, Command::LichessAction, t).online,

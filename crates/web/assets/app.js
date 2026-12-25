@@ -70,7 +70,7 @@ document.documentElement.lang = locale;
 const node = (tag, text = "", cls = "") => {
   const el = document.createElement(tag);
   el.className = cls;
-  el.textContent = text;
+  el.textContent = String(text ?? "");
   return el;
 };
 const wrap = (kind, cls, ...kids) => {

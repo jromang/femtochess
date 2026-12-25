@@ -29,6 +29,9 @@ CLAUDE.md
 .venv/
 __pycache__/
 
+# The Web checks' tools (tools/web/package.json)
+node_modules/
+
 # Model weights: never in the repository
 *.pt
 *.safetensors

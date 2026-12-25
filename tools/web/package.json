@@ -1,0 +1,12 @@
+{
+  "name": "femtochess-web-tools",
+  "description": "What checks FemtoChess Web's scripts. Nothing here is served by the device.",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "happy-dom": "21.0.4",
+    "typescript": "7.1.2"
+  }
+}
